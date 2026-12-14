@@ -120,7 +120,7 @@ export class AvatarPlacer {
    *  that display's default anchor) at her latest scale (else the one saved there). */
   launchPlacement(character: string, settings: Record<string, unknown> = {}): string | null {
     const scene = settings.viewport !== 'window' && settings.scene_mode === 'box'
-      ? localScenes(this.o.supportDir, typeof settings.scene_id === 'string' ? settings.scene_id : '')[0] : null;
+      ? localScenes(this.o.supportDir, typeof settings.scene_id === 'string' ? settings.scene_id : '', character)[0] : null;
     this.sceneFiles = scene?.position ? new PlacementFiles(join(this.o.supportDir, 'scene-placements', scene.value)) : null;
     const screens = this.o.space.screens();
     if (screens.length === 0) return null;

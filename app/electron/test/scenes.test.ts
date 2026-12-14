@@ -9,7 +9,7 @@ import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
-import { sceneArguments } from '../src/main/renderer/supervisor.ts';
+import { sceneArguments, rendererEnvironment } from '../src/main/renderer/supervisor.ts';
 
 for (const platform of ['mac', 'windows'] as const) {
   test(platform + ' discovers local scenes, persists one choice per restart and refuses removed scenes', async (t) => {
@@ -63,3 +63,21 @@ for (const platform of ['mac', 'windows'] as const) {
     assert.equal(raw().scene_mode, 'off');
   });
 }
+
+test('a native stage is separate from wallpaper, scoped to the active character and cleared on the next launch', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'three dimensional rooms-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const folder = join(root, 'scenes', 'atrium');
+  mkdirSync(join(folder, 'geometry'), { recursive: true });
+  writeFileSync(join(folder, 'scene.json'), JSON.stringify({ kind: 'stage3d', character: 'aster', display: { name: 'Atrium' } }));
+  const selection = { scene_mode: 'box', scene_id: 'atrium' };
+  const args = sceneArguments(selection, 'fullscreen', root, 'aster');
+  assert.deepEqual(args, ['--agentic-complex-scene-stage', 'atrium']);
+  assert.deepEqual(sceneArguments(selection, 'fullscreen', root, 'birch'), []);
+  assert.deepEqual(sceneArguments(selection, 'window', root, 'aster'), []);
+  const running = rendererEnvironment(args, root, { LANG: 'ja' });
+  assert.deepEqual(running, { LANG: 'ja', AAC_STAGE_ROOT: join(folder, 'geometry') });
+  for (const reset of [[], ['--agentic-complex-scene-stage', 'charinfo'], ['--agentic-complex-scene-stage', '../other']]) {
+    assert.deepEqual(rendererEnvironment(reset, root, running), { LANG: 'ja' });
+  }
+});

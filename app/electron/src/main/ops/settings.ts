@@ -197,7 +197,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     // The folder may disappear between opening the list and saving. Check inside the serialized write.
     if (changes.scene_id || changes.scene_mode === 'box') {
       const id = String(changes.scene_id ?? saved.scene_id ?? '');
-      if (!localScenes(ctx.config.supportDir, id).length) {
+      if (!localScenes(ctx.config.supportDir, id, ctx.avatar?.currentCharacter).length) {
         return { restart: 'none', notApplied: [], error: i18n.t('settingsItems:messages.sceneMissing') };
       }
     }
@@ -239,7 +239,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       }
     },
     'settings.schema': () => {
-      const options = localScenes(ctx.config.supportDir).map(({ value, label }) => ({ value, label }));
+      const options = localScenes(ctx.config.supportDir, '', ctx.avatar?.currentCharacter).map(({ value, label }) => ({ value, label }));
       return schema(platform, ctx.glassSupported ?? true).map((r) => r.id === 'scn.id' ? { ...r, kind: 'select', options } : r);
     },
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),

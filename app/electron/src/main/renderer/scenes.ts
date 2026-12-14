@@ -1,6 +1,6 @@
 // Both the picker and the renderer resolve local scenes from the same directory.
 // Only read labels here. Image decoding belongs to the selected scene's native host.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Rect } from '../../common/placement.ts';
 
@@ -23,7 +23,7 @@ function floorPosition(box: unknown) {
   };
 }
 
-export function localScenes(support: string | null, selected = '') {
+export function localScenes(support: string | null, selected = '', character?: string | null) {
   if (!support) return [];
   const root = join(support, 'scenes');
   let ids: string[];
@@ -37,8 +37,11 @@ export function localScenes(support: string | null, selected = '') {
     const file = join(root, value, 'scene.json');
     try {
       const scene = JSON.parse(readFileSync(file, 'utf8'));
+      const stage = scene.kind === 'stage3d';
+      if (stage && (value === 'charinfo' || (character && scene.character !== character))) return [];
+      if (stage && !existsSync(join(root, value, 'geometry'))) return [];
       const name: unknown = scene.display?.name;
-      return [{ value, label: typeof name === 'string' && name.trim() ? name.trim() : value, file, position: floorPosition(scene.box) }];
+      return [{ value, label: typeof name === 'string' && name.trim() ? name.trim() : value, file, stage, position: floorPosition(scene.box) }];
     } catch {
       return [];
     }

@@ -5,7 +5,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { constants } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { localScenes } from './scenes.ts';
 import { i18n } from '../../common/i18n.ts';
@@ -125,15 +125,28 @@ export interface LaunchInput {
   previewRendezvous?: string;
 }
 
-/** Fullscreen only: `scene_mode` box passes `<support>/scenes/<scene_id>/scene.json` (an empty
- *  `scene_id` takes the first id in sorted order), stage the 3D stage id; any other mode nothing. */
-export function sceneArguments(s: Record<string, unknown>, viewport: string, supportDir: string): string[] {
+/** A local 3D scene uses the native stage path, never a backdrop layer. */
+export function sceneArguments(s: Record<string, unknown>, viewport: string, supportDir: string, character?: string): string[] {
   if (viewport !== 'fullscreen') return [];
   if (s.scene_mode === 'stage') return ['--agentic-complex-scene-stage', 'charinfo'];
   if (s.scene_mode !== 'box') return [];
-  const file = localScenes(supportDir, typeof s.scene_id === 'string' ? s.scene_id : '')[0]?.file;
-  if (!file) return [];
-  return ['--agentic-complex-scene-pack', file, ...(s.scene_parallax === false ? ['--agentic-complex-scene-parallax', '0'] : [])];
+  const scene = localScenes(supportDir, typeof s.scene_id === 'string' ? s.scene_id : '', character)[0];
+  if (!scene) return [];
+  if (scene.stage) return ['--agentic-complex-scene-stage', scene.value];
+  return ['--agentic-complex-scene-pack', scene.file, ...(s.scene_parallax === false ? ['--agentic-complex-scene-parallax', '0'] : [])];
+}
+
+// Resolve a stage only from the application's local scene list. Do not carry a stage over
+// to the normal desktop, a windowed renderer or a later launch of the built-in showcase.
+export function rendererEnvironment(args: string[], supportDir: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const { AAC_STAGE_ROOT: _old, ...clean } = env;
+  const at = args.indexOf('--agentic-complex-scene-stage');
+  const selected = at < 0 ? undefined : args[at + 1];
+  if (selected && selected !== 'charinfo') {
+    const scene = localScenes(supportDir, selected)[0];
+    if (scene?.stage) clean.AAC_STAGE_ROOT = join(dirname(scene.file), 'geometry');
+  }
+  return clean;
 }
 
 /** The renderer's launch arguments. */
@@ -158,7 +171,7 @@ export function rendererArguments(o: LaunchInput): string[] {
   if (scale !== null) args.push('--agentic-complex-scale', scale.toFixed(3));
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
   args.push(...renderArguments(settings, o.captureDir));
-  args.push(...sceneArguments(settings, viewport, config.supportDir));
+  args.push(...sceneArguments(settings, viewport, config.supportDir, character));
   // The renderer excludes itself from capture only when passed 1; unsaved is on, as the settings page shows it.
   if (rendererExcludesCapture(platform)) args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
@@ -484,7 +497,7 @@ export class RendererSupervisor {
     const began = performance.now();
     const child = spawnWithLog(avatarLog, (fd, size) => {
       logStart = size;
-      return spawn(executable, args, { windowsHide: true, stdio: ['ignore', fd, fd] });
+      return spawn(executable, args, { windowsHide: true, env: rendererEnvironment(args, this.config.supportDir), stdio: ['ignore', fd, fd] });
     });
     if (typeof child === 'string') {
       this.setState({ kind: 'failed', reason: child });
