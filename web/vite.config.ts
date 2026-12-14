@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => ({
         defineCacheKeyGenerator(({ id }) => {
           if (id.endsWith('/src/mock/index.ts')) return readdirSync(new URL('./src/mock', import.meta.url)).join();
           if (id.endsWith('/src/features/help/manual.ts')) {
-            return readdirSync(new URL('../docs/manual', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.md')).sort().join();
+            return readdirSync(new URL('../docs/manual', import.meta.url), { recursive: true, encoding: 'utf8' }).sort().join();
           }
           return undefined;
         }),
