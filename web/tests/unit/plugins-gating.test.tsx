@@ -200,9 +200,9 @@ describe('core pages with the plug-ins at their defaults', () => {
 describe('settings › the plug-in bands', () => {
   const band = (id: string) => document.querySelector(`[data-row="plugins.${id}"]`) as HTMLElement;
 
-  it('give nine plug-ins a band with a switch each in the group they affect; AI has its one 「AI 对话」 switch instead', async () => {
+  it('give plug-ins a band with a switch each in the group they affect; AI has its one 「AI 对话」 switch instead', async () => {
     const bands: Record<string, string[]> = {
-      perm: ['电脑操作', '派发任务与定时任务', '外部智能体接入', '动作生成', '视频动捕'],
+      perm: ['电脑操作', '派发任务与定时任务', '外部智能体接入', '动作生成', '视频动捕', '高精度三维场景'],
       privacy: ['屏幕感知', '屏幕识读', '智能体会话', '每日简报功能'],
       kernel: ['AI 对话'],
       speak: ['语音'],

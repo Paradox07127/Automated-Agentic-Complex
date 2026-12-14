@@ -68,6 +68,7 @@
 
 - [画质、帧率与镜头](look/picture.md)
 - [和窗口互动](look/window-play.md)
+- [高精度三维场景](look/scene-studio.md)
 
 ## 隐私与数据
 

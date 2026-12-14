@@ -12,10 +12,16 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     {
-      // The persistent transform cache would keep mock/index.ts's import.meta.glob list as it was when cached.
-      name: 'mock-glob-cache-key',
+      // A cached import.meta.glob expansion must change when files are added or removed.
+      name: 'glob-cache-key',
       configureVitest: ({ defineCacheKeyGenerator }) =>
-        defineCacheKeyGenerator(({ id }) => (id.endsWith('/src/mock/index.ts') ? readdirSync(new URL('./src/mock', import.meta.url)).join() : undefined)),
+        defineCacheKeyGenerator(({ id }) => {
+          if (id.endsWith('/src/mock/index.ts')) return readdirSync(new URL('./src/mock', import.meta.url)).join();
+          if (id.endsWith('/src/features/help/manual.ts')) {
+            return readdirSync(new URL('../docs/manual', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.md')).sort().join();
+          }
+          return undefined;
+        }),
     },
   ],
   server: {
