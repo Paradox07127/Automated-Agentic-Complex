@@ -194,17 +194,18 @@ export function OverviewTab(p: OverviewTabProps) {
   return (
     <div className={s.ov} data-tab="ov">
       {/* The day's line on its title's row; that it is counted here, not written by her, is in the ⓘ. */}
+      <div className={s.sum}>
       <Sec
         title={summary}
         after={
           <>
+            {p.line?.origin === 'local' && <InfoTip>{t(isToday ? 'ov.localToday' : 'ov.localDay')}</InfoTip>}
             <span className={s.line} data-selectable="">
               {p.line === undefined ? '—' : (p.line?.text ?? t('ov.noLine'))}
             </span>
-            {p.line?.origin === 'local' && <InfoTip>{t(isToday ? 'ov.localToday' : 'ov.localDay')}</InfoTip>}
           </>
         }
-      >
+      />
         <ul className={s.tiles} aria-label={t('ov.readouts')}>
           {ids.map((id, i) => {
             const meta = ITEMS[id];
@@ -222,7 +223,7 @@ export function OverviewTab(p: OverviewTabProps) {
             );
           })}
         </ul>
-      </Sec>
+      </div>
       <div className={s.cols}>
         <div className={s.col}>
           {isToday && work && p.pending}

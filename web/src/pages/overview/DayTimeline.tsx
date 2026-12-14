@@ -70,7 +70,8 @@ function Entry({ e, now, onOpen }: { e: TimelineEntry; now: number; onOpen: () =
         label={`${span} ${src.label} ${e.title}`}
         data-entry={e.id}
         data-source={e.source}
-        onClick={closed ? undefined : onOpen}
+        disabled={closed}
+        onClick={onOpen}
       />
     </li>
   );

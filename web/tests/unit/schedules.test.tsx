@@ -38,6 +38,9 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** The page's floating actions, drawn in the page itself, not in the shell's bottom bar. */
+const acts = () => document.querySelector<HTMLElement>('[data-tasks-bar]') ?? document.createElement('div');
+
 function mountTasks(search = '', bottom: HTMLElement | null = null) {
   const root = createRootRoute({
     component: () => (
@@ -111,13 +114,13 @@ describe('tasks page 定时 tab', () => {
     const bottom = bar();
     mountTasks('', bottom);
     await within(await list()).findByText('日报');
-    expect(screen.getAllByRole('button', { name: /新建定时任务/ })).toEqual([within(bottom).getByRole('button', { name: /新建定时任务/ })]);
+    expect(screen.getAllByRole('button', { name: /新建定时任务/ })).toEqual([within(acts()).getByRole('button', { name: /新建定时任务/ })]);
     cleanup();
     bottom.replaceChildren();
     mountTasks('&state=empty', bottom);
     await screen.findByText(/每周五下午整理周报/);
     expect(screen.getAllByRole('button', { name: /新建定时任务/ })).toHaveLength(1);
-    expect(within(bottom).queryByRole('button', { name: /新建定时任务/ })).toBeNull();
+    expect(within(acts()).queryByRole('button', { name: /新建定时任务/ })).toBeNull();
     bottom.remove();
   });
 
@@ -164,7 +167,7 @@ describe('tasks page 定时 tab', () => {
     const bottom = bar();
     mountTasks('&sel=schedule-1', bottom);
     await within(await list()).findByText('日报');
-    fireEvent.click(await within(bottom).findByRole('button', { name: '编辑' }));
+    fireEvent.click(await waitFor(() => within(acts()).getByRole('button', { name: '编辑' })));
     const form = await screen.findByRole('form', { name: /编辑定时任务/ });
     fireEvent.change(within(form).getByLabelText('执行指令'), { target: { value: '总结今日提交与未决问题' } });
     const hour19 = within(form).getByRole('spinbutton', { name: '时间 时' });
@@ -172,7 +175,7 @@ describe('tasks page 定时 tab', () => {
     fireEvent.keyDown(hour19, { key: 'Enter' });
     fireEvent.click(within(form).getByRole('button', { name: '周六' }));
     await act(async () => {
-      fireEvent.click(within(bottom).getByRole('button', { name: '保存' }));
+      fireEvent.click(within(acts()).getByRole('button', { name: '保存' }));
     });
     await waitFor(() =>
       expect(sent(spy, 'PUT', '/schedules/schedule-1')).toEqual([
@@ -200,10 +203,10 @@ describe('tasks page 定时 tab', () => {
     mountTasks('&sel=schedule-1', bottom);
     await within(await list()).findByText('日报');
     await act(async () => {
-      fireEvent.click(await within(bottom).findByRole('button', { name: '立即运行' }));
+      fireEvent.click(await waitFor(() => within(acts()).getByRole('button', { name: '立即运行' })));
     });
     await waitFor(() => expect(sent(spy, 'POST', '/schedules/schedule-1/run')).toHaveLength(1));
-    fireEvent.click(within(bottom).getByRole('button', { name: '删除定时任务' }));
+    fireEvent.click(within(acts()).getByRole('button', { name: '删除定时任务' }));
     const ask = await screen.findByRole('dialog', { name: '确认删除「日报」？' });
     expect(sent(spy, 'DELETE', '/schedules/schedule-1')).toHaveLength(0);
     await act(async () => {
@@ -220,7 +223,7 @@ describe('tasks page 定时 tab', () => {
     const bottom = bar();
     mountTasks('', bottom);
     await within(await list()).findByText('日报');
-    fireEvent.click(within(bottom).getByRole('button', { name: /新建定时任务/ }));
+    fireEvent.click(within(acts()).getByRole('button', { name: /新建定时任务/ }));
     const form = await screen.findByRole('form', { name: /新建/ });
     fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '晨间待办检查' } });
     fireEvent.change(within(form).getByLabelText('执行指令'), { target: { value: '梳理今日优先事项' } });
@@ -231,7 +234,7 @@ describe('tasks page 定时 tab', () => {
     fireEvent.change(within(form).getByLabelText('授权资料'), { target: { value: (scope as HTMLOptionElement).value } });
     fireEvent.change(within(form).getByLabelText('关联对话'), { target: { value: C1 } });
     await act(async () => {
-      fireEvent.click(within(bottom).getByRole('button', { name: '保存定时' }));
+      fireEvent.click(within(acts()).getByRole('button', { name: '保存定时' }));
     });
     await waitFor(() =>
       expect(sent(spy, 'POST', '/schedules')).toEqual([

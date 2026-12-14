@@ -1,5 +1,5 @@
 // The briefing's two parts: a section (grey bar, title, count block) and its deep grey rows; every list on the page uses them.
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import b from './Brief.module.css';
 
@@ -12,7 +12,7 @@ export interface SecProps {
   /** At the head's right end. */
   right?: ReactNode;
   nav?: string | undefined;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 /** A section: its head's left edge is the page's one title line, with or without a count. */
@@ -43,21 +43,29 @@ export interface DRowProps {
   onClick?: (() => void) | undefined;
   /** Opened under the row by the row itself. */
   body?: ReactNode;
+  /** Nowhere to open: dimmed, and its sub says why. */
+  disabled?: boolean | undefined;
   [data: `data-${string}`]: string | number | boolean | undefined;
 }
 
 /** One deep grey row, dark in both themes: title, sub, end; the whole row opens what it names or its body. */
-export function DRow({ title, sub, end, tone, label, onClick, body, ...data }: DRowProps) {
+export function DRow({ title, sub, end, tone, label, onClick, body, disabled, ...data }: DRowProps) {
+  const hit = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const id = useId();
   const bodyId = `${id}b`;
   const opens = body != null;
   const hasSub = sub != null && sub !== false;
-  const act = opens ? () => setOpen(!open) : onClick;
+  const act = disabled ? undefined : opens ? () => setOpen(!open) : onClick;
+  // A click anywhere on the row is the row's, except on the end's own buttons.
+  const press = (e: MouseEvent<HTMLDivElement>) => {
+    const btn = (e.target as Element).closest('button');
+    if (act && (!btn || btn === hit.current)) act();
+  };
   return (
-    <div {...data} className={b.item} data-open={(opens && open) || undefined}>
-      <div className={b.row} data-theme="dark" data-tone={tone}>
-        {act && <button type="button" className={b.hit} aria-label={label} aria-labelledby={label ? undefined : hasSub ? `${id}t ${id}s` : `${id}t`} aria-expanded={opens ? open : undefined} aria-controls={opens && open ? bodyId : undefined} onClick={act} />}
+    <div className={b.item} data-open={(opens && open) || undefined}>
+      <div {...data} className={b.row} data-theme="dark" data-tone={tone} aria-disabled={disabled || undefined} onClick={press}>
+        {act && <button ref={hit} type="button" className={b.hit} aria-label={label} aria-labelledby={label ? undefined : hasSub ? `${id}t ${id}s` : `${id}t`} aria-expanded={opens ? open : undefined} aria-controls={opens && open ? bodyId : undefined} />}
         {opens && <i className={b.chev} aria-hidden="true" />}
         <span id={`${id}t`} className={b.title}>
           {title}

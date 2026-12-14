@@ -105,6 +105,10 @@
   background: color-mix(in srgb, var(--ef-g-wiki-sel) 84%, var(--ef-text-1));
 }
 
+.row[aria-disabled='true'] > :not(.end) {
+  opacity: 0.6;
+}
+
 .row[data-tone='run'] {
   box-shadow: inset var(--ef-lw-category) 0 0 var(--ef-mission-accent);
 }

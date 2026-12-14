@@ -19,6 +19,13 @@
   min-width: 0;
 }
 
+/* 今日摘要's head, then its tiles close under it. */
+.sum {
+  display: grid;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+}
+
 .line {
   min-width: 0;
   overflow: hidden;
