@@ -62,11 +62,10 @@ describe('the bubble opens only for something to read or answer', () => {
   it('shows 在想 once her turn is accepted, and her line fills the same card', async () => {
     const b = mountBubble();
     await b.presence(presenceOf());
-    await b.line('l0', '上一句');
-    const card = document.querySelector('[data-bubble]');
     await b.accepted('u1');
     screen.getByText('思考中');
-    expect(document.querySelector('[data-bubble]')).toBe(card);
+    const card = document.querySelector('[data-bubble]');
+    expect(card).not.toBeNull();
     await b.line('u1', '我看看');
     screen.getByText('我看看');
     expect(document.querySelector('[data-bubble]')).toBe(card);
@@ -101,14 +100,14 @@ describe('the bubble opens only for something to read or answer', () => {
     screen.getByText('我看看');
   });
 
-  it('keeps the same glass, the whole card, from her thought to her line', async () => {
+  it('lays glass under her one-line card, none under the talk float her line after her thought turns it into', async () => {
     const b = mountBubble();
     await b.presence(presenceOf({ thought: THOUGHT }));
-    const before = [...document.querySelectorAll('[data-glass]')];
-    expect(before).toEqual([document.querySelector('[data-bubble]')]);
+    expect([...document.querySelectorAll('[data-glass]')]).toEqual([document.querySelector('[data-bubble]')]);
     await b.line('l1', '我看看');
     screen.getByText('我看看');
-    expect([...document.querySelectorAll('[data-glass]')]).toEqual(before);
+    expect(document.querySelector('[data-talk]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-glass]:not([inert] *)')).toHaveLength(0);
   });
 });
 

@@ -22,6 +22,8 @@
     "justNow": "たった今",
     "adjustLimit": "上限を調整",
     "voicePreparing": "音声を準備中",
+    "think": "思考",
+    "talkMeta": "{{time}} │ {{count}} 件",
     "expandPast": "全文を表示：{{text}}",
     "reply": "返信",
     "feedbackFailed": "フィードバックを送信できませんでした。再試行できます。",

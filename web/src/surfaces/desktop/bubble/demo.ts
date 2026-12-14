@@ -1,8 +1,9 @@
-// Browser-preview data of `stack.html#/bubble` (`demo=speech|stack|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
+// Browser-preview data of `stack.html#/bubble` (`demo=speech|stack|talk|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
 // `mode=input`, with `demo=comm` for a 通讯窗 two rounds in); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import type { useComm } from '../comm/useComm';
 import { saidBar, type CommEntry } from './useQuickInput';
+import type { TalkRow } from './useTalkLog';
 
 type Obj = Record<string, unknown>;
 type Card = StackPayload['cards'][number];
@@ -86,9 +87,31 @@ export function commLog(demo: string | null): CommEntry[] | undefined {
   ];
 }
 
-/** The line a demo plays: her reply for `speech` and `queue`, and for `hidden` as a subtitle; for `stack` two more of hers under it. */
+/**
+ * The talk a demo starts with: for `talk` two lines of hers, a thought and the user's answer before her newest line, for
+ * `hidden` her line before the subtitle's.
+ */
+export function bubbleTalk(demo: string | null): TalkRow[] | undefined {
+  if (window.agenticComplex) return undefined;
+  const at = Date.now() - 40_000;
+  if (demo === 'talk') {
+    return [
+      { kind: 'her', of: 'line', bar: saidBar('d-talk-1', '我看了你的终端，构建失败在第 42 行。'), at },
+      { kind: 'her', of: 'line', bar: saidBar('d-talk-2', 'tokens.css 少了一个分号，后面的变量全被吞掉了。'), at },
+      { kind: 'her', of: 'thought', bar: saidBar('d-talk-3', '要不要顺手补上？先问一句。'), at },
+      { kind: 'you', id: 'you:d1', text: '帮我补上吧', at },
+    ];
+  }
+  if (demo === 'hidden') return [{ kind: 'her', of: 'line', bar: saidBar('d-hidden-0', '构建停在 tokens.css 第 41 行。'), at }];
+  return undefined;
+}
+
+/**
+ * The line a demo plays: her reply for `speech` and `queue`, and for `hidden` as a subtitle; for `stack` two more of hers
+ * after it, all in one batch with `still`; for `talk` her newest line under the talk `bubbleTalk` starts with.
+ */
 export function bubbleLine(demo: string | null): Parameters<typeof useComm>[0] {
   if (window.agenticComplex) return null;
-  if (demo === 'stack') return 'stack';
+  if (demo === 'stack' || demo === 'talk') return demo;
   return demo === 'speech' || demo === 'queue' || demo === 'hidden' ? 'reply' : null;
 }

@@ -49,8 +49,8 @@
   justify-content: flex-end;
 }
 
-/* The 通讯窗 drags by its own top row and has no tail: the same inset all round. */
-.root[data-mode='comm'] {
+/* The talk float and the 通讯窗 drag by their title bar and have no tail: the same inset all round. */
+.root:is([data-mode='comm'], [data-mode='talk']) {
   --pad-top: var(--pad-x);
   --pad-bottom: var(--pad-x);
 }

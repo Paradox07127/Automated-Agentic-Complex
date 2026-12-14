@@ -117,13 +117,15 @@ describe('her voiced line', () => {
     await wait(400);
     expect(said(TEXT)).toBeNull();
 
-    await b.line('l2', TEXT, { speak: true, utterance_id: 'u2' });
+    // Her next line comes in the talk float with the first, which stays its time and 1.5 s more for the line above.
+    const NEXT = '补完再跑一次就好。';
+    await b.line('l2', NEXT, { speak: true, utterance_id: 'u2' });
     await b.playback({ u1: 'ended', u2: 'playing' });
     await b.line('l2', '', { speak: true, utterance_id: 'u2', final: true });
-    await wait(lingerMs(TEXT) + 2000);
-    expect(said(TEXT)).not.toBeNull();
+    await wait(lingerMs(NEXT) + 2000);
+    expect(said(NEXT)).not.toBeNull();
     await b.playback({ u1: 'ended', u2: 'stopped' });
-    expect(said(TEXT)).toBeNull();
+    expect(said(NEXT)).toBeNull();
   });
 
   it('goes by its words alone 60 s after its voice started without an ended', async () => {

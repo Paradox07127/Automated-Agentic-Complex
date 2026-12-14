@@ -2,7 +2,7 @@ import type { StreamEvent, Unsubscribe } from '../../../bridge';
 
 // Scripted `/feed` events for screenshots (the bubble plays `reply` for `#/bubble?demo=speech|hidden`); `still=1` delivers them all at once.
 
-const COMM_DEMOS = ['reply', 'stack'] as const;
+const COMM_DEMOS = ['reply', 'stack', 'talk'] as const;
 export type CommDemo = (typeof COMM_DEMOS)[number];
 
 type Line = Record<string, unknown>;
@@ -42,6 +42,8 @@ function script(demo: CommDemo): Line[] {
         ...streamed('d-look', '你终端里又跑了一遍，这次过了。', { reason: { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟' } }),
         ...streamed('d-ask', '要我顺手把这次的改动整理成提交说明吗？', { reason: { code: 'long_dwell', kind: 'comment', text: '构建刚通过' } }),
       ];
+    case 'talk':
+      return streamed('d-talk-4', '好，补好了，正在重跑。', { reason: { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟' } });
   }
 }
 

@@ -49,5 +49,5 @@ export function useSpeech(demo: Parameters<typeof useComm>[0], still: boolean, p
   useHold(bar, paused, dispatch);
   useHold(side, paused, dispatch);
   const voice = useVoice(bar, playback, voiceOn);
-  return { bar, side, dispatch, ...voice };
+  return { bar, side, before: comm.before, dispatch, ...voice };
 }

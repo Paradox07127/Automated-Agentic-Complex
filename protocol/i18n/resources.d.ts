@@ -8444,6 +8444,8 @@ export interface Resources {
       "justNow": "刚刚",
       "adjustLimit": "调整上限",
       "voicePreparing": "语音准备中",
+      "think": "想",
+      "talkMeta": "{{time}} │ {{count}} 句",
       "expandPast": "展开全文：{{text}}",
       "reply": "回复",
       "feedbackFailed": "反馈发送失败，可以重试",

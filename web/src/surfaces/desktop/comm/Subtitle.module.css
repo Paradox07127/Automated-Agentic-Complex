@@ -1,0 +1,156 @@
+/* The game's dialogue subtitle, with no card: the grey line before, her name between two rules, then her line centred on
+   BubbleRoot's band, which fades out toward both ends. Text keeps the HUD's shadow; the time line runs under the band. */
+.sub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ef-sp-4);
+  box-sizing: border-box;
+  width: 480px;
+  color: var(--bubble-t1);
+  text-align: center;
+  text-shadow: var(--ef-hud-text-shadow);
+}
+
+.prev {
+  max-width: 80%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ef-ink-s1);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-meta) var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:global(html[data-theme='light']) .prev {
+  color: var(--ef-ink-s2);
+}
+
+.name {
+  align-self: center;
+}
+
+.band {
+  position: relative;
+  align-self: stretch;
+  padding: var(--ef-sp-8) 12% var(--ef-sp-12);
+  background: linear-gradient(90deg, transparent, var(--band) 18%, var(--band) 82%, transparent);
+}
+
+.band :global([data-kind]) {
+  align-items: center;
+}
+
+/* ✕ at the band's right end, and the hover row under it: they show on hover or keyboard focus. */
+.close {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  display: grid;
+}
+
+.acts {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  left: 50%;
+  padding-top: var(--ef-sp-8);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.acts,
+.close {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
+}
+
+.sub[data-open] :is(.acts, .close) {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+@keyframes sub-timer {
+  from {
+    transform: scaleX(var(--timer-from, 1));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Along the band's foot, from the middle out. */
+.timer {
+  position: absolute;
+  right: 20%;
+  bottom: 0;
+  left: 20%;
+  height: 2px;
+  background: currentcolor;
+  opacity: 0.3;
+  animation: sub-timer var(--timer-ms) linear forwards;
+}
+
+.timer[data-paused],
+.sub:hover .timer {
+  animation-play-state: paused;
+}
+
+/* Her voice in the time line's place: four 2 px bars, out of step. */
+.wave {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  gap: var(--ef-sp-2);
+  align-items: center;
+  height: 10px;
+  transform: translateX(-50%);
+}
+
+.wave > i {
+  width: 2px;
+  height: 10px;
+  background: currentcolor;
+  opacity: 0.6;
+  transform: scaleY(0.5);
+  animation: sub-wave 900ms var(--ef-ease-g-fade) infinite alternate;
+}
+
+.wave > i:nth-child(2) {
+  animation-delay: -300ms;
+}
+
+.wave > i:nth-child(3) {
+  animation-delay: -600ms;
+}
+
+.wave > i:nth-child(4) {
+  animation-delay: -150ms;
+}
+
+@keyframes sub-wave {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+:global(.still) .timer,
+:global(.still) .wave > i {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave > i {
+    animation: none;
+  }
+}

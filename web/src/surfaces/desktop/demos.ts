@@ -19,6 +19,7 @@ export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'console-panel-offline', path: '/console', params: { demo: 'console-offline' } },
   { name: 'bubble-thought', path: '/bubble', params: { demo: 'thought' } },
   { name: 'bubble-speech', path: '/bubble', params: { demo: 'speech' } },
+  { name: 'bubble-talk', path: '/bubble', params: { demo: 'talk' } },
   { name: 'bubble-reminder', path: '/bubble', params: { demo: 'reminder' } },
   { name: 'bubble-done', path: '/bubble', params: { demo: 'done' } },
   { name: 'bubble-error', path: '/bubble', params: { demo: 'error' } },

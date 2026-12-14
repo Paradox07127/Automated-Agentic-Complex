@@ -63,6 +63,8 @@ function mountBubble(hash = '#/bubble') {
     presence: (raw: unknown) => flush(async () => presence?.(raw)),
     cards: (list: StackPayload['cards']) => flush(async () => cards?.({ now: SAMPLED * 1000, cards: list, history: [] })),
     command: (c: DesktopCommand) => flush(async () => commands.forEach((cb) => cb(c))),
+    /** One `/feed` event, outside `act`: several in one `act` arrive as one batch. */
+    feed: (e: StreamEvent) => feed.forEach((cb) => cb(e)),
     line: (id: string, text: string, final = false, reason: unknown = null) =>
       flush(async () => {
         const data = JSON.stringify({ line_id: id, text_delta: text, final, cancelled: false, error: null, lane: 'character', reason });
@@ -93,6 +95,8 @@ function mountBubble(hash = '#/bubble') {
 
 /** The text where it is shown, not in the last card kept fading for a moment after it went (`inert`). */
 const said = (text: string) => screen.queryByText(text, { ignore: '[inert] *, script, style' });
+/** The longest the talk float stays (BubbleRoot's MAX_TALK_MS), and a little more. */
+const TALK_GONE_MS = 20_100;
 
 const presenceOf = (extra: Record<string, unknown> = {}) => ({ sampled_at: SAMPLED, proactive_speech: true, thought: THOUGHT, role: RUNNING, ...extra });
 
@@ -212,7 +216,8 @@ describe('the bubble', () => {
     screen.getByText(THOUGHT.text);
     await b.line('l1', '好的。', true);
     screen.getByText('好的。');
-    await flush(async () => vi.advanceTimersByTime(lingerMs('好的。') + 100));
+    // With the thought above it in the talk float, the line stays 1.5 s longer.
+    await flush(async () => vi.advanceTimersByTime(lingerMs('好的。') + 1600));
     expect(said('好的。')).toBeNull();
     expect(said(THOUGHT.text)).toBeNull();
   });
@@ -783,20 +788,32 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     expect(open).toHaveBeenCalledWith(navRoute({ page: 'settings', group: 'kernel', item: 'kcur' }));
   });
 
-  it('the subtitle bar is the bubble card without a tail: 回复, the votes on her own line and ✕, nothing more', async () => {
+  it('the subtitle is a band with no card that moves nothing: 回复, the votes on her own line and ✕, nothing more', async () => {
     const b = mountBubble();
     const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
     b.dock();
     await b.line('d-pro', '你在这个窗口停了 12 分钟，要歇一下吗？', true, { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟', dwell_min: 12 });
-    const card = document.querySelector<HTMLElement>('[data-bubble]')!;
+    const card = document.querySelector<HTMLElement>('[data-subtitle-band]')!;
     expect(card.contains(document.querySelector('[data-subtitle]'))).toBe(true);
-    expect(card.hasAttribute('data-tail')).toBe(false);
-    expect(card.hasAttribute('data-drag')).toBe(false);
+    expect(document.querySelector('[data-bubble]')).toBeNull();
+    expect(document.querySelector('[data-drag]')).toBeNull();
     const names = within(card).getAllByRole('button').map((el) => el.getAttribute('aria-label') ?? el.textContent);
     expect(names).toEqual(['关闭', '回复', '有帮助', '减少此类提示']);
     await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '关闭' })));
     expect(request).toHaveBeenCalledWith('POST', '/feedback', { line_id: 'd-pro', value: 'dismissed' });
     expect(document.querySelector('[data-subtitle]')).toBeNull();
+  });
+
+  it('the subtitle carries her line before it in grey above, while the talk keeps it', async () => {
+    const b = mountBubble();
+    b.dock();
+    await b.line('a1', '构建停在第 41 行。', true);
+    expect(document.querySelector('[data-subtitle-band]')!.firstElementChild!.textContent).not.toBe('构建停在第 41 行。');
+    await b.line('a2', '补上分号就好。', true);
+    const band = document.querySelector('[data-subtitle-band]')!;
+    expect(band.firstElementChild!.textContent).toBe('构建停在第 41 行。');
+    expect(document.querySelector('[data-subtitle]')!.textContent).toContain('补上分号就好。');
+    expect(document.querySelector('[data-talk]')).toBeNull();
   });
 
   it('the subtitle bar shows an error and an interruption as the bubble does', async () => {
@@ -846,10 +863,11 @@ describe('her own line or thought put away unseen goes unread for the status chi
     await b.presence(presenceOf());
     await run(lingerMs(THOUGHT.text) + 100);
     expect(unread.mock.calls).toEqual([[{ kind: 'thought', id: 't1', text: THOUGHT.text }]]);
+    // Each next line comes within 90 s, so in the talk float with the ones before: each goes unread once, with its float.
     await b.line('d-pro', ASK, true, OWN);
-    await run(lingerMs(ASK) + 100);
+    await run(TALK_GONE_MS);
     await b.line('c1', '我先去看看日志。', true);
-    await run(lingerMs('我先去看看日志。') + 100);
+    await run(TALK_GONE_MS);
     expect(unread.mock.calls).toEqual([[{ kind: 'thought', id: 't1', text: THOUGHT.text }], [{ kind: 'line', id: 'd-pro', text: ASK }]]);
     b.dock();
     await b.line('d-2', ASK, true, OWN);
@@ -873,7 +891,7 @@ describe('her own line or thought put away unseen goes unread for the status chi
 
     await b.line('v1', '还要我盯着吗？', true, OWN);
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '有帮助' })));
-    await run(lingerMs('还要我盯着吗？') + 100);
+    await run(TALK_GONE_MS);
     expect(said('还要我盯着吗？')).toBeNull();
 
     await b.line('r1', '要我先跑一遍测试吗？', true, OWN);
@@ -886,6 +904,26 @@ describe('her own line or thought put away unseen goes unread for the status chi
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
     await run(lingerMs('我去看看日志？') + 100);
     expect(unread).not.toHaveBeenCalled();
+  });
+
+  it('her own earlier lines in the talk float go unread with it when unseen, and not when it was hovered', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    const unread = vi.spyOn(b.bridge.desktop, 'unread');
+    await b.presence(presenceOf({ thought: null }));
+    await b.line('o1', ASK, true, OWN);
+    await b.line('o2', '还要我盯着吗？', true, OWN);
+    await run(TALK_GONE_MS);
+    expect(unread.mock.calls).toEqual([[{ kind: 'line', id: 'o1', text: ASK }], [{ kind: 'line', id: 'o2', text: '还要我盯着吗？' }]]);
+
+    await run(91_000);
+    await b.line('o3', '要我先跑一遍测试吗？', true, OWN);
+    await b.line('o4', '我去看看日志？', true, OWN);
+    const float = document.querySelector<HTMLElement>('[data-talk]')!;
+    fireEvent.mouseEnter(float.parentElement!);
+    fireEvent.mouseLeave(float.parentElement!);
+    await run(TALK_GONE_MS);
+    expect(unread).toHaveBeenCalledTimes(2);
   });
 
   it('a reopen command shows it again with a fresh timer, and its second time out is not reported', async () => {
@@ -908,7 +946,7 @@ describe('her own line or thought put away unseen goes unread for the status chi
   });
 });
 
-describe('her lines one after another stack in the bubble', () => {
+describe('her lines one after another come together in the talk float', () => {
   const REPLY = '测试全绿了，一共 1837 条。';
   const LOOK = '你屏幕上那个终端又报了一个超时。';
   const LATER = '要不要我去看一下？';
@@ -932,15 +970,34 @@ describe('her lines one after another stack in the bubble', () => {
     expect(reply).toBeLessThan(look!);
   });
 
-  it('keeps her last three lines, and the thought a line took the place of', async () => {
+  it('keeps every line of a batch that arrives at once, not only the last', async () => {
+    const b = mountBubble();
+    await b.presence(presenceOf({ thought: null }));
+    await flush(async () => {
+      for (const [id, text] of [['p1', REPLY], ['p2', LOOK], ['p3', LATER]] as const) {
+        const data = JSON.stringify({ line_id: id, text_delta: text, final: true, cancelled: false, error: null, lane: 'character', reason: null });
+        b.feed({ event: 'line', id, data });
+      }
+    });
+    screen.getByText(LATER);
+    expect(past()).toEqual([REPLY, LOOK]);
+  });
+
+  it('keeps the thought a line took the place of and her lines above her newest, twelve rows at most', async () => {
     const b = mountBubble();
     await b.presence(presenceOf());
     screen.getByText(THOUGHT.text);
+    expect(document.querySelector('[data-talk]')).toBeNull();
     await b.line('p1', LOOK, true);
+    expect(past()).toEqual([THOUGHT.text]);
     await b.line('p2', LATER, true);
     expect(past()).toEqual([THOUGHT.text, LOOK]);
-    await b.line('p3', '先不打扰你了。', true);
-    expect(past()).toEqual([LOOK, LATER]);
+    expect([...document.querySelectorAll('[data-talk] [data-of="thought"]')].map((el) => el.textContent)).toEqual([`想${THOUGHT.text}`]);
+    for (let i = 3; i <= 13; i++) await b.line(`p${i}`, `第 ${i} 句。`, true);
+    expect(past()).toHaveLength(11);
+    expect(past()[0]).toBe(LATER);
+    expect(past()).not.toContain(THOUGHT.text);
+    expect(past()).not.toContain(LOOK);
   });
 
   it('a row above opens whole in the 通讯窗', async () => {
@@ -953,20 +1010,47 @@ describe('her lines one after another stack in the bubble', () => {
     expect(within(dialog.closest('section') ?? document.body).getAllByText(LOOK).length).toBeGreaterThan(0);
   });
 
-  it('the stack goes with her newest line, and does not come back with the next one', async () => {
+  it('a lone line shows in the bubble, not the float', async () => {
+    const b = mountBubble();
+    await b.presence(presenceOf({ thought: null }));
+    await b.line('p1', LOOK, true);
+    expect(document.querySelector('[data-bubble]')).not.toBeNull();
+    expect(document.querySelector('[data-talk]')).toBeNull();
+  });
+
+  it('the float goes after its newest line\'s time and 1.5 s for each line above; her next line within 90 s brings them back, a later one comes alone', async () => {
     vi.useFakeTimers();
     const b = mountBubble();
     await b.presence(presenceOf({ thought: null }));
     await b.line('p1', LOOK, true);
     await b.line('p2', LATER, true);
-    await flush(async () => vi.advanceTimersByTime(lingerMs(LATER) + 1000));
+    await flush(async () => vi.advanceTimersByTime(lingerMs(LATER) + 1300));
+    expect(said(LATER)).not.toBeNull();
+    await flush(async () => vi.advanceTimersByTime(300));
     expect(said(LOOK)).toBeNull();
     expect(said(LATER)).toBeNull();
+    await flush(async () => vi.advanceTimersByTime(80_000));
     await b.line('p3', '先不打扰你了。', true);
+    expect(past()).toEqual([LOOK, LATER]);
+    await flush(async () => vi.advanceTimersByTime(TALK_GONE_MS));
+    await flush(async () => vi.advanceTimersByTime(91_000));
+    await b.line('p4', '我先忙了。', true);
     expect(past()).toEqual([]);
+    expect(document.querySelector('[data-talk]')).toBeNull();
   });
 
-  it('关闭 puts the whole stack away', async () => {
+  it('回复 turns the float into the 通讯窗 with its rows in their order', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.desktop, 'action').mockResolvedValue();
+    await b.presence(presenceOf({ thought: null }));
+    await b.line('p1', LOOK, true);
+    await b.line('p2', LATER, true);
+    await flush(async () => fireEvent.click(within(document.querySelector<HTMLElement>('[data-talk]')!).getByRole('button', { name: '回复' })));
+    const rows = [...document.querySelectorAll('[data-comm-log] > *')].map((el) => el.textContent);
+    expect(rows).toEqual([LOOK, LATER]);
+  });
+
+  it('关闭 puts the whole talk away: her next line comes alone', async () => {
     const b = mountBubble();
     vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
     await b.presence(presenceOf({ thought: null }));
@@ -975,5 +1059,7 @@ describe('her lines one after another stack in the bubble', () => {
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
     expect(said(LOOK)).toBeNull();
     expect(said(LATER)).toBeNull();
+    await b.line('p3', '先不打扰你了。', true);
+    expect(past()).toEqual([]);
   });
 });

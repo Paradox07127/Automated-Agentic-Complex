@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../../bridge';
 import type { NavTarget } from '../../../shell/nav';
 import { IconBtn } from '../../../ui/IconBtn';
 import { CloseKey } from '../../../ui/game';
 import type { Bar } from '../comm/commReducer';
 import { LineEnd, LineText } from './Speech';
+import { firstOf, TalkHead, TalkLine, useHead, usePinned } from './TalkFloat';
 import type { CommEntry } from './useQuickInput';
 import bubble from './Bubble.module.css';
+import talk from './TalkFloat.module.css';
 import styles from './CommWindow.module.css';
 
 /** With her last line ended, nothing typed and no pointer on it, the window closes after this long. */
@@ -38,28 +39,14 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
 }
 
 /**
- * 通讯窗, the game's remote comm: her head card on the left; her name between two rules over the last three rounds and the
- * input row on the right; ✕ on the top right corner. The log keeps to its newest words unless scrolled up, and its top fades once scrolled.
+ * 通讯窗, the game's remote comm: the talk float's title bar and rows (TalkFloat) with the input row in place of its foot;
+ * 在对话页打开 on the title bar, ✕ on the panel's top right corner. The log keeps to its newest words unless scrolled up,
+ * and its top fades once scrolled.
  */
 export function CommWindow({ name, log, error, go, onOpenChat, onClose, children }: CommWindowProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const [head, setHead] = useState<string | null>(null);
-  useEffect(() => {
-    const bridge = getBridge();
-    if (!bridge.capabilities.avatar) return;
-    let alive = true;
-    void bridge.character.list().then((list) => { if (alive) setHead(list.find((c) => c.active)?.head ?? null); }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
-
-  const msgs = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
-  const [faded, setFaded] = useState(false);
-  useLayoutEffect(() => {
-    const el = msgs.current!;
-    if (pinned.current) el.scrollTop = el.scrollHeight;
-    setFaded(el.scrollTop > 0);
-  }, [log]);
+  const head = useHead();
+  const msgs = usePinned<HTMLDivElement>(log);
 
   const ref = useRef<HTMLElement>(null);
   const [hovered, setHovered] = useState(false);
@@ -76,10 +63,11 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
   }, [talking, hovered, typed, log]);
 
   const last = log.findLast((e) => e.kind === 'her' && e.of === 'line');
+  const who = (i: number) => log[i]?.kind ?? null;
   return (
     <section
       ref={ref}
-      className={styles.comm}
+      className={`${talk.frame} ${styles.comm}`}
       role="dialog"
       aria-label={name}
       data-comm=""
@@ -88,39 +76,21 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
       onMouseLeave={() => setHovered(false)}
       onChange={() => setTyped((n) => n + 1)}
     >
-      <div className={styles.x} data-region="">
-        <CloseKey box={{ width: 26, height: 26 }} label={t('common:actions.close')} onClick={onClose} />
-      </div>
-      <div className={styles.port} aria-hidden="true">
-        {head && <img className={styles.art} src={head} alt="" />}
-      </div>
-      <div className={styles.col}>
-        <div className={styles.top}>
-          <div className={styles.grip} data-drag="">
-            <p className={bubble.name}>{name}</p>
-          </div>
-          <IconBtn icon="g-chat" size="sm" label={t('bubble.openInChat')} onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />
+      <TalkHead name={name} speaking={talking} tools={<IconBtn icon="g-chat" size="sm" label={t('bubble.openInChat')} onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />} />
+      <div className={talk.panel} data-talk-panel="">
+        <div className={talk.x} data-region="">
+          <CloseKey box={{ width: 26, height: 26 }} label={t('common:actions.close')} onClick={onClose} />
         </div>
-        <div
-          ref={msgs}
-          className={styles.msgs}
-          data-comm-log=""
-          data-fade={faded ? '' : undefined}
-          aria-live="polite"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
-            setFaded(el.scrollTop > 0);
-          }}
-        >
-          {log.map((e) =>
+        <div ref={msgs.ref} className={talk.log} data-comm-log="" data-fade={msgs.faded ? '' : undefined} aria-live="polite" onScroll={msgs.onScroll}>
+          {log.map((e, i) =>
             e.kind === 'you' ? (
-              <p key={`you:${e.id}`} className={styles.you}>
-                <span className={styles.mark}>{t('bubble.you')}</span>
+              <TalkLine key={`you:${e.id}`} who="you" first={firstOf(who, i)} head={head}>
                 {e.text}
-              </p>
+              </TalkLine>
             ) : (
-              <Her key={`her:${e.bar.id}`} bar={e.bar} go={go} />
+              <TalkLine key={`her:${e.bar.id}`} who="her" first={firstOf(who, i)} head={head} of={e.of} live>
+                <Her bar={e.bar} go={go} />
+              </TalkLine>
             ),
           )}
         </div>

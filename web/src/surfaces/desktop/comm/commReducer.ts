@@ -61,6 +61,8 @@ export interface CommState {
   run: string | null;
   /** Lines closed before their final: their later deltas are dropped, and the id is forgotten at the final. */
   closed: readonly string[];
+  /** Her main lines with words a newer main bar took the place of, oldest first: several can go within one render. */
+  before: readonly Bar[];
 }
 
 export type CommAction =
@@ -86,7 +88,10 @@ const ENDED = {
   [NO_REPLY]: 'surfaces:agentd.noResponse',
 } as const;
 
-export const INITIAL: CommState = { bars: [], run: null, closed: [] };
+export const INITIAL: CommState = { bars: [], run: null, closed: [], before: [] };
+
+/** How many replaced lines `before` keeps. */
+const BEFORE_KEEP = 12;
 
 /** What an error bar says, and the one next step its code offers. */
 export function failOf(bar: Bar): { reason: string; next: { label: string; to: NavTarget } | null } {
@@ -149,9 +154,10 @@ function settle(bar: Bar, e: LineEvent): Bar | null {
 
 const order = (bars: Bar[]) => [...bars.filter((b) => b.kind === 'main'), ...bars.filter((b) => b.kind === 'side')];
 
-function add(old: Bar[], fresh: Bar): Bar[] {
+function add(s: CommState, old: Bar[], fresh: Bar): Pick<CommState, 'bars' | 'before'> {
   // A new main line replaces the main bar; a side session supersedes the one before it.
-  return order([...old.filter((b) => b.kind !== fresh.kind), fresh]);
+  const gone = fresh.kind === 'main' ? old.filter((b) => b.kind === 'main' && b.text.trim()) : [];
+  return { bars: order([...old.filter((b) => b.kind !== fresh.kind), fresh]), before: gone.length ? [...s.before, ...gone].slice(-BEFORE_KEEP) : s.before };
 }
 
 function onLine(s: CommState, e: LineEvent): CommState {
@@ -170,14 +176,14 @@ function onLine(s: CommState, e: LineEvent): CommState {
   const fresh = settle({ id: e.id, kind, text: e.delta, phase: 'streaming', reason: e.reason, error: null, held: false, left: 0, total: 0,
     speak: e.speak, utterance: e.utterance }, e);
   if (!fresh) return { ...s, run };
-  return { ...s, bars: add(s.bars, fresh), run };
+  return { ...s, ...add(s, s.bars, fresh), run };
 }
 
 function onAccepted(s: CommState, id: string, side: boolean): CommState {
   if (s.bars.some((b) => b.id === id)) return s;
   const kind = side ? 'side' : 'main';
   const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS };
-  return { ...s, bars: add(s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh) };
+  return { ...s, ...add(s, s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh) };
 }
 
 const open = (b: Bar) => b.phase === 'thinking' || b.phase === 'streaming';

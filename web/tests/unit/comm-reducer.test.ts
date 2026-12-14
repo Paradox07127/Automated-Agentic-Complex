@@ -48,6 +48,14 @@ describe('comm reducer', () => {
     expect(s.closed).toEqual([]);
   });
 
+  it('keeps the main lines with words a newer main bar took the place of, oldest first, not a side answer', () => {
+    let s = run(INITIAL, ev('a', '一', { final: true }), ev('b', '二', { final: true }), ev('s', '旁', { lane: 'side' }));
+    s = commReducer(s, { type: 'accepted', id: 'c', side: false });
+    s = commReducer(s, { type: 'accepted', id: 'd', side: false });
+    expect(s.before.map((b) => b.text)).toEqual(['一', '二']);
+    expect(s.bars.map((b) => b.id)).toEqual(['d', 's']);
+  });
+
   it('streams, lingers for the clamped time, fades, then is idle', () => {
     let s = run(INITIAL, ev('a', '你好'), ev('a', '，世界'));
     expect(s.bars).toHaveLength(1);

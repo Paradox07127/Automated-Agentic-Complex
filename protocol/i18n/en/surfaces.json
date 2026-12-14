@@ -22,6 +22,8 @@
     "justNow": "Just now",
     "adjustLimit": "Adjust Limit",
     "voicePreparing": "Preparing voice",
+    "think": "Thought",
+    "talkMeta": "{{time}} │ {{count}} lines",
     "expandPast": "Show full text: {{text}}",
     "reply": "Reply",
     "feedbackFailed": "Couldn't send feedback. You can try again.",

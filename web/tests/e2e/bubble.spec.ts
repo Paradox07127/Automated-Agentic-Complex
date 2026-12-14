@@ -35,6 +35,22 @@ test('通讯窗: the input follows the panel theme, and nothing in it runs out s
   expect(colors[0]).not.toBe(colors[1]);
 });
 
+test('demo=stack: her three lines of one batch all show in the talk float, the newest last', async ({ page }) => {
+  const errors = collectErrors(page);
+  await open(page, { demo: 'stack' });
+  const rows = page.locator('[data-talk] [data-talk-row]');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.last()).toContainText('整理成提交说明');
+  // 回复 turns it into the 通讯窗 in place: same panel, the rows in the same order.
+  const panel = (await page.locator('[data-surface-root="bubble"]').boundingBox())!;
+  await page.locator('[data-talk]').getByRole('button', { name: '回复', exact: true }).click();
+  const log = page.locator('[data-comm] [data-comm-log] > *');
+  await expect(log).toHaveCount(3);
+  await expect(log.first()).toContainText('构建失败在第 42 行');
+  expect(await page.locator('[data-surface-root="bubble"]').boundingBox()).toEqual(panel);
+  expect(errors).toEqual([]);
+});
+
 test('demo=comm: two rounds in the log, the long answer whole, scrolled to its newest words with the top faded', async ({ page }) => {
   const errors = collectErrors(page);
   await open(page, { mode: 'input', demo: 'comm' });
@@ -84,8 +100,9 @@ test('an approval with a long summary and a long command keeps its decision row 
 });
 
 
-test('✕ of her bubble, of a notice strip and of the 通讯窗 rides the card’s top right corner, half out, and stays inside the panel', async ({ page }) => {
-  const cards = [[{ demo: 'thought' }, '[data-bubble]'], [{ demo: 'done' }, '[data-strip]'], [{ mode: 'input' }, '[data-comm]']] as const;
+test('✕ of her bubble, of a notice strip, of the talk float and of the 通讯窗 rides the card’s top right corner, half out, and stays inside the panel', async ({ page }) => {
+  // The talk float and the 通讯窗 have it on their panel's corner, under the title bar.
+  const cards = [[{ demo: 'thought' }, '[data-bubble]'], [{ demo: 'done' }, '[data-strip]'], [{ demo: 'talk' }, '[data-talk] [data-talk-panel]'], [{ mode: 'input' }, '[data-comm] [data-talk-panel]']] as const;
   for (const [params, card] of cards) {
     await open(page, params);
     const box = page.locator(card).first();
