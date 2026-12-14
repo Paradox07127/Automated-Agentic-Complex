@@ -42,7 +42,8 @@ export interface AttentionSample {
   /** null: the front window is a browser whose incognito state couldn't be read. */
   frontIncognito: boolean | null;
   mouse: AttentionWindow | null;
-  idleSeconds: number;
+  /** null: the helper had no reading, which is no input. */
+  idleSeconds: number | null;
   locked: boolean;
   asleep: boolean;
   focusRole: string | null;
@@ -446,7 +447,7 @@ export interface RawAttention {
     /** The focused window's AX title; null when the helper gave none (Windows does not). */
     focusedWindowTitle: string | null } | null;
   mouse: RawWindow | null;
-  idleSeconds: number;
+  idleSeconds: number | null;
   locked: boolean;
   secureInput: boolean;
   focusRole: string | null;
@@ -494,7 +495,7 @@ export function decodeAttention(r: Record<string, unknown>): RawAttention {
         focusedWindowTitle: str(front.focused_window_title) }
       : null,
     mouse: decodeWindow(r.mouse_window),
-    idleSeconds: num(r.idle_s) ?? 0,
+    idleSeconds: num(r.idle_s),
     locked: r.locked === true,
     secureInput: r.secure_input === true,
     focusRole: str(r.focus_role),

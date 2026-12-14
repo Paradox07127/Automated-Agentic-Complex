@@ -309,6 +309,177 @@ test('a helper that comes back keeps a lock: only the poll ends it', async () =>
   assert.deepEqual(t.pauses, [true]);
 });
 
+test('a lock whose unlock was lost ends at the first poll, made 2 s or more after the lock, that reads unlocked', async () => {
+  const t = setup();
+  t.sampler.agentd(true);
+  await t.second();
+  await t.edge('lock');
+  await t.second();
+  assert.deepEqual(t.pauses, [true], 'the read right after the lock does not overrule it');
+  t.advance(14_000);
+  await t.second();
+  assert.deepEqual(t.pauses, [true, false]);
+  assert.equal(t.posts.at(-1)!.edge, 'unlock');
+  assert.ok(t.logs.includes('ATTENTION pause cleared reason=poll_unlocked'), t.logs.join('\n'));
+});
+
+test('a lock the poll reads while paused for the display is recorded: the display wake alone does not resume', async () => {
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ locked: true })) } });
+  await t.edge('display_sleep');
+  t.sampler.agentd(true);
+  t.advance(15_000);
+  await t.second();
+  await t.edge('display_wake');
+  assert.equal(t.sampler.systemPaused, true);
+});
+
+test('the helper\'s unlock and then a late powerMonitor lock: the poll that reads unlocked resumes', async () => {
+  let locked = false;
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ locked })) } });
+  t.sampler.agentd(true);
+  await t.second();
+  locked = true;
+  await t.edge('lock');
+  t.advance(60_000);
+  locked = false;
+  await t.edge('unlock');
+  t.sampler.setSystemLock(true);
+  await settle(20);
+  assert.equal(t.sampler.systemPaused, true);
+  t.advance(15_000);
+  await t.second();
+  assert.equal(t.sampler.systemPaused, false);
+  assert.deepEqual(t.pauses, [true, false, true, false]);
+});
+
+test('a display sleep whose wake was lost ends once the helper\'s idle time drops (input); while it only grows she stays paused', async () => {
+  let idle = 600;
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ idle_s: idle })) } });
+  t.sampler.agentd(true);
+  await t.second();
+  await t.edge('display_sleep');
+  for (let i = 0; i < 3; i++) {
+    idle += 15;
+    t.advance(14_000);
+    await t.second();
+  }
+  assert.equal(t.sampler.systemPaused, true);
+  idle = 2;
+  t.advance(14_000);
+  await t.second();
+  assert.equal(t.sampler.systemPaused, false);
+  assert.equal(t.posts.at(-1)!.edge, 'wake');
+  assert.equal(t.posts.at(-1)!.asleep, false);
+  assert.ok(t.logs.includes('ATTENTION pause cleared reason=input'), t.logs.join('\n'));
+});
+
+test('an idle reading the helper could not take is no input: the display sleep stays', async () => {
+  let idle: number | null = 600;
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ idle_s: idle })) } });
+  t.sampler.agentd(true);
+  await t.second();
+  await t.edge('display_sleep');
+  for (const next of [615, null, 645]) {
+    idle = next;
+    t.advance(14_000);
+    await t.second();
+  }
+  assert.equal(t.sampler.systemPaused, true);
+  assert.deepEqual(t.pauses, [true]);
+});
+
+test('a sample without idle_s or with a null one goes to agentd as idle_s null, not 0', async () => {
+  const missing = sampleResult();
+  delete missing.idle_s;
+  let reply = missing;
+  const t = setup({ helper: { 'attention.sample': () => ok(reply) } });
+  t.sampler.agentd(true);
+  await t.second();
+  assert.equal(t.coarse.at(-1)!.idle_s, null);
+  assert.equal(t.posts.at(-1)!.idle_s, null);
+  assert.equal(t.samples.at(-1)!.idleSeconds, null);
+  reply = sampleResult({ idle_s: null });
+  await t.second();
+  assert.equal(t.coarse.at(-1)!.idle_s, null);
+  assert.equal(t.posts.at(-1)!.idle_s, null);
+});
+
+test('a powerMonitor suspend that arrives after the helper\'s wake ends once the helper sees input', async () => {
+  let idle = 5;
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ idle_s: idle })) } });
+  t.sampler.agentd(true);
+  await t.second();
+  await t.edge('sleep');
+  t.advance(3000);
+  await t.edge('wake');
+  t.sampler.setSystemSleep(true);
+  await settle(20);
+  idle = 20;
+  t.advance(14_000);
+  await t.second();
+  assert.equal(t.sampler.systemPaused, true);
+  idle = 1;
+  t.advance(14_000);
+  await t.second();
+  assert.equal(t.sampler.systemPaused, false);
+});
+
+test('input at the lock screen ends no lock the poll still reads', async () => {
+  let idle = 600;
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ locked: true, idle_s: idle })) } });
+  t.sampler.agentd(true);
+  await t.edge('lock');
+  await t.edge('display_sleep');
+  for (const next of [615, 2, 17, 1]) {
+    idle = next;
+    t.advance(14_000);
+    await t.second();
+  }
+  assert.equal(t.sampler.systemPaused, true);
+  assert.deepEqual(t.pauses, [true]);
+});
+
+test('while agentd is down a paused sampler still polls: a lost unlock ends without agentd, and nothing is posted', async () => {
+  const t = setup();
+  await t.edge('lock');
+  t.advance(15_000);
+  await t.second();
+  assert.deepEqual(t.pauses, [true, false]);
+  assert.equal(t.posts.length + t.coarse.length, 0);
+});
+
+test('agentd that restarts while the screen is locked records the lock its first beat reads', async () => {
+  let locked = false;
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ locked })) } });
+  t.sampler.agentd(true);
+  await t.second();
+  t.sampler.agentd(false);
+  locked = true;
+  t.sampler.agentd(true);
+  await t.second();
+  assert.deepEqual(t.pauses, [true]);
+  assert.equal(t.sampler.systemPaused, true);
+});
+
+test('each pause change is logged with its cause and source', async () => {
+  const t = setup();
+  t.sampler.agentd(true);
+  await t.second();
+  t.sampler.setSystemLock(true);
+  t.sampler.setSystemLock(false);
+  await t.edge('display_sleep');
+  t.advance(3000);
+  await t.edge('display_wake');
+  t.sampler.setSystemSleep(true);
+  t.sampler.setSystemSleep(false);
+  await settle(20);
+  assert.deepEqual(t.logs.filter((l) => l.startsWith('ATTENTION paused=')), [
+    'ATTENTION paused=true cause=lock by=power', 'ATTENTION paused=false cause=unlock by=power',
+    'ATTENTION paused=true cause=display_sleep by=helper', 'ATTENTION paused=false cause=display_wake by=helper',
+    'ATTENTION paused=true cause=sleep by=power', 'ATTENTION paused=false cause=wake by=power',
+  ]);
+});
+
 test('edges while agentd is down send nothing, but the pause still applies', async () => {
   const t = setup();
   await t.edge('lock');

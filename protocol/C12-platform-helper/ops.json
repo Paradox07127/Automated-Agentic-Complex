@@ -137,7 +137,7 @@
       "group": "attention", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {},
       "params_optional": {"include_titles": "bool", "include_input": "bool", "include_audio": "bool", "signals_only": "bool", "include_media": "bool"},
-      "result": {"ts": "num", "front": "front?", "mouse_window": "window?", "idle_s": "num", "locked": "bool",
+      "result": {"ts": "num", "front": "front?", "mouse_window": "window?", "idle_s": "num?", "locked": "bool",
                  "secure_input": "bool", "focus_role": "str?", "focus_native_role": "str?", "focus_window_role": "str?",
                  "focus_window_native_role": "str?", "focus_window_subrole": "str?",
                  "camera_active": "bool?", "mic_active": "bool?", "audio_clients": "arr<audio_client>?",

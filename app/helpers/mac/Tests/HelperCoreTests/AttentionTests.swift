@@ -43,6 +43,15 @@ final class AttentionTests: XCTestCase {
         XCTAssertNil(failed.incognito)
     }
 
+    /// Fast user switching sends the edge `lock`, so a session off the console reads as locked too.
+    func testLockedWhenTheScreenIsLockedOrTheSessionIsOffTheConsole() {
+        XCTAssertTrue(Attention.locked(["CGSSessionScreenIsLocked": true, kCGSessionOnConsoleKey: true]))
+        XCTAssertTrue(Attention.locked([kCGSessionOnConsoleKey: false]))
+        XCTAssertFalse(Attention.locked([kCGSessionOnConsoleKey: true]))
+        XCTAssertFalse(Attention.locked([:]))
+        XCTAssertFalse(Attention.locked(nil))
+    }
+
     func testModifiers() {
         let both = Modifiers.json([.maskAlternate, .maskCommand])
         XCTAssertEqual(both as NSDictionary, ["alt": true, "shift": false, "control": false, "meta": true] as NSDictionary)

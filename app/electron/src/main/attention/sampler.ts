@@ -14,6 +14,8 @@ const WINDOW_EVENT_DEBOUNCE_MS = 120;
 const MEDIA_MAX_AGE_MS = 2 * SIGNALS_MS;
 /** Failed coarse answers in a row after which reading stops until agentd answers again. */
 const COARSE_FAILS_PAUSE = 3;
+/** A read of the helper sent sooner than this after a presence edge may predate it, so it does not overrule it. */
+const SETTLE_MS = 2000;
 type MediaSignals = Pick<RawAttention, 'audioClients' | 'cameraActive' | 'micActive' | 'videoPids' | 'frontGpuBusy' | 'captureIndicator'>;
 
 /** C6 `POST /user/coarse`'s answer: agentd's judgment of the user and her stage after the beat. */
@@ -99,9 +101,16 @@ export class AttentionSampler {
   private pendingEdges: PresenceEdge[] = [];
   /** Kept until a coarse POST that carried the first one succeeded. */
   private coarseEdges: PresenceEdge[] = [];
-  private polledLocked: boolean | null = null;
+  // Edges from either source apply at once; a settled read of the helper's lock overrules the recorded lock, and sleep
+  // ends on a wake from either source, a helper hello or input the helper saw.
   private locked = false;
   private paused = false;
+  /** `now()` of the last presence edge. */
+  private edgeAt = -Infinity;
+  /** The last settled poll's `idle_s` since the last presence edge. */
+  private polledIdle: number | null = null;
+  /** The lock poll while paused with the beats stopped. */
+  private stopPoll: (() => void) | null = null;
   private sending = false;
   private polling = false;
   private last: AttentionSample | null = null;
@@ -196,7 +205,7 @@ export class AttentionSampler {
     this.inputActivity = new InputActivity();
     // A helper that says hello runs on an awake machine; a wake sent while none was running is lost. The lock has its poll.
     const edge = this.sleepState.update({ system: false, display: false });
-    if (edge !== null) this.presence(edge);
+    if (edge !== null) this.presence(edge, 'wake', 'hello');
     if (this.presenceWatched) return;
     void this.ports.helper.request('presence.watch', { enabled: true }).then((r) => {
       if (helperGeneration !== this.helperGeneration) return;
@@ -209,6 +218,8 @@ export class AttentionSampler {
   agentd(running: boolean): void {
     if (running) {
       if (this.beats.running) return;
+      this.stopPoll?.();
+      this.stopPoll = null;
       this.beats.start();
       this.refresh();
     } else {
@@ -224,20 +235,20 @@ export class AttentionSampler {
       void this.ports.axWatch.set('attention', null);
       this.pendingEdges = [];
       this.coarseEdges = [];
-      this.polledLocked = null;
       this.answer = null;
+      this.syncPoll();
     }
   }
 
   /** Host `powerMonitor` lock/unlock signal alongside helper `presence.watch`. */
   setSystemLock(locked: boolean): void {
-    this.presence(locked ? 'lock' : 'unlock');
+    this.presence(locked ? 'lock' : 'unlock', locked ? 'lock' : 'unlock', 'power');
   }
 
   /** Host `powerMonitor` suspend/resume signal alongside helper `presence.watch`. */
   setSystemSleep(asleep: boolean): void {
     const edge = this.sleepState.update({ system: asleep, display: asleep });
-    if (edge !== null) this.presence(edge);
+    if (edge !== null) this.presence(edge, asleep ? 'sleep' : 'wake', 'power');
   }
 
   /** A helper event; `presence.edge` and `workspace.changed` are read. */
@@ -251,11 +262,11 @@ export class AttentionSampler {
     const change = helperEdge(data.edge);
     if (change === null) return;
     if ('lock' in change) {
-      this.presence(change.lock ? 'lock' : 'unlock');
+      this.presence(change.lock ? 'lock' : 'unlock', String(data.edge), 'helper');
       return;
     }
     const edge = this.sleepState.update(change);
-    if (edge !== null) this.presence(edge);
+    if (edge !== null) this.presence(edge, String(data.edge), 'helper');
   }
 
   /** Coalesce related native notifications and requests for a fresh window snapshot. */
@@ -276,13 +287,15 @@ export class AttentionSampler {
 
   /** A beat for the edge now, or as soon as the beat in flight returns; dropped while not sending. The edge that pauses
    *  the beats still goes out. */
-  private presence(edge: PresenceEdge): void {
+  private presence(edge: PresenceEdge, cause: string, by: string): void {
+    this.edgeAt = this.ports.now();
+    this.polledIdle = null;
     const observed = this.beats.running ? this.edges.observe(edge, this.ports.now() / 1000) : null;
     if (observed !== null) {
       this.pendingEdges.push(observed);
       this.coarseEdges.push(observed);
     }
-    this.pauseRendering(edge);
+    this.pauseRendering(edge, cause, by);
     if (observed !== null) {
       this.workspaceDirty = true;
       this.tick();
@@ -290,29 +303,55 @@ export class AttentionSampler {
   }
 
   /** Runs whether or not beats are being sent. */
-  private pauseRendering(edge: PresenceEdge): void {
+  private pauseRendering(edge: PresenceEdge, cause: string, by: string): void {
     if (edge === 'lock' || edge === 'unlock') this.locked = edge === 'lock';
     const paused = this.locked || this.sleepState.asleep;
     if (paused === this.paused) return;
     this.paused = paused;
+    this.ports.log(`ATTENTION paused=${paused} cause=${cause} by=${by}`);
     this.mediaSample = null;
     this.mediaDue = false;
     this.ports.onSystemPaused?.(paused);
     this.beats.setPaused(paused);
+    this.syncPoll();
   }
 
-  /** The beats' poll while paused: the helper has no lock-only op, so only `locked` of a sample without titles,
-   *  input or audio is read. */
+  /** The lock poll runs while paused: in the beats while agentd runs, else on its own. */
+  private syncPoll(): void {
+    if (this.paused && !this.beats.running) {
+      this.stopPoll ??= this.ports.every(AttentionBeats.PAUSED_INTERVAL_MS, () => { void this.pollLock(); });
+    } else {
+      this.stopPoll?.();
+      this.stopPoll = null;
+    }
+  }
+
+  /** The edge a read of the helper's lock, sent at `sentAt`, makes: none while it agrees or is not settled. */
+  private lockRead(locked: boolean, sentAt: number, by: string): PresenceEdge | null {
+    if (locked === this.locked || sentAt - this.edgeAt < SETTLE_MS) return null;
+    if (!locked && this.paused) this.ports.log(`ATTENTION pause cleared reason=${by}_unlocked`);
+    return locked ? 'lock' : 'unlock';
+  }
+
+  /** The poll while paused: the helper has no lock-only op, so only `locked` and `idle_s` of a sample without titles,
+   *  input or audio are read. */
   private async pollLock(): Promise<void> {
     if (this.polling) return;
     this.polling = true;
+    const sentAt = this.ports.now();
     try {
       const reply = await this.ports.helper.request('attention.sample', { signals_only: true, include_media: false });
-      if (!reply.ok) return;
-      const locked = reply.result.locked === true;
-      const was = this.polledLocked;
-      this.polledLocked = locked;
-      if (was !== null && was !== locked) this.presence(locked ? 'lock' : 'unlock');
+      if (!reply.ok || sentAt - this.edgeAt < SETTLE_MS) return;
+      const idle = typeof reply.result.idle_s === 'number' ? reply.result.idle_s : null;
+      // Until the next input the idle time only grows, whichever clock the helper counts it on.
+      const input = idle !== null && this.polledIdle !== null && idle < this.polledIdle;
+      const lock = this.lockRead(reply.result.locked === true, sentAt, 'poll');
+      if (lock !== null) this.presence(lock, lock, 'poll');
+      if (input && this.sleepState.asleep) {
+        this.ports.log('ATTENTION pause cleared reason=input');
+        this.presence(this.sleepState.update({ system: false, display: false })!, 'input', 'poll');
+      }
+      this.polledIdle = idle;
     } finally {
       this.polling = false;
     }
@@ -329,7 +368,7 @@ export class AttentionSampler {
   }
 
   private async beat(mediaDue: boolean): Promise<void> {
-    const generation = this.beatGeneration, revision = this.workspaceRevision, pauseMark = this.pauseMark;
+    const generation = this.beatGeneration, revision = this.workspaceRevision, pauseMark = this.pauseMark, sentAt = this.ports.now();
     let posted = false;
     let coarseSent = false;
     let opened = false;
@@ -338,16 +377,15 @@ export class AttentionSampler {
       const sampled = await this.sample(aware, mediaDue);
       if (sampled === null || generation !== this.beatGeneration || revision !== this.workspaceRevision) return;
       const { sample: current, raw, coarse, mainHeight, videoRect, full } = sampled;
-      if (this.polledLocked !== null && this.polledLocked !== current.locked) {
-        const edge = current.locked ? 'lock' : 'unlock';
-        this.pauseRendering(edge);
+      const edge = this.lockRead(current.locked, sentAt, 'beat');
+      if (edge !== null) {
+        this.pauseRendering(edge, edge, 'beat');
         const observed = this.edges.observe(edge, current.ts);
         if (observed !== null) {
           this.pendingEdges.push(observed);
           this.coarseEdges.push(observed);
         }
       }
-      this.polledLocked = current.locked;
       current.edge = this.pendingEdges.shift() ?? null;
       coarse.edge = this.coarseEdges[0] ?? null;
       this.last = current;

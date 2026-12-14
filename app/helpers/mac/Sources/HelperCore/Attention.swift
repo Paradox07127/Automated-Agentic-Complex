@@ -34,13 +34,12 @@ enum Attention {
         }
         let mouse = signalsOnly ? nil : CGEvent(source: nil)?.location
         let under = mouse.flatMap { p in windows.first { $0.bounds.contains(p) } }
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
         let focus = signalsOnly ? (role: nil, windowRole: nil, windowSubrole: nil) : focusRoles()
         var result: [String: Any] = [
             "ts": Date().timeIntervalSince1970, "front": front ?? NSNull(),
             "mouse_window": under.map { Windows.json($0, titles: titles, ids: ids) } ?? NSNull(),
             "idle_s": CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!),
-            "locked": session?["CGSSessionScreenIsLocked"] as? Bool ?? false, "secure_input": IsSecureEventInputEnabled(),
+            "locked": locked(CGSessionCopyCurrentDictionary() as? [String: Any]), "secure_input": IsSecureEventInputEnabled(),
             "focus_role": JSON.optional(focus.role), "focus_native_role": JSON.optional(focus.role),
             "focus_window_role": JSON.optional(focus.windowRole), "focus_window_native_role": JSON.optional(focus.windowRole),
             "focus_window_subrole": JSON.optional(focus.windowSubrole),
@@ -61,6 +60,12 @@ enum Attention {
                                      "click": min(idle(.leftMouseDown), idle(.rightMouseDown))]
         }
         return .success(result)
+    }
+
+    /// `locked` of the session dictionary `CGSessionCopyCurrentDictionary` gives: the screen is locked, or fast user
+    /// switching took the session off the console, which `presence.watch` also sends as `lock`.
+    static func locked(_ session: [String: Any]?) -> Bool {
+        session?["CGSSessionScreenIsLocked"] as? Bool == true || session?[kCGSessionOnConsoleKey] as? Bool == false
     }
 
     /// A `front`; `focused_window_title` only when titles were asked (`focusedWindowTitle` not nil).

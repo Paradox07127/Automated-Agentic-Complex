@@ -440,11 +440,12 @@ bool session_locked() {
     return locked;
 }
 
-double idle_seconds() {
+// Null when Windows gives no reading: 0 would read as input just now.
+json::Value idle_seconds() {
     LASTINPUTINFO last{};
     last.cbSize = sizeof last;
-    if (!GetLastInputInfo(&last)) return 0;
-    return static_cast<DWORD>(GetTickCount() - last.dwTime) / 1000.0;
+    if (!GetLastInputInfo(&last)) return json::null();
+    return json::number(static_cast<DWORD>(GetTickCount() - last.dwTime) / 1000.0);
 }
 
 // The foreground window's app, with the foreground window, else that app's front-most window on screen.
@@ -594,7 +595,7 @@ Outcome attention_sample(const json::Value& params) {
     result.set("ts", json::number(unix_seconds(now)));
     result.set("front", signals_only ? json::null() : front_json(windows, pid, front, titles, apps));
     result.set("mouse_window", signals_only ? json::null() : mouse_window(windows, titles, apps));
-    result.set("idle_s", json::number(idle_seconds()));
+    result.set("idle_s", idle_seconds());
     result.set("locked", json::boolean(session_locked()));
     result.set("secure_input", json::boolean(focus_password(pid)));
     if (signals_only) {
