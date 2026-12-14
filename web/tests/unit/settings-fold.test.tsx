@@ -264,7 +264,7 @@ describe('通知方式 kinds whose source is off', () => {
 
 describe('系统权限 a feature that is off needs', () => {
   it('are listed but not counted as missing', async () => {
-    // automation is denied, and only agent sessions, tasks and the other kernels use it.
+    // automation is denied, and only agent sessions and the outside kernels use it.
     render(
       <Host perms={PERMISSIONS}>
         <SeeGroup />
@@ -273,7 +273,7 @@ describe('系统权限 a feature that is off needs', () => {
     expect(row('perms')!.textContent).toContain('开着的功能所需权限都已授予');
     await click(screen.getByRole('button', { name: /^各项权限/ }));
     const denied = row('automation')!.querySelector('[data-stub="StatusTag"]')!;
-    expect(denied.textContent).toBe('未授予');
+    expect(denied.textContent).toBe('未允许');
     const tone = denied.getAttribute('data-tone');
     cleanup();
     pluginsOn('coding_sessions');
@@ -286,7 +286,8 @@ describe('系统权限 a feature that is off needs', () => {
     expect(row('automation')!.querySelector('[data-stub="StatusTag"]')!.getAttribute('data-tone')).not.toBe(tone);
   });
 
-  it('give the 隐私与数据 tab no 需要注意 mark for them', async () => {
+  // The fake shell: 自动化（终端） denied, 自动化（浏览器） and 输入监控 undetermined.
+  async function page() {
     await pluginsSaved();
     const root = createRootRoute({ component: SettingsPage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&group=privacy'] }) });
@@ -295,12 +296,20 @@ describe('系统权限 a feature that is off needs', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    // The fake shell: 自动化（终端） denied, 自动化（浏览器） and 输入监控 undetermined; only 语音 is on of their features.
-    await waitFor(() => expect(document.querySelector('[data-row="inputMonitoring"] [data-k="attn"]')).not.toBeNull());
-    expect(document.querySelector('[data-row="automation"] [data-k="attn"]')).toBeNull();
-    expect(document.querySelector('[data-row="browserAutomation"] [data-k="attn"]')).toBeNull();
-    const marks = screen.getAllByRole('img', { name: /有需要注意的设置/ }).map((m) => m.getAttribute('aria-label')).join('\n');
-    expect(marks).toContain('输入监控');
-    expect(marks).not.toContain('自动化');
+    await waitFor(() => expect(row('perms')?.textContent).toMatch(/已授予|未授权/));
+  }
+  const tabMark = () => within(screen.getByRole('tab', { name: /隐私与数据/ })).queryByRole('img', { name: /有需要注意的设置/ })?.getAttribute('aria-label') ?? null;
+
+  it('give the 隐私与数据 tab no 需要注意 mark for them', async () => {
+    await page();
+    expect(tabMark()).toBeNull();
+    for (const id of ['automation', 'browserAutomation', 'inputMonitoring']) expect(document.querySelector(`[data-row="${id}"] [data-k="attn"]`), id).toBeNull();
+  });
+
+  it('mark the tab once a feature that is on needs one, naming the permission and the feature', async () => {
+    pluginsOn('coding_sessions');
+    await page();
+    await waitFor(() => expect(tabMark()).toBe('有需要注意的设置（自动化（终端）未允许，智能体会话在用）'));
+    expect(document.querySelector('[data-row="automation"] [data-k="attn"]')).not.toBeNull();
   });
 });

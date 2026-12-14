@@ -3,9 +3,9 @@ import { collectErrors } from './shots.ts';
 
 // Settings drawn after the game's settings panel: the outbound plate, the error demo and the kernel draft bar.
 
-test('a type in the outbound plate jumps to its setting row', async ({ page }) => {
+test('a reading in the outbound flow jumps to its setting row', async ({ page }) => {
   await page.goto('main.html#/settings?plugins=all&group=privacy&still=1');
-  await page.getByRole('region', { name: '外发总览' }).getByRole('button', { name: '截图', exact: true }).click();
+  await page.getByRole('region', { name: '外发总览' }).getByRole('button', { name: /^截图（.*：送到模型服务，前往设置$/ }).click();
   await expect(page).toHaveURL(/item=shot/);
   await expect(page.locator('#set-shot')).toBeInViewport();
 });

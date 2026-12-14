@@ -199,7 +199,9 @@
   {
     "id": "coding_sessions",
     "default": false,
-    "permissions": [],
+    "permissions": [
+      "automation"
+    ],
     "required_services": [],
     "requires": [],
     "cost": "none",
@@ -275,7 +277,9 @@
   {
     "id": "harness_bridge",
     "default": false,
-    "permissions": [],
+    "permissions": [
+      "automation"
+    ],
     "required_services": [],
     "requires": [],
     "cost": "own_account",

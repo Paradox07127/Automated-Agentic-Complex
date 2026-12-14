@@ -50,4 +50,7 @@ export const demos: Demo[] = [
   { name: 'perm-light', params: { group: 'privacy', theme: 'light' } }, // 输入监控行 + 允许
   { name: 'privacy-agentdoff', params: { group: 'privacy', demo: 'agentdoff', item: 'mask' } }, // agentd 断开：依赖它的行只读
   { name: 'privacy-agentdoff-light', params: { group: 'privacy', demo: 'agentdoff', item: 'mask', theme: 'light' } },
+  { name: 'privacy-flow', params: { group: 'privacy', plugins: 'all' } }, // 外部数据流向：每项功能开着，动作生成与动捕的服务也列出
+  { name: 'privacy-flow-light', params: { group: 'privacy', plugins: 'all', theme: 'light' } },
+  { name: 'privacy-perms-unused', params: { group: 'privacy', item: 'automation' } }, // 默认功能下：自动化（终端）没有开着的功能需要，置灰
 ];

@@ -104,7 +104,7 @@ export function DataSections() {
         <SetRow
           id="delrecent"
           title={labelOf('delrecent')}
-          desc={t('data.recentDesc')}
+          desc={i18next.t('settings:outbound.erase.recent')}
           control={RANGES.map((range) => {
             const x = t(`data.range.${range}`);
             return (
@@ -117,7 +117,7 @@ export function DataSections() {
         <SetRow
           id="delact"
           title={labelOf('delact')}
-          desc={t('data.actDesc')}
+          desc={i18next.t('settings:outbound.erase.act')}
           control={
             <Btn variant="danger" disabled={ro} disabledReason={t('shared.agentdOff')} onClick={() => ask(dataConfirm('delact'), () => clearAttention().then((r) => t('data.cleared', { activity: r.deleted, trace: r.trace_deleted })), (error) => t('data.clearFailed', { error }))}>
               {t('data.clearButton')}
@@ -127,7 +127,7 @@ export function DataSections() {
         <SetRow
           id="delall"
           title={labelOf('delall')}
-          desc={t('data.allDesc')}
+          desc={i18next.t('settings:outbound.erase.all')}
           control={
             <Btn variant="danger" tail="del" disabled={groupRo} disabledReason={t('shared.cantOperate')} onClick={wipe}>
               {t('data.deleteAllButton')}

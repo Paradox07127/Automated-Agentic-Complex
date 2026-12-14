@@ -169,7 +169,15 @@
       "purpose": "システム通知を送るために使います",
       "feature": "システム通知",
       "tip": "アプリがシステム通知を送れるようにします。「設定 › 一般」でシステム通知がONで、オペレーターが非表示またはアプリが全画面のとき、リマインダーは通知センターから届きます。"
-    }
+    },
+    "state": {
+      "granted": "許可済み",
+      "denied": "未許可",
+      "notDetermined": "未確認",
+      "unsupported": "このシステムでは不要"
+    },
+    "noFeature": "ONの機能で使うものはありません",
+    "attention": "{{perm}}が未許可：{{features}}で使用中"
   },
   "diag": {
     "redaction": {
@@ -397,9 +405,9 @@
   },
   "outbound": {
     "shot": "スクリーンショット",
-    "wintext": "ウィンドウ文字",
+    "wintext": "ウィンドウのタイトルと文字",
     "web": "Web本文",
-    "typing": "入力したテキスト",
+    "typing": "入力中のテキスト",
     "modelService": "モデルサービス",
     "label": "外部送信の概要",
     "goRow": "この設定へ移動",
@@ -408,7 +416,34 @@
     "none": "なし",
     "mask": "伏せ字 {{state}}",
     "off": "OFF",
-    "shots": "日報で確認 ›"
+    "shots": "日報で確認 ›",
+    "chat": "会話の内容（音声と文字）",
+    "agentSessions": "エージェントセッションの記録",
+    "tts": "音声（合成に送るテキスト）",
+    "motion": "モーションの説明",
+    "mocap": "モーションキャプチャ動画",
+    "colRead": "読み取る内容",
+    "colFilter": "送信前",
+    "colDest": "送信先",
+    "notOn": "OFF",
+    "deny": "除外リスト：{{n}} 件",
+    "allowList": "許可リストのみ：{{n}} 件",
+    "listsOff": "除外リスト：{{feature}}をONにすると使えます",
+    "ttsService": "音声合成サービス",
+    "motionService": "モーション生成サービス",
+    "mocapService": "モーションキャプチャサービス",
+    "local": "このPC内、外部送信なし",
+    "to": "→ {{dest}}",
+    "goOn": "{{label}}：{{dest}}へ送信、設定へ移動",
+    "goOff": "{{label}}：OFF、設定へ移動",
+    "goUnread": "{{label}}：未読み取り、設定へ移動",
+    "goNode": "{{label}}：{{state}}、設定へ移動",
+    "shotsToday": "今日 {{used}}/{{limit}} 枚",
+    "erase": {
+      "recent": "直近15分・1時間・今日の画面観察記録を、関連する活動要約と派生した記憶ごと削除します。削除すると元に戻せません",
+      "act": "すべての画面観察記録、操作タイムライン、活動要約、派生した記憶とTraceイベントを削除します。削除すると元に戻せません",
+      "all": "記憶・会話・タスク・活動記録・Trace・ログを削除します（設定とAPIキーは残ります）。削除すると元に戻せません"
+    }
   },
   "scope": {
     "noFolder": "フォルダが選ばれていません",

@@ -52,12 +52,14 @@ async function unfoldPerms() {
 describe('settings on the Windows shell', () => {
   beforeEach(installWindows);
 
-  it('lists only the permissions the shell reads', async () => {
+  it('says the permissions the shell does not read are not needed here, with nothing to do on them', async () => {
     await mount('&group=privacy');
     await unfoldPerms();
-    await waitFor(() => expect(row('microphone')?.textContent).toContain('已授予'));
-    for (const id of [...MAC_ONLY, 'notifications']) expect(row(id), id).toBeNull();
-    for (const label of ['屏幕录制', '辅助功能', '输入监控', '自动化']) expect(screen.queryByText(label), label).toBeNull();
+    await waitFor(() => expect(row('microphone')?.textContent).toContain('已允许'));
+    for (const id of [...MAC_ONLY, 'notifications']) {
+      expect(row(id)?.querySelector('[data-stub="StatusTag"]')?.textContent, id).toBe('此系统不需要');
+      expect(within(row(id) as HTMLElement).queryAllByRole('button', { name: /请求授权|打开系统设置|重新检测/ }), id).toEqual([]);
+    }
   });
 
   /** Each group with a text that shows once its reads are in. */
@@ -116,10 +118,10 @@ describe('settings on the Windows shell', () => {
     expect(found.textContent).not.toContain('屏幕录制');
   });
 
-  it('finds no hidden permission and no macOS row in search', async () => {
+  it('finds every permission row and no macOS row in search', async () => {
     await mount('&q=系统权限');
-    // The summary row and the one permission the shell reads, once its read is in.
-    expect((await screen.findByRole('list', { name: '搜索结果 2 项' })).textContent).toContain('麦克风与语音识别');
+    // The summary row and each permission, those the shell does not read included, once its read is in.
+    expect((await screen.findByRole('list', { name: '搜索结果 8 项' })).textContent).toContain('麦克风与语音识别');
     cleanup();
     await mount('&q=通知');
     const found = await screen.findByRole('list', { name: /^搜索结果/ });

@@ -1,21 +1,35 @@
 import { useTranslation } from 'react-i18next';
+import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { VOICE_PROVIDERS, voiceSource } from '../../domain/voiceState';
 import i18next from '../../i18n';
-import { usePlugins } from '../../shell/plugins';
+import { usePlugins, type PluginState } from '../../shell/plugins';
+import { Btn } from '../../ui';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
-import { Btn, Pill } from '../../ui';
-import { REGISTRY, rowShown } from './registry';
+import { labelOf, REGISTRY, rowShown } from './registry';
 import { Slab } from './Slab';
-import styles from './groups.module.css';
+import styles from './Outbound.module.css';
 
-/** One data type that can leave the machine: on (null: an agentd switch it depends on was not read), and the row its switch lives on. */
-interface OutRow {
-  key: string;
+/** What a plug-in sends out (plugins.json `outbound`). */
+type Kind = (typeof PLUGINS)[number]['outbound'][number];
+
+/** One reading that can leave the machine: on (null: a switch it depends on was not read), and the row its switch lives on. */
+interface Source {
+  kind: Kind;
   label: string;
   row: string;
-  /** What of the type leaves, when a setting narrows it. */
+  /** What of the reading leaves, when a setting narrows it. */
   detail?: string;
   on: boolean | null;
+}
+
+/** A node of the 发送前 and 送到哪里 columns: its name, its value now, and the row that sets it. */
+interface Stop {
+  label: string;
+  value: string | null;
+  row: string;
+  /** Greyed: nothing passes it now. */
+  dim?: boolean;
 }
 
 /** privacy.py `saved_consent`: the window text `screen_context_level` (setting `grain`) lets out. */
@@ -24,6 +38,16 @@ const GRAIN_DETAIL: Record<string, string> = {
   get focused() { return i18next.t('settingsItems:options.screen_context_level.focused'); },
   get window() { return i18next.t('settingsItems:options.screen_context_level.window'); },
 };
+
+/** The outbound kinds that name a service, with the row that sets it up; the other kinds are readings the role kernel interprets. */
+const SERVICE: Partial<Record<Kind, { readonly label: string; row: string }>> = {
+  kernel: { get label() { return i18next.t('settings:outbound.modelService'); }, row: 'kcur' },
+  tts: { get label() { return i18next.t('settings:outbound.ttsService'); }, row: 'voiceProvider' },
+  motion: { get label() { return i18next.t('settings:outbound.motionService'); }, row: 'svc_motion' },
+  mocap: { get label() { return i18next.t('settings:outbound.mocapService'); }, row: 'svc_mocap' },
+};
+
+const destOf = (k: Kind): Kind => (SERVICE[k] ? k : 'kernel');
 
 /** Whether the selected role kernel is a cloud model; null when the kernel was not read. Pi on a keyless local service is held to loopback by agentd. */
 function kernelCloud(kernel: unknown, acct: unknown): boolean | null {
@@ -37,58 +61,132 @@ function allowed(...states: Array<boolean | null>): boolean | null {
   return states.includes(null) ? null : true;
 }
 
-/** Each observation type the role kernel interprets, and whether it goes to the cloud under the switches on this page. */
-function useOutboundRows(): OutRow[] {
-  const { model, perms } = useSettings();
+/** A kind is collected only while a plug-in listing it in plugins.json `outbound` runs. */
+const sending = (k: Kind, plugins: PluginState) => PLUGINS.some((p) => plugins[p.id] && (p.outbound as readonly Kind[]).includes(k));
+
+/** Each reading and whether it is collected and sent under the switches now; the motion services' only while their feature runs. */
+function useSources(): Source[] {
+  const { model, perms, diag } = useSettings();
   const plugins = usePlugins();
   const on = (id: string) => {
     const value = model.value(id);
     return typeof value === 'boolean' ? value : null;
   };
   const shot = perms.find((p) => p.kind === 'screenRecording')?.state;
-  const cloud = kernelCloud(model.value('kernel'), model.value('acct'));
   const grain = model.value('grain');
   const windowText = typeof grain === 'string' ? grain !== 'status' : null;
-  // A setting's data is collected only while the plug-in owning it runs.
-  const toCloud = (id: string, permitted: boolean | null = true) => allowed(rowShown(id, plugins, true), on(id), permitted, cloud);
+  // A setting's data is collected only while the plug-in owning its row runs.
+  const read = (k: Kind, id: string, permitted: boolean | null = true) => allowed(sending(k, plugins), rowShown(id, plugins, true), on(id), permitted);
+  const label = (k: 'chat' | 'wintext' | 'web' | 'typing' | 'shot' | 'agentSessions' | 'tts' | 'motion' | 'mocap') => i18next.t(`settings:outbound.${k}`);
+  const used = diag.screenshots;
   return [
-    { key: 'shot', label: i18next.t('settings:outbound.shot'), row: 'shot', on: toCloud('shot', shot ? shot === 'granted' : null) },
+    // AI 对话's switch runs light_ai, or harness_bridge under an outside kernel: your words always go to the role kernel then.
+    { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: plugins.light_ai || plugins.harness_bridge },
     // At `status` saved_consent turns window text off whatever its own switch says.
-    { key: 'wintext', label: i18next.t('settings:outbound.wintext'), row: 'wintext', ...(typeof grain === 'string' && { detail: GRAIN_DETAIL[grain] }), on: toCloud('wintext', windowText) },
-    { key: 'web', label: i18next.t('settings:outbound.web'), row: 'web', on: toCloud('web') },
-    { key: 'typing', label: i18next.t('settings:outbound.typing'), row: 'typing', on: toCloud('typing') },
-    { key: 'agent_sessions', label: i18next.t('plugins:coding_sessions'), row: 'plugins.coding_sessions', on: toCloud('agent_sessions') },
+    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(typeof grain === 'string' && { detail: GRAIN_DETAIL[grain] }), on: read('wintext', 'wintext', windowText) },
+    { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },
+    { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
+    { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot ? shot === 'granted' : null) },
+    { kind: 'agent_sessions', label: label('agentSessions'), row: 'plugins.coding_sessions', on: read('agent_sessions', 'agent_sessions') },
+    { kind: 'tts', label: label('tts'), row: 'plugins.voice', on: sending('tts', plugins) },
+    ...(['motion', 'mocap'] as const).filter((k) => sending(k, plugins)).map((k) => ({ kind: k, label: label(k), row: k === 'motion' ? 'plugins.motion_generation' : 'plugins.motion_capture', on: true })),
   ];
 }
 
-/** 会离开这台电脑的: the types sent out now and where to (kernel and service), whether redaction is on, and the way to today's screenshots on 每日简报. */
+/** 外部数据流向: what she reads, then redaction and the lists, then the services it goes to; one lane per service, each node opens its row.
+ *  Under 1040 px the three columns stack, and each reading names where it goes. */
 export function OutboundPlate() {
-  const { diag, model, goPage, goRow } = useSettings();
+  const { diag, model, blacklist, goPage, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
-  const rows = useOutboundRows();
-  const out = rows.filter((r) => r.on === true);
-  const unread = rows.some((r) => r.on == null);
+  const plugins = usePlugins();
+  const sources = useSources();
+  const lanes = [...new Set(sources.map((s) => destOf(s.kind)))];
+
   const kernel = String(model.value('kernel') ?? '');
   const svc = String(model.value('svc') ?? '');
-  const dest = kernel === 'pi' ? `Pi │ ${SVC.find((o) => o.value === svc)?.label ?? t('outbound.modelService')}` : (KERNEL_LABEL[kernel] ?? t('rows.kernel'));
+  const cloud = kernelCloud(model.value('kernel'), model.value('acct'));
+  const kernelName = kernel === 'pi' ? `Pi │ ${SVC.find((o) => o.value === svc)?.label ?? t('outbound.modelService')}` : (KERNEL_LABEL[kernel] ?? t('rows.kernel'));
+  const voiceLocal = diag.voiceSource ? diag.voiceSource.provider === 'local-gsv' : model.value('voiceProvider') === 'gsv_cpp';
+  const voiceName = (diag.voiceSource && voiceSource(diag.voiceSource.provider)) ?? VOICE_PROVIDERS.find((p) => p.value === model.value('voiceProvider'))?.label ?? null;
+  // The motion services' lanes show only while their features run.
+  const value: Record<string, string | null> = {
+    kernel: cloud === false ? `${kernelName} │ ${t('outbound.local')}` : kernelName,
+    tts: voiceLocal ? t('outbound.local') : voiceName,
+    motion: t('common:status.on'),
+    mocap: t('common:status.on'),
+  };
+
   const mask = model.value('mask');
+  const listShown = rowShown('exclude', plugins, true);
+  const lists: Stop = !listShown
+    ? { label: labelOf('exclude'), value: t('outbound.listsOff', { feature: labelOf('plugins.screen_awareness') }), row: 'plugins.screen_awareness', dim: true }
+    : {
+        label: labelOf('exclude'),
+        value: !blacklist ? null : blacklist.mode === 'allow'
+          ? t('outbound.allowList', { n: Object.values(blacklist.allow).flat().length })
+          : t('outbound.deny', { n: (['app_names', 'bundle_ids', 'domains', 'title_patterns'] as const).reduce((n, f) => n + blacklist[f].length, 0) }),
+        row: 'exclude',
+      };
+  const filters: Stop[] = [
+    { label: labelOf('mask'), value: mask === true ? t('common:status.on') : mask === false ? t('outbound.off') : null, row: 'mask', dim: mask !== true },
+    lists,
+  ];
+
   return (
-    <Slab id="out" variant="plate" label={t('outbound.label')}>
-      <div className={styles.out}>
-        <span className={styles.outLbl}>{REGISTRY.find((r) => r.id === 'out')?.label}</span>
-        <span className={styles.flow}>
-          {out.map((r) => (
-            <Btn key={r.key} variant="ghost" size="sm" tip={t('outbound.goRow')} onClick={() => goRow(r.row)}>
-              {r.detail ? t('outbound.withDetail', { label: r.label, detail: r.detail }) : r.label}
-            </Btn>
-          ))}
-          {out.length === 0 && <Pill dashed>{unread ? t('outbound.unread') : t('outbound.none')}</Pill>}
-          <span className={styles.to}>
-            → <b>{dest}</b> │ {t('outbound.mask', { state: mask === true ? t('common:status.on') : mask === false ? t('outbound.off') : '—' })}
-          </span>
-        </span>
-        {diag.screenshots && <Btn variant="link" onClick={() => goPage({ page: 'overview', tab: 'tm' })}>{t('outbound.shots')}</Btn>}
+    <Slab id="out" variant="plate" label={t('outbound.label')} title={REGISTRY.find((r) => r.id === 'out')?.label}>
+      <div className={styles.flow}>
+        <span className={styles.head} data-col="1">{t('outbound.colRead')}</span>
+        <span className={styles.head} data-col="3">{t('outbound.colFilter')}</span>
+        <span className={styles.head} data-col="5">{t('outbound.colDest')}</span>
+        {lanes.map((lane) => {
+          const from = sources.filter((s) => destOf(s.kind) === lane);
+          const live = from.some((s) => s.on === true);
+          const dest = SERVICE[lane]!;
+          return [
+            <div key={`${lane}-src`} className={styles.cell} data-col="1" data-live={live}>
+              {from.map((s) => (
+                <SourceNode key={s.kind} s={s} dest={dest.label} onGo={() => goRow(s.row)} />
+              ))}
+            </div>,
+            <span key={`${lane}-g1`} className={styles.gut} data-col="2" data-live={live} aria-hidden="true" />,
+            <div key={`${lane}-mid`} className={styles.cell} data-col="3" data-live={live} data-empty={lane !== 'kernel' || undefined}>
+              {lane === 'kernel' && filters.map((f) => <StopNode key={f.row} stop={f} onGo={() => goRow(f.row)} />)}
+            </div>,
+            <span key={`${lane}-g2`} className={styles.gut} data-col="4" data-live={live} aria-hidden="true" />,
+            <div key={`${lane}-dst`} className={styles.cell} data-col="5">
+              <StopNode stop={{ label: dest.label, value: value[lane] ?? null, row: dest.row, dim: !live }} onGo={() => goRow(dest.row)} />
+            </div>,
+          ];
+        })}
       </div>
+      {diag.screenshots && (
+        <div className={styles.foot}>
+          <Btn variant="link" onClick={() => goPage({ page: 'overview', tab: 'tm' })}>{t('outbound.shots')}</Btn>
+        </div>
+      )}
     </Slab>
+  );
+}
+
+function SourceNode({ s, dest, onGo }: { s: Source; dest: string; onGo: () => void }) {
+  const { t } = useTranslation('settings');
+  const name = s.detail ? t('outbound.withDetail', { label: s.label, detail: s.detail }) : s.label;
+  const aria = s.on === true ? t('outbound.goOn', { label: name, dest }) : s.on === false ? t('outbound.goOff', { label: name }) : t('outbound.goUnread', { label: name });
+  return (
+    <button type="button" className={styles.node} data-on={s.on === true} aria-label={aria} title={t('outbound.goRow')} onClick={onGo}>
+      <span className={styles.name}>{s.label}</span>
+      {s.detail && <span className={styles.detail}>{s.detail}</span>}
+      {s.on === true ? <span className={styles.to}>{t('outbound.to', { dest })}</span> : <span className={styles.state}>{s.on === false ? t('outbound.notOn') : t('outbound.unread')}</span>}
+    </button>
+  );
+}
+
+function StopNode({ stop, onGo }: { stop: Stop; onGo: () => void }) {
+  const { t } = useTranslation('settings');
+  return (
+    <button type="button" className={styles.node} data-on={!stop.dim} aria-label={t('outbound.goNode', { label: stop.label, state: stop.value ?? t('outbound.unread') })} title={t('outbound.goRow')} onClick={onGo}>
+      <span className={styles.name}>{stop.label}</span>
+      <span className={styles.detail}>{stop.value ?? t('outbound.unread')}</span>
+    </button>
   );
 }

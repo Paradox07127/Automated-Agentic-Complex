@@ -1,0 +1,201 @@
+/* 外部数据流向: three columns (what she reads, before sending, where it goes) with a gutter between each; one grid row per service. */
+.flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) var(--ef-sp-32) minmax(0, 1fr) var(--ef-sp-32) minmax(0, 1fr);
+  align-items: center;
+  row-gap: var(--ef-sp-12);
+}
+
+.head {
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
+}
+
+.head[data-col='1'] {
+  grid-column: 1;
+}
+
+.head[data-col='3'] {
+  grid-column: 3;
+}
+
+.head[data-col='5'] {
+  grid-column: 5;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+}
+
+/* The readings of a lane join on a bus at their right edge, which the gutter carries on. */
+.cell[data-col='1'] {
+  align-self: stretch;
+  justify-content: center;
+  padding-right: var(--ef-sp-12);
+  border-right: 2px solid var(--ef-line-strong);
+}
+
+.cell[data-col='1'][data-live='true'] {
+  border-right-color: var(--ef-text-1);
+}
+
+.gut {
+  align-self: center;
+  height: 2px;
+  background: var(--ef-line-strong);
+}
+
+.gut[data-live='true'] {
+  background: var(--ef-text-1);
+}
+
+/* A lane with nothing to filter passes straight through the middle column. */
+.cell[data-empty] {
+  align-self: center;
+  height: 2px;
+  background: var(--ef-line-strong);
+}
+
+.cell[data-empty][data-live='true'] {
+  background: var(--ef-text-1);
+}
+
+/* The arrow head into the service. */
+.gut[data-col='4'] {
+  position: relative;
+  color: var(--ef-line-strong);
+}
+
+.gut[data-col='4'][data-live='true'] {
+  color: var(--ef-text-1);
+}
+
+.gut[data-col='4']::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  border-top: var(--ef-sp-4) solid transparent;
+  border-bottom: var(--ef-sp-4) solid transparent;
+  border-left: var(--ef-sp-6) solid currentColor;
+  transform: translateY(-50%);
+}
+
+.node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ef-sp-2);
+  width: 100%;
+  padding: var(--ef-sp-6) var(--ef-sp-12);
+  border: 0;
+  border-radius: var(--ef-r-card);
+  background: var(--ef-slab);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
+  color: var(--ef-text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.node:hover {
+  background: var(--ef-slab-hover);
+}
+
+.node:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.node[data-on='false'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ef-line);
+  color: var(--ef-text-3);
+}
+
+/* A reading that goes out reaches the bus. */
+.cell[data-col='1'] .node[data-on='true']::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: var(--ef-sp-12);
+  height: 2px;
+  background: var(--ef-text-1);
+}
+
+.name {
+  font-size: var(--ef-fs-body);
+  font-weight: 500;
+}
+
+.detail,
+.state,
+.to {
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
+}
+
+.node[data-on='false'] .detail,
+.node[data-on='false'] .state {
+  color: var(--ef-text-3);
+}
+
+/* Wide, the lane says where a reading goes. */
+.to {
+  display: none;
+}
+
+.foot {
+  margin-top: var(--ef-sp-12);
+}
+
+/* Narrow: the columns stack as three sections in their order, and each reading names its service. */
+@container setp (max-width: 1040px) {
+  .flow {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--ef-sp-6);
+  }
+
+  .head[data-col] {
+    grid-column: auto;
+    margin-top: var(--ef-sp-6);
+  }
+
+  .head[data-col='1'],
+  .cell[data-col='1'] {
+    order: 1;
+  }
+
+  .head[data-col='3'],
+  .cell[data-col='3'] {
+    order: 3;
+  }
+
+  .head[data-col='5'],
+  .cell[data-col='5'] {
+    order: 5;
+  }
+
+  .gut,
+  .cell[data-empty] {
+    display: none;
+  }
+
+  .cell[data-col='1'] {
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .cell[data-col='1'] .node[data-on='true']::after {
+    display: none;
+  }
+
+  .to {
+    display: block;
+  }
+}

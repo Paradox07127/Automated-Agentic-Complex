@@ -200,7 +200,9 @@ export const PLUGINS = [
   {
     "id": "coding_sessions",
     "default": false,
-    "permissions": [],
+    "permissions": [
+      "automation"
+    ],
     "required_services": [],
     "requires": [],
     "cost": "none",
@@ -276,7 +278,9 @@ export const PLUGINS = [
   {
     "id": "harness_bridge",
     "default": false,
-    "permissions": [],
+    "permissions": [
+      "automation"
+    ],
     "required_services": [],
     "requires": [],
     "cost": "own_account",

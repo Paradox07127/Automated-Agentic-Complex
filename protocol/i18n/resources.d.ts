@@ -6367,7 +6367,15 @@ export interface Resources {
         "purpose": "用于发送系统通知",
         "feature": "系统通知",
         "tip": "允许应用发送系统通知。当「设置 › 通用」中开启系统通知且角色隐藏或应用全屏时，提醒将由系统通知中心送达。"
-      }
+      },
+      "state": {
+        "granted": "已允许",
+        "denied": "未允许",
+        "notDetermined": "未询问",
+        "unsupported": "此系统不需要"
+      },
+      "noFeature": "没有开着的功能需要",
+      "attention": "{{perm}}未允许，{{features}}在用"
     },
     "diag": {
       "redaction": {
@@ -6595,9 +6603,9 @@ export interface Resources {
     },
     "outbound": {
       "shot": "截图",
-      "wintext": "窗口文字",
+      "wintext": "窗口标题和文字",
       "web": "网页正文",
-      "typing": "输入的文字",
+      "typing": "输入中的文字",
       "modelService": "模型服务",
       "label": "外发总览",
       "goRow": "跳转至该设置项",
@@ -6606,7 +6614,34 @@ export interface Resources {
       "none": "无",
       "mask": "发送前脱敏 {{state}}",
       "off": "关闭",
-      "shots": "在每日简报查看今日截图 ›"
+      "shots": "在每日简报查看今日截图 ›",
+      "chat": "对话内容（语音与文字）",
+      "agentSessions": "智能体会话记录",
+      "tts": "语音（送去合成的文字）",
+      "motion": "动作描述",
+      "mocap": "动捕视频",
+      "colRead": "读取的内容",
+      "colFilter": "发送前",
+      "colDest": "送到哪里",
+      "notOn": "未开启",
+      "deny": "排除名单：{{n}} 项",
+      "allowList": "仅允许名单：{{n}} 项",
+      "listsOff": "排除名单：{{feature}}开启后可用",
+      "ttsService": "语音合成服务",
+      "motionService": "动作生成服务",
+      "mocapService": "动捕服务",
+      "local": "本机，不外发",
+      "to": "→ {{dest}}",
+      "goOn": "{{label}}：送到{{dest}}，前往设置",
+      "goOff": "{{label}}：未开启，前往设置",
+      "goUnread": "{{label}}：未读取，前往设置",
+      "goNode": "{{label}}：{{state}}，前往设置",
+      "shotsToday": "今日 {{used}}/{{limit}} 张",
+      "erase": {
+        "recent": "删除最近 15 分钟、1 小时或今天的屏幕观察记录，连同关联的活动摘要与衍生记忆；删除后无法恢复",
+        "act": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆与 Trace 事件；删除后无法恢复",
+        "all": "删除记忆、对话、任务、活动记录、Trace 与日志，设置项与 API Key 保留；删除后无法恢复"
+      }
     },
     "scope": {
       "noFolder": "未选择文件夹",

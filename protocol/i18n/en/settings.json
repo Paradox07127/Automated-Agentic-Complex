@@ -169,7 +169,15 @@
       "purpose": "For sending system notifications",
       "feature": "System notifications",
       "tip": "Lets the app send system notifications. When system notifications are on in Settings › General and the Operator is hidden or an app is full screen, reminders arrive through the system’s Notification Center."
-    }
+    },
+    "state": {
+      "granted": "Allowed",
+      "denied": "Not allowed",
+      "notDetermined": "Not asked",
+      "unsupported": "Not needed here"
+    },
+    "noFeature": "No feature that is on needs it",
+    "attention": "{{perm}} not allowed, used by {{features}}"
   },
   "diag": {
     "redaction": {
@@ -408,9 +416,9 @@
   },
   "outbound": {
     "shot": "Screenshots",
-    "wintext": "Window text",
+    "wintext": "Window titles and text",
     "web": "Web text",
-    "typing": "Typed text",
+    "typing": "Text you are typing",
     "modelService": "Model service",
     "label": "Outbound Overview",
     "goRow": "Go to this setting",
@@ -419,7 +427,34 @@
     "none": "None",
     "mask": "Redaction {{state}}",
     "off": "Off",
-    "shots": "Today’s shots ›"
+    "shots": "Today’s shots ›",
+    "chat": "Chat (voice and text)",
+    "agentSessions": "Agent session records",
+    "tts": "Voice (text sent to be spoken)",
+    "motion": "Motion descriptions",
+    "mocap": "Motion capture videos",
+    "colRead": "What is read",
+    "colFilter": "Before sending",
+    "colDest": "Where it goes",
+    "notOn": "Off",
+    "deny": "Exclude list: {{n}}",
+    "allowList": "Allow list only: {{n}}",
+    "listsOff": "Exclude list: available once {{feature}} is on",
+    "ttsService": "Speech synthesis service",
+    "motionService": "Motion generation service",
+    "mocapService": "Motion capture service",
+    "local": "On this computer, not sent out",
+    "to": "→ {{dest}}",
+    "goOn": "{{label}}: sent to {{dest}}, go to setting",
+    "goOff": "{{label}}: off, go to setting",
+    "goUnread": "{{label}}: not read, go to setting",
+    "goNode": "{{label}}: {{state}}, go to setting",
+    "shotsToday": "Today {{used}}/{{limit}}",
+    "erase": {
+      "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries and derived memories; can’t be undone",
+      "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories and Trace events; can’t be undone",
+      "all": "Deletes memories, chats, tasks, activity records, Trace and logs, keeping settings and API keys; can’t be undone"
+    }
   },
   "scope": {
     "noFolder": "No folder chosen",

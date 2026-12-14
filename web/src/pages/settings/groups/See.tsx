@@ -7,7 +7,7 @@ import { useSettings } from '../ctx';
 import { ExcludeList } from '../ExcludeList';
 import { Btn, Fold, StatusTag } from '../../../ui';
 import { OutboundPlate } from '../Outbound';
-import { PERM_TIP, permNeeded, type PermRow } from '../perms';
+import { PERM_TIP, permUsers, type PermRow } from '../perms';
 import { labelOf, usePluginsOn, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -73,18 +73,22 @@ const STATE: Record<PermRow['state'], VisualStateKey> = {
   unread: 'idle',
 };
 
+/** 已允许 / 未允许 / 未询问 / 此系统不需要, and the shell's read in progress or failed. */
+const stateText = (s: PermRow['state']) => (s === 'loading' || s === 'unread' ? i18next.t(`settingsGroups:act.permState.${s}`) : i18next.t(`settings:perms.state.${s}`));
+
 /** Kinds whose system prompt only shows on request; 去系统设置 stays beside 允许, since a request can come back unanswered or be ignored after a refusal. */
 const ASKABLE: ReadonlySet<PermissionKind> = new Set(['microphone', 'inputMonitoring', 'automation', 'browserAutomation', 'notifications']);
 
 const PERM_KINDS: ReadonlySet<string> = new Set(['screenRecording', 'accessibility', 'microphone', 'inputMonitoring', 'automation', 'browserAutomation', 'notifications']);
 
-/** 系统权限: one summary line, then a fold with a row per permission, its fix path and a re-check; open while one a feature that is on
- *  needs is missing. One only a feature that is off needs is listed without a warning tone. */
+/** 系统权限: one summary line, then a fold with a row per permission, the features that are on and use it, its fix path and a re-check;
+ *  open while one a feature that is on needs is missing. One no feature that is on uses is listed greyed, without a warning tone. */
 function PermSection({ open: linked }: { open: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model, caps, perms, recheckPerms } = useSettings();
   const { plugins } = usePluginsOn();
-  const needed = (p: PermRow) => permNeeded(p.kind, plugins, model.value('sysnotify') === true);
+  const users = (p: PermRow) => permUsers(p.kind, plugins, model.value('sysnotify') === true);
+  const needed = (p: PermRow) => users(p).length > 0;
   const features = (p: PermRow) => p.features.join(t('shared.listSep'));
   const bridge = getBridge();
   const known = perms.filter((p) => p.state !== 'loading' && p.state !== 'unread' && p.state !== 'unsupported');
@@ -104,7 +108,7 @@ function PermSection({ open: linked }: { open: boolean }) {
   const recheck = async (p: PermRow) => {
     const s = await recheckPerms(p.kind);
     if (s === 'granted') model.notify({ message: t('act.perm.granted', { name: p.label, features: features(p) }), severity: 'success' });
-    else model.notify({ message: s ? t('act.perm.stateNow', { name: p.label, state: t(`act.permState.${s}`) }) : t('act.perm.stateUnread', { name: p.label }), severity: 'warning', persistent: true });
+    else model.notify({ message: s ? t('act.perm.stateNow', { name: p.label, state: stateText(s) }) : t('act.perm.stateUnread', { name: p.label }), severity: 'warning', persistent: true });
   };
   const ask = async (p: PermRow) => {
     let s;
@@ -133,11 +137,11 @@ function PermSection({ open: linked }: { open: boolean }) {
   );
 
   return (
-    <SetSection title={t('act.perm.section')} right={bridge.platform === 'windows' ? t('act.perm.platformOnly') : undefined}>
+    <SetSection title={t('act.perm.section')}>
       <SetRow
         id="perms"
         title={labelOf('perms')}
-        desc={missing.length ? t('act.perm.missingDesc', { features: missing.flatMap((p) => p.features).join(t('shared.listSep')) }) : t('act.perm.desc')}
+        desc={missing.length ? t('act.perm.missingDesc', { features: [...new Set(missing.flatMap(users))].join(t('shared.listSep')) }) : t('act.perm.desc')}
         descTone={missing.length ? 'attention' : undefined}
         control={summary}
       />
@@ -147,15 +151,17 @@ function PermSection({ open: linked }: { open: boolean }) {
             const ok = p.state === 'granted';
             const isKnown = p.state !== 'loading' && p.state !== 'unread';
             const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind);
-            const [state, text] = (p.kind === 'automation' || p.kind === 'browserAutomation') && p.state === 'notDetermined' ? (['waiting', t('act.perm.notConfirmed')] as const) : [STATE[p.state], t(`act.permState.${p.state}`)] as const;
+            const [state, text] = (p.kind === 'automation' || p.kind === 'browserAutomation') && p.state === 'notDetermined' ? (['waiting', t('act.perm.notConfirmed')] as const) : [STATE[p.state], stateText(p.state)] as const;
             const tone = ok || !isKnown || needed(p) ? state : 'idle';
+            const by = users(p);
             return (
               <SetRow
                 key={p.kind}
                 id={p.kind}
                 title={p.label}
-                desc={t('act.perm.usedFor', { features: features(p) })}
-                info={PERM_TIP[p.kind] ?? p.purpose}
+                desc={by.length ? t('act.perm.usedFor', { features: by.join(t('shared.listSep')) }) : <span className={styles.t3}>{i18next.t('settings:perms.noFeature')}</span>}
+                // The tips explain macOS's grants; a kind this system does not ask for has none.
+                info={p.state === 'unsupported' ? undefined : (PERM_TIP[p.kind] ?? p.purpose)}
                 control={
                   <>
                     <StatusTag state={tone} label={text} />

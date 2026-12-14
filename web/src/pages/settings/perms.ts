@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AgenticComplexBridge, PermissionKind, PermissionState } from '../../bridge';
 import type { PermissionRow } from '../../domain';
 import i18next from '../../i18n';
-import type { PluginId, PluginState } from '../../shell/plugins';
+import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import type { PluginState } from '../../shell/plugins';
 
 /** A permission row; `loading` until the shell answers, `unread` when it could not. */
 export type PermRow = Omit<PermissionRow, 'state'> & { state: PermissionState | 'loading' | 'unread' };
@@ -32,22 +33,10 @@ const PERM_INFO: Array<Omit<PermRow, 'state'>> = [
   info('notifications', () => [i18next.t('settings:perms.notifications.feature')]),
 ];
 
-/** The plug-ins whose features use each kind; 通知 serves 使用系统通知. */
-const USED_BY: Record<PermissionKind, readonly PluginId[] | 'sysnotify'> = {
-  screenRecording: ['screen_reading', 'screen_awareness', 'computer_use'],
-  accessibility: ['screen_awareness', 'computer_use'],
-  microphone: ['voice'],
-  inputMonitoring: ['voice'],
-  // Jumping to an agent's terminal, and running a kernel's login command in Terminal.
-  automation: ['coding_sessions', 'personal_agent', 'harness_bridge'],
-  browserAutomation: ['screen_awareness'],
-  notifications: 'sysnotify',
-};
-
-/** Whether a kind not granted needs your attention: a feature that uses it is on. */
-export function permNeeded(kind: PermissionKind, plugins: PluginState, sysnotify: boolean): boolean {
-  const by = USED_BY[kind];
-  return by === 'sysnotify' ? sysnotify : by.some((p) => plugins[p]);
+/** The features on now that use a kind: the plug-ins listing it in plugins.json `permissions`; 通知 serves 使用系统通知. */
+export function permUsers(kind: PermissionKind, plugins: PluginState, sysnotify: boolean): string[] {
+  if (kind === 'notifications') return sysnotify ? [i18next.t('settingsItems:items.system_notifications')] : [];
+  return PLUGINS.filter((p) => plugins[p.id] && (p.permissions as readonly string[]).includes(kind)).map((p) => i18next.t(`plugins:${p.id}`));
 }
 
 /** A permission row's ⓘ: what it lets the app do and what stops without it; the rest keep their purpose line. */
@@ -63,7 +52,7 @@ export const PERM_TIP: Partial<Record<PermissionKind, string>> = {
 
 type Reading = { kind: 'loading' } | { kind: 'unread' } | { kind: 'read'; states: Partial<Record<PermissionKind, PermissionState>> };
 
-/** The permission rows with the states the shell reports; a kind it leaves out is not shown once read. */
+/** The permission rows with the states the shell reports; a kind it leaves out (Windows asks for the microphone and notifications only) reads `unsupported`. */
 export function usePerms(bridge: AgenticComplexBridge) {
   const [reading, setReading] = useState<Reading>({ kind: 'loading' });
   useEffect(() => {
@@ -78,10 +67,7 @@ export function usePerms(bridge: AgenticComplexBridge) {
   }, [bridge]);
   const perms = useMemo<PermRow[]>(() => {
     if (reading.kind !== 'read') return PERM_INFO.map((p) => ({ ...p, state: reading.kind }));
-    return PERM_INFO.flatMap((p) => {
-      const state = reading.states[p.kind];
-      return state ? [{ ...p, state }] : [];
-    });
+    return PERM_INFO.map((p) => ({ ...p, state: reading.states[p.kind] ?? 'unsupported' }));
   }, [reading]);
   const recheckPerms = useCallback(
     async (kind?: PermissionKind): Promise<PermissionState | null> => {

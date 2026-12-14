@@ -468,6 +468,9 @@
   "src/pages/settings/Band.tsx": {
     "btn": 1
   },
+  "src/pages/settings/Outbound.tsx": {
+    "btn": 2
+  },
   "src/pages/settings/Page.module.css": {
     "space": 1
   },
@@ -494,8 +497,8 @@
     "space": 12
   },
   "src/pages/settings/groups.module.css": {
-    "fontPx": 13,
-    "space": 26
+    "fontPx": 11,
+    "space": 23
   },
   "src/pages/settings/groups/Services.module.css": {
     "fontPx": 3,

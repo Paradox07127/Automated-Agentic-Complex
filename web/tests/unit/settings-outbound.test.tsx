@@ -53,40 +53,42 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-describe(' 观察: 外发总览', () => {
+describe(' 观察: 外部数据流向', () => {
   const plate = () => screen.getByRole('region', { name: '外发总览' });
-  // Each type sent out now is a chip that jumps to its switch; with none, one chip says 没有 or 未读到.
-  const out = () => within(plate()).queryAllByRole('button').map((b) => b.textContent);
+  // Each reading sent out now names its service in its button; the names of those readings.
+  const out = () => within(plate()).queryAllByRole('button', { name: /：送到.+，前往设置$/ }).map((b) => b.getAttribute('aria-label')!.split('：')[0]);
+  const service = () => within(plate()).getByRole('button', { name: /^模型服务：/ }).getAttribute('aria-label');
 
-  it('is one line: the types that leave, where to and the redaction state', () => {
+  it('lists the readings that leave, the role kernel they go to and the redaction state', () => {
     render(
       <Harness>
         <SeeGroup />
       </Harness>,
     );
     expect(plate().textContent).toMatch(/^外部数据流向/);
-    expect(out()).toEqual(['截图', '窗口文字（焦点内容）', '网页正文']);
-    expect(plate().textContent).toContain('→ Codex │ 发送前脱敏 开启');
+    expect(out()).toEqual(expect.arrayContaining(['截图', '窗口标题和文字（焦点内容）', '网页正文']));
+    expect(service()).toBe('模型服务：Codex，前往设置');
+    expect(within(plate()).getByRole('button', { name: '发送前脱敏敏感信息：开启，前往设置' })).toBeTruthy();
   });
 
-  // observation_interpret sends the collected text to the role kernel, a cloud model for Claude and Codex.
-  it('lists 窗口文字 as going out when its switch, 屏幕感知 and a cloud kernel are on', () => {
+  // observation_interpret sends the collected text to the role kernel.
+  it('lists window text as going out when its switch and 屏幕感知 are on', () => {
     render(
       <Harness init={{ draft: { wintext: true } }}>
         <SeeGroup />
       </Harness>,
     );
-    expect(out()).toContain('窗口文字（焦点内容）');
+    expect(out()).toContain('窗口标题和文字（焦点内容）');
   });
 
-  it('leaves a type out when its switch or the plug-in owning it is off', () => {
+  it('leaves a reading out when its switch or the plug-in owning it is off', () => {
     render(
       <Harness init={{ draft: { wintext: false, typing: true } }}>
         <SeeGroup />
       </Harness>,
     );
-    expect(out().some((t) => t?.startsWith('窗口文字'))).toBe(false);
-    expect(out()).toContain('输入的文字');
+    expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
+    expect(out()).toContain('输入中的文字');
     cleanup();
     pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'screen_awareness'));
     render(
@@ -94,11 +96,11 @@ describe(' 观察: 外发总览', () => {
         <SeeGroup />
       </Harness>,
     );
-    expect(out().some((t) => t?.startsWith('窗口文字'))).toBe(false);
+    expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
     expect(out()).toContain('截图');
   });
 
-  it('lists 智能体会话 only while its plug-in runs, and its chip opens that switch', async () => {
+  it('sends agent sessions only while their plug-in runs, and the node opens that switch', async () => {
     const goRow = vi.fn();
     pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'coding_sessions'));
     render(
@@ -106,7 +108,7 @@ describe(' 观察: 外发总览', () => {
         <SeeGroup />
       </SettingsHost>,
     );
-    expect(out()).not.toContain('智能体会话');
+    expect(out()).not.toContain('智能体会话记录');
     cleanup();
     pluginsOn();
     render(
@@ -114,70 +116,60 @@ describe(' 观察: 外发总览', () => {
         <SeeGroup />
       </SettingsHost>,
     );
-    await act(async () => fireEvent.click(within(plate()).getByRole('button', { name: '智能体会话' })));
+    expect(out()).toContain('智能体会话记录');
+    await act(async () => fireEvent.click(within(plate()).getByRole('button', { name: /^智能体会话记录：/ })));
     expect(goRow).toHaveBeenCalledWith('plugins.coding_sessions');
   });
 
   // privacy.py saved_consent: at focused only the focused element's text leaves, at window the whole window's.
-  it('names the screen context level on 窗口文字', () => {
+  it('names the screen context level on window text', () => {
     render(
       <Harness init={{ draft: { wintext: true, grain: 'focused' } }}>
         <SeeGroup />
       </Harness>,
     );
-    expect(out()).toContain('窗口文字（焦点内容）');
+    expect(out()).toContain('窗口标题和文字（焦点内容）');
     cleanup();
     render(
       <Harness init={{ draft: { wintext: true, grain: 'window' } }}>
         <SeeGroup />
       </Harness>,
     );
-    expect(out()).toContain('窗口文字（窗口摘要）');
+    expect(out()).toContain('窗口标题和文字（窗口摘要）');
   });
 
-  it('leaves 窗口文字 out at the status level, where agentd sends no window text', () => {
+  it('leaves window text out at the status level, where agentd sends no window text', () => {
     render(
       <Harness init={{ draft: { wintext: true, observe: true, grain: 'status' } }}>
         <SeeGroup />
       </Harness>,
     );
-    expect(out().some((t) => t?.startsWith('窗口文字'))).toBe(false);
+    expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
   });
 
-  it('reads 未读到 when the kernel was not read', () => {
-    render(
-      <Harness noRuntime init={{ draft: { wintext: true, observe: true } }}>
-        <SeeGroup />
-      </Harness>,
-    );
-    expect(out()).toEqual([]);
-    expect(plate().textContent).toContain('未读取');
-  });
-
-  it('sends nothing for Pi on a local service without a key', () => {
+  it('says Pi on a local service without a key keeps the model service on this computer', () => {
     render(
       <Harness init={{ draft: { wintext: true, observe: true, kernel: 'pi', acct: 'local_no_auth' } }}>
         <SeeGroup />
       </Harness>,
     );
-    expect(out()).toEqual([]);
-    expect(plate().textContent).toContain('无');
+    expect(service()).toMatch(/^模型服务：Pi │ .+ │ 本机，不外发，前往设置$/);
   });
 
-  it('names the role kernel as the destination', () => {
+  it('names the role kernel as the model service, and the kernel in general when it was not read', () => {
     render(
       <Harness>
         <SeeGroup />
       </Harness>,
     );
-    expect(plate().textContent).toContain('→ Codex');
+    expect(service()).toBe('模型服务：Codex，前往设置');
     cleanup();
     render(
       <Harness noRuntime>
         <SeeGroup />
       </Harness>,
     );
-    expect(plate().textContent).toContain('→ 内核');
+    expect(service()).toBe('模型服务：内核，前往设置');
   });
 
   // Boolean rows use the game's 开 | 关 switch: one control, a click flips it.

@@ -33,11 +33,13 @@ afterEach(() => {
 });
 
 describe(' 观察: 外发总览 plate', () => {
-  it('is one line: what leaves this computer, where it goes, and whether it is masked first', async () => {
+  it('reads in three columns: what she reads, what happens before sending, and where it goes', async () => {
     await mount('&group=privacy');
     const plate = await screen.findByRole('region', { name: '外发总览' });
     expect(plate.textContent).toContain('外部数据流向');
-    expect(plate.textContent).toMatch(/→ .+ │ 发送前脱敏 (开启|关闭|—)/);
+    for (const head of ['读取的内容', '发送前', '送到哪里']) expect(within(plate).getByText(head)).toBeTruthy();
+    expect(within(plate).getByRole('button', { name: /^发送前脱敏敏感信息：(开启|关闭|未读取)，前往设置$/ })).toBeTruthy();
+    expect(within(plate).getByRole('button', { name: /^模型服务：.+，前往设置$/ })).toBeTruthy();
   });
 
   it('counts no screenshots of its own: its link lands on 每日简报 › 时间', async () => {
@@ -54,6 +56,14 @@ describe(' 观察: 外发总览 plate', () => {
     const chip = within(plate).getAllByRole('button', { name: /截图|窗口文字|网页|输入|操作/ })[0]!;
     await act(async () => fireEvent.click(chip));
     await waitFor(() => expect(document.querySelector('[data-row][class*="hl"]')).not.toBeNull());
+  });
+});
+
+describe('a link to the former 数据 group', () => {
+  it('is not taken: it lands on the default group', async () => {
+    await mount('&group=data');
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^通用/ }).getAttribute('aria-selected')).toBe('true'));
+    expect(document.querySelector('[data-row="archive"]')).toBeNull();
   });
 });
 

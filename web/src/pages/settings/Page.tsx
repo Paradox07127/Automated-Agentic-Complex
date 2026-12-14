@@ -28,7 +28,7 @@ import { KeysGroup } from './groups/Keys';
 import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
 import type { Native } from './native';
-import { permNeeded, usePerms } from './perms';
+import { permUsers, usePerms } from './perms';
 import { demoInit } from './demoInit';
 import { DEFAULT_GROUP, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, SECTION_GROUP, searchSettings, DRAFT_SECTION, useRowShown, type RegEntry } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
@@ -73,11 +73,9 @@ function useSearchParams() {
   return useMemo(() => {
     const p = new URLSearchParams(search);
     const g = p.get('group');
-    // 数据's rows are 关于's 保留 and 删除 sections now; a link to that group lands on the first of them.
-    const data = g === 'data';
     const linked = p.get('item');
-    const item = linked ? rowOf(linked) : data ? 'archive' : null;
-    const group = data ? 'about' : isGroup(g) ? g : DEFAULT_GROUP;
+    const item = linked ? rowOf(linked) : null;
+    const group = isGroup(g) ? g : DEFAULT_GROUP;
     return { group, item, q: p.get('q') ?? '' };
   }, [search]);
 }
@@ -198,8 +196,10 @@ function SettingsBody() {
   const attention: Record<string, string> = {};
   if (data.view.voice?.state === 'unreachable') attention.tts = t('page.attention.voice');
   const pluginsOn = pluginsSavedOn(running, model.vals);
-  for (const p of perms)
-    if ((p.state === 'denied' || p.state === 'notDetermined') && permNeeded(p.kind, pluginsOn, model.vals.sysnotify === true)) attention[p.kind] = t('page.attention.perm', { perm: p.label });
+  for (const p of perms) {
+    const users = permUsers(p.kind, pluginsOn, model.vals.sysnotify === true);
+    if ((p.state === 'denied' || p.state === 'notDetermined') && users.length) attention[p.kind] = t('perms.attention', { perm: p.label, features: users.join(t('listSep')) });
+  }
   if (runtime && !runtime.ready) attention.kcur = t('page.attention.engine');
   const reasons: Partial<Record<GroupId, string[]>> = {};
   for (const [id, why] of Object.entries(attention)) {
