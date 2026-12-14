@@ -45,14 +45,15 @@
   }
 }
 
-/* A narrow list has no end mark: the tag keeps to the corner and the title gives it room. */
+/* A narrow list has no end mark: the tag keeps to the corner. */
 @container tlist (max-width: 399px) {
   .tag {
     right: var(--ef-sp-8);
     top: var(--ef-sp-2);
   }
+}
 
-  .rows [data-row]:has(.tag) > :nth-child(n) b {
-    padding-right: var(--ef-sp-48);
-  }
+/* The tag sits over the title's line: a tagged row's title ends before it. */
+.rows [data-row]:has(.tag) > :nth-child(n) b {
+  padding-right: var(--ef-sp-48);
 }

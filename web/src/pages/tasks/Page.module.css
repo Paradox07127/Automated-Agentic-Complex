@@ -2,7 +2,7 @@
 .page {
   --list-w: clamp(330px, 36vw, 540px);
   /* The list's groups sit this far in from the column's left edge; the floating new-item capsule follows them. */
-  --list-inset: 14px;
+  --list-inset: 0px;
   /* Room at the list's right for its scrollbar; the search field in its title line ends there too. */
   --list-end: 10px;
   /* The detail body keeps this much room at its right for the scrollbar; the floating capsules end there too. */
