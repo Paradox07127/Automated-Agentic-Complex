@@ -1,4 +1,4 @@
-/* White paper card: decisions only, with the warning tape along its top. The veil blurs the page; the card is paper in both themes (it carries data-theme=light, so the tokens read their light values). */
+/* The game's settings confirm: a full-width white strip with a warning bar along its top edge. The veil blurs the page; the strip is paper in both themes (it carries data-theme=light, so the tokens read their light values). */
 .veil {
   position: fixed;
   inset: 0;
@@ -11,18 +11,26 @@
 }
 
 .paper {
-  composes: tape from '../../ui/Tape.module.css';
+  --bar: var(--ef-accent);
+  --on-bar: var(--ef-on-accent);
   position: relative;
   display: grid;
+  justify-items: center;
   gap: 12px;
-  width: min(440px, calc(100% - 32px));
+  width: 100%;
   max-height: calc(100% - 32px);
   overflow: auto;
-  padding: 24px 24px 18px;
-  background: linear-gradient(180deg, var(--ef-raised), var(--ef-paper)) var(--ef-paper);
-  box-shadow: var(--ef-shadow-card);
+  padding: 0 0 var(--ef-sp-24);
+  background: var(--ef-paper);
+  box-shadow: var(--ef-shadow-popup);
   color: var(--ef-paper-text);
+  box-sizing: border-box;
   animation: popIn 300ms var(--ef-ease-g-enter) both;
+}
+
+.paper > :not(.warning) {
+  width: min(560px, calc(100% - 48px));
+  box-sizing: border-box;
 }
 
 .paper:focus {
@@ -30,31 +38,43 @@
 }
 
 .paper[data-danger] {
-  --tape-hi: var(--ef-danger-vivid);
+  --bar: var(--ef-danger-vivid);
+  --on-bar: var(--ef-on-danger-vivid);
 }
 
 .title {
   margin: 0;
   font: 600 17px/24px var(--ef-font-sans);
+  text-align: center;
 }
 
+/* The bar across the top edge; it holds ▲ and what cannot be undone, or stays a thin strip without one. */
 .warning {
   display: flex;
   align-items: center;
+  justify-content: center;
+  justify-self: stretch;
   gap: 8px;
-  margin: 0;
-  color: var(--ef-danger-text);
+  min-height: 8px;
+  margin: 0 0 var(--ef-sp-12);
+  padding: 0 var(--ef-sp-24);
+  color: var(--on-bar);
+  background: var(--bar);
   font-size: 13px;
   font-weight: 600;
 }
 
-.warning::before {
+.warning:not(:empty) {
+  min-height: 34px;
+}
+
+.warning:not(:empty)::before {
   content: '';
   width: 0;
   height: 0;
   border: 6px solid transparent;
   border-top: 0;
-  border-bottom: 10px solid var(--ef-danger-vivid);
+  border-bottom: 10px solid currentColor;
 }
 
 .list {
@@ -80,9 +100,9 @@
 
 .acts {
   display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 4px;
+  justify-content: center;
+  gap: var(--ef-sp-12);
+  margin-top: var(--ef-sp-8);
 }
 
 @keyframes fade {

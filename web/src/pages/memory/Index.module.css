@@ -5,7 +5,7 @@
   align-content: start;
   gap: 6px;
   min-height: 0;
-  padding: 16px 18px 16px var(--ef-page-pad);
+  padding: calc(var(--ef-sp-16) + var(--view-tabs, 0%)) 18px 16px var(--ef-page-pad);
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
@@ -145,7 +145,7 @@
 @media (max-height: 620px) {
   .lcol {
     gap: 4px;
-    padding-top: 10px;
+    padding-top: calc(10px + var(--view-tabs, 0%));
   }
 
   .plate {
@@ -156,4 +156,38 @@
     font-size: 20px;
     line-height: 26px;
   }
+}
+
+/* 百科 list rows: a half-clear grey plate (the dark theme's own grey), the picked one the wiki's dark block with its yellow
+   bar; the count sits in a small dark block at the right end, yellow on the picked row. */
+.lcol [data-stub='IndexCell'] {
+  background: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ef-rowplate-ic);
+}
+
+:global([data-theme='light']) .lcol [data-stub='IndexCell']:not([aria-pressed='true']) {
+  background: var(--ef-g-wiki-normal);
+}
+
+.lcol [data-stub='IndexCell'][aria-pressed='true'] {
+  background:
+    repeating-radial-gradient(ellipse at 85% 140%, transparent 0 7px, color-mix(in srgb, var(--ef-text-1) 5%, transparent) 7px 8px),
+    var(--ef-g-wiki-sel);
+}
+
+.lcol [data-stub='IndexCell'] [data-count] {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 var(--ef-sp-4);
+  font-weight: var(--ef-fw-semibold);
+  color: var(--ef-paper);
+  background: var(--ef-g-wiki-sel);
+  box-sizing: border-box;
+}
+
+.lcol [data-stub='IndexCell'][aria-pressed='true'] [data-count] {
+  color: var(--ef-on-accent);
+  background: var(--ef-accent);
 }

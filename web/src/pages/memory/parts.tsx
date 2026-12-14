@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MemorySource } from '../../domain';
 import { Btn, IconBtn, Row as SharedRow, SecHead, Sheet, type RowProps as SharedRowProps } from '../../ui';
-import { Barcode, MicroLabel } from '../../ui/game';
+import { Barcode, Diamond, MicroLabel } from '../../ui/game';
 import { useMaxWidth } from '../pipeline/narrow';
 import { SRC } from './model';
 import cells from './Cells.module.css';
@@ -67,13 +67,18 @@ export interface RowProps {
 
 /** Record row: the shared list row with a lead (source mark, glyph or time) before the title and the status tags at the right. */
 export function Row({ lead, title, sub, end, selected, fresh, onClick }: RowProps) {
+  const { t } = useTranslation('memory');
   return (
     <SharedRow
       title={
         <>
           <span className={styles.lb}>{lead}</span>
           {title}
-          {fresh && <i className={styles.fresh} />}
+          {fresh && (
+            <span className={styles.fresh} role="img" aria-label={t('tag.new')}>
+              <Diamond />
+            </span>
+          )}
         </>
       }
       sub={sub != null ? <span className={styles.subs}>{sub}</span> : undefined}

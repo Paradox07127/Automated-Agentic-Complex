@@ -322,7 +322,7 @@
   },
   "src/pages/memory/Index.module.css": {
     "fontPx": 5,
-    "space": 17
+    "space": 16
   },
   "src/pages/memory/Index.tsx": {
     "btn": 1
@@ -332,21 +332,27 @@
     "space": 1
   },
   "src/pages/memory/Papers.module.css": {
-    "fontPx": 6,
-    "space": 18
+    "fontPx": 5,
+    "space": 11
   },
   "src/pages/memory/Side.module.css": {
     "fontPx": 6,
     "space": 16
   },
+  "src/pages/memory/ViewTabs.module.css": {
+    "radius": 2
+  },
+  "src/pages/memory/ViewTabs.tsx": {
+    "btn": 1
+  },
   "src/pages/memory/Votes.module.css": {
-    "fontPx": 5,
-    "space": 20,
-    "radius": 3
+    "fontPx": 2,
+    "space": 9,
+    "radius": 1
   },
   "src/pages/memory/parts.module.css": {
-    "fontPx": 2,
-    "space": 9
+    "fontPx": 1,
+    "space": 7
   },
   "src/pages/mmd/ImportDialog.module.css": {
     "fontPx": 2,
@@ -479,11 +485,11 @@
   },
   "src/pages/settings/SettingsOverlays.module.css": {
     "fontPx": 5,
-    "space": 12
+    "space": 7
   },
   "src/pages/settings/band.module.css": {
     "fontPx": 4,
-    "space": 15
+    "space": 14
   },
   "src/pages/settings/groups.module.css": {
     "fontPx": 13,
@@ -491,7 +497,7 @@
   },
   "src/pages/settings/groups/Services.module.css": {
     "fontPx": 3,
-    "space": 18
+    "space": 16
   },
   "src/pages/settings/kit.module.css": {
     "fontPx": 5,

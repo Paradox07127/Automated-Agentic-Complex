@@ -17,7 +17,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins, type PluginId } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, InfoTip, Menu, Switch, Tabs } from '../../ui';
+import { Btn, InfoTip, Menu, Switch } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { PipelineView } from '../pipeline/Page';
 import { pageNow, useGo } from './api';
@@ -30,6 +30,7 @@ import { Off, Unlinked } from './Power';
 import { Projects } from './Projects';
 import { Review } from './Review';
 import { useFacts, type WriteResult } from './useFacts';
+import { ViewTabs } from './ViewTabs';
 import styles from './Page.module.css';
 
 type View = 'about' | 'projects' | 'activity' | 'pipeline';
@@ -264,7 +265,6 @@ export function MemoryPage() {
   return (
     <div className={styles.page} data-page="memory">
       <PageHeaderSlot
-        tabs={tabs.length > 1 && <Tabs label={t('page.viewTabs')} keys={false} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />}
         right={
           view !== 'pipeline' &&
           plugins.light_ai &&
@@ -277,8 +277,11 @@ export function MemoryPage() {
         }
         action={view !== 'pipeline' && plugins.light_ai && rec}
       />
+      {tabs.length > 1 && <ViewTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />}
       {view === 'pipeline' ? (
-        <PipelineView />
+        <div className={styles.pipe}>
+          <PipelineView />
+        </div>
       ) : view === 'projects' ? (
         projectsOff[0] ? (
           <Off plugin={projectsOff[0]} title={t(`plugins:${projectsOff[0]}`)} reason={t('page.off.projects', { names: nameList(projectsOff), all: nameList(PROJECT_PLUGINS) })}>

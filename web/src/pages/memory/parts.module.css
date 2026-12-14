@@ -53,14 +53,11 @@
   margin-left: 8px;
 }
 
-.fresh::after {
-  content: '新';
-  margin-left: 8px;
-  padding: 0 5px;
-  font: 600 12px / 16px var(--ef-font-sans);
-  vertical-align: 2px;
-  color: var(--ef-newtag-text);
-  background: var(--ef-g-reddot);
+/* New: the orange diamond after the title. */
+.fresh {
+  display: inline-flex;
+  margin-left: var(--ef-sp-8);
+  vertical-align: 1px;
 }
 
 /* Source marks: shape plus word, colour is never the only channel. */

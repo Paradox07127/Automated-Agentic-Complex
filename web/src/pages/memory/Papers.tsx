@@ -25,7 +25,7 @@ function Overlay({ labelledBy, alert, onClose, children, pop }: { labelledBy: st
           aria-modal="true"
           aria-labelledby={labelledBy}
           tabIndex={-1}
-          className={pop ? styles.pop : `${styles.paper} ${styles.warn}`}
+          className={pop ? styles.pop : styles.paper}
           data-theme={pop ? 'dark' : 'light'}
           onKeyDown={trap}
         >
@@ -36,7 +36,7 @@ function Overlay({ labelledBy, alert, onClose, children, pop }: { labelledBy: st
   );
 }
 
-/** White danger card: red-black hatch along the top, a red triangle, the quoted fact and what deleting it does;
+/** Full-width white danger strip: the red warning bar on top with the title, the quoted fact and what deleting it does;
  * `gone`: the other memories that go with it, null for one this view did not read. */
 export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; gone: Array<Fact | null>; onCancel: () => void; onConfirm: () => void }) {
   const { t } = useTranslation(['memory', 'common']);

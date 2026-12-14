@@ -7,7 +7,7 @@
   align-items: center;
   gap: 16px;
   min-height: 56px;
-  margin: 14px 0 6px -16px;
+  margin: 14px 0 6px;
   padding: 8px 22px 8px 16px;
   background: linear-gradient(90deg, var(--ef-set-row-plate), color-mix(in srgb, var(--ef-set-row-plate) 40%, transparent));
   box-shadow: inset 3px 0 0 var(--ef-accent);
@@ -27,7 +27,7 @@
 }
 
 .bw {
-  color: var(--ef-text-2);
+  color: color-mix(in srgb, var(--ef-text-1) 35%, var(--ef-text-2));
   font-size: 12px;
   line-height: 18px;
 }

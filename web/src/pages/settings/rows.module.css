@@ -222,7 +222,7 @@
 }
 
 .slabDesc {
-  color: var(--ef-text-2);
+  color: color-mix(in srgb, var(--ef-text-1) 35%, var(--ef-text-2));
   font-size: 12px;
   line-height: 18px;
 }

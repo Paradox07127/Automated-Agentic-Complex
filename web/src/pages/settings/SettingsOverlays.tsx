@@ -32,8 +32,8 @@ export function SettingsOverlays() {
 }
 
 /**
- * White paper card (decisions only): the warning tape along the top, red on danger, the question, ▲ what cannot be undone, the list
- * of what goes, then 取消 and the confirm. Opens on 取消, so Enter cancels. While the confirmed action runs it cannot be dismissed.
+ * Full-width white strip (decisions only): the warning bar along its top edge, red on danger, holding ▲ what cannot be undone; the
+ * question, the list of what goes, then 取消 and the confirm, centred. Opens on 取消, so Enter cancels. While the confirmed action runs it cannot be dismissed.
  */
 function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
   const { model } = useSettings();
@@ -67,14 +67,12 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
       }}
     >
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-theme="light" data-danger={spec.danger || undefined} className={styles.paper} onKeyDown={trap}>
+        <p role={spec.warning ? 'alert' : undefined} className={styles.warning}>
+          {spec.warning}
+        </p>
         <h2 id={titleId} className={styles.title}>
           {spec.title}
         </h2>
-        {spec.warning && (
-          <p role="alert" className={styles.warning}>
-            {spec.warning}
-          </p>
-        )}
         {spec.list && spec.list.length > 0 && (
           <ul className={styles.list}>
             {spec.list.map((x) => (

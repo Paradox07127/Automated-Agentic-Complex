@@ -50,3 +50,16 @@
   border-left: 3px solid var(--ef-text-2);
   box-sizing: border-box;
 }
+
+/* The view tabs ride the top of the left column (ViewTabs, outside the views so a switched-off view keeps them live). */
+.page {
+  --view-tabs: calc(var(--ef-h-lg) + var(--ef-sp-12));
+}
+
+.pipe {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  padding-top: calc(var(--ef-sp-16) + var(--view-tabs));
+  box-sizing: border-box;
+}

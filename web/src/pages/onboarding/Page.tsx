@@ -194,7 +194,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
               )}
             </span>
           </header>
-          <i className={styles.tri} aria-hidden="true" />
+          <i className={styles.rule} aria-hidden="true" />
           <div className={styles.stage} style={{ '--guide-contour': (contour ??= contourUrl(900, 700, 3.4)) } as CSSProperties}>
             <div key={at} ref={media} className={styles.view}>
               <MediaIn root={media} turned={shown.turned} />

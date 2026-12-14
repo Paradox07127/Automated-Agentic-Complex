@@ -115,7 +115,7 @@ export interface DetailProps {
 
 /**
  * 这条记忆：标题条（编号只在开发者模式）、正文（修改时是文本框）、来源、记下时间和近 14 天用到几次、出处，
- * 用到明细和版本历史收在一个默认收起的折叠行里；底部修改、锁定和不再提及、危险红删除。
+ * 用到明细和版本历史收在一个默认收起的折叠行里；底部修改，⋯ 里是锁定、不再提及和删除。
  */
 export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark, onJump, onClose }: DetailProps) {
   const { t } = useTranslation(['memory', 'common']);
@@ -180,14 +180,12 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
             items={[
               { kind: 'item', label: f.locked ? t('detail.unlock') : t('detail.lock'), onSelect: () => onMark('locked', !f.locked) },
               { kind: 'item', label: f.quiet ? t('detail.unquiet') : t('tag.quiet'), onSelect: () => onMark('quiet', !f.quiet) },
+              { kind: 'sep' },
+              { kind: 'item', label: t('common:actions.delete'), danger: true, onSelect: onDelete },
             ]}
           />
         </>
       )}
-      <Spacer />
-      <Btn variant="danger" tail="del" onClick={onDelete}>
-        {t('common:actions.delete')}
-      </Btn>
     </>
   );
   return (
@@ -225,7 +223,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
           <div className={styles.tags}>
             {f.locked && <Pill tone="mission">{t('tag.locked')}</Pill>}
             {f.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
-            {isDormant(f) && <Pill dashed>{t('tag.dormant')}</Pill>}
+            {isDormant(f) && <Pill>{t('tag.dormant')}</Pill>}
           </div>
         )}
         <div className={styles.kv}>

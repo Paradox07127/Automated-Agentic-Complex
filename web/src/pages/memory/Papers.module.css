@@ -1,4 +1,4 @@
-/* 删除 / 清空用白纸危险卡（顶边红黑斜纹、红三角）；新增用游戏深色弹层，白细框描边。 */
+/* 删除 / 清空照游戏设置的确认条：通栏白底，上沿红色警示条写着要做的事，正文和按钮居中；新增用游戏深色弹层，白细框描边。 */
 .scrim {
   position: fixed;
   inset: 0;
@@ -17,22 +17,25 @@
 }
 
 .paper {
-  composes: tape from '../../ui/Tape.module.css';
   position: relative;
   display: grid;
-  gap: 12px;
-  width: min(440px, calc(100% - 32px));
-  padding: 24px 22px 18px;
+  justify-items: center;
+  gap: var(--ef-sp-12);
+  width: 100%;
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  padding: 0 0 var(--ef-sp-24);
   color: var(--ef-paper-text);
   outline: none;
-  background: linear-gradient(180deg, var(--ef-plate-bg), var(--ef-paper));
-  box-shadow: var(--ef-shadow-card);
+  background: var(--ef-paper);
+  box-shadow: var(--ef-shadow-popup);
   box-sizing: border-box;
   animation: pop-up var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
 }
 
-.warn {
-  --tape-hi: var(--ef-danger-vivid);
+.paper > :not(h4) {
+  width: min(560px, calc(100% - 48px));
+  box-sizing: border-box;
 }
 
 @keyframes pop-up {
@@ -42,23 +45,30 @@
   }
 }
 
+/* The red warning strip across the top edge, the title in it. */
 .paper h4 {
   display: flex;
-  gap: 10px;
+  gap: var(--ef-sp-8);
   align-items: center;
-  margin: 0;
-  font-size: 18px;
-  line-height: 26px;
+  justify-content: center;
+  justify-self: stretch;
+  min-height: 36px;
+  margin: 0 0 var(--ef-sp-12);
+  padding: var(--ef-sp-6) var(--ef-sp-24);
+  font-size: var(--ef-fs-title-2);
+  line-height: 22px;
+  color: var(--ef-on-danger-vivid);
+  background: var(--ef-danger-vivid);
 }
 
 .wi {
   display: grid;
   place-items: end center;
-  width: 22px;
-  height: 20px;
-  font: 700 13px / 18px var(--ef-font-num);
-  color: var(--ef-on-danger-vivid);
-  background: var(--ef-danger-vivid);
+  width: 18px;
+  height: 16px;
+  font: 700 11px / 15px var(--ef-font-num);
+  color: var(--ef-danger-vivid);
+  background: var(--ef-on-danger-vivid);
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
@@ -73,7 +83,7 @@
   display: grid;
   gap: 2px;
   margin: 0;
-  padding-left: 18px;
+  padding: 0 0 0 18px;
   font-size: 13px;
   line-height: 21px;
   color: var(--ef-paper-text);
@@ -92,9 +102,9 @@
 
 .btns {
   display: flex;
-  gap: 4px;
-  justify-content: flex-end;
-  margin-top: 4px;
+  gap: var(--ef-sp-12);
+  justify-content: center;
+  margin-top: var(--ef-sp-8);
 }
 
 .pop {

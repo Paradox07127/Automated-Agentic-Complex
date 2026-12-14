@@ -142,7 +142,8 @@
     "locked": "Locked",
     "quiet": "Don’t Mention",
     "dormantRow": "Unused 30 days",
-    "dormant": "Unused 30 days"
+    "dormant": "Unused 30 days",
+    "new": "New"
   },
   "keys": {
     "vote": "Confirm / Edit / Don’t Keep",
@@ -331,8 +332,7 @@
     "undone": "Undone; the item is back in Pending",
     "tip": "Pending memories the system inferred or observed wait here and aren’t used in chats until confirmed. Click “Confirm & Remember”, or they become memories after being observed steadily on 3 different days.",
     "noneOpen": "Nothing pending",
-    "confirmAll_one": "Confirm All ({{count}})",
-    "confirmAll_other": "Confirm All ({{count}})",
+    "confirmAll": "Confirm All",
     "result": {
       "keep": "Confirmed and remembered",
       "fix": "Edited and remembered",

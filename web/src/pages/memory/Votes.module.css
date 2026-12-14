@@ -1,5 +1,5 @@
-/* 待确认：SNS 投票卡（snscontentvote）做成白纸气泡，出处收在卡内折叠里，回复选项是共用胶囊键；中栏和右栏合成一块网格。
-   卡片是 data-theme="light"，卡内的 token 取浅色值。 */
+/* 待确认：和「全部」同一种深灰行板（百科信息行），一列排下来；出处收在板内折叠里，回复选项是共用胶囊键。
+   行板是 data-theme="dark"，板内的 token 取深色值。 */
 .votes {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -11,40 +11,36 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-12);
   align-content: start;
-  align-items: start;
-  padding: 4px 8px 14px 12px;
+  padding: var(--ef-sp-8) var(--ef-sp-8) var(--ef-sp-12) 0;
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
 }
 
-/* bg_snscontenttextorpic_chat: a bubble with its top-left corner cut; sns_bg_voteshadow under it; white, as decisions are paper. */
+/* The wiki's dark info plate: r2, a 1 px inner rim, the offset plate behind it to the bottom right. */
 .vote {
   position: relative;
   display: grid;
   align-content: start;
-  gap: 10px;
-  padding: 16px 18px 14px 20px;
-  border-radius: 2px 16px 16px;
-  color: var(--ef-paper-text);
-  background: linear-gradient(180deg, var(--ef-plate-bg), var(--ef-paper));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ef-text-1) 14%, transparent), 0 0 0 6px color-mix(in srgb, var(--ef-plate-top) 5%, transparent);
+  gap: var(--ef-sp-8);
+  padding: var(--ef-sp-12) var(--ef-sp-20) var(--ef-sp-16);
+  border-radius: 2px;
+  color: var(--ef-text-1);
+  background: var(--ef-g-wiki-sel);
+  box-shadow: inset 0 0 0 1px var(--ef-rowplate-ic), var(--ef-shadow-card);
   animation: pop-up var(--ef-dur-g-toast-in) var(--ef-ease-g-enter) both;
   animation-delay: calc(var(--i, 0) * 60ms);
 }
 
-.vote::before {
-  content: '';
+/* New: the orange diamond rides the top right corner. */
+.new {
   position: absolute;
-  top: 0;
-  left: -9px;
-  width: 14px;
-  height: 16px;
-  background: var(--ef-plate-bg);
-  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
 }
 
 .vote[data-leaving] {
@@ -65,22 +61,27 @@
   }
 }
 
-/* sns_vote_decorate: the game blue stays on the glyph only, as it reads under 4.5:1 on paper. */
+/* The small line on top: the category in a solid block, then how she came by it and when. */
 .vt {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8);
   align-items: center;
-  font-size: 12px;
-  color: var(--ef-paper-text-2);
+  font-size: var(--ef-fs-caption);
+  color: var(--ef-text-2);
 }
 
-.vt svg {
-  color: var(--ef-g-prts-blue);
+.cat {
+  padding: 0 var(--ef-sp-6);
+  font-weight: var(--ef-fw-semibold);
+  line-height: 18px;
+  color: var(--ef-text-1);
+  background: color-mix(in srgb, var(--ef-text-1) 16%, transparent);
 }
 
 .vote h3 {
   margin: 0;
-  font: 600 18px / 27px var(--ef-font-sans);
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 24px var(--ef-font-sans);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -97,8 +98,8 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  font-size: 12px;
-  color: var(--ef-paper-text-2);
+  font-size: var(--ef-fs-caption);
+  color: var(--ef-text-2);
 }
 
 /* The three answers on one line; a narrow card wraps them. */
@@ -154,6 +155,6 @@
   }
 
   .grid {
-    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ef-sp-8);
   }
 }

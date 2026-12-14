@@ -4232,7 +4232,8 @@ export interface Resources {
       "locked": "已锁定",
       "quiet": "不再提及",
       "dormantRow": "30 天没用到",
-      "dormant": "30 天未使用"
+      "dormant": "30 天未使用",
+      "new": "新"
     },
     "keys": {
       "vote": "确认 / 修改 / 不用记",
@@ -4414,7 +4415,7 @@ export interface Resources {
       "undone": "已撤销，条目已恢复至待处理列表",
       "tip": "系统推测与观察到的待定记忆会暂存于此，确认前不用于对话引用。点击「确认并记住」，或在 3 个不同日期均稳定观察到后将自动转入正式记忆。",
       "noneOpen": "当前无待处理条目",
-      "confirmAll_other": "全部确认（{{count}} 条）",
+      "confirmAll": "全部确认",
       "result": {
         "keep": "已确认记住",
         "fix": "修改并记住",

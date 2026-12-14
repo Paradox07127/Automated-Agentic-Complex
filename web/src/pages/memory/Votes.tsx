@@ -3,9 +3,10 @@ import { Trans, useTranslation } from 'react-i18next';
 import type { Fact } from '../../domain';
 import { toast } from '../../shell/toast';
 import { Btn, Fold, InfoTip, pageKeysOff, SecHead, TextArea } from '../../ui';
+import { Diamond } from '../../ui/game';
 import { useEvidence, type Evidence } from './data';
 import { catLabel, SRC } from './model';
-import { Glyph, Lnk } from './parts';
+import { Lnk } from './parts';
 import styles from './Votes.module.css';
 
 type How = 'keep' | 'fix' | 'no';
@@ -26,6 +27,8 @@ export interface VotesProps {
   asks: Fact[];
   now: number;
   still: boolean;
+  /** Ids that arrived while the page was open: an orange diamond on their plate. */
+  fresh?: ReadonlySet<string>;
   /** Each resolves true when agentd took it. */
   onConfirm: (f: Fact) => Promise<boolean>;
   onFix: (f: Fact, text: string) => Promise<boolean>;
@@ -33,8 +36,8 @@ export interface VotesProps {
   onJump: (k: 'chat' | 'obs') => void;
 }
 
-/** 待确认：SNS 投票卡（白纸），出处收在卡内折叠里，「对，记住 / 差不多，我来改 / 不是这样」，键 1 2 3 处理第一张；选完卡上是 [已选] 和结果条，然后滑出。 */
-export function Votes({ asks, now, still, onConfirm, onFix, onDeny, onJump }: VotesProps) {
+/** 待确认：和「全部」同一种深灰行板，出处收在板内折叠里，「确认并记住 / 修改后记住 / 不用记」，键 1 2 3 处理第一条；选完板上是 [已选] 和结果条，然后滑出。 */
+export function Votes({ asks, now, still, fresh, onConfirm, onFix, onDeny, onJump }: VotesProps) {
   const { t } = useTranslation(['memory', 'common']);
   const [held, setHeld] = useState<ReadonlyMap<string, Held>>(new Map());
   const [editing, setEditing] = useState<Record<string, string>>({});
@@ -136,14 +139,14 @@ export function Votes({ asks, now, still, onConfirm, onFix, onDeny, onJump }: Vo
           <>
             <InfoTip>{t('votes.tip')}</InfoTip>
             <Btn
-              variant="secondary"
+              size="sm"
               disabled={open.length === 0}
               disabledReason={t('votes.noneOpen')}
               onClick={() => {
                 for (const f of open) decide(f, 'keep');
               }}
             >
-              {t('votes.confirmAll', { count: open.length })}
+              {t('votes.confirmAll')}
             </Btn>
           </>
         }
@@ -155,6 +158,7 @@ export function Votes({ asks, now, still, onConfirm, onFix, onDeny, onJump }: Vo
             fact={f}
             i={i}
             now={now}
+            fresh={fresh?.has(f.id) ?? false}
             held={held.get(f.id) ?? null}
             draft={editing[f.id] ?? null}
             onDraft={(t) => setEditing((x) => (t == null ? (({ [f.id]: _, ...rest }) => rest)(x) : { ...x, [f.id]: t }))}
@@ -171,6 +175,7 @@ interface CardProps {
   fact: Fact;
   i: number;
   now: number;
+  fresh: boolean;
   held: Held | null;
   draft: string | null;
   onDraft: (t: string | null) => void;
@@ -178,17 +183,21 @@ interface CardProps {
   onJump: (k: 'chat' | 'obs') => void;
 }
 
-function Card({ fact: f, i, now, held, draft, onDraft, onDecide, onJump }: CardProps) {
+function Card({ fact: f, i, now, fresh, held, draft, onDraft, onDecide, onJump }: CardProps) {
   const { t } = useTranslation(['memory', 'common']);
   const { ev } = useEvidence(f, now);
   return (
-    <section className={styles.vote} data-theme="light" data-leaving={held?.phase === 'leave' || undefined} data-ask={f.id} style={{ '--i': i } as CSSProperties} aria-label={t('votes.cardLabel', { text: f.text })}>
+    <section className={styles.vote} data-theme="dark" data-depth="" data-leaving={held?.phase === 'leave' || undefined} data-ask={f.id} style={{ '--i': i } as CSSProperties} aria-label={t('votes.cardLabel', { text: f.text })}>
       <div className={styles.vt}>
-        <Glyph name="vote" />
-        <span>
-          {catLabel(f)} │ {SRC[f.source].full}
-        </span>
+        <span className={styles.cat}>{catLabel(f)}</span>
+        <span>{SRC[f.source].full}</span>
+        {ev && <span className="num">{ev.when}</span>}
       </div>
+      {fresh && (
+        <span className={styles.new} role="img" aria-label={t('tag.new')}>
+          <Diamond />
+        </span>
+      )}
       <h3>{f.text}</h3>
       <Source ev={ev} onJump={onJump} />
       {held ? (
@@ -251,7 +260,7 @@ function Source({ ev, onJump }: { ev: Evidence | null; onJump: (k: 'chat' | 'obs
     );
   const chat = ev.k === 'chat';
   return (
-    <Fold label={t('detail.evidence')} summary={chat ? t('source.summaryChat', { when: ev.when }) : t('source.summaryObs', { when: ev.when })}>
+    <Fold label={t('detail.evidence')}>
       <span className={styles.src}>
         {chat ? (ev.quote ? t('source.quote', { quote: ev.quote }) : t('source.expired')) : t('source.obsSummary', { title: ev.title ?? t('source.obsFallback') })}
       </span>

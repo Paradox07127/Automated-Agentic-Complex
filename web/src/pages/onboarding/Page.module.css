@@ -1,4 +1,4 @@
-/* The guide window: the main window's dark command bar and tri-colour line, the settings page's wall, the step, the action bar. */
+/* The guide window: the main window's dark command bar and its 1 px rule, the settings page's wall, the step, the action bar. */
 .root {
   height: 100dvh;
   overflow: hidden;
@@ -12,7 +12,7 @@
 .win {
   position: relative;
   display: grid;
-  grid-template-rows: 50px 3px minmax(0, 1fr) auto;
+  grid-template-rows: 50px 1px minmax(0, 1fr) auto;
   height: 100%;
   min-height: 0;
 }
@@ -45,13 +45,29 @@
   font: 600 15px / 1 var(--ef-font-sans);
 }
 
-/* TabsPC band: the hatch fills the bar's 50 px; the selected block hangs 6 px below it. */
+/* TabsPC band at the shell's size: the hatch fills the bar's 50 px, the cells sit at its top 1 px apart, the selected block hangs 6 px below it. */
 .plate {
   display: flex;
   align-self: flex-start;
+  align-items: flex-start;
   height: 56px;
-  padding: 0 16px;
+  padding: 0 var(--ef-sp-24);
   background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-tabpc-bar) 30%, transparent) 0 1px, transparent 1px 5px) top / 100% 50px no-repeat;
+}
+
+.plate > [role='tablist'] {
+  align-items: flex-start;
+}
+
+.plate > [role='tablist'] > [role='tab'][data-icon] ~ [role='tab'][data-icon] {
+  --sep-gap: 1px;
+  margin-left: 1px;
+}
+
+/* Q / E as in the shell's bar: small keys centred on the 50 px band. */
+.plate > [role='tablist'] > [aria-hidden='true'] {
+  align-self: center;
+  margin-top: calc(var(--ef-sp-6) / -2);
 }
 
 .rt {
@@ -66,10 +82,10 @@
   display: inline-flex;
 }
 
-.tri {
+.rule {
   display: block;
-  height: 3px;
-  background: linear-gradient(90deg, var(--ef-tri-a) 0 calc(100% / 3), var(--ef-tri-b) calc(100% / 3) calc(200% / 3), var(--ef-tri-c) calc(200% / 3) 100%);
+  height: 1px;
+  background: var(--ef-line);
 }
 
 /* The settings page's wall shows through; the guide's large thin contour lines sit at the top right. */
@@ -106,8 +122,8 @@
   display: grid;
   grid-template-columns: 330px minmax(0, 1fr);
   gap: 44px;
-  align-items: center;
-  align-content: center;
+  align-items: start;
+  align-content: start;
   max-width: 1260px;
   min-height: 100%;
   margin: 0 auto;

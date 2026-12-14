@@ -68,3 +68,16 @@
     --cw: 272px;
   }
 }
+
+/* One control column: a row's lone switch or slider fills it, as wide as the segments and the dropdowns. */
+.page [data-stub='SRow'] > * > :is([data-stub='Switch'], [data-stub='Slider']):only-child,
+.page [data-row] > * > [data-stub='Switch']:only-child {
+  --w: var(--cw);
+  width: var(--cw);
+  max-width: 100%;
+}
+
+/* The one-line descriptions under row titles, a step brighter than the secondary text so 12 px reads at 4.5:1 or better. */
+.page [data-stub='SRow'] [id$='-desc']:not([data-tone]) {
+  color: color-mix(in srgb, var(--ef-text-1) 35%, var(--ef-text-2));
+}

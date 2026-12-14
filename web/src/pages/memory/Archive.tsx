@@ -160,7 +160,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
             <>
               {f.locked && <Pill tone="mission">{t('tag.locked')}</Pill>}
               {f.quiet && <Pill tone="mission">{t('tag.quiet')}</Pill>}
-              {isDormant(f) && <Pill dashed>{t('tag.dormantRow')}</Pill>}
+              {isDormant(f) && <Pill>{t('tag.dormantRow')}</Pill>}
             </>
           }
           // The row takes Enter before the page's keys do: Enter on a focused row edits it, as the legend says.
@@ -251,7 +251,7 @@ export function Archive({ facts, error, onRetry, now, still, fresh, initial, wri
         ))}
       </LeftCol>
       {cat === 'pending' ? (
-        <Votes asks={asks} now={now} still={still} onConfirm={write.confirm} onFix={write.correct} onDeny={write.reject} onJump={onJump} />
+        <Votes asks={asks} now={now} still={still} fresh={fresh} onConfirm={write.confirm} onFix={write.correct} onDeny={write.reject} onJump={onJump} />
       ) : (
         <section className={styles.ccol} aria-label={t('common:nav.memory')}>
           <div className={styles.crow}>

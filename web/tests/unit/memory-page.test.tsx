@@ -103,9 +103,10 @@ describe('memory › 档案', () => {
     expect(plate.textContent).not.toContain('上海');
     for (const [label, n] of [['待处理', 3], ['全部', 18], ['偏好', 6], ['约定', 4], ['经历', 4], ['其他线索', 1]] as const) expect(cell(label).textContent).toBe(`${label}${n}`);
     for (const c of cards()) expect(within(within(c).getByRole('group', { name: '确认操作' })).getAllByRole('button').map((b) => b.textContent?.replace(/\d$/, ''))).toEqual(['确认并记住', '修改后记住', '不用记']);
-    // Each card's 确认并记住 is the primary key; 全部确认 at the head is secondary.
+    // Each card's 确认并记住 is the primary key; 全部确认 at the head is a white capsule, and the count shows only on the 待处理 cell.
     for (const c of cards()) expect(within(c).getByRole('button', { name: '确认并记住' }).getAttribute('data-variant')).toBe('primary');
-    expect(screen.getByRole('button', { name: /^全部确认（\d+ 条）/ }).getAttribute('data-variant')).toBe('secondary');
+    expect(screen.getByRole('button', { name: '全部确认' }).getAttribute('data-variant')).toBe('ghost');
+    expect(screen.getByRole('region', { name: '待处理' }).textContent).not.toMatch(/\d+ 条/);
     expect(rows()).toEqual([]);
     // The head names the group and the explanation is behind its ⓘ.
     const asks = screen.getByRole('region', { name: '待处理' });
@@ -113,17 +114,18 @@ describe('memory › 档案', () => {
     expect(within(asks).getByRole('tooltip', { hidden: true }).textContent).toContain('在 3 个不同日期均稳定观察到后将自动转入正式记忆');
   });
 
-  it('a card folds where she read it: closed, the kind and time; open, the chat line or the episode she saw', async () => {
+  it('a card says how and when she came by it; its fold opens on the chat line or the episode she saw', async () => {
     mount();
     const chat = await card('周报按项目分组，不按日期');
-    const chatFold = within(chat).getByRole('button', { name: /^来源出处对话 │/ });
+    expect(chat.textContent).toContain('今天 14:22');
+    const chatFold = within(chat).getByRole('button', { name: '来源出处' });
     expect(chatFold.getAttribute('aria-expanded')).toBe('false');
     expect(within(chat).queryByRole('button', { name: /查看对话原文/ })).toBeNull();
     fireEvent.click(chatFold);
     await waitFor(() => expect(chat.textContent).toContain('「按项目分组，不要按日期。」'));
     expect(within(chat).getByRole('button', { name: /查看对话原文/ })).toBeTruthy();
     const seen = await card('写代码时减少主动发言');
-    fireEvent.click(within(seen).getByRole('button', { name: /^来源出处观察 │/ }));
+    fireEvent.click(within(seen).getByRole('button', { name: '来源出处' }));
     await waitFor(() => expect(seen.textContent).toMatch(/观察摘要：/));
     expect(within(seen).getByRole('button', { name: /在简报中查看此段/ })).toBeTruthy();
   });
@@ -166,7 +168,7 @@ describe('memory › 档案', () => {
     await openAsks();
     fireEvent.keyDown(window, { key: '1' });
     await waitFor(() => expect(sent('POST', '/memory/facts/')).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: /^全部确认（\d+ 条）/ }));
+    fireEvent.click(screen.getByRole('button', { name: '全部确认' }));
     await waitFor(() => expect([...new Set(sent('POST', '/memory/facts/').map(([, p]) => p))].sort()).toEqual(['c1', 'c2', 'c3'].map((k) => `/memory/facts/${v31Id(k)}/confirm`).sort()));
   });
 
@@ -234,10 +236,12 @@ describe('memory › 档案', () => {
     expect(within(detail).getByRole('button', { name: /在简报中查看此段/ })).toBeTruthy();
   });
 
-  it('删除 asks on a paper card first, then sends DELETE with the version', async () => {
+  it('删除 sits in ⋯ and asks on the warning strip first, then sends DELETE with the version', async () => {
     mount(`?still=1&sel=${v31Id('p5')}`);
     const detail = await screen.findByRole('complementary', { name: '这条记忆' });
-    fireEvent.click(within(detail).getByRole('button', { name: '删除' }));
+    expect(within(detail).queryByRole('button', { name: '删除' })).toBeNull();
+    fireEvent.click(within(detail).getByRole('button', { name: '更多' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
     expect(sent('DELETE', '/memory/facts/')).toEqual([]);
     const ask = await screen.findByRole('alertdialog', { name: '删除该条记忆？' });
     fireEvent.click(within(ask).getByRole('button', { name: '删除' }));
@@ -247,7 +251,8 @@ describe('memory › 档案', () => {
   it('删除 of a fact that shares an observation lists what else goes and sends those ids', async () => {
     mount(`?still=1&sel=${v31Id('a3')}`);
     const detail = await screen.findByRole('complementary', { name: '这条记忆' });
-    fireEvent.click(within(detail).getByRole('button', { name: '删除' }));
+    fireEvent.click(within(detail).getByRole('button', { name: '更多' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
     const ask = await screen.findByRole('alertdialog', { name: '删除该条记忆？' });
     const items = [...ask.querySelectorAll('li')].map((li) => li.textContent);
     expect(items).toContain('写代码时减少主动发言');

@@ -21,6 +21,7 @@
 }
 
 .body[data-flat] .ccol {
+  padding-top: calc(var(--ef-sp-16) + var(--view-tabs, 0%));
   padding-left: var(--ef-page-pad);
 }
 

@@ -56,7 +56,7 @@ describe('记忆页', () => {
     setDevMode(true);
     mount();
     expect((await tab('档案')).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['档案', '项目', '回顾', '管线']);
+    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['档案', '项目', '回顾', '管线']);
     expect((await screen.findAllByRole('region', { name: /^待处理记忆：/ }, { timeout: 3000 })).length).toBeGreaterThan(0);
   });
 
@@ -227,7 +227,7 @@ describe('记忆页', () => {
     setDevMode(false);
     mount('&view=pipeline');
     expect((await tab('档案')).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['档案', '项目', '回顾']);
+    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['档案', '项目', '回顾']);
     expect(screen.queryByRole('tablist', { name: '工位' })).toBeNull();
   });
 
