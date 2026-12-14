@@ -106,15 +106,16 @@
   gap: var(--ef-sp-6);
 }
 
-/* The game's RedDot by the top right corner, drawn as the top icons' dot. */
+/* The game's RedDot by the top right corner: an orange diamond with a white edge and an orange glow. */
 .dot {
   position: absolute;
   top: var(--ef-sp-4);
   right: var(--ef-sp-6);
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid var(--ef-g-watch-band);
-  background: var(--ef-g-reddot);
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ef-new-mark-edge);
+  background: var(--ef-new-mark);
+  box-shadow: var(--ef-new-mark-glow);
   rotate: 45deg;
 }
 

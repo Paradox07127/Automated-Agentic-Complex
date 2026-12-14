@@ -96,7 +96,8 @@
   border-bottom: 1px solid var(--ef-accent);
 }
 
-/* One small card beside her: the rows stacked, the foot at the bottom; its shadow falls to the right and down. */
+/* One small card beside her: the rows stacked, the foot at the bottom; its backing slab sits to the right and down. No
+   desktop blur: a HUD band dense enough, with a shadow under its words, keeps them legible on a light or a dark desktop. */
 .panel {
   position: absolute;
   display: flex;
@@ -106,9 +107,9 @@
   min-width: 260px;
   width: max-content;
   padding: 6px 8px;
-  background: color-mix(in srgb, var(--ef-bg-canvas) 88%, transparent);
-  backdrop-filter: blur(20px);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-band) 95%, transparent), color-mix(in srgb, var(--ef-hud-band) 86%, transparent));
   color: var(--ef-text-1);
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--ef-hud-band) 80%, transparent);
   box-shadow: var(--ef-shadow-card);
   white-space: nowrap;
 }

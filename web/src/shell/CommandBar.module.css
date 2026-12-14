@@ -30,7 +30,7 @@
 }
 
 /* TabsPC: 504 wide, the cells centred with 1 px gaps. Cells that do not fit scroll sideways; the box runs 6 px below
-   the bar so the scroller does not clip the hanging selected block. */
+   the bar so the scroller does not clip the selected block hanging below its cell. */
 .plate {
   display: flex;
   align-self: flex-start;
@@ -44,7 +44,7 @@
   scrollbar-width: none;
   /* Same TabsPC band as the settings page's tab bar: a flat #FAF9F9@.5 fill leaves the white icons under 3:1. */
   background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-tabpc-bar) 30%, transparent) 0 1px, transparent 1px 5px) top / 100% calc(100% - 6px) no-repeat;
-  /* The fade stays in the padding outside the selected block's 13 px overhang. */
+  /* The fade stays in the padding, off the end cells. */
   -webkit-mask: linear-gradient(90deg, transparent, #000 11px, #000 calc(100% - 11px), transparent);
   mask: linear-gradient(90deg, transparent, #000 11px, #000 calc(100% - 11px), transparent);
 }
@@ -159,10 +159,10 @@
   white-space: nowrap;
 }
 
-/* English and Japanese run longer than the Chinese the bar is sized for. Their plate keeps just the selected block's 13 px
-   overhang at its ends, shows no half cells, and scrolls a cell's neighbours into view with it (CommandBar reads
-   --bar-reveal-neighbours). In a narrow window the columns also sit closer, the back key keeps ‹ and esc, and a cut readout
-   folds the page menu (--bar-cut-folds-menu). */
+/* English and Japanese run longer than the Chinese the bar is sized for. Their plate keeps 13 px at its ends, shows no
+   half cells, and scrolls a cell's neighbours into view with it (CommandBar reads --bar-reveal-neighbours). In a narrow
+   window the columns also sit closer, the back key keeps ‹ and esc, and a cut readout folds the page menu
+   (--bar-cut-folds-menu). */
 :global(html:not(:lang(zh))) .cmdbar {
   --bar-reveal-neighbours: 1;
 }
@@ -184,15 +184,6 @@
   :global(html:not(:lang(zh))) .backName {
     display: none;
   }
-}
-
-/* Latin and kana names lack the side bearings that keep Chinese ones off the selected block's 13 px overhang. */
-:global(html:not(:lang(zh))) .plate [role='tab'][data-icon][aria-selected='true'] + [role='tab'][data-icon] {
-  padding-left: 17px;
-}
-
-:global(html:not(:lang(zh))) .plate [role='tab'][data-icon]:has(+ [role='tab'][data-icon][aria-selected='true']) {
-  padding-right: 17px;
 }
 
 .back:hover {
@@ -223,11 +214,112 @@
   overflow: hidden;
 }
 
-/* The 设置 gear, last in the bar on every page. */
-.gear {
+/* 帮助 and the 设置 gear, last in the bar on every page: 32 px round keys, as tall as the bar's other controls. */
+.gear,
+.backKey {
   display: inline-flex;
   flex: none;
   -webkit-app-region: no-drag;
+}
+
+:is(.gear, .backKey) [data-stub='IconBtn'] {
+  width: var(--ef-h-md);
+  height: var(--ef-h-md);
+}
+
+:is(.gear, .backKey) [data-stub='IconBtn']::before,
+:is(.gear, .backKey) [data-stub='IconBtn']::after {
+  inset: 0;
+  border-radius: 50%;
+}
+
+/* Breadcrumb bar (a route's `bar: 'crumbs'`): in the page's own theme, a thin-lined strip from the left end, light with a
+   dark line on the light theme and dark with a light line on the dark one. */
+.cmdbar[data-bar='crumbs'] {
+  display: flex;
+  background: var(--ef-base);
+  color: var(--ef-text-1);
+}
+
+.crumbs {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  height: 30px;
+  margin: 0;
+  padding: 0 var(--ef-sp-6) 0 0;
+  border: var(--ef-lw-hair) solid var(--ef-line-strong);
+  background: color-mix(in srgb, var(--ef-text-1) 4%, var(--ef-base));
+  list-style: none;
+}
+
+.crumbs > li {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+  color: var(--ef-text-2);
+}
+
+.crumbs > li:last-child {
+  flex: 0 1 auto;
+}
+
+/* 主页: the glyph alone, on the strip. */
+.crumbHome [data-stub='IconBtn'] {
+  --plate: transparent;
+  width: 28px;
+  height: 28px;
+  color: var(--ef-text-1);
+}
+
+.crumbHome [data-stub='IconBtn']::after {
+  background-color: var(--ef-chip);
+}
+
+/* The page's name: a small dark block that opens the page list. */
+.crumb [data-stub='Menu'] > button {
+  --bg: var(--ef-btn-dark);
+  height: 22px;
+  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-8);
+  border-radius: 0;
+  color: var(--ef-btn-dark-text);
+  font: var(--ef-t-meta);
+  font-weight: var(--ef-fw-semibold);
+}
+
+.crumb [data-stub='Menu'] > button:hover,
+.crumb [data-stub='Menu'][data-open] > button {
+  --bg: color-mix(in srgb, var(--ef-btn-dark) 80%, var(--ef-btn-dark-text));
+}
+
+.here {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ef-text-1);
+  font: var(--ef-t-meta);
+  text-overflow: ellipsis;
+}
+
+/* The readouts keep their own width; the strip gives way, its last step first. */
+.cmdbar[data-bar='crumbs'] .right {
+  flex: none;
+  overflow: visible;
+}
+
+.cmdbar[data-bar='crumbs'] .slot[data-slot='status'] {
+  flex: none;
+  overflow: visible;
+  contain: none;
+}
+
+/* Back to 主页 at the right end: a dark round key on either theme. */
+.backKey [data-stub='IconBtn'] {
+  --plate: var(--ef-btn-dark);
+  color: var(--ef-btn-dark-text);
 }
 
 /* Folded with the tabs in full (data-lean): the lead keeps its own width and the rest goes to the readouts. */

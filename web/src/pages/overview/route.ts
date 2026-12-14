@@ -11,5 +11,6 @@ export const route: PageRoute = {
   group: 'primary',
   hotkey: '⌘1',
   plugin: 'daily_brief',
+  bar: 'crumbs',
   component: lazyRouteComponent(() => import('./Gate'), 'OverviewGate'),
 };

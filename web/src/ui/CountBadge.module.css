@@ -1,4 +1,4 @@
-/* Badge family: a red number pill, a bare orange rounded diamond with a glow, a yellow NEW tag pointed at the left. */
+/* Badge family: a red number pill, an orange diamond with a white edge and a glow, a yellow NEW tag pointed at the left. */
 .badge {
   display: inline-flex;
   flex: none;
@@ -56,13 +56,13 @@
   --new-edge: var(--ef-line-strong);
 }
 
+/* New or unread: an orange diamond with a white edge and an orange glow. */
 .dot {
   position: relative;
   display: inline-block;
   flex: none;
   width: 19px;
   height: 19px;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--ef-badge-dot) 45%, transparent), transparent);
 }
 
 .dot::before {
@@ -70,9 +70,10 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 7.8px;
-  height: 7.8px;
-  border-radius: 1.5px;
-  background: var(--ef-badge-dot);
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ef-new-mark-edge);
+  background: var(--ef-new-mark);
+  box-shadow: var(--ef-new-mark-glow);
   transform: translate(-50%, -50%) rotate(45deg);
 }

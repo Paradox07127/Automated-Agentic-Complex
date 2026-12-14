@@ -632,7 +632,7 @@
   },
   "src/shell/CommandBar.module.css": {
     "color": 5,
-    "space": 6
+    "space": 4
   },
   "src/shell/CommandBar.more.module.css": {
     "space": 2
@@ -726,7 +726,7 @@
   },
   "src/ui/CountBadge.module.css": {
     "space": 6,
-    "radius": 2
+    "radius": 1
   },
   "src/ui/DevMark.module.css": {
     "space": 1
@@ -853,7 +853,7 @@
   },
   "src/ui/Tabs.module.css": {
     "space": 6,
-    "radius": 4
+    "radius": 3
   },
   "src/ui/Tabs.tsx": {
     "btn": 1
@@ -937,7 +937,7 @@
   },
   "src/ui/game/GameTabs.module.css": {
     "fontPx": 1,
-    "color": 17,
+    "color": 12,
     "space": 2
   },
   "src/ui/game/GameTabs.tsx": {

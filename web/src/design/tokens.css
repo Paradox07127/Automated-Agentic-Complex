@@ -83,7 +83,7 @@
   --ef-dlg-backing: #222222;
   --ef-shadow-hud: none;
   --ef-shadow-btn: 2px 6px 8px -1px rgba(0,0,0,.6);
-  --ef-shadow-card: 1.5px 7.5px 0 rgba(45,45,45,.48);
+  --ef-shadow-card: 6px 6px 0 rgba(0,0,0,.5);
   --ef-shadow-popup: 0 24px 24px -16px rgba(0,0,0,.5);
   --ef-bg-canvas: #161616;
   --ef-bg-base: #191919;
@@ -131,6 +131,9 @@
   --ef-mission-accent: #8DDCFF;
   --ef-on-mission-accent: #161616;
   --ef-badge-dot: #FF7600;
+  --ef-new-mark: #FF7500;
+  --ef-new-mark-edge: #FFFFFF;
+  --ef-new-mark-glow: 0 0 5px rgba(255,117,0,.75);
   --ef-newtag-text: #050505;
   --ef-tri-yellow: #FFFF1F;
   --ef-tri-cyan: #00D2FF;
@@ -362,7 +365,7 @@
   --ef-dlg-backing: #FFFFFF;
   --ef-shadow-hud: none;
   --ef-shadow-btn: 2px 6px 8px -1px rgba(0,0,0,.38);
-  --ef-shadow-card: 1.5px 7.5px 0 rgba(45,45,45,.22);
+  --ef-shadow-card: 6px 6px 0 rgba(45,45,45,.2);
   --ef-shadow-popup: 0 24px 24px -16px rgba(0,0,0,.3);
   --ef-bg-canvas: #ECECE9;
   --ef-bg-base: #F4F4F2;
@@ -410,6 +413,9 @@
   --ef-mission-accent: #0076AA;
   --ef-on-mission-accent: #FFFFFF;
   --ef-badge-dot: #E36900;
+  --ef-new-mark: #FF7500;
+  --ef-new-mark-edge: #FFFFFF;
+  --ef-new-mark-glow: 0 0 4px rgba(255,117,0,.6);
   --ef-newtag-text: #050505;
   --ef-tri-yellow: #FFFF1F;
   --ef-tri-cyan: #00D2FF;

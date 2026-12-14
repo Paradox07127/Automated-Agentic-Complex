@@ -11,5 +11,6 @@ export const route: PageRoute = {
   group: 'primary',
   hotkey: '⌘3',
   pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'],
+  bar: 'crumbs',
   component: lazyRouteComponent(() => import('./Page'), 'MemoryPage'),
 };

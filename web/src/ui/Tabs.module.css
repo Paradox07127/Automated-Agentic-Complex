@@ -217,15 +217,15 @@
   content: none;
 }
 
-/* Icon tabs (TabsPC): cells at least 50 px wide, 1 px apart with a 1x14 separator, the name under the icon; the
-   selected cell drops the yellow block (recipe tab-pc-selected, 13 px past each side, 56 from the bar top) and takes
-   dark ink. The 13 px side padding keeps a neighbour's name clear of that overhang. */
+/* Icon tabs (TabsPC): cells at least 76 px wide, 1 px apart with a 1x14 separator, the name under the icon; the
+   selected cell drops the yellow block (recipe tab-pc-selected, its own width, 56 from the bar top) and takes dark ink,
+   so the block never covers a neighbour's name. */
 .tab[data-icon],
 .tab[data-icon][aria-selected='true'] {
   --sep-gap: 1px;
   flex-direction: column;
   gap: 3px;
-  min-width: 50px;
+  min-width: 76px;
   height: 50px;
   margin: 0 0 0 1px;
   padding: 0 13px;
@@ -247,7 +247,7 @@
   content: '';
   position: absolute;
   top: 18px;
-  left: calc(13px - var(--sep-gap) / 2 - 0.5px);
+  left: calc(-1 * var(--sep-gap) / 2 - 0.5px);
   width: 1px;
   height: 14px;
   background: var(--ef-tabpc-cell);
@@ -272,8 +272,8 @@
   --size-y: 56;
   position: absolute;
   top: 0;
-  right: -13px;
-  left: -13px;
+  right: 0;
+  left: 0;
   height: calc(var(--size-y) * 1px);
   border-radius: 0 0 6px 6px;
   pointer-events: none;
@@ -325,21 +325,18 @@
   animation: none;
 }
 
-/* Red dot: needs attention; it moves out with the selected block. */
+/* New-content mark: an orange diamond with a white edge at the cell's top right. */
 .mark {
   position: absolute;
   z-index: 2;
-  top: 5.75px;
-  right: 7.25px;
-  width: 8px;
-  height: 8px;
-  border-radius: 1.5px;
-  background: var(--ef-badge-dot);
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ef-new-mark-edge);
+  background: var(--ef-new-mark);
+  box-shadow: var(--ef-new-mark-glow);
   transform: rotate(45deg);
-}
-
-.tab[aria-selected='true'] > .mark {
-  right: -2.5px;
 }
 
 /* Unapplied drafts: a small square, its word kept for screen readers. */
@@ -387,10 +384,6 @@
 .step[data-step='skip'] {
   outline: 1.5px dashed color-mix(in srgb, var(--ef-text-1) 60%, transparent);
   outline-offset: -1.5px;
-}
-
-.tab[aria-selected='true'] > .step {
-  right: -3px;
 }
 
 .tab[aria-selected='true'] > .step[data-step='done'] {

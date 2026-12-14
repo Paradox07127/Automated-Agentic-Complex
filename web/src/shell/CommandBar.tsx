@@ -42,6 +42,15 @@ function reveal(on: HTMLElement | null) {
   else if (right > hi) plate.scrollLeft += right - hi;
 }
 
+/** The tabs a breadcrumb page draws itself (PageRoute `bar: 'crumbs'`). */
+const PAGE_TABS = '[data-page-tabs] [role="tab"], [data-page-tabs] [data-tab]';
+
+/** A tab's name for the breadcrumb: a locked cell's title is its reason, not its name. */
+function tabName(tab: Element): string {
+  const titled = !tab.hasAttribute('data-dormant') && tab.getAttribute('title');
+  return tab.getAttribute('aria-label') || titled || (tab.textContent ?? '').trim();
+}
+
 export interface CommandBarProps {
   routes: PageRoute[];
   activeId: string | undefined;
@@ -54,10 +63,13 @@ export interface CommandBarProps {
   actionRef: Ref<HTMLDivElement>;
 }
 
-/** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, 帮助, then the 设置 gear (设置 is not in the page list). */
+/** The one top bar of every page but 主页: back to 主页 (esc), the page's name (it lists every page), the page's own tabs between Q and E, its readouts and action, 帮助, then the 设置 gear (设置 is not in the page list).
+ *  A page whose route asks for `bar: 'crumbs'` gets a breadcrumb strip instead (主页 › page › its selected tab), its tabs
+ *  left to the page, and a back key after the gear. */
 export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionRef }: CommandBarProps) {
   const { t } = useTranslation(['shell', 'common']);
   const plugins = usePlugins();
+  const crumbs = routes.find((r) => r.id === activeId)?.bar === 'crumbs';
   const pages = routes.filter((r) => r.id !== 'home' && r.id !== 'onboarding' && r.id !== 'settings' && r.nav !== false);
   const toItem = (r: PageRoute): MenuItem => ({
     kind: 'item',
@@ -137,7 +149,21 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       plate?.removeEventListener('wheel', onWheel);
       plate?.removeEventListener('scroll', ends, { capture: true });
     };
-  }, []);
+  }, [crumbs]);
+
+  // The breadcrumb's last step: the page's selected tab, wherever the page draws its tabs.
+  const [here, setHere] = useState('');
+  useEffect(() => {
+    if (!crumbs) return;
+    const read = () => {
+      const on = document.querySelector('[data-page-tabs] [role="tab"][aria-selected="true"], [data-page-tabs] [data-tab][data-on]');
+      setHere(on ? tabName(on) : '');
+    };
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected', 'data-on', 'title'] });
+    return () => mo.disconnect();
+  }, [crumbs]);
   const page = (dir: 1 | -1) => {
     const plate = bar.current?.querySelector<HTMLElement>('[data-slot="tabs"]');
     if (!plate) return;
@@ -197,7 +223,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         return;
       }
       // 设置's group cells are buttons with data-tab, selected by data-on.
-      const tabs = [...(bar.current?.querySelectorAll<HTMLElement>('[role="tab"], [data-tab]') ?? [])];
+      const tabs = [...((crumbs ? document : bar.current)?.querySelectorAll<HTMLElement>(crumbs ? PAGE_TABS : '[role="tab"], [data-tab]') ?? [])];
       const idx = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true' || t.hasAttribute('data-on'));
       const next = tabs[(idx + (k === 'q' ? -1 : 1) + tabs.length) % tabs.length];
       if (idx < 0 || !next) return;
@@ -206,35 +232,55 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeId]);
+  }, [activeId, crumbs]);
 
   return (
-    <nav ref={nav} className={styles.cmdbar} aria-label={t('commandBar.nav')} data-theme="dark" data-lean={lean || undefined}>
-      <div className={styles.lead}>
-        <button type="button" className={styles.back} onClick={home} aria-label={t('commandBar.home')} title={t('commandBar.home')}>
-          <Icon name="chevl" size={16} />
-          <span className={styles.backName}>{t('common:nav.home')}</span>
-          <Kbd>esc</Kbd>
-        </button>
-        <div className={styles.tools}>
-          <Menu look="bar" label={title} items={menuItems} />
-        </div>
-      </div>
-      <div ref={bar} className={styles.tabs} data-g="tabs">
-        <span className={`${styles.key} ${styles.keyQ}`} aria-hidden="true">
-          <Kbd>Q</Kbd>
-        </span>
-        <button type="button" className={more.more} data-dir="prev" hidden={!hidden.prev} tabIndex={-1} aria-label={t('commandBar.scrollPrev')} title={t('commandBar.scrollPrev')} onClick={() => page(-1)}>
-          <Icon name="chevl" size={16} />
-        </button>
-        <div className={styles.plate} ref={tabsRef} data-slot="tabs" data-guide="page-tabs" />
-        <button type="button" className={more.more} data-dir="next" hidden={!hidden.next} tabIndex={-1} aria-label={t('commandBar.scrollNext')} title={t('commandBar.scrollNext')} onClick={() => page(1)}>
-          <Icon name="chev" size={16} />
-        </button>
-        <span className={`${styles.key} ${styles.keyE}`} aria-hidden="true">
-          <Kbd>E</Kbd>
-        </span>
-      </div>
+    <nav ref={nav} className={styles.cmdbar} aria-label={t('commandBar.nav')} data-theme={crumbs ? undefined : 'dark'} data-bar={crumbs ? 'crumbs' : undefined} data-lean={lean || undefined}>
+      {crumbs ? (
+        <ol className={styles.crumbs} aria-label={t('commandBar.crumbs')}>
+          <li className={styles.crumbHome}>
+            <IconBtn icon="grid" label={t('common:nav.home')} onClick={home} />
+          </li>
+          <li className={styles.crumb}>
+            <Icon name="chev" size={14} />
+            <Menu look="bar" label={title} items={menuItems} />
+          </li>
+          {here && (
+            <li className={styles.crumb} aria-current="page">
+              <Icon name="chev" size={14} />
+              <span className={styles.here}>{here}</span>
+            </li>
+          )}
+        </ol>
+      ) : (
+        <>
+          <div className={styles.lead}>
+            <button type="button" className={styles.back} onClick={home} aria-label={t('commandBar.home')} title={t('commandBar.home')}>
+              <Icon name="chevl" size={16} />
+              <span className={styles.backName}>{t('common:nav.home')}</span>
+              <Kbd>esc</Kbd>
+            </button>
+            <div className={styles.tools}>
+              <Menu look="bar" label={title} items={menuItems} />
+            </div>
+          </div>
+          <div ref={bar} className={styles.tabs} data-g="tabs">
+            <span className={`${styles.key} ${styles.keyQ}`} aria-hidden="true">
+              <Kbd>Q</Kbd>
+            </span>
+            <button type="button" className={more.more} data-dir="prev" hidden={!hidden.prev} tabIndex={-1} aria-label={t('commandBar.scrollPrev')} title={t('commandBar.scrollPrev')} onClick={() => page(-1)}>
+              <Icon name="chevl" size={16} />
+            </button>
+            <div className={styles.plate} ref={tabsRef} data-slot="tabs" data-guide="page-tabs" />
+            <button type="button" className={more.more} data-dir="next" hidden={!hidden.next} tabIndex={-1} aria-label={t('commandBar.scrollNext')} title={t('commandBar.scrollNext')} onClick={() => page(1)}>
+              <Icon name="chev" size={16} />
+            </button>
+            <span className={`${styles.key} ${styles.keyE}`} aria-hidden="true">
+              <Kbd>E</Kbd>
+            </span>
+          </div>
+        </>
+      )}
       <div className={styles.right}>
         <div className={styles.slot} ref={rightRef} data-slot="status" />
         <div className={styles.slot} ref={actionRef} data-slot="action" />
@@ -244,6 +290,11 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         {activeId !== 'settings' && (
           <span className={styles.gear}>
             <IconBtn icon="settings" label={t('common:nav.settings')} shortcut={keyText('⌘,')} onClick={() => navigate({ page: 'settings' })} />
+          </span>
+        )}
+        {crumbs && (
+          <span className={styles.backKey}>
+            <IconBtn icon="chevl" label={t('commandBar.home')} onClick={home} />
           </span>
         )}
       </div>

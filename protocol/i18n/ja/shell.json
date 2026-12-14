@@ -93,6 +93,7 @@
   },
   "commandBar": {
     "nav": "メインナビゲーション",
+    "crumbs": "現在地",
     "home": "ホームへ",
     "scrollPrev": "タブを左へスクロール",
     "scrollNext": "タブを右へスクロール",

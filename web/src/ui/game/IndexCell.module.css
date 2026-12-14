@@ -113,14 +113,16 @@
   height: 22px;
 }
 
-/* red_dot: an orange diamond at the top right. */
+/* red_dot: an orange diamond with a white edge and an orange glow at the top right. */
 .rd {
   position: absolute;
   top: 4px;
   right: 4px;
   width: 9px;
   height: 9px;
-  background: var(--ef-g-reddot);
+  border: 1.5px solid var(--ef-new-mark-edge);
+  background: var(--ef-new-mark);
+  box-shadow: var(--ef-new-mark-glow);
   transform: rotate(45deg);
 }
 

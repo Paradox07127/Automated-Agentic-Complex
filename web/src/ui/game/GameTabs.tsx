@@ -21,7 +21,7 @@ export interface GameTab {
   dormant?: string | undefined;
 }
 
-/** 页面页签条（游戏 CharInfo 档案页）：每格「图标 │ 标签」，页签按内容宽铺满整条、字不压缩；未选浅灰半透明加细斜纹，选中深灰、竖分隔变黄；条下白线右端一段黄。放不下的页签收进右端「+N」菜单。←→ Home End 切换。 */
+/** 页面页签条（游戏 CharInfo 档案页）：每格「图标 │ 标签」，页签按内容宽铺满整条、字不压缩；未选浅灰半透明加细斜纹，选中深灰实底、竖分隔变成 4 px 黄条；条下一根白线（浅色主题深灰），右端一个黄色小方块。放不下的页签收进右端「+N」菜单。←→ Home End 切换。 */
 export interface GameTabsProps {
   tabs: GameTab[];
   /** 当前页签 id */

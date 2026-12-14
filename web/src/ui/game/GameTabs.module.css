@@ -1,4 +1,5 @@
-/* Game tab bar (charinfoprofiletab): light frosted hatched cells on the training room, the current one a dark plate. */
+/* Game tab bar (charinfoprofiletab): light frosted cells with fine 135° hatching on the training room, the current one a
+   solid dark grey plate on either theme. */
 .root {
   --gt-cell: rgb(236 236 235 / 62%);
   /* The Light overlay's ColorTint (charinfoprofiletabnew): white .502 hovered, #444 .502 pressed. */
@@ -6,9 +7,11 @@
   --gt-light-press: #444;
   --gt-light-a: 0.502;
   --gt-ink: #3a3a3a;
-  --gt-plate: #2e2e2e;
-  --gt-hatch: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(0 0 0 / 6%) 4px 5px);
-  --gt-hatch-dark: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(255 255 255 / 6%) 4px 5px);
+  --gt-plate: #484848;
+  --gt-hatch: repeating-linear-gradient(135deg, transparent 0 4px, rgb(0 0 0 / 6%) 4px 5px);
+  /* The rule under the bar: white on the dark app theme, the plate's grey on the light one (the training room itself is
+     always light). */
+  --gt-line: rgb(255 255 255 / 95%);
 
   display: flex;
   flex-direction: column;
@@ -176,12 +179,11 @@
   outline: none;
 }
 
-/* The selected plate: a top sheen and the dark hatch; its shadow shows below and at the sides, not above. */
+/* The selected plate: solid dark grey. */
 .plate {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgb(255 255 255 / 8%), transparent 60%), var(--gt-hatch-dark), var(--gt-plate);
-  box-shadow: 0 6px 8px -2px rgb(0 0 0 / 18%);
+  background: var(--gt-plate);
 }
 
 .ic {
@@ -191,9 +193,10 @@
   width: 42px;
 }
 
+/* Between the icon and the name: 1 px grey, 4 px yellow on the selected plate. */
 .div {
   flex: none;
-  width: 2px;
+  width: 1px;
   height: 22px;
   margin-right: var(--ef-sp-12);
   background: rgb(38 38 38 / 25%);
@@ -247,37 +250,32 @@
 }
 
 .tab[aria-selected='true'] .div {
-  width: 3px;
+  width: 4px;
   background: var(--ef-accent);
 }
 
-/* White rule under the bar, a yellow length at its right end, a tick before it. */
+:global(html[data-theme='light']) .root {
+  --gt-line: var(--gt-plate);
+}
+
+/* The rule under the bar, stopping short of a small yellow square at its right end. */
 .line {
   position: relative;
   height: 3px;
   margin-top: var(--ef-sp-6);
-  background: rgb(255 255 255 / 95%);
-  border-bottom: 1px solid rgb(0 0 0 / 10%);
+  margin-right: var(--ef-sp-12);
+  background: var(--gt-line);
 }
 
 .line::after {
   content: '';
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: -1px;
-  width: 56px;
+  top: 50%;
+  right: calc(-1 * var(--ef-sp-12));
+  width: 6px;
+  height: 6px;
   background: var(--ef-accent);
-}
-
-.line::before {
-  content: '';
-  position: absolute;
-  top: -4px;
-  right: 62px;
-  width: 1px;
-  height: 4px;
-  background: rgb(72 72 72 / 50%);
+  translate: 0 -50%;
 }
 
 @container (max-width: 560px) {

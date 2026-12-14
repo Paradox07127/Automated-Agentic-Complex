@@ -150,15 +150,17 @@ export function Layout() {
 
   if (guide) return <><main className={styles.guide} data-route-id="onboarding"><Outlet /></main><ToastHost /></>;
 
+  const crumbs = route?.bar === 'crumbs';
   return (
     <HeaderSlotContext.Provider value={slot}>
-      <div className={styles.window} data-bare={route?.id === 'home' || undefined}>
+      <div className={styles.window} data-bare={route?.id === 'home' || undefined} data-bar={crumbs ? 'crumbs' : undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
         {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />}
-        {route?.id !== 'home' && <div className={styles.tri} data-shell="tri" aria-hidden="true" />}
+        {route?.id !== 'home' && !crumbs && <div className={styles.rule} data-shell="rule" aria-hidden="true" />}
         <div className={styles.shell}>
           <main className={styles.main} data-route-id={route?.id ?? 'not-found'}>
             <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />
+            {crumbs && <div ref={setTabs} className={styles.pageTabs} data-page-tabs="" />}
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
                 <Outlet />
