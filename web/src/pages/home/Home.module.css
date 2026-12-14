@@ -26,6 +26,8 @@
 .page [data-stub='StatusRow'][data-placed] {
   flex-wrap: wrap-reverse;
   row-gap: var(--ef-sp-4);
+  /* The fit and the tilt redraw the stage's px: this one keeps the items' seen gap on the spacing scale at the usual window. */
+  column-gap: 13px;
 }
 
 /* The items overshoot the 22 px row by a pixel each way and the Chinese row its 316 px box: the margins keep a line up

@@ -21,7 +21,7 @@ import { ConfirmCard } from './bubble/ConfirmCard';
 import { DropCard } from './bubble/DropCard';
 import { bubbleCards, bubbleLine, bubblePresence, bubbleTalk, commLog } from './bubble/demo';
 import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
-import { NoticeStrip, type NoticeTone } from './bubble/NoticeStrip';
+import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
 import { Reminder } from './bubble/Reminder';
 import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
@@ -655,6 +655,7 @@ export function BubbleRoot() {
       )}
       {shown && (
         <div ref={hoverRef} {...handlers} className={leaving ? styles.leaving : undefined} inert={leaving} aria-hidden={leaving || undefined}>
+          {leaving && <StripOut root={hoverRef} leaveMs={LEAVE_MS} />}
           {shown}
         </div>
       )}

@@ -1,4 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { gameClips } from '../../../design/gameClips.generated';
+import { useGameClip } from '../../../ui/fx/useGameClip';
 import { Icon, type IconName } from '../../../ui/Icon';
 import type { CollapseTimer } from './useCollapse';
 import styles from './NoticeStrip.module.css';
@@ -28,17 +30,20 @@ export interface NoticeStripProps {
 
 /**
  * A system event beside her (the game's band toast): the kind's word on a band of its colour across the top, the text on a
- * square HUD panel, one action and a 2 px time line. It opens sideways from the left.
+ * square HUD panel, one action and a 2 px time line. It opens sideways from the left as the game's toast does (toastIn:
+ * the strip widens, then the text and the word flicker on).
  */
 export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, children }: NoticeStripProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGameClip(gameClips.toastIn, ref, { autoplay: true });
   return (
-    <div className={styles.strip} data-strip="" data-tone={tone} data-region="" role={tone === 'error' ? 'alert' : 'status'}>
+    <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-region="" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
       <p className={styles.head}>
         {icon && <Icon name={icon} size={16} />}
-        <b>{word}</b>
+        <b data-g="label">{word}</b>
         {time && <span className={styles.time}>{time}</span>}
       </p>
-      {text && <p className={styles.text}>{text}</p>}
+      {text && <p className={styles.text} data-g="text">{text}</p>}
       {children}
       {one && <div className={styles.one}>{one}</div>}
       {timer && (
@@ -54,4 +59,15 @@ export function NoticeStrip({ tone, icon, word, time, text, one, close, timer, c
       {close && <div className={styles.close}>{close}</div>}
     </div>
   );
+}
+
+/** While the last strip under root is kept for `leaveMs` with nothing more to say: toastOut shuts it toward the left over
+ *  the end of that time. */
+export function StripOut({ root, leaveMs }: { root: RefObject<Element | null>; leaveMs: number }) {
+  const out = useGameClip(gameClips.toastOut, root);
+  useEffect(() => {
+    const t = setTimeout(() => void out.play(), Math.max(0, leaveMs - gameClips.toastOut.duration));
+    return () => clearTimeout(t);
+  }, [out, leaveMs]);
+  return null;
 }

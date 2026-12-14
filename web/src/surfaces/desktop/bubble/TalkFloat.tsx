@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
+import { gameClips } from '../../../design/gameClips.generated';
 import { formatClock } from '../../../domain';
+import { useGameClip } from '../../../ui/fx/useGameClip';
 import { IconBtn } from '../../../ui/IconBtn';
 import { WhiteCapsule } from '../../../ui/game';
 import type { SayReplyTo } from '../../../bridge/desktop';
@@ -51,12 +53,13 @@ export function usePinned<T extends HTMLElement>(dep: unknown): { ref: RefObject
 
 /**
  * The comm window's title bar (the game's SNS head): her name on the dark bar, then the cyan block with her status mark
- * and the striped end cap; the three short colour bars under its right end. The name moves the panel.
+ * and the striped end cap; the three short colour bars under its right end. The name moves the panel. `g` names it for
+ * the frame's entrance clip.
  */
-export function TalkHead({ name, speaking, tools }: { name: string; speaking: boolean; tools?: ReactNode }) {
+export function TalkHead({ name, speaking, tools, g }: { name: string; speaking: boolean; tools?: ReactNode; g: 'title' | 'head' }) {
   return (
     <>
-      <div className={styles.head}>
+      <div className={styles.head} data-g={g}>
         <p className={styles.name} data-drag="">
           <span>{name}</span>
         </p>
@@ -72,7 +75,7 @@ export function TalkHead({ name, speaking, tools }: { name: string; speaking: bo
         </span>
         <span className={styles.cap} aria-hidden="true" />
       </div>
-      <span className={styles.cmy} aria-hidden="true">
+      <span className={styles.cmy} aria-hidden="true" data-g={g}>
         <i />
         <i />
         <i />
@@ -84,19 +87,22 @@ export function TalkHead({ name, speaking, tools }: { name: string; speaking: bo
 /** A round head: hers from `head` or her outline, the user's an outline; a white ring in a dark one. */
 function Avatar({ who, head }: { who: 'her' | 'you'; head: string | null }) {
   return (
-    <span className={styles.av} data-who={who} aria-hidden="true">
+    <span className={styles.av} data-who={who} aria-hidden="true" data-g="cellBadge">
       {who === 'her' && head && <img src={head} alt="" />}
     </span>
   );
 }
 
-/** One row: a head on the first of a run by the same speaker, her bubble on the left, the user's on the right. */
+/** One row: a head on the first of a run by the same speaker, her bubble on the left, the user's on the right. It comes in
+ *  as the game's chat cell does (snsCellIn). */
 export function TalkLine({ who, first, head, of, live, children }: { who: 'her' | 'you'; first: boolean; head: string | null; of?: SayReplyTo['kind']; live?: boolean; children: ReactNode }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const ref = useRef<HTMLDivElement>(null);
+  useGameClip(gameClips.snsCellIn, ref, { autoplay: true });
   return (
-    <div className={styles.row} data-who={who} data-talk-row="" data-live={live ? '' : undefined}>
+    <div ref={ref} className={styles.row} data-who={who} data-talk-row="" data-live={live ? '' : undefined} data-g="cell">
       {first ? <Avatar who={who} head={head} /> : <span className={styles.gap} aria-hidden="true" />}
-      <div className={styles.bub} data-of={of}>
+      <div className={styles.bub} data-of={of} data-g="cellBody">
         {who === 'you' && <span className={bubble.sr}>{t('bubble.you')}</span>}
         {of === 'thought' && <span className={styles.tag} aria-hidden="true">{t('bubble.think')}</span>}
         {children}
@@ -131,18 +137,21 @@ export interface TalkFloatProps {
 
 /**
  * The talk float, once she has said two or more lately: the comm window's title bar, her lines and the user's in bubbles
- * with heads, five or so in view and the rest scrolled up; under a white rule the time and count, 回复 and the votes.
- * 回复 turns it into the 通讯窗 in place.
+ * with heads, five or so in view and the rest scrolled up; under a white rule one row: the time and count on the left,
+ * 回复 and the votes on the right. 回复 turns it into the 通讯窗 in place. It comes in as the game's SNS panel does
+ * (snsBasicIn: the title bar and the panel drop in).
  */
 export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vote, onStop, close, speaking, notes }: TalkFloatProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const frame = useRef<HTMLElement>(null);
+  useGameClip(gameClips.snsBasicIn, frame, { autoplay: true });
   const log = usePinned<HTMLDivElement>(rows);
   const who = (i: number) => rows[i]?.kind ?? null;
   const hers = rows.filter((r) => r.kind === 'her').length;
   return (
-    <section className={styles.frame} aria-label={name} data-talk="" data-region="">
-      <TalkHead name={name} speaking={speaking} />
-      <div className={styles.panel} data-talk-panel="">
+    <section ref={frame} className={styles.frame} aria-label={name} data-talk="" data-region="">
+      <TalkHead name={name} speaking={speaking} g="title" />
+      <div className={styles.panel} data-talk-panel="" data-g="tabs">
         <div className={styles.x}>{close}</div>
         <div ref={log.ref} className={styles.log} data-fade={log.faded ? '' : undefined} onScroll={log.onScroll} role="log">
           {rows.map((r, i) => {

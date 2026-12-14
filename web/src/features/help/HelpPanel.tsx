@@ -93,7 +93,7 @@ function EntryView({ entry, open, back, go, teach }: { entry: ManualEntry; open:
   return (
     <article className={styles.entry} data-entry-open={entry.id}>
       <div className={styles.back}>
-        <Btn variant="text" size="sm" icon="chevl" onClick={back}>
+        <Btn variant="text" size="sm" icon="back" onClick={back}>
           {t('help.back')}
         </Btn>
       </div>

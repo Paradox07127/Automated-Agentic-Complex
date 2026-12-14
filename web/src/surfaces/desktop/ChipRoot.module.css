@@ -47,8 +47,12 @@
   align-items: center;
 }
 
+/* At least the column's width with its marks in the middle: a lone state mark sits on the centre line under her face and
+   the larger marks. */
 .row {
+  justify-content: center;
   gap: var(--ef-sp-4);
+  min-width: 48px;
 }
 
 .root[data-tip='left'] .row {

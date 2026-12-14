@@ -25,7 +25,7 @@
   align-items: center;
   gap: 10px;
   height: 52px;
-  padding: 0 10px 0 12px;
+  padding: 0 12px;
 }
 
 .ttl {
@@ -151,7 +151,7 @@
 }
 
 .hero [data-stub='YellowKey'] {
-  --yk-w: 84px;
+  --yk-w: 96px;
   --yk-h: 66px;
   flex: none;
 }
@@ -164,11 +164,13 @@
   white-space: nowrap;
 }
 
-/* The three keys; the edges leave room for the keys' plates. */
+/* The three keys; the square's clear margin hangs past the left edge, so the first face starts on the cards' edge and the
+   last plate ends on their right one. */
 .keys {
   display: flex;
   justify-content: space-between;
-  padding: var(--ef-sp-2) var(--ef-sp-8) var(--ef-sp-8) 0;
+  margin-left: calc(-1 * var(--ef-sp-2));
+  padding: var(--ef-sp-2) 0 var(--ef-sp-8);
 }
 
 /* 退出 asked: the line and its two buttons across the head row. */

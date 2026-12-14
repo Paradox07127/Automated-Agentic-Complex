@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import '../../i18n';
@@ -272,7 +272,7 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
   const place: CSSProperties | undefined = c ? { position: 'absolute', left: c.x - HALF, top: c.y - HALF } : undefined;
   return (
     <div ref={root} className={styles.wheel} style={place} data-stub="GameWheel" role="menu" aria-label={label} tabIndex={-1} onKeyDown={onKey}>
-      <div key={level} className={styles.content}>
+      <WheelIn key={level}>
         <svg className={styles.svg} viewBox="0 0 520 520" width="520" height="520" aria-hidden="true">
           <defs>
             <filter id={`${uid}g`} x="-50%" y="-50%" width="200%" height="200%">
@@ -292,7 +292,7 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
           <g transform={`translate(${HALF} ${HALF})`}>
             {/* The shade and the dark disc sit low and right of the centre: the game lights from above left. */}
             <circle cx="3" cy="10" r={R.shade} fill={`url(#${uid}s)`} />
-            <circle cy="9.5" r={R.bg} className={styles.disc} />
+            <circle cy="9.5" r={R.bg} className={styles.disc} data-g="roundBg" />
             {typeof sel === 'number' && (
               <g key={sel} className={styles.selIn} data-sel-slot={sel}>
                 <path d={arc(R.line + 1, ang(sel) - 0.351, ang(sel) + 0.351)} className={styles.lit} filter={`url(#${uid}g)`} />
@@ -300,13 +300,13 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
               </g>
             )}
             {/* The outer line with its gap at the top right, and a short second line beside the gap. */}
-            <path d={arc(R.line, -Math.PI / 2 + 0.52, (3 * Math.PI) / 2 + 0.12)} className={styles.line} />
+            <path d={arc(R.line, -Math.PI / 2 + 0.52, (3 * Math.PI) / 2 + 0.12)} className={styles.line} data-g="mainCycle" />
             <path d={arc(R.line + 6, -1.05, -0.62)} className={styles.lineThin} />
             {items.slice(0, n).map((it, i) =>
               it ? (
                 <g key={i}>
                   <path d={arc(R.frame - 3, ang(i) - 0.332, ang(i) + 0.332)} className={styles.frame} data-on={sel === i || undefined} />
-                  <path d={arc(R.frame - 8, ang(i) - 0.282, ang(i) + 0.282)} className={styles.frameGlow} filter={`url(#${uid}g)`} />
+                  <path d={arc(R.frame - 8, ang(i) - 0.282, ang(i) + 0.282)} className={styles.frameGlow} filter={`url(#${uid}g)`} data-g="blurDeco" />
                   <rect x="-3" y="-3" width="6" height="6" className={styles.tick} transform={`translate(${pt(R.bg - 8, ang(i) + Math.PI / 8)}) rotate(45)`} />
                 </g>
               ) : null,
@@ -316,7 +316,7 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
           </g>
         </svg>
         {items.slice(0, n).map((it, i) => (it ? <WheelSlot key={i} item={it} index={i} sel={sel === i} /> : null))}
-        <div className={styles.center} aria-live="polite">
+        <div className={styles.center} aria-live="polite" data-g="center">
           <div className={styles.en} aria-hidden="true">
             {sel === 'cancel' ? (onBack ? 'BACK' : 'CANCEL') : cur ? `0${(sel as number) + 1}` : center.en}
           </div>
@@ -326,11 +326,27 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
             {sel === 'cancel' ? (onBack ? '' : t('wheel.cancelHint')) : cur ? (cur.off ?? cur.desc ?? '') : center.desc}
           </div>
         </div>
-      </div>
+      </WheelIn>
       <div className={styles.help} aria-hidden="true">
         <kbd>1</kbd>–<kbd>{n}</kbd> {t('wheel.run')} │ <kbd>←</kbd>
         <kbd>→</kbd> {t('wheel.select')} │ <kbd>Esc</kbd> {onBack ? t('common:actions.back') : t('common:actions.close')}
       </div>
+    </div>
+  );
+}
+
+/** A level's content, with the whole quickmenuIn as it comes in, started before the first paint so the wheel does not
+ *  show at rest first: the content turns in from 40° and grows from .9 with a flicker, the disc, its line and the frame
+ *  glow light up, and the centre lifts. */
+function WheelIn({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const clip = useGameClip(gameClips.quickmenuIn, ref);
+  useLayoutEffect(() => {
+    void clip.play();
+  }, [clip]);
+  return (
+    <div ref={ref} className={styles.content} data-g="content">
+      {children}
     </div>
   );
 }

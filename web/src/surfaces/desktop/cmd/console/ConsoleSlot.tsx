@@ -29,7 +29,7 @@ const INNER = 317;
 /** Her card's height, and 打开主窗口's beside it. */
 const CARD_H = 66;
 /** 打开主窗口's width and its gap from her card. */
-const HOME_W = 84;
+const HOME_W = 96;
 const HOME_GAP = 8;
 const CARD_W = INNER - HOME_W - HOME_GAP;
 /** Below this much room under the menu bar the card takes its short form before its middle scrolls. */

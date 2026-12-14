@@ -54,12 +54,13 @@ function sprite(outline: readonly Pt[], x: number, y: number, w: number, h: numb
   return place(outline.map(ring), ring(mid));
 }
 
-/** LeftBtn1–4: rightbutton_bg01–04 at their game size and place (half size), raised 40 px to clear the player card. */
+/** LeftBtn1–4: rightbutton_bg01–04 at their game size and x (half size), raised 40 px to clear the player card; each
+ *  under the one above with 6 px between their outlines. */
 const LEFT_KEYS = [
   sprite(KEY1, -294.3, -149.2, 145.4, 81.5),
-  sprite(KEY2, -322.7, -67.1, 117.4, 82.3),
-  sprite(KEY3, -325.9, 16.6, 120, 84.1),
-  sprite(KEY4, -305, 88.7, 131, 63.5),
+  sprite(KEY2, -322.7, -66.5, 117.4, 82.3),
+  sprite(KEY3, -325.9, 17.5, 120, 84.1),
+  sprite(KEY4, -305, 92.1, 131, 63.5),
 ];
 
 /** The large keys on the left, top to bottom; at most four. */
@@ -88,8 +89,8 @@ export function arcX(y: number): number {
 export const LIST = { top: -152, bottom: 220, fade: 12 } as const;
 
 /** A right-hand key: button_bg01 at 64 px (the game's 143 × 0.4165 = 59.6, enlarged so an 11px four-character name
- *  clears the rim), the two of a row touching as in Group1–9; the sprite's own clear margin is the gap. */
-export const KEY = { w: 64, h: 64, gap: 0 } as const;
+ *  clears the rim); the two of a row 4 px apart, so their faces stand as far apart across as the rows do down. */
+export const KEY = { w: 64, h: 64, gap: 4 } as const;
 
 /** Every key's plate, as under the game's menu cards: 6 px down-right of the face. */
 export const KEY_SHIFT = [6, 6] as const;

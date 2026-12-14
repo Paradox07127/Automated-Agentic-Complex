@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { gameClips } from '../../../design/gameClips.generated';
 import type { NavTarget } from '../../../shell/nav';
+import { useGameClip } from '../../../ui/fx/useGameClip';
 import { IconBtn } from '../../../ui/IconBtn';
 import { CloseKey } from '../../../ui/game';
 import type { Bar } from '../comm/commReducer';
@@ -41,7 +43,7 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
 /**
  * 通讯窗, the game's remote comm: the talk float's title bar and rows (TalkFloat) with the input row in place of its foot;
  * 在对话页打开 on the title bar, ✕ on the panel's top right corner. The log keeps to its newest words unless scrolled up,
- * and its top fades once scrolled.
+ * and its top fades once scrolled. It takes the talk float's place as the game switches a dialog (snsDialogChange).
  */
 export function CommWindow({ name, log, error, go, onOpenChat, onClose, children }: CommWindowProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
@@ -49,6 +51,7 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
   const msgs = usePinned<HTMLDivElement>(log);
 
   const ref = useRef<HTMLElement>(null);
+  useGameClip(gameClips.snsDialogChange, ref, { autoplay: true });
   const [hovered, setHovered] = useState(false);
   const [typed, setTyped] = useState(0);
   const closeRef = useRef(onClose);
@@ -76,8 +79,8 @@ export function CommWindow({ name, log, error, go, onOpenChat, onClose, children
       onMouseLeave={() => setHovered(false)}
       onChange={() => setTyped((n) => n + 1)}
     >
-      <TalkHead name={name} speaking={talking} tools={<IconBtn icon="g-chat" size="sm" label={t('bubble.openInChat')} onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />} />
-      <div className={talk.panel} data-talk-panel="">
+      <TalkHead name={name} speaking={talking} g="head" tools={<IconBtn icon="g-chat" size="sm" label={t('bubble.openInChat')} onClick={() => onOpenChat(last?.kind === 'her' ? last.bar.id : null)} />} />
+      <div className={talk.panel} data-talk-panel="" data-g="messages">
         <div className={talk.x} data-region="">
           <CloseKey box={{ width: 26, height: 26 }} label={t('common:actions.close')} onClick={onClose} />
         </div>

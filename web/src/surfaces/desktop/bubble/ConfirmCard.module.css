@@ -105,14 +105,16 @@
 
 .row {
   display: flex;
-  gap: 2px;
+  gap: var(--ef-sp-8);
   align-items: center;
-  margin-top: 10px;
+  margin-top: var(--ef-sp-12);
 }
 
+/* 详情's words start on the card's text edge: the text button's own side padding hangs out to the left. */
 .link {
   display: flex;
   margin-right: auto;
+  margin-left: calc(-1 * var(--ef-sp-12));
 }
 
 .tail {

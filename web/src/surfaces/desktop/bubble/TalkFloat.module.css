@@ -1,5 +1,6 @@
-/* The game's SNS comm float, drawn here: a dark title bar with a cyan status block and a striped end cap, three short
-   colour bars under its right end, then a dark panel at about 84 % with a 1 px light rim and no blur. Her lines sit in
+/* The game's SNS comm float, drawn here: a dark title bar with a cyan status block and a striped end cap, the panel hung
+   straight under it with three short colour bars on its top rim at the right, dark at about 84 % with a 1 px light rim
+   and no blur. Her lines sit in
    dark bubbles on the left, the user's in light ones on the right; a head starts each run by one speaker. The 通讯窗
    (CommWindow) is the same frame with its input row in place of the foot. Width 420, at most --card-max tall. */
 .frame {
@@ -25,7 +26,6 @@
   max-height: var(--card-max, 420px);
   color: var(--tf-ink);
   font: var(--ef-fw-regular) var(--ef-fs-text) / var(--ef-lh-text) var(--ef-font-sans);
-  animation: tf-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
 /* Light: the panel turns paper white; the title bar and her bubbles keep the game's dark. */
@@ -40,12 +40,6 @@
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .frame {
     --tf-panel: var(--ef-hud-solid);
-  }
-}
-
-@keyframes tf-in {
-  from {
-    opacity: 0;
   }
 }
 
@@ -151,14 +145,15 @@
   background: repeating-linear-gradient(180deg, #555 0 1.5px, transparent 1.5px 4px);
 }
 
-/* Magenta, yellow and cyan under the bar's right end. */
+/* Magenta, yellow and cyan on the panel's top rim under the bar's right end, clear of the ✕ on its corner. */
 .cmy {
+  position: absolute;
+  z-index: 1;
+  top: calc(40px + var(--ef-sp-4));
+  right: var(--ef-sp-16);
   display: flex;
-  flex: none;
-  align-self: flex-end;
   gap: var(--ef-sp-4);
   height: 3px;
-  margin: var(--ef-sp-4) var(--ef-sp-12) var(--ef-sp-4) 0;
 }
 
 .cmy > i {
@@ -174,28 +169,19 @@
   background: var(--tf-cyan);
 }
 
-/* The panel: the rows over the foot; ✕ rides its top right corner on the rim. */
+/* The panel, one piece with the bar above it: the rows over the foot; ✕ rides its top right corner on the rim. */
 .panel {
   position: relative;
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
-  padding: var(--ef-sp-12) var(--ef-sp-12) var(--ef-sp-12) var(--ef-sp-16);
+  padding: var(--ef-sp-16) var(--ef-sp-12) var(--ef-sp-12) var(--ef-sp-16);
   border: 1px solid var(--tf-rim);
   border-radius: 3px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
   background: var(--tf-panel);
-}
-
-/* A faint rail down the left edge, as on the game's panel. */
-.panel::before {
-  content: '';
-  position: absolute;
-  top: var(--ef-sp-24);
-  bottom: var(--ef-sp-24);
-  left: var(--ef-sp-4);
-  width: 1px;
-  background: var(--tf-rim);
 }
 
 .x {
@@ -298,11 +284,12 @@
   background: var(--ef-ink-s2);
 }
 
-/* Her bubble: #464445, radius 10; the user's #F0EEEF on the right; a thought dashed, with 想 before it. */
+/* Her bubble: #464445, radius 10; the user's #F0EEEF on the right; a thought dashed, with 想 before it. Either keeps the
+   other side's head column free, so the widest of hers and of the user's end on the same lines. */
 .bub {
   position: relative;
   min-width: 0;
-  max-width: 300px;
+  max-width: calc(100% - 2 * (34px + var(--ef-sp-8)));
   padding: var(--ef-sp-6) var(--ef-sp-12);
   border-radius: 10px;
   background: var(--tf-her);
@@ -372,23 +359,28 @@
   outline-offset: 2px;
 }
 
-/* The foot: a white rule with a short dash over its right end, the time and count, then 回复 and the votes. */
+/* The foot: a white rule with the game's faint progress tick over its right end, then one row: the time and count on the
+   left, 回复 and the votes on the right. */
 .foot {
   position: relative;
+  display: flex;
   flex: none;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  justify-content: space-between;
   margin-top: var(--ef-sp-12);
-  padding-top: var(--ef-sp-4);
+  padding-top: var(--ef-sp-8);
   border-top: 2px solid var(--tf-rule);
 }
 
 .foot::after {
   content: '';
   position: absolute;
-  top: -7px;
-  right: var(--ef-sp-12);
-  width: 20px;
+  top: -6px;
+  right: var(--ef-sp-16);
+  width: 12px;
   height: 2px;
-  background: var(--tf-rule);
+  background: color-mix(in srgb, var(--tf-rule) 50%, transparent);
 }
 
 .meta {
@@ -396,6 +388,7 @@
   color: var(--tf-ink-2);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-meta) var(--ef-font-mono);
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .acts {
@@ -403,8 +396,7 @@
   flex-wrap: wrap;
   gap: var(--ef-sp-8);
   align-items: center;
-  justify-content: center;
-  margin-top: var(--ef-sp-8);
+  justify-content: flex-end;
 }
 
 .acts :global([data-shape='round']) {
@@ -412,13 +404,11 @@
   height: 28px;
 }
 
-:global(.still) .frame,
 :global(.still) .st .arc {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .frame,
   .st[data-speaking] .arc {
     animation: none;
   }

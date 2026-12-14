@@ -21,8 +21,8 @@
   color: var(--bubble-t1);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 21px var(--ef-font-sans);
   isolation: isolate;
+  /* toastIn and toastOut (NoticeStrip.tsx) scale it from and to its left edge. */
   transform-origin: left center;
-  animation: ns-in var(--ef-dur-g-toast-in) var(--ef-ease-g-toast) both;
 }
 
 /* Contour lines over the panel, under the band. */
@@ -65,12 +65,6 @@
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .strip {
     background: var(--ef-hud-solid);
-  }
-}
-
-@keyframes ns-in {
-  from {
-    transform: scaleX(0);
   }
 }
 
@@ -197,13 +191,6 @@
   animation-play-state: paused;
 }
 
-:global(.still) .strip,
 :global(.still) .timer {
   animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .strip {
-    animation: none;
-  }
 }
