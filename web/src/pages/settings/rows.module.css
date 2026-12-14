@@ -250,7 +250,7 @@
 
 @container setp (max-width: 1040px) {
   .slab[data-sub] {
-    margin-left: 14px;
+    margin-left: var(--ef-sp-16);
   }
 
   .slab[data-variant='plate'] {

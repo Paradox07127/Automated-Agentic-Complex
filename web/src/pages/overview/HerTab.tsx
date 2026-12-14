@@ -1,11 +1,12 @@
 // 简报「当日动态」页签：一张主卡（照游戏电能报告：左边每小时发言叠精力和心情，右边读数），下面今天的话和一张排行（动作、触发原因、她替你动手或她在桌面上、你碰她，分段切换）。
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
 import { HourArea } from '../../charts';
+import { gameClips } from '../../design/gameClips.generated';
 import { formatClock } from '../../domain';
 import i18next, { tKey } from '../../i18n';
-import { Btn } from '../../ui';
+import { Btn, useGameClip } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { Sec } from './Brief';
 import { hoursMinutes, ITEMS, type BriefCount, type BriefDay } from './briefDay';
@@ -42,8 +43,11 @@ export function Panel({ tag, count, sub, act, children }: { tag: string; count?:
 
 /** The game's report card: a dark title plate, the plot left, the hatched readout block right, a twill band under it. */
 export function Power({ title, chart, children }: { title: string; chart: ReactNode; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  // prtsIn's big card: the board slides in from the left as the tab opens.
+  useGameClip(gameClips.prtsIn, ref, { autoplay: true });
   return (
-    <section className={st.power} data-theme="dark" data-depth="" aria-label={title}>
+    <section ref={ref} className={st.power} data-theme="dark" data-depth="" data-g="bigCard" aria-label={title}>
       <h3 className={st.plate}>{title}</h3>
       <div className={st.chart}>{chart}</div>
       <div className={st.side}>{children}</div>

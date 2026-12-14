@@ -6,7 +6,8 @@
   min-width: 0;
 }
 
-/* Section head: a grey bar, the title, a dark count block; every head on the page starts on the same line. */
+/* Section head: a grey bar, the title, a dark count block; every head on the page starts on the same line.
+   The bar sits 8 px inside the head, so a section's 24 px gap reads as 32 px up to the next bar. */
 .head {
   display: flex;
   gap: var(--ef-sp-8);
@@ -23,7 +24,7 @@
   top: 50%;
   left: 0;
   width: var(--ef-lw-category);
-  height: var(--ef-fs-title-1);
+  height: var(--ef-sp-16);
   background: var(--ef-text-3);
   transform: translateY(-50%);
 }

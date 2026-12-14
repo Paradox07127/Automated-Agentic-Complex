@@ -41,7 +41,7 @@
   }
 
   .rows {
-    gap: 10px;
+    gap: var(--ef-sp-8);
   }
 }
 

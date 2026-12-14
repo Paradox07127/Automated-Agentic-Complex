@@ -423,7 +423,7 @@
     "space": 5
   },
   "src/pages/overview/DetailTab.module.css": {
-    "space": 21
+    "space": 4
   },
   "src/pages/overview/DetailTab.tsx": {
     "btn": 1
@@ -439,7 +439,7 @@
     "space": 2
   },
   "src/pages/overview/TimeTab.module.css": {
-    "space": 11
+    "space": 2
   },
   "src/pages/pipeline/Belt.module.css": {
     "space": 5
@@ -488,7 +488,7 @@
   },
   "src/pages/settings/band.module.css": {
     "fontPx": 4,
-    "space": 14
+    "space": 13
   },
   "src/pages/settings/groups.module.css": {
     "fontPx": 13,
@@ -506,7 +506,7 @@
   "src/pages/settings/rows.module.css": {
     "fontPx": 4,
     "color": 6,
-    "space": 26,
+    "space": 25,
     "radius": 3
   },
   "src/pages/tasks/Artifacts.module.css": {
@@ -518,7 +518,7 @@
   },
   "src/pages/tasks/Detail.module.css": {
     "fontPx": 13,
-    "space": 25,
+    "space": 23,
     "radius": 2
   },
   "src/pages/tasks/Editor.module.css": {
@@ -531,7 +531,7 @@
     "space": 2
   },
   "src/pages/tasks/Group.module.css": {
-    "space": 9,
+    "space": 8,
     "radius": 3
   },
   "src/pages/tasks/List.module.css": {
@@ -546,7 +546,7 @@
   "src/pages/tasks/Page.module.css": {
     "fontPx": 3,
     "color": 2,
-    "space": 20
+    "space": 15
   },
   "src/pages/tasks/Paper.module.css": {
     "fontPx": 8,
@@ -555,7 +555,7 @@
   },
   "src/pages/tasks/Steps.module.css": {
     "fontPx": 2,
-    "space": 15,
+    "space": 14,
     "radius": 1
   },
   "src/pages/trace/Bars.module.css": {

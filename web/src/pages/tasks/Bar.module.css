@@ -1,10 +1,12 @@
 /* The page's floating actions (the game's mission panel has no bottom bar): the new-item capsule under the list, the
-   selection's capsules at the detail's bottom right after LeftTipsNode's grey band. Only the buttons take the pointer. */
+   selection's capsules at the detail's bottom right after LeftTipsNode's grey band. Only the buttons take the pointer.
+   A capsule's ring is drawn 3 px inside its box, so the box reaches that far past the list's and the detail's edges. */
 .bot {
+  --ring-in: 3px;
   position: absolute;
-  right: var(--ef-space-page);
+  right: calc(var(--ef-space-page) + var(--detail-inset) - var(--ring-in));
   bottom: var(--ef-sp-16);
-  left: var(--ef-space-page);
+  left: calc(var(--ef-space-page) + var(--list-inset) - var(--ring-in));
   z-index: var(--ef-z-raised);
   display: flex;
   align-items: center;

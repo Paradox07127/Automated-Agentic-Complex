@@ -67,6 +67,16 @@
   .inner {
     --cw: 272px;
   }
+
+  /* A sub row starts on its section title's text, past the title's bar. */
+  .inner [data-row][data-sub] {
+    margin-left: var(--ef-sp-16);
+  }
+}
+
+/* A fold's body spaces its rows itself; their own bottom margin would add to it. */
+.inner [data-stub='Fold'] [data-row] {
+  margin-bottom: 0;
 }
 
 /* One control column: a row's lone switch or slider fills it, as wide as the segments and the dropdowns. */

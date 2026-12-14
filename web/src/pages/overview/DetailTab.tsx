@@ -1,9 +1,10 @@
 // 明细：开着的项一行一个（星标、名牌和它数什么的 ⓘ、每小时走势、今天和对比值），关着的项在列表下合成一行，底部排序和对比两个分段选择。
 // 有去处的一行整行可点，和总览读数去同一处。
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
-import { Btn, IconBtn, InfoTip } from '../../ui';
+import { gameClips } from '../../design/gameClips.generated';
+import { Btn, IconBtn, InfoTip, useGameClip } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { ITEM_ORDER, ITEMS, SWITCH_LABEL, unitOf, type BriefItem, type BriefItemId, type BriefSwitch } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
@@ -65,6 +66,8 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
   const go = useGo();
   const [sort, setSort] = useState<Sort>('def');
   const [cmp, setCmp] = useState<Cmp>('avg');
+  const list = useRef<HTMLUListElement>(null);
+  useGameClip(gameClips.wikiCellIn, list, { autoplay: true });
   const now = new Date(appNow());
   // 今天只画到现在这一刻，单位小时。
   const lim = day.partial ? now.getHours() + now.getMinutes() / 60 : 24;
@@ -104,7 +107,7 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
         <span>{t('detail.hourly')}</span>
         <span>{t(isToday ? 'detail.today' : 'detail.day')} │ {cmp === 'avg' ? t('detail.avg') : pastLabel}</span>
       </div>
-      <ul className={styles.list} aria-label={t('common:nav.breakdown')}>
+      <ul ref={list} className={styles.list} aria-label={t('common:nav.breakdown')}>
         {rows.map((id) => {
           const it = day.items[id];
           const meta = ITEMS[id];
@@ -112,7 +115,7 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
           const ref = refOf(id);
           const link = links[id];
           return (
-            <li key={id} className={styles.it} data-pinned={pinned || undefined}>
+            <li key={id} className={styles.it} data-theme="dark" data-pinned={pinned || undefined} data-g="cell">
               {link && <button type="button" className={styles.hit} aria-label={t('ov.readoutAria', { name: meta.name, amount: plain(id, it.today), to: link.to })} onClick={link.open} />}
               <div className={styles.nm}>
                 <span className={styles.star}>

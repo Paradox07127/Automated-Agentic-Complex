@@ -1,4 +1,5 @@
-/* 百科 icon tab group over the left column: a thin frame, the picked tab a dark wiki block with its name, the others an icon. */
+/* 百科 icon tab group over the left column: a thin frame, the picked tab a dark wiki block with its name, the others an icon.
+   The tabs fill the frame, so the picked block starts on the column's left edge like the plates under it. */
 .wrap {
   position: absolute;
   top: var(--ef-sp-16);
@@ -10,13 +11,11 @@
 .tabs {
   display: flex;
   gap: var(--ef-sp-2);
-  align-items: center;
+  align-items: stretch;
   height: var(--ef-h-lg);
-  padding: 0 var(--ef-sp-2);
-  border: 1px solid var(--ef-line-strong);
   border-radius: 3px;
   background: color-mix(in srgb, var(--ef-band) 60%, transparent);
-  box-sizing: border-box;
+  box-shadow: inset 0 0 0 1px var(--ef-line-strong);
 }
 
 .tab {
@@ -26,8 +25,7 @@
   gap: var(--ef-sp-6);
   align-items: center;
   justify-content: center;
-  min-width: var(--ef-h-md);
-  height: 28px;
+  min-width: var(--ef-h-lg);
   padding: 0 var(--ef-sp-6);
   border-radius: 2px;
   color: var(--ef-text-2);

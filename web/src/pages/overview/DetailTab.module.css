@@ -1,43 +1,45 @@
-/* 明细：照游戏物品统计页的行。胶囊表头，深灰名牌（两种主题都深，和总览的行同色），星标圆钮压在名牌左缘、浅色走势凹槽、右列黄色今天值和灰色对比值。 */
+/* 明细：照游戏统计表（GameTable）。表头和行同一种直角行，格与格之间 2px 缝；行里三格同一块深灰底（两种主题都深，和总览的行同色），星标圆钮在名格里、走势格带网格线、右格黄色今天值和灰色对比值。 */
 .dt {
-  /* The name plate stays dark in both themes, as in the game; its text is paper on ink. */
   --dt-plate: var(--ef-g-wiki-sel);
-  --dt-plate-t1: var(--ef-paper);
-  --dt-plate-t2: color-mix(in srgb, var(--ef-paper) 62%, var(--ef-plate));
-  --dt-well: var(--ef-surface-3);
   --dt-well-line: color-mix(in srgb, var(--ef-text-1) 8%, transparent);
   --dt-cols: minmax(200px, 300px) minmax(0, 1fr) 210px;
+  --dt-cell-gap: var(--ef-sp-2);
   display: grid;
   gap: var(--ef-sp-12);
   min-width: 0;
 }
 
+/* The header strip of GameTable, cut into the same cells as the rows. */
 .head {
   display: grid;
   grid-template-columns: var(--dt-cols);
-  align-items: center;
-  min-height: var(--ef-h-sm);
-  margin-left: 14px;
-  border-radius: 99em;
-  background: color-mix(in srgb, var(--ef-text-1) 7%, transparent);
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
+  column-gap: var(--dt-cell-gap);
   color: var(--ef-text-2);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
+  white-space: nowrap;
 }
 
-.head span:first-child {
-  padding-left: var(--ef-sp-24);
+.head > span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 26px;
+  padding: 0 var(--ef-sp-16);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ef-text-1) 5%, transparent);
+  text-overflow: ellipsis;
 }
 
-.head span:nth-child(2),
-.head span:nth-child(3) {
-  padding-left: 14px;
+/* 项目 over the names, past the star. */
+.head > span:first-child {
+  padding-left: calc(var(--ef-sp-16) + var(--ef-h-sm));
 }
 
 .list {
   display: grid;
-  gap: 3px;
+  gap: var(--ef-sp-2);
   margin: 0;
-  padding: 0 0 0 14px;
+  padding: 0;
   list-style: none;
 }
 
@@ -45,6 +47,7 @@
   position: relative;
   display: grid;
   grid-template-columns: var(--dt-cols);
+  gap: var(--dt-cell-gap);
   min-height: 44px;
 }
 
@@ -62,39 +65,36 @@
   outline-offset: 2px;
 }
 
-.it:has(> .hit) {
-  transition: filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+/* Every cell of a row is the same plate; hover and press lighten them as the briefing's rows do. */
+.it > :not(.hit) {
+  background: var(--dt-plate);
+  transition: background-color var(--ef-dur-g-btn) linear;
 }
 
-.it:has(> .hit:hover) {
-  filter: brightness(1.06);
+.it:has(> .hit:hover) > :not(.hit) {
+  background: color-mix(in srgb, var(--dt-plate) 90%, var(--ef-text-1));
 }
 
-.it:has(> .hit:active) {
-  filter: brightness(1.12);
+.it:has(> .hit:active) > :not(.hit) {
+  background: color-mix(in srgb, var(--dt-plate) 84%, var(--ef-text-1));
 }
 
 .nm {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ef-sp-8);
   align-items: center;
   min-width: 0;
-  padding: 8px 16px 8px 0;
-  background: var(--dt-plate);
-  color: var(--dt-plate-t1);
+  padding: var(--ef-sp-8) var(--ef-sp-16) var(--ef-sp-8) var(--ef-sp-8);
+  color: var(--ef-text-1);
 }
 
-/* The pin badge over the plate's left edge, ringed in the page ground. */
+/* The pin badge inside the name cell, above the row's button. */
 .star {
   position: relative;
   z-index: 2;
   display: grid;
   place-items: center;
-  justify-self: start;
-  margin-left: -12px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ef-bg-base) 70%, transparent);
 }
 
 /* IconBtn's pressed plate is white; a starred item stays yellow. */
@@ -121,7 +121,7 @@
   position: relative;
   z-index: 2;
   flex: none;
-  color: var(--dt-plate-t2);
+  color: var(--ef-text-2);
 }
 
 .name {
@@ -133,7 +133,6 @@
   display: grid;
   align-items: center;
   min-width: 0;
-  background-color: var(--dt-well);
   background-image:
     linear-gradient(var(--dt-well-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--dt-well-line) 1px, transparent 1px);
@@ -166,7 +165,7 @@
 }
 
 .total {
-  padding: 0 14px;
+  padding: 0 var(--ef-sp-16);
   font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1 var(--ef-font-num);
   color: var(--ef-text-1);
 }
@@ -178,9 +177,7 @@
   align-content: center;
   align-items: center;
   gap: 0 var(--ef-sp-12);
-  padding: 8px 14px;
-  border-left: 1px solid var(--dt-well-line);
-  background: var(--dt-well);
+  padding: var(--ef-sp-8) var(--ef-sp-16);
 }
 
 .vals b,
@@ -214,8 +211,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--ef-sp-12);
   align-items: center;
-  margin-left: 14px;
-  padding: 10px 14px;
+  padding: var(--ef-sp-8) var(--ef-sp-16);
   border: 1px dashed var(--ef-line-strong);
   font-size: var(--ef-fs-body);
   color: var(--ef-text-2);
@@ -229,10 +225,9 @@
 .foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--ef-sp-12);
   align-items: center;
   justify-content: space-between;
-  padding-left: 14px;
 }
 
 .sel {

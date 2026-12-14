@@ -20,12 +20,22 @@
 .rail [role='tablist'] {
   flex-direction: column;
   align-items: stretch;
-  gap: var(--ef-sp-6);
+  gap: var(--ef-sp-8);
   height: auto;
 }
 
 .rail [role='tab'] {
   width: calc(var(--ef-h-xl) * 2);
+}
+
+/* In a column the selected block stays its cell's height, so the gap under it stays. */
+.rail [role='tab'] > [data-g='slc'] {
+  max-height: 100%;
+}
+
+/* The row's separator ticks have no place between stacked cells. */
+.rail [role='tab'][data-icon] ~ [role='tab'][data-icon] > :is([data-g='slc'], [data-g='flash'])::before {
+  content: none;
 }
 
 .rail [role='tab']:not([aria-selected='true']) {

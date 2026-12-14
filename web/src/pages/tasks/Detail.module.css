@@ -92,7 +92,7 @@
   align-content: start;
   gap: 16px;
   min-height: 0;
-  padding: 14px 10px 24px 0;
+  padding: 14px var(--detail-inset) 24px 0;
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
@@ -175,7 +175,7 @@
 .kv span,
 .kv b,
 .kv em {
-  padding: 9px 14px;
+  padding: 9px var(--ef-sp-16);
   border-top: 1px solid var(--ef-line-subtle);
   font-size: 13px;
 }

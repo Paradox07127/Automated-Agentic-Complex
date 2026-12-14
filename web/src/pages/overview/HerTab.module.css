@@ -17,14 +17,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The card: title plate over the plot and the readout block; its one offset plate falls down and right. */
+/* The card: title plate over the plot and the readout block, which is part of the card as in the game's power report;
+   its one offset plate falls down and right. The margin holds the twill band, so the next part starts the page's gap under the band. */
 .power {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
-  margin-bottom: var(--ef-sp-12);
+  margin-bottom: var(--ef-sp-16);
   background: var(--ef-plate);
   color: var(--ef-text-1);
   box-shadow: var(--ef-shadow-card);

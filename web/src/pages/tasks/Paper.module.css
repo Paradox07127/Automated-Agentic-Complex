@@ -5,7 +5,7 @@
   display: grid;
   gap: 10px;
   margin-top: 6px;
-  padding: 16px 18px 14px;
+  padding: 16px 16px 14px;
   color: var(--ef-paper-text);
   background: var(--ef-paper);
   box-shadow: var(--ef-shadow-card), 0 0 0 1px var(--ef-line-subtle);
@@ -32,6 +32,11 @@
   margin: 0;
   font-size: 16px;
   line-height: 24px;
+}
+
+/* Her question fills the paper: options, answer box and 取消请求 as wide as the card inside its padding. */
+.paper > [data-stub='QuestionBox'] {
+  max-width: none;
 }
 
 /* The approval card keeps its own text colours. */

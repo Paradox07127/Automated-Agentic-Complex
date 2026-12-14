@@ -1,6 +1,12 @@
 /* 任务页：游戏任务面板 missionpanel——左任务列表（MissionListNode，约 37% 宽）│ 竖分隔 │ 右任务详情（MissionInfoNode）。底：BgContent 的压暗、下部斜纹和点阵；有操作时按钮浮在详情栏右下。 */
 .page {
   --list-w: clamp(330px, 36vw, 540px);
+  /* The list's groups sit this far in from the column's left edge; the floating new-item capsule follows them. */
+  --list-inset: 14px;
+  /* Room at the list's right for its scrollbar; the search field in its title line ends there too. */
+  --list-end: 10px;
+  /* The detail body keeps this much room at its right for the scrollbar; the floating capsules end there too. */
+  --detail-inset: 10px;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -96,7 +102,7 @@
   align-items: center;
   gap: 12px;
   height: 44px;
-  padding: 0 6px 0 2px;
+  padding: 0 var(--list-end) 0 2px;
 }
 
 .lhead .ln {
@@ -141,9 +147,9 @@
   display: grid;
   grid-auto-rows: max-content;
   align-content: start;
-  gap: 14px;
+  gap: var(--ef-sp-16);
   min-height: 0;
-  padding: 12px 10px 18px 14px;
+  padding: 12px var(--list-end) 18px var(--list-inset);
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -210,7 +216,7 @@
 
 @media (max-height: 600px) {
   .scroll {
-    gap: 10px;
+    gap: var(--ef-sp-12);
     padding-top: 10px;
   }
 

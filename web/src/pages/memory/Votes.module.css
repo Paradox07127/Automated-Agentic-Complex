@@ -26,7 +26,7 @@
   display: grid;
   align-content: start;
   gap: var(--ef-sp-8);
-  padding: var(--ef-sp-12) var(--ef-sp-20) var(--ef-sp-16);
+  padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-16);
   border-radius: 2px;
   color: var(--ef-text-1);
   background: var(--ef-g-wiki-sel);
