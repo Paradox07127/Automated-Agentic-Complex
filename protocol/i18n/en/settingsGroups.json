@@ -663,6 +663,11 @@
     "signOut": "Sign Out",
     "connection": "Connection {{n}}"
   },
+  "notifyTable": {
+    "title": "How Notices Arrive",
+    "same": "All notices: {{level}}",
+    "mixed": "Set per type"
+  },
   "network": {
     "invalid": {
       "scheme": "Must start with http://, https://, socks5:// or socks5h://",

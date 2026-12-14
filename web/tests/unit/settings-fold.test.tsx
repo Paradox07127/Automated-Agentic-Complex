@@ -224,26 +224,72 @@ describe('内核 rows only troubleshooting needs', () => {
   });
 });
 
-describe('通知方式 kinds whose source is off', () => {
-  const kinds = () => [...document.querySelectorAll('[role="radiogroup"][data-row^="n_"]')].map((g) => g.getAttribute('aria-label'));
+describe('通知方式', () => {
+  const same = (level: string) => ({ ...native, saved: { ...native.saved, n_done: level, n_appr: level, n_err: level, n_brief: level, n_remind: level } });
 
-  it('fold into one line while their feature is off; 完成, 简短消息 and 提醒 stay', () => {
+  it('is one row whose line names the one way every kind arrives, the kinds folded under it', () => {
+    pluginsOn('personal_agent');
+    native = same('card');
     render(
       <Host>
         <GeneralGroup />
       </Host>,
     );
+    expect(within(row('n_done')!).getByText('所有通知：仅显示卡片')).toBeTruthy();
+    expect(within(row('n_done')!).getByText('通知方式')).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: '待批准' })).toBeNull();
+  });
+
+  it('says 按类型分别设置 once one kind differs, and writes that kind only', async () => {
+    pluginsOn('personal_agent');
+    native = same('card');
+    render(
+      <Host>
+        <GeneralGroup />
+      </Host>,
+    );
+    await click(screen.getByRole('button', { name: /各类通知/ }));
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    await click(within(screen.getByRole('radiogroup', { name: '待批准' })).getByRole('radio', { name: '待批准：卡片并提示音' }));
+    expect(save).toHaveBeenCalledWith({ n_appr: 'sound' });
+    expect(within(row('n_done')!).getByText('按类型分别设置')).toBeTruthy();
+  });
+
+  it('opens where search or a link lands on one kind', () => {
+    pluginsOn('personal_agent');
+    expect(searchSettings('待批准').map((r) => r.id)).toContain('n_appr');
+    render(
+      <Host item="n_appr">
+        <GeneralGroup />
+      </Host>,
+    );
+    expect(screen.getByRole('radiogroup', { name: '待批准' })).toBeTruthy();
+  });
+});
+
+describe('通知方式 kinds whose source is off', () => {
+  const kinds = () => [...document.querySelectorAll('[role="radiogroup"][data-row^="n_"]')].map((g) => g.getAttribute('aria-label'));
+  const open = () => click(screen.getByRole('button', { name: /各类通知/ }));
+
+  it('fold into one line while their feature is off; 完成, 简短消息 and 提醒 stay', async () => {
+    render(
+      <Host>
+        <GeneralGroup />
+      </Host>,
+    );
+    await open();
     expect(kinds()).toEqual(['完成', '简短消息', '提醒']);
     expect(screen.getByText('另有 2 类在对应功能开启后可设置')).toBeTruthy();
   });
 
-  it('show while their feature is on, or when search lands on one', () => {
+  it('show while their feature is on, or when search lands on one', async () => {
     pluginsOn('personal_agent');
     render(
       <Host>
         <GeneralGroup />
       </Host>,
     );
+    await open();
     expect(kinds()).toEqual(['完成', '待批准', '出错', '简短消息', '提醒']);
     expect(screen.queryByText(/在对应功能开启后可设置/)).toBeNull();
     cleanup();
@@ -258,13 +304,14 @@ describe('通知方式 kinds whose source is off', () => {
   });
 
   // agentd runs its sessions with 智能体会话 alone, and a failed one is a P1 announcement, an 出错 notice.
-  it('show 待批准 and 出错 with 智能体会话 on alone', () => {
+  it('show 待批准 and 出错 with 智能体会话 on alone', async () => {
     pluginsOn('coding_sessions');
     render(
       <Host>
         <GeneralGroup />
       </Host>,
     );
+    await open();
     expect(kinds()).toEqual(['完成', '待批准', '出错', '简短消息', '提醒']);
   });
 });

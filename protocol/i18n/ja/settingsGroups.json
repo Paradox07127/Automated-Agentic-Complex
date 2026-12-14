@@ -659,6 +659,11 @@
     "signOut": "ログアウト",
     "connection": "接続 {{n}}"
   },
+  "notifyTable": {
+    "title": "通知方法",
+    "same": "すべての通知：{{level}}",
+    "mixed": "種類ごとに設定"
+  },
   "network": {
     "invalid": {
       "scheme": "http://、https://、socks5:// または socks5h:// で始めてください",

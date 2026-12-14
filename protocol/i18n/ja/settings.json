@@ -194,7 +194,8 @@
     "attention": "要確認",
     "deletes": "OFFでデータ削除",
     "restart": "⟳ 再起動後に反映",
-    "draft": "未適用"
+    "draft": "未適用",
+    "modified": "変更済み"
   },
   "helper": {
     "title": "システム補助コンポーネント",

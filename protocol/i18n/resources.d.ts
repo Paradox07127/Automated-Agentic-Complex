@@ -6414,7 +6414,8 @@ export interface Resources {
       "attention": "需要注意",
       "deletes": "关掉会删数据",
       "restart": "⟳ 重启后台服务后生效",
-      "draft": "未应用"
+      "draft": "未应用",
+      "modified": "已改动"
     },
     "helper": {
       "title": "系统辅助组件",
@@ -7876,6 +7877,11 @@ export interface Resources {
       "signedOut": "已退出 {{name}}",
       "signOut": "退出",
       "connection": "连接 {{n}}"
+    },
+    "notifyTable": {
+      "title": "通知方式",
+      "same": "所有通知：{{level}}",
+      "mixed": "按类型分别设置"
     },
     "network": {
       "invalid": {

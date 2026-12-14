@@ -9,6 +9,7 @@ import { Btn, DevMark, EffectTag, Fold, IconBtn, OrbitPad, Pill, Select, SRow, S
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
+import { ModMark } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
 import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, LOOK_SECTIONS, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS,
@@ -102,11 +103,11 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         desc={unavailable ? i18next.t('settingsItems:messages.sceneMissing') : small ? t('scene.requiresFull')
           : selected.startsWith('box/studio:') ? t('scene.interact') : t('scene.background')}
         descTone={unavailable ? 'bad' : undefined}
-        marks={pending.has(mode.id) && <EffectTag target="character" pending />}
-        control={<>
-          {changed && <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: mode.label })} onClick={() => choose('off')} />}
-          <Select label={mode.label} value={unavailable ? '—' : selected} options={choices} disabled={small} onChange={choose} />
-        </>} />
+        marks={<>
+          {pending.has(mode.id) && <EffectTag target="character" pending />}
+          {changed && <ModMark label={mode.label} onReset={() => choose('off')} />}
+        </>}
+        control={<Select label={mode.label} value={unavailable ? '—' : selected} options={choices} disabled={small} onChange={choose} />} />
     );
   };
   const row = (id: string) => {
@@ -145,6 +146,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
                   <EffectTag target="character" pending />
                 </span>
               )}
+              {changed && <ModMark label={r.label} disabled={off} onReset={() => set(id, n.rows[id]!.default)} />}
               {DEV_ROWS.has(id) && <DevMark />}
             </>
           }
@@ -154,7 +156,6 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
           control={
             <>
               {cost && <Pill title={t('renderLoad.impactTip', { what: cost })}>{cost}</Pill>}
-              {changed && <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: r.label })} disabled={off} onClick={() => set(id, n.rows[id]!.default)} />}
               {DROPDOWN_ROWS.has(id) ? (
                 <Select label={r.label} value={String(value)} options={r.options ?? []} disabled={off} onChange={save} />
               ) : (
@@ -186,12 +187,9 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         desc={failed[LIGHT_PAD.strength] ?? (changed ? t('rows.light.default', { value: valueText(yaw, yaw.default) }) : t('rows.light.desc'))}
         descTone={failed[LIGHT_PAD.strength] ? 'bad' : undefined}
         modified={changed}
+        marks={changed && <ModMark label={t('rows.light.title')} onReset={() => setMany(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default as SettingValue])), t('rows.light.title'))} />}
         control={
           <>
-            {changed && (
-              <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: t('rows.light.title') })}
-                onClick={() => setMany(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default as SettingValue])), t('rows.light.title'))} />
-            )}
             <OrbitPad
               label={t('rows.light.title')}
               x={axisOf(yaw, n.saved[LIGHT_PAD.yaw], t('rows.light.yaw'))}
@@ -227,14 +225,8 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         data-nav-target={`set-${TOUCH_PAIR.regions}`}
         desc={t('rows.touch.desc')}
         modified={changed}
-        control={
-          <>
-            {changed && (
-              <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: title })} onClick={() => setMany(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default as SettingValue])), title)} />
-            )}
-            <Switch checked={ids.some((id) => n.saved[id] === true)} label={title} onChange={(on) => void write(on)} />
-          </>
-        }
+        marks={changed && <ModMark label={title} onReset={() => setMany(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default as SettingValue])), title)} />}
+        control={<Switch checked={ids.some((id) => n.saved[id] === true)} label={title} onChange={(on) => void write(on)} />}
       />
     );
   };

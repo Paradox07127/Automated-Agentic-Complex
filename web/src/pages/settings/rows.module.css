@@ -98,6 +98,23 @@
   color: var(--ef-attention-text);
 }
 
+.mark[data-k='mod'] {
+  color: var(--ef-power-low);
+}
+
+/* 已改动's ↺: shown while its row is hovered or holds focus. */
+.reset {
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+  transition: opacity 83ms;
+}
+
+[data-stub='SRow']:is(:hover, :focus-within) .reset,
+.reset:focus-within {
+  opacity: 1;
+}
+
 /* The orange diamond the group's tab carries, again on the row that set it. */
 .mark[data-k='attn'] {
   display: inline-flex;

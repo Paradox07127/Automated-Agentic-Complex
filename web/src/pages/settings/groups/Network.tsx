@@ -25,7 +25,7 @@ export function NetworkSection() {
       <SetRow
         id="proxy"
         title={labelOf('proxy')}
-        desc={bad ?? (saved ? t('network.descOn') : t('network.descOff'))}
+        desc={bad ?? t('network.descOn')}
         descTone={bad ? 'bad' : undefined}
         info={t('network.info')}
         control={

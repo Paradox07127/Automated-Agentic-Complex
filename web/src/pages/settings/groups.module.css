@@ -110,6 +110,16 @@
   font-weight: 400;
 }
 
+.mxK [data-k='mod'],
+.mxK [data-reset] {
+  margin-left: var(--ef-sp-8);
+  vertical-align: middle;
+}
+
+.mxK:is(:hover, :focus-within) [data-reset] {
+  opacity: 1;
+}
+
 .mxCell {
   display: flex;
   justify-content: center;

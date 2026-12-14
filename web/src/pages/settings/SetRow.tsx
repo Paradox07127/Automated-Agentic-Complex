@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pluginKey } from '../../shell/plugins';
-import { Btn, DevMark, Receipt, SRow } from '../../ui';
+import { Btn, DevMark, IconBtn, Receipt, SRow } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { useSettings } from './ctx';
 import { DEV_ROWS, pluginOffText, useHelperLacks, useRowOff, useRowShown } from './registry';
@@ -29,7 +29,7 @@ export interface SetRowProps {
 
 /**
  * One settings row (the shared SRow): title, ⓘ and marks (deletes data, waits for a restart, not applied, developer), one description line, the
- * control column; a config.json row off its default gets the shared modified line. Disabled while its plug-in is off, its description saying where to turn it on; absent outside
+ * control column; a config.json row off its default gets the shared modified line and 已改动 with its ↺. Disabled while its plug-in is off, its description saying where to turn it on; absent outside
  * 开发者模式 for a developer row no link led to. A read-only group's cause stays in the bar above it. A row whose helper ops are missing stays, under a 未接入 strip that leads to 系统权限.
  */
 export function SetRow(p: SetRowProps) {
@@ -65,6 +65,8 @@ function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, dis
   const off = disabled || ro;
   const def = native?.rows[id]?.default;
   const modified = def !== undefined && JSON.stringify(model.value(id)) !== JSON.stringify(def);
+  // A row that deletes data, or a hot key left unset (""), offers no one-click way back.
+  const resettable = modified && !native?.rows[id]?.destructive && model.value(id) !== '';
   return (
     <SRow
       id={id}
@@ -94,6 +96,7 @@ function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, dis
               {t('marks.draft')}
             </span>
           )}
+          {resettable && <ModMark label={title} disabled={off} onReset={() => model.set(id, def!)} />}
           {DEV_ROWS.has(id) && <DevMark />}
           {/* With the marks, so the control keeps its width while it shows. */}
           {model.ok === id && (
@@ -116,5 +119,20 @@ function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, dis
     >
       {children}
     </SRow>
+  );
+}
+
+/** 已改动 beside the title of a row off its default; its ↺, named with the row, shows while the row is hovered or holds focus. */
+export function ModMark({ label, disabled, onReset }: { label: string; disabled?: boolean | undefined; onReset: () => void }) {
+  const { t } = useTranslation(['settings', 'character']);
+  return (
+    <>
+      <span className={styles.mark} data-k="mod">
+        {t('marks.modified')}
+      </span>
+      <span className={styles.reset} data-reset="">
+        <IconBtn icon="refresh" size="sm" label={t('character:rows.reset', { label })} disabled={disabled} onClick={onReset} />
+      </span>
+    </>
   );
 }

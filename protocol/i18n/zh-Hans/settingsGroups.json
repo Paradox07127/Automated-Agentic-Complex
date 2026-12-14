@@ -659,6 +659,11 @@
     "signOut": "退出",
     "connection": "连接 {{n}}"
   },
+  "notifyTable": {
+    "title": "通知方式",
+    "same": "所有通知：{{level}}",
+    "mixed": "按类型分别设置"
+  },
   "network": {
     "invalid": {
       "scheme": "须以 http://、https://、socks5:// 或 socks5h:// 开头",
