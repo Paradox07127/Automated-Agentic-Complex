@@ -70,6 +70,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$', templates: ['/mocap/clips/:clip_id/meta', '/mocap/clips/:clip_id/keys', '/mocap/clips/:clip_id/face'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
   { method: 'GET', path: '/tasks', templates: ['/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'tasks.json' },
   { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main', 'onboarding'], response: 'capabilities.json' },
+  { method: 'GET', path: '/plugins/state', templates: ['/plugins/state'], class: 'read', surfaces: ['main', 'onboarding'], response: 'plugins-state.json' },
   { method: 'GET', path: '/day/segments', templates: ['/day/segments'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'day-segments.json' },
   { method: 'GET', path: '/episodes', templates: ['/episodes'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'episodes.json' },
   { method: 'GET', path: '/commitments', templates: ['/commitments'], class: 'read', surfaces: ['main'], response: 'commitments.json' },
@@ -1136,6 +1137,141 @@ export interface CapabilitiesResponse {
   at: string;
 }
 
+/** protocol/C6-agentd-api/fixtures/plugins-state.json */
+export interface PluginsStateResponse {
+  plugins: {
+    light_ai: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: { ready: boolean; error: unknown } | null;
+      services: {  };
+    };
+    voice: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: unknown;
+      services: {
+        tts: { state: string; reason: unknown };
+        tts_api: { state: string; reason: unknown };
+        tts_openai: { state: string; reason: unknown };
+      };
+    };
+    screen_awareness: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
+    screen_reading: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: { ready: boolean; error: unknown } | null;
+      services: {  };
+    };
+    daily_brief: {
+      running: boolean;
+      state: string;
+      requires_unmet: string[];
+      account: { ready: boolean; error: unknown } | null;
+      services: {  };
+    };
+    coding_sessions: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
+    personal_agent: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: { ready: boolean; error: unknown } | null;
+      services: {  };
+    };
+    harness_bridge: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: { ready: boolean; error: unknown } | null;
+      services: {  };
+    };
+    computer_use: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: { ready: boolean; error: unknown } | null;
+      services: {  };
+    };
+    external_access: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: { ready: boolean; error: unknown } | null;
+      services: {  };
+    };
+    motion_generation: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: unknown;
+      services: { motion: { state: string; reason: string | null } };
+    };
+    motion_capture: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: unknown;
+      services: { mocap: { state: string; reason: unknown } };
+    };
+    scene_studio: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
+  };
+  usage: {
+    calls: number;
+    input_tokens: number;
+    cache_creation_input_tokens: number;
+    cache_read_input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+    unpriced: number;
+    incomplete: number;
+    failed: number;
+    cancelled: number;
+    local: number;
+    usage_missing: number;
+    pricing_unverified: number;
+    estimated_usd: number;
+    by_call: Record<string, {
+      calls: number;
+      input_tokens: number;
+      cache_creation_input_tokens: number;
+      cache_read_input_tokens: number;
+      output_tokens: number;
+      cost_usd: number;
+      unpriced: number;
+      incomplete: number;
+      failed: number;
+      cancelled: number;
+      local: number;
+      usage_missing: number;
+      pricing_unverified: number;
+      estimated_usd: number;
+    }>;
+    by_channel: Record<string, {
+      calls: number;
+      input_tokens: number;
+      cache_creation_input_tokens: number;
+      cache_read_input_tokens: number;
+      output_tokens: number;
+      cost_usd: number;
+      unpriced: number;
+      incomplete: number;
+      failed: number;
+      cancelled: number;
+      local: number;
+      usage_missing: number;
+      pricing_unverified: number;
+      estimated_usd: number;
+    }>;
+    over_daily_cap: boolean;
+    daily_budget_usd: number | null;
+    daily_token_cap: number | null;
+  };
+  at: string;
+}
+
 /** protocol/C6-agentd-api/fixtures/day-segments.json */
 export interface DaySegmentsResponse {
   date: string;
@@ -1964,6 +2100,7 @@ export interface AgentdResponses {
   'GET /model/settings': ModelSettingsResponse;
   'GET /tasks': TasksResponse;
   'GET /capabilities': CapabilitiesResponse;
+  'GET /plugins/state': PluginsStateResponse;
   'GET /day/segments': DaySegmentsResponse;
   'GET /episodes': EpisodesResponse;
   'GET /commitments': CommitmentsResponse;

@@ -1,0 +1,78 @@
+"""Plug-in state snapshot: each plug-in's switch and whether it can be used now, read from agentd's existing state
+without probing a service or starting work."""
+from character.binding import motion_service_available
+from infra import plugins
+from infra.localtime import wall
+from infra.plugins_generated import PLUGINS
+from models import capabilities
+from voice.voice_provider import SERVICES
+
+ACCOUNT_COSTS = ("model", "model_high", "own_account")
+UNAVAILABLE = ("off", "unavailable")
+CAPS = ("daily_budget_usd", "daily_token_cap")
+
+
+def _item(state, reason=None):
+    return {"state": state, "reason": reason}
+
+
+def account(server):
+    """The kernel's readiness as character_agent last reported it."""
+    if server.character_agent is None:
+        return {"ready": False, "error": "character_runtime_unavailable"}
+    found = server.character_agent.capability()
+    return {"ready": found["state"] == "configured", "error": found["reason"]}
+
+
+def _voice(server, service):
+    if server.voice_kind is None:  # no provider built: the plug-in is off, there is no character or the build failed
+        return _item("off", server.voice.state().reason)
+    return capabilities.voice(server) if SERVICES.get(server.voice_kind) == service else _item("unused")
+
+
+def _motion(server):
+    if server.motion is None or not plugins.on("motion_generation"):
+        return _item("off")
+    return _item("configured") if motion_service_available(server) else _item("unavailable", "no_service")
+
+
+def _mocap(server):
+    if server.mocap is None:
+        return _item("off")
+    if server.mocap.service_url is None:
+        return _item("unavailable", "no_service")
+    return _item("unknown")  # MocapService.health() would start and reach the service
+
+
+def service(server, name):
+    if name == "motion":
+        return _motion(server)
+    if name == "mocap":
+        return _mocap(server)
+    return _voice(server, name)
+
+
+def plugin(server, entry):
+    running = plugins.on(entry["id"])
+    unmet = [item for item in entry["requires"] if not any(plugins.on(part) for part in item.split("|"))]
+    kernel = account(server) if entry["cost"] in ACCOUNT_COSTS else None
+    services = {name: service(server, name) for name in entry["required_services"]}
+    if not running:
+        state = "off"
+    elif unmet:
+        state = "missing_prerequisite"
+    elif kernel is not None and not kernel["ready"]:
+        state = "missing_account"
+    elif any(found["state"] in UNAVAILABLE for found in services.values()):
+        state = "missing_service"
+    else:
+        state = "usable"
+    return {"running": running, "state": state, "requires_unmet": unmet, "account": kernel, "services": services}
+
+
+def collect(server):
+    """GET /plugins/state body: {"plugins": {id: {"running", "state", "requires_unmet", "account", "services"}},
+    "usage": today's usage with the kernel settings' daily caps, "at"}."""
+    limits = server.usage.limits()
+    usage = {**server.usage.today(), **{key: limits[key] for key in CAPS}}
+    return {"plugins": {entry["id"]: plugin(server, entry) for entry in PLUGINS}, "usage": usage, "at": wall()}

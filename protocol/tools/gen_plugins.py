@@ -10,9 +10,12 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = "protocol/plugins/plugins.json"
 # Every field each plug-in has; a dict holds the fields of an object, a list is of strings.
 SCHEMA = {"id": str, "default": bool, "permissions": list, "required_services": list,
+          "requires": list, "cost": str, "outbound": list,
           "agentd": {"routes": list}, "shell": {"subsystems": list}, "web": {"pages": list, "settings": list}}
 # What only one plug-in may own; routes and shell subsystems may be shared, on while any of their owners is.
 OWNED = ("web.pages", "web.settings", "required_services")
+COSTS = ("none", "model", "model_high", "own_account", "local", "service")
+OUTBOUND = ("kernel", "wintext", "web", "typing", "shot", "agent_sessions", "tts", "motion", "mocap")
 
 
 def shape(entry, schema, prefix, name, out):
@@ -58,6 +61,17 @@ def problems(entries):
                 owner = owners.setdefault((field, item), name)
                 if owner != name:
                     out.append(f"{name}: {field}: {item} is {owner}'s already")
+    for name, entry in plugins.items():
+        # "a|b": either plug-in running is enough.
+        for item in entry["requires"]:
+            parts = item.split("|")
+            out += [f"{name}: requires: {part} is not a plug-in" for part in parts if part not in ids]
+            if name in parts:
+                out.append(f"{name}: requires: {item} names {name} itself")
+        if entry["cost"] not in COSTS:
+            out.append(f"{name}: cost: {entry['cost']} is not one of {', '.join(COSTS)}")
+        out += [f"{name}: outbound: {kind} is not one of {', '.join(OUTBOUND)}"
+                for kind in entry["outbound"] if kind not in OUTBOUND]
     return out
 
 

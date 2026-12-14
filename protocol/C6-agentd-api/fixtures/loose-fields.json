@@ -24,6 +24,8 @@
     "desktop-presence-idle.json": ["role.mood", "role.body.activity", "role.body.mood"],
     "model-settings.json": ["error", "chatgpt.active", "chatgpt.error"],
     "capabilities.json": ["items.*.reason", "voice_slow"],
+    "plugins-state.json": ["plugins.*.account", "plugins.*.account.error", "plugins.*.services.*.reason",
+                           "usage.daily_budget_usd", "usage.daily_token_cap"],
     "conversations-turns.json": ["turns[].turn_id", "turns[].persona_revision", "turns[].ended_at", "turns[].raw_reply", "before"],
     "agent-jobs.json": ["jobs[].goal_id", "jobs[].previous_run_id", "jobs[].result", "jobs[].conversation_id",
                         "jobs[].source_turn_id"],
@@ -117,6 +119,7 @@
     "trace-events.json": ["cursor", "events[].turn_id", "events[].turn_generation", "events[].parent_span_id", "events[].causation_id"]
   },
   "free_keys": {
+    "plugins-state.json": ["usage.by_call", "usage.by_channel"],
     "user-now.json": ["events[].data"],
     "trace-events.json": ["events[].attrs"],
     "task-understanding.json": ["task_corrections"],

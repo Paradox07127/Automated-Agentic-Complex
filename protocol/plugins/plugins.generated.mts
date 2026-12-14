@@ -5,6 +5,11 @@ export const PLUGINS = [
     "default": true,
     "permissions": [],
     "required_services": [],
+    "requires": [],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/say",
@@ -38,6 +43,11 @@ export const PLUGINS = [
       "tts_api",
       "tts_openai"
     ],
+    "requires": [],
+    "cost": "local",
+    "outbound": [
+      "tts"
+    ],
     "agentd": {
       "routes": [
         "/speech",
@@ -63,6 +73,13 @@ export const PLUGINS = [
       "browserAutomation"
     ],
     "required_services": [],
+    "requires": [],
+    "cost": "local",
+    "outbound": [
+      "wintext",
+      "web",
+      "typing"
+    ],
     "agentd": {
       "routes": [
         "/context/attention",
@@ -110,6 +127,12 @@ export const PLUGINS = [
       "screenRecording"
     ],
     "required_services": [],
+    "requires": [],
+    "cost": "model",
+    "outbound": [
+      "shot",
+      "wintext"
+    ],
     "agentd": {
       "routes": [
         "/look",
@@ -137,6 +160,13 @@ export const PLUGINS = [
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [
+      "screen_awareness"
+    ],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/observation/briefs",
@@ -166,6 +196,11 @@ export const PLUGINS = [
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [],
+    "cost": "none",
+    "outbound": [
+      "agent_sessions"
+    ],
     "agentd": {
       "routes": [
         "/sessions",
@@ -194,6 +229,13 @@ export const PLUGINS = [
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/agent/scopes",
@@ -228,6 +270,11 @@ export const PLUGINS = [
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [],
+    "cost": "own_account",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/character/acp",
@@ -256,6 +303,13 @@ export const PLUGINS = [
       "screenRecording"
     ],
     "required_services": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
+    "cost": "model_high",
+    "outbound": [
+      "shot"
+    ],
     "agentd": {
       "routes": []
     },
@@ -274,6 +328,13 @@ export const PLUGINS = [
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/integration",
@@ -295,6 +356,11 @@ export const PLUGINS = [
     "default": false,
     "permissions": [],
     "required_services": [
+      "motion"
+    ],
+    "requires": [],
+    "cost": "service",
+    "outbound": [
       "motion"
     ],
     "agentd": {
@@ -321,6 +387,11 @@ export const PLUGINS = [
     "required_services": [
       "mocap"
     ],
+    "requires": [],
+    "cost": "service",
+    "outbound": [
+      "mocap"
+    ],
     "agentd": {
       "routes": [
         "/mocap"
@@ -341,6 +412,9 @@ export const PLUGINS = [
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [],
+    "cost": "local",
+    "outbound": [],
     "agentd": {
       "routes": []
     },

@@ -24,7 +24,7 @@ from api.settings import SettingsMixin
 from api.speech import SpeechMixin
 from brain import look
 from brain.language import localized
-from models import capabilities
+from models import capabilities, plugin_state
 from observation.blacklist import ALLOW_FIELDS
 from personal.commitments import TRANSITIONS
 from daemon.constants import VIEW_FRESH, RECEIPTS_KEPT, SEEN
@@ -416,6 +416,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         """?voice_speed=1 lists gsv_server's devices for voice_slow if no ask did yet, which can take seconds."""
         query = parse_qs(urlparse(self.path).query)
         return self._json(200, capabilities.collect(self.server, list_devices=query.get("voice_speed") == ["1"]))
+
+    def _plugins_state(self):
+        return self._json(200, plugin_state.collect(self.server))
 
     def _day_get(self):
         """GET /day/segments, /episodes and /summary/runs of ?date=, today by default."""

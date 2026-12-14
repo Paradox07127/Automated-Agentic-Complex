@@ -80,6 +80,31 @@ class PluginManifestTest(unittest.TestCase):
         entry(bad, "motion_capture")["required_services"].append("motion")
         self.refused(bad, "personal_agent: web.pages", "daily_brief", "motion_capture: required_services", "motion_generation")
 
+    def test_an_unknown_requirement_is_named(self):
+        bad = copy.deepcopy(MANIFEST)
+        entry(bad, "daily_brief")["requires"] = ["screen_awareness|nope"]
+        self.refused(bad, "daily_brief: requires: nope is not a plug-in")
+
+    def test_a_plug_in_requiring_itself_is_named(self):
+        bad = copy.deepcopy(MANIFEST)
+        entry(bad, "personal_agent")["requires"] = ["light_ai|personal_agent"]
+        self.refused(bad, "personal_agent: requires: light_ai|personal_agent names personal_agent itself")
+
+    def test_an_unknown_cost_is_named(self):
+        bad = copy.deepcopy(MANIFEST)
+        entry(bad, "voice")["cost"] = "free"
+        self.refused(bad, "voice: cost: free is not one of")
+
+    def test_an_unknown_outbound_kind_is_named(self):
+        bad = copy.deepcopy(MANIFEST)
+        entry(bad, "screen_reading")["outbound"] = ["shot", "clipboard"]
+        self.refused(bad, "screen_reading: outbound: clipboard is not one of")
+
+    def test_either_of_two_plug_ins_may_be_required(self):
+        good = copy.deepcopy(MANIFEST)
+        entry(good, "daily_brief")["requires"] = ["screen_awareness|screen_reading"]
+        self.assertEqual(load().problems(good), [])
+
     def test_shared_routes_and_subsystems_stay_allowed(self):
         shared = [p["id"] for p in MANIFEST if "/approvals" in p["agentd"]["routes"]]
         self.assertGreater(len(shared), 1)

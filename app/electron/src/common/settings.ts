@@ -75,8 +75,8 @@ export function optionLabel(key: string, value: string): string {
 /** The items the web rows use (the first item of each key). */
 const ITEMS: Item[] = [
   ...SETTINGS.map(tableItem),
-  // config.json's `plugins` object, one `plugins.<id>` item each.
-  ...PLUGINS.map((p) => toggle(`plugins.${p.id}`, p.default, 'backend')),
+  // config.json's `plugins` object, one `plugins.<id>` item each; agentd never reads scene_studio and the shell reads it live.
+  ...PLUGINS.map((p) => toggle(`plugins.${p.id}`, p.default, p.id === 'scene_studio' ? 'none' : 'backend')),
 ];
 
 const REGISTRY_ROWS: [string, string, string][] = [

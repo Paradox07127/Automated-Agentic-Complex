@@ -4,6 +4,11 @@
     "default": true,
     "permissions": [],
     "required_services": [],
+    "requires": [],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/say",
@@ -37,6 +42,11 @@
       "tts_api",
       "tts_openai"
     ],
+    "requires": [],
+    "cost": "local",
+    "outbound": [
+      "tts"
+    ],
     "agentd": {
       "routes": [
         "/speech",
@@ -62,6 +72,13 @@
       "browserAutomation"
     ],
     "required_services": [],
+    "requires": [],
+    "cost": "local",
+    "outbound": [
+      "wintext",
+      "web",
+      "typing"
+    ],
     "agentd": {
       "routes": [
         "/context/attention",
@@ -109,6 +126,12 @@
       "screenRecording"
     ],
     "required_services": [],
+    "requires": [],
+    "cost": "model",
+    "outbound": [
+      "shot",
+      "wintext"
+    ],
     "agentd": {
       "routes": [
         "/look",
@@ -136,6 +159,13 @@
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [
+      "screen_awareness"
+    ],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/observation/briefs",
@@ -165,6 +195,11 @@
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [],
+    "cost": "none",
+    "outbound": [
+      "agent_sessions"
+    ],
     "agentd": {
       "routes": [
         "/sessions",
@@ -193,6 +228,13 @@
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/agent/scopes",
@@ -227,6 +269,11 @@
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [],
+    "cost": "own_account",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/character/acp",
@@ -255,6 +302,13 @@
       "screenRecording"
     ],
     "required_services": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
+    "cost": "model_high",
+    "outbound": [
+      "shot"
+    ],
     "agentd": {
       "routes": []
     },
@@ -273,6 +327,13 @@
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/integration",
@@ -294,6 +355,11 @@
     "default": false,
     "permissions": [],
     "required_services": [
+      "motion"
+    ],
+    "requires": [],
+    "cost": "service",
+    "outbound": [
       "motion"
     ],
     "agentd": {
@@ -320,6 +386,11 @@
     "required_services": [
       "mocap"
     ],
+    "requires": [],
+    "cost": "service",
+    "outbound": [
+      "mocap"
+    ],
     "agentd": {
       "routes": [
         "/mocap"
@@ -340,6 +411,9 @@
     "default": false,
     "permissions": [],
     "required_services": [],
+    "requires": [],
+    "cost": "local",
+    "outbound": [],
     "agentd": {
       "routes": []
     },

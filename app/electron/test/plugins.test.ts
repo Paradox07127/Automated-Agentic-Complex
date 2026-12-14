@@ -57,7 +57,8 @@ test('shellPlan: the surfaces and give-way always; screen awareness adds the rec
 test('settings: plugins.<id> rows restart the backend; they read from and write into config.json\'s `plugins` object', () => {
   const rows = schema().filter((r) => String(r.id).startsWith('plugins.'));
   assert.deepEqual(rows.map((r) => r.id), PLUGIN_IDS.map((id) => `plugins.${id}`));
-  assert.ok(rows.every((r) => r.restart === 'backend' && r.kind === 'toggle' && r.group === 'plugins'));
+  assert.ok(rows.every((r) => r.kind === 'toggle' && r.group === 'plugins'));
+  assert.ok(rows.every((r) => r.restart === (r.id === 'plugins.scene_studio' ? 'none' : 'backend')), 'restart');
   assert.deepEqual(rows.filter((r) => r.id === 'plugins.light_ai' || r.id === 'plugins.voice').map((r) => [r.label, r.default]),
     [['AI 对话', true], ['语音', true]]);
   const saved = settingValues({ mute: true, plugins: { screen_awareness: true }, characters: [] });
@@ -68,6 +69,11 @@ test('settings: plugins.<id> rows restart the backend; they read from and write 
   assert.deepEqual([plan.write, plan.restart], [{ 'plugins.coding_sessions': true }, 'backend']);
   assert.deepEqual(withSettings({ mute: true, plugins: { screen_awareness: true } }, plan.write),
     { mute: true, plugins: { screen_awareness: true, coding_sessions: true } });
+});
+
+test('settings: the scene_studio switch does not restart the backend; the shell reads it live', () => {
+  const plan = planSave({}, null, parseChanges({ 'plugins.scene_studio': true }, () => {}));
+  assert.deepEqual([plan.write, plan.restart], [{ 'plugins.scene_studio': true }, 'none']);
 });
 
 test('enabledPlugins: the desktop pages get the ids of the plug-ins that are on, in the registry\'s order', () => {

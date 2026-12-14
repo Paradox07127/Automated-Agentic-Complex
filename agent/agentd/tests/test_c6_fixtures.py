@@ -176,6 +176,7 @@ class C6FixtureTest(unittest.TestCase):
         server.registry.ingest(normalize_claude({"hook_event_name": "UserPromptSubmit", "session_id": "s1",
                                                  "cwd": "/Users/demo/work/orbit"}))
         controller = server.character_agent = CharacterAgentController(server, state)
+        server.usage = UsageMeter(self.db, limits=controller.settings.snapshot)
         # A logged-in local Codex row as DiscoveryService._inspect builds it, so selected_runtime and
         # installed_runtimes are filled without probing this Mac.
         controller.discovery = SimpleNamespace(scan=lambda refresh=False: {"runtimes": [
@@ -425,7 +426,6 @@ class C6FixtureTest(unittest.TestCase):
         server.registry.activity, server.registry.mood = "relax", "neutral"
         server.hook_files = {"claude": state / "claude-hooks.json"}
         server.hook_seen = {"claude": now}
-        server.usage = UsageMeter(self.db)
         server.usage.record("fixture", "mouth", SimpleNamespace(input_tokens=100, cache_creation_input_tokens=0,
                             cache_read_input_tokens=20, output_tokens=10), provider="anthropic")
         server.rituals = Rituals(self.db)
