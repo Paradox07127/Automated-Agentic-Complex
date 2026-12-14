@@ -2,6 +2,7 @@
 // over C3, remembers them in the support dir's files, sends `move_window` and `set_placement`, and gives the launch its
 // `--agentic-complex-placement`. Platform-free: the displays and C3's coordinates come through `space`.
 import { join } from 'node:path';
+import { selectedStudio } from '../renderer/studio.ts';
 import { localScenes } from '../renderer/scenes.ts';
 import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
 import { type C3Message, MAX_COORDINATE } from '../../common/c3.ts';
@@ -123,9 +124,10 @@ export class AvatarPlacer {
   /** The value of `--agentic-complex-placement` for a fullscreen launch: the character's place on its launch display (else
    *  that display's default anchor) at her latest scale (else the one saved there). */
   launchPlacement(character: string, settings: Record<string, unknown> = {}): string | null {
-    const scene = settings.viewport !== 'window' && settings.scene_mode === 'box'
-      ? localScenes(this.o.supportDir, typeof settings.scene_id === 'string' ? settings.scene_id : '', character)[0] : null;
-    this.sceneFiles = scene?.position ? new PlacementFiles(join(this.o.supportDir, 'scene-placements', scene.value)) : null;
+    const room = selectedStudio(settings, this.o.supportDir, character);
+    const scene = room ?? (settings.viewport !== 'window' && settings.scene_mode === 'box'
+      ? localScenes(this.o.supportDir, typeof settings.scene_id === 'string' ? settings.scene_id : '', character)[0] : null);
+    this.sceneFiles = scene?.position ? new PlacementFiles(join(this.o.supportDir, 'scene-placements', room ? join('projects', room.id) : scene.value)) : null;
     const screens = this.o.space.screens();
     if (screens.length === 0) return null;
     const state = readState(this.o.supportDir);

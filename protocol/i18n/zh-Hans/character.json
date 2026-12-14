@@ -14,7 +14,7 @@
   },
   "scene": {
     "background": "切换全屏角色的背景",
-    "interact": "按住 Shift 点击场景中的道具，或在动作列表里选择互动",
+    "interact": "保留当前装扮，可在动作列表中选择角色动作。",
     "requiresFull": "请先在行为设置中将活动范围改为全屏",
     "failed": "{{what}}未完成：{{reason}}"
   },

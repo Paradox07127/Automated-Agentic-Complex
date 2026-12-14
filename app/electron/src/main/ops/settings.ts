@@ -13,7 +13,7 @@ import {
 } from '../../common/settings.ts';
 import { asObject } from '../../common/json.ts';
 import { localScenes } from '../renderer/scenes.ts';
-import { studioAvailable, studioPrefix, studioScenes } from '../renderer/studio.ts';
+import { studioPrefix, studioScenes } from '../renderer/studio.ts';
 import { loadConfig } from '../config.ts';
 import { writeAtomic } from '../files.ts';
 import { logPath, webLogs } from '../log.ts';
@@ -204,7 +204,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     if (changes.scene_id || changes.scene_mode === 'box') {
       const id = String(changes.scene_id ?? saved.scene_id ?? '');
       if (id.startsWith(studioPrefix)) {
-        if ((changes['plugins.scene_studio'] ?? saved['plugins.scene_studio']) !== true || !studioAvailable(platform)
+        if ((changes['plugins.scene_studio'] ?? saved['plugins.scene_studio']) !== true
           || !studioScenes(ctx.config.supportDir, ctx.avatar?.currentCharacter, id).length) {
           return { restart: 'none', notApplied: [], error: i18n.t('settingsItems:messages.studioMissing') };
         }

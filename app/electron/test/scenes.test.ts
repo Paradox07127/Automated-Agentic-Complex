@@ -66,7 +66,9 @@ for (const platform of ['mac', 'windows'] as const) {
     const room = join(root, 'scene-projects', 'reading');
     mkdirSync(room, { recursive: true });
     writeFileSync(join(room, 'scene.json'), JSON.stringify({ character: 'aster', label: 'Reading' }));
-    writeFileSync(join(room, 'scene.blend'), '');
+    const data = join(room, 'geometry', 'aster', 'base', 'interaction');
+    mkdirSync(data, { recursive: true });
+    writeFileSync(join(data, 'stage.json'), JSON.stringify({ box: { aspect: 2, height_fraction: 1, floor_v: 0.1 } }));
     const selected = { ...raw(), scene_mode: 'box', scene_id: 'studio:reading' };
     ctx.avatar = { currentCharacter: 'aster' } as OpsContext['avatar'];
     assert.equal(activeStudio(selected), null);
@@ -75,7 +77,8 @@ for (const platform of ['mac', 'windows'] as const) {
     assert.equal(restarts, 3);
 
     const enabled = { ...selected, plugins: { scene_studio: true } };
-    writeFileSync(path, JSON.stringify(enabled));
+    writeFileSync(path, JSON.stringify({ ...raw(), plugins: enabled.plugins }));
+    assert.equal((await save(selected.scene_id)).restart, 'avatar');
     assert.deepEqual(await choices(), [{ value: selected.scene_id, label: 'Reading' }]);
     assert.equal(activeStudio(enabled), selected.scene_id);
     assert.equal(activeStudio({ ...enabled, viewport: 'window' }), null);
@@ -84,7 +87,21 @@ for (const platform of ['mac', 'windows'] as const) {
     assert.deepEqual(studioScenes(root, 'birch'), []);
     assert.deepEqual(studioScenes(root, 'aster', 'studio:../reading'), []);
     assert.deepEqual(active(), []);
-    rmSync(join(room, 'scene.blend'));
+    const studio = studioScenes(root, 'aster', selected.scene_id)[0]!;
+    assert.deepEqual(studio.position?.({ x: 0, y: 0, w: 1200, h: 600 }), { x: 600, y: 60, scale: 0.94 });
+    const args = sceneArguments(raw(), 'fullscreen', root, 'aster');
+    assert.deepEqual(args, ['--agentic-complex-scene-stage', 'reading']);
+    assert.deepEqual(rendererEnvironment(args, root, { LANG: 'ja' }, studio), { LANG: 'ja', AAC_STAGE_ROOT: join(room, 'geometry') });
+    assert.deepEqual(sceneArguments(raw(), 'window', root, 'aster'), []);
+    assert.deepEqual(sceneArguments(selected, 'fullscreen', root, 'aster'), []);
+    assert.deepEqual(sceneArguments(raw(), 'fullscreen', root, 'birch'), []);
+    assert.deepEqual(rendererEnvironment([], root, { AAC_STAGE_ROOT: room }, studio), {});
+    const local = join(root, 'scenes', 'reading');
+    mkdirSync(join(local, 'geometry'), { recursive: true });
+    writeFileSync(join(local, 'scene.json'), JSON.stringify({ kind: 'stage3d', character: 'aster' }));
+    assert.deepEqual(rendererEnvironment(args, root, {}), { AAC_STAGE_ROOT: join(local, 'geometry') });
+    assert.deepEqual(rendererEnvironment(args, root, {}, studio), { AAC_STAGE_ROOT: join(room, 'geometry') });
+    rmSync(join(data, 'stage.json'));
     assert.equal(studioScenes(root, 'aster').length, 0);
     assert.ok((await save(selected.scene_id)).error);
     await call('save', { 'plugins.scene_studio': false });
@@ -92,7 +109,7 @@ for (const platform of ['mac', 'windows'] as const) {
     assert.equal(raw().scene_mode, 'off');
     assert.equal(raw().scene_id, '');
     assert.equal(activeStudio(raw()), null);
-    assert.equal(restarts, 4);
+    assert.equal(restarts, 5);
   });
 }
 

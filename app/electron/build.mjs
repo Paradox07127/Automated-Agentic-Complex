@@ -1,7 +1,7 @@
 // Bundles the main process to dist/main.mjs and the preload to dist/preload.cjs (a sandboxed preload is one CommonJS file), and
 // compiles the platform's preview addon to dist/native/preview.node.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -24,8 +24,5 @@ const shared = { bundle: true, platform: 'node', target: 'node24', external: ['e
 await build({ ...shared, entryPoints: ['src/main/entry.ts'], format: 'esm', outfile: 'dist/main.mjs',
   define: { AAC_BUILD_GIT: JSON.stringify(git), AAC_UI_ART: JSON.stringify(uiArt), AAC_UPDATE_REPO: JSON.stringify(updateRepo) } });
 await build({ ...shared, entryPoints: ['src/preload/index.ts'], format: 'cjs', outfile: 'dist/preload.cjs' });
-const studio = join(repo, 'private/renderer/core/scene/scene_bridge.py');
-if (existsSync(studio)) copyFileSync(studio, 'dist/scene_bridge.py');
-else rmSync('dist/scene_bridge.py', { force: true });
 if (process.platform === 'darwin') buildPreviewAddon('dist/native/preview.node');
 else if (process.platform === 'win32') buildPreviewAddonWin('dist/native/preview.node');

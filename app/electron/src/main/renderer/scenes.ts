@@ -6,7 +6,7 @@ import type { Rect } from '../../common/placement.ts';
 
 // A scene may specify where she stands the first time it opens. The box follows her until it meets
 // a work-area edge (hc_stage_frame). An off-centre mark therefore pins the box to that side.
-function floorPosition(box: unknown) {
+export function floorPosition(box: unknown) {
   if (!box || typeof box !== 'object') return null;
   const { aspect, height_fraction: height, floor_v: floor, placement } = box as Record<string, unknown>;
   if (!placement || typeof placement !== 'object' || !Array.isArray(aspect)) return null;

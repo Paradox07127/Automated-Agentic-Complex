@@ -14,7 +14,7 @@
   },
   "scene": {
     "background": "Change the background in full screen.",
-    "interact": "Hold Shift and click a prop, or choose an interaction from the action list.",
+    "interact": "Your outfit stays active. Choose an action from the character’s action list.",
     "requiresFull": "Choose full screen under Behavior first.",
     "failed": "{{what}} didn’t finish: {{reason}}"
   },

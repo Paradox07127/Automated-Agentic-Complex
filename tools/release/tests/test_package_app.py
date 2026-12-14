@@ -345,7 +345,7 @@ def synthetic_electron_dir(directory):
     """app/electron after `npm run build`: package.json and dist/ with a source map that stays out of the app."""
     electron = Path(directory) / 'electron'
     # With npm ci's velopack, its native modules of every platform, and its loader.
-    for relative in ['dist/main.mjs', 'dist/main.mjs.map', 'dist/preload.cjs', 'dist/native/preview.node', 'dist/scene_bridge.py', *package_app.VELOPACK_SDK_FILES,
+    for relative in ['dist/main.mjs', 'dist/main.mjs.map', 'dist/preload.cjs', 'dist/native/preview.node', *package_app.VELOPACK_SDK_FILES,
                      'node_modules/velopack/lib/index.d.ts', 'node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node',
                      'node_modules/esbuild/package.json']:
         (electron / relative).parent.mkdir(parents=True, exist_ok=True)

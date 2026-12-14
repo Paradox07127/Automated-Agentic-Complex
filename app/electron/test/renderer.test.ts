@@ -1117,3 +1117,53 @@ test('hiding reaps the renderer and screens out restarts until shown', async () 
     s.done();
   }
 });
+
+test('a project only adds the room to the same avatar process and clears it on disable or removal', async () => {
+  const s = setup('');
+  const support = s.config.supportDir;
+  const project = join(support, 'scene-projects', 'inn');
+  const geometry = join(project, 'geometry');
+  const data = join(geometry, 'aster', 'base', 'interaction');
+  mkdirSync(data, { recursive: true });
+  writeFileSync(join(data, 'stage.json'), JSON.stringify({ box: { aspect: 1.5, height_fraction: 1, floor_v: 0.1 } }));
+  writeFileSync(join(project, 'scene.json'), JSON.stringify({ label: 'Inn', character: 'aster' }));
+  const evidence = join(s.dir, 'stage-starts');
+  s.rewrite(`appendFileSync(${JSON.stringify(evidence)}, JSON.stringify({
+    args: process.argv.slice(2), root: process.env.AAC_STAGE_ROOT,
+  }) + '\\n');` + STAY);
+  const settings = { scene_mode: 'box', scene_id: 'studio:inn', plugins: { scene_studio: false } };
+  const renderer = new RendererSupervisor({
+    config: s.config, character: () => 'aster', prefix: s.prefix, link: null, captureDir: s.dir,
+    settings: () => settings, state: () => ({ last_appearance: { aster: 'silk' }, hidden_layers: { aster: ['coat'] } }),
+  });
+  const launched = async (n: number) => {
+    assert.ok(await until(6, () => existsSync(evidence) && readFileSync(evidence, 'utf8').trim().split('\n').length === n));
+    const { args, root } = JSON.parse(readFileSync(evidence, 'utf8').trim().split('\n')[n - 1]!) as { args: string[]; root?: string };
+    // Each startup-status path is intentionally unique.
+    args.splice(args.indexOf('--agentic-complex-startup-status'), 2);
+    return { args, root };
+  };
+  try {
+    renderer.start();
+    const off = await launched(1);
+    assert.equal(off.root, undefined);
+    assert.equal(off.args[off.args.indexOf('--agentic-complex-appearance') + 1], 'silk');
+    assert.equal(off.args[off.args.indexOf('--agentic-complex-hidden-layers') + 1], 'coat');
+    settings.plugins.scene_studio = true;
+    await renderer.restart();
+    const on = await launched(2);
+    assert.equal(on.root, geometry);
+    assert.deepEqual(on.args.splice(on.args.indexOf('--agentic-complex-scene-stage'), 2), ['--agentic-complex-scene-stage', 'inn']);
+    assert.deepEqual(on.args, off.args);
+    settings.plugins.scene_studio = false;
+    await renderer.restart();
+    assert.deepEqual(await launched(3), off);
+    settings.plugins.scene_studio = true;
+    rmSync(join(data, 'stage.json'));
+    await renderer.restart();
+    assert.deepEqual(await launched(4), off);
+  } finally {
+    await renderer.stop();
+    s.done();
+  }
+});

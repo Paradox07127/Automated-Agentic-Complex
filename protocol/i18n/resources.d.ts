@@ -638,7 +638,7 @@ export interface Resources {
     },
     "scene": {
       "background": "切换全屏角色的背景",
-      "interact": "按住 Shift 点击场景中的道具，或在动作列表里选择互动",
+      "interact": "保留当前装扮，可在动作列表中选择角色动作。",
       "requiresFull": "请先在行为设置中将活动范围改为全屏",
       "failed": "{{what}}未完成：{{reason}}"
     },
@@ -7079,7 +7079,7 @@ export interface Resources {
       },
       "scene_studio": {
         "desc": "在「画面」里选择完整建模的交互场景。",
-        "tip": "需要本机安装 Blender 5.3 和对应角色的场景工程。选择场景后才启动，使用工程内的装扮与动作，显卡负载较高。关闭后恢复普通角色。"
+        "tip": "选中适配当前角色的场景后才加载模型。保留当前装扮和角色动作，大型场景会增加显卡负载。"
       },
       "motion_capture": {
         "desc": "从视频里提取身体、手指和表情动作，套用到当前角色上。",
@@ -8251,7 +8251,7 @@ export interface Resources {
       }
     },
     "messages": {
-      "studioMissing": "未找到 Blender 5.3 或对应的场景工程。请检查安装位置或关闭高精度三维场景。",
+      "studioMissing": "请选择为当前角色准备的三维场景，或关闭场景。",
       "sceneMissing": "找不到所选场景，请重新选择",
       "noGlass": "需要 Windows 11 22H2 或更高版本以启用磨砂效果",
       "brokenHotkey": "配置中的「{{raw}}」不是有效的快捷键格式，已按默认值显示",

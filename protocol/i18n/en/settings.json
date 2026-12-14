@@ -884,7 +884,7 @@
     },
     "scene_studio": {
       "desc": "Choose an interactive 3D room in Graphics.",
-      "tip": "Requires Blender 5.3 and a scene project for this character. The renderer starts only when you select a room. It uses the outfit and actions in the project and can place a heavy load on the GPU. Turn it off to return to the desktop character."
+      "tip": "Models load only when you select a room for this character. Your outfit and character actions stay available. Detailed rooms increase GPU load."
     },
     "motion_capture": {
       "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",
