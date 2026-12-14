@@ -36,7 +36,7 @@ describe('设置 › 说话 › 语音音量', () => {
   it('sits right under 静音 with its one line, a 0–100% slider at 100%', async () => {
     await mount();
     const slider = (await screen.findByRole('slider', { name: '语音音量' })) as HTMLInputElement;
-    const rows = [...screen.getByRole('region', { name: '语音' }).querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'));
+    const rows = [...screen.getByRole('region', { name: '对话与语音' }).querySelectorAll('[data-row]')].map((r) => r.getAttribute('data-row'));
     expect(rows.slice(rows.indexOf('mute'), rows.indexOf('mute') + 2)).toEqual(['mute', 'voice_volume']);
     expect(row('voice_volume').textContent).toContain('角色说话的音量，所有角色通用');
     expect([slider.min, slider.max, slider.getAttribute('aria-valuenow')]).toEqual(['0', '100', '100']);

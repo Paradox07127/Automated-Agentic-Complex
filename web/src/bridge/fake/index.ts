@@ -116,6 +116,17 @@ function hashQuery(): URLSearchParams {
   return new URLSearchParams(i < 0 ? '' : hash.slice(i + 1));
 }
 
+const PERMISSION_KINDS: readonly PermissionKind[] = ['accessibility', 'screenRecording', 'microphone', 'automation', 'browserAutomation', 'inputMonitoring', 'notifications'];
+
+/** `perms=denied:screenRecording,accessibility` in the page address: those kinds in that state; `granted:all` every kind; `;` between groups. */
+function demoPermissions(q: string | null): Partial<Record<PermissionKind, PermissionState>> {
+  return Object.fromEntries((q ?? '').split(';').filter(Boolean).flatMap((group) => {
+    const [state, kinds = ''] = group.split(':') as [PermissionState, string?];
+    const picked = kinds === 'all' ? PERMISSION_KINDS : PERMISSION_KINDS.filter((k) => kinds.split(',').includes(k));
+    return picked.map((k) => [k, state]);
+  }));
+}
+
 /** What a desktop panel told native, as a window event so e2e specs can watch it. */
 function sent(op: string, arg: unknown, glass?: GlassRect[]) {
   window.dispatchEvent(new CustomEvent('endfield-fake-op', { detail: glass ? { op, arg, glass } : { op, arg } }));
@@ -253,7 +264,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // `voice=slow` in the page address: a machine her voice would be slow on.
   const capabilities: MockRoute = { method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { ...CAPABILITIES, items: { ...CAPABILITIES.items, ...lookDemoItems() }, plugins: pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }),
     voice_slow: hashQuery().get('voice') === 'slow' } }) };
-  const pluginsState: MockRoute = { method: 'GET', path: '/plugins/state', handler: () => ({ status: 200, body: pluginsStateBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved })) }) };
+  const pluginsState: MockRoute = { method: 'GET', path: '/plugins/state', handler: () => ({ status: 200, body: pluginsStateBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature')) }) };
   const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
@@ -290,6 +301,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const permissions: Record<PermissionKind, PermissionState> = {
     accessibility: 'granted', screenRecording: 'granted', microphone: 'granted',
     automation: 'denied', browserAutomation: 'notDetermined', inputMonitoring: 'notDetermined', notifications: 'granted',
+    ...demoPermissions(hashQuery().get('perms')),
   };
   const runtimeListeners = new Set<(s: RuntimeSnapshot) => void>();
   let revision = 1;

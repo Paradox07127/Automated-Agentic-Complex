@@ -40,7 +40,7 @@ describe('设置 › 通用', () => {
 describe('settings ⓘ', () => {
   it('gives each capability band one plain sentence under its name and an ⓘ that says more', async () => {
     await mount('&group=perm');
-    await screen.findByRole('region', { name: '功能' });
+    await screen.findByRole('region', { name: '角色能做的' });
     // 「AI 对话」 is a row, not a band.
     const bands = [...document.querySelectorAll('[role="group"][data-row^="plugins."]:not([data-row="plugins.light_ai"])')];
     expect(bands.length).toBeGreaterThan(0);

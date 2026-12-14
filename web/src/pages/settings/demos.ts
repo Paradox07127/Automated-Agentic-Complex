@@ -5,13 +5,12 @@ import type { Demo } from '../../shell/types';
 export const demos: Demo[] = [
   { name: 'default', params: {} },
   { name: 'light', params: { theme: 'light' } }, // 亮色主题
-  { name: 'speak-light', params: { group: 'perm', theme: 'light' } },
   { name: 'agentdoff', params: { demo: 'agentdoff' } }, // 后台未连接：依赖 agentd 的组只读
   { name: 'configerr', params: { demo: 'configerr' } }, // config.json 读取失败 [打开配置文件]
-  { name: 'speak', params: { group: 'perm' } },
-  { name: 'speak-builtin', params: { group: 'perm', demo: 'voice-builtin' } }, // GPT-SoVITS 接口应用内置就绪
-  { name: 'speak-builtin-base', params: { group: 'perm', demo: 'voice-builtin-base' } }, // 应用内置引擎：底模下载中
-  { name: 'speak-unsupported', params: { group: 'perm', demo: 'voice-builtin-nomodel' } }, // 语音输出：不支持：当前角色没带声音模型
+  { name: 'feature-usable', params: { group: 'perm', plugins: 'all', perms: 'granted:all' } }, // 功能卡全部可用
+  { name: 'feature-perm', params: { group: 'perm', plugins: 'all', perms: 'denied:screenRecording,accessibility' } }, // 缺权限：去授权
+  { name: 'feature-prereq', params: { group: 'perm', plugins: 'daily_brief,computer_use' } }, // 每日简报缺前置功能：屏幕感知未开启
+  { name: 'feature-service', params: { group: 'perm', plugins: 'all', perms: 'granted:all', feature: 'service', item: 'plugins.motion_generation' } }, // 服务未连接
   { name: 'voice-builtin', params: { group: 'perm', demo: 'voice-builtin' } }, // 语音合成卡片：GPT-SoVITS 接口，应用内置就绪
   { name: 'voice-builtin-light', params: { group: 'perm', demo: 'voice-builtin', theme: 'light' } },
   { name: 'voice-builtin-base', params: { group: 'perm', demo: 'voice-builtin-base' } }, // 应用内置：底模下载 42%

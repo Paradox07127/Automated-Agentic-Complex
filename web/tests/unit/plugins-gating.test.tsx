@@ -12,7 +12,7 @@ import { ChatPage } from '../../src/pages/chat/Page';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pageKeys } from '../../src/pages/settings/groups/Keys';
-import { GROUP_IDS, REGISTRY } from '../../src/pages/settings/registry';
+import { GROUP_IDS, groupOf, REGISTRY, rowShown } from '../../src/pages/settings/registry';
 import { paletteItems } from '../../src/shell/CmdPalette.data';
 import { setDevMode } from '../../src/shell/devMode';
 import { DEFAULT_PLUGINS, getPlugins, pluginState } from '../../src/shell/plugins';
@@ -83,7 +83,8 @@ describe('pages a user is offered', () => {
 });
 
 describe('settings rows of a plug-in', () => {
-  it('match web.settings of protocol/plugins/plugins.json', () => {
+  it('match web.settings of protocol/plugins/plugins.json, each under the tab its row is on', () => {
+    const off = Object.fromEntries(PLUGINS.map((x) => [x.id, false])) as typeof DEFAULT_PLUGINS;
     for (const p of PLUGINS) {
       for (const s of p.web.settings as readonly string[]) {
         // A whole group is no longer hidden: the plug-in's rows sit in its band inside that group.
@@ -92,13 +93,16 @@ describe('settings rows of a plug-in', () => {
           expect(REGISTRY.some((r) => r.group === s && r.plugin === p.id), s).toBe(true);
           continue;
         }
-        const id = s.slice(s.indexOf('.') + 1);
-        // 快捷键's page keys come from the routes, not from the registry.
-        if (id.startsWith('hk_page_')) {
-          expect(pageKeys().map(([page]) => `hk_page_${page}`), s).toContain(id);
+        const [tab, id] = [s.slice(0, s.indexOf('.')), s.slice(s.indexOf('.') + 1)];
+        // 快捷键's fixed main-window keys come from the routes and the page, not from the registry.
+        if (id.startsWith('hk_page_') || id === 'hk_new') {
+          expect(tab, s).toBe('keys');
+          if (id.startsWith('hk_page_')) expect(pageKeys().map(([page]) => `hk_page_${page}`), s).toContain(id);
           continue;
         }
-        expect(REGISTRY.find((r) => r.id === id)?.plugin, s).toBe(p.id);
+        expect(groupOf(id), s).toBe(tab);
+        expect(rowShown(id, off, true), s).toBe(false);
+        expect(rowShown(id, { ...off, [p.id]: true }, true), s).toBe(true);
       }
     }
   });
@@ -207,20 +211,23 @@ describe('settings › the plug-in bands', () => {
     await screen.findByRole('switch', { name: 'AI 对话' });
     const shown = [...document.querySelectorAll('[data-row^="plugins."]')];
     expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label'))).toEqual([
-      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '电脑操作', '派发任务与定时任务', '外部智能体接入', '动作生成', '视频动捕', '高精度三维场景',
+      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '派发任务与定时任务', '电脑操作', '外部智能体接入', '动作生成', '视频动捕', '高精度三维场景',
+    ]);
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).filter((n) => ['对话与语音', '角色能看到的', '角色能做的', '创作'].includes(n!))).toEqual([
+      '对话与语音', '角色能看到的', '角色能做的', '创作',
     ]);
     cleanup();
     await mount('&group=kernel');
     await waitFor(() => expect(document.querySelector('[data-row="aiState"]')).not.toBeNull());
     expect(document.querySelectorAll('[data-row^="plugins."]')).toHaveLength(0);
     cleanup();
-    // A band shows only the permissions it needs and lacks, each a ✕ chip; granted ones are left to its ⓘ.
+    // A card tags every permission it needs: a granted one with ✓, a missing one leading to its row.
     const perms = getBridge().permissions;
     vi.spyOn(perms, 'status').mockResolvedValue({ ...(await perms.status()), accessibility: 'denied' });
     await mount('&group=perm');
     await screen.findAllByRole('switch');
-    expect(await within(band('screen_awareness')).findByRole('button', { name: '✕ 辅助功能' })).toBeTruthy();
-    expect(within(band('screen_awareness')).queryByRole('button', { name: /屏幕录制/ })).toBeNull();
+    expect(await within(band('screen_awareness')).findByRole('button', { name: '辅助功能 去授权 ›' })).toBeTruthy();
+    expect(within(band('screen_awareness')).getByText('屏幕录制 ✓')).toBeTruthy();
     expect(within(band('daily_brief')).queryByText(/辅助功能|屏幕录制/)).toBeNull();
   });
 

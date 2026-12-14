@@ -14,7 +14,7 @@ import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { ProactiveRows, SpeakVoiceSection } from '../../src/pages/settings/groups/Speak';
+import { ProactiveRows, VoiceBand } from '../../src/pages/settings/groups/Speak';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 import { SettingsHost } from './settingsHarness';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -30,7 +30,7 @@ import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 
 const SpeakGroup = () => (
   <>
-    <SpeakVoiceSection />
+    <VoiceBand />
     <ProactiveRows />
   </>
 );

@@ -19,6 +19,7 @@
 
 .bt {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin: 0;
@@ -33,29 +34,39 @@
 
 .bctl {
   display: flex;
+  align-self: start;
   align-items: center;
   gap: 8px;
 }
 
-.need {
-  all: unset;
-  display: inline-flex;
+/* Why it cannot be used, and the way to fix it. */
+.why {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  padding: 0 6px;
-  color: var(--ef-text-2);
+  gap: var(--ef-sp-8);
+  margin-top: var(--ef-sp-4);
+  color: var(--ef-attention-text);
   font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-  box-shadow: inset 0 0 0 1px var(--ef-text-3);
+  line-height: 18px;
 }
 
-.need[data-miss] {
-  color: var(--ef-danger-text);
-  box-shadow: inset 0 0 0 1px currentColor;
+/* Each permission, prerequisite, what it sends, cost and hot key; they wrap at the narrowest window. */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-6);
+  margin-top: var(--ef-sp-6);
+}
+
+/* A tag that leads to the row that fixes or sets it. */
+.go {
+  all: unset;
+  display: inline-flex;
   cursor: pointer;
 }
 
-.need:focus-visible {
+.go:focus-visible {
   outline: 2px solid var(--ef-accent);
   outline-offset: 1px;
 }

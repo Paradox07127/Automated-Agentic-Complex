@@ -5,13 +5,13 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { demoNative } from '../../src/mock/settings';
 import type { ProactiveSettings, QuietRange } from '../../src/pages/settings/api';
-import { ProactiveRows, SpeakVoiceSection } from '../../src/pages/settings/groups/Speak';
+import { ProactiveRows, VoiceBand } from '../../src/pages/settings/groups/Speak';
 import { SettingsHost } from './settingsHarness';
 import type { Native } from '../../src/pages/settings/native';
 
 const SpeakGroup = () => (
   <>
-    <SpeakVoiceSection />
+    <VoiceBand />
     <ProactiveRows />
   </>
 );

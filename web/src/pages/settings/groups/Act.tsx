@@ -4,6 +4,7 @@ import i18next from '../../../i18n';
 import { GameSeg } from '../../../ui/game';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
 import { Band } from '../Band';
+import { FeatureServices } from '../featureState';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import type { Vals } from '../fields';
@@ -19,12 +20,13 @@ import { useComponents } from './Components';
 import { HookRows } from './Hooks';
 import { LIGHT, OTHERS } from './Kernel';
 import { ServiceCards, useServices } from './ServicesData';
-import { ProactiveRows, SpeakVoiceSection } from './Speak';
+import { ProactiveRows, VoiceBand } from './Speak';
 import styles from '../groups.module.css';
 import { WebAccessSection } from './WebAccess';
 
-/** 功能: 「AI 对话」 and when she speaks up, her voice, each sensing capability as a band over the readings it takes, whether she may
- *  ask you, web access, and the capabilities she can take on (each a band, with the service it runs on). */
+/** 功能: a feature card per plug-in in four sections. 对话与语音: 「AI 对话」 with when she speaks up, and her voice; 她能看到的: each
+ *  sensing capability over the readings it takes; 她能做的: whether she may ask you, web access and what she takes on; 创作: each with
+ *  the service it runs on. */
 export function ActGroup() {
   const { t } = useTranslation('settingsGroups');
   const { model, runtime } = useSettings();
@@ -33,20 +35,20 @@ export function ActGroup() {
   const components = useComponents();
   const pi = String(model.value('kernel') ?? runtime?.selected ?? 'pi') === 'pi';
   return (
-    <>
+    <FeatureServices.Provider value={services.runtimes}>
       <SetSection title={i18next.t('settings:sections.chat')}>
-        <AiRow pi={pi} />
-        <ProactiveRows />
+        <AiBand pi={pi} />
+        <VoiceBand>
+          <ServiceCards s={services} ids={['tts']} components={components} />
+        </VoiceBand>
       </SetSection>
 
-      <SpeakVoiceSection>
-        <ServiceCards s={services} ids={['tts']} components={components} />
-      </SpeakVoiceSection>
+      <SetSection title={i18next.t('settings:sections.sense')}>
+        <SenseBands />
+      </SetSection>
 
-      <SenseBands />
-
-      <RowSource of="agentd">
-        <SetSection title={t('act.askSection')}>
+      <SetSection title={i18next.t('settings:sections.act')}>
+        <RowSource of="agentd">
           <SetRow
             id="k_ask"
             title={labelOf('k_ask')}
@@ -54,31 +56,33 @@ export function ActGroup() {
             info={t('act.ask.info')}
             control={c.toggle('k_ask', labelOf('k_ask'))}
           />
-        </SetSection>
-
-        <WebAccessSection />
-      </RowSource>
-
-      <SetSection title={t('act.featuresSection')}>
-        <Band plugin="computer_use" />
+          <WebAccessSection />
+        </RowSource>
         <Band plugin="personal_agent" fold={labelOf('scope')}>
           <RowSource of="agentd">
             <ScopeList />
           </RowSource>
         </Band>
+        <Band plugin="computer_use" />
         <Band plugin="external_access" />
-        <Band plugin="motion_generation" />
-        <ServiceCards s={services} ids={['motion']} />
-        <Band plugin="motion_capture" />
-        <ServiceCards s={services} ids={['mocap']} />
+      </SetSection>
+
+      <SetSection title={i18next.t('settings:sections.create')}>
+        <Band plugin="motion_generation">
+          <ServiceCards s={services} ids={['motion']} />
+        </Band>
+        <Band plugin="motion_capture">
+          <ServiceCards s={services} ids={['mocap']} />
+        </Band>
         <Band plugin="scene_studio" />
       </SetSection>
-    </>
+    </FeatureServices.Provider>
   );
 }
 
-/** 「AI 对话」: light_ai for Pi, and harness_bridge with it for another kernel; off turns both off. Saved at once with undo. */
-function AiRow({ pi }: { pi: boolean }) {
+/** 「AI 对话」: light_ai for Pi, and harness_bridge with it for another kernel; off turns both off. Saved at once with undo. Its card
+ *  shows the plug-in the kernel runs on, and holds when she speaks up. */
+function AiBand({ pi }: { pi: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, native } = useSettings();
   const light = model.value(LIGHT) === true;
@@ -92,13 +96,14 @@ function AiRow({ pi }: { pi: boolean }) {
     void model.save(changes, what).then((ok) => ok && model.notify({ message: t('shared.changed', { label: what }), action: { label: t('common:actions.undo'), onClick: () => void model.save(old, what) } }));
   };
   return (
-    <SetRow
-      id={LIGHT}
-      title={labelOf(LIGHT)}
-      desc={checked ? t('kernel.ai.descOn') : t('kernel.ai.descOff')}
-      info={t('kernel.ai.info')}
+    <Band
+      plugin="light_ai"
+      stateOf={pi ? 'light_ai' : 'harness_bridge'}
+      fold={[labelOf('speakWhen'), labelOf('quiet_hours')].join(t('shared.listSep'))}
       control={<Switch checked={checked} label={labelOf(LIGHT)} disabled={!native} disabledReason={t('kernel.ai.notRead')} onChange={setOn} />}
-    />
+    >
+      <ProactiveRows />
+    </Band>
   );
 }
 

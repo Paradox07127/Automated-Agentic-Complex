@@ -6638,19 +6638,10 @@ export interface Resources {
     },
     "sections": {
       "chat": "对话与语音",
-      "voice": "语音",
       "language": "语言",
-      "proactive": "主动交互",
       "notifications": "通知送达",
-      "questions": "提问",
-      "web": "联网",
-      "abilities": "功能",
       "permissions": "系统权限",
       "outbound": "外发",
-      "screenAwareness": "屏幕感知",
-      "screenReading": "屏幕识读",
-      "agentSessions": "智能体会话",
-      "dailyReport": "每日简报",
       "masking": "遮蔽与排除",
       "appearance": "外观",
       "desktop": "桌面显示",
@@ -6681,7 +6672,10 @@ export interface Resources {
       "shadow": "阴影与景深",
       "weather": "天气",
       "mmd": "舞蹈",
-      "memoryProfile": "记忆 › 档案"
+      "memoryProfile": "记忆 › 档案",
+      "sense": "角色能看到的",
+      "act": "角色能做的",
+      "create": "创作"
     },
     "rows": {
       "mute": "念出回复",
@@ -7113,6 +7107,57 @@ export interface Resources {
       "voiceMode": "这项语音服务在哪里运行",
       "lookScale": "桌面角色在屏幕上的大小",
       "quietRange": "这段时间里角色不主动搭话"
+    },
+    "feature": {
+      "state": {
+        "usable": "可用",
+        "off": "未开启",
+        "restart": "重启后生效",
+        "missing_permission": "缺 {{n}} 项权限",
+        "missing_prerequisite": "缺前置功能",
+        "missing_account": "账号未就绪",
+        "missing_service": "服务未连接",
+        "unknown": "未知"
+      },
+      "why": {
+        "offline": "后台服务未连接",
+        "reading": "正在读取功能状态",
+        "prerequisite": "需要先开启：{{names}}",
+        "account": "AI 引擎尚未就绪",
+        "service": "{{names}}未连接"
+      },
+      "or": "{{a}} 或 {{b}}",
+      "pill": {
+        "granted": "{{perm}} ✓",
+        "grant": "{{perm}} 去授权 ›",
+        "needOn": "需要：{{name}} ✓",
+        "needOff": "需要：{{name}} 未开启 ›",
+        "sends": "送出：{{what}}",
+        "sendsNone": "不外发",
+        "hotkey": "快捷键 {{key}} ›",
+        "hotkeyUnset": "快捷键 未设置 ›"
+      },
+      "cost": {
+        "model": "按模型用量计费",
+        "model_high": "模型用量较高",
+        "own_account": "用它自己的账号和额度",
+        "service": "用你自建的服务",
+        "local": "只用本机"
+      },
+      "outbound": {
+        "kernel": "对话内容",
+        "tts": "要念的回复",
+        "motion": "动作描述",
+        "mocap": "视频画面"
+      },
+      "action": {
+        "account": "去 AI 引擎",
+        "service": "去连接服务"
+      },
+      "rows": {
+        "tts": "语音状态",
+        "voiceProvider": "语音接口"
+      }
     }
   };
   "settingsGroups": {

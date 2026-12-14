@@ -440,19 +440,10 @@
   },
   "sections": {
     "chat": "会話とボイス",
-    "voice": "ボイス",
     "language": "言語",
-    "proactive": "自発的な交流",
     "notifications": "通知",
-    "questions": "質問",
-    "web": "インターネット",
-    "abilities": "機能",
     "permissions": "システム権限",
     "outbound": "外部送信",
-    "screenAwareness": "画面認識",
-    "screenReading": "画面読み取り",
-    "agentSessions": "エージェントセッション",
-    "dailyReport": "日報",
     "masking": "伏せ字と除外",
     "appearance": "外観",
     "desktop": "デスクトップでの表示",
@@ -483,7 +474,10 @@
     "shadow": "影と被写界深度",
     "weather": "天候",
     "mmd": "ダンス",
-    "memoryProfile": "記憶 › プロファイル"
+    "memoryProfile": "記憶 › プロファイル",
+    "sense": "彼女に見えるもの",
+    "act": "彼女にできること",
+    "create": "クリエイト"
   },
   "rows": {
     "mute": "返答を読み上げる",
@@ -915,5 +909,56 @@
     "voiceMode": "この音声サービスをどこで動かすか",
     "lookScale": "デスクトップ上のオペレーターの大きさ",
     "quietRange": "この時間帯はオペレーターから話しかけません"
+  },
+  "feature": {
+    "state": {
+      "usable": "利用可能",
+      "off": "オフ",
+      "restart": "再起動後に反映",
+      "missing_permission": "権限が {{n}} 件不足",
+      "missing_prerequisite": "前提機能が必要",
+      "missing_account": "アカウント未準備",
+      "missing_service": "サービス未接続",
+      "unknown": "不明"
+    },
+    "why": {
+      "offline": "バックグラウンドサービス未接続",
+      "reading": "機能の状態を読み込み中",
+      "prerequisite": "先にオンにする：{{names}}",
+      "account": "AI エンジンの準備ができていません",
+      "service": "{{names}}が未接続"
+    },
+    "or": "{{a}} または {{b}}",
+    "pill": {
+      "granted": "{{perm}} ✓",
+      "grant": "{{perm}} 許可する ›",
+      "needOn": "必要：{{name}} ✓",
+      "needOff": "必要：{{name}} オフ ›",
+      "sends": "送信：{{what}}",
+      "sendsNone": "外部送信なし",
+      "hotkey": "ショートカット {{key}} ›",
+      "hotkeyUnset": "ショートカット 未設定 ›"
+    },
+    "cost": {
+      "model": "モデル使用量に応じて課金",
+      "model_high": "モデル使用量が多い",
+      "own_account": "独自のアカウントと利用枠を使用",
+      "service": "自前のサービスを使用",
+      "local": "このコンピューターのみ"
+    },
+    "outbound": {
+      "kernel": "会話内容",
+      "tts": "読み上げる返信",
+      "motion": "モーションの説明",
+      "mocap": "動画"
+    },
+    "action": {
+      "account": "AI エンジンへ",
+      "service": "サービスを接続"
+    },
+    "rows": {
+      "tts": "音声の状態",
+      "voiceProvider": "音声インターフェース"
+    }
   }
 }

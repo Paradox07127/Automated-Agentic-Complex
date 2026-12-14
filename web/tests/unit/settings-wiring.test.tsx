@@ -22,7 +22,7 @@ import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { ProactiveRows, SpeakVoiceSection } from '../../src/pages/settings/groups/Speak';
+import { ProactiveRows, VoiceBand } from '../../src/pages/settings/groups/Speak';
 import { TtsSecretRows } from '../../src/pages/settings/groups/SpeakService';
 import { WebAccessSection } from '../../src/pages/settings/groups/WebAccess';
 import type { Native } from '../../src/pages/settings/native';
@@ -33,7 +33,7 @@ import { SettingsHost, type SettingsHostProps } from './settingsHarness';
 
 const SpeakGroup = () => (
   <>
-    <SpeakVoiceSection />
+    <VoiceBand />
     <ProactiveRows />
   </>
 );
@@ -518,13 +518,11 @@ describe('语音状态', () => {
     expect(row()?.textContent).toContain(text);
   });
 
-  it('names the provider in use on 语音合成 with its state, and leads to 服务', async () => {
-    const goRow = vi.fn();
-    const { unmount } = render(<Harness d={withTts(WIRE_TTS.ready)} goRow={goRow}><SpeakGroup /></Harness>);
+  it('names the provider in use on 语音状态 with its state, read only: the 语音合成 card picks it', async () => {
+    const { unmount } = render(<Harness d={withTts(WIRE_TTS.ready)}><SpeakGroup /></Harness>);
     expect(row()?.textContent).toContain('口型同步接口');
     expect(row()?.textContent).toContain('就绪');
-    await click(within(row() as HTMLElement).getByRole('button', { name: '前往服务' }));
-    expect(goRow).toHaveBeenCalledWith('svc_tts');
+    expect(within(row() as HTMLElement).queryByRole('button')).toBeNull();
     unmount();
     render(<Harness d={withTts(WIRE_TTS.unreachable)}><SpeakGroup /></Harness>);
     expect(row()?.textContent).toContain('无法连接：连接断开');

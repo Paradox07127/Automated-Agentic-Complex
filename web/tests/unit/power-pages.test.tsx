@@ -45,13 +45,13 @@ const power = (el: Element | null) => el?.closest('[data-stub="PowerState"]') as
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 describe('设置 · 未接入', () => {
-  it('says on 语音合成 that the service is unreachable, with no 未接入 strip, and leads to its card', async () => {
+  it('says on 语音状态 that the service is unreachable, with no 未接入 strip, and its card is right under it', async () => {
     install();
     await settings('&group=perm');
     await waitFor(() => expect(row('tts')?.textContent).toContain('无法连接：连接断开'));
     expect(power(row('tts'))).toBeNull();
-    await click(within(row('tts') as HTMLElement).getByRole('button', { name: '前往服务' }));
     await waitFor(() => expect(row('svc_tts')).not.toBeNull());
+    expect(row('tts')!.compareDocumentPosition(row('svc_tts')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('puts the kernel group under 未接入 while the backend is gone, and restarts it from there', async () => {

@@ -491,7 +491,7 @@
   },
   "src/pages/settings/band.module.css": {
     "fontPx": 4,
-    "space": 13
+    "space": 12
   },
   "src/pages/settings/groups.module.css": {
     "fontPx": 13,

@@ -61,7 +61,12 @@ export const PLUGINS = [
     },
     "web": {
       "pages": [],
-      "settings": []
+      "settings": [
+        "perm.mute",
+        "perm.voice_volume",
+        "perm.tts",
+        "keys.hk_ptt"
+      ]
     }
   },
   {
@@ -110,13 +115,13 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "privacy.wintext",
-        "privacy.web",
-        "privacy.typing",
-        "privacy.actions",
+        "perm.wintext",
+        "perm.web",
+        "perm.typing",
+        "perm.actions",
         "privacy.exclude",
-        "data.delrecent",
-        "data.delact"
+        "privacy.delrecent",
+        "privacy.delact"
       ]
     }
   },
@@ -151,7 +156,7 @@ export const PLUGINS = [
       "settings": [
         "keys.hk_look",
         "keys.hk_sel",
-        "privacy.shot"
+        "perm.shot"
       ]
     }
   },
@@ -186,7 +191,8 @@ export const PLUGINS = [
         "overview"
       ],
       "settings": [
-        "privacy.brief_weekly",
+        "perm.brief_weekly",
+        "perm.briefHour",
         "keys.hk_page_overview"
       ]
     }
@@ -220,7 +226,8 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "privacy.hooks"
+        "perm.hooks",
+        "perm.agent_sessions"
       ]
     }
   },
@@ -261,7 +268,8 @@ export const PLUGINS = [
         "tasks"
       ],
       "settings": [
-        "perm.scope"
+        "perm.scope",
+        "keys.hk_new"
       ]
     }
   },
@@ -375,8 +383,9 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "services.motionBackend",
-        "services.motionToken"
+        "perm.motionBackend",
+        "perm.motionAmbient",
+        "perm.motionToken"
       ]
     }
   },
@@ -403,7 +412,7 @@ export const PLUGINS = [
     "web": {
       "pages": [],
       "settings": [
-        "services.mocapToken"
+        "perm.mocapToken"
       ]
     }
   },

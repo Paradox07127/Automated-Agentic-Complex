@@ -451,19 +451,10 @@
   },
   "sections": {
     "chat": "Chat & Voice",
-    "voice": "Voice",
     "language": "Language",
-    "proactive": "Proactive Interaction",
     "notifications": "Notifications",
-    "questions": "Questions",
-    "web": "Internet",
-    "abilities": "Features",
     "permissions": "System Permissions",
     "outbound": "Outbound",
-    "screenAwareness": "Screen Awareness",
-    "screenReading": "Read My Screen",
-    "agentSessions": "Agent Sessions",
-    "dailyReport": "Daily Report",
     "masking": "Masking & Exclusions",
     "appearance": "Appearance",
     "desktop": "Desktop Display",
@@ -494,7 +485,10 @@
     "shadow": "Shadows & Depth of Field",
     "weather": "Weather",
     "mmd": "Dance",
-    "memoryProfile": "Memory › Profile"
+    "memoryProfile": "Memory › Profile",
+    "sense": "What she can see",
+    "act": "What she can do",
+    "create": "Create"
   },
   "rows": {
     "mute": "Read Replies Aloud",
@@ -926,5 +920,56 @@
     "voiceMode": "Where this voice service runs",
     "lookScale": "How large the Operator appears on your desktop",
     "quietRange": "The Operator won’t start a conversation during this time"
+  },
+  "feature": {
+    "state": {
+      "usable": "Ready",
+      "off": "Off",
+      "restart": "After restart",
+      "missing_permission": "Missing permissions: {{n}}",
+      "missing_prerequisite": "Needs another feature",
+      "missing_account": "Account not ready",
+      "missing_service": "Service not connected",
+      "unknown": "Unknown"
+    },
+    "why": {
+      "offline": "Background service not connected",
+      "reading": "Reading feature state",
+      "prerequisite": "Turn on first: {{names}}",
+      "account": "AI engine not ready",
+      "service": "{{names}} not connected"
+    },
+    "or": "{{a}} or {{b}}",
+    "pill": {
+      "granted": "{{perm}} ✓",
+      "grant": "{{perm}} Grant ›",
+      "needOn": "Needs: {{name}} ✓",
+      "needOff": "Needs: {{name}} off ›",
+      "sends": "Sends: {{what}}",
+      "sendsNone": "Sends nothing out",
+      "hotkey": "Shortcut {{key}} ›",
+      "hotkeyUnset": "Shortcut not set ›"
+    },
+    "cost": {
+      "model": "Billed by model usage",
+      "model_high": "Heavy model usage",
+      "own_account": "Uses its own account and quota",
+      "service": "Uses your own service",
+      "local": "This computer only"
+    },
+    "outbound": {
+      "kernel": "Conversation",
+      "tts": "Replies to read aloud",
+      "motion": "Motion descriptions",
+      "mocap": "Video"
+    },
+    "action": {
+      "account": "Go to AI engine",
+      "service": "Connect the service"
+    },
+    "rows": {
+      "tts": "Voice status",
+      "voiceProvider": "Voice interface"
+    }
   }
 }

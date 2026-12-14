@@ -1,5 +1,7 @@
 // One settings group's context for tests: nothing loaded, agentd up, every row writable; a test overrides only what differs.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createQueryClient } from '../../src/data/queryClient';
 import { PERMISSIONS } from '../../src/mock/fixtures';
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
@@ -20,6 +22,8 @@ export type SettingsHostProps = Over & {
 export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: SettingsHostProps) {
   const model = useSettingsModel(init, { native: over.native ?? null, runtime: over.runtime?.wire ?? null, models: over.models ?? null, agentdStartedAt });
   const runtime = over.runtime ?? null;
+  // 功能's cards read GET /plugins/state through the query cache.
+  const [client] = useState(createQueryClient);
   const ctx: SettingsCtxValue = {
     model,
     ro: false,
@@ -45,27 +49,29 @@ export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: 
     ...Object.fromEntries(Object.entries(over).filter(([, v]) => v !== undefined)),
   };
   return (
-    <SettingsCtx.Provider value={ctx}>
-      {children}
-      {model.confirm && (
-        <div role="dialog" aria-label={model.confirm.title}>
-          {model.confirm.warning && <p>{model.confirm.warning}</p>}
-          {model.confirm.list?.map((x) => <p key={x}>{x}</p>)}
-          {model.confirm.note && <p>{model.confirm.note}</p>}
-          <button type="button" onClick={() => void model.confirm?.onConfirm()}>
-            {model.confirm.confirmLabel}
+    <QueryClientProvider client={client}>
+      <SettingsCtx.Provider value={ctx}>
+        {children}
+        {model.confirm && (
+          <div role="dialog" aria-label={model.confirm.title}>
+            {model.confirm.warning && <p>{model.confirm.warning}</p>}
+            {model.confirm.list?.map((x) => <p key={x}>{x}</p>)}
+            {model.confirm.note && <p>{model.confirm.note}</p>}
+            <button type="button" onClick={() => void model.confirm?.onConfirm()}>
+              {model.confirm.confirmLabel}
+            </button>
+            <button type="button" onClick={() => model.ask(null)}>
+              {model.confirm.cancelLabel ?? '取消'}
+            </button>
+          </div>
+        )}
+        {model.toast && <output data-testid="toast">{model.toast.message}</output>}
+        {model.toast?.action && (
+          <button type="button" data-testid="toast-action" onClick={model.toast.action.onClick}>
+            {model.toast.action.label}
           </button>
-          <button type="button" onClick={() => model.ask(null)}>
-            {model.confirm.cancelLabel ?? '取消'}
-          </button>
-        </div>
-      )}
-      {model.toast && <output data-testid="toast">{model.toast.message}</output>}
-      {model.toast?.action && (
-        <button type="button" data-testid="toast-action" onClick={model.toast.action.onClick}>
-          {model.toast.action.label}
-        </button>
-      )}
-    </SettingsCtx.Provider>
+        )}
+      </SettingsCtx.Provider>
+    </QueryClientProvider>
   );
 }
