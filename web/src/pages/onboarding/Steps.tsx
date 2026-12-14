@@ -1,13 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type OnboardingStep } from '../../bridge';
 import { hotkeyText } from '../../bridge/platformText';
+import { gameClips } from '../../design/gameClips.generated';
 import type { VisualStateKey } from '../../domain/states';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
 import { usePlugins } from '../../shell/plugins';
-import { Btn, CharacterArt, Empty, ErrBar, Field, Select } from '../../ui';
+import { Btn, CharacterArt, Empty, ErrBar, Field, Select, useGameClip } from '../../ui';
+import { isStill } from '../../ui/still';
 import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
 import { Band } from '../settings/Band';
@@ -47,11 +49,11 @@ export function Frame({ n, children }: { n: OnboardingStep; children: ReactNode 
 /** A hue per character for the drawn head when her package has none. */
 const hueOf = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 17);
 
-/** Drawn head: a gradient, halftone dots and a silhouette; no game image. */
+/** Drawn figure: a gradient, halftone dots and a standing silhouette, head kept in view; no game image. */
 function DrawnHead({ id }: { id: string }) {
   const h = hueOf(id);
   return (
-    <svg className={styles.drawn} viewBox="0 0 104 136" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <svg className={styles.drawn} viewBox="0 0 120 360" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
       <defs>
         <linearGradient id={`g-${id}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor={`hsl(${h} 30% 34%)`} />
@@ -61,72 +63,84 @@ function DrawnHead({ id }: { id: string }) {
           <circle cx="2" cy="2" r=".7" fill="#fff" fillOpacity=".12" />
         </pattern>
       </defs>
-      <rect width="104" height="136" fill={`url(#g-${id})`} />
-      <rect width="104" height="136" fill={`url(#ht-${id})`} />
-      <path d="M30 60c-6-26 10-40 22-40s30 10 24 40c4 14 2 30-4 40H34c-6-10-8-26-4-40z" fill={`hsl(${h} 35% 70%)`} fillOpacity=".55" />
-      <ellipse cx="52" cy="58" rx="16" ry="19" fill={`hsl(${h} 20% 86%)`} fillOpacity=".85" />
-      <path d="M14 136c2-24 18-38 38-38s36 14 38 38z" fill={`hsl(${h} 18% 80%)`} fillOpacity=".7" />
-      <path d="M36 48c6-14 26-16 34-2-8-4-22-6-34 2z" fill={`hsl(${h} 35% 60%)`} />
+      <rect width="120" height="360" fill={`url(#g-${id})`} />
+      <rect width="120" height="360" fill={`url(#ht-${id})`} />
+      <path d="M40 92c-7-30 8-50 20-50s28 16 22 50c4 18 1 40-5 52H44c-6-12-8-34-4-52z" fill={`hsl(${h} 35% 70%)`} fillOpacity=".55" />
+      <path d="M33 126c6-8 16-12 27-12s21 4 27 12l7 92-11 30 6 112H31l6-112-11-30zM44 248h14l-3 112H41zM62 248h14l3 112H65z" fill={`hsl(${h} 18% 80%)`} fillOpacity=".7" />
+      <ellipse cx="60" cy="86" rx="17" ry="20" fill={`hsl(${h} 20% 86%)`} fillOpacity=".85" />
+      <path d="M42 76c6-15 28-17 36-2-9-4-24-6-36 2z" fill={`hsl(${h} 35% 60%)`} />
     </svg>
   );
 }
 
 const DESK: Record<Desk, VisualStateKey> = { unread: 'idle', appearing: 'waiting', here: 'ok', hidden: 'stopped' };
 
-/** 01 角色: the roster (a cell switches her), 导入 as the last cell, and whether she is on the desktop. */
+/** 01 角色: the roster as standing figures the content area's height (a cell switches her), 导入 as the last cell; whether she is on the desktop sits under the step card. */
 export function StepChar({ o }: { o: Onboarding }) {
   const { t } = useTranslation(['onboarding', 'common']);
   const list = o.characters ?? [];
   const c = o.current;
   const importing = useImportState();
   const importingPackage = importing.running && importing.kind === 'package';
+  // charListIn on the roster and charRowIn on its cells, as the game's character list comes in.
+  const roll = useRef<HTMLDivElement>(null);
+  useGameClip(gameClips.charListIn, roll, { autoplay: !isStill() });
+  useGameClip(gameClips.charRowIn, roll, { autoplay: !isStill() });
   return (
-    <Frame n={1}>
-      <SetSection title={t('char.roster')}>
-        {o.rosterError && <ErrBar message={o.rosterError} onRetry={o.readCharacters} />}
-        {list.length === 0 ? (
-          !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
-        ) : (
-          <div className={styles.roster} role="radiogroup" aria-label={t('char.rosterLabel')}>
-            {list.map((r) => (
-              <button key={r.id} type="button" role="radio" aria-checked={r.active} className={styles.rc} onClick={() => !r.active && o.pick(r.id)}>
-                <span className={styles.art}>
-                  <CharacterArt src={r.portrait ?? r.head} kind={r.portrait ? 'portrait' : 'head'} w={160} h={240} fallback={<DrawnHead id={r.id} />} />
-                  {r.active && (
-                    <span className={styles.chk} aria-hidden="true">
-                      ✓
+    <>
+      <div ref={roll} className={styles.roll}>
+        <SetSection title={t('char.roster')}>
+          {o.rosterError && <ErrBar message={o.rosterError} onRetry={o.readCharacters} />}
+          {list.length === 0 ? (
+            !o.rosterError && <Empty size="compact" title={t('char.none')} action={<Btn disabled={importing.running} onClick={o.importPackage}>{t('char.importPack')}</Btn>} />
+          ) : (
+            <div className={styles.roster} role="radiogroup" aria-label={t('char.rosterLabel')} data-g="root">
+              {list.map((r) => (
+                <button key={r.id} type="button" role="radio" aria-checked={r.active} className={styles.rc} data-g="row" title={r.name} onClick={() => !r.active && o.pick(r.id)}>
+                  <span className={styles.art}>
+                    <CharacterArt src={r.portrait ?? r.head} kind={r.portrait ? 'portrait' : 'head'} w={240} h={640} fallback={<DrawnHead id={r.id} />} />
+                    {r.active && (
+                      <span className={styles.chk} aria-hidden="true">
+                        ✓
+                      </span>
+                    )}
+                  </span>
+                  <span className={styles.foot}>
+                    <span className={styles.nm}>{r.name}</span>
+                    <span className={styles.en} aria-hidden="true">
+                      <MicroLabel>{r.en}</MicroLabel>
                     </span>
-                  )}
+                  </span>
+                </button>
+              ))}
+              <button type="button" className={styles.rc} data-add="" data-g="row" disabled={importing.running} onClick={o.importPackage}>
+                <span className={styles.art}>
+                  <span className={styles.plus} aria-hidden="true">
+                    +
+                  </span>
+                  <span className={styles.addTx}>{t('char.importPack')}</span>
                 </span>
-                <span className={styles.nm}>{r.name}</span>
-                <span className={styles.en} aria-hidden="true">
-                  <MicroLabel>{r.en}</MicroLabel>
+                <span className={styles.foot}>
+                  <span className={styles.nm}>{t('common:actions.import')}</span>
                 </span>
               </button>
-            ))}
-            <button type="button" className={styles.rc} data-add="" disabled={importing.running} onClick={o.importPackage}>
-              <span className={styles.art}>
-                <span className={styles.plus} aria-hidden="true">
-                  +
-                </span>
-                <span className={styles.addTx}>{t('char.importPack')}</span>
-              </span>
-              <span className={styles.nm}>{t('common:actions.import')}</span>
-            </button>
-          </div>
-        )}
-      </SetSection>
-      {importingPackage && <ImportRun state={importing} />}
-      {o.packageDialog}
+            </div>
+          )}
+        </SetSection>
+        {importingPackage && <ImportRun state={importing} />}
+        {o.packageDialog}
+      </div>
       {c && (
-        <SetRow
-          id="onDesk"
-          title={t('char.selected', { name: c.name })}
-          desc={c.voice ? t('char.hasVoice') : t('char.noVoice')}
-          control={<StatusLamp size="sm" state={DESK[o.desk]} label={t(`desk.${o.desk}`)} />}
-        />
+        <div className={styles.picked} data-picked="">
+          <SetRow
+            id="onDesk"
+            title={t('char.selected', { name: c.name })}
+            desc={c.voice ? t('char.hasVoice') : t('char.noVoice')}
+            control={<StatusLamp size="sm" state={DESK[o.desk]} label={t(`desk.${o.desk}`)} />}
+          />
+        </div>
       )}
-    </Frame>
+    </>
   );
 }
 

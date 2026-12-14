@@ -190,7 +190,7 @@
   "src/pages/character/motions/Pool.module.css": {
     "fontPx": 8,
     "color": 6,
-    "space": 16
+    "space": 15
   },
   "src/pages/character/motions/Strip.module.css": {
     "fontPx": 15,
@@ -212,7 +212,7 @@
   },
   "src/pages/chat/ConvList.module.css": {
     "fontPx": 2,
-    "space": 8,
+    "space": 7,
     "radius": 2
   },
   "src/pages/chat/ConvList.tsx": {
@@ -405,8 +405,8 @@
     "space": 17
   },
   "src/pages/onboarding/Steps.module.css": {
-    "fontPx": 11,
-    "space": 24
+    "fontPx": 9,
+    "space": 20
   },
   "src/pages/onboarding/Steps.tsx": {
     "btn": 2,
@@ -766,9 +766,8 @@
     "btn": 1
   },
   "src/ui/OptionRow.module.css": {
-    "color": 2,
-    "space": 3,
-    "radius": 2
+    "space": 1,
+    "radius": 1
   },
   "src/ui/OptionRow.tsx": {
     "btn": 1

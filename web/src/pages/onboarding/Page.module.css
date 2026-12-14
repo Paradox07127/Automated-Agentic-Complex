@@ -130,6 +130,31 @@
   padding: 28px 48px 28px 56px;
 }
 
+/* 01 角色: the roster takes the content area's height beside the card; her desk state sits under the card. */
+.view:has(> .step[data-step='1']) {
+  height: 100%;
+}
+
+.step[data-step='1'] {
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.step[data-step='1'] > aside {
+  grid-area: 1 / 1;
+}
+
+.step[data-step='1'] > :not(aside) {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  align-self: stretch;
+}
+
+.step[data-step='1'] > [data-picked] {
+  grid-area: 2 / 1;
+  align-self: start;
+}
+
 .primary {
   display: inline-flex;
 }
@@ -155,6 +180,23 @@
     align-items: start;
     align-content: start;
     padding: 10px 20px 14px 30px;
+  }
+
+  /* The card's line, her desk state, then the roster in the rest of the height. */
+  .step[data-step='1'] {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .step[data-step='1'] > :is(aside, [data-picked], :not(aside)) {
+    grid-area: auto / 1;
+  }
+
+  .step[data-step='1'] > [data-picked] {
+    grid-row: 2;
+  }
+
+  .step[data-step='1'] > :not(aside, [data-picked]) {
+    grid-row: 3;
   }
 }
 

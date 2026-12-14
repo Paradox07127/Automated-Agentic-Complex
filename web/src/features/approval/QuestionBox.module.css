@@ -42,9 +42,10 @@
   min-width: 0;
 }
 
+/* Room for the chosen capsule's outer frame between options. */
 .options {
   display: grid;
-  gap: var(--ef-sp-2);
+  gap: var(--ef-sp-8);
 }
 
 /* Options as wide as the answer box below them. */

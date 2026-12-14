@@ -1,5 +1,16 @@
-/* A choice as a task row: dark plate with rounded right corners and a hairline edge; pointing drops the strip on the left, the chosen one gets the light band and twill. */
+/* A choice as the game's dialogue option: a capsule plate with a hairline rim, its mark in a disc at the left end.
+   Pointing or keying draws the white frame (a 100 ms ColorTint, as the game's buttons); the chosen one turns to the solid face
+   with a frame just outside it, which snsCellSelectIn plays in (OptionRow.tsx). */
 .opt {
+  --or-face: var(--ef-mission-row);
+  --or-rim: var(--ef-mission-row-line);
+  --or-ink: var(--ef-mission-row-text);
+  --or-hot: var(--ef-text-1);
+  --or-sel: var(--ef-text-1);
+  --or-sel-ink: var(--ef-canvas);
+  --or-disc: var(--ef-canvas);
+  --or-disc-ink: var(--ef-text-1);
+
   position: relative;
   isolation: isolate;
   display: flex;
@@ -8,97 +19,85 @@
   width: 100%;
   max-width: 380px;
   height: var(--ef-h-lg);
-  padding: 0 var(--ef-sp-12) 0 40px;
-  border: 1px solid var(--ef-mission-row-line);
-  border-left: 0;
-  border-radius: 0 5px 5px 0;
-  background: var(--ef-mission-row);
-  color: var(--ef-mission-row-text);
+  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-8);
+  border: 0;
+  border-radius: 999px;
+  background: var(--or-face);
+  box-shadow: inset 0 0 0 1px var(--or-rim);
+  color: var(--or-ink);
   font-weight: var(--ef-fw-medium);
   text-align: left;
   cursor: pointer;
-  transition: color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+  transition:
+    background-color var(--ef-dur-g-btn) linear,
+    box-shadow var(--ef-dur-g-btn) linear;
 }
 
+/* Light: the white plate takes the page's line; the chosen face, in the text colour, is the dark capsule. */
 :global([data-theme='light']) .opt {
-  border-color: var(--ef-line);
+  --or-rim: var(--ef-line);
 }
 
-/* Strip on the left plus, when chosen, the light band. */
-.opt::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -1px 0;
-  border-radius: inherit;
-  background: linear-gradient(var(--ef-trace), var(--ef-trace)) 0 0 / var(--ef-lw-category) 100% no-repeat;
-  transform: scaleY(0);
-  transform-origin: top;
-  transition: transform 200ms var(--ef-ease-g-enter);
-  pointer-events: none;
-}
-
-.opt::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 93px;
-  background: repeating-linear-gradient(-45deg, var(--ef-trace) 0 1.5px, transparent 1.5px 5px);
-  -webkit-mask: linear-gradient(90deg, #000, transparent);
-  mask: linear-gradient(90deg, #000, transparent);
-  visibility: hidden;
-  pointer-events: none;
-}
-
-/* Twill texture (recipe mission-twill, 184x104 g at the left, fading out to the right). */
-:global(html[data-art]) .opt::after {
-  width: 94px;
-  background: var(--ef-trace);
-  -webkit-mask: url('/art/common/mission-twill.png') left center / 94px 100% no-repeat;
-  mask: url('/art/common/mission-twill.png') left center / 94px 100% no-repeat;
-}
-
-.opt:is(:hover, :active, :focus-visible)::before,
-.opt[aria-selected='true']::before {
-  transform: none;
+.opt:is(:hover, :focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--or-hot);
 }
 
 .opt:hover:not([aria-selected='true']) {
-  background: var(--ef-base);
+  background-color: var(--ef-base);
 }
 
 .opt:active:not([aria-selected='true']) {
-  background: var(--ef-surface-3);
+  background-color: var(--ef-surface-3);
 }
 
 .opt:focus-visible {
   outline: var(--ef-lw-focus) solid var(--ef-focus);
-  outline-offset: 2px;
+  outline-offset: 6px;
 }
 
-/* White text fails on the light band over the dark base, so the chosen row reads dark (tokens: mission-row-sel-text). */
 .opt[aria-selected='true'] {
-  color: var(--ef-mission-row-sel-text);
+  color: var(--or-sel-ink);
 }
 
-.opt[aria-selected='true']::before {
-  background-color: var(--ef-mission-row-sel);
-  animation: band-in var(--ef-dur-g-select) var(--ef-ease-g-enter);
-}
-
-.opt[aria-selected='true']::after {
-  visibility: visible;
-  opacity: 0.5;
-  animation: fade-in 83ms var(--ef-ease-g-fade) 167ms both;
-}
-
-.icon {
+/* The chosen face over the plate, and its frame 4 px outside the capsule. */
+.face,
+.frame {
   position: absolute;
-  left: 12px;
-  display: inline-flex;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.face {
+  z-index: -1;
+  inset: 0;
+  background: var(--or-sel);
+}
+
+.frame {
+  inset: -4px;
+  border: 1px solid var(--or-hot);
+}
+
+.opt[aria-selected='true'] :is(.face, .frame) {
+  opacity: 1;
+}
+
+/* The mark's disc: a hollow ring until chosen, then the dark disc with the check. */
+.dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.opt[aria-selected='true'] .dot {
+  background: var(--or-disc);
+  color: var(--or-disc-ink);
+  box-shadow: none;
 }
 
 .label {
@@ -114,51 +113,23 @@
 }
 
 .opt[data-size='desk'] {
+  gap: var(--ef-sp-6);
   height: 26px;
-  padding-left: 34px;
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-4);
   font-size: var(--ef-fs-caption);
 }
 
-.opt[data-size='desk'] .icon {
-  left: 10px;
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes band-in {
-  from {
-    clip-path: inset(0 0 0 min(279px, 50%));
-  }
-
-  to {
-    clip-path: inset(0);
-  }
+.opt[data-size='desk'] .dot {
+  width: 18px;
+  height: 18px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .opt,
-  .opt::before {
+  .opt {
     transition: none;
   }
-
-  .opt[aria-selected='true']::before,
-  .opt[aria-selected='true']::after {
-    animation: none;
-  }
 }
 
-:global([data-reduce-motion]) .opt,
-:global([data-reduce-motion]) .opt::before {
+:global([data-reduce-motion]) .opt {
   transition: none;
-}
-
-:global([data-reduce-motion]) .opt[aria-selected='true']::before,
-:global([data-reduce-motion]) .opt[aria-selected='true']::after,
-:global(.still) .opt[aria-selected='true']::before,
-:global(.still) .opt[aria-selected='true']::after {
-  animation: none;
 }

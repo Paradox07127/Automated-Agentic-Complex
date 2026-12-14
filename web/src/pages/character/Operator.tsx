@@ -9,7 +9,7 @@ import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { ErrBar, Skel } from '../../ui';
 import { PowerState, type GameTab } from '../../ui/game';
-import { useCharEntrance, useSwitchFade } from './charMotion';
+import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
 import { CharKeys, HeadStrip } from './HeadStrip';
@@ -198,9 +198,9 @@ export function Operator(p: OperatorProps) {
     }),
   );
   const [bare, setBare] = useState(false);
-  // A narrow scene draws the panel as a drawer over the stage (OperatorPart1.css): the lit rail cell opens and closes it.
-  const [drawer, setDrawer] = useState(true);
   const opRef = useRef<HTMLDivElement>(null);
+  // A narrow scene draws the panel as a drawer over the stage (OperatorPart1.css): the lit rail cell opens and closes it.
+  const drawer = useDrawer(opRef);
   const midRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   useCharEntrance(opRef, midRef, listRef);
@@ -471,7 +471,7 @@ export function Operator(p: OperatorProps) {
   };
 
   return (
-    <div ref={opRef} className={styles.op} data-view="operator" data-mode={s.mode} data-panel={s.panel} data-bare={isBare || undefined} data-deck={s.deck || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
+    <div ref={opRef} className={styles.op} data-view="operator" data-mode={s.mode} data-panel={s.panel} data-bare={isBare || undefined} data-deck={s.deck || undefined} data-drawer={drawer.open ? undefined : 'closed'} data-theme="light">
       <PageHeaderSlot tabs={<HeadStrip {...who} listRef={listRef} />} />
       {view.parts && s.mode === 'overview' && !manage && (
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} />
@@ -517,11 +517,11 @@ export function Operator(p: OperatorProps) {
         sub={pane === 'import' || manage}
         unsaved={changes.length > 0}
         onGo={(item) => {
-          setDrawer(true);
+          drawer.show();
           GO[item]();
         }}
         onMmd={toMmd}
-        onCurrent={() => setDrawer((d) => !d)}
+        onCurrent={drawer.toggle}
       />
       {view.parts && s.commit}
     </div>

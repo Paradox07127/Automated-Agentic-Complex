@@ -1,8 +1,8 @@
-/* 只看模型 and 角色管理, bottom left on 总览. */
+/* 只看模型 and 角色管理, bottom left on 总览, on the name column's left edge (Stage.module.css .details). */
 .keys {
   position: absolute;
   bottom: 18px;
-  left: 16px;
+  left: calc(var(--strip) + 20px);
   z-index: 5;
   display: flex;
   align-items: center;
@@ -49,13 +49,13 @@
 @container op (max-width: 1100px) {
   .keys {
     bottom: 10px;
-    left: 10px;
+    left: calc(var(--strip) + 14px);
   }
 }
 
 @container op (max-height: 560px) {
   .keys {
     bottom: 10px;
-    left: 10px;
+    left: calc(var(--strip) + 14px);
   }
 }

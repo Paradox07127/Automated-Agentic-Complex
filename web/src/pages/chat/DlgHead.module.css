@@ -71,13 +71,14 @@
   width: auto;
 }
 
-/* The end cap: light grey with fine rules, the menu's round key in it. */
+/* The end cap: light grey with fine rules, the menu's round key in it; a 2 px cut of the bar's dark before it, as the game's. */
 .cap {
   display: flex;
   flex: none;
+  margin-left: var(--ef-sp-2);
   align-items: center;
   justify-content: center;
-  width: var(--ef-h-xl);
+  width: calc(var(--ef-h-xl) - var(--ef-sp-2));
   padding-inline: var(--ef-sp-4);
   background:
     repeating-linear-gradient(180deg, var(--ef-text-3) 0 1px, transparent 1px 4px) 100% 50% / 8px 40% no-repeat,

@@ -195,17 +195,32 @@
   list-style: none;
 }
 
+/* A value longer than the column wraps inside its pill instead of running past the column's edge. */
+.chips > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chips [data-stub='Pill'] {
+  max-width: 100%;
+  height: auto;
+  min-height: 20px;
+  padding-block: var(--ef-sp-2);
+  white-space: normal;
+}
+
 .k {
   flex: none;
   color: var(--ef-text-2);
   font: 500 var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
 }
 
-/* 外观 / 版本 / 占用. */
+/* 设定: its hanging icon, not the capsule, stands on the column's left edge. */
 .persona {
-  margin: var(--ef-sp-12) 0 0;
+  margin: var(--ef-sp-12) 0 0 calc(var(--ef-sp-6) * -1);
 }
 
+/* 外观 / 版本 / 占用. */
 .facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -257,7 +272,6 @@
 
 .chev {
   flex: none;
-  transition: transform var(--ef-dur-base) var(--ef-ease-g-enter);
 }
 
 .records[data-open] .chev {

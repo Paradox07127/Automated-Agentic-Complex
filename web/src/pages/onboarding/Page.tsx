@@ -136,7 +136,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   else if (step === 4) body = <StepDone o={o} g={g} missing={missing} goto={goto} />;
   else
     body = (
-      <section className={styles.step}>
+      <section className={styles.step} data-step={step}>
         <GuideCard n={step} title={t(`steps.${C.id}.title`)} lead={C.id === 'done' ? undefined : t(`steps.${C.id}.lead`)} />
         {step === 1 ? <StepChar o={o} /> : step === 2 ? <StepChat g={g} /> : <StepVoice g={g} her={o.current} />}
       </section>

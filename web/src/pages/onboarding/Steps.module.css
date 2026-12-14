@@ -14,42 +14,68 @@
   margin-bottom: 8px;
 }
 
-/* Roster: full-figure cells 160×240, the current one under a yellow rim and corner; name and code name under the art. */
+/* 01 角色 without a content frame: the roster section fills the column's height, its cells standing figures as tall as the
+   rest of it (the game's operator overview stands her about 80 % of the screen high). */
+.roll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  min-height: 0;
+}
+
+.roll > section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.roll > section > [role='alert'] {
+  margin-bottom: var(--ef-sp-8);
+}
+
+/* Cells share the width up to 240 each; more than fit scroll sideways. */
 .roster {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 4px 0 12px;
+  flex: 1;
+  gap: var(--ef-sp-12);
+  min-height: 0;
+  overflow: auto hidden;
+  scrollbar-width: thin;
 }
 
 .rc {
   all: unset;
   position: relative;
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  width: 160px;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 120px;
+  max-width: 240px;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ef-plate-top);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
   cursor: pointer;
 }
 
-.rc:focus-visible .art {
+.rc:focus-visible {
   outline: 2px solid var(--ef-focus);
   outline-offset: 2px;
 }
 
 .art {
-  position: relative;
+  position: absolute;
+  inset: 0;
   display: block;
-  width: 160px;
-  height: 240px;
-  overflow: hidden;
-  background: var(--ef-plate-top);
-  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
 }
 
 .art > [data-stub='CharacterArt'] {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .drawn {
@@ -58,15 +84,32 @@
   height: 100%;
 }
 
-.en {
+/* Name and code name on the figure's lower edge, over a dark fade so they read on any art. */
+.foot {
+  position: relative;
+  display: grid;
+  gap: var(--ef-sp-2);
+  margin-top: auto;
+  padding: var(--ef-sp-32) var(--ef-sp-12) var(--ef-sp-12);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--ef-g-state-ink) 72%, transparent));
+}
+
+.nm {
   overflow: hidden;
-  color: var(--ef-text-3);
-  text-align: center;
+  color: color-mix(in srgb, var(--ef-g-btn-hover) 78%, transparent);
+  font: 700 var(--ef-fs-title-1) / 1.33 var(--ef-font-sans);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.rc[aria-checked='true'] .art {
-  box-shadow: inset 0 0 0 2px var(--ef-accent);
+.en {
+  overflow: hidden;
+  color: color-mix(in srgb, var(--ef-g-btn-hover) 55%, transparent);
+  white-space: nowrap;
+}
+
+.rc[aria-checked='true'] .nm {
+  color: var(--ef-g-btn-hover);
 }
 
 .rc[aria-checked='true'] .art::after {
@@ -74,29 +117,34 @@
   position: absolute;
   top: 0;
   right: 0;
-  width: 22px;
-  height: 22px;
+  width: var(--ef-sp-24);
+  height: var(--ef-sp-24);
   background: var(--ef-accent);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+/* The rim drawn over the art, which would cover the cell's own. */
+.rc[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--ef-accent);
+  pointer-events: none;
 }
 
 .chk {
   position: absolute;
   z-index: 1;
-  top: 1px;
-  right: 2px;
+  top: var(--ef-sp-2);
+  right: var(--ef-sp-2);
   color: var(--ef-on-accent);
-  font: 700 11px / 1 var(--ef-font-num);
+  font: 700 var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
 }
 
-.nm {
+.rc[data-add] {
+  background: repeating-linear-gradient(-45deg, var(--ef-contour) 0 1px, transparent 1px 6px);
+  box-shadow: inset 0 0 0 1px var(--ef-text-3);
   color: var(--ef-text-2);
-  font: 600 13px / 18px var(--ef-font-sans);
-  text-align: center;
-}
-
-.rc[aria-checked='true'] .nm {
-  color: var(--ef-text-1);
 }
 
 .rc[data-add] .art {
@@ -104,9 +152,14 @@
   place-items: center;
   align-content: center;
   gap: 6px;
-  background: repeating-linear-gradient(-45deg, var(--ef-contour) 0 1px, transparent 1px 6px);
-  box-shadow: inset 0 0 0 1px var(--ef-text-3);
-  color: var(--ef-text-2);
+}
+
+.rc[data-add] .foot {
+  background: none;
+}
+
+.rc[data-add] .nm {
+  color: var(--ef-text-1);
 }
 
 .plus {
@@ -122,6 +175,18 @@
   overflow-wrap: anywhere;
 }
 
+/* Her desk state under the step card: the lamp takes its own width, the title the rest. */
+.picked {
+  --cw: auto;
+
+  min-width: 0;
+}
+
+/* The narrow column wraps her name and the line about her voice rather than cutting them; the lamp keeps its one line. */
+.picked [data-stub='SRow'] :not([data-stub='StatusLamp'], [data-stub='StatusLamp'] *) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 
 /* 完成: a 400 wide desk stage, then the title, the result board and the ways to call her. */
 .done {
@@ -257,12 +322,15 @@
   }
 
   .rc {
-    width: 136px;
+    min-width: 104px;
   }
 
-  .art {
-    width: 136px;
-    height: 204px;
+  .foot {
+    padding: var(--ef-sp-24) var(--ef-sp-8) var(--ef-sp-8);
+  }
+
+  .nm {
+    font-size: var(--ef-fs-title-2);
   }
 
   .done {

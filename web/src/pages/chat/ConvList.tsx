@@ -1,9 +1,11 @@
-import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, type Conversation } from '../../domain';
 import { intlLocale } from '../../i18n';
 import { Btn, ContextMenu, Field, IconBtn, SearchField, type MenuItem } from '../../ui';
 import { Diamond, WhiteCapsule } from '../../ui/game';
+import { playClip } from '../../ui/ToggleClip';
 import { Face } from './CharTabs';
 import { CellsIn } from './motion';
 import { useUnread, type ChatCharacter } from './useChatData';
@@ -94,8 +96,17 @@ function TopicCard({ c, who, on, now, working, editing, onOpen, onDone }: {
   const open = () => {
     if (!editing) onOpen();
   };
+  const ref = useRef<HTMLDivElement>(null);
+  // snsCellSelectIn on the card that becomes the open one: the white frame fades in, the corner brackets flicker on.
+  const was = useRef(on);
+  useLayoutEffect(() => {
+    if (was.current === on) return;
+    was.current = on;
+    if (on) playClip(gameClips.snsCellSelectIn, ref.current);
+  }, [on]);
   return (
     <div
+      ref={ref}
       role="button"
       tabIndex={0}
       className={styles.card}
@@ -111,6 +122,12 @@ function TopicCard({ c, who, on, now, working, editing, onOpen, onDone }: {
       data-topic={c.id}
       data-archived={c.archived || undefined}
     >
+      {on && (
+        <>
+          <span className={styles.rim} data-g="sel" aria-hidden="true" />
+          <span className={styles.corners} data-g="selFrame" aria-hidden="true" />
+        </>
+      )}
       <span className={styles.cava}>
         <Face c={who} />
       </span>

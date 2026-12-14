@@ -62,6 +62,6 @@
 
 .aopts {
   display: grid;
-  gap: var(--ef-sp-2);
+  gap: var(--ef-sp-8);
   margin-bottom: 8px;
 }
