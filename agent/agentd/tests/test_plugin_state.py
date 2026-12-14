@@ -89,6 +89,12 @@ class PluginStateTest(unittest.TestCase):
         self.assertEqual((missing["state"], missing["account"]),
                          ("missing_account", {"ready": False, "error": "character_runtime_unavailable"}))
 
+    def test_the_built_in_voice_engine_that_cannot_speak_is_a_missing_service(self):
+        with running("voice"):
+            state = collect(server(voice_kind="gsv_cpp", speech=None))["plugins"]["voice"]
+        self.assertEqual(state["state"], "missing_service")
+        self.assertEqual({found["state"] for found in state["services"].values()}, {"unused"})
+
     def test_a_missing_service(self):
         with running("voice", "motion_generation", "motion_capture"):
             state = collect(server(speech=None, motion=NS(service_url=None)))["plugins"]

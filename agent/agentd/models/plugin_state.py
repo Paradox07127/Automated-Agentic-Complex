@@ -30,6 +30,12 @@ def _voice(server, service):
     return capabilities.voice(server) if SERVICES.get(server.voice_kind) == service else _item("unused")
 
 
+def _engine_down(server):
+    """Whether the engine built into the app, which is none of the voice services, cannot speak."""
+    return (server.voice_kind is not None and server.voice_kind not in SERVICES
+            and capabilities.voice(server)["state"] in ("unavailable", "degraded"))
+
+
 def _motion(server):
     if server.motion is None or not plugins.on("motion_generation"):
         return _item("off")
@@ -63,7 +69,7 @@ def plugin(server, entry):
         state = "missing_prerequisite"
     elif kernel is not None and not kernel["ready"]:
         state = "missing_account"
-    elif any(found["state"] in UNAVAILABLE for found in services.values()):
+    elif any(found["state"] in UNAVAILABLE for found in services.values()) or entry["id"] == "voice" and _engine_down(server):
         state = "missing_service"
     else:
         state = "usable"
