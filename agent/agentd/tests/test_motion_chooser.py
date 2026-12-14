@@ -649,6 +649,33 @@ class StanceTest(unittest.TestCase):
         replay(chooser, 1)
         return [c["clip"] for c in chooser.send(item) + replay(chooser, seconds)]
 
+    def test_a_free_activity_uses_both_directed_legs_and_honours_a_disabled_entrance(self):
+        pack = stances_pack(self.root, [], {"relax": {"*": ["sit_sp"]}})
+        metadata = pack / "interaction/motion-metadata.json"
+        order = pack / "animation/intent-motion-map.json"
+        doc = json.loads(metadata.read_text(encoding="utf-8"))
+        doc["clips"]["lean_go"].update(transition_from="base_loop", stance_end="sit")
+        doc["clips"]["lean_hold"].update(transition_from="sit_sp", stance_start="sit")
+        metadata.write_text(json.dumps(doc), encoding="utf-8")
+        doc = json.loads(order.read_text(encoding="utf-8"))
+        doc["clips"]["lean_go"]["next"] = "sit_sp"
+        doc["clips"]["lean_hold"]["next"] = "base_loop"
+        order.write_text(json.dumps(doc), encoding="utf-8")
+        chooser = MotionChooser(pack)
+        chooser.disabled.add("lean_go")
+        self.assertFalse(chooser.open("sit_sp"))
+        chooser.disabled.remove("lean_go")
+        self.assertTrue(chooser.open("sit_sp"))
+        clips = self.started(chooser, {"kind": "activity", "activity": "relax", "mood": None}, seconds=6)
+        self.assertEqual(clips[:4], ["lean_go", "sit_sp", "lean_hold", "base_loop"])
+
+        seated = MotionChooser(pack)
+        seated.set_motion_overrides({}, {"idle.t2": [{"clip": "sit_sp", "weight": 1}]}, {})
+        clips = self.started(seated, {"kind": "sit"}, seconds=20)
+        pick = clips.index("sit_sp")
+        self.assertEqual(clips[pick + 1], "sit_loop")
+        self.assertNotIn("lean_hold", clips)
+
     def test_a_standing_clip_that_ends_in_family_other_is_no_way_to_a_seated_clip_of_family_other(self):
         pack = stances_pack(self.root, [edge("base_loop", "muse_start", "start")], {"perch": {"*": ["sit_read"]}})
         chooser = MotionChooser(pack)

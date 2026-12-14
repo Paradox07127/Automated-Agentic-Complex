@@ -1499,6 +1499,11 @@ class MotionChooser:
         over no pose gap past SEAMLESS_CM (the measured gap when the runtime's is unknown); or an edge from frm of an
         AUTHORED kind into another stance, whatever its gap. In a pack without pose families, or for a clip without a
         family, a family is the clip's stance."""
+        # An exact pair can lead to a contact pose that has no named base family.
+        # Use the same admission as _transition, including disabled handoffs.
+        via = self.pack.moves.get((frm, clip))
+        if via and self._enabled(via) and self._enabled(clip):
+            return [via]
         at, to = self._place(frm), self._start_place(clip)
         if to is not None and at == to:
             return []
@@ -2632,6 +2637,12 @@ class MotionChooser:
             if done:
                 if e.next:
                     self._transition(e.next, p.crossfade, over_gap=True)
+                elif (self.posture != "stand" and not self._body_busy() and self.detour_loop is None
+                      and (clip, self.departed_base or p.normal) in p.moves
+                      and self._enabled(p.moves[clip, self.departed_base or p.normal])):
+                    # Only a free-standing activity owns the rise. A seat owner
+                    # or posture detour must retain its existing support.
+                    self._transition(self.departed_base or p.normal, p.crossfade)
                 else:
                     self._builtin()
             if e.complete_on_enter is not True:
