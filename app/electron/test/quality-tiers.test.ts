@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  current, firstQuality, gpuDevices, machineQuality, planSave, schema, type SettingValue,
+  current, firstQuality, gpuDevices, machineQuality, planSave, schema,
 } from '../src/common/settings.ts';
 
 const HIGH = { render_quality: 'high', render_aa: 'taa', render_shadow: '1024', render_sharpen: 0 };
