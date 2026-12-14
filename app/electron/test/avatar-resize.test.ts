@@ -35,15 +35,17 @@ test('the 大小 row sets the scale in 0.5–2 with her foot\'s midpoint fixed',
   assert.deepEqual(foot(m.frame), at);
 });
 
-test('the 地面高度 row keeps her line in 0 to a third of the visible frame, as the page does, and sends a change once', () => {
+test('the 地面高度 row keeps her line within a third of the visible frame of its bottom, as the page does, and sends a change once', () => {
   const { m, grounds } = mode(frame(1), 1, 2, 40, 900);
   assert.equal(m.groundMax, 300);
   m.setGround(120);
   m.setGround(120);
   m.setGround(9999);
   m.setGround(-5);
-  assert.deepEqual(grounds, [120, 300, 0]);
+  m.setGround(-9999);
+  assert.deepEqual(grounds, [120, 300, -5, -300]);
   assert.equal(mode(frame(1), 1, 2, 9999, 600).m.ground, 200, 'the entry line too');
+  assert.equal(mode(frame(1), 1, 2, -9999, 600).m.ground, -200, 'and one under the bottom');
 });
 
 test('resize: 完成 commits once and finishes, cancel puts scale, frame and ground back, restore goes to 100 % on the same foot', () => {

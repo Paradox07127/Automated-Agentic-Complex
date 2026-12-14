@@ -28,7 +28,8 @@ export class ResizeMode {
   readonly initialFrame: Rect;
   readonly initialGround: number;
   readonly maximumScale: number;
-  /** The highest standing line: a third of the visible frame's height, as the page's 地面高度 row ends. */
+  /** The farthest standing line either way: a third of the visible frame's height above its bottom or below it, as the
+   *  page's 地面高度 row ends. */
   readonly groundMax: number;
   /** Her size at scale 1. */
   private readonly base: { w: number; h: number };
@@ -58,7 +59,7 @@ export class ResizeMode {
     this.apply(Math.min(clampScale(scale), this.maximumScale), (w) => ({ x: foot.x - w / 2, y: foot.y }));
   }
 
-  /** The 地面高度 row: `ground` kept in 0 to a third of the visible frame's height. */
+  /** The 地面高度 row: `ground` kept within a third of the visible frame's height of its bottom, above or below. */
   setGround(ground: number): void {
     if (this.phase !== 'editing') return;
     const g = this.clampGround(ground);
@@ -96,7 +97,7 @@ export class ResizeMode {
   }
 
   private clampGround(g: number): number {
-    return Math.min(Math.max(g, 0), this.groundMax);
+    return Math.min(Math.max(g, -this.groundMax), this.groundMax);
   }
 
   private apply(scale: number, origin: (w: number, h: number) => Point): void {

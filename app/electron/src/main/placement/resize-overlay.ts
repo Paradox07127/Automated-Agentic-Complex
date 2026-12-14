@@ -71,7 +71,7 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
         return null;
       },
       'resize.setGround': ([ground]) => {
-        if (!finite(ground)) throw new BridgeFailure('invalid_args', 'ground: finite page points, kept in 0 to a third of the visible frame');
+        if (!finite(ground)) throw new BridgeFailure('invalid_args', 'ground: finite page points, kept within a third of the visible frame of its bottom');
         editing().setGround(ground as number);
         this.push();
         return null;

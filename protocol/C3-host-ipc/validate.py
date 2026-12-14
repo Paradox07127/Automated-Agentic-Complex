@@ -400,8 +400,8 @@ def check_set_placement(m, _):
         errors.append("set_placement.x and y must be numbers within the coordinate limit")
     if "scale" in m:
         errors += check_scale(m)
-    if "ground" in m and not (is_num(m["ground"]) and 0 <= m["ground"] <= 100000):
-        errors.append("set_placement.ground must be a number within 0-100000")
+    if "ground" in m and not is_coord(m["ground"]):
+        errors.append("set_placement.ground must be a number within the coordinate limit")
     if not has_x and not has_y and "scale" not in m and "ground" not in m:
         errors.append("set_placement needs x and y, scale or ground")
     return errors + check_req(m)

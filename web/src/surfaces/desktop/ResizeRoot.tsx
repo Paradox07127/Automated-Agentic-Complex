@@ -20,7 +20,7 @@ function bracketStyle(c: Corner, f: Region) {
   };
 }
 
-/** The highest standing line, in page points: a third of the page, where native stops her line too. */
+/** The farthest standing line above the page's bottom or below it, in page points: a third of the page, where native stops her line too. */
 const groundMax = (pageHeight: number) => Math.floor(pageHeight / 3);
 
 /** `stack.html#/resize`: 调整大小. Native covers her screen with the page and owns her size and where she stands; the page draws
@@ -98,7 +98,7 @@ export function ResizeRoot() {
         />
         {state.fullscreen && <DeskRow
           label={groundLabel}
-          value={<ValueBox label={groundLabel} value={ground} min={0} max={top} unit="px" onCommit={groundTo} />}
+          value={<ValueBox label={groundLabel} value={ground} min={-top} max={top} unit="px" onCommit={groundTo} />}
           role="group"
           aria-label={groundLabel}
           aria-description={t('resize.groundHint')}
@@ -107,7 +107,7 @@ export function ResizeRoot() {
           onFocus={() => setGuide((g) => ({ ...g, focus: true }))}
           onBlur={() => setGuide((g) => ({ ...g, focus: false }))}
         >
-          <Slider label={groundLabel} min={0} max={top} value={ground} unit="px" onChange={groundTo} />
+          <Slider label={groundLabel} min={-top} max={top} value={ground} unit="px" onChange={groundTo} />
         </DeskRow>}
         <div className={panel.foot}>
           <Btn size="sm" variant="secondary" onClick={() => void resize.act('restoreDefault')}>

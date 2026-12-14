@@ -158,13 +158,15 @@ describe('the resize overlay page', () => {
     expect(screen.queryByText('角色站立的水平线离屏幕底边的高度')).toBeNull();
     const top = Math.floor(window.innerHeight / 3);
     const slider = screen.getByRole('slider', { name: '地面高度' });
-    expect([slider.getAttribute('min'), slider.getAttribute('max')]).toEqual(['0', String(top)]);
+    expect([slider.getAttribute('min'), slider.getAttribute('max')]).toEqual([String(-top), String(top)]);
     expect(document.querySelector('[data-line="ground"]')).toBeNull();
     type(box('地面高度'), '9999');
     fireEvent.keyDown(box('地面高度'), { key: 'Enter' });
     type(box('地面高度'), '-5');
     fireEvent.blur(box('地面高度'));
-    expect(calls.setGround.mock.calls).toEqual([[top], [0]]);
+    type(box('地面高度'), '-9999');
+    fireEvent.blur(box('地面高度'));
+    expect(calls.setGround.mock.calls).toEqual([[top], [-5], [-top]]);
     act(() => slider.focus());
     expect((document.querySelector('[data-line="ground"]') as HTMLElement).style.top).toBe(`${window.innerHeight - 40}px`);
     fireEvent.change(slider, { target: { value: '120' } });
