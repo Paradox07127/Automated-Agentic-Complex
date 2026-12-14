@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Btn } from '../../ui';
 import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
+import { useRowIn } from './motion';
 import { Head, Who } from './TextMessage';
 import styles from './Messages.module.css';
 
@@ -28,8 +29,9 @@ export interface SideMessageProps extends MessageMenuProps {
 export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront, onQueue, queueOff, headUrl, first = true, fresh, ...menuProps }: SideMessageProps) {
   const { t } = useTranslation(['chat', 'common']);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, undefined, menuProps);
+  const row = useRowIn<HTMLDivElement>(!!fresh);
   return (
-    <div className={styles.msg} data-kind="side" data-first={first || undefined} data-new={fresh || undefined} aria-label={t('side.label')}>
+    <div ref={row} className={styles.msg} data-g="cell" data-kind="side" data-first={first || undefined} data-new={fresh || undefined} aria-label={t('side.label')}>
       <Who name={roleName} at={at} />
       {first && <Head name={roleName} url={headUrl} />}
       <div className={styles.stack}>

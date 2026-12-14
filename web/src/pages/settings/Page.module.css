@@ -64,13 +64,10 @@
 
 /* A narrow window: a 272 control column, wide enough for 本机命令 among four segments and 搜索并读网页 among three; the descriptions folded into ⓘ. */
 @container setp (max-width: 1040px) {
+  /* A sub row starts on its section title's text, past the title's bar. */
   .inner {
     --cw: 272px;
-  }
-
-  /* A sub row starts on its section title's text, past the title's bar. */
-  .inner [data-row][data-sub] {
-    margin-left: var(--ef-sp-16);
+    --sub-indent: var(--ef-sp-16);
   }
 }
 

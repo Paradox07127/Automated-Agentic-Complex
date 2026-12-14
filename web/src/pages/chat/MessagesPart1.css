@@ -40,17 +40,6 @@
   justify-items: end;
 }
 
-/* snsCellIn: opacity over 416.7 ms on the fade curve, an 11 px slide on the enter curve. */
-.msg[data-new] {
-  animation:
-    cell-fade var(--ef-dur-g-panel-in) var(--ef-ease-g-fade) both,
-    cell-in var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
-}
-
-.msg[data-new][data-kind='me'] {
-  animation-name: cell-fade, cell-in-self;
-}
-
 /* Head: a square face in a 1 px white frame, a small tab at its lower right corner. */
 .ava {
   position: relative;

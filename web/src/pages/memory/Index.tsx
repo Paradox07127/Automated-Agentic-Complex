@@ -1,13 +1,20 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { gameClips } from '../../design/gameClips.generated';
+import { pickTracks, useGameClip } from '../../ui';
 import { MicroLabel } from '../../ui/game';
 import type { Plate as PlateData } from './model';
 import styles from './Index.module.css';
 
+/** wikiGroupIn's group column: in from the left. */
+const GROUPS_IN = pickTracks(gameClips.wikiGroupIn, ['groups']);
+
 /** Left column: a nameplate or a section label, then the category cells. */
 export function LeftCol({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useGameClip(GROUPS_IN, ref, { autoplay: true });
   return (
-    <nav className={styles.lcol} aria-label={label}>
+    <nav ref={ref} className={styles.lcol} data-g="groups" aria-label={label}>
       {children}
     </nav>
   );

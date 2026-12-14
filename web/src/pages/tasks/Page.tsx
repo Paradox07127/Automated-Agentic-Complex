@@ -1,6 +1,6 @@
 // 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=、create=。
 // 新任务在对话里交代；新建任务和定时任务的编辑器（底栏的新建、⌘N、create=）只在开发者模式。
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
@@ -31,12 +31,31 @@ import { doneGroups, endedTasks, matches, runGroups, schedGroups, type RowGroup 
 import { ScheduleDetail } from './ScheduleDetail';
 import { useContextOptions, useSchedules, useScheduleWrites } from './schedules';
 import { TaskDetail } from './TaskDetail';
+import { useInfoIn, useListIn } from './motion';
 import { useTaskDesk } from './useTaskDesk';
 import blank from './Empty.module.css';
 import styles from './Page.module.css';
 
 /** 已完成 shows this many more per 再往前. */
 const PAGE = 20;
+
+function ListCol({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useListIn<HTMLElement>();
+  return (
+    <section ref={ref} className={styles.list} data-g="list" aria-label={label}>
+      {children}
+    </section>
+  );
+}
+
+function DetailCol({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useInfoIn<HTMLElement>();
+  return (
+    <section ref={ref} className={styles.detail} data-g="body" aria-label={label}>
+      {children}
+    </section>
+  );
+}
 
 export function TasksPage() {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
@@ -236,11 +255,11 @@ export function TasksPage() {
     ) : null;
 
   const listBody = loading ? (
-    <div className={styles.scroll}>
+    <div className={styles.scroll} data-g="listBody">
       <Skel rows={3} height={66} />
     </div>
   ) : (
-    <div className={styles.scroll} data-list="">
+    <div className={styles.scroll} data-list="" data-g="listBody">
       {codeOff}
       {errText && (
         <div className={styles.tipsR} role="alert">
@@ -339,7 +358,7 @@ export function TasksPage() {
         </div>
       ) : (
         <>
-          <section className={styles.list} aria-label={t('page.list')}>
+          <ListCol label={t('page.list')}>
             {/* Grouped lists count per group; 历史记录 keeps its own line, so the search box stays put while hits come and go. */}
             {tab === 'done' && (
               <ListHead
@@ -353,11 +372,11 @@ export function TasksPage() {
               />
             )}
             {listBody}
-          </section>
+          </ListCol>
           <div className={styles.vdiv} aria-hidden="true" />
-          <section key={draft ? 'edit' : `${tab}:${sel ?? ''}`} className={styles.detail} data-anim="" aria-label={t('common:actions.details')}>
+          <DetailCol key={draft ? 'edit' : `${tab}:${sel ?? ''}`} label={t('common:actions.details')}>
             {detailBody}
-          </section>
+          </DetailCol>
         </>
       )}
       {/* Its actions float over the page's bottom, under the list and at the detail's right; nothing when there are none. */}

@@ -281,7 +281,6 @@
 @container (max-width: 560px) {
   .bar {
     height: 38px;
-    gap: 3px;
   }
 
   .tab {

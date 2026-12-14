@@ -1,4 +1,5 @@
-/* The comm window's title strip: dark bar with a light bevel on top, the topic's name, a cyan block with her state, a striped end cap with the menu; three short bars under its right end. */
+/* The friend chat's title strip: a grey bar with a light bevel on top and a hatch at its left end, the topic's name and her state, a faint
+   line drawing of figures on a dot grid, a striped end cap with the menu; three short bars under its right end. */
 .wrap {
   position: relative;
   flex: none;
@@ -6,20 +7,37 @@
 }
 
 .hd {
+  position: relative;
   display: flex;
   align-items: stretch;
   height: clamp(48px, 6vh, 56px);
   overflow: hidden;
   border-radius: 7px 7px 0 0;
-  background: var(--ef-btn-dark);
+  background: linear-gradient(90deg, var(--ef-btn-dark) 45%, color-mix(in srgb, var(--ef-btn-dark) 88%, var(--ef-btn-dark-text)));
   box-shadow: inset 0 2px 0 var(--ef-g-btn-light-off);
 }
 
-.who {
-  align-self: center;
+.slash {
+  position: absolute;
+  top: 30%;
+  bottom: 30%;
+  left: var(--ef-sp-4);
+  width: 12px;
+  background: repeating-linear-gradient(-60deg, color-mix(in srgb, var(--ef-btn-dark-text) 22%, transparent) 0 3px, transparent 3px 7px);
+}
+
+.name {
+  display: flex;
   flex: 1;
+  align-items: baseline;
+  gap: var(--ef-sp-12);
+  align-self: center;
   min-width: 0;
   padding-left: var(--ef-sp-24);
+}
+
+.who {
+  min-width: 0;
   overflow: hidden;
   color: var(--ef-btn-dark-text);
   font: 600 20px/1.2 var(--ef-font-sans);
@@ -27,41 +45,35 @@
   white-space: nowrap;
 }
 
-/* The cyan block: a stepped left edge, a dot grid, her figure and the state's sign. */
+/* Her state where the game writes the friend's signature. */
+.state {
+  flex: none;
+  color: color-mix(in srgb, var(--ef-btn-dark-text) 68%, transparent);
+  font: 400 var(--ef-fs-title-2)/1.2 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+/* The watermark: a dot grid and two figures in the bar's own light grey, fading in from the left. */
 .band {
   position: relative;
   display: flex;
   flex: none;
-  align-items: stretch;
   justify-content: flex-end;
-  width: clamp(132px, 28%, 300px);
-  padding-right: var(--ef-sp-12);
-  background: var(--ef-g-prts-blue);
-  overflow: hidden;
+  width: clamp(112px, 24%, 240px);
+  padding-right: var(--ef-sp-8);
+  color: color-mix(in srgb, var(--ef-btn-dark-text) 16%, transparent);
+  -webkit-mask: linear-gradient(90deg, transparent, var(--ef-text-1) 50%);
+  mask: linear-gradient(90deg, transparent, var(--ef-text-1) 50%);
 }
 
 .band::before {
   content: '';
   position: absolute;
-  top: 25%;
-  bottom: 25%;
-  left: 40px;
-  width: 30%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--ef-on-accent) 40%, transparent) 1.2px, transparent 1.6px) 0 0 / 10px 12px;
-}
-
-/* Pixel steps down the block's left edge, in the bar's grey. */
-.steps {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 28px;
-  background:
-    linear-gradient(var(--ef-btn-dark), var(--ef-btn-dark)) 0 0 / 14px 25% no-repeat,
-    linear-gradient(var(--ef-btn-dark), var(--ef-btn-dark)) 14px 33% / 14px 25% no-repeat,
-    linear-gradient(var(--ef-btn-dark), var(--ef-btn-dark)) 0 67% / 14px 25% no-repeat,
-    linear-gradient(var(--ef-btn-dark), var(--ef-btn-dark)) 14px 100% / 14px 25% no-repeat;
+  top: 22%;
+  bottom: 22%;
+  left: 24%;
+  width: 36%;
+  background: radial-gradient(circle, currentColor 1.2px, transparent 1.6px) 0 0 / 10px 10px;
 }
 
 .band svg {

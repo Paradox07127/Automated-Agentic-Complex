@@ -1,20 +1,28 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { gameClips } from '../../design/gameClips.generated';
 import type { Fact, FactKind } from '../../domain';
-import { Btn, Field, OverlayPortal, TextArea, useOverlayFocus } from '../../ui';
+import { Btn, Field, OverlayPortal, pickTracks, TextArea, useGameClip, useOverlayFocus } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { ADD_CATS, catName, factText } from './model';
 import { DetailHead } from './parts';
 import styles from './Papers.module.css';
 
+/** popupIn: the scrim fades in, the card comes up, its warning bar flickers, the buttons slide in last. */
+const POPUP_IN = pickTracks(gameClips.popupIn, ['blur', 'band', 'warning', 'btns']);
+
 /** Blurred scrim with one centred card; Esc, a click outside or 取消 closes it, focus goes back where it was. */
 function Overlay({ labelledBy, alert, onClose, children, pop }: { labelledBy: string; alert?: boolean; onClose: () => void; children: ReactNode; pop?: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
   const trap = useOverlayFocus(panel, onClose);
+  useGameClip(POPUP_IN, scrim, { autoplay: true });
   return (
     <OverlayPortal>
       <div
+        ref={scrim}
         className={styles.scrim}
+        data-g="blur"
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
@@ -26,6 +34,7 @@ function Overlay({ labelledBy, alert, onClose, children, pop }: { labelledBy: st
           aria-labelledby={labelledBy}
           tabIndex={-1}
           className={pop ? styles.pop : styles.paper}
+          data-g="band"
           data-theme={pop ? 'dark' : 'light'}
           onKeyDown={trap}
         >
@@ -43,7 +52,7 @@ export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; go
   const id = useId();
   return (
     <Overlay labelledBy={id} alert onClose={onCancel}>
-      <h4 id={id}>
+      <h4 id={id} data-g="warning">
         <span className={styles.wi} aria-hidden="true">
           !
         </span>
@@ -55,7 +64,7 @@ export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; go
         <li>{t('papers.deleteFinal')}</li>
       </ul>
       {gone.length > 0 && <Gone gone={gone} />}
-      <div className={styles.btns}>
+      <div className={styles.btns} data-g="btns">
         <Btn variant="secondary" onClick={onCancel}>
           {t('common:actions.cancel')}
         </Btn>
@@ -97,7 +106,7 @@ export function ClearCard({ who, count, onCancel, onConfirm }: { who: string | n
   const armed = word.trim() === confirmWord;
   return (
     <Overlay labelledBy={id} alert onClose={onCancel}>
-      <h4 id={id}>
+      <h4 id={id} data-g="warning">
         <span className={styles.wi} aria-hidden="true">
           !
         </span>
@@ -111,7 +120,7 @@ export function ClearCard({ who, count, onCancel, onConfirm }: { who: string | n
         )}
       </p>
       <Field label={t('papers.clearField')} value={word} placeholder={confirmWord} onChange={setWord} />
-      <div className={styles.btns}>
+      <div className={styles.btns} data-g="btns">
         <Btn variant="secondary" onClick={onCancel}>
           {t('common:actions.cancel')}
         </Btn>

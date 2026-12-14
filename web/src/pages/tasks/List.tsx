@@ -1,10 +1,12 @@
 // Mission list pieces: list title, chapter groups, mission rows and their end shapes.
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import type { VisualStateKey } from '../../domain/states';
-import { Icon, Pill, SecHead, useCountdown } from '../../ui';
+import { Icon, Pill, pickTracks, SecHead, useCountdown, useGameClip } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { Clock, Micro, TypeIcon } from './Glyphs';
+import { useRowIn } from './motion';
 import type { ListRow, RowGroup, Shape } from './rows';
 import page from './Page.module.css';
 import gs from './Group.module.css';
@@ -19,6 +21,33 @@ export function ListHead({ count, extra }: { count: number | null; extra?: React
       <span className={page.br} aria-hidden="true" />
       {extra}
     </div>
+  );
+}
+
+/** The running row's two rings around ◎ (missionTrackLoop's ring and ring2). */
+const TRACK = pickTracks(gameClips.missionTrackLoop, ['ring', 'ring2']);
+/** The selected row's twill band growing from the left and its glow bar rising (missionCellSelect). */
+const SELECT = pickTracks(gameClips.missionCellSelect, ['band', 'bar']);
+
+function Rings() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useGameClip(TRACK, ref, { autoplay: true });
+  return (
+    <span ref={ref} className={styles.rings}>
+      <i data-g="ring" />
+      <i data-g="ring2" />
+    </span>
+  );
+}
+
+function SelectFx() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useGameClip(SELECT, ref, { autoplay: true });
+  return (
+    <span ref={ref} className={styles.sel} aria-hidden="true">
+      <span className={styles.twill} data-g="band" />
+      <span className={styles.glow} data-g="bar" />
+    </span>
   );
 }
 
@@ -38,8 +67,7 @@ export function ShapeMark({ shape }: { shape: Shape }) {
   if (shape === 'trk' || shape === 'trkY')
     return (
       <span className={styles.trk} data-y={shape === 'trkY' || undefined} aria-hidden="true">
-        <i />
-        <i />
+        <Rings />
         <svg viewBox="0 0 34 34">
           <circle cx="17" cy="17" r="13" fill="none" stroke="currentColor" strokeWidth="2.4" />
           <circle cx="17" cy="17" r="5" fill="currentColor" />
@@ -96,21 +124,22 @@ export interface RowProps {
 
 export function Row({ row, index, selected, onSelect }: RowProps) {
   const step = row.progress && i18next.t('tasks:rows.step', row.progress);
+  const ref = useRowIn<HTMLButtonElement>(index);
   return (
     <button
+      ref={ref}
       type="button"
       role="option"
       className={styles.row}
+      data-g="cell"
       data-src={row.src}
       data-row={row.id}
       data-nav-target={`task-${row.id}`}
       aria-selected={selected}
       aria-label={[row.title, row.state, step].filter(Boolean).join('，')}
-      style={{ '--i': index } as CSSProperties}
       onClick={() => onSelect(row.id)}
     >
-      <span className={styles.twill} aria-hidden="true" />
-      <span className={styles.glow} aria-hidden="true" />
+      {selected && <SelectFx />}
       {row.tag && <Tag tag={row.tag} />}
       <span className={styles.ico} aria-hidden="true">
         <TypeIcon kind={row.src} />

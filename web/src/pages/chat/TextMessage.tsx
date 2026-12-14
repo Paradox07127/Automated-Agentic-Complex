@@ -5,6 +5,7 @@ import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { MessageText } from '../../features/message';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
+import { useRowIn } from './motion';
 import { turnSource, turnState } from './stream';
 import type { TiMem } from './turnTrace';
 import styles from './Messages.module.css';
@@ -65,8 +66,9 @@ export function TextMessage({ mine, at, text, roleName, latest, state, source, s
   const via = source ? turnSource(source) : undefined;
   const ended = state ? turnState(state) : undefined;
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, menuProps, mine ? [] : mems);
+  const row = useRowIn<HTMLDivElement>(!!fresh, mine);
   return (
-    <div className={styles.msg} data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
+    <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
       {first && <Head name={mine ? undefined : roleName} url={mine ? undefined : headUrl} />}
       <div className={styles.stack}>

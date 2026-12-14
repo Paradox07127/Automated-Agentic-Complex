@@ -27,6 +27,23 @@ function targets(root: Element, key: string): Element[] {
   return [...(root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
 }
 
+/** The clip with only the tracks of these `data-g` keys. */
+export function pickTracks(clip: GameClip, keys: readonly string[]): GameClip {
+  return { ...clip, tracks: clip.tracks.filter((t) => keys.includes(t.key)) };
+}
+
+/** The clip held on its first frame for `ms` before it runs (a staggered list); the same clip for 0. Memoize it: a new clip replays. */
+export function delayClip(clip: GameClip, ms: number): GameClip {
+  if (ms <= 0) return clip;
+  const total = clip.duration + ms;
+  const at = (offset: number) => (ms + offset * clip.duration) / total;
+  return {
+    ...clip,
+    duration: total,
+    tracks: clip.tracks.map((t) => ({ ...t, keyframes: [{ ...t.keyframes[0]!, offset: 0, easing: 'linear' }, ...t.keyframes.map((k) => ({ ...k, offset: at(k.offset) }))] })),
+  };
+}
+
 function keyframes(track: GameClip['tracks'][number]): Keyframe[] {
   return track.keyframes.map((k) => ({ offset: k.offset, easing: k.easing, [track.property]: k.value }));
 }

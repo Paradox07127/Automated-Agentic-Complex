@@ -509,7 +509,7 @@
   "src/pages/settings/rows.module.css": {
     "fontPx": 4,
     "color": 6,
-    "space": 25,
+    "space": 24,
     "radius": 3
   },
   "src/pages/tasks/Artifacts.module.css": {
@@ -798,7 +798,7 @@
   "src/ui/SRow.module.css": {
     "fontPx": 2,
     "color": 4,
-    "space": 8,
+    "space": 7,
     "radius": 3
   },
   "src/ui/SearchField.module.css": {
@@ -924,7 +924,7 @@
   "src/ui/game/GameTabs.module.css": {
     "fontPx": 1,
     "color": 12,
-    "space": 2
+    "space": 1
   },
   "src/ui/game/GameTabs.tsx": {
     "btn": 3

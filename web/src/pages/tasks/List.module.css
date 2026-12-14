@@ -14,8 +14,6 @@
   color: var(--ef-text-1);
   background: var(--ef-row);
   box-shadow: inset 0 0 0 1px var(--ef-line);
-  animation: cellIn var(--ef-dur-g-cell-in) var(--ef-ease-g-fade) both;
-  animation-delay: calc(var(--i, 0) * 35ms);
   transition: filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
@@ -191,6 +189,11 @@
   color: color-mix(in srgb, var(--ef-row-sel-fg) 7%, transparent);
 }
 
+.sel,
+.rings {
+  display: contents;
+}
+
 .twill,
 .glow {
   display: none;
@@ -206,7 +209,8 @@
   pointer-events: none;
   background: repeating-linear-gradient(-60deg, var(--ef-accent) 0 2px, transparent 2px 7px);
   mask: linear-gradient(90deg, rgba(0, 0, 0, 0.9), transparent);
-  animation: band 500ms var(--ef-ease-g-enter) both;
+  /* missionCellSelect drives --size-x from -279 (the game band's width) to 0. */
+  clip-path: inset(0 calc(var(--size-x) * -100% / 279) 0 0);
 }
 
 .row[aria-selected='true'] .glow {
@@ -218,7 +222,6 @@
   width: 6px;
   border-radius: 3px;
   background: var(--ef-accent);
-  animation: bar 500ms var(--ef-ease-g-enter) both;
 }
 
 /* RightNode shapes: tracking ring (icon_mission_follow + ring loop 1000ms), forbid, hatch @0.15, check */
@@ -246,11 +249,6 @@
   border: 1.5px solid currentColor;
   border-radius: 50%;
   opacity: 0;
-  animation: ring1 var(--ef-dur-g-spin) var(--ef-ease-g-fade) infinite;
-}
-
-.trk i + i {
-  animation-name: ring2;
 }
 
 .row[aria-selected='true'] .trk {
@@ -287,53 +285,6 @@
   width: 30px;
   height: 30px;
   color: var(--ef-accent-text);
-}
-
-@keyframes cellIn {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes band {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-}
-
-@keyframes bar {
-  from {
-    transform: scaleY(0);
-  }
-}
-
-@keyframes ring1 {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  50%,
-  100% {
-    opacity: 0;
-    transform: scale(1.333);
-  }
-}
-
-@keyframes ring2 {
-  0% {
-    opacity: 0;
-    transform: scale(1);
-  }
-
-  50% {
-    opacity: 0.8;
-  }
-
-  100% {
-    opacity: 0;
-    transform: scale(2);
-  }
 }
 
 @container page (max-width: 1180px) {
@@ -384,14 +335,5 @@
   .who,
   .rn {
     display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .row,
-  .twill,
-  .glow,
-  .trk i {
-    animation: none !important;
   }
 }

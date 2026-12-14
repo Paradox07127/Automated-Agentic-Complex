@@ -151,6 +151,8 @@
   gap: var(--ef-sp-6);
   align-items: center;
   height: var(--ef-h-md);
+  /* Its glyph sits on the page's 24 px edge; only the hover plate reaches past it. */
+  margin-left: calc(-1 * var(--ef-sp-8));
   padding: 0 var(--ef-sp-8);
   border: 0;
   background: transparent;

@@ -5,13 +5,16 @@ import { DlgHead } from '../../src/pages/chat/DlgHead';
 afterEach(cleanup);
 
 describe('the dialog title strip', () => {
-  it('names her state in the cyan block', () => {
-    const { rerender } = render(<DlgHead title="周报整理" state="speaking" menu={[]} />);
-    expect(screen.getByRole('img', { name: '说话中' })).toBeTruthy();
+  it('writes her state after the topic name, where the game puts the signature, over a line drawing that carries no colour block', () => {
+    const { container, rerender } = render(<DlgHead title="周报整理" state="speaking" menu={[]} />);
+    const state = () => container.querySelector('[data-head-state]');
+    expect(state()?.textContent).toBe('说话中');
+    expect(container.querySelector('svg')?.closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
     rerender(<DlgHead title="周报整理" state="waiting" menu={[]} />);
-    expect(screen.getByRole('img', { name: '待回答' })).toBeTruthy();
+    expect(state()?.textContent).toBe('待回答');
     rerender(<DlgHead title="周报整理" state="thinking" menu={[]} />);
-    expect(screen.getByRole('img', { name: '思考中' })).toBeTruthy();
+    expect(state()?.textContent).toBe('思考中');
   });
 
   it('opens the topic menu from its ⋯ key', () => {

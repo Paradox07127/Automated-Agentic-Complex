@@ -13,13 +13,6 @@
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
-  animation: fade-in var(--ef-dur-g-toast-in) var(--ef-ease-g-fade) both;
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
 }
 
 .big {

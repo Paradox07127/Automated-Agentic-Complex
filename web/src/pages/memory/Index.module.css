@@ -9,7 +9,6 @@
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ef-text-3) transparent;
-  animation: in-l var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
 .lcol::after {
@@ -36,13 +35,6 @@
     linear-gradient(var(--ef-text-2) 0 0) top / 100% 2px no-repeat,
     linear-gradient(var(--ef-text-2) 0 0) bottom / 100% 2px no-repeat;
   pointer-events: none;
-}
-
-@keyframes in-l {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
 }
 
 /* Dark name band in both themes (data-theme="dark") with a cut highlight and a broken ring; picked, a yellow left edge and a white frame. */

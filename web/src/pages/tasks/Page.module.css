@@ -48,7 +48,6 @@
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  animation: inL var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
 }
 
 /* Without its own count line (the first group carries it) the list still fills the second row. */
@@ -89,10 +88,6 @@
 /* Room under the list and the detail for the floating actions, while there are some. */
 .page:has([data-tasks-bar]) :is(.list, .detail) {
   padding-bottom: calc(var(--ef-h-lg) + var(--ef-sp-24));
-}
-
-.detail[data-anim] {
-  animation: infoIn 517ms var(--ef-ease-g-enter) both;
 }
 
 /* ListTitleNode: fading rule, count and the yellow right bracket */
@@ -189,20 +184,6 @@
   color: var(--ef-text-2);
 }
 
-@keyframes inL {
-  from {
-    opacity: 0;
-    transform: translateX(-40px);
-  }
-}
-
-@keyframes infoIn {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-}
-
 /* 925×515: list column 292–360, tighter gutters */
 @container page (max-width: 1100px) {
   .page {
@@ -222,12 +203,5 @@
 
   .lhead {
     height: 38px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .list,
-  .detail[data-anim] {
-    animation: none;
   }
 }

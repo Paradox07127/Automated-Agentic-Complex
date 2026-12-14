@@ -5,6 +5,7 @@ import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import type { MessageMenuProps } from './MessageMenu';
+import { useRowIn } from './motion';
 import { SideMessage } from './SideMessage';
 import { Head, TextMessage } from './TextMessage';
 import type { LiveReply } from './useChatFeed';
@@ -32,8 +33,9 @@ export interface LiveTailProps extends MessageMenuProps {
 /** Typing bubble before her first character: three dots in her bubble; the words stay for screen readers. */
 function Thinking({ roleName, headUrl }: { roleName: string; headUrl: string | undefined }) {
   const { t } = useTranslation('common');
+  const row = useRowIn<HTMLDivElement>(true);
   return (
-    <div className={styles.msg} data-first="" data-new="">
+    <div ref={row} className={styles.msg} data-g="cell" data-first="" data-new="">
       <Head name={roleName} url={headUrl} />
       <div className={styles.stack}>
         <p className={`${styles.bub} ${styles.typing}`} data-first="">

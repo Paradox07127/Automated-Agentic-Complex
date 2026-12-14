@@ -7,7 +7,6 @@
   place-items: center;
   background: var(--ef-scrim-popup);
   backdrop-filter: blur(3px);
-  animation: fade 200ms var(--ef-ease-g-fade) both;
 }
 
 .paper {
@@ -25,7 +24,6 @@
   box-shadow: var(--ef-shadow-popup);
   color: var(--ef-paper-text);
   box-sizing: border-box;
-  animation: popIn 300ms var(--ef-ease-g-enter) both;
 }
 
 .paper > :not(.warning) {
@@ -103,24 +101,4 @@
   justify-content: center;
   gap: var(--ef-sp-12);
   margin-top: var(--ef-sp-8);
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes popIn {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.97);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .veil,
-  .paper {
-    animation-duration: 0.01s;
-  }
 }

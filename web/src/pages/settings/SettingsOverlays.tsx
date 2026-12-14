@@ -1,11 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { toast as pushToast } from '../../shell/toast';
-import { Btn, Field, OverlayPortal, useOverlayFocus } from '../../ui';
+import { Btn, Field, OverlayPortal, pickTracks, useGameClip, useOverlayFocus } from '../../ui';
 import { useSettings } from './ctx';
 import type { ConfirmSpec } from './model';
 import styles from './SettingsOverlays.module.css';
+
+/** popupIn: the veil fades in, the strip comes up, its warning bar flickers, the buttons slide in last. */
+const POPUP_IN = pickTracks(gameClips.popupIn, ['blur', 'band', 'warning', 'btns']);
 
 /** The settings page's confirms on the white paper card; `model.notify` toasts go to the shell's queue. */
 export function SettingsOverlays() {
@@ -43,6 +47,8 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
   const wordId = useId();
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
+  useGameClip(POPUP_IN, veil, { autoplay: true });
   const dismiss = () => !busy && onClose();
   const trap = useOverlayFocus(panel, dismiss);
   const ok = !spec.confirmWord || word.trim() === spec.confirmWord;
@@ -60,14 +66,16 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
   };
   return (
     <div
+      ref={veil}
       className={styles.veil}
+      data-g="blur"
       data-stub="SettingsConfirm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) dismiss();
       }}
     >
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-theme="light" data-danger={spec.danger || undefined} className={styles.paper} onKeyDown={trap}>
-        <p role={spec.warning ? 'alert' : undefined} className={styles.warning}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-theme="light" data-danger={spec.danger || undefined} className={styles.paper} data-g="band" onKeyDown={trap}>
+        <p role={spec.warning ? 'alert' : undefined} className={styles.warning} data-g="warning">
           {spec.warning}
         </p>
         <h2 id={titleId} className={styles.title}>
@@ -97,7 +105,7 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
             />
           </label>
         )}
-        <div className={styles.acts}>
+        <div className={styles.acts} data-g="btns">
           <Btn disabled={busy} onClick={dismiss}>
             {spec.cancelLabel ?? t('common:actions.cancel')}
           </Btn>

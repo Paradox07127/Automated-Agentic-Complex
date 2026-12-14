@@ -1,6 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { gameClips } from '../../design/gameClips.generated';
 import '../../i18n';
+import { delayClip, useGameClip } from '../fx/useGameClip';
 import styles from './IndexCell.module.css';
 
 /** 百科索引格（游戏百科 TabCell）：46 高的浮起板子，左图标、名称、右端计数；按下时深色板、黄竖条、黄图标；有待处理时右上一个红点菱形。 */
@@ -15,22 +17,26 @@ export interface IndexCellProps {
   pending?: boolean;
   /** 当前选中的分类 */
   pressed?: boolean;
-  /** 在列里的序号：进场每格晚 40 ms */
+  /** 在列里的序号：进场（wikiCellIn）每格晚 40 ms */
   i?: number;
   onClick?: () => void;
 }
 
 export function IndexCell({ icon, label, count, pending, pressed = false, i, onClick }: IndexCellProps) {
   const { t } = useTranslation('game');
+  const ref = useRef<HTMLButtonElement>(null);
+  const clip = useMemo(() => delayClip(gameClips.wikiCellIn, (i ?? 0) * 40), [i]);
+  useGameClip(clip, ref, { autoplay: true });
   return (
     <button
+      ref={ref}
       type="button"
       className={styles.cell}
+      data-g="cell"
       data-stub="IndexCell"
       aria-pressed={pressed}
       data-pend={pending || undefined}
       data-theme={pressed ? 'dark' : undefined}
-      style={i == null ? undefined : ({ '--i': i } as CSSProperties)}
       onClick={onClick}
     >
       <i className={styles.yb} aria-hidden="true" />

@@ -1,4 +1,4 @@
-/* The capability band; Band.tsx also puts rows.module.css `.band` on it for the shared ⓘ and reduced-motion rules. */
+/* The capability band; Band.tsx also puts rows.module.css `.band` on it for the shared ⓘ rules. */
 /* SettingItemCell/TitleNode: the grey band holding a capability's switch and the one line on what it gives. */
 .band {
   position: relative;
@@ -11,7 +11,6 @@
   padding: 8px 22px 8px 16px;
   background: linear-gradient(90deg, var(--ef-set-row-plate), color-mix(in srgb, var(--ef-set-row-plate) 40%, transparent));
   box-shadow: inset 3px 0 0 var(--ef-accent);
-  animation: cellIn 300ms var(--ef-ease-g-enter) both;
 }
 
 :global([data-theme='light']) .band {
@@ -73,13 +72,6 @@
   border-bottom: 1px solid var(--ef-line);
   color: var(--ef-text-2);
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
-}
-
-@keyframes cellIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }
 
 @container setp (max-width: 1040px) {

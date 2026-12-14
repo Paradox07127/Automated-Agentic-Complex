@@ -6,7 +6,6 @@
   border-radius: 3px;
   background: var(--ef-plate-top);
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim), inset 0 1px 0 var(--ef-plate-top);
-  animation: cellIn 300ms var(--ef-ease-g-enter) both;
   transition: background 83ms;
 }
 
@@ -130,7 +129,7 @@
 }
 
 .slab[data-sub] {
-  margin-left: 24px;
+  margin-left: var(--sub-indent, var(--ef-sp-24));
 }
 
 .slab[data-variant='plain'] {
@@ -227,13 +226,6 @@
   line-height: 18px;
 }
 
-@keyframes cellIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
 @keyframes flash {
   0%,
   40%,
@@ -249,18 +241,12 @@
 }
 
 @container setp (max-width: 1040px) {
-  .slab[data-sub] {
-    margin-left: var(--ef-sp-16);
-  }
-
   .slab[data-variant='plate'] {
     padding: 12px 14px 12px 22px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slab,
-  .band,
   .hl {
     animation-duration: 0.01s;
   }

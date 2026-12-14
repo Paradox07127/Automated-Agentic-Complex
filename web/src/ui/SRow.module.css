@@ -12,7 +12,6 @@
   border-radius: 3px;
   background: var(--ef-plate-top);
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim), inset 0 1px 0 var(--ef-plate-top);
-  animation: cellIn 300ms var(--ef-ease-g-enter) both;
   transition: background 83ms;
 }
 
@@ -60,8 +59,9 @@
   opacity: 0.4;
 }
 
+/* A page can set --sub-indent for its narrow layout. */
 .row[data-sub] {
-  margin-left: var(--ef-sp-24);
+  margin-left: var(--sub-indent, var(--ef-sp-24));
 }
 
 .row[data-sub]::before {
@@ -199,13 +199,6 @@
   display: none;
 }
 
-@keyframes cellIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
 /* The settings page's narrow layout. */
 @container setp (max-width: 1040px) {
   .row {
@@ -214,18 +207,8 @@
     padding: var(--ef-sp-6) 14px var(--ef-sp-6) 22px;
   }
 
-  .row[data-sub] {
-    margin-left: 14px;
-  }
-
   /* Keep the hardware recommendation visible even at the minimum window width. */
   .row:not(:is([data-row='rnd.quality'], [data-row='rnd.scale'], [data-row='rnd.detail'], [data-row='rnd.texLimit'], [data-row='rnd.lights'], [data-row='rnd.selfShadow'], [data-row='rnd.bloom'], [data-row='rnd.particles'])) .d:not([data-tone]) {
     display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .row {
-    animation-duration: 0.01s;
   }
 }

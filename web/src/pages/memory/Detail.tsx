@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { gameClips } from '../../design/gameClips.generated';
 import { formatClock, type Fact } from '../../domain';
 import { DAY } from '../../domain/units';
-import { Btn, Fold, Menu, Pill, TextArea } from '../../ui';
+import { Btn, Fold, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
 import { useEvidence } from './data';
 import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
@@ -73,12 +74,16 @@ export function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump:
   );
 }
 
-/** A detail panel: title bar, a scrolling body and a foot bar; the projects and review details use it as well. */
+/** A detail panel: title bar, a scrolling body and a foot bar; the projects and review details use it as well. wikiItemIn plays as it mounts. */
 export function Frame({ head, foot, children, id }: { head: ReactNode; foot?: ReactNode; children: ReactNode; id?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGameClip(gameClips.wikiItemIn, ref, { autoplay: true });
   return (
-    <div className={`${PANEL} ${styles.det}`} data-theme="dark" data-detail={id}>
+    <div ref={ref} className={`${PANEL} ${styles.det}`} data-theme="dark" data-detail={id} data-g="item">
       {head}
-      <div className={styles.body}>{children}</div>
+      <div className={styles.body} data-g="itemBody">
+        {children}
+      </div>
       {foot != null && <div className={styles.foot}>{foot}</div>}
     </div>
   );
