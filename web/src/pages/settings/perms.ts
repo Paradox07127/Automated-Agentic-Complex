@@ -33,10 +33,11 @@ const PERM_INFO: Array<Omit<PermRow, 'state'>> = [
   info('notifications', () => [i18next.t('settings:perms.notifications.feature')]),
 ];
 
-/** The features on now that use a kind: the plug-ins listing it in plugins.json `permissions`; 通知 serves 使用系统通知. */
-export function permUsers(kind: PermissionKind, plugins: PluginState, sysnotify: boolean): string[] {
+/** The features on now that use a kind: the plug-ins listing it in plugins.json `permissions` or `asks_permissions`; 通知 serves 使用系统通知. `needed`: only those that cannot work without it. */
+export function permUsers(kind: PermissionKind, plugins: PluginState, sysnotify: boolean, needed = false): string[] {
   if (kind === 'notifications') return sysnotify ? [i18next.t('settingsItems:items.system_notifications')] : [];
-  return PLUGINS.filter((p) => plugins[p.id] && (p.permissions as readonly string[]).includes(kind)).map((p) => i18next.t(`plugins:${p.id}`));
+  const kinds = (p: (typeof PLUGINS)[number]): readonly string[] => (needed ? p.permissions : [...p.permissions, ...p.asks_permissions]);
+  return PLUGINS.filter((p) => plugins[p.id] && kinds(p).includes(kind)).map((p) => i18next.t(`plugins:${p.id}`));
 }
 
 /** A permission row's ⓘ: what it lets the app do and what stops without it; the rest keep their purpose line. */

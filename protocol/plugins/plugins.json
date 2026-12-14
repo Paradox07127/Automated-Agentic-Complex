@@ -3,6 +3,7 @@
     "id": "light_ai",
     "default": true,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [],
     "cost": "model",
@@ -36,6 +37,9 @@
     "default": true,
     "permissions": [
       "microphone"
+    ],
+    "asks_permissions": [
+      "inputMonitoring"
     ],
     "required_services": [
       "tts",
@@ -76,6 +80,7 @@
       "screenRecording",
       "browserAutomation"
     ],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [],
     "cost": "local",
@@ -130,6 +135,7 @@
     "permissions": [
       "screenRecording"
     ],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [],
     "cost": "model",
@@ -163,6 +169,7 @@
     "id": "daily_brief",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [
       "screen_awareness"
@@ -199,7 +206,8 @@
   {
     "id": "coding_sessions",
     "default": false,
-    "permissions": [
+    "permissions": [],
+    "asks_permissions": [
       "automation"
     ],
     "required_services": [],
@@ -236,6 +244,7 @@
     "id": "personal_agent",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [
       "light_ai|harness_bridge"
@@ -277,7 +286,8 @@
   {
     "id": "harness_bridge",
     "default": false,
-    "permissions": [
+    "permissions": [],
+    "asks_permissions": [
       "automation"
     ],
     "required_services": [],
@@ -313,6 +323,7 @@
       "accessibility",
       "screenRecording"
     ],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [
       "light_ai|harness_bridge"
@@ -338,6 +349,7 @@
     "id": "external_access",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [
       "light_ai|harness_bridge"
@@ -366,6 +378,7 @@
     "id": "motion_generation",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [
       "motion"
     ],
@@ -396,6 +409,7 @@
     "id": "motion_capture",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [
       "mocap"
     ],
@@ -423,6 +437,7 @@
     "id": "scene_studio",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [],
     "cost": "local",

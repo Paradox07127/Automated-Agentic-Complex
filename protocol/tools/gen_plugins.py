@@ -9,7 +9,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = "protocol/plugins/plugins.json"
 # Every field each plug-in has; a dict holds the fields of an object, a list is of strings.
-SCHEMA = {"id": str, "default": bool, "permissions": list, "required_services": list,
+# `permissions`: grants the plug-in cannot work without; `asks_permissions`: grants one of its actions asks for when first used.
+SCHEMA = {"id": str, "default": bool, "permissions": list, "asks_permissions": list, "required_services": list,
           "requires": list, "cost": str, "outbound": list,
           "agentd": {"routes": list}, "shell": {"subsystems": list}, "web": {"pages": list, "settings": list}}
 # What only one plug-in may own; routes and shell subsystems may be shared, on while any of their owners is.

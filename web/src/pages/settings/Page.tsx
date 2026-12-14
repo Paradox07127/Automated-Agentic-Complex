@@ -198,7 +198,7 @@ function SettingsBody() {
   if (data.view.voice?.state === 'unreachable') attention.tts = t('page.attention.voice');
   const pluginsOn = pluginsSavedOn(running, model.vals);
   for (const p of perms) {
-    const users = permUsers(p.kind, pluginsOn, model.vals.sysnotify === true);
+    const users = permUsers(p.kind, pluginsOn, model.vals.sysnotify === true, true);
     if ((p.state === 'denied' || p.state === 'notDetermined') && users.length) attention[p.kind] = t('perms.attention', { perm: p.label, features: users.join(t('listSep')) });
   }
   const engine = runtime && engineStop(model.vals, runtime, data.models.data ?? null);

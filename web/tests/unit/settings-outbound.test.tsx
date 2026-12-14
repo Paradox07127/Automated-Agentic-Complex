@@ -56,7 +56,7 @@ afterEach(() => {
 describe(' 观察: 外部数据流向', () => {
   const plate = () => screen.getByRole('region', { name: '外发总览' });
   // Each reading sent out now names its service in its button; the names of those readings.
-  const out = () => within(plate()).queryAllByRole('button', { name: /：送到.+，前往设置$/ }).map((b) => b.getAttribute('aria-label')!.split('：')[0]);
+  const out = () => within(plate()).queryAllByRole('button', { name: /：送到.+，前往设置$/ }).map((b) => b.getAttribute('aria-label')!.split('：')[0]!);
   const service = () => within(plate()).getByRole('button', { name: /^模型服务：/ }).getAttribute('aria-label');
 
   it('lists the readings that leave, the role kernel they go to and the redaction state', () => {

@@ -4,6 +4,7 @@ export const PLUGINS = [
     "id": "light_ai",
     "default": true,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [],
     "cost": "model",
@@ -37,6 +38,9 @@ export const PLUGINS = [
     "default": true,
     "permissions": [
       "microphone"
+    ],
+    "asks_permissions": [
+      "inputMonitoring"
     ],
     "required_services": [
       "tts",
@@ -77,6 +81,7 @@ export const PLUGINS = [
       "screenRecording",
       "browserAutomation"
     ],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [],
     "cost": "local",
@@ -131,6 +136,7 @@ export const PLUGINS = [
     "permissions": [
       "screenRecording"
     ],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [],
     "cost": "model",
@@ -164,6 +170,7 @@ export const PLUGINS = [
     "id": "daily_brief",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [
       "screen_awareness"
@@ -200,7 +207,8 @@ export const PLUGINS = [
   {
     "id": "coding_sessions",
     "default": false,
-    "permissions": [
+    "permissions": [],
+    "asks_permissions": [
       "automation"
     ],
     "required_services": [],
@@ -237,6 +245,7 @@ export const PLUGINS = [
     "id": "personal_agent",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [
       "light_ai|harness_bridge"
@@ -278,7 +287,8 @@ export const PLUGINS = [
   {
     "id": "harness_bridge",
     "default": false,
-    "permissions": [
+    "permissions": [],
+    "asks_permissions": [
       "automation"
     ],
     "required_services": [],
@@ -314,6 +324,7 @@ export const PLUGINS = [
       "accessibility",
       "screenRecording"
     ],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [
       "light_ai|harness_bridge"
@@ -339,6 +350,7 @@ export const PLUGINS = [
     "id": "external_access",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [
       "light_ai|harness_bridge"
@@ -367,6 +379,7 @@ export const PLUGINS = [
     "id": "motion_generation",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [
       "motion"
     ],
@@ -397,6 +410,7 @@ export const PLUGINS = [
     "id": "motion_capture",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [
       "mocap"
     ],
@@ -424,6 +438,7 @@ export const PLUGINS = [
     "id": "scene_studio",
     "default": false,
     "permissions": [],
+    "asks_permissions": [],
     "required_services": [],
     "requires": [],
     "cost": "local",

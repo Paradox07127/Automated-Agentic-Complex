@@ -361,9 +361,9 @@ describe('系统权限 a feature that is off needs', () => {
   });
 
   it('mark the tab once a feature that is on needs one, naming the permission and the feature', async () => {
-    pluginsOn('coding_sessions');
+    pluginsOn('screen_awareness');
     await page();
-    await waitFor(() => expect(tabMark()).toBe('有需要注意的设置（自动化（终端）未允许，智能体会话在用）'));
-    expect(document.querySelector('[data-row="automation"] [data-k="attn"]')).not.toBeNull();
+    await waitFor(() => expect(tabMark()).toBe('有需要注意的设置（自动化（浏览器）未允许，屏幕感知在用）'));
+    expect(document.querySelector('[data-row="browserAutomation"] [data-k="attn"]')).not.toBeNull();
   });
 });
