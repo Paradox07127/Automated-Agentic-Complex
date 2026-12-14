@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { collectErrors } from './shots.ts';
-import { A1, CODE_FAILED, CODE_REVIEW, T1 } from '../../src/mock/fixtures/ids';
+import { CODE_FAILED, CODE_REVIEW, T1 } from '../../src/mock/fixtures/ids';
 
 const open = (page: Page, hash: string) => page.goto(`main.html#${hash}${hash.includes('?') ? '&' : '?'}still=1`);
 
@@ -41,10 +41,10 @@ test('earlier versions are reachable under 版本', async ({ page }) => {
 
 test('a dangerous approval names its rule in words', async ({ page }) => {
   const errors = collectErrors(page);
-  await open(page, `/overview?plugins=daily_brief&focus=item-${A1}`);
-  // The urgent card keeps its rule in its 详情 fold.
-  await page.locator(`main [data-item="${A1}"]`).getByRole('button', { name: /^详情/ }).click();
-  await expect(page.locator('main').getByText('命中危险规则：强制递归删除')).toBeVisible();
+  // The home disc decides the first waiting item, here the dangerous one.
+  await open(page, '/home?plugins=all');
+  const card = page.locator('main [data-g="map"]').getByRole('group', { name: /rm -rf build\// });
+  await expect(card.getByText('命中危险规则：强制递归删除')).toBeVisible();
   await expect(page.locator('main')).not.toContainText('rm_recursive');
   expect(errors).toEqual([]);
 });

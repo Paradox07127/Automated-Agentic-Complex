@@ -97,11 +97,11 @@
   transition: background-color var(--ef-dur-g-btn) linear;
 }
 
-.row:has(> .hit:hover) {
+.row:has(> .hit):hover:not(:has(> .end:hover)) {
   background: color-mix(in srgb, var(--ef-g-wiki-sel) 90%, var(--ef-text-1));
 }
 
-.row:has(> .hit:active) {
+.row:has(> .hit):active:not(:has(> .end:active)) {
   background: color-mix(in srgb, var(--ef-g-wiki-sel) 84%, var(--ef-text-1));
 }
 
@@ -122,6 +122,12 @@
   all: unset;
   position: absolute;
   inset: 0;
+  cursor: pointer;
+}
+
+/* Title and sub sit above the button too, so their titles show on hover; a click on them still reaches the row. */
+.row:has(> .hit) > :is(.title, .sub) {
+  position: relative;
   cursor: pointer;
 }
 

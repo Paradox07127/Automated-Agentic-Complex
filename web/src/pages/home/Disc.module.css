@@ -31,6 +31,8 @@
   border-left: 3px solid var(--ef-accent);
   background: color-mix(in srgb, var(--ef-raised) 92%, transparent);
   box-shadow: var(--ef-shadow-card);
+  /* Its own layer in the tilted stage: without it a pressed button that sinks loses the click's hit test. */
+  transform: translateZ(0);
 }
 
 .focusT {

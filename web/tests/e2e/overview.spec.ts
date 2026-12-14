@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { A1, A2, Q1 } from '../../src/mock/fixtures/ids';
 import { collectErrors } from './shots.ts';
 
 // 每日简报 on 总览: the four tabs, the readout band, the loading demo, the first screen at 1280×800, no 免打扰 menu and expiring approvals.
@@ -37,10 +38,10 @@ test('loading: a skeleton, one 读取中 in the command bar, no numbers', async 
   await expect(page.getByRole('navigation', { name: '主导航' })).toContainText('读取中');
 });
 
-test('overview-default (每日简报): the first paper card and the running rows are on the first screen', async ({ page }) => {
+test('overview-default (每日简报): the first 待处理 row and the running rows are on the first screen', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&still=1');
-  await inFirstScreen(page.locator('section[aria-label="待处理"] [data-stub="Paper"]'));
+  await inFirstScreen(page.locator('section[aria-label="待处理"] [data-pending-row]').first());
   const running = page.locator('section[aria-label="进行中"] [data-run]');
   expect(await running.count()).toBeGreaterThan(0);
   for (const el of await running.all()) await inFirstScreen(el);
@@ -55,18 +56,22 @@ test('overview: the header has no 免打扰 menu, which is on her wheel', async 
   expect(errors).toEqual([]);
 });
 
-test('overview: expired approvals leave the 01 count and the card moves to the next open item', async ({ page }) => {
+test('overview: expired approvals leave the 待处理 count and the first row moves to the next open item', async ({ page }) => {
   const errors = collectErrors(page);
   await page.clock.install();
   await page.goto('main.html#/overview?plugins=all');
   const sec = page.locator('section[aria-label="待处理"]');
-  const head = sec.locator('[data-stub="SecHead"]');
-  await expect(head).toContainText('[5]');
+  const count = sec.locator('header > .num');
+  const rows = sec.locator('[data-pending-row]');
+  await expect(count).toHaveText('5');
+  await expect(rows.first()).toHaveAttribute('data-pending-row', A1);
   await page.clock.fastForward(30_000);
-  await expect(head).toContainText('[4]');
-  await expect(sec.locator('[data-pending-row]')).toHaveCount(3);
+  await expect(count).toHaveText('4');
+  await expect(rows).toHaveCount(4);
+  await expect(sec.locator(`[data-pending-row="${A2}"]`)).toHaveCount(0);
   await page.clock.fastForward(32_000);
-  await expect(head).toContainText('[2]');
-  await expect(sec.locator('[data-stub="ApprovalCard"]')).toHaveCount(0);
+  await expect(count).toHaveText('2');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toHaveAttribute('data-pending-row', Q1);
   expect(errors).toEqual([]);
 });

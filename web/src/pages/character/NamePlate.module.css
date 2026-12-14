@@ -16,6 +16,7 @@
 .name {
   max-width: 100%;
   overflow: hidden;
+  pointer-events: auto;
   font: var(--ef-fw-wide) var(--ef-fs-watermark) / 1.1 var(--ef-font-wide);
   letter-spacing: 0.02em;
   text-overflow: ellipsis;
@@ -46,6 +47,7 @@
 .vid {
   min-width: 0;
   overflow: hidden;
+  pointer-events: auto;
   text-overflow: ellipsis;
 }
 

@@ -1,23 +1,38 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { A1, T1 } from '../../src/mock/fixtures/ids';
 import { collectErrors } from './shots.ts';
 
 // 今天: what the removed 任务 and 观察 pages checked, on the page that took them over (old links, details, activity, sizes).
 
-// The task detail has a 待处理 section of its own.
-const need = (page: Page) => page.locator('section[aria-label="待处理"][data-stub="Fold"]');
-
-test('今天 has the 待处理 card; approving it moves the card on', async ({ page }) => {
+test('今天 lists 待处理 as rows, the dangerous one in red, and 去任务页处理 opens the tasks page', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('main.html#/overview?plugins=daily_brief&still=1');
-  await expect(page.locator('main[data-route-id="overview"]')).toBeVisible();
-  const card = need(page).locator(`[data-item="${A1}"]`);
+  await page.goto('main.html#/overview?plugins=all&still=1');
+  const need = page.locator('main section[aria-label="待处理"]');
+  await expect(need.locator('[data-pending-row]')).toHaveCount(5);
+  const row = need.locator(`[data-pending-row="${A1}"]`);
+  await expect(row).toContainText('rm -rf build/');
+  await expect(row).toContainText('危险');
+  await expect(row).toHaveAttribute('data-tone', 'danger');
+  // The brief decides nothing itself.
+  await expect(need.getByRole('button', { name: /^批准/ })).toHaveCount(0);
+  await need.getByRole('button', { name: '去任务页处理' }).click();
+  await expect(page.locator('main[data-route-id="tasks"]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the home disc has the 待处理 card; approving it moves the card on', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/home?plugins=all&still=1');
+  const disc = page.locator('main [data-g="map"]');
+  const card = disc.getByRole('group', { name: /rm -rf build\// });
   await expect(card).toContainText('rm -rf build/');
+  await expect(disc.getByRole('button', { name: /待处理 5 项/ })).toBeVisible();
   // A1 is dangerous: 批准 turns into 确认批准, and the second click decides.
   await card.getByRole('button', { name: /^批准/ }).click();
   await card.getByRole('button', { name: /^确认批准/ }).click();
   await expect(card).toHaveCount(0);
-  await expect(need(page).locator('[data-item]')).toHaveCount(1);
+  await expect(disc.getByRole('group', { name: /^审批：/ })).toBeVisible();
+  await expect(disc.getByRole('button', { name: /待处理 4 项/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

@@ -58,6 +58,8 @@ const elapsed = (ms: number) => (ms < 1000 ? i18next.t('overview:running.justSta
 interface LineProps {
   title: string;
   meta: ReactNode;
+  /** The full last line when `meta` is not plain text. */
+  metaTitle?: string;
   state: ReactNode;
   cap: ReactNode;
   label: string;
@@ -67,12 +69,13 @@ interface LineProps {
 }
 
 /** One deep grey row: title, last line, then its state and a caption at the right. */
-function Line({ title, meta, state, cap, label, onClick, idle }: LineProps) {
+function Line({ title, meta, metaTitle, state, cap, label, onClick, idle }: LineProps) {
   return (
     <DRow
       tone={idle ? undefined : 'run'}
       title={title}
       sub={meta}
+      subTitle={metaTitle}
       end={
         <>
           {state}
@@ -135,6 +138,7 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
           {s.last_line ? ` │ ${tr('running.quote', { text: s.last_line })}` : ''}
         </>
       }
+      metaTitle={`${s.agent} │ ${dirOf(s.cwd)}${s.last_line ? ` │ ${tr('running.quote', { text: s.last_line })}` : ''}`}
       state={<StatusTagOrLamp state={state} label={text} />}
       cap={<span className="num">{elapsed(now - (r.started ?? s.since))}</span>}
       label={tr(s.own && s.task_id ? 'running.sessionTask' : 'running.sessionGo', { agent: s.agent, title: s.title, state: text })}

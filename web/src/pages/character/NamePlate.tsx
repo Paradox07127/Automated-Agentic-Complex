@@ -7,12 +7,16 @@ export function NamePlate({ name, voice }: { name: string; voice: string }) {
   const { t } = useTranslation('common');
   return (
     <div className={styles.plate} data-nameplate-low="">
-      <b className={styles.name}>{name}</b>
+      <b className={styles.name} title={name}>
+        {name}
+      </b>
       <span className={styles.voice}>
         <Icon name="mic" size={14} />
         <span>{t('nav.voiceStyle')}</span>
         <i className={styles.dot} aria-hidden="true" />
-        <span className={styles.vid}>{voice}</span>
+        <span className={styles.vid} title={voice}>
+          {voice}
+        </span>
       </span>
     </div>
   );

@@ -34,6 +34,8 @@ export interface DRowProps {
   title: ReactNode;
   /** After the title in the meta ink; it gives way first. */
   sub?: ReactNode;
+  /** The full sub as a tooltip when `sub` is not plain text. */
+  subTitle?: string | undefined;
   /** At the right end; its own buttons stay above the row's. */
   end?: ReactNode;
   /** danger and fail: a red left edge; run: the running blue one. */
@@ -49,7 +51,7 @@ export interface DRowProps {
 }
 
 /** One deep grey row, dark in both themes: title, sub, end; the whole row opens what it names or its body. */
-export function DRow({ title, sub, end, tone, label, onClick, body, disabled, ...data }: DRowProps) {
+export function DRow({ title, sub, subTitle, end, tone, label, onClick, body, disabled, ...data }: DRowProps) {
   const hit = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -67,11 +69,11 @@ export function DRow({ title, sub, end, tone, label, onClick, body, disabled, ..
       <div {...data} className={b.row} data-theme="dark" data-tone={tone} aria-disabled={disabled || undefined} onClick={press}>
         {act && <button ref={hit} type="button" className={b.hit} aria-label={label} aria-labelledby={label ? undefined : hasSub ? `${id}t ${id}s` : `${id}t`} aria-expanded={opens ? open : undefined} aria-controls={opens && open ? bodyId : undefined} />}
         {opens && <i className={b.chev} aria-hidden="true" />}
-        <span id={`${id}t`} className={b.title}>
+        <span id={`${id}t`} className={b.title} title={typeof title === 'string' ? title : undefined}>
           {title}
         </span>
         {hasSub && (
-          <span id={`${id}s`} className={b.sub}>
+          <span id={`${id}s`} className={b.sub} title={typeof sub === 'string' ? sub : subTitle}>
             {sub}
           </span>
         )}

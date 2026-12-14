@@ -94,7 +94,11 @@ export function Disc({ title, her, urgent, act, go }: DiscProps) {
   const first = urgent?.[0];
   return (
     <section className={styles.disc} aria-label={title} data-g="map">
-      {her && <span className={styles.nowS}>{her}</span>}
+      {her && (
+        <span className={styles.nowS} title={her}>
+          {her}
+        </span>
+      )}
       {first && <Focus key={requestKey(first)} item={first} act={act} go={go} />}
       {urgent === null ? (
         <p className={styles.calm}>{t('status.conn.failed')}</p>
