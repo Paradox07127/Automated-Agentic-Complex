@@ -16,7 +16,7 @@ test('a failed send under the model banner adds no fix the banner already offers
   expect(errors).toEqual([]);
 });
 
-test('打开内核设置 jumps to 设置 › 内核', async ({ page }) => {
+test('打开内核设置 jumps to 设置 › AI 引擎', async ({ page }) => {
   await page.goto('tests/fixtures/catalog/index.html#?c=FixCard&d=nav&still=1');
   const card = page.locator('[data-stub="FixCard"]');
   await expect(card).toContainText('对话用的模型账号登录已过期');

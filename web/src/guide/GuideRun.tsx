@@ -4,6 +4,7 @@ import { Btn, CharacterArt, Icon } from '../ui';
 import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, shownAfter, type Box } from './engine';
 import type { Narrator } from './narrate';
 import type { GuideTour } from './tours';
+import { navigate } from '../shell/nav';
 import styles from './Guide.module.css';
 
 /** A strong step without a target takes a click anywhere only this long after it opens, so a click meant for the last step does not skip it. */
@@ -91,13 +92,17 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   // The frame and the card follow the target as the window resizes, the page scrolls or the target moves.
   useLayoutEffect(() => {
     if (!step) return;
+    if (step.at) navigate(step.at);
     anchor.current = null;
     setBox(null);
     let frame = 0;
     let lost: number | null = null;
     const measure = () => {
       if (step.target) {
-        if (!anchor.current?.isConnected || anchor.current.closest('[data-page-exit]')) anchor.current = anchorOf(step.target);
+        if (!anchor.current?.isConnected || anchor.current.closest('[data-page-exit]')) {
+          anchor.current = anchorOf(step.target);
+          anchor.current?.scrollIntoView?.({ block: 'nearest' });
+        }
         if (anchor.current) {
           lost = null;
           const b = boxOf(anchor.current);

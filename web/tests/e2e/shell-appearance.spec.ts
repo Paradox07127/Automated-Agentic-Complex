@@ -69,7 +69,7 @@ test('focus follows the picked tab, so no tab that is not selected draws a ring 
 });
 
 test('tabs that do not fit show an arrow at that end, the arrow scrolls them into view, and a picked tab scrolls in', async ({ page }) => {
-  // A 700 wide window leaves some of the nine settings tabs out.
+  // A 700 wide window leaves some of the settings tabs out.
   await page.setViewportSize({ width: 700, height: 600 });
   await page.goto('main.html#/settings?still=1');
   const nav = page.getByRole('navigation', { name: '主导航' });
@@ -81,6 +81,7 @@ test('tabs that do not fit show an arrow at that end, the arrow scrolls them int
       const r = el.getBoundingClientRect();
       return r.left >= p.left && r.right <= p.right;
     });
+  await expect(next).toBeVisible();
   const all = await nav.locator('[data-slot="tabs"] [role="tab"]').evaluateAll((els) => els.map((e) => e.getAttribute('title')!));
   const [first, last] = [all[0]!, all.at(-1)!];
   const plate = nav.locator('[data-slot="tabs"]');
@@ -97,12 +98,12 @@ test('tabs that do not fit show an arrow at that end, the arrow scrolls them int
   await expect(next).toBeVisible();
   await expect(prev).toBeHidden();
   expect(await shown(last)).toBe(false);
-  // Each arrow press pages one plate width, until the end cell is in.
-  for (let i = 0; i < 3 && !(await shown(last)); i++) await press(next);
+  // Each arrow press pages one plate width, until nothing is left on that side.
+  for (let i = 0; i < 3 && (await next.isVisible()); i++) await press(next);
   await expect.poll(() => shown(last)).toBe(true);
   await expect(next).toBeHidden();
   await expect(prev).toBeVisible();
-  for (let i = 0; i < 3 && !(await shown(first)); i++) await press(prev);
+  for (let i = 0; i < 3 && (await prev.isVisible()); i++) await press(prev);
   await expect(next).toBeVisible();
   await expect.poll(() => shown(first)).toBe(true);
   await expect(prev).toBeHidden();

@@ -224,11 +224,11 @@ describe('startTour', () => {
     );
     const { rerender } = render(view('chat'));
     act(() => startTour('teach-model'));
-    expect(window.location.hash).toContain('#/settings?group=kernel');
+    expect(window.location.hash).toContain('#/settings?group=perm');
     rerender(view('settings'));
     const row = anchor('unused', { left: 200, top: 200, width: 600, height: 48 });
     delete row.dataset.guide;
-    row.dataset.navTarget = 'set-aiState';
+    row.dataset.navTarget = 'set-plugins.light_ai';
     await waitFor(() => expect(card()).not.toBeNull(), { timeout: 3000 });
     expect(card()?.getAttribute('data-guide-card')).toBe('teach-model');
     fireEvent.keyDown(window, { key: 'Escape' });

@@ -18,6 +18,8 @@ export interface GuideStep {
   gesture?: 'click' | 'drag';
   /** A strong step that also moves on with 下一步: its target is a switch the user may already have on. */
   next?: boolean;
+  /** Where the step's target is, when not where the step before left the user. */
+  at?: NavTarget;
 }
 
 /**
@@ -129,11 +131,11 @@ export const TOURS: readonly GuideTour[] = [
     id: 'teach-model',
     page: 'settings',
     kind: 'strong',
-    start: { page: 'settings', group: 'kernel' },
-    // 当前内核 shows only while AI 对话 is on; its switch is in 功能, this row says whether it is.
+    start: { page: 'settings', group: 'perm' },
+    // 当前内核 shows only while AI 对话 is on.
     steps: [
-      { target: 'set-aiState', speaker: 'tip', next: true },
-      { target: 'set-kcur', speaker: 'tip', next: true },
+      { target: 'set-plugins.light_ai', speaker: 'tip', next: true },
+      { target: 'set-kcur', speaker: 'tip', next: true, at: { page: 'settings', group: 'kernel' } },
       { speaker: 'her' },
     ],
   }),
