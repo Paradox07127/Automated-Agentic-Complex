@@ -34,6 +34,7 @@ export const BAND: Record<PluginId, { desc: string; tip: string; perms?: Permiss
   external_access: bandText('external_access'),
   motion_generation: bandText('motion_generation'),
   motion_capture: bandText('motion_capture'),
+  scene_studio: bandText('scene_studio'),
   harness_bridge: bandText('harness_bridge'),
 };
 

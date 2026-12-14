@@ -25,7 +25,7 @@ from release import release_guard
 from harness_runtime import LAYOUT, validate_runtime
 import build_components
 import component_manifest
-from package_windows import ELECTRON_APP_FILES, velopack_sdk_files
+from package_windows import ELECTRON_APP_FILES, electron_app_files, velopack_sdk_files
 import source_fingerprint
 
 
@@ -82,7 +82,7 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
     source = json.loads((Path(electron_dir) / 'package.json').read_text())
     if source['main'] not in ELECTRON_APP_FILES: raise ValueError('electron_main_not_built: ' + source['main'])
     app = host / 'Resources/app'
-    for relative in ELECTRON_APP_FILES + VELOPACK_SDK_FILES:
+    for relative in electron_app_files(electron_dir) + VELOPACK_SDK_FILES:
         (app / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(Path(electron_dir) / relative, app / relative)
     write_json(app / 'package.json', dict(name=source['name'], productName=product_name, version=app_version,

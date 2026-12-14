@@ -133,4 +133,11 @@ PLUGINS = [{'id': 'light_ai',
   'required_services': ['mocap'],
   'agentd': {'routes': ['/mocap']},
   'shell': {'subsystems': []},
-  'web': {'pages': [], 'settings': ['services.mocapToken']}}]
+  'web': {'pages': [], 'settings': ['services.mocapToken']}},
+ {'id': 'scene_studio',
+  'default': False,
+  'permissions': [],
+  'required_services': [],
+  'agentd': {'routes': []},
+  'shell': {'subsystems': []},
+  'web': {'pages': [], 'settings': []}}]

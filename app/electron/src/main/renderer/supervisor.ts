@@ -8,6 +8,7 @@ import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { localScenes } from './scenes.ts';
+import { activeStudio, studioLaunch, studioScenes } from './studio.ts';
 import { i18n } from '../../common/i18n.ts';
 import { Backoff, type ChildState, failedState, failureReason, launchFailure, sameState, stateText } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
@@ -441,6 +442,26 @@ export class RendererSupervisor {
     this.startupFailure = null;
     this.setLoading({ kind: 'loading', character, stage: 'starting' });
     const settings = this.options.settings();
+    const project = activeStudio(settings);
+    if (project) {
+      const room = studioScenes(this.config.supportDir, character, project)[0];
+      if (!room || !link) {
+        this.clearStartupStatus();
+        return this.setState({ kind: 'failed', reason: i18n.t('settingsItems:messages.studioMissing') });
+      }
+      try {
+        const provider = studioLaunch(this.config.supportDir, room, platform, link.path, startupPath, character);
+        if (this.launch(provider.executable, provider.args, provider)) {
+          this.setState({ kind: 'running' });
+          this.watchStartup(this.generation, startupPath, character, seconds(), 'starting');
+        }
+      } catch (e) {
+        this.clearStartupStatus();
+        this.log('Scene renderer: ' + String(e));
+        this.setState({ kind: 'failed', reason: i18n.t('settingsItems:messages.studioMissing') });
+      }
+      return;
+    }
     const args = rendererArguments({ config: this.config, settings, state: this.options.state(), character,
       parentPid: process.pid, startupPath, socketPath: link?.path ?? null, captureDir: this.options.captureDir,
       placement: this.options.placement?.(character, settings) ?? null, platform: this.options.platform,
@@ -493,7 +514,7 @@ export class RendererSupervisor {
 
   /** Spawns with stdout and stderr appended to `<support>/logs/avatar.log`; false (and failed) when it cannot. An exit on its
    *  own logs the last `error:` line this run wrote there as its cause. */
-  private launch(executable: string, args: string[]): boolean {
+  private launch(executable: string, args: string[], provider?: ReturnType<typeof studioLaunch>): boolean {
     this.setState({ kind: 'starting' });
     this.generation += 1;
     const gen = this.generation;
@@ -505,8 +526,17 @@ export class RendererSupervisor {
     const began = performance.now();
     const child = spawnWithLog(avatarLog, (fd, size) => {
       logStart = size;
-      return spawn(executable, args, { windowsHide: true, env: rendererEnvironment(args, this.config.supportDir), stdio: ['ignore', fd, fd] });
+      const env = rendererEnvironment(provider ? [] : args, this.config.supportDir);
+      if (provider) Object.assign(env, provider.env);
+      return spawn(executable, args, { windowsHide: !provider, env, stdio: ['ignore', fd, fd] });
     });
+    if (provider) {
+      const cleanup = () => {
+        try { provider.dispose(); } catch (e) { this.log('Scene cleanup: ' + String(e)); }
+      };
+      if (typeof child === 'string') cleanup();
+      else child.once('close', cleanup);
+    }
     if (typeof child === 'string') {
       this.setState({ kind: 'failed', reason: child });
       return false;

@@ -11,7 +11,8 @@
     "computer_use": false,
     "external_access": false,
     "motion_generation": false,
-    "motion_capture": false
+    "motion_capture": false,
+    "scene_studio": false
   },
   "items": {
     "generation": {"state": "unavailable", "reason": "missing_api_key"},

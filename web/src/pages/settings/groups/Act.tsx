@@ -53,6 +53,7 @@ export function ActGroup() {
         <Band plugin="external_access" />
         <Band plugin="motion_generation" />
         <Band plugin="motion_capture" />
+        <Band plugin="scene_studio" />
       </SetSection>
 
       <PermSection open={[item, hl].some((x) => x != null && PERM_KINDS.has(x))} />

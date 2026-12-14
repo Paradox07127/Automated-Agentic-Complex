@@ -335,6 +335,22 @@ export const PLUGINS = [
         "services.mocapToken"
       ]
     }
+  },
+  {
+    "id": "scene_studio",
+    "default": false,
+    "permissions": [],
+    "required_services": [],
+    "agentd": {
+      "routes": []
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
   }
 ] as const;
 

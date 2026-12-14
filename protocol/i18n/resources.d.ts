@@ -638,6 +638,7 @@ export interface Resources {
     },
     "scene": {
       "background": "切换全屏角色的背景",
+      "interact": "按住 Shift 点击场景中的道具，或在动作列表里选择互动",
       "requiresFull": "请先在行为设置中将活动范围改为全屏",
       "failed": "{{what}}未完成：{{reason}}"
     },
@@ -6204,7 +6205,8 @@ export interface Resources {
     "computer_use": "电脑操作",
     "external_access": "外部智能体接入",
     "motion_generation": "动作生成",
-    "motion_capture": "视频动捕"
+    "motion_capture": "视频动捕",
+    "scene_studio": "高精度三维场景"
   };
   "settings": {
     "general": {
@@ -6786,6 +6788,7 @@ export interface Resources {
         "external_access": "MCP CLI 接入 外部智能体",
         "motion_generation": "Kimodo 动作 生成 GPU",
         "motion_capture": "视频 动捕 动作 捕捉 手部 表情 眼神",
+        "scene_studio": "三维 场景 客栈 背景 光照",
         "screen_awareness": "观察 屏幕 活动 注意力 窗口文本 时间线 浏览器",
         "screen_reading": "识读 截图 剪贴板 选中文本",
         "coding_sessions": "Claude Code Codex 会话 日志 审批 Claude Code Codex 会话 日志 工具 输入 输出 结果",
@@ -7077,6 +7080,10 @@ export interface Resources {
       "motion_generation": {
         "desc": "用一句文字描述，为角色生成新的动作。",
         "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「设置 › 服务」中配置。修改后需重启后台服务生效。"
+      },
+      "scene_studio": {
+        "desc": "在「画面」里选择完整建模的交互场景。",
+        "tip": "需要本机安装 Blender 5.3 和对应角色的场景工程。选择场景后才启动，使用工程内的装扮与动作，显卡负载较高。关闭后恢复普通角色。"
       },
       "motion_capture": {
         "desc": "从视频里提取身体、手指和表情动作，套用到当前角色上。",
@@ -8248,6 +8255,7 @@ export interface Resources {
       }
     },
     "messages": {
+      "studioMissing": "未找到 Blender 5.3 或对应的场景工程。请检查安装位置或关闭高精度三维场景。",
       "sceneMissing": "找不到所选场景，请重新选择",
       "noGlass": "需要 Windows 11 22H2 或更高版本以启用磨砂效果",
       "brokenHotkey": "配置中的「{{raw}}」不是有效的快捷键格式，已按默认值显示",

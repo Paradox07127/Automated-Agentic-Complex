@@ -112,6 +112,7 @@ const RAW: Raw[] = [
   ['plugins.external_access', 'perm', 'abilities', 'plugins:external_access'],
   ['plugins.motion_generation', 'perm', 'abilities', 'plugins:motion_generation'],
   ['plugins.motion_capture', 'perm', 'abilities', 'plugins:motion_capture'],
+  ['plugins.scene_studio', 'perm', 'abilities', 'plugins:scene_studio'],
   ['perms', 'perm', 'permissions'],
   ['screenRecording', 'perm', 'permissions'],
   ['accessibility', 'perm', 'permissions'],

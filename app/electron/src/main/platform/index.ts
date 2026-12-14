@@ -1,6 +1,6 @@
 // The only module that reads process.platform; the rest of the shell asks it.
 import { execFile, execFileSync } from 'node:child_process';
-import { chmodSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join, posix, win32 } from 'node:path';
@@ -481,4 +481,18 @@ export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<Ma
 export function playAlert(beep: () => void): void {
   if (mac) execFile('/usr/bin/afplay', ['/System/Library/Sounds/Glass.aiff'], { windowsHide: true }, () => {});
   else beep();
+}
+
+/** The optional scene engine is installed separately. Do not look it up on PATH or in a content pack. */
+export function studioEngine(platform: ShellPlatform): string | null {
+  if (platform === 'mac') {
+    const app = '/Applications/Blender.app/Contents/MacOS/Blender';
+    return existsSync(app) ? app : null;
+  }
+  const root = win32.join(windowsFolders(process.env).programFiles, 'Blender Foundation');
+  try {
+    const folders = readdirSync(root).filter((n) => /^Blender [0-9]+[.][0-9]+$/.test(n))
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+    return folders.map((n) => win32.join(root, n, 'blender.exe')).find((p) => existsSync(p)) ?? null;
+  } catch { return null; }
 }

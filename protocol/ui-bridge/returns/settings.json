@@ -92,6 +92,7 @@
         "plugins.external_access": false,
         "plugins.motion_generation": false,
         "plugins.motion_capture": false,
+        "plugins.scene_studio": false,
         "beh.sit": false,
         "beh.lean": false,
         "beh.depth": true,

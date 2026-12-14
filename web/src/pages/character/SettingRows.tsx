@@ -97,7 +97,8 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     return (
       <SRow key={mode.id} id={mode.id} title={mode.label} data-row={mode.id} data-nav-target={'set-' + mode.id}
         className={hl === mode.id ? rowStyles.hl : undefined} modified={changed}
-        desc={unavailable ? i18next.t('settingsItems:messages.sceneMissing') : small ? t('scene.requiresFull') : t('scene.background')}
+        desc={unavailable ? i18next.t('settingsItems:messages.sceneMissing') : small ? t('scene.requiresFull')
+          : selected.startsWith('box/studio:') ? t('scene.interact') : t('scene.background')}
         descTone={unavailable ? 'bad' : undefined}
         marks={pending.has(mode.id) && <EffectTag target="character" pending />}
         control={<>

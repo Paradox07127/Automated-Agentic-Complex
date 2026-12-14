@@ -45,6 +45,12 @@ RENDERER_LICENSES = {'lzfse-LICENSE.txt': ROOT / 'private/renderer/core/third_pa
 ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 
 
+def electron_app_files(electron_dir):
+    # Only a build with the private scene provider includes this optional controller.
+    studio = 'dist/scene_bridge.py'
+    return ELECTRON_APP_FILES + ((studio,) if (Path(electron_dir) / studio).is_file() else ())
+
+
 def velopack_sdk_files(native):
     """What main/velopack.ts imports from app/electron's node_modules at run time: the velopack package with the native
     module native of its lib/native/ and its loader @neon-rs/load."""
@@ -89,7 +95,7 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
     source = json.loads((Path(electron_dir) / 'package.json').read_text(encoding='utf-8'))
     if source['main'] not in ELECTRON_APP_FILES: raise ValueError('electron_main_not_built: ' + source['main'])
     app = host / 'resources/app'
-    for relative in ELECTRON_APP_FILES + VELOPACK_SDK_FILES:
+    for relative in electron_app_files(electron_dir) + VELOPACK_SDK_FILES:
         (app / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(Path(electron_dir) / relative, app / relative)
     write_json(app / 'package.json', dict(name=source['name'], productName=product_name, version=app_version,

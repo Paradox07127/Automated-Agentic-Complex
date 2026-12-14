@@ -50,7 +50,7 @@ class ElectronHostStageTests(unittest.TestCase):
         self.assertTrue(os.access(contents / 'MacOS/ac-helper', os.X_OK))
         app = self.resources / 'app'
         self.assertEqual(sorted(p.relative_to(app).as_posix() for p in app.rglob('*') if p.is_file()),
-                         ['dist/main.mjs', 'dist/native/preview.node', 'dist/preload.cjs',
+                         ['dist/main.mjs', 'dist/native/preview.node', 'dist/preload.cjs', 'dist/scene_bridge.py',
                           'node_modules/@neon-rs/load/LICENSE', 'node_modules/@neon-rs/load/dist/index.js', 'node_modules/@neon-rs/load/package.json',
                           'node_modules/velopack/lib/index.js', 'node_modules/velopack/lib/load.js',
                           'node_modules/velopack/lib/native/velopack_nodeffi_osx.node', 'node_modules/velopack/package.json', 'package.json'])

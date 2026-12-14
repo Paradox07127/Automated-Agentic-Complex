@@ -10,5 +10,6 @@
   "computer_use": "Computer Control",
   "external_access": "External Agent Access",
   "motion_generation": "Motion Generation",
-  "motion_capture": "Video Motion Capture"
+  "motion_capture": "Video Motion Capture",
+  "scene_studio": "Full-detail 3D scenes"
 }

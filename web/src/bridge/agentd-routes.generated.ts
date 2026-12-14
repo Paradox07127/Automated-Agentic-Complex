@@ -1119,6 +1119,7 @@ export interface CapabilitiesResponse {
     external_access: boolean;
     motion_generation: boolean;
     motion_capture: boolean;
+    scene_studio: boolean;
   };
   items: {
     generation: { state: string; reason: string | null };

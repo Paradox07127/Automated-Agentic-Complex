@@ -245,6 +245,7 @@
     }
   },
   "messages": {
+    "studioMissing": "Blender 5.3 or the scene project is missing. Check the installation or turn off full-detail 3D scenes.",
     "sceneMissing": "Scene unavailable. Choose another scene.",
     "noGlass": "Frosted glass needs Windows 11 22H2 or later",
     "brokenHotkey": "“{{raw}}” in the config file is not a valid shortcut, so the default is shown",

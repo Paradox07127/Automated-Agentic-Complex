@@ -9,6 +9,7 @@ import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
+import { activeStudio, studioScenes } from '../src/main/renderer/studio.ts';
 import { sceneArguments, rendererEnvironment } from '../src/main/renderer/supervisor.ts';
 
 for (const platform of ['mac', 'windows'] as const) {
@@ -28,7 +29,7 @@ for (const platform of ['mac', 'windows'] as const) {
     const ctx: OpsContext = {
       surface: 'main', routes, platform, config: { path, supportDir: root, devResources: null },
       agentd: null, store: null, diag: null, library: null, confirm: async () => true,
-      supervisor: { restartAvatar: () => { ++restarts; } } as OpsContext['supervisor'],
+      supervisor: { restartAvatar: () => { ++restarts; }, restartSoon: () => {} } as OpsContext['supervisor'],
       shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
       clipboard: { writeText: () => {} },
       dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
@@ -61,6 +62,37 @@ for (const platform of ['mac', 'windows'] as const) {
     assert.equal(restarts, 3);
     assert.equal(raw().unrelated, true);
     assert.equal(raw().scene_mode, 'off');
+
+    const room = join(root, 'scene-projects', 'reading');
+    mkdirSync(room, { recursive: true });
+    writeFileSync(join(room, 'scene.json'), JSON.stringify({ character: 'aster', label: 'Reading' }));
+    writeFileSync(join(room, 'scene.blend'), '');
+    const selected = { ...raw(), scene_mode: 'box', scene_id: 'studio:reading' };
+    ctx.avatar = { currentCharacter: 'aster' } as OpsContext['avatar'];
+    assert.equal(activeStudio(selected), null);
+    assert.deepEqual(await choices(), []);
+    assert.ok((await save(selected.scene_id)).error);
+    assert.equal(restarts, 3);
+
+    const enabled = { ...selected, plugins: { scene_studio: true } };
+    writeFileSync(path, JSON.stringify(enabled));
+    assert.deepEqual(await choices(), [{ value: selected.scene_id, label: 'Reading' }]);
+    assert.equal(activeStudio(enabled), selected.scene_id);
+    assert.equal(activeStudio({ ...enabled, viewport: 'window' }), null);
+    assert.equal(activeStudio({ ...enabled, scene_mode: 'off' }), null);
+    assert.equal(activeStudio({ ...enabled, scene_id: 'atrium' }), null);
+    assert.deepEqual(studioScenes(root, 'birch'), []);
+    assert.deepEqual(studioScenes(root, 'aster', 'studio:../reading'), []);
+    assert.deepEqual(active(), []);
+    rmSync(join(room, 'scene.blend'));
+    assert.equal(studioScenes(root, 'aster').length, 0);
+    assert.ok((await save(selected.scene_id)).error);
+    await call('save', { 'plugins.scene_studio': false });
+    assert.equal(raw().plugins.scene_studio, false);
+    assert.equal(raw().scene_mode, 'off');
+    assert.equal(raw().scene_id, '');
+    assert.equal(activeStudio(raw()), null);
+    assert.equal(restarts, 4);
   });
 }
 

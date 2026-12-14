@@ -10,5 +10,6 @@
   "computer_use": "PC操作",
   "external_access": "外部エージェント接続",
   "motion_generation": "モーション生成",
-  "motion_capture": "動画モーションキャプチャ"
+  "motion_capture": "動画モーションキャプチャ",
+  "scene_studio": "高精細な3Dシーン"
 }

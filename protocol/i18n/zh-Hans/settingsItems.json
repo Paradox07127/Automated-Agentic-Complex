@@ -245,6 +245,7 @@
     }
   },
   "messages": {
+    "studioMissing": "未找到 Blender 5.3 或对应的场景工程。请检查安装位置或关闭高精度三维场景。",
     "sceneMissing": "找不到所选场景，请重新选择",
     "noGlass": "需要 Windows 11 22H2 或更高版本以启用磨砂效果",
     "brokenHotkey": "配置中的「{{raw}}」不是有效的快捷键格式，已按默认值显示",
