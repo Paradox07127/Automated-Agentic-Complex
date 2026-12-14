@@ -68,6 +68,7 @@ export const PLUGINS = [
       "settings": [
         "perm.mute",
         "perm.voice_volume",
+        "perm.micDevice",
         "perm.tts",
         "keys.hk_ptt"
       ]

@@ -35,6 +35,7 @@
       "fields": {"pid": "int+", "name": "str?", "app_id": "str?"},
       "optional": {"path": "str?", "launched_at": "num?", "regular": "bool"}
     },
+    "mic_device": {"fields": {"id": "str+", "name": "str", "default": "bool"}},
     "audio_client": {
       "fields": {"pid": "int+", "app_id": "str?", "name": "str?", "running_input": "bool", "running_output": "bool?"}
     },
@@ -259,11 +260,19 @@
       "result": {"text": "str", "lines": "arr<ocr_line>", "languages": "arr<str>"},
       "errors": ["permission_denied", "window_gone", "capture_failed", "ocr_unavailable"]
     },
+    "mic.devices": {
+      "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 3000,
+      "description": "The audio inputs now: an id that stays the same across plugs and restarts, the system's name, and whether it is the system's default input. Opens no input.",
+      "params": {},
+      "result": {"devices": "arr<mic_device>"},
+      "errors": []
+    },
     "mic.start": {
       "group": "voice", "platforms": ["macos", "windows"], "timeout_ms": 120000,
+      "description": "device is a mic.devices id; absent, or naming an input that is not there, records the system's default input. The result's device is the id of the input recorded, null when none is (a test input).",
       "params": {"session": "str+", "locale": "str+"},
-      "params_optional": {"transcribe": "bool", "level_events": "bool"},
-      "result": {"session": "str+", "locale": "str", "sample_rate": "int+"},
+      "params_optional": {"transcribe": "bool", "level_events": "bool", "device": "str+"},
+      "result": {"session": "str+", "locale": "str", "sample_rate": "int+", "device": "str?"},
       "errors": ["permission_denied", "mic_busy", "no_audio_device", "locale_unsupported", "asr_unavailable", "model_missing"],
       "events": ["mic.level", "speech.partial"]
     },

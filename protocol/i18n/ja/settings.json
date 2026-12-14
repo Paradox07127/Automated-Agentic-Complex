@@ -694,6 +694,7 @@
     "proxy": "proxy HTTP_PROXY HTTPS_PROXY プロキシサーバー ネットワーク",
     "svc_llm": "Ollama vLLM 互換API openai モデルサービス URL ssh トンネル ローカル コマンド 起動スクリプト ログ key キー",
     "hk_ptt": "ボイス ショートカット",
+    "micDevice": "マイク 入力デバイス 録音 ヘッドセット 長押し 音声入力",
     "hk_quick": "ショートカット 入力",
     "hk_look": "スクリーンショット ショートカット 読み取り",
     "hk_hide": "ショートカット",

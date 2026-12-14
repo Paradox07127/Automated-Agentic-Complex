@@ -82,6 +82,7 @@ const ITEMS: Item[] = [
 const REGISTRY_ROWS: [string, string, string][] = [
   ['mute', 'speak', 'mute'],
   ['voice_volume', 'speak', 'voice_volume'],
+  ['micDevice', 'speak', 'mic_device'],
   ['proactive', 'speak', 'interaction_preset'],
   ['speakUp', 'speak', 'proactive_speech'],
   ['n_done', 'general', 'notify_done'],

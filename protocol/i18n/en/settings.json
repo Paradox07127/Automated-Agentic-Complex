@@ -705,6 +705,7 @@
     "proxy": "proxy HTTP_PROXY HTTPS_PROXY proxy server network",
     "svc_llm": "Ollama vLLM compatible API openai model service URL ssh tunnel local command start script log key",
     "hk_ptt": "voice shortcut",
+    "micDevice": "microphone mic input device recording headset hold to talk",
     "hk_quick": "shortcut input",
     "hk_look": "screenshot shortcut read",
     "hk_hide": "shortcut",

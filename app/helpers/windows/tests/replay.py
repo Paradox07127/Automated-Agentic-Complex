@@ -132,7 +132,7 @@ WATCHES = {'workspace.watch', 'presence.watch', 'input.watch', 'input.actions'}
 NULL_ON_WINDOWS = ('video_pids', 'capture_indicator')
 FOCUS_FIELDS = ('focus_role', 'focus_native_role', 'focus_window_role', 'focus_window_native_role',
                 'focus_window_subrole')
-VOICE = {'speech.model', 'speech.fetch', 'mic.start', 'mic.stop', 'ptt.register', 'ptt.unregister'}
+VOICE = {'speech.model', 'speech.fetch', 'mic.devices', 'mic.start', 'mic.stop', 'ptt.register', 'ptt.unregister'}
 MODELS = REPO / '.local/cache/helper-models'
 MODEL_FILES = {'model.int8.onnx': 239233841, 'tokens.txt': 315894, 'silero_vad.onnx': 643854}  # ops_voice.cpp's kModel
 # (SAPI culture, sentence, words the recognizer must return) for the TTS check.
@@ -1035,12 +1035,18 @@ def check_voice(checks, name, request, got):
                       f'{name} is ready, or missing with its bytes', f'answer {got!r:.300}')
     elif op == 'speech.fetch':
         checks.expect(result == {'session': params['session']}, f'{name} has the model in MODELS', f'answer {got!r:.300}')
+    elif op == 'mic.devices':
+        devices = (result or {}).get('devices', [])
+        print(f'note: {name} lists {len(devices)} inputs', flush=True)
+        checks.expect(result is not None and all(d['id'] for d in devices) and sum(d['default'] for d in devices) <= 1,
+                      f'{name} lists the inputs, at most one default', f'answer {got!a:.300}')
     elif op == 'mic.start':
         if error:
             print(f'note: {name} answers {error.get("code")} ({error.get("message")})', flush=True)
         checks.expect((result or {}).get('session') == params['session'] and result.get('sample_rate') == 16000
+                      and isinstance(result.get('device'), str)
                       or error.get('code') in ('no_audio_device', 'permission_denied'),
-                      f'{name} records, or this machine has no usable microphone', f'answer {got!r:.300}')
+                      f'{name} records an input, or this machine has no usable microphone', f'answer {got!r:.300}')
     elif op == 'mic.stop':
         checks.expect(error.get('code') == 'not_recording' or (result or {}).get('session') == params['session'],
                       f'{name} stops its session, or there is none', f'answer {got!r:.300}')
@@ -1073,15 +1079,19 @@ def voice(exe, checks):
     checks.expect(code(got) == 'locale_unsupported', 'voice mic.start fr-FR is locale_unsupported', f'answer {got!r:.300}')
     got = ask('mic.stop', session='v-none')
     checks.expect(code(got) == 'not_recording', 'voice mic.stop of no session', f'answer {got!r:.300}')
-    got = ask('mic.start', session='v-1', locale='en-US', transcribe=False, level_events=True)
+    inputs = ask('mic.devices').get('result', {}).get('devices', [])
+    default = next((d['id'] for d in inputs if d['default']), None)
+    checks.expect(all(d['id'] and isinstance(d['name'], str) for d in inputs) and (not inputs or default is not None),
+                  'voice mic.devices lists the active inputs, one the default', f'inputs {inputs!a:.300}')
+    got = ask('mic.start', session='v-1', locale='en-US', transcribe=False, level_events=True, device='c12-replay-absent')
     if not got.get('ok'):
         print(f'note: voice mic.start answers {code(got)} ({got.get("error", {}).get("message")}); not recorded',
               flush=True)
         checks.expect(code(got) in ('no_audio_device', 'permission_denied'),
                       'voice mic.start records, or this machine has no usable microphone', f'answer {got!r:.300}')
     else:
-        checks.expect(got.get('result') == {'session': 'v-1', 'locale': 'en-US', 'sample_rate': 16000},
-                      'voice mic.start en-US', f'answer {got!r:.300}')
+        checks.expect(got.get('result') == {'session': 'v-1', 'locale': 'en-US', 'sample_rate': 16000, 'device': default},
+                      'voice mic.start en-US of an absent input records the default one', f'answer {got!a:.300}')
         busy = ask('mic.start', session='v-2', locale='zh-CN', transcribe=False)
         checks.expect(code(busy) == 'mic_busy', 'voice a second mic.start is mic_busy', f'answer {busy!r:.300}')
         helper.wait_event(lambda e: False, 1.5)

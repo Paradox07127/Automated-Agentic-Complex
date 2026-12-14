@@ -90,6 +90,7 @@ const RAW: Raw[] = [
   ['plugins.voice', 'perm', 'chat', 'plugins:voice'],
   ['mute', 'perm', 'chat'],
   ['voice_volume', 'perm', 'chat', 'settingsItems:items.voice_volume'],
+  ['micDevice', 'perm', 'chat', 'settingsItems:items.mic_device'],
   ['tts', 'perm', 'chat', 'settings:feature.rows.tts'],
   ['uiLang', 'general', 'language', 'settingsItems:items.ui_language'],
   ['replyLang', 'general', 'language'],
@@ -382,7 +383,7 @@ type HelperBit = 'helperPushToTalk' | 'helperWindowText' | 'helperTypedText' | '
 
 /** Rows whose feature needs platform helper ops: the capability bit that says the running helper has them. */
 const ROW_HELPER: Readonly<Record<string, HelperBit>> = {
-  hk_ptt: 'helperPushToTalk', wintext: 'helperWindowText',
+  hk_ptt: 'helperPushToTalk', micDevice: 'helperPushToTalk', wintext: 'helperWindowText',
   typing: 'helperTypedText', actions: 'helperActionTimeline', hk_sel: 'helperSelectedText',
 };
 

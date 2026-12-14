@@ -36,7 +36,7 @@ const cases: ReturnCase[] = readdirSync(RETURNS).filter((f) => f.endsWith('.json
 /** The implemented ops that have a fixture. */
 const IMPLEMENTED = [
   'agentd.connection', 'agentd.request', 'app.info', 'app.action', 'app.look', 'app.runtime', 'supervisor.state', 'supervisor.restart', 'supervisor.usage', 'settings.schema',
-  'settings.read', 'settings.desktopShortcut', 'settings.save', 'settings.confirmDestructive', 'settings.previewDestructive', 'settings.validateHotkey', 'settings.validateProxy',
+  'settings.read', 'settings.desktopShortcut', 'settings.save', 'settings.confirmDestructive', 'settings.previewDestructive', 'settings.validateHotkey', 'settings.validateProxy', 'settings.microphones',
   'settings.wipeLocalData', 'files.pickFile', 'files.pickFolder', 'files.saveAgentdExport', 'open.url', 'open.artifact',
   'open.revealInFinder', 'clipboard.writeText', 'character.list', 'character.importPackage', 'character.removePackage', 'character.listImportedMotions',
   'character.renameMotion', 'character.removeMotion', 'character.importState', 'character.getPlaylist', 'character.setPlaylist',
@@ -63,6 +63,7 @@ const HELPER: Record<string, Record<string, unknown>> = {
   'permissions.status': { accessibility: 'granted', screenRecording: 'granted', microphone: 'granted', automation: 'granted',
     inputMonitoring: 'granted' },
   'permissions.request': { state: 'granted' },
+  'mic.devices': { devices: [{ id: 'BuiltInMicrophoneDevice', name: 'MacBook Pro Microphone', default: true }] },
   'apps.activate': { activated: true, pid: 2 },
   'system.usage': { at_ns: 1, cpu_busy_ns: 1, cpu_total_ns: 2, memory_total_bytes: 2, memory_used_bytes: 1,
     gpu: { app_percent: 1, busy_percent: 1, memory_total_bytes: 2, memory_used_bytes: 1 },

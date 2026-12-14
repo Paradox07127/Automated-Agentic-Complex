@@ -57,6 +57,14 @@ export interface DeletionPreview {
   counts: Record<string, number>;
 }
 
+/** An audio input `settings.microphones` lists: an id that stays across plugs and restarts, the system's name, and whether the system
+ *  records from it by default. */
+export interface MicDevice {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
 export interface SettingsOps {
   /** Only ids the UI may edit. */
   schema(): Promise<SettingSchema[]>;
@@ -73,6 +81,8 @@ export interface SettingsOps {
   validateHotkey(id: SettingId, combo: string): Promise<HotkeyCheck>;
   /** The shell's own check of config.json `proxy_url`; empty is none, and valid. */
   validateProxy(url: string): Promise<ProxyCheck>;
+  /** The audio inputs now, read without opening one; empty while the platform helper does not answer. */
+  microphones(): Promise<MicDevice[]>;
   recordHotkey(id: SettingId): Promise<string | null>;
   wipeLocalData(): Promise<void>;
   /** Pushes the ids whose saved value the native side changed outside the settings pages; read them again. */

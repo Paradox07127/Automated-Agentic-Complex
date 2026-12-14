@@ -350,7 +350,13 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
                       f'{name} reads nothing in one pixel, in the default languages', f'result {shape(result)}')
     elif op == 'mic.start':
         checks.expect(result.get('session') == params['session'] and result.get('sample_rate') == 16000
-                      and isinstance(result.get('locale'), str), f'{name} records the synthetic tone', f'result {shape(result)}')
+                      and isinstance(result.get('locale'), str) and result.get('device', 'absent') is None,
+                      f'{name} records the synthetic tone, no input', f'result {shape(result)}')
+    elif op == 'mic.devices':
+        devices = result.get('devices', [])
+        checks.expect(all(d['id'] for d in devices) and len({d['id'] for d in devices}) == len(devices)
+                      and sum(d['default'] for d in devices) <= 1, f'{name} lists inputs by distinct ids, at most one default',
+                      f'{len(devices)} inputs')
     elif op == 'mic.stop':
         checks.expect(result.get('session') == params['session'] and result.get('text') == ''
                       and result.get('duration_ms', -1) >= 0, f'{name} answers without a transcript', f'result {shape(result)}')
@@ -523,9 +529,9 @@ def media_checks(exe, checks):
         checks.expect(code(got) == ('too_large' if screen else 'permission_denied'), 'capture.window over max_bytes',
                       f'answer {shape(got)!r:.200}')
 
-    got = ask('mic.start', {'session': 'm-1', 'locale': 'zh-CN', 'transcribe': False, 'level_events': True})
-    checks.expect(got.get('result') == {'session': 'm-1', 'locale': 'zh-CN', 'sample_rate': 16000}, 'mic.start of the synthetic tone',
-                  f'answer {shape(got)!r:.200}')
+    got = ask('mic.start', {'session': 'm-1', 'locale': 'zh-CN', 'transcribe': False, 'level_events': True, 'device': 'c12-replay-absent'})
+    checks.expect(got.get('result') == {'session': 'm-1', 'locale': 'zh-CN', 'sample_rate': 16000, 'device': None},
+                  'mic.start of the synthetic tone, an absent input asked for', f'answer {shape(got)!r:.200}')
     got = ask('mic.start', {'session': 'm-2', 'locale': 'zh-CN', 'transcribe': False})
     checks.expect(code(got) == 'mic_busy', 'a second mic.start answers mic_busy', f'answer {shape(got)!r:.200}')
     got = ask('attention.sample', {})

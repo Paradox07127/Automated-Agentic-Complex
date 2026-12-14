@@ -156,6 +156,28 @@ final class MediaTests: XCTestCase {
         for bad in ["control+f99", "hyper+a", "control+", "", "option+right_option"] { XCTAssertNil(PushToTalk.parse(bad), bad) }
     }
 
+    /// mic.start's `device`: the input it names while it is there, else the system's default, as when it is left out.
+    func testAnInputThatIsGoneRecordsTheDefault() {
+        let builtIn = MicInputs.Input(id: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone", isDefault: true, object: 41)
+        let headset = MicInputs.Input(id: "USB-Headset", name: "USB Headset", isDefault: false, object: 77)
+        XCTAssertEqual(MicInputs.choose("USB-Headset", from: [builtIn, headset]), headset)
+        XCTAssertEqual(MicInputs.choose("USB-Headset", from: [builtIn]), builtIn, "unplugged")
+        XCTAssertEqual(MicInputs.choose(nil, from: [headset, builtIn]), builtIn)
+        XCTAssertNil(MicInputs.choose("USB-Headset", from: []))
+        XCTAssertNil(MicInputs.choose(nil, from: [headset]), "no input is the default")
+    }
+
+    /// mic.devices reads the HAL without opening an input: ids, names, at most one default.
+    func testDevicesListsTheInputsAndOneDefault() throws {
+        guard case let .success(result) = MicInputs.devices([:]) else { return XCTFail("mic.devices did not answer") }
+        let devices = try XCTUnwrap(result["devices"] as? [[String: Any]])
+        for device in devices {
+            XCTAssertFalse((device["id"] as? String ?? "").isEmpty)
+            XCTAssertNotNil(device["name"] as? String)
+        }
+        XCTAssertLessThanOrEqual(devices.filter { $0["default"] as? Bool == true }.count, 1)
+    }
+
     @available(macOS 26, *)
     func testOneRecordingAtATimeAndMicActiveIsUnknownMeanwhile() throws {
         let first = try XCTUnwrap(Mic.reserve("v-1"))

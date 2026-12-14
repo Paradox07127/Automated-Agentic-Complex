@@ -15,6 +15,15 @@ test('every web row has an item, each web id and each config key once', () => {
   assert.equal(rowById('hk_look')?.item.key, 'hotkey_look');
 });
 
+test('麦克风 saves an input id as given, empty following the system, and the next press reads it without a restart', () => {
+  assert.equal(rowById('micDevice')?.item.key, 'mic_device');
+  assert.equal(schema().find((r) => r.id === 'micDevice')?.default, '');
+  assert.equal(current({}, null).values.mic_device, '');
+  assert.deepEqual(parseChanges({ micDevice: 'AppleUSBAudioEngine:Generic:USB Headset:1100000:2' }, () => {}),
+    { mic_device: 'AppleUSBAudioEngine:Generic:USB Headset:1100000:2' });
+  assert.deepEqual(planSave({ mic_device: 'USB-Headset' }, null, { mic_device: '' }), { write: { mic_device: '' }, effects: [], restart: 'none' });
+});
+
 test('every notify kind\'s key is a hot setting with a web row', () => {
   for (const kind of ['done', 'waiting', 'error', 'brief', 'reminder'] as AnnounceKind[]) {
     const key = noteContent({ id: 'n', kind, text: '', sound: false, sessionId: null, traceId: null, commitmentId: null }).groupId;

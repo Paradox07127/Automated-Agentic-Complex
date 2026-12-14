@@ -78,6 +78,8 @@ export interface PushToTalkPorts {
   onTrial?(trial: VoiceTrial): void;
   /** Read on every press, before mic.start: a locale identifier such as zh-CN. */
   locale(): Promise<string>;
+  /** Read on every press: config.json `mic_device`, a C12 `mic.devices` id; empty or absent records the system's default input. */
+  micDevice?(): string;
   /** Unix milliseconds. */
   now(): number;
   /** Runs `fn` after `ms`; the returned function cancels it. */
@@ -529,7 +531,8 @@ export class PushToTalk {
       return;
     }
     if (this.tapped()) return;
-    const reply = await this.ports.helper.request('mic.start', { session, locale, level_events: true });
+    const device = this.ports.micDevice?.() ?? '';
+    const reply = await this.ports.helper.request('mic.start', { session, locale, level_events: true, ...(device && { device }) });
     if (!reply.ok) {
       this.session = null;
       if (reply.error.code !== 'model_missing') return this.failed('mic.start', reply.error.code);

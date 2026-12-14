@@ -141,6 +141,15 @@ test('permissions.status without an answer from the helper reads every helper pe
   }
 });
 
+test('settings.microphones lists the helper\'s inputs, the default marked; none without an answer from the helper', async () => {
+  const helper = new FakeHelper({ 'mic.devices': ok({ devices: [{ id: 'BuiltIn', name: 'MacBook Pro 麦克风', default: true },
+    { id: 'USB-Headset', name: 'USB Headset', default: false }] }) });
+  assert.deepEqual(value(await setup({ helper }).call('settings.microphones')),
+    [{ id: 'BuiltIn', name: 'MacBook Pro 麦克风', isDefault: true }, { id: 'USB-Headset', name: 'USB Headset', isDefault: false }]);
+  assert.deepEqual(helper.requests, [['mic.devices', {}]], 'opens no input');
+  for (const none of [new FakeHelper({}), exited, null]) assert.deepEqual(value(await setup({ helper: none }).call('settings.microphones')), []);
+});
+
 test('permissions.request asks the helper for that one permission and answers its state; Windows never asks for notifications', async () => {
   const helper = new FakeHelper({ 'permissions.request': (p) => ok({ state: p.kind === 'inputMonitoring' ? 'notApplicable'
     : p.kind === 'notifications' ? 'granted' : 'denied' }) });

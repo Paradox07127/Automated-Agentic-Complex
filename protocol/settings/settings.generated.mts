@@ -582,6 +582,12 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
+    "key": "mic_device",
+    "kind": "text",
+    "default": "",
+    "restart": "none"
+  },
+  {
     "key": "proactive_speech",
     "kind": "toggle",
     "default": true,

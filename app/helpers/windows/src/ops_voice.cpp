@@ -524,11 +524,50 @@ private:
 
 struct Opened {
     std::string code, message;  // empty code: the capture is initialized
+    std::string device;         // the endpoint id recording; empty for the WAV
 };
+
+// PKEY_Device_FriendlyName; functiondiscoverykeys_devpkey.h defines it only after initguid.h.
+const PROPERTYKEY kFriendlyName = {{0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14};
+
+std::wstring endpoint_id(IMMDevice* device) {
+    LPWSTR raw = nullptr;
+    if (FAILED(device->GetId(&raw)) || !raw) return {};
+    std::wstring id(raw);
+    CoTaskMemFree(raw);
+    return id;
+}
+
+std::wstring friendly_name(IMMDevice* device) {
+    ComPtr<IPropertyStore> store;
+    if (FAILED(device->OpenPropertyStore(STGM_READ, &store))) return {};
+    PROPVARIANT value;
+    PropVariantInit(&value);
+    std::wstring name;
+    if (SUCCEEDED(store->GetValue(kFriendlyName, &value)) && value.vt == VT_LPWSTR && value.pwszVal) name = value.pwszVal;
+    PropVariantClear(&value);
+    return name;
+}
+
+// The capture endpoint asked names while it is active, else the default console one.
+HRESULT open_endpoint(IMMDeviceEnumerator* devices, const std::string& asked, IMMDevice** device) {
+    ComPtr<IMMDevice> found;
+    ComPtr<IMMEndpoint> endpoint;
+    EDataFlow flow = eRender;
+    DWORD state = 0;
+    if (!asked.empty() && SUCCEEDED(devices->GetDevice(wide(asked).c_str(), &found)) &&
+        SUCCEEDED(found.As(&endpoint)) && SUCCEEDED(endpoint->GetDataFlow(&flow)) && flow == eCapture &&
+        SUCCEEDED(found->GetState(&state)) && state == DEVICE_STATE_ACTIVE) {
+        *device = found.Detach();
+        return S_OK;
+    }
+    return devices->GetDefaultAudioEndpoint(eCapture, eConsole, device);
+}
 
 // One session from mic.start until mic.stop takes it.
 struct Session {
     std::string id;
+    std::string device;  // mic.start's device param, empty without one
     bool transcribe = true, levels = false;
     std::atomic<bool> live{false};  // mic.start has answered; its events go out until mic.stop
     std::atomic<bool> stop{false};
@@ -593,8 +632,8 @@ void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std
     api->free_wave(wave);
 }
 
-// Initializes the default capture endpoint for 16 kHz mono float, tells mic.start how that went, waits for go and
-// records until stop or the session's cap. All WASAPI calls stay on this thread.
+// Initializes the asked capture endpoint, or the default one, for 16 kHz mono float, tells mic.start how that went,
+// waits for go and records until stop or the session's cap. All WASAPI calls stay on this thread.
 void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
     std::wstring wav(32768, L'\0');
     wav.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", wav.data(), static_cast<DWORD>(wav.size())));
@@ -616,8 +655,9 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
         Opened result;
         HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices));
         if (SUCCEEDED(hr)) {
-            hr = devices->GetDefaultAudioEndpoint(eCapture, eConsole, &device);
+            hr = open_endpoint(devices.Get(), s->device, &device);
             if (FAILED(hr)) result = {"no_audio_device", "there is no default audio input device"};
+            else result.device = utf8(endpoint_id(device.Get()));
         }
         if (SUCCEEDED(hr)) {
             hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
@@ -926,6 +966,7 @@ Outcome mic_start(const json::Value& params) {
     s->id = params.get("session")->s;
     s->transcribe = !transcribe_param || transcribe_param->b;
     s->levels = flag(params, "level_events");
+    if (const json::Value* device = params.get("device")) s->device = device->s;
     std::string locale = match_locale(params.get("locale")->s);
     if (locale.empty()) return failure("locale_unsupported", "SenseVoice has no language like the locale");
     const Sherpa* api = s->transcribe ? sherpa() : nullptr;
@@ -978,9 +1019,46 @@ Outcome mic_start(const json::Value& params) {
     result.set("session", json::str(s->id));
     result.set("locale", json::str(locale));
     result.set("sample_rate", json::integer(kSampleRate));
+    result.set("device", open.device.empty() ? json::null() : json::str(open.device));
     Outcome out = success(std::move(result));
     out.answered = mic_answered;
     return out;
+}
+
+// The active capture endpoints, the default console one marked; none opened.
+Outcome mic_devices(const json::Value&) {
+    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    json::Value list = json::array();
+    {
+        ComPtr<IMMDeviceEnumerator> devices;
+        ComPtr<IMMDevice> fallback;
+        ComPtr<IMMDeviceCollection> all;
+        UINT count = 0;
+        std::wstring default_id;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices)))) {
+            if (SUCCEEDED(devices->GetDefaultAudioEndpoint(eCapture, eConsole, &fallback))) {
+                default_id = endpoint_id(fallback.Get());
+            }
+            if (FAILED(devices->EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE, &all)) || FAILED(all->GetCount(&count))) {
+                count = 0;
+            }
+        }
+        for (UINT k = 0; k < count; ++k) {
+            ComPtr<IMMDevice> device;
+            if (FAILED(all->Item(k, &device))) continue;
+            std::wstring id = endpoint_id(device.Get());
+            if (id.empty()) continue;
+            json::Value entry = json::object();
+            entry.set("id", json::str(utf8(id)));
+            entry.set("name", json::str(utf8(friendly_name(device.Get()))));
+            entry.set("default", json::boolean(id == default_id));
+            list.push(std::move(entry));
+        }
+    }
+    if (SUCCEEDED(com)) CoUninitialize();
+    json::Value result = json::object();
+    result.set("devices", std::move(list));
+    return success(std::move(result));
 }
 
 Outcome mic_stop(const json::Value& params) {

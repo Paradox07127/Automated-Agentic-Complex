@@ -36,7 +36,7 @@ function later<T>() {
 }
 
 function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
-  marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows' } = {}) {
+  marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows'; micDevice?: () => string } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -95,6 +95,7 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
     log: (line) => logs.push(line),
     ...(o.marks && { marks: o.marks }),
     ...(o.platform && { platform: o.platform }),
+    ...(o.micDevice && { micDevice: o.micDevice }),
   });
   const s = {
     ptt, requests, signals, posts, headers, stops, hints, logs, settle,
@@ -176,6 +177,17 @@ test('mic.start goes out with the press\'s locale once it is read', async () => 
   await s.settle(20);
   const start = s.requests.find(([op]) => op === 'mic.start')!;
   assert.equal(start[1].locale, 'ja-JP');
+});
+
+test('mic.start names the microphone saved at the press, and none while 跟随系统 is saved', async () => {
+  let saved = 'USB-Headset';
+  const s = setup({ micDevice: () => saved });
+  await s.up();
+  await s.hold(500);
+  saved = '';
+  await s.hold(500);
+  const starts = s.requests.filter(([op]) => op === 'mic.start').map(([, p]) => p.device ?? null);
+  assert.deepEqual(starts, ['USB-Headset', null]);
 });
 
 test('a release before the locale is read opens no microphone and shows 按住不到 0.3 秒 like a quick tap', async () => {

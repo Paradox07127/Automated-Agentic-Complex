@@ -763,6 +763,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
     },
     onTrial: (trial) => voiceTrials.send(trial),
     locale: () => replyLocale(client.json.bind(client), i18n.language as UiLanguage),
+    micDevice: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.mic_device as string,
     now: Date.now,
     after: (ms, fn) => {
       const timer = setTimeout(fn, ms);

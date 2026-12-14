@@ -65,6 +65,7 @@
       "saved": {
         "mute": false,
         "voice_volume": 1,
+        "micDevice": "",
         "speakUp": false,
         "sysnotify": false,
         "capHide": true,
@@ -247,6 +248,17 @@
       "ok": false,
       "reason": "credentials"
     }
+  },
+  {
+    "op": "settings.microphones",
+    "surface": "main",
+    "value": [
+      {
+        "id": "BuiltInMicrophoneDevice",
+        "name": "MacBook Pro Microphone",
+        "isDefault": true
+      }
+    ]
   },
   {
     "op": "settings.recordHotkey",

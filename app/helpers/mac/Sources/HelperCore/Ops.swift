@@ -65,6 +65,7 @@ enum Ops {
             "ax.watch": Handler(onMain: false, committing: AXWatch.watch, answered: AXWatch.answered),
             "capture.window": Handler(onMain: false, cancellable: Capture.window),
             "ocr.recognize": Handler(onMain: false, cancellable: OCR.recognize),
+            "mic.devices": Handler(onMain: false, run: MicInputs.devices),
             "ptt.register": Handler(onMain: true, run: PushToTalk.register),
             "ptt.unregister": Handler(onMain: true, run: PushToTalk.unregister),
             "control.observe": Handler(onMain: false, cancellable: Control.observe),

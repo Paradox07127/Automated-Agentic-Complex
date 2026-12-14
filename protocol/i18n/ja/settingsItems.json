@@ -63,6 +63,7 @@
     "voice_hotkey": "長押しで音声入力",
     "mute": "ミュート（テキストのみで返答）",
     "voice_volume": "ボイス音量",
+    "mic_device": "マイク",
     "proactive_speech": "自発的な交流",
     "proxy_url": "プロキシ",
     "voice_provider": "音声合成",

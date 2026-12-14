@@ -373,6 +373,11 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       }),
       validateHotkey: async () => ({ ok: true }),
       validateProxy: async (url) => fakeProxyCheck(url),
+      microphones: async () => [
+        { id: 'BuiltInMicrophoneDevice', name: 'MacBook Pro 麦克风', isDefault: true },
+        { id: 'AppleUSBAudioEngine:Generic:USB Headset:1100000:2', name: 'USB 耳机', isDefault: false },
+        { id: 'AirPodsPro-input', name: 'AirPods Pro', isDefault: false },
+      ],
       recordHotkey: async () => null,
       wipeLocalData: done,
       desktopShortcut: async () => null,

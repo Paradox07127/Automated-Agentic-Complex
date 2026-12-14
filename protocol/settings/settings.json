@@ -69,6 +69,7 @@
   {"key": "voice_hotkey", "kind": "hotkey", "default": "right_option", "restart": "none"},
   {"key": "mute", "kind": "toggle", "default": false, "restart": "none"},
   {"key": "voice_volume", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "format": "percent", "default": 1, "restart": "none"},
+  {"key": "mic_device", "kind": "text", "default": "", "restart": "none"},
   {"key": "proactive_speech", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "proxy_url", "kind": "text", "default": "", "restart": "backend"},
   {"key": "voice_provider", "kind": "choice", "options": ["gsv_cpp", "gsv_api", "openai_speech", "gsv_remote"], "default": "gsv_cpp", "restart": "backend"},

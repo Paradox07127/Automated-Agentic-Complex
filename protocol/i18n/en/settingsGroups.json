@@ -904,5 +904,13 @@
     "url": "Service Address",
     "key": "API Key",
     "pasteKey": "Paste the key"
+  },
+  "micDevice": {
+    "desc": "Which microphone hold-to-talk listens through",
+    "info": "If the chosen microphone isn't connected, the system default is used. Changes apply from the next time you hold to talk; the microphone is on only while you hold.",
+    "system": "System default ({{name}})",
+    "systemUnnamed": "System default",
+    "missing": "{{name}} (not connected, using system default)",
+    "noPermission": "No microphone permission; turn it on first"
   }
 }

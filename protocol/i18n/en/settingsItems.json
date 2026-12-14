@@ -63,6 +63,7 @@
     "voice_hotkey": "Hold to Talk",
     "mute": "Mute (Text Replies Only)",
     "voice_volume": "Voice Volume",
+    "mic_device": "Microphone",
     "proactive_speech": "Proactive Interaction",
     "proxy_url": "Proxy",
     "voice_provider": "Voice Synthesis",

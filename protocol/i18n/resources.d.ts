@@ -6914,6 +6914,7 @@ export interface Resources {
       "proxy": "proxy HTTP_PROXY HTTPS_PROXY 代理服务器 网络",
       "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 ssh 隧道 本机 命令 启动脚本 日志 key 密钥",
       "hk_ptt": "语音 快捷键",
+      "micDevice": "麦克风 话筒 输入设备 录音 耳机 按住说话",
       "hk_quick": "快捷键 输入",
       "hk_look": "截图 快捷键 识读",
       "hk_hide": "快捷键",
@@ -8118,6 +8119,14 @@ export interface Resources {
       "url": "服务地址",
       "key": "API 密钥",
       "pasteKey": "粘贴密钥"
+    },
+    "micDevice": {
+      "desc": "按住说话时从哪个麦克风收音",
+      "info": "选中的麦克风没接上时，改用系统默认的。改动从下一次按住说话起生效；麦克风只在按住时打开。",
+      "system": "跟随系统（{{name}}）",
+      "systemUnnamed": "跟随系统",
+      "missing": "{{name}}（未连接，使用系统默认）",
+      "noPermission": "没有麦克风权限，先去开启"
     }
   };
   "settingsItems": {
@@ -8185,6 +8194,7 @@ export interface Resources {
       "voice_hotkey": "按住语音输入",
       "mute": "静音（仅文字回复）",
       "voice_volume": "语音音量",
+      "mic_device": "麦克风",
       "proactive_speech": "主动交互",
       "proxy_url": "代理",
       "voice_provider": "语音合成",

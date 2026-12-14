@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getBridge, type MicDevice } from '../../../bridge';
 import { resetVoice, retryVoiceBase } from '../../../bridge/agentd';
 import { voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
 import { failure } from '../api';
@@ -23,6 +24,47 @@ export function ProactiveRows() {
     <SpeakWhenRow ps={ps} disabled={ro}>
       <QuietHoursRow ps={ps} disabled={ro} />
     </SpeakWhenRow>
+  );
+}
+
+/** 麦克风: the input 按住说话 records, read from the shell when the page opens and again as the list opens. */
+function MicDeviceRow() {
+  const { t } = useTranslation('settingsGroups');
+  const { model, perms, goRow } = useSettings();
+  const c = useControls();
+  const bridge = getBridge();
+  const [inputs, setInputs] = useState<MicDevice[] | null>(null);
+  // The names seen while the page is open, for a saved input that is then unplugged.
+  const [names, setNames] = useState<Record<string, string>>({});
+  const reread = useCallback(() => {
+    void bridge.settings.microphones().then((list) => {
+      setInputs(list);
+      setNames((n) => ({ ...n, ...Object.fromEntries(list.map((d) => [d.id, d.name])) }));
+    }, () => setInputs([]));
+  }, [bridge]);
+  useEffect(reread, [reread]);
+  const saved = String(model.value('micDevice') ?? '');
+  const system = inputs?.find((d) => d.isDefault);
+  const options = [
+    { value: '', label: system ? t('micDevice.system', { name: system.name }) : t('micDevice.systemUnnamed') },
+    ...(inputs ?? []).map((d) => ({ value: d.id, label: d.name || d.id })),
+    ...(saved && !inputs?.some((d) => d.id === saved)
+      ? [{ value: saved, label: inputs ? t('micDevice.missing', { name: names[saved] ?? saved }) : (names[saved] ?? saved) }]
+      : []),
+  ];
+  const mic = perms.find((p) => p.kind === 'microphone')?.state;
+  const denied = mic === 'denied' || mic === 'notDetermined';
+  return (
+    <SetRow
+      id="micDevice"
+      title={labelOf('micDevice')}
+      desc={denied ? <Btn variant="link" onClick={() => goRow('microphone')}>{t('micDevice.noPermission')}</Btn> : t('micDevice.desc')}
+      info={t('micDevice.info')}
+      indent
+      disabled={denied}
+      disabledReason={denied ? t('micDevice.noPermission') : undefined}
+      control={<span onFocus={reread}>{c.select('micDevice', options, [], denied)}</span>}
+    />
   );
 }
 
@@ -67,7 +109,7 @@ export function VoiceBand({ children }: { children?: ReactNode }) {
   const lamp = voice ? voiceLamp(voice, retryLeft) : null;
 
   return (
-    <Band plugin="voice" fold={[labelOf('mute'), labelOf('voice_volume'), labelOf('svc_tts')].join(t('shared.listSep'))}>
+    <Band plugin="voice" fold={[labelOf('mute'), labelOf('voice_volume'), labelOf('micDevice'), labelOf('svc_tts')].join(t('shared.listSep'))}>
       <SetRow
         id="mute"
         title={labelOf('mute')}
@@ -90,6 +132,7 @@ export function VoiceBand({ children }: { children?: ReactNode }) {
         indent
         control={c.slider('voice_volume')}
       />
+      <MicDeviceRow />
       {/* What speaks now, read only: 语音合成's card below picks it. */}
       <SetRow
         id="tts"

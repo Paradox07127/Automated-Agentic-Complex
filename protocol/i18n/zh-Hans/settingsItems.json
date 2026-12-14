@@ -63,6 +63,7 @@
     "voice_hotkey": "按住语音输入",
     "mute": "静音（仅文字回复）",
     "voice_volume": "语音音量",
+    "mic_device": "麦克风",
     "proactive_speech": "主动交互",
     "proxy_url": "代理",
     "voice_provider": "语音合成",

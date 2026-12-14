@@ -320,6 +320,17 @@ export function settingsOps(ctx: OpsContext): Ops {
       const reason = proxyUrlProblem(url);
       return reason === null ? { ok: true } : { ok: false, reason };
     },
+    /** protocol.ts `MicDevice[]`: the helper's `mic.devices`, which opens no input; none while the helper does not answer. */
+    'settings.microphones': async () => {
+      if (!ctx.helper) return [];
+      const reply = await ctx.helper.request('mic.devices', {});
+      if (!reply.ok) {
+        ctx.log(`helper mic.devices failed code=${reply.error.code}`);
+        return [];
+      }
+      return (reply.result.devices as { id: string; name: string; default: boolean }[])
+        .map((d) => ({ id: d.id, name: d.name, isDefault: d.default }));
+    },
     /** The page's key caps of the next hot key pressed, or null; not saved. */
     'settings.recordHotkey': async ([id], page) => {
       if (typeof id !== 'string' || !isHotkeyRow(id)) throw new BridgeFailure('unknown_setting', String(id));

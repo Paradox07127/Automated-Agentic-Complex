@@ -1,5 +1,7 @@
 import Accelerate
+import AudioToolbox
 import AVFoundation
+import CoreAudio
 import Foundation
 import Speech
 
@@ -28,6 +30,67 @@ struct Transcript {
             return final
         }
         return final + piece
+    }
+}
+
+/// `mic.devices` and mic.start's `device`: the HAL's audio inputs by their UID, read without opening one.
+enum MicInputs {
+    struct Input: Equatable {
+        let id: String
+        let name: String
+        let isDefault: Bool
+        let object: AudioObjectID
+    }
+
+    /// The input `asked` names while it is there, else the default; nil when no input is the default.
+    static func choose(_ asked: String?, from inputs: [Input]) -> Input? {
+        inputs.first { $0.id == asked } ?? inputs.first { $0.isDefault }
+    }
+
+    static func devices(_ params: [String: Any]) -> Outcome {
+        .success(["devices": list().map { ["id": $0.id, "name": $0.name, "default": $0.isDefault] }])
+    }
+
+    /// The devices with input streams; empty when the HAL does not answer.
+    static func list() -> [Input] {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var a = address(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &a, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &a, 0, nil, &size, &ids) == noErr else { return [] }
+        var fallback = AudioObjectID(kAudioObjectUnknown)
+        var b = address(kAudioHardwarePropertyDefaultInputDevice)
+        var one = UInt32(MemoryLayout<AudioObjectID>.size)
+        _ = AudioObjectGetPropertyData(system, &b, 0, nil, &one, &fallback)
+        return ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size).compactMap { id in
+            var streams = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput)
+            var bytes: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &bytes) == noErr, bytes > 0,
+                  let uid = string(id, kAudioDevicePropertyDeviceUID), !uid.isEmpty else { return nil }
+            return Input(id: uid, name: string(id, kAudioObjectPropertyName) ?? "", isDefault: id == fallback, object: id)
+        }
+    }
+
+    /// Points the engine's input at `input` before it starts; false when the HAL refused.
+    static func select(_ input: Input, on engine: AVAudioEngine) -> Bool {
+        guard let unit = engine.inputNode.audioUnit else { return false }
+        var id = input.object
+        return AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id,
+                                    UInt32(MemoryLayout<AudioObjectID>.size)) == noErr
+    }
+
+    private static func address(_ selector: AudioObjectPropertySelector,
+                                _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    private static func string(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var a = address(selector)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &a, 0, nil, &size, &value) == noErr else { return nil }
+        return value?.takeRetainedValue() as String?
     }
 }
 
@@ -125,8 +188,10 @@ enum Mic {
             }
         }
         if transcribe, !SpeechTranscriber.isAvailable { return asrUnavailable("SpeechTranscriber is not available") }
+        let inputs = synthetic ? [] : MicInputs.list()
         let got = waitFor(115, cancelled: request.cancelled) {
-            try await begin(recording, locale: asked, transcribe: transcribe, levels: levels)
+            try await begin(recording, locale: asked, transcribe: transcribe, levels: levels,
+                            input: MicInputs.choose(params["device"] as? String, from: inputs), inputs: inputs)
         }
         switch got {
         case nil:
@@ -150,7 +215,8 @@ enum Mic {
         case let .success(answer)?:
             guard kept(recording, request) else { return .cancelled }
             started = true
-            return .success(["session": id, "locale": answer.locale, "sample_rate": answer.sampleRate])
+            return .success(["session": id, "locale": answer.locale, "sample_rate": answer.sampleRate,
+                             "device": JSON.optional(answer.device)])
         }
     }
 
@@ -162,9 +228,10 @@ enum Mic {
         return false
     }
 
-    /// Prepares the transcriber, whose assets only speech.fetch installs, and opens the input.
-    private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool,
-                              levels: Bool) async throws -> (locale: String, sampleRate: Int) {
+    /// Prepares the transcriber, whose assets only speech.fetch installs, and opens `input`, or the default one when the HAL
+    /// refuses it.
+    private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool, levels: Bool, input: MicInputs.Input?,
+                              inputs: [MicInputs.Input]) async throws -> (locale: String, sampleRate: Int, device: String?) {
         // A start that was cancelled or timed out meanwhile closes what this task opened, also when it then throws.
         defer { if !isCurrent(recording) { teardown(recording) } }
         var locale = Locale(identifier: asked).identifier(.bcp47)
@@ -209,6 +276,8 @@ enum Mic {
         }
         let source = synthetic ? Tone.format : nil
         let engine = synthetic ? nil : AVAudioEngine()
+        var used = input
+        if let engine, let input, !input.isDefault, !MicInputs.select(input, on: engine) { used = MicInputs.choose(nil, from: inputs) }
         guard let inputFormat = source ?? engine?.inputNode.outputFormat(forBus: 0), inputFormat.sampleRate > 0 else {
             throw Failure.noDevice
         }
@@ -226,7 +295,7 @@ enum Mic {
             try engine.start()
             return (engine, nil)
         }
-        return (locale, Int(inputFormat.sampleRate))
+        return (locale, Int(inputFormat.sampleRate), used?.id)
     }
 
     /// Opens the input with `start` and keeps what it opened; a session mic.start no longer waits for opens nothing.
