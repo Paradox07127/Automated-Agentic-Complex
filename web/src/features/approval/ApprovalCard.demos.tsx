@@ -4,7 +4,7 @@ import type { ApprovalCardProps } from './ApprovalCard';
 
 export const ApprovalCardDemos: Array<{ name: string; props: ApprovalCardProps }> = [
   { name: 'normal', props: { approval: pick(APPROVALS, A2), position: { index: 2, total: 3 }, previewOpen: true } },
-  { name: 'danger', props: { approval: pick(APPROVALS, A1) } },
+  { name: 'danger', props: { approval: pick(APPROVALS, A1), onOpenSession: () => {} } },
   { name: 'approved', props: { approval: pick(APPROVALS, A3), outcome: { kind: 'approved', at: NOW } } },
   { name: 'urgent', props: { approval: { ...pick(APPROVALS, A3), seconds_left: 8 }, position: { index: 1, total: 3 } } },
   { name: 'expired', props: { approval: { ...pick(APPROVALS, A3), seconds_left: 0 } } },
