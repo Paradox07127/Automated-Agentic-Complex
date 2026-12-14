@@ -53,7 +53,7 @@ function MicDeviceRow() {
       : []),
   ];
   const mic = perms.find((p) => p.kind === 'microphone')?.state;
-  const denied = mic === 'denied' || mic === 'notDetermined';
+  const denied = mic === 'denied';
   return (
     <SetRow
       id="micDevice"
