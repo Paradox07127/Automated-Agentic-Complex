@@ -16,6 +16,8 @@ export interface ListRow {
   state: string;
   /** The rest of the second line, joined by │. */
   sub: string[];
+  /** The step it is on, drawn as the game's 1/4 count box. */
+  progress?: { n: number; total: number };
   shape: Shape;
   src: 'role' | 'code' | 'sched';
   /** Big faded glyph on the right: the role's first character or the coding tool. */
@@ -32,8 +34,11 @@ export interface RowGroup {
 }
 
 const toolWho = (t: Pick<Task, 'agent' | 'target'>) => (/codex/i.test(`${t.agent ?? ''} ${t.target ?? ''}`) ? 'CDX' : 'CC');
-const stepText = (done: number, total: number) => i18next.t('tasks:rows.step', { n: Math.min(done + 1, total), total });
-const stepsText = (t: Task) => (t.steps_total ? stepText(t.steps_done, t.steps_total) : t.steps.length ? stepText(t.steps_done, t.steps.length) : null);
+/** The step a task is on out of its total; null without a plan. */
+const progressOf = (t: Task) => {
+  const total = t.steps_total || t.steps.length;
+  return total ? { n: Math.min(t.steps_done + 1, total), total } : null;
+};
 const dirOf = (t: Task) => (t.cwd ?? '').split(/[\\/]/).filter(Boolean).pop() ?? null;
 
 /** 进行中: the cards still live, waiting ones in 要你处理; external sessions stay with 智能体会话. */
@@ -49,11 +54,12 @@ export function runGroups(view: TasksView, cards: readonly BoardCard[], who: str
     const approval = open.find((p): p is Approval | Question => p.kind === 'approval' || (p.kind === 'question' && p.interaction_kind === 'approval'));
     const review = open.find((p) => p.kind === 'review');
     const left = approval?.seconds_left ?? null;
+    const progress = queued || code ? null : progressOf(t);
     const sub = queued
       ? [i18next.t('tasks:rows.queuedSub')]
       : code
         ? [c.tool === 'codex' ? 'Codex' : 'Claude Code', dirOf(t)].filter((x): x is string => !!x)
-        : [stepsText(t), t.started_at != null ? formatDuration(now - t.started_at) : null].filter((x): x is string => !!x);
+        : [t.started_at != null ? formatDuration(now - t.started_at) : null].filter((x): x is string => !!x);
     const row: ListRow = {
       id: t.id,
       title: t.title,
@@ -62,6 +68,7 @@ export function runGroups(view: TasksView, cards: readonly BoardCard[], who: str
       shape: c.status === 'wait' ? 'trkY' : queued ? 'hatch' : 'trk',
       src: code ? 'code' : 'role',
       who: code ? toolWho(t) : who,
+      ...(progress ? { progress } : {}),
       ...(left != null ? { tag: { tone: 'y' as const, text: '', clock: left, icon: 'clock' as const } } : review && t.delivery ? { tag: { tone: 'w' as const, text: i18next.t('tasks:rows.reviewTag', { version: t.delivery.version }) } } : {}),
     };
     (c.status === 'wait' ? wait : run).push(row);

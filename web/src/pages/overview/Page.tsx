@@ -1,4 +1,4 @@
-// 每日简报：页头是日期翻页和四个页签（总览 / 角色 / 时间 / 明细），两者写在地址的 tab= 和 date= 里；统计读 GET /brief/day，各列表读原有接口。
+// 每日简报：顶栏右端是日期翻页，左列是四个图标页签（总览 / 当日动态 / 时间 / 明细），两者写在地址的 tab= 和 date= 里；统计读 GET /brief/day，各列表读原有接口。
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -98,16 +98,6 @@ export function OverviewPage() {
   useEffect(() => setSum(params.sum), [params.sum]);
   const sumRow = timeOn ? null : (todayReads.summaries.find((r) => r.id === sum) ?? null);
   const pending = useMemo(() => sortPending(snap.pending.filter((p) => !p.resolved && !a.decided[p.id])), [snap, a.decided]);
-  const { setDecided, setLast } = a;
-  useEffect(() => {
-    // `decided` demo: the focus approval was just approved here, so the next item is in focus.
-    if (demo !== 'decided' || !q.data) return;
-    const first = sortPending(snap.pending)[0];
-    if (!first) return;
-    const r = { id: first.id, title: first.title, text: t('act.approved'), at: snap.now };
-    setDecided({ [first.id]: r });
-    setLast(r);
-  }, [demo, q.data, snap, setDecided, setLast, t]);
   const run = useMemo(() => runRows(snap, brief?.convs ?? []), [snap, brief]);
   const plugins = usePlugins();
   // 在做 lists 派发任务与定时任务's role tasks and 智能体会话's sessions; with both off it shows 已关闭.
@@ -156,20 +146,7 @@ export function OverviewPage() {
         isToday={isToday}
         line={todayReads.dayLine}
         pending={
-          <PendingSection
-            q={q}
-            items={pending}
-            now={now}
-            at={snap.now}
-            still={still}
-            sessions={snap.sessions}
-            receipt={a.last && a.decided[a.last.id] ? a.last : null}
-            go={go}
-            onApprove={a.onApprove}
-            onAnswer={a.onAnswer}
-            onReply={a.onReply}
-            onJumpSession={a.onJumpSession}
-          />
+          <PendingSection q={q} items={pending} now={now} at={snap.now} still={still} sessions={snap.sessions} go={go} onJumpSession={a.onJumpSession} />
         }
         running={
           runningOn ? (
@@ -248,7 +225,6 @@ export function OverviewPage() {
   return (
     <div className={styles.page} data-page="overview">
       <PageHeaderSlot
-        tabs={<Tabs label={t('page.tabsLabel')} keys={false} value={tab} onChange={(id) => put({ tab: id as BriefTab })} tabs={tabs} />}
         right={
           <>
             <span className={styles.date}>
@@ -265,6 +241,10 @@ export function OverviewPage() {
           </>
         }
       />
+      {/* The page's own tabs as the game's left icon column; the breadcrumb and Q / E follow them through data-page-tabs. */}
+      <nav className={styles.rail} data-page-tabs="" aria-label={t('page.tabsLabel')}>
+        <Tabs label={t('page.tabsLabel')} keys={false} value={tab} onChange={(id) => put({ tab: id as BriefTab })} tabs={tabs} />
+      </nav>
       <div className={styles.ov}>
         <PageIssues offline={offline} at={snap.now}>
           {offline ? (

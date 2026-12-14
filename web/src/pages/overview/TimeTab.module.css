@@ -1,4 +1,64 @@
-/* 时间页签：两行读数（照游戏统计页电力图下的两行，配额用 LoadBar 的 port 款）、应用占比条和列表。 */
+/* 时间页签：主卡下的泳道（和每小时图共用横轴），两行读数（配额用 LoadBar 的 port 款）、应用占比条和列表。 */
+.view {
+  display: grid;
+  gap: var(--ef-sp-24);
+  min-width: 0;
+}
+
+/* Lanes on the chart's plot width: HourArea leaves 34 px at its left for the scale and 8 px at its right. */
+.lanes {
+  position: relative;
+  left: 34px;
+  display: grid;
+  gap: var(--ef-sp-4);
+  width: calc(100% - 42px);
+}
+
+.lane {
+  position: relative;
+  height: var(--ef-sp-8);
+  background: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
+}
+
+.lane i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--lane);
+}
+
+:is(.lane, .key span)[data-lane='fg'] {
+  --lane: var(--ef-accent);
+}
+
+:is(.lane, .key span)[data-lane='chat'] {
+  --lane: var(--ef-mission-accent);
+}
+
+:is(.lane, .key span)[data-lane='work'] {
+  --lane: var(--ef-text-1);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-4) var(--ef-sp-16);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.key span {
+  display: inline-flex;
+  gap: var(--ef-sp-6);
+  align-items: center;
+}
+
+.key i {
+  width: var(--ef-sp-8);
+  height: var(--ef-sp-8);
+  background: var(--lane);
+}
+
 .pills {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

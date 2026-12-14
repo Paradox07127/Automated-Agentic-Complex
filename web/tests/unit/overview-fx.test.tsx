@@ -1,5 +1,5 @@
-// 今天的任务面板动效：格子入场、选中（missionCellSelect）和追踪环只跑一轮，空闲时没有无限循环。
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+// 今天的进行中行：格子入场只跑一轮，空闲时没有无限循环。
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
@@ -76,7 +76,6 @@ afterEach(() => {
 });
 
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
-const keyOf = (r: Rec) => r.el.getAttribute('data-g');
 
 function mount() {
   const r = runRows(snap, brief.convs ?? []);
@@ -91,40 +90,5 @@ describe('今天 mission cells', () => {
     expect(cells.length).toBeGreaterThan(0);
     for (const c of cells) expect(live.some((a) => a.el === c && a.props.includes('opacity'))).toBe(true);
     expect(live.every((a) => a.iterations === 1)).toBe(true);
-  });
-
-  it('selects a row on focus: band, glow bar and flicker play, the tracking rings run one cycle, blur drops it', async () => {
-    const { container } = mount();
-    await settle();
-    const btn = container.querySelector<HTMLButtonElement>('[data-run] button')!;
-    await act(async () => void fireEvent.focus(btn));
-    await settle();
-    expect(btn.hasAttribute('data-sel')).toBe(true);
-    const keys = new Set(live.filter((a) => btn.contains(a.el)).map(keyOf));
-    for (const k of ['band', 'bar', 'line', 'mask', 'twill', 'ring', 'ring1', 'ring2', 'ringOuter']) expect(keys).toContain(k);
-    expect(live.find((a) => keyOf(a) === 'band')?.props).toEqual(['--size-x']);
-    expect(live.every((a) => a.iterations === 1)).toBe(true);
-    for (const a of live.filter((x) => keyOf(x)?.startsWith('ring'))) a.finish();
-    await settle();
-    expect(btn.querySelector('[data-g="ring"]')).toBeNull();
-    expect(btn.querySelector('[data-g="band"]')).not.toBeNull();
-    await act(async () => void fireEvent.blur(btn));
-    expect(btn.hasAttribute('data-sel')).toBe(false);
-    expect(btn.querySelector('[data-g="band"]')).toBeNull();
-    // The label and role stay as they were.
-    expect(btn.getAttribute('aria-label')).toBeTruthy();
-  });
-
-  it('in a still shot shows the selection at its end frame and skips the rings', async () => {
-    document.documentElement.classList.add('still');
-    const { container } = mount();
-    await settle();
-    const btn = container.querySelector<HTMLButtonElement>('[data-run] button')!;
-    await act(async () => void fireEvent.focus(btn));
-    await settle();
-    const sel = live.filter((a) => btn.contains(a.el));
-    expect(sel.length).toBeGreaterThan(0);
-    expect(sel.every((a) => a.playState === 'finished')).toBe(true);
-    expect(btn.querySelector('[data-g="ring"]')).toBeNull();
   });
 });

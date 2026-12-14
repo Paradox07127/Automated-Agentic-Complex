@@ -1,26 +1,41 @@
-/* BtnNode in the shell's bottom bar: the new-item capsule over the list column, LeftTipsNode's grey band, then the buttons for the selection */
+/* The page's floating actions (the game's mission panel has no bottom bar): the new-item capsule under the list, the
+   selection's capsules at the detail's bottom right after LeftTipsNode's grey band. Only the buttons take the pointer. */
 .bot {
+  position: absolute;
+  right: var(--ef-space-page);
+  bottom: var(--ef-sp-16);
+  left: var(--ef-space-page);
+  z-index: var(--ef-z-raised);
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
+  justify-content: space-between;
+  gap: var(--ef-sp-8);
   min-width: 0;
+  pointer-events: none;
 }
 
-.left {
-  flex: none;
+.left,
+.acts {
   display: flex;
   align-items: center;
-  min-width: calc(clamp(330px, 36vw, 540px) + 30px);
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.left:empty {
+  pointer-events: none;
+}
+
+.acts {
+  gap: var(--ef-sp-8);
+  margin-left: auto;
 }
 
 .tip {
-  flex: 1;
   min-width: 0;
-  height: 30px;
-  padding: 0 14px;
+  padding: 0 var(--ef-sp-12);
   overflow: hidden;
-  font-size: 12px;
+  font: var(--ef-t-meta);
   line-height: 30px;
   color: var(--ef-text-2);
   white-space: nowrap;
@@ -32,7 +47,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ef-sp-6);
 }
 
 /* Key hints only while ⌘ or Ctrl is held (Layout sets html[data-keys]). */
@@ -41,11 +56,7 @@
 }
 
 @media (max-width: 1100px) {
-  .left {
-    min-width: 0;
-  }
-
   .tip {
-    visibility: hidden;
+    display: none;
   }
 }

@@ -1,12 +1,13 @@
-import { useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { formatDuration, type ActiveRun, type Session, type VisualStateKey } from '../../domain';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
-import { Btn, Empty, Fold, fxCalm, Icon, Missing, Region, StatusTagOrLamp, type IconName, type RegionSource } from '../../ui';
+import { Btn, Empty, Missing, Region, StatusTagOrLamp, type RegionSource } from '../../ui';
 import { StatusLamp } from '../../ui/game';
+import { DRow, Sec } from './Brief';
 import type { RunRow } from './briefModel';
-import { Selected, TrackTip, useCellIn, type MissionTone } from './MissionFx';
+import { useCellIn } from './MissionFx';
 import type { Go } from './nav';
 import shared from './Page.module.css';
 import styles from './RunningSection.module.css';
@@ -55,53 +56,32 @@ const dirOf = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
 const elapsed = (ms: number) => (ms < 1000 ? i18next.t('overview:running.justStarted') : formatDuration(ms));
 
 interface LineProps {
-  icon: IconName;
   title: string;
   meta: ReactNode;
-  /** The full last line when `meta` is not plain text. */
-  metaTitle?: string;
   state: ReactNode;
   cap: ReactNode;
   label: string;
   onClick: () => void;
-  /** Running work has a solid ink frame, background work a dashed one, idle work a chip fill. */
-  frame?: 'run' | 'bg' | 'idle';
-  /** Waits on you: the selection is drawn in yellow. */
-  wait?: boolean;
+  /** Idle work has no running edge. */
+  idle?: boolean;
 }
 
-const WAIT = new Set(['awaiting_approval', 'awaiting_input', 'waiting_user']);
-
-/** One record row: an icon slot, title and last line, state and a caption at the right; focus selects it as a mission cell. */
-function Line({ icon, title, meta, metaTitle, state, cap, label, onClick, frame, wait }: LineProps) {
-  const [sel, setSel] = useState(false);
-  const [tip, setTip] = useState(false);
-  const ic = useRef<HTMLSpanElement>(null);
-  const tone: MissionTone = wait ? 'yellow' : frame === 'bg' ? 'green' : 'blue';
-  const select = () => {
-    setSel(true);
-    setTip(!fxCalm());
-  };
+/** One deep grey row: title, last line, then its state and a caption at the right. */
+function Line({ title, meta, state, cap, label, onClick, idle }: LineProps) {
   return (
-    <button type="button" className={styles.rr} data-frame={frame} data-sel={sel || undefined} onClick={onClick} onFocus={select} onBlur={() => setSel(false)} aria-label={label}>
-      {sel && <Selected tone={tone} />}
-      <span ref={ic} className={styles.rrIc} aria-hidden="true" data-g="ringOuter">
-        <Icon name={icon} size={16} />
-        {tip && <TrackTip root={ic} tone={tone} onDone={() => setTip(false)} />}
-      </span>
-      <span className={styles.rrB}>
-        <span className={styles.rrT} title={title}>
-          {title}
-        </span>
-        <span className={styles.rrM} title={typeof meta === 'string' ? meta : metaTitle}>
-          {meta}
-        </span>
-      </span>
-      <span className={styles.rrA}>
-        {state}
-        <span className={styles.cap}>{cap}</span>
-      </span>
-    </button>
+    <DRow
+      tone={idle ? undefined : 'run'}
+      title={title}
+      sub={meta}
+      end={
+        <>
+          {state}
+          {cap && <span className={styles.cap}>{cap}</span>}
+        </>
+      }
+      label={label}
+      onClick={onClick}
+    />
   );
 }
 
@@ -114,11 +94,10 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
     const ago = Math.max(1, Math.round((now - c.updated_at) / 60_000));
     return (
       <Line
-        icon="send"
-        frame={c.busy ? 'run' : 'idle'}
+        idle={!c.busy}
         title={c.title}
         meta={c.last ? tr('running.quote', { text: c.last }) : c.last === undefined ? tr('running.repliesFailed') : tr('running.noReply')}
-        state={c.busy ? <StatusLamp state="running" label={stateText('working')} /> : <span className={styles.cap}><Trans t={tr} i18nKey="running.minutesAgo" count={ago} components={{ num: <span className="num" /> }} /></span>}
+        state={c.busy ? <StatusLamp state="running" label={stateText('working')} /> : <Trans t={tr} i18nKey="running.minutesAgo" count={ago} components={{ num: <span className="num" /> }} />}
         cap={devMode && <Trans t={tr} i18nKey="running.turnNo" values={{ n: c.turn_count }} components={{ num: <span className="num" /> }} />}
         label={tr('running.convLabel', { title: c.title })}
         onClick={() => go({ page: 'chat', conv: c.id })}
@@ -134,9 +113,6 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
     const what = run?.tool ?? step?.text;
     return (
       <Line
-        icon="bolt"
-        frame="bg"
-        wait={WAIT.has(run?.state ?? '')}
         title={t.title || tr('running.withdrawn')}
         meta={what ? tr('running.roleMeta', { what }) : tr('ov.roleTask')}
         state={<StatusTagOrLamp state={run?.state ?? 'running'} label={label} />}
@@ -151,9 +127,7 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
   const text = stateText(word);
   return (
     <Line
-      icon="tool"
-      frame={s.state === 'idle' ? 'idle' : s.kind === 'ext' ? 'bg' : 'run'}
-      wait={WAIT.has(s.state)}
+      idle={s.state === 'idle'}
       title={s.title}
       meta={
         <>
@@ -161,7 +135,6 @@ function Row({ r, p }: { r: RunRow; p: RunningSectionProps }) {
           {s.last_line ? ` │ ${tr('running.quote', { text: s.last_line })}` : ''}
         </>
       }
-      metaTitle={`${s.agent} │ ${dirOf(s.cwd)}${s.last_line ? ` │ ${tr('running.quote', { text: s.last_line })}` : ''}`}
       state={<StatusTagOrLamp state={state} label={text} />}
       cap={<span className="num">{elapsed(now - (r.started ?? s.since))}</span>}
       label={tr(s.own && s.task_id ? 'running.sessionTask' : 'running.sessionGo', { agent: s.agent, title: s.title, state: text })}
@@ -187,7 +160,7 @@ function Cell({ run, children }: { run?: string; children: ReactNode }) {
 const titleOf = (r: RunRow) => (r.k === 'conv' ? r.conv.title : r.k === 'task' ? r.task.title || i18next.t('overview:running.withdrawn') : r.session.title);
 
 /**
- * 进行中：执行中的对话、角色任务和智能体会话，最多 3 行，其余收进「另有 N 项」折叠段。
+ * 进行中：执行中的对话、角色任务和智能体会话，最多 3 行，其余收进「另有 N 项」展开行。
  * 收起的行里等你的不自动打开：它们要你做的事在待处理。
  */
 export function RunningSection(p: RunningSectionProps) {
@@ -204,13 +177,9 @@ export function RunningSection(p: RunningSectionProps) {
     ));
   return (
     <div className={shared.run}>
-      <Fold
-        id="running"
-        variant="head"
-        label={t('common:status.inProgress')}
+      <Sec
+        title={t('common:status.inProgress')}
         count={loaded ? rows.length : undefined}
-        defaultOpen
-        autoOpen={p.q.status === 'error'}
         right={
           <>
             {loaded && (
@@ -225,20 +194,14 @@ export function RunningSection(p: RunningSectionProps) {
             )}
             {p.schedules !== undefined && (
               <Btn size="sm" variant="text" onClick={() => go({ page: 'tasks', tab: 'sched' })}>
-                {p.schedules > 0 ? (
-                  <>
-                    <Trans t={t} i18nKey="running.schedulesOn" values={{ n: p.schedules }} components={{ num: <span className="num" /> }} />
-                  </>
-                ) : (
-                  t('running.schedules')
-                )}
+                {p.schedules > 0 ? <Trans t={t} i18nKey="running.schedulesOn" values={{ n: p.schedules }} components={{ num: <span className="num" /> }} /> : t('running.schedules')}
               </Btn>
             )}
           </>
         }
       >
         {/* Three rows high. */}
-        <Region q={p.q} what={t('running.what')} reserve={{ height: 180 }} skel="rows" isEmpty={() => false}>
+        <Region q={p.q} what={t('running.what')} reserve={{ rows: 3 }} skel="rows" isEmpty={() => false}>
           {() => (
             <>
               <ul className={styles.rows} aria-label={t('common:status.inProgress')}>
@@ -253,20 +216,24 @@ export function RunningSection(p: RunningSectionProps) {
                     <Empty inline title={t('running.nothing')} />
                   </Cell>
                 )}
+                {hidden.length > 0 && (
+                  <li>
+                    <DRow
+                      title={t('running.more', { count: hidden.length })}
+                      sub={hidden.map(titleOf).join(' │ ')}
+                      body={
+                        <ul className={styles.rows} aria-label={t('running.restAria')}>
+                          {cells(hidden)}
+                        </ul>
+                      }
+                    />
+                  </li>
+                )}
               </ul>
-              {hidden.length > 0 && (
-                <div className={styles.rest}>
-                  <Fold id="running-rest" label={t('running.more', { count: hidden.length })} summary={hidden.map(titleOf).join(' │ ')}>
-                    <ul className={styles.rows} aria-label={t('running.restAria')}>
-                      {cells(hidden)}
-                    </ul>
-                  </Fold>
-                </div>
-              )}
             </>
           )}
         </Region>
-      </Fold>
+      </Sec>
     </div>
   );
 }

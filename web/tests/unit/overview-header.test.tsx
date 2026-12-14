@@ -32,7 +32,7 @@ function mount(search: string) {
 describe('每日简报 pip', () => {
   it('shows nothing once read', async () => {
     mount('');
-    await waitFor(() => expect(document.body.textContent).toMatch(/较近 7 日均值/), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByRole('list', { name: '读数' })).toBeTruthy(), { timeout: 3000 });
     expect(screen.queryByText('已连接')).toBeNull();
   });
 

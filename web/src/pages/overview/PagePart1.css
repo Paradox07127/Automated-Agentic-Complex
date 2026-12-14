@@ -1,17 +1,44 @@
+/* The left icon column, then the open tab; the ground is the game's paper grid, in the page's theme. */
 .page {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   min-height: 100%;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ef-text-1) 5%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, color-mix(in srgb, var(--ef-text-1) 5%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--ef-base);
+}
+
+/* The tabs stacked: each icon cell full width, the selected one a yellow square. */
+.rail {
+  position: sticky;
+  top: 0;
+  padding: var(--ef-sp-12) 0 var(--ef-sp-24) var(--ef-space-page);
+}
+
+.rail [role='tablist'] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ef-sp-6);
+  height: auto;
+}
+
+.rail [role='tab'] {
+  width: calc(var(--ef-h-xl) * 2);
+}
+
+.rail [role='tab']:not([aria-selected='true']) {
+  background: color-mix(in srgb, var(--ef-text-1) 6%, transparent);
 }
 
 /* The columns slide in from the sides; clipping here keeps the content from scrolling sideways meanwhile. */
 .ov {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: var(--ef-sp-24);
   min-width: 0;
-  padding: var(--ef-sp-12) var(--ef-sp-24) var(--ef-sp-24);
+  padding: var(--ef-sp-12) var(--ef-space-page) var(--ef-sp-24);
   overflow-x: clip;
 }
 
@@ -22,7 +49,7 @@
   gap: var(--ef-sp-4);
   color: var(--ef-text-2);
   /* One line as high as the small icon buttons beside it. */
-  font: var(--ef-fw-medium) 13px / 28px var(--ef-font-ui);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 28px var(--ef-font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -34,8 +61,8 @@
 
 .date i {
   display: inline-block;
-  margin-left: 6px;
-  padding: 0 6px;
+  margin-left: var(--ef-sp-6);
+  padding: 0 var(--ef-sp-6);
   background: var(--ef-tag-bg);
   color: var(--ef-tag-fg);
   font-size: var(--ef-fs-caption);
@@ -53,104 +80,20 @@
   min-width: 0;
 }
 
-.focus {
-  margin-bottom: var(--ef-sp-8);
+.pRows {
+  display: grid;
+  gap: var(--ef-sp-6);
 }
 
-.focus [data-stub='ApprovalCard'] {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-}
-
-/* In the narrow list column the decision buttons wrap instead of running past the card. */
-.focus [data-stub='DecisionBar'] > div:nth-child(2) {
-  flex-wrap: wrap;
-  flex-shrink: 1;
-  justify-content: flex-end;
-  max-width: 100%;
-}
-
-.cardH {
+/* 去任务页处理 closes the section at its right. */
+.toTasks {
   display: flex;
-  gap: var(--ef-sp-8);
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.tag {
-  padding: 2px 6px;
-  background: var(--ef-tag-bg);
-  color: var(--ef-tag-fg);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.src {
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--ef-paper-text-2);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.cardT {
-  margin: 0 0 10px;
-  font: 600 15px/1.4 var(--ef-font-sans);
-}
-
-/* A pending row after the card: the title, then its kind and source in the meta ink; the source gives way first. */
-.pRow {
-  min-width: 0;
-}
-
-.rowT,
-.rowS {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rowT {
-  flex: 0 1 auto;
-  color: var(--ef-text-1);
-  font-weight: var(--ef-fw-medium);
-}
-
-.rowS {
-  flex: 0 100 auto;
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-}
-
-/* The decision receipt plays missionCompleteIn's entrance and holds it: the near-black band fades in at 250-517 ms,
-   the complete line grows over 250-2083 ms; MissionFx CompleteFx plays the light layers behind the text. */
-.receipt {
-  position: relative;
-  isolation: isolate;
-  margin: 0 0 var(--ef-sp-8);
-  padding: var(--ef-sp-8) var(--ef-sp-12);
-  background: var(--ef-tips-bg);
-  color: var(--ef-toast-text);
-  font-size: 12px;
-  animation: ov-fade 267ms var(--ef-ease-g-fade) 250ms backwards;
-}
-
-.receipt::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 1.5px;
-  background: var(--ef-g-complete-line);
-  transform-origin: left;
-  animation: ov-line-in 1833ms cubic-bezier(0.141, 0, 0, 1) 250ms backwards;
+  justify-content: flex-end;
+  margin-top: var(--ef-sp-8);
 }
 
 .t2 {
-  font-size: 12px;
+  font: var(--ef-t-meta);
   color: var(--ef-text-2);
 }
 
@@ -172,63 +115,16 @@
   color: var(--ef-text-1);
 }
 
-.warnText {
-  margin: 0 0 var(--ef-sp-8);
-  color: var(--ef-attention-text);
-}
-
-.btnRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-8);
-  align-items: center;
-}
-
 @container page (max-width: 1000px) {
   .ov {
-    gap: var(--ef-sp-24);
     padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-24);
   }
 
-  /* Compact approval card: title and buttons on one row, the command on one line. */
-  .focus [data-stub='ApprovalCard'] {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+  .rail {
+    padding-left: var(--ef-sp-16);
   }
 
-  .focus [data-stub='ApprovalCard'] > * {
-    grid-column: 1 / -1;
-  }
-
-  .focus [data-stub='ApprovalCard'] > header {
-    grid-row: 1;
-    grid-column: 1;
-  }
-
-  .focus [data-stub='ApprovalCard'] > [data-stub='DecisionBar'] {
-    grid-row: 1;
-    grid-column: 2;
-    max-width: 440px;
-    padding: 0;
-    border-top: 0;
-  }
-
-  .focus [data-stub='DecisionBar'] > :first-child {
-    flex: none;
-  }
-
-  .focus [data-stub='ApprovalCard'] > button[aria-expanded='false'] {
-    max-height: none;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-}
-
-/* Too narrow for the buttons beside the title: they go under it. */
-@container page (max-width: 640px) {
-  .focus [data-stub='ApprovalCard'] > [data-stub='DecisionBar'] {
-    grid-row: auto;
-    grid-column: 1 / -1;
+  .rail [role='tab'] {
+    width: calc(var(--ef-h-xl) + var(--ef-sp-24));
   }
 }

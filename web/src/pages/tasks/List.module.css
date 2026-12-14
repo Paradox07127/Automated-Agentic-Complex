@@ -81,7 +81,24 @@
   min-width: 0;
 }
 
+.tl {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: center;
+  min-width: 0;
+}
+
+/* The game's 1/4 count box: a rounded outline after the title. */
+.prog {
+  flex: none;
+  padding: 0 var(--ef-sp-6);
+  border: var(--ef-lw-hair) solid currentColor;
+  border-radius: 0.3em;
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / var(--ef-fs-title-1) var(--ef-font-num);
+}
+
 .tt b {
+  min-width: 0;
   overflow: hidden;
   font-size: 15px;
   font-weight: 600;
@@ -146,7 +163,7 @@
   font: 700 44px / 1 var(--ef-font-num);
 }
 
-/* Selected: the inverse plate, a 190 wide blue twill band from the left (bg_mission_select_twill_cell) and a glowing bar outside */
+/* Selected: the inverse plate, a 190 wide yellow twill band from the left (bg_mission_select_twill_cell), a yellow bar outside and the ◎ at the right */
 .row[aria-selected='true'] {
   --sel-y: color-mix(in srgb, var(--ef-accent) 50%, var(--ef-row-sel-fg));
   color: var(--ef-row-sel-fg);
@@ -187,8 +204,8 @@
   display: block;
   width: 190px;
   pointer-events: none;
-  background: repeating-linear-gradient(-60deg, var(--ef-mission-accent) 0 2px, transparent 2px 7px);
-  mask: linear-gradient(90deg, rgba(0, 0, 0, 0.75), transparent);
+  background: repeating-linear-gradient(-60deg, var(--ef-accent) 0 2px, transparent 2px 7px);
+  mask: linear-gradient(90deg, rgba(0, 0, 0, 0.9), transparent);
   animation: band 500ms var(--ef-ease-g-enter) both;
 }
 
@@ -200,7 +217,7 @@
   display: block;
   width: 6px;
   border-radius: 3px;
-  background: var(--ef-mission-accent);
+  background: var(--ef-accent);
   animation: bar 500ms var(--ef-ease-g-enter) both;
 }
 
@@ -238,6 +255,10 @@
 
 .row[aria-selected='true'] .trk {
   color: color-mix(in srgb, var(--ef-mission-accent) 55%, var(--ef-row-sel-fg));
+}
+
+.row[aria-selected='true'] .trk[data-sel] {
+  color: var(--ef-accent-text);
 }
 
 .row[aria-selected='true'] .trk[data-y],

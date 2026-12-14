@@ -22,7 +22,7 @@ import { BottomBar, NewButton } from './Bottom';
 import { dispatchFailText, pickFolder, submitDraft } from './create';
 import { draftFromSchedule, newDraft, problemOf, schedulePayload, type EditDraft } from './draft';
 import { Editor } from './Editor';
-import { Logo, TypeIcon, Warn } from './Glyphs';
+import { TypeIcon, Warn } from './Glyphs';
 import { Group, ListHead } from './List';
 import { parseTasksParams, type CreateKind, type TasksTab } from './params';
 import { doneGroups, endedTasks, matches, runGroups, schedGroups, type RowGroup } from './rows';
@@ -313,33 +313,7 @@ export function TasksPage() {
     <div className={styles.page} data-page="tasks">
       <PageHeaderSlot
         tabs={<Tabs label={t('page.tabs.label')} keys={false} value={tab} onChange={setTab} tabs={tabList.map((x) => (x.id === 'run' && waiting ? { ...x, mark: t('page.tabs.waiting') } : x))} />}
-        bottom={
-          <BottomBar
-            tab={tab}
-            empty={(empty || off) && !draft}
-            newLabel={newLabel}
-            onNew={() => openNew(newKind)}
-            draft={draft}
-            problem={problem}
-            busy={busy}
-            onCancel={() => (dirty ? setLeave(() => close) : close())}
-            onSubmit={() => void submit()}
-            task={task}
-            desk={desk}
-            dev={dev}
-            schedule={schedule}
-            onNote={() => setNote(true)}
-            onAgain={() => task && openNew(task.source === 'code' ? 'code' : 'role', task.source === 'code' ? '' : task.title)}
-            onGoChat={(c) => go({ page: 'chat', conv: c })}
-            onEdit={() => schedule && open(draftFromSchedule(schedule))}
-            onRunNow={() => schedule && void writes.runNow(schedule)}
-            runOff={scopeGone ? t('page.scopeGone') : scopeUnread ? t('page.scopeUnread') : null}
-            runBusy={!!schedule && writes.running(schedule.schedule_id)}
-            onDelete={() => schedule && setDel(schedule.schedule_id)}
-          />
-        }
       />
-      <Logo className={styles.logo} />
       {empty && !draft && !errText ? (
         <div className={`${blank.empty} ${blank.whole}`}>
           <span className={blank.big}>
@@ -378,6 +352,30 @@ export function TasksPage() {
           </section>
         </>
       )}
+      {/* Its actions float over the page's bottom, under the list and at the detail's right; nothing when there are none. */}
+      <BottomBar
+        tab={tab}
+        empty={(empty || off) && !draft}
+        newLabel={newLabel}
+        onNew={() => openNew(newKind)}
+        draft={draft}
+        problem={problem}
+        busy={busy}
+        onCancel={() => (dirty ? setLeave(() => close) : close())}
+        onSubmit={() => void submit()}
+        task={task}
+        desk={desk}
+        dev={dev}
+        schedule={schedule}
+        onNote={() => setNote(true)}
+        onAgain={() => task && openNew(task.source === 'code' ? 'code' : 'role', task.source === 'code' ? '' : task.title)}
+        onGoChat={(c) => go({ page: 'chat', conv: c })}
+        onEdit={() => schedule && open(draftFromSchedule(schedule))}
+        onRunNow={() => schedule && void writes.runNow(schedule)}
+        runOff={scopeGone ? t('page.scopeGone') : scopeUnread ? t('page.scopeUnread') : null}
+        runBusy={!!schedule && writes.running(schedule.schedule_id)}
+        onDelete={() => schedule && setDel(schedule.schedule_id)}
+      />
       <StopConfirm
         open={stopTasks.length > 0}
         target={stopTasks.length === 1 ? (stopTasks[0]?.title ?? '') : stopTasks.length}

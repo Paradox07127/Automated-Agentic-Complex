@@ -1,5 +1,6 @@
 // Mission list pieces: list title, chapter groups, mission rows and their end shapes.
 import type { CSSProperties, ReactNode } from 'react';
+import i18next from '../../i18n';
 import type { VisualStateKey } from '../../domain/states';
 import { Icon, Pill, SecHead, useCountdown } from '../../ui';
 import { StatusLamp } from '../../ui/game';
@@ -18,6 +19,18 @@ export function ListHead({ count, extra }: { count: number | null; extra?: React
       <span className={page.br} aria-hidden="true" />
       {extra}
     </div>
+  );
+}
+
+/** The selected row's ◎: the game's tracking mark, still. */
+function Tracked() {
+  return (
+    <span className={styles.trk} data-y="" data-sel="" aria-hidden="true">
+      <svg viewBox="0 0 34 34">
+        <circle cx="17" cy="17" r="13" fill="none" stroke="currentColor" strokeWidth="2.4" />
+        <circle cx="17" cy="17" r="5" fill="currentColor" />
+      </svg>
+    </span>
   );
 }
 
@@ -82,6 +95,7 @@ export interface RowProps {
 }
 
 export function Row({ row, index, selected, onSelect }: RowProps) {
+  const step = row.progress && i18next.t('tasks:rows.step', row.progress);
   return (
     <button
       type="button"
@@ -91,7 +105,7 @@ export function Row({ row, index, selected, onSelect }: RowProps) {
       data-row={row.id}
       data-nav-target={`task-${row.id}`}
       aria-selected={selected}
-      aria-label={`${row.title}，${row.state}`}
+      aria-label={[row.title, row.state, step].filter(Boolean).join('，')}
       style={{ '--i': index } as CSSProperties}
       onClick={() => onSelect(row.id)}
     >
@@ -103,7 +117,14 @@ export function Row({ row, index, selected, onSelect }: RowProps) {
       </span>
       <span className={styles.dv} aria-hidden="true" />
       <span className={styles.tt}>
-        <b title={row.title}>{row.title}</b>
+        <span className={styles.tl}>
+          <b title={row.title}>{row.title}</b>
+          {row.progress && (
+            <span className={`${styles.prog} num`} aria-hidden="true">
+              {row.progress.n}/{row.progress.total}
+            </span>
+          )}
+        </span>
         <small title={[row.state, ...row.sub].join(' │ ')}>
           <StatusLamp size="sm" state={LAMP[row.shape]} label={row.state} />
           {row.sub.map((s) => ` │ ${s}`).join('')}
@@ -116,7 +137,7 @@ export function Row({ row, index, selected, onSelect }: RowProps) {
       )}
       <Micro className={styles.micro} />
       <span className={styles.rn}>
-        <ShapeMark shape={row.shape} />
+        {selected ? <Tracked /> : <ShapeMark shape={row.shape} />}
       </span>
     </button>
   );

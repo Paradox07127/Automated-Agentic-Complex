@@ -1,16 +1,17 @@
-// 简报「当日动态」页签：她每小时的发言叠精力和心情，今天的话、你碰她、她为什么开口，动作、新记住的事和她替你动手（或她在桌面上）。
-import type { ReactNode } from 'react';
+// 简报「当日动态」页签：一张主卡（照游戏电能报告：左边每小时发言叠精力和心情，右边读数），下面今天的话和一张排行（动作、触发原因、她替你动手或她在桌面上、你碰她，分段切换）。
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
 import { HourArea } from '../../charts';
 import { formatClock } from '../../domain';
 import i18next, { tKey } from '../../i18n';
-import { Btn, SecHead } from '../../ui';
+import { Btn } from '../../ui';
+import { GameSeg } from '../../ui/game';
+import { Sec } from './Brief';
 import { hoursMinutes, ITEMS, type BriefCount, type BriefDay } from './briefDay';
 import type { BriefTabProps } from './briefTabs';
 import { useGo } from './nav';
 import st from './HerTab.module.css';
-
 
 /** Unix seconds → hour of `day` (0–24, fractional); `now` only while the day is still running. */
 export function dayClock(day: BriefDay): { hour: (t: number) => number; now: number | undefined } {
@@ -19,49 +20,62 @@ export function dayClock(day: BriefDay): { hour: (t: number) => number; now: num
   return { hour, now: day.partial ? hour(appNow() / 1000) : undefined };
 }
 
-/** Dark data plate under the briefing's section head (SecHead: yellow bar, title, [n]); `sub` and `act` at the head's right. */
-export function Panel({ tag, count, sub, act, className, children }: { tag: string; count?: number; sub?: ReactNode; act?: ReactNode; className?: string; children: ReactNode }) {
+/** A section of the briefing's rows; `sub` and `act` at its head's right. */
+export function Panel({ tag, count, sub, act, children }: { tag: string; count?: number; sub?: ReactNode; act?: ReactNode; children: ReactNode }) {
   return (
-    <section className={`${st.pn} ${className ?? ''}`} data-theme="dark" aria-label={tag}>
-      <SecHead
-        title={tag}
-        count={count}
-        right={
-          (sub || act) && (
-            <>
-              {sub && <span className={st.sub}>{sub}</span>}
-              {act}
-            </>
-          )
-        }
-      />
+    <Sec
+      title={tag}
+      count={count}
+      right={
+        (sub || act) && (
+          <>
+            {sub && <span className={st.sub}>{sub}</span>}
+            {act}
+          </>
+        )
+      }
+    >
       {children}
+    </Sec>
+  );
+}
+
+/** The game's report card: a dark title plate, the plot left, the hatched readout block right, a twill band under it. */
+export function Power({ title, chart, children }: { title: string; chart: ReactNode; children: ReactNode }) {
+  return (
+    <section className={st.power} data-theme="dark" data-depth="" aria-label={title}>
+      <h3 className={st.plate}>{title}</h3>
+      <div className={st.chart}>{chart}</div>
+      <div className={st.side}>{children}</div>
     </section>
   );
 }
 
-/** One big figure of the side column: yellow for the lead figure (today's or the current one), ink for the rest. */
-export function Big({ v, k, lead }: { v: ReactNode; k: string; lead?: boolean }) {
+/** One big figure of the readout block: yellow for the lead figure (today's or the current one), ink for the rest. */
+export function Big({ v, k, lead, act }: { v: ReactNode; k: string; lead?: boolean; act?: ReactNode }) {
   return (
     <div className={`${st.big} ${lead ? st.lead : ''}`}>
       <span className={st.v}>{v}</span>
       <span className={st.k}>
         <i className={st.warn} aria-hidden="true" />
         {k}
+        {act}
       </span>
     </div>
   );
 }
 
-/** Ranked bars with the whole label, so reasons like「卡住时问要不要帮忙」are not cut; one ink for every ranking. */
+/** Ranked rows (the game's 030 rows): the whole label, a well with its bar, the figure; one ink for every ranking. */
 export function Bars({ rows, label }: { rows: Array<{ key: string; label: string; value: number; readout: string }>; label: string }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
-    <ol className={st.bars} role="img" aria-label={i18next.t('overview:her.barsAria', { label, rows: rows.map((r) => `${r.label} ${r.readout}`).join(i18next.t('overview:listComma')) })}>
+    <ol className={st.bars} data-theme="dark" role="img" aria-label={i18next.t('overview:her.barsAria', { label, rows: rows.map((r) => `${r.label} ${r.readout}`).join(i18next.t('overview:listComma')) })}>
       {rows.map((r) => (
         <li key={r.key}>
           <span title={r.label}>{r.label}</span>
-          <i style={{ width: `${(r.value / max) * 100}%` }} />
+          <span className={st.well}>
+            <i style={{ width: `${(r.value / max) * 100}%` }} />
+          </span>
           <b>{r.readout}</b>
         </li>
       ))}
@@ -69,18 +83,18 @@ export function Bars({ rows, label }: { rows: Array<{ key: string; label: string
   );
 }
 
-const TOUCH: Array<{ key: keyof BriefDay['her']['touch']; d: string }> = [
-  { key: 'pat', d: 'M5 12V6a1.5 1.5 0 0 1 3 0v5h1V4a1.5 1.5 0 0 1 3 0v7h1V5a1.5 1.5 0 0 1 3 0v7h1V8a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-2a7 7 0 0 1-6-3.5L2 14l2-1.5z' },
-  { key: 'pinch', d: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM8 8h2.2v3H8zM13.8 8H16v3h-2.2zM6.5 14.5l2-1 1.5 1.5 2-1.5 2 1.5 1.5-1.5 2 1-3.5 3h-4z' },
-  { key: 'drag', d: 'M12 1l4 4h-3v6h6V8l4 4-4 4v-3h-6v6h3l-4 4-4-4h3v-6H5v3l-4-4 4-4v3h6V5H8z' },
-  { key: 'wheel', d: 'M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
-];
+const TOUCH = ['pat', 'pinch', 'drag', 'wheel'] as const;
 
-const counted = (list: BriefCount[]) => list.map((c) => ({ key: c.key, label: c.label, value: c.count, readout: i18next.t('overview:her.times', { count: c.count }) }));
+type BarRow = { key: string; label: string; value: number; readout: string };
+
+const counted = (list: BriefCount[]): BarRow[] => list.map((c) => ({ key: c.key, label: c.label, value: c.count, readout: i18next.t('overview:her.times', { count: c.count }) }));
+
+type Rank = 'motions' | 'why' | 'work' | 'touch';
 
 export function HerTab({ day }: BriefTabProps) {
   const { t } = useTranslation(['overview', 'common', 'plugins']);
   const go = useGo();
+  const [rank, setRank] = useState<Rank>('motions');
   const { items, her } = day;
   const isToday = day.partial;
   const { hour, now } = dayClock(day);
@@ -92,10 +106,23 @@ export function HerTab({ day }: BriefTabProps) {
       {text} ›
     </Btn>
   );
+  // 工具执行 with 派发任务与定时任务 on, else what she did on the desktop.
+  const work = tools.enabled
+    ? { name: t('her.tools'), seg: t('her.rank.tools'), sub: t('her.toolsSub', { files: tools.files_changed, h: run.h, m: run.m < 10 ? `0${run.m}` : run.m, asked: tools.asked }), rows: counted(tools.by_name) }
+    : { name: t('her.desk'), seg: t('her.rank.desk'), sub: undefined, rows: her.desk.map((d) => ({ key: d.key, label: d.label, value: d.minutes ?? d.count, readout: d.minutes == null ? t('her.times', { count: d.count }) : `${Math.round(d.minutes)} m` })) };
+  const ranks: Record<Rank, { name: string; seg: string; sub: string | undefined; rows: BarRow[] }> = {
+    motions: { name: t('her.topMotions'), seg: t('her.rank.motions'), sub: undefined, rows: counted(her.motions) },
+    // The total is 主动发言's, the lines she said; the reasons rank those same lines.
+    why: { name: t('her.why'), seg: t('her.rank.why'), sub: t('her.whySub', { total: her.said.self, replied: her.said.replied }), rows: counted(her.why.map((c) => ({ ...c, label: i18next.exists(`overview:her.trigger.${c.key}`) ? tKey(`overview:her.trigger.${c.key}`) : c.label }))) },
+    work,
+    touch: { name: ITEMS.touch.name, seg: t('her.rank.touch'), sub: undefined, rows: counted(TOUCH.map((k) => ({ key: k, label: t(`her.touch.${k}`), count: her.touch[k] }))) },
+  };
+  const shown = ranks[rank];
   return (
     <div className={st.view}>
-      <section className={st.power} data-theme="dark" aria-label={t('her.aria')}>
-        <div className={st.chart}>
+      <Power
+        title={t('her.aria')}
+        chart={
           <HourArea
             label={t('her.chartLabel')}
             name={t('her.chartName')}
@@ -110,53 +137,62 @@ export function HerTab({ day }: BriefTabProps) {
             ]}
             tip={(v) => t('her.tip', { count: v })}
           />
-        </div>
-        <div className={st.side}>
-          <Big
-            lead
-            v={
-              <>
-                {items.line.today}
-                <small>{t('her.lineUnit', { count: items.line.today })}</small>
-              </>
-            }
-            k={t('her.chartName')}
-          />
-          {items.voice.enabled ? (
-            <Big
-              v={
-                <>
-                  {Math.round(items.voice.today / 60)}
-                  <small>m</small>
-                </>
-              }
-              k={ITEMS.voice.name}
-            />
-          ) : (
-            <Big
-              v={
-                <>
-                  {items.touch.today}
-                  <small>{t('her.timesUnit', { count: items.touch.today })}</small>
-                </>
-              }
-              k={ITEMS.touch.name}
-            />
-          )}
+        }
+      >
+        <Big
+          lead
+          v={
+            <>
+              {items.line.today}
+              <small>{t('her.lineUnit', { count: items.line.today })}</small>
+            </>
+          }
+          k={t('her.chartName')}
+        />
+        {items.voice.enabled ? (
           <Big
             v={
               <>
-                {items.motion.today}
-                <small>{t('her.timesUnit', { count: items.motion.today })}</small>
+                {Math.round(items.voice.today / 60)}
+                <small>m</small>
               </>
             }
-            k={t('common:nav.motions')}
+            k={ITEMS.voice.name}
           />
-        </div>
-      </section>
+        ) : (
+          <Big
+            v={
+              <>
+                {items.touch.today}
+                <small>{t('her.timesUnit', { count: items.touch.today })}</small>
+              </>
+            }
+            k={ITEMS.touch.name}
+          />
+        )}
+        <Big
+          v={
+            <>
+              {items.motion.today}
+              <small>{t('her.timesUnit', { count: items.motion.today })}</small>
+            </>
+          }
+          k={t('common:nav.motions')}
+        />
+        <Big
+          v={
+            <>
+              {items.mem.today}
+              <small>{t('her.memUnit', { count: items.mem.today })}</small>
+            </>
+          }
+          k={ITEMS.mem.name}
+          act={actBtn(t('links.mem'), () => go({ page: 'memory', view: 'about' }))}
+        />
+      </Power>
       <div className={st.gridA}>
         <Panel tag={t(isToday ? 'her.linesToday' : 'her.linesDay')} count={her.lines.length} act={actBtn(t('her.allInChat'), () => go({ page: 'chat' }))}>
-          <ul className={st.lines}>
+          <ul className={st.lines} data-theme="dark">
             {her.lines.map((l) => (
               <li key={`${l.kind}${l.at}`}>
                 <p>{l.text}</p>
@@ -171,52 +207,15 @@ export function HerTab({ day }: BriefTabProps) {
             ))}
           </ul>
         </Panel>
-        <div className={st.col}>
-          <Panel tag={ITEMS.touch.name}>
-            <ul className={st.touch}>
-              {TOUCH.map((x) => (
-                <li key={x.key}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d={x.d} fillRule="evenodd" />
-                  </svg>
-                  <b className={st.num}>{her.touch[x.key]}</b>
-                  <span>{t(`her.touch.${x.key}`)}</span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-          {/* The total is 主动发言's, the lines she said; the reasons rank those same lines. */}
-          <Panel tag={t('her.why')} sub={t('her.whySub', { total: her.said.self, replied: her.said.replied })}>
-            <Bars label={t('her.why')} rows={counted(her.why.map((c) => ({ ...c, label: i18next.exists(`overview:her.trigger.${c.key}`) ? tKey(`overview:her.trigger.${c.key}`) : c.label })))} />
-          </Panel>
-        </div>
-      </div>
-      <div className={st.gridC}>
-        <Panel tag={t('her.topMotions')}>
-          <Bars label={t('her.topMotions')} rows={counted(her.motions)} />
+        <Panel
+          tag={t('her.rank.title')}
+          act={<GameSeg size="compact" label={t('her.rank.title')} value={rank} options={(Object.keys(ranks) as Rank[]).map((k) => ({ value: k, label: ranks[k].seg }))} onChange={(v) => setRank(v as Rank)} />}
+        >
+          <section className={st.rank} aria-label={shown.name}>
+            {shown.sub && <p className={st.sub}>{shown.sub}</p>}
+            <Bars label={shown.name} rows={shown.rows} />
+          </section>
         </Panel>
-        <Panel tag={ITEMS.mem.name} act={actBtn(t('links.mem'), () => go({ page: 'memory', view: 'about' }))}>
-          <Big
-            lead
-            v={
-              <>
-                {items.mem.today}
-                <small>{t('her.memUnit', { count: items.mem.today })}</small>
-              </>
-            }
-            k={t('her.memAvg', { avg: items.mem.avg7 ?? '—' })}
-          />
-        </Panel>
-        {tools.enabled ? (
-          <Panel tag={t('her.tools')}>
-            <Bars label={t('her.tools')} rows={counted(tools.by_name)} />
-            <p className={st.sub}>{t('her.toolsSub', { files: tools.files_changed, h: run.h, m: run.m < 10 ? `0${run.m}` : run.m, asked: tools.asked })}</p>
-          </Panel>
-        ) : (
-          <Panel tag={t('her.desk')}>
-            <Bars label={t('her.desk')} rows={her.desk.map((d) => ({ key: d.key, label: d.label, value: d.minutes ?? d.count, readout: d.minutes == null ? t('her.times', { count: d.count }) : `${Math.round(d.minutes)} m` }))} />
-          </Panel>
-        )}
       </div>
     </div>
   );

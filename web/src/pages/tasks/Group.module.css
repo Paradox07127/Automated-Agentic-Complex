@@ -26,11 +26,11 @@
   gap: 12px;
 }
 
-/* bg_mission_tag: the corner tag over the row's top edge */
+/* bg_mission_tag: the corner tag inside the row's top right, left of its end mark */
 .tag {
   position: absolute;
-  right: 14px;
-  top: -10px;
+  right: 54px;
+  top: var(--ef-sp-6);
   z-index: 2;
   display: flex;
 }
@@ -42,5 +42,17 @@
 
   .rows {
     gap: 10px;
+  }
+}
+
+/* A narrow list has no end mark: the tag keeps to the corner and the title gives it room. */
+@container tlist (max-width: 399px) {
+  .tag {
+    right: var(--ef-sp-8);
+    top: var(--ef-sp-2);
+  }
+
+  .rows [data-row]:has(.tag) > :nth-child(n) b {
+    padding-right: var(--ef-sp-48);
   }
 }

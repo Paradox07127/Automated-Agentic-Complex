@@ -5548,10 +5548,6 @@ export interface Resources {
       "noLine": "当日尚无日报",
       "readouts": "读数",
       "readoutAria": "{{name}} {{amount}}，{{to}}",
-      "compareLabel": "{{name}}：与近 7 日均值对比",
-      "compareLess": "较近 7 日均值少 {{amount}}",
-      "compareMore": "较近 7 日均值多 {{amount}}",
-      "latest": "最近：{{title}}",
       "untitledTask": "未命名任务",
       "endedToday": "今日结束",
       "endedDay": "当日结束",
@@ -5679,6 +5675,14 @@ export interface Resources {
         "succeeded": "后台任务已完成",
         "needs_review": "后台任务待复核",
         "failed": "后台任务未完成"
+      },
+      "rank": {
+        "title": "排行",
+        "motions": "动作",
+        "why": "触发",
+        "tools": "工具",
+        "desk": "桌面",
+        "touch": "触碰"
       }
     },
     "time": {
@@ -5700,7 +5704,8 @@ export interface Resources {
       "apps": "应用",
       "appsAria": "应用占比：{{list}}",
       "minutes_other": "{{count}} 分钟",
-      "sites": "网站"
+      "sites": "网站",
+      "laneWork": "任务与会话"
     },
     "running": {
       "state": {
@@ -5745,9 +5750,8 @@ export interface Resources {
       },
       "empty": "当前没有待处理事项",
       "rowAria": "{{title}}，{{kind}}",
-      "paper": "待处理：{{title}}",
-      "unverified": "▲ 未经验证",
-      "review": "前往复核"
+      "danger": "危险",
+      "toTasks": "去任务页处理"
     },
     "act": {
       "approved": "已批准",

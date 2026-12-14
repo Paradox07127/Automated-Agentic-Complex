@@ -40,12 +40,16 @@ const routed = (tab: ReactNode) => {
 const props = (day: BriefDay): BriefTabProps => ({ day, pins: DEFAULT_PINS, onPins: () => {}, go: () => {}, links: {} });
 const noLine: DayTimelineLift = { q: { status: 'success', data: [] }, summaries: [], now: 0, onJumpSession: () => {} };
 const panel = (name: string) => screen.queryByRole('region', { name });
+/** Picks a ranking in the 排行 card's segmented switch. */
+const rank = (label: string) => fireEvent.click(screen.getByRole('radio', { name: label }));
 
 describe('brief her tab', () => {
   it('shows her tools when every switch is on', async () => {
     draw(<HerTab {...props(await read())} />);
+    expect(panel('高频动作')).not.toBeNull();
+    rank('工具');
     expect(panel('工具执行')).not.toBeNull();
-    expect(panel('桌面行为')).toBeNull();
+    expect(screen.queryByRole('radio', { name: '桌面' })).toBeNull();
   });
 
   it('shows how often you touched her in the side column when voice is off', async () => {
@@ -62,7 +66,8 @@ describe('brief her tab', () => {
 
   it('shows her desk and her voice when only voice is on', async () => {
     draw(<HerTab {...props(await read('voice'))} />);
-    expect(panel('工具执行')).toBeNull();
+    expect(screen.queryByRole('radio', { name: '工具' })).toBeNull();
+    rank('桌面');
     expect(panel('桌面行为')).not.toBeNull();
     const side = screen.getByRole('region', { name: '角色动态' });
     expect(side.textContent).toContain('语音输出');
@@ -71,6 +76,7 @@ describe('brief her tab', () => {
   it('shows her tool run time and desk minutes in whole minutes', async () => {
     const day = await read();
     draw(<HerTab {...props({ ...day, her: { ...day.her, tools: { ...day.her.tools, run_minutes: 69.10251139799754 } } })} />);
+    rank('工具');
     expect(document.body.textContent).not.toMatch(/\d\.\d+ ?[hm]/);
     expect(document.body.textContent).toContain('1 h 09 m');
     cleanup();
@@ -78,6 +84,7 @@ describe('brief her tab', () => {
     const quiet = await read('voice');
     const desk = [{ key: 'window_top', label: 'window_top', count: 1, minutes: 12.345678 }];
     draw(<HerTab {...props({ ...quiet, her: { ...quiet.her, desk } })} />);
+    rank('桌面');
     expect(panel('桌面行为')?.textContent).toContain('12 m');
     expect(document.body.textContent).not.toMatch(/\d\.\d+ ?[hm]/);
   });
@@ -86,11 +93,13 @@ describe('brief her tab', () => {
     const day = await read();
     const why = [{ key: 'break', label: 'break', count: 2 }, { key: 'new_kind', label: 'new_kind', count: 1 }];
     draw(<HerTab {...props({ ...day, her: { ...day.her, why } })} />);
+    rank('触发');
     expect(screen.getByRole('img', { name: /^主动触发原因：/ }).getAttribute('aria-label')).toBe('主动触发原因：休息提醒 2 次，new_kind 1 次');
     cleanup();
     await act(() => i18n.changeLanguage('en'));
     try {
       draw(<HerTab {...props({ ...day, her: { ...day.her, why } })} />);
+      rank('Triggers');
       expect(screen.getByRole('img', { name: /^Why the Operator Spoke Up: / }).getAttribute('aria-label')).toBe('Why the Operator Spoke Up: Break reminder 2 times, new_kind 1 time');
       expect(screen.getByText('You replied')).not.toBeNull();
       expect(screen.getByText('No reply from you')).not.toBeNull();
@@ -115,7 +124,7 @@ describe('brief time tab', () => {
     const reg = { id: 'claude:x' } as Session;
     const entry: TimelineEntry = { id: 'seg:x', t0, t1: t0 + 600_000, title: '修登录', source: 'claude', taskId: null, open: { session: reg }, origin: 'segment' };
     routed(<TimeTab {...props(day)} dayTimeline={{ q: { status: 'success', data: [entry] }, summaries: [], now: t0 + 3_600_000, onJumpSession: jump }} />);
-    fireEvent.click((await screen.findByText('修登录')).closest('[role="button"]')!);
+    fireEvent.click((await screen.findByText('修登录')).closest('[data-entry]')!.querySelector('button')!);
     expect(jump).toHaveBeenCalledWith(reg);
   });
 
@@ -125,7 +134,7 @@ describe('brief time tab', () => {
     const t0 = new Date(`${day.date}T10:00:00`).getTime();
     const entry: TimelineEntry = { id: 'ep:41', t0, t1: t0 + 600_000, title: '整理发布清单', source: 'app', taskId: null, open: { ep: '41' }, origin: 'episode' };
     routed(<TimeTab {...props(day)} dayTimeline={{ q: { status: 'success', data: [entry] }, summaries: [], now: t0 + 3_600_000, onJumpSession: () => {} }} />);
-    fireEvent.click((await screen.findByText('整理发布清单')).closest('[role="button"]')!);
+    fireEvent.click((await screen.findByText('整理发布清单')).closest('[data-entry]')!.querySelector('button')!);
     await waitFor(() => expect(spy.mock.calls.map(([, p]) => p)).toContain(`/episodes?date=${day.date}`));
   });
 

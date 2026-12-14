@@ -134,7 +134,6 @@ export function DetailTab({ day, pins, onPins, links }: BriefTabProps) {
                     <InfoTip>{meta.src}</InfoTip>
                   </span>
                 </span>
-                <span className={styles.bar} aria-hidden="true" />
               </div>
               <div className={styles.well} role="img" aria-label={t('detail.trendAria', { name: meta.name })}>
                 <Trend id={id} item={it} lim={lim} />

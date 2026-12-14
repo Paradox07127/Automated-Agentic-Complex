@@ -412,44 +412,28 @@
   "src/pages/onboarding/contour.ts": {
     "color": 1
   },
+  "src/pages/overview/Brief.tsx": {
+    "btn": 1
+  },
   "src/pages/overview/DayTimeline.module.css": {
     "fontPx": 6,
-    "space": 6
+    "space": 5
   },
   "src/pages/overview/DetailTab.module.css": {
-    "space": 22
+    "space": 21
   },
   "src/pages/overview/DetailTab.tsx": {
     "btn": 1
   },
-  "src/pages/overview/HerTab.module.css": {
-    "fontPx": 3,
-    "space": 41
-  },
   "src/pages/overview/MissionFx.module.css": {
     "color": 2,
     "space": 5
-  },
-  "src/pages/overview/OverviewTab.module.css": {
-    "fontPx": 7,
-    "space": 14
   },
   "src/pages/overview/OverviewTab.tsx": {
     "btn": 1
   },
   "src/pages/overview/Page.module.css": {
     "space": 2
-  },
-  "src/pages/overview/PagePart1.css": {
-    "fontPx": 6,
-    "space": 6
-  },
-  "src/pages/overview/RunningSection.module.css": {
-    "fontPx": 3,
-    "space": 4
-  },
-  "src/pages/overview/RunningSection.tsx": {
-    "btn": 1
   },
   "src/pages/overview/TimeTab.module.css": {
     "space": 11
@@ -528,10 +512,6 @@
   },
   "src/pages/tasks/Artifacts.tsx": {
     "btn": 1
-  },
-  "src/pages/tasks/Bar.module.css": {
-    "fontPx": 1,
-    "space": 3
   },
   "src/pages/tasks/Detail.module.css": {
     "fontPx": 13,

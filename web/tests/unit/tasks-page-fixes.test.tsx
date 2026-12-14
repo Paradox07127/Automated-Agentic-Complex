@@ -55,6 +55,8 @@ function mountTasks(search: string, bottom: HTMLElement | null = null) {
 }
 
 const list = () => screen.findByRole('region', { name: '任务列表' });
+/** The page's floating actions, drawn in the page itself, not in the shell's bottom bar. */
+const acts = () => document.querySelector<HTMLElement>('[data-tasks-bar]') ?? document.createElement('div');
 const detail = () => screen.getByRole('region', { name: '详情' });
 
 describe('tasks page: the editor choices read apart', () => {
@@ -63,7 +65,7 @@ describe('tasks page: the editor choices read apart', () => {
     const bottom = document.body.appendChild(document.createElement('div'));
     mountTasks('&tab=sched', bottom);
     await within(await list()).findByText('日报');
-    fireEvent.click(within(bottom).getByRole('button', { name: /新建定时任务/ }));
+    fireEvent.click(within(acts()).getByRole('button', { name: /新建定时任务/ }));
     const form = await screen.findByRole('form', { name: /新建/ });
     const conv = within(form).getByLabelText('关联对话') as HTMLSelectElement;
     await waitFor(() => expect([...conv.options].map((o) => o.value)).toContain(C1));
@@ -79,10 +81,10 @@ describe('tasks page: the editor choices read apart', () => {
     mountTasks('&tab=sched&sel=schedule-1', bottom);
     await within(await list()).findByText('日报');
     expect(await within(detail()).findByText('未能读取')).toBeTruthy();
-    const run = within(bottom).getByRole('button', { name: '立即运行' });
+    const run = within(acts()).getByRole('button', { name: '立即运行' });
     expect(run.getAttribute('aria-disabled')).toBe('true');
     expect(run.getAttribute('title')).toBe('未能读取授权资料，无法确认授权是否仍有效');
-    fireEvent.click(within(bottom).getByRole('button', { name: '编辑' }));
+    fireEvent.click(within(acts()).getByRole('button', { name: '编辑' }));
     const form = await screen.findByRole('form', { name: /编辑定时任务/ });
     expect(within(form).getByText('未能读取')).toBeTruthy();
     fail = false;
@@ -118,10 +120,10 @@ describe('tasks page: each number and action once', () => {
     await list();
     const enable = await within(detail()).findByRole('button', { name: '启用' });
     expect(within(detail()).getByRole('button', { name: '删除' })).toBeTruthy();
-    expect(within(bottom).getByRole('button', { name: '立即运行' })).toBeTruthy();
-    expect(within(bottom).queryByRole('button', { name: '删除定时任务' })).toBeNull();
+    expect(within(acts()).getByRole('button', { name: '立即运行' })).toBeTruthy();
+    expect(within(acts()).queryByRole('button', { name: '删除定时任务' })).toBeNull();
     fireEvent.click(enable);
-    await waitFor(() => expect(within(bottom).getByRole('button', { name: '删除定时任务' })).toBeTruthy());
+    await waitFor(() => expect(within(acts()).getByRole('button', { name: '删除定时任务' })).toBeTruthy());
     bottom.remove();
   });
 });
@@ -137,7 +139,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     mountTasks('&create=role', bottom);
     await rows();
     expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
-    expect(within(bottom).queryByRole('button', { name: /派发任务/ })).toBeNull();
+    expect(within(acts()).queryByRole('button', { name: /派发任务/ })).toBeNull();
     fireEvent.keyDown(document, { key: 'n', metaKey: true });
     expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
     cleanup();
@@ -145,7 +147,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     const sched = bar();
     mountTasks('&tab=sched', sched);
     await within(await list()).findByText('日报');
-    expect(within(sched).queryByRole('button', { name: /新建定时任务/ })).toBeNull();
+    expect(within(acts()).queryByRole('button', { name: /新建定时任务/ })).toBeNull();
     sched.remove();
   });
 
@@ -189,7 +191,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     const bottom = bar();
     mountTasks('&tab=sched&sel=schedule-1', bottom);
     await within(await list()).findByText('日报');
-    fireEvent.click(within(bottom).getByRole('button', { name: '编辑' }));
+    fireEvent.click(within(acts()).getByRole('button', { name: '编辑' }));
     const form = await screen.findByRole('form', { name: /编辑定时任务/ });
     expect(within(form).getByRole('radiogroup', { name: '触发' })).toBeTruthy();
     bottom.remove();
@@ -201,7 +203,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     const bottom = bar();
     mountTasks('', bottom);
     await rows();
-    expect(within(bottom).getByRole('button', { name: /派发任务/ }).querySelector('[data-stub="DevMark"]')).toBeTruthy();
+    expect(within(acts()).getByRole('button', { name: /派发任务/ }).querySelector('[data-stub="DevMark"]')).toBeTruthy();
     fireEvent.keyDown(document, { key: 'n', metaKey: true });
     expect(await screen.findByRole('form', { name: '派发任务' })).toBeTruthy();
     bottom.remove();
@@ -228,7 +230,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     const sched = bar();
     mountTasks('&tab=sched&sel=schedule-1', sched);
     await within(await list()).findByText('日报');
-    fireEvent.click(within(sched).getByRole('button', { name: '编辑' }));
+    fireEvent.click(within(acts()).getByRole('button', { name: '编辑' }));
     await screen.findByRole('form', { name: /编辑定时任务/ });
     act(() => setDevMode(false));
     expect(screen.getByRole('form', { name: /编辑定时任务/ })).toBeTruthy();

@@ -11,7 +11,6 @@ export const demos: Demo[] = [
   { name: 'empty', params: { state: 'empty' } }, // 空：今天什么都没有
   { name: 'fail', params: { demo: 'fail' } }, // 待处理读不到，其余区块照常
   { name: 'agentd-off', params: { demo: 'disconnected' } }, // 后台断开：显示上次数据并标时间
-  { name: 'decided', params: { demo: 'decided' } }, // 第一条批准后换到下一条
   { name: 'pause', params: { demo: 'pause' } }, // 观察暂停，还剩 18 分
   { name: 'quiet', params: { demo: 'quiet' } }, // 免打扰·安静，还剩 58 分
   { name: 'palette', params: { demo: 'palette' } }, // ⌘K 搜索

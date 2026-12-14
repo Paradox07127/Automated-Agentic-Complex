@@ -1,5 +1,6 @@
-// The bottom bar: 派发任务 / 新建定时任务 over the list in 开发者模式, a line saying what the right-hand button does (none for a
-// schedule: its delete dialog says what goes with it), then the actions for the selection (or 取消 / 派出去 · 保存 while editing).
+// The page's actions, floating at its bottom and drawn only when there are some (no bar across the page): 派发任务 / 新建定时任务
+// under the list in 开发者模式; at the detail's bottom right a line saying what the right-hand button does (none for a schedule: its
+// delete dialog says what goes with it), then the white capsules for the selection (or 取消 / the yellow 派出去 · 保存 while editing).
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
@@ -140,11 +141,17 @@ export function BottomBar(p: BottomBarProps) {
       </>
     );
   }
+  const left = p.dev && !p.draft && !p.empty;
+  if (!left && !right && !tip) return null;
   return (
     <div className={styles.bot} data-tasks-bar="">
-      <span className={styles.left}>{p.dev && !p.draft && !p.empty && <NewButton label={p.newLabel} onClick={p.onNew} />}</span>
-      <span className={styles.tip}>{tip}</span>
-      <span className={styles.right}>{right}</span>
+      <span className={styles.left}>{left && <NewButton label={p.newLabel} onClick={p.onNew} />}</span>
+      {(tip || right) && (
+        <span className={styles.acts}>
+          {tip && <span className={styles.tip}>{tip}</span>}
+          <span className={styles.right}>{right}</span>
+        </span>
+      )}
     </div>
   );
 }

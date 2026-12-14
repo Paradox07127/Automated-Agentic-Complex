@@ -40,16 +40,6 @@ export function Pin() {
   );
 }
 
-/** The house-shaped logo watermark of BgContent. */
-export function Logo({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 120 104" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M60 2l14 14-14 14-14-14z" />
-      <path d="M4 70l26-26 30 30 30-30 26 26v30H86V82L60 98 34 82v18H4z" />
-    </svg>
-  );
-}
-
 /** Box with a lid: RewardsNode's faded reward icon. */
 export function Box({ className }: { className?: string }) {
   return (

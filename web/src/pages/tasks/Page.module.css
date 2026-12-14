@@ -1,4 +1,4 @@
-/* 任务页：游戏任务面板 missionpanel——左任务列表（MissionListNode，约 37% 宽）│ 竖分隔 │ 右任务详情（MissionInfoNode）。底：BgContent 的压暗、下部斜纹、点阵和左上标识水印。 */
+/* 任务页：游戏任务面板 missionpanel——左任务列表（MissionListNode，约 37% 宽）│ 竖分隔 │ 右任务详情（MissionInfoNode）。底：BgContent 的压暗、下部斜纹和点阵；有操作时按钮浮在详情栏右下。 */
 .page {
   --list-w: clamp(330px, 36vw, 540px);
   position: relative;
@@ -33,17 +33,6 @@
   pointer-events: none;
   background: radial-gradient(circle, var(--ef-contour) 1.2px, transparent 1.5px) 0 0 / 22px 22px;
   mask: radial-gradient(70% 80% at 60% 0%, #000, transparent);
-}
-
-.logo {
-  position: absolute;
-  left: 24px;
-  top: -20px;
-  width: 240px;
-  height: 208px;
-  z-index: -1;
-  color: var(--ef-contour);
-  pointer-events: none;
 }
 
 /* tlist: the rows drop their decoration when the column is narrow (List.module.css). */
@@ -89,6 +78,11 @@
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+}
+
+/* Room under the list and the detail for the floating actions, while there are some. */
+.page:has([data-tasks-bar]) :is(.list, .detail) {
+  padding-bottom: calc(var(--ef-h-lg) + var(--ef-sp-24));
 }
 
 .detail[data-anim] {

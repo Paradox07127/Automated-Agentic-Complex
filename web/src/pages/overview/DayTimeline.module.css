@@ -1,4 +1,4 @@
-/* 今天: the day's timeline rows (ui/Row, time │ source │ title on one line) and their detail sheets. */
+/* 今天: the day's timeline rows (Brief's deep grey rows, time │ source │ title on one line) and their detail sheets. */
 .line {
   display: flex;
   gap: var(--ef-sp-8);
@@ -16,14 +16,10 @@
   --tl-label: var(--ef-ink-s1);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--ef-sp-6);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-:global([data-theme='light']) .list {
-  --tl-label: var(--ef-text-2);
 }
 
 .time {
@@ -47,6 +43,7 @@
 
 .title {
   flex: 1;
+  font: var(--ef-t-row);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

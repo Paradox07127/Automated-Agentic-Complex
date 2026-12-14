@@ -8,7 +8,14 @@ import i18next from '../../i18n';
 import type { PushToast } from '../../shell/toast';
 import { errText } from '../../features/error';
 import type { OverviewSnapshot, Pause } from './load';
-import type { DecidedReceipt } from './PendingSection';
+
+/** Receipt of the last decision taken here; the focus item has already moved on. */
+export interface DecidedReceipt {
+  id: string;
+  title: string;
+  text: string;
+  at: number;
+}
 
 export type PauseKind = 'observe' | 'quiet' | 'meeting';
 

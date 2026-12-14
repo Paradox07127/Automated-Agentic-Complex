@@ -145,10 +145,6 @@
     "noLine": "No report for this day yet",
     "readouts": "Readouts",
     "readoutAria": "{{name}} {{amount}}, {{to}}",
-    "compareLabel": "{{name}}: compared with the 7-day average",
-    "compareLess": "{{amount}} less than the 7-day average",
-    "compareMore": "{{amount}} more than the 7-day average",
-    "latest": "Latest: {{title}}",
     "untitledTask": "Untitled Task",
     "endedToday": "Ended Today",
     "endedDay": "Ended That Day",
@@ -283,6 +279,14 @@
       "succeeded": "Background task done",
       "needs_review": "Background task needs review",
       "failed": "Background task not done"
+    },
+    "rank": {
+      "title": "Rankings",
+      "motions": "Motions",
+      "why": "Triggers",
+      "tools": "Tools",
+      "desk": "Desktop",
+      "touch": "Touches"
     }
   },
   "time": {
@@ -311,7 +315,8 @@
     "appsAria": "App share: {{list}}",
     "minutes_one": "{{count}} min",
     "minutes_other": "{{count}} min",
-    "sites": "Websites"
+    "sites": "Websites",
+    "laneWork": "Tasks & sessions"
   },
   "running": {
     "state": {
@@ -358,9 +363,8 @@
     },
     "empty": "Nothing pending right now",
     "rowAria": "{{title}}, {{kind}}",
-    "paper": "Pending: {{title}}",
-    "unverified": "▲ Not verified",
-    "review": "Go to Review"
+    "danger": "Dangerous",
+    "toTasks": "Handle in Tasks"
   },
   "act": {
     "approved": "Approved",
