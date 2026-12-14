@@ -78,7 +78,7 @@
     "errorLines": "エラー行数：companion.log {{companion}}、agentd.log {{agentd}}"
   },
   "handover": {
-    "textOff": "ウィンドウのテキスト読み取りがオフです。「設定 › 機能 › 画面読み取り」でオンにできます",
+    "textOff": "ウィンドウのテキスト読み取りがオフです。「設定 › 機能 › 画面認識」でオンにできます",
     "noWindow": "この位置に読み取れるウィンドウがありません"
   },
   "mmdSync": {

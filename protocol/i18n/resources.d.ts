@@ -80,7 +80,7 @@ export interface Resources {
       "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}"
     },
     "handover": {
-      "textOff": "未开启窗口文本读取，可在「设置 › 功能 › 屏幕识读」中启用",
+      "textOff": "未开启窗口文本读取，可在「设置 › 功能 › 屏幕感知」中启用",
       "noWindow": "当前位置没有可读取的窗口"
     },
     "mmdSync": {
