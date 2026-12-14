@@ -1,7 +1,7 @@
-/* Topic column (prototype .clist): head with fold, search and new; the topics are the friend list's cards. */
+/* Topic column (prototype .clist): head with fold and search; the topics are the friend list's cards; 新话题 at the foot. */
 .root {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 10px;
   height: 100%;
   min-height: 0;
@@ -85,6 +85,7 @@
 }
 
 .scroll {
+  grid-row: 3;
   display: grid;
   align-content: start;
   min-height: 0;
@@ -98,6 +99,23 @@
 .topics {
   display: grid;
   gap: var(--ef-sp-12);
+}
+
+/* 新话题 under the list, as the friend panel's white capsule: the column's width, the cards' edges. */
+.foot {
+  grid-row: 4;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--ef-sp-8);
+}
+
+.foot > [data-stub='WhiteCapsule'] {
+  flex: 1;
+  justify-content: center;
+}
+
+.root[data-fold] .foot {
+  padding: 0;
 }
 
 /* Topic card: her square head, the title and a state capsule, her last line; diagonal rules fade in at the right. */

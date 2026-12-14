@@ -10,6 +10,18 @@
   margin: 0 var(--ef-sp-6);
 }
 
+/* Q / E at the game's size: an 18 px dark key, a darker 1.5 px gap and a thin light ring round it. */
+.key > kbd[data-size] {
+  --bg: var(--ef-g-wiki-sel);
+  min-width: 21px;
+  height: 21px;
+  border: 1.5px solid color-mix(in srgb, var(--ef-g-state-ink) 30%, transparent);
+  outline: 1.5px solid color-mix(in srgb, var(--ef-g-btn-hover) 45%, transparent);
+  background-clip: padding-box;
+  color: var(--ef-g-btn-hover);
+  font-size: var(--ef-fs-caption);
+}
+
 .tab {
   position: relative;
   display: inline-flex;

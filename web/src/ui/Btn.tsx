@@ -8,15 +8,16 @@ import hintStyles from './BtnHint.module.css';
 import pressStyles from './BtnPressed.module.css';
 
 /**
- * 按钮（.ef-btn）：胶囊。primary 黄、ghost 浅、secondary 深灰、
+ * 按钮（.ef-btn）：胶囊。primary 黄、ghost 浅、secondary 深灰、dark 半透明深灰入口、
  * danger 红、text 无胶囊。primary 每个视图只放 1 个；危险批准只能用鼠标点。
  */
 export interface BtnProps {
   /**
    * 变体，默认 ghost（浅色胶囊，无图标位）。
    * link：行内文字链，正文色、黄下划线，没有胶囊；只有 sm 一种高（24）。
+   * dark：打开别处的次要入口（游戏档案页的深灰胶囊）：半透明深灰、细浅边、白字，icon 是探出胶囊左端的大图标，配 go。
    */
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'text' | 'link';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'text' | 'link' | 'dark';
   /** 高 36 / 32 / 24，默认 md */
   size?: 'lg' | 'md' | 'sm';
   /** 只对 sm：去掉左右内边距（窄条里并排平分宽度的键，如卡脚的 ◀ ▶ 移出） */
@@ -83,7 +84,13 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', dense, icon, tai
   };
 
   // Without a tail the icon already sits in the round slot.
-  const lead = icon && !(slot && !tail) ? <Icon name={icon} size={size === 'sm' ? 14 : 16} /> : null;
+  const lead = !icon || (slot && !tail) ? null : v === 'dark' ? (
+    <span className={styles.hang} aria-hidden="true">
+      <Icon name={icon} size={24} />
+    </span>
+  ) : (
+    <Icon name={icon} size={size === 'sm' ? 14 : 16} />
+  );
 
   const button = (
     <button

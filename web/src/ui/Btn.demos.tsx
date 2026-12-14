@@ -10,6 +10,7 @@ export const BtnDemos: Array<{ name: string; props: BtnProps }> = [
   { name: 'danger-del', props: { variant: 'danger', tail: 'del', children: '删除' } },
   { name: 'text', props: { variant: 'text', children: '前往设置' } },
   { name: 'go', props: { go: true, children: '打开配置文件' } },
+  { name: 'dark', props: { variant: 'dark', icon: 'tune', go: true, children: '角色设定' } },
   { name: 'pressed', props: { variant: 'secondary', size: 'sm', pressed: true, children: '只看出错' } },
   { name: 'link', props: { variant: 'link', children: '恢复默认排除' } },
   { name: 'small', props: { variant: 'primary', size: 'sm', children: '确认' } },

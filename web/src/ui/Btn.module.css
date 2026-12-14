@@ -1,5 +1,12 @@
 /* .ef-btn: capsule button. ::before = fill + 1.5px ring in the fill colour + outline in the gap + soft shadow;
    .contour = texture layer; ::after = hover wash / pressed shade. lg = long capsule, md = short, sm = smallest. */
+/* How far the pressed layers sink; the button box itself never moves, so the release lands on it even in a 3D stage. */
+@property --btn-sink {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 .btn {
   /* Shadow: the game's capsule shadow, below and a little right. */
   --btn-shadow: var(--ef-shadow-btn);
@@ -37,7 +44,14 @@
   cursor: pointer;
   transition:
     color var(--btn-dur) var(--ef-ease-g-fade),
-    transform var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+    transform var(--ef-dur-g-btn) var(--ef-ease-g-fade),
+    --btn-sink var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.btn::before,
+.btn::after,
+.btn > * {
+  translate: 0 var(--btn-sink);
 }
 
 .btn::before,
@@ -115,6 +129,36 @@
   box-shadow:
     0 0 0 1px var(--btn-edge),
     var(--btn-shadow);
+}
+
+/* Dark entry (the game's profile capsule): see-through dark grey, a 1 px light edge and no ring; room on the left for the
+   icon that hangs past the end. */
+.dark {
+  --btn-fill: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 85%, var(--ef-popup-text)) 82%, transparent);
+  --btn-fg: var(--ef-g-btn-hover);
+  --btn-ring: transparent;
+  --btn-edge: color-mix(in srgb, var(--ef-g-btn-hover) 12%, transparent);
+  --btn-shadow: 0 0 transparent;
+  --btn-contour-ink: var(--ef-g-btn-hover);
+  --fill-inset: 0;
+  margin-left: var(--ef-sp-12);
+  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-32);
+}
+
+.dark::before {
+  outline: 0;
+  box-shadow: inset 0 0 0 1px var(--btn-edge);
+}
+
+.hang {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--ef-sp-12) * -1);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  filter: drop-shadow(1px 2px 0 color-mix(in srgb, var(--ef-popup-text) 45%, transparent));
 }
 
 .label {
@@ -223,12 +267,12 @@
 }
 
 /* The game's button controllers swap colours instead of washing: ghost = white_btn01, primary = yellow_btn, secondary = gray_btn_01. */
-:is(.ghost, .primary, .secondary)::after {
+:is(.ghost, .primary, .secondary, .dark)::after {
   display: none;
 }
 
-:is(.ghost, .primary, .secondary):hover:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='hover']) > :is(.ghost, .primary, .secondary) {
+:is(.ghost, .primary, .secondary, .dark):hover:not([aria-disabled='true'], [aria-busy='true']),
+:global([data-force='hover']) > :is(.ghost, .primary, .secondary, .dark) {
   --btn-dur: var(--ef-dur-g-btn-hover);
 }
 
@@ -250,13 +294,13 @@
   --btn-deco: 0.275;
 }
 
-.secondary:hover:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='hover']) > .secondary {
+:is(.secondary, .dark):hover:not([aria-disabled='true'], [aria-busy='true']),
+:global([data-force='hover']) > :is(.secondary, .dark) {
   --btn-fill: var(--ef-g-btn-dark-hover);
 }
 
-:is(.ghost, .primary, .secondary):active:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='press']) > :is(.ghost, .primary, .secondary) {
+:is(.ghost, .primary, .secondary, .dark):active:not([aria-disabled='true'], [aria-busy='true']),
+:global([data-force='press']) > :is(.ghost, .primary, .secondary, .dark) {
   --btn-dur: var(--ef-dur-g-btn);
 }
 
@@ -273,8 +317,8 @@
   --btn-deco: 0.2;
 }
 
-.secondary:active:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='press']) > .secondary {
+:is(.secondary, .dark):active:not([aria-disabled='true'], [aria-busy='true']),
+:global([data-force='press']) > :is(.secondary, .dark) {
   --btn-fill: var(--ef-g-btn-dark-press);
 }
 
@@ -301,10 +345,10 @@
   background-color: var(--ef-overlay-press);
 }
 
-/* Pressed moves the root down 5 g. */
+/* Pressed moves the root's layers down 5 g. */
 .danger:active:not([aria-disabled='true']):not([aria-busy='true']),
 :global([data-force='press']) > .danger {
-  transform: translateY(2.5px);
+  --btn-sink: 2.5px;
 }
 
 .btn:focus-visible,
@@ -325,6 +369,13 @@
   box-shadow:
     0 0 0 1px var(--btn-edge),
     0 0 0 3px var(--ef-focus);
+}
+
+.dark:focus-visible::before,
+:global([data-force='focus']) > .dark::before {
+  box-shadow:
+    inset 0 0 0 1px var(--btn-edge),
+    0 0 0 2px var(--ef-focus);
 }
 
 :is(.text, .link):focus-visible::before,

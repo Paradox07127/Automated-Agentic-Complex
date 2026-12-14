@@ -53,6 +53,21 @@ test('the home disc has the 待处理 card; approving it moves the card on', asy
   expect(errors).toEqual([]);
 });
 
+test('a held mouse press on the disc card’s 确认批准 still approves inside the tilted stage', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/home?plugins=all');
+  const disc = page.locator('main [data-g="map"]');
+  const card = disc.getByRole('group', { name: /rm -rf build\// });
+  await card.getByRole('button', { name: /^批准/ }).click();
+  const confirm = card.getByRole('button', { name: /^确认批准/ });
+  await expect(confirm).toBeVisible();
+  // Held long enough for the pressed sink to finish before the release.
+  await confirm.click({ delay: 300 });
+  await expect(card).toHaveCount(0);
+  await expect(disc.getByRole('button', { name: /待处理 4 项/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a task selection on 今天 opens the tasks page in its place', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto(`main.html#/overview?sel=${encodeURIComponent(T1)}&demo=full&plugins=all&still=1`);

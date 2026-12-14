@@ -91,10 +91,7 @@ export function StepChar({ o }: { o: Onboarding }) {
             {list.map((r) => (
               <button key={r.id} type="button" role="radio" aria-checked={r.active} className={styles.rc} onClick={() => !r.active && o.pick(r.id)}>
                 <span className={styles.art}>
-                  <CharacterArt src={r.head} kind="head" w={104} h={136} fallback={<DrawnHead id={r.id} />} />
-                  <span className={styles.en} data-theme="dark" aria-hidden="true">
-                    <MicroLabel>{r.en}</MicroLabel>
-                  </span>
+                  <CharacterArt src={r.portrait ?? r.head} kind={r.portrait ? 'portrait' : 'head'} w={160} h={240} fallback={<DrawnHead id={r.id} />} />
                   {r.active && (
                     <span className={styles.chk} aria-hidden="true">
                       ✓
@@ -102,6 +99,9 @@ export function StepChar({ o }: { o: Onboarding }) {
                   )}
                 </span>
                 <span className={styles.nm}>{r.name}</span>
+                <span className={styles.en} aria-hidden="true">
+                  <MicroLabel>{r.en}</MicroLabel>
+                </span>
               </button>
             ))}
             <button type="button" className={styles.rc} data-add="" disabled={importing.running} onClick={o.importPackage}>

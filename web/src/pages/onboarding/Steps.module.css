@@ -14,7 +14,7 @@
   margin-bottom: 8px;
 }
 
-/* Roster: head cells 104×136, the current one under a yellow rim and corner. */
+/* Roster: full-figure cells 160×240, the current one under a yellow rim and corner; name and code name under the art. */
 .roster {
   display: flex;
   flex-wrap: wrap;
@@ -26,8 +26,9 @@
   all: unset;
   position: relative;
   display: grid;
+  align-content: start;
   gap: 6px;
-  width: 104px;
+  width: 160px;
   cursor: pointer;
 }
 
@@ -39,8 +40,8 @@
 .art {
   position: relative;
   display: block;
-  width: 104px;
-  height: 136px;
+  width: 160px;
+  height: 240px;
   overflow: hidden;
   background: var(--ef-plate-top);
   box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
@@ -58,10 +59,10 @@
 }
 
 .en {
-  position: absolute;
-  bottom: 5px;
-  left: 6px;
-  color: var(--ef-text-1);
+  overflow: hidden;
+  color: var(--ef-text-3);
+  text-align: center;
+  white-space: nowrap;
 }
 
 .rc[aria-checked='true'] .art {
@@ -249,19 +250,19 @@
   fill: var(--ef-accent);
 }
 
-/* The smallest window: the 230 control column, smaller heads and a 200×150 stage. */
+/* The smallest window: the 230 control column, smaller figures and a 200×150 stage. */
 @container setp (max-width: 1040px) {
   .frame {
     --cw: 230px;
   }
 
   .rc {
-    width: 84px;
+    width: 136px;
   }
 
   .art {
-    width: 84px;
-    height: 104px;
+    width: 136px;
+    height: 204px;
   }
 
   .done {

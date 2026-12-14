@@ -845,9 +845,6 @@
   "src/ui/Tabs.tsx": {
     "btn": 1
   },
-  "src/ui/TabsSteps.module.css": {
-    "space": 3
-  },
   "src/ui/Toast.module.css": {
     "color": 4,
     "space": 8

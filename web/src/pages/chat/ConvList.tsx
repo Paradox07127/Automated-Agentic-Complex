@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatClock, type Conversation } from '../../domain';
 import { intlLocale } from '../../i18n';
 import { Btn, ContextMenu, Field, IconBtn, SearchField, type MenuItem } from '../../ui';
-import { Diamond } from '../../ui/game';
+import { Diamond, WhiteCapsule } from '../../ui/game';
 import { Face } from './CharTabs';
 import { CellsIn } from './motion';
 import { useUnread, type ChatCharacter } from './useChatData';
@@ -152,7 +152,7 @@ function Contact({ c, topics, open, folded }: { c: ChatCharacter; topics: Conver
   );
 }
 
-/** Her topics: her contact line, head (fold, search, new), pinned first, then 已归档 N; right click manages a row. */
+/** Her topics: her contact line, head (fold, search), pinned first, then 已归档 N, and 新话题 at the foot; right click manages a row. */
 export function ConvList(p: ConvListProps) {
   const { t } = useTranslation('chat');
   const busyNew = t('topics.busyNew');
@@ -224,7 +224,6 @@ export function ConvList(p: ConvListProps) {
       <div className={styles.head}>
         <IconBtn icon="g-fold" size="sm" label={folded ? t('topics.expand') : t('topics.collapse')} onClick={p.onFold} />
         {!folded && <SearchField value={q} label={t('topics.search')} placeholder={t('topics.search')} onChange={setQ} />}
-        <IconBtn icon="g-plus" size="sm" label={newLabel} disabled={busy} onClick={p.onNew} />
       </div>
       {!folded && (
         <div className={styles.scroll}>
@@ -249,6 +248,13 @@ export function ConvList(p: ConvListProps) {
           {live.length > 0 && <CellsIn root={root} />}
         </div>
       )}
+      <div className={styles.foot}>
+        {folded ? (
+          <IconBtn icon="g-plus" size="sm" label={newLabel} disabled={busy} onClick={p.onNew} />
+        ) : (
+          <WhiteCapsule size="lg" icon="g-plus" label={t('topics.new')} disabled={busy} disabledReason={busyNew} onClick={p.onNew} />
+        )}
+      </div>
       <ContextMenu label={menuRow ? t('topics.manage', { title: menuRow.title }) : ''} items={menuRow ? p.manageItems(menuRow) : []} at={menuRow ? (ctx?.at ?? null) : null} onClose={() => setCtx(null)} />
     </nav>
   );
