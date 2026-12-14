@@ -208,6 +208,13 @@ class BodyPort(Protocol):
     def face_user(self, s, face):
         """Sends observe()'s face toward the user that is due once admit lets it run now."""
 
+    def release_stale_hold(self, held_s):
+        """Ends a hold on her body that nothing of the renderer's has backed for held_s seconds; whether it did."""
+
+    def trace_level(self, previous, level, reason):
+        """Writes director.level: the level of LEVELS a poll acts on changed from previous (None: the first) for
+        reason."""
+
 
 class Director:
     def __init__(self, port, rng, routine, state, interaction_preset):
@@ -234,6 +241,7 @@ class Director:
         # blocked target
         self._latched = {}
         self.level = None  # the level of LEVELS the last poll acted on
+        self._level_since = None  # clock time of the poll that came to it
         self._window_climb = None  # ((id, generation), first seen, last seen)
         self._focus = None  # {window_id, since, moved}: the focus run; moved None until it stays FOCUS_SETTLE
         self._settled = None  # window id of the last focus run that stayed FOCUS_SETTLE
@@ -414,7 +422,10 @@ class Director:
         seated = self.port.posture() in SEATED_POSTURES
         if facts is not None:  # the need of the user and fullscreen as this poll's levels read them
             facts = {**facts, "needs_user": _needs_user(s), "fullscreen": s["fullscreen"]}
+        previous, stale = self.level, None
         above = self._level(s, give_way)
+        if above == previous == "held" and self.port.release_stale_hold(now - self._level_since):
+            above, stale = self._level(s, give_way), "stale_hold"
         # a level above the hard schedule starts no guard or fly; one that holds goes on
         hard = None if facts is None else self._spell_of(
             self.routine.hard(now, facts, seated, self.port.offers, start=above == "routine"), now)
@@ -461,6 +472,9 @@ class Director:
             if self._plan is None and not any(r["spec"]["trigger"]["source"] == "tick"
                                               for r in self.port.active.values()):
                 self.level = "idle"
+        if self.level != previous:
+            self._level_since = now
+            self.port.trace_level(previous, self.level, stale or self._why(s, hard))
         if facts is not None:
             self._show(s, now, facts, hard)
             if self.ambient is not None:
@@ -497,6 +511,20 @@ class Director:
         if stage == "quiet":
             return "quiet"
         return "routine"
+
+    def _why(self, s, hard):
+        """What makes self.level hold, as director.level names it."""
+        level = self.level
+        if level == "give_way":
+            return "fullscreen" if s["fullscreen"] else "give_way"
+        if level == "speech":
+            return next(key for key in ("user_speaking", "voicing", "speaking") if s[key])
+        if level == "hard":
+            return f"{hard[0]}:{hard[1]}"
+        if level == "routine":
+            return "routine" if self._plan is None else "routine:" + self._plan["name"]
+        return {"held": "body_taken", "offstage": "stage", "quiet": "stage", "returned": "return",
+                "attend": "needs_user", "idle": "nothing_runs"}[level]
 
     def _row(self, event, s, now):
         """Sends the event row that holds now, once per run of it; a row that no longer holds owns nothing: the row

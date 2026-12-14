@@ -70,6 +70,8 @@ class UserNow:
         self._beat = None  # the last accepted coarse beat
         self._locked = self._asleep = False
         self._lock_edge = self._sleep_edge = False  # that edge came and still stands
+        self._slept_at = None  # ts of the beat with the last sleep edge, until a wake
+        self._input_at = None  # time of the latest input a beat read
         self._gpu = deque(maxlen=GPU_BEATS)
         self._content = None  # (ts, kind) of the last content hint
         self._typed_at = None  # ts of the newest typed_text value
@@ -111,13 +113,22 @@ class UserNow:
             ts = beat["ts"]
             if self._beat is not None and ts - self._beat["ts"] > GAP:
                 self._forget(state)
-            self._beat = beat
+            idle = beat["idle_s"]
+            if idle is None:  # no reading: no input since the latest one read
+                idle = None if self._input_at is None else ts - self._input_at
+            else:
+                self._input_at = ts - idle
+            beat = self._beat = {**beat, "idle_s": idle}
             locked, asleep = beat.get("locked", self._lock_edge), beat.get("asleep", self._sleep_edge)
             edge = beat.get("edge")
             if edge in ("lock", "unlock"):  # the edge wins over the field
                 locked = self._lock_edge = edge == "lock"
             elif edge in ("sleep", "wake"):
                 asleep = self._sleep_edge = edge == "sleep"
+                self._slept_at = ts if asleep else None
+            if edge != "sleep" and self._slept_at is not None and idle is not None and ts - idle > self._slept_at:
+                # input since the sleep edge: a sleeping system or display takes none, so a wake was missed
+                asleep, self._slept_at = False, None
             self._locked, self._asleep = locked, asleep
             self._lock_edge &= locked
             self._sleep_edge &= asleep
@@ -235,21 +246,21 @@ class UserNow:
         beat = self._beat
         flag = lambda key: beat is not None and beat.get(key) is True  # noqa: E731
         if beat is not None:
-            idle = beat["idle_s"]
+            idle = beat["idle_s"]  # None: no beat has read one
             # Watching, a call or a fullscreen game needs no keyboard or mouse; HID idle alone is not away then.
             occupied = flag("front_video") or flag("camera_active") or flag("mic_active") or \
                 flag("fullscreen") and sum(self._gpu) >= GPU_MIN
             raw = "asleep" if self._asleep else "locked" if self._locked else \
-                "away" if idle >= AWAY_AFTER and not occupied else "present"
+                "away" if idle is not None and idle >= AWAY_AFTER and not occupied else "present"
             presence = state["presence"] = self._move("presence", PRESENCE, state["presence"], raw, ts)
             if presence in ABSENT and state["absence"] is None:
                 self._absences += 1
                 # The absence began at the last input, idle_s before the beat that showed it.
-                state["absence"] = {"id": f"{self._boot}-{self._absences}", "since": beat["ts"] - idle}
+                state["absence"] = {"id": f"{self._boot}-{self._absences}", "since": beat["ts"] - (idle or 0)}
             elif presence == "present" and state["absence"] is not None:
                 state["absence"], self._returned_at = None, ts
-            state["input_active"] = presence == "present" and idle <= TYPING_IDLE
-            if presence != "present" or idle >= TYPING_REST:
+            state["input_active"] = presence == "present" and idle is not None and idle <= TYPING_IDLE
+            if presence != "present" or idle is None or idle >= TYPING_REST:
                 self._input_since = None
             elif self._input_since is None and state["input_active"]:
                 self._input_since = ts
@@ -258,7 +269,7 @@ class UserNow:
                 self._typing = False
                 state["typing"] = self._input_since is not None and ts - self._input_since >= SUSTAINED
             else:
-                key_idle = counts.get("key_idle_s", idle)
+                key_idle = counts.get("key_idle_s", float("inf") if idle is None else idle)
                 self._typing = state["typing"] = presence == "present" and key_idle < TYPING_REST and (
                     self._typing or counts.get("keys_10s", 0) >= TYPING_KEYS and key_idle <= TYPING_IDLE)
             state["flags"].update(fullscreen=flag("fullscreen"), user_speaking=flag("user_speaking"),

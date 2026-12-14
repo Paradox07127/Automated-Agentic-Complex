@@ -10,6 +10,7 @@ from observation.user_now import UserNow  # noqa: E402
 from traces.motion_lane import MotionLane  # noqa: E402
 
 COUNTS = {"key_idle_s": 0, "pointer_idle_s": 0, "keys_10s": 12, "keys_60s": 60}
+AWAY = int(user_now.AWAY_AFTER) + 4  # beats a second apart until away, its 3 s enter hold included
 
 
 class UserNowTest(unittest.TestCase):
@@ -105,6 +106,28 @@ class UserNowTest(unittest.TestCase):
         self.now = UserNow(clock=lambda: self.ts)
         self.beat(locked=True)  # locked without an edge
         self.assertEqual(self.tick(7)["presence"], "unknown")
+
+    def test_input_after_a_sleep_edge_wakes_her_whatever_the_beats_say(self):
+        # the shell missed the display's wake: its beats go on saying asleep, but the user unlocked with the keyboard
+        self.beat(idle_s=0)
+        self.assertEqual(self.beat(1, idle_s=1, edge="sleep", asleep=True)["presence"], "asleep")
+        self.assertEqual(self.beat(600, idle_s=601, edge="lock", asleep=True)["presence"], "asleep")  # no input since
+        woke = self.beat(30, idle_s=0, edge="unlock", asleep=True)
+        self.assertEqual((woke["presence"], woke["stage"], woke["absence"]), ("present", "engaged", None))
+        self.assertEqual(self.tick(10)["presence"], "unknown")  # then no beats: no sleep edge holds any more
+        self.assertNotEqual(self.now.snapshot()["stage"], "offstage")
+
+    def test_a_beat_without_an_idle_reading_is_no_input(self):
+        self.beat(idle_s=0)
+        self.beat(1, idle_s=1, edge="sleep", asleep=True)
+        for _ in range(3):  # the helper could not read the last input: she sleeps on
+            self.assertEqual(self.beat(1, idle_s=None, asleep=True)["presence"], "asleep")
+        self.assertEqual(self.beat(1, idle_s=0.5, asleep=True)["presence"], "present")
+        start = self.ts - 0.5
+        for _ in range(AWAY):  # without readings the last input known ages as it would
+            state = self.beat(1, idle_s=None)
+        self.assertEqual((state["presence"], state["input_active"]), ("away", False))
+        self.assertEqual(state["absence"]["since"], start)
 
     def test_voice_only_meeting_and_sharing(self):
         meeting = self.beat(mic_active=True)

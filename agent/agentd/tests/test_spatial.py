@@ -464,7 +464,7 @@ class ExitTest(SpatialCase):
         self.step(user_speaking=True)
         [listen] = self.sent
         self.step(spatial.POLL, user_speaking=False)
-        dispatched, cancelled = written
+        dispatched, cancelled = [e for e in written if e["kind"] != "director.level"]
         self.assertEqual((cancelled["kind"], cancelled["attrs"], cancelled["trace_id"], cancelled["causation_id"]),
                          ("behavior.cancelled", {"behavior_id": listen["behavior_id"], "behavior_type": listen["type"],
                                                  "reason": "exit", "condition": "speech_end", "source": "_exit"},
@@ -756,6 +756,19 @@ class UnsupportedTest(SpatialCase):
         self.tick()
         self.assertEqual(self.types()[-1], "short_walk")
         self.assertEqual(self.spatial.diag()["unsupported"], {})
+        self.assertValid()
+
+    def test_a_renderer_that_connects_again_is_asked_afresh(self):
+        caps = {"short_walk": None, "idle": None}
+        self.spatial.set_capabilities("aster", caps)
+        self.unsupported = {"short_walk"}
+        self.tick()
+        self.tick()  # her idle completes at the next tick: nothing open for a connection_lost
+        self.assertEqual(self.types(), ["short_walk", "idle"])
+        self.unsupported = set()  # the renderer that connects next runs it
+        self.spatial.set_capabilities("aster", caps)  # its report: the same table
+        self.tick()
+        self.assertEqual(self.types()[-1], "short_walk")
         self.assertValid()
 
     def test_a_rejected_window_sit_keeps_floor_sits(self):
@@ -1241,6 +1254,22 @@ class ReceiptTest(SpatialCase):
         self.assertEqual(self.spatial.records[cut]["outcome"], "interrupted")
         self.assertEqual(self.spatial.last_receipt["phase"], "cancelled")
         self.assertValid()
+
+    def test_a_behavior_no_renderer_answered_ends_when_one_connects_and_her_routine_goes_on(self):
+        answer, self.flush = self.flush, lambda: None  # no renderer yet, or it died: what goes out reaches none
+        self.do("walk")
+        [walk] = self.spatial.active
+        self.step(30)
+        self.assertIn(walk, self.spatial.active)  # its lifetime is minutes
+        self.spatial.set_capabilities("aster", {"short_walk": None})  # a renderer connects
+        self.assertNotIn(walk, self.spatial.active)
+        unheard = [m for m in self.registry.intents_since(self.seen) if "event" in m]
+        self.assertEqual([(m["event"], m["behavior_id"], m.get("reason")) for m in unheard],
+                         [("behavior", walk, None), ("behavior_cancel", walk, "expired")])
+        self.seen, self.flush = unheard[-1]["seq"], answer  # the new renderer hears only what comes from now on
+        self.do("walk")
+        self.assertEqual(self.shape()[-1][:3], ("short_walk", "step", ("tick", "routine:walk")))
+        self.assertEqual(self.receipts(self.ids()[-1]), [("prepared", None), ("running", None)])
 
     def test_only_the_last_64_behaviors_that_ended_are_kept(self):
         for _ in range(70):

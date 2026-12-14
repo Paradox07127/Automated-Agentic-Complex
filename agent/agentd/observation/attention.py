@@ -59,6 +59,7 @@ class AttentionStore:
         self._locked_asleep = False
         self._browser_after = float("-inf")  # reject queued pre-lock/pre-wake extension messages
         self._idle = None  # the last heartbeat's idle_s
+        self._input_at = None  # time of the latest input a heartbeat read
         self._ring = collections.deque()  # {"ts", each SENSED field the beat had, front's "category"}, oldest first
         self._last_inputs = collections.deque()  # (beat ts, time of that beat's latest input), oldest first
         self._browser_metrics = None  # UI-only numeric snapshot, never persisted or sent to the model
@@ -112,7 +113,7 @@ class AttentionStore:
         return not self._secure and not self._locked_asleep
 
     def idle_s(self):
-        """The last heartbeat's idle_s, or None before any heartbeat."""
+        """The last heartbeat's idle_s, or None before any heartbeat read one."""
         return self._idle
 
     def inputs(self, window_s=RING_S):
@@ -152,7 +153,9 @@ class AttentionStore:
 
     def ingest(self, beat):
         """One heartbeat; False, changing nothing, for one at or before raw_floor or older than the last one taken."""
-        ts, idle = float(beat["ts"]), float(beat["idle_s"])
+        ts, idle = float(beat["ts"]), beat["idle_s"]
+        if idle is None:  # no reading: no input since the latest one read
+            idle = None if self._input_at is None else ts - self._input_at
         front = self.blacklist.scrub(beat["front"])
         category = front.pop("category", None)  # ring only, like SENSED
         secure = bool(beat.get("secure_input"))
@@ -162,17 +165,19 @@ class AttentionStore:
         mouse = self.blacklist.scrub(beat.get("mouse"))
         if mouse is not None:
             mouse.pop("category", None)
-        afk = idle >= AFK_AFTER or bool(beat.get("locked")) or bool(beat.get("asleep"))
+        afk = idle is not None and idle >= AFK_AFTER or bool(beat.get("locked")) or bool(beat.get("asleep"))
         sensed = {k: beat[k] for k in SENSED if k in beat}
         if category is not None:
             sensed["category"] = category
         idles = [v for k, v in (beat.get("input") or {}).items()
                  if k in ("key_idle_s", "click_idle_s", "scroll_idle_s")]
-        last_input = ts - (min(idles) if idles else idle)
+        last_input = ts - min(idles) if idles else None if idle is None else ts - idle
         with self.lock:
             if ts <= self.raw_floor or ts < self._beat_ts:
                 return False
             self._beat_ts, self._idle = ts, idle
+            if idle is not None:
+                self._input_at = ts - idle
             was_allowed = self.browser_capture_allowed()
             self._secure, self._locked_asleep = secure, locked_asleep
             allowed = self.browser_capture_allowed()
@@ -190,7 +195,8 @@ class AttentionStore:
                     entry.pop("input", None)
             if sensed:
                 self._ring.append({"ts": ts, **sensed})
-            self._last_inputs.append((ts, last_input))
+            if last_input is not None:
+                self._last_inputs.append((ts, last_input))
             self._trim()
             self._prune()
             if self._last_inputs and self._has_pending_raw_near:
@@ -209,9 +215,9 @@ class AttentionStore:
                     self.db.executemany("UPDATE events_raw SET input_near = ? WHERE id = ?", updates)
                 self._has_pending_raw_near = unresolved
             self._heartbeat("window", ts, front)
-            self._afk(ts, idle, afk)
+            self._afk(ts, 0.0 if idle is None else idle, afk)
             if not afk:
-                away = mouse is not None and idle >= GAZE_INPUT and front != HIDDEN \
+                away = mouse is not None and idle is not None and idle >= GAZE_INPUT and front != HIDDEN \
                     and mouse.get("window_id") != front.get("window_id")
                 self._heartbeat("focus", ts, mouse if away else front)
             if self._open_flush_ts == float("-inf"):

@@ -38,6 +38,7 @@ class UserPlayTest(SpatialCase):
         sit = self.sit()
         self.spatial.user_play(True)
         self.flush()
+        self.spatial.motion_state({**USER_ENDED, "phase": "started", "busy": True})  # the renderer plays it
         self.assertIn((sit["behavior_id"], "replaced", None), self.cancels())
         self.assertEqual(self.receipts(sit["behavior_id"])[-1], ("cancelled", None))
         for _ in range(5):

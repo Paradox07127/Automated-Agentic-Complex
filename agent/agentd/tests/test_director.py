@@ -19,7 +19,9 @@ from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.body_state import BodyState  # noqa: E402
 from test_motion_chooser import transitions_pack  # noqa: E402
-from test_spatial import PACK, T0, Prefer, Quiet, SpatialCase, local_pack, situation  # noqa: E402
+from test_spatial import PACK, T0, Prefer, Quiet, SpatialCase, local_pack, situation, traced  # noqa: E402
+from test_trace_format import sample  # noqa: E402
+from traces.trace_format import validate_event  # noqa: E402
 
 THINKING = {"session": "codex:A", "state": "thinking"}
 
@@ -97,6 +99,39 @@ class LevelTest(DirectedCase):
                 self.assertEqual([m["type"] for m in self.sent], sent)
                 self.assertEqual(self.spatial.diag()["refused"], {})
                 self.assertEqual(self.spatial.director.level, level)
+
+    def levels(self):
+        events = [e for e in self.written if e["kind"] == "director.level"]
+        base = {k: v for k, v in sample()[16].items() if k != "text"}
+        for event in events:
+            self.assertEqual(validate_event({**base, "kind": "director.level", "attrs": event["attrs"]}), [])
+        return [(e["attrs"]["from"], e["attrs"]["to"], e["attrs"]["reason"]) for e in events]
+
+    def test_each_level_change_is_traced_once(self):
+        self.written = traced(self.spatial)
+        self.do("walk")
+        for _ in range(5):
+            self.step(1, user_speaking=True)
+        self.step(1, user_speaking=False)
+        # the listen row replaced her walk
+        self.assertEqual(self.levels(), [(None, "routine", "routine:walk"), ("routine", "speech", "user_speaking"),
+                                         ("speech", "idle", "nothing_runs")])
+
+    def test_a_user_play_that_never_started_gives_her_body_back(self):
+        self.written = traced(self.spatial)
+        self.spatial.user_play(True)  # the shell asked for it; no renderer played it or told of it
+        self.step(1)
+        self.step(spatial.LOCAL_BUSY_MAX - 1)
+        self.assertEqual((self.spatial.director.level, self.sent), ("held", []))
+        self.do("walk")
+        self.assertEqual([m["type"] for m in self.sent], ["short_walk"])
+        self.assertEqual(self.levels(), [(None, "held", "body_taken"), ("held", "routine", "stale_hold")])
+        self.spatial.user_play(True)
+        self.spatial.motion_state({"origin": "user", "phase": "started", "clip": "pose", "behavior_id": None,
+                                   "resting": False, "busy": True})
+        for _ in range(12):  # a play the renderer said it started holds her for as long as it plays
+            self.do("walk", 5)
+        self.assertEqual(self.spatial.director.level, "held")
 
 
 class SeatTest(DirectedCase):
@@ -483,6 +518,12 @@ class Port:
         pass
 
     def face_user(self, s, face):
+        pass
+
+    def release_stale_hold(self, held_s):
+        return False
+
+    def trace_level(self, previous, level, reason):
         pass
 
 

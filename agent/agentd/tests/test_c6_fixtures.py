@@ -480,6 +480,8 @@ class C6FixtureTest(unittest.TestCase):
         self.assertIsInstance(real["snapshot"]["flags"].pop("late_night"), bool)  # the local hour of the fixture ts
         reply["snapshot"]["flags"].pop("late_night")
         self.assertEqual((status, real), (200, reply))
+        unread = {**json.loads((FIXTURES / "user-coarse-minimal.json").read_text(encoding="utf-8")), "idle_s": None}
+        self.assertEqual(request(self.server, "POST", "/user/coarse", unread)[0], 200)  # the helper read no input time
 
     def test_get_bodies_match_fixtures(self):
         backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None]

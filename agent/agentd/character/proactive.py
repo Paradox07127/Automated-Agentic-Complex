@@ -342,7 +342,7 @@ class Proactive:
             return
         minutes = round((now - self._active_since) / 60)
         subject = f"break:{round(self._break_due)}"
-        if body["idle_s"] < 3 or self.gate.waiting("break", subject):
+        if body["idle_s"] is not None and body["idle_s"] < 3 or self.gate.waiting("break", subject):
             return
         user = self.user()
         text = cue("break", f"{user} has been at the computer for {minutes} minutes straight.",
@@ -414,7 +414,7 @@ class Proactive:
             return
         subject = f"water:{self._water_round}"
         # Wait for a short pause in input; a refused reminder waits for its gate event.
-        if body["idle_s"] < 3 or self.gate.waiting("water", subject):
+        if body["idle_s"] is not None and body["idle_s"] < 3 or self.gate.waiting("water", subject):
             return
         user = self.user()
         text = cue("water", f"{user} has been sitting for quite a while, and you remember it is time they had some "

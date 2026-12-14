@@ -83,6 +83,14 @@ class AttentionTest(unittest.TestCase):
         # Once AFK is seen, the time since the last input counts as AFK too.
         self.assertLessEqual(self.items()["Safari"], 21.0)
 
+    def test_beats_without_an_idle_reading_age_the_last_input_known(self):
+        self.feed(T0, 20, SAFARI)
+        self.feed(T0 + 21, AFK_AFTER + 30, SAFARI, idle=None)  # the helper could not read the last input
+        self.assertEqual(self.store.idle_s(), self.now - (T0 + 20))
+        summary = self.store.summary(T0 - 1, self.now + 1, "app")
+        self.assertAlmostEqual(summary["active_s"], 20.0, delta=1.0)
+        self.assertGreater(summary["afk_s"], AFK_AFTER)
+
     def test_locked_screen_is_afk(self):
         self.feed(T0, 10, SAFARI)
         self.feed(T0 + 11, 10, SAFARI, locked=True)

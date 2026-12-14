@@ -474,16 +474,23 @@ class Spatial:
             # a report, also the same one again, comes from a renderer that may have lost what it told before
             same = self.capability_character == character and self.capabilities == capabilities
             self.body_state.lost()  # what it held is unknown until its next body_state
-            if not same or self._chains_off or self._local_busy or self._user_play:
-                self._trace_input("behavior.capabilities", {"character": character, "capabilities": dict(capabilities)})
+            self._trace_input("behavior.capabilities", {"character": character, "capabilities": dict(capabilities)})
+            # what no renderer answered went to one that is gone, or to none: it never runs
+            unheard = [r for r in self.active.values() if r["phase"] is None]
+            for record in unheard:
+                self.cancel(record, "expired", "set_capabilities")
+            if self.chooser is not None and any(r["behavior"]["behavior_id"] == self._base_id
+                                                and self._steps(r) is not None for r in unheard):
+                self._trace_clock()
+                self.chooser.interrupt(*self._played())
             self._chains_off = self._local_busy = False
             self._user_play_over()
+            self._unsupported.clear()
+            self.director.forget()  # her routine plans again from what this renderer answers
             if same:
                 return dict(self.capabilities)
             self.capability_character = character
             self.capabilities = dict(capabilities)
-            self._unsupported.clear()
-            self.director.forget()
             # a renderer that no longer plays chain performs would renew none: the chooser goes on clip by clip
             chains = not self._chains()
             ended = [r for r in self.active.values()
@@ -1883,7 +1890,7 @@ class Spatial:
 
     def unsupported(self, kind, target, variant=None):
         """Whether the renderer answered kind on target (as variant) unsupported for the character loaded now: until a
-        character, package or capability report changes or the renderer is lost."""
+        capability report comes, a character or package changes or the renderer is lost."""
         return _unsupported_key(kind, target, variant) in self._unsupported
 
     def window_state(self, window_id):
@@ -1897,6 +1904,22 @@ class Spatial:
         if state is not None:
             return state["holder"] in TAKEN or self._user_play
         return self._user_play or self._local_busy
+
+    def release_stale_hold(self, held_s):
+        """Ends the user's play asked for once it has held her body held_s >= LOCAL_BUSY_MAX with nothing of the
+        renderer's behind it: no body_state holder that takes her body, nor without a body_state a started motion_state.
+        Whether it did."""
+        # the renderer starts a play within frames, and LOCAL_BUSY_MAX is how long a hold goes on without its word
+        if held_s < LOCAL_BUSY_MAX or not self._user_play or self.body_state.holder in TAKEN \
+                or not self.body_state.known and self._user_clip is not None:
+            return False
+        self._trace_clock()
+        self._came_free()
+        self._user_play_over()
+        return True
+
+    def trace_level(self, previous, level, reason):
+        self.lane.write("director.level", self.trace_id(), None, {"from": previous, "to": level, "reason": reason})
 
     def _taken_from_chooser(self):
         """What keeps the chooser's performs off her body: her local reaction as its motion states tell, or a

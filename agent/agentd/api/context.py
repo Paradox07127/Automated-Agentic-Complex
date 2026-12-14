@@ -35,13 +35,19 @@ COARSE_KEYS = COARSE_BOOLS | COARSE_NULLABLE | {"ts", "idle_s", "edge", "front_g
 COARSE_COUNTS = {"key_idle_s", "pointer_idle_s", "keys_10s", "keys_60s", "switches_60s"}
 
 
+def idle(body):
+    """idle_s is seconds since the last input, or null when the helper could not read it."""
+    value = body.get("idle_s", False)
+    return value is None or (type(value) is int or type(value) is float and math.isfinite(value)) and value >= 0
+
+
 class ContextInputMixin:
     def _user_coarse(self, body):
         def number(value):
             return type(value) is int or type(value) is float and math.isfinite(value)
 
         if not (isinstance(body, dict) and body.keys() <= COARSE_KEYS
-                and number(body.get("ts")) and number(body.get("idle_s")) and body["idle_s"] >= 0
+                and number(body.get("ts")) and idle(body)
                 and all(type(body[k]) is bool for k in COARSE_BOOLS & body.keys())
                 and all(body[k] is None or type(body[k]) is bool for k in COARSE_NULLABLE & body.keys())
                 and body.get("edge") in (None, "lock", "unlock", "sleep", "wake")
@@ -58,7 +64,7 @@ class ContextInputMixin:
         logged = (now["presence"], now["stage"], now["doing"])
         if logged != self.server.coarse_logged:  # a line per change of what it prints, not per beat or revision
             self.server.coarse_logged = logged
-            LOG.info("/user/coarse idle_s=%.1f presence=%s stage=%s doing=%s", body["idle_s"], now["presence"],
+            LOG.info("/user/coarse idle_s=%s presence=%s stage=%s doing=%s", body["idle_s"], now["presence"],
                      now["stage"], now["doing"])
         gate.fullscreen, gate.user_speaking = now["flags"]["fullscreen"], now["flags"]["user_speaking"]
         gate.meeting, gate.typing = now["doing"] in ("meeting", "sharing"), typing(now)
@@ -81,8 +87,8 @@ class ContextInputMixin:
         input_keys = {"key_idle_s", "pointer_idle_s", "scroll_idle_s", "click_idle_s", "keys_10s", "keys_60s",
                       "clicks_10s", "scrolls_30s", "moves_10s", "switches_60s", "near_clicks_10s"}
         counts = lambda v: isinstance(v, dict) and all(k in input_keys and number(n) and n >= 0 for k, n in v.items())
-        if not (isinstance(body, dict) and number(body.get("ts")) and number(body.get("idle_s"))
-                and body["idle_s"] >= 0 and isinstance(body.get("front"), dict) and _url_host(body["front"].get("url_host"))
+        if not (isinstance(body, dict) and number(body.get("ts")) and idle(body)
+                and isinstance(body.get("front"), dict) and _url_host(body["front"].get("url_host"))
                 and (body.get("mouse") is None or isinstance(body["mouse"], dict) and _url_host(body["mouse"].get("url_host")))
                 and _focus_window(body.get("focus_window"))
                 and all(isinstance(body.get(k, False), bool) for k in GATE_FLAGS)
