@@ -26,7 +26,6 @@
 .diamond[data-tone='orange'] {
   border: 1.5px solid var(--ef-new-mark-edge);
   background: var(--ef-new-mark);
-  box-shadow: var(--ef-new-mark-glow);
 }
 
 .diamond[data-tone='yellow'] {
