@@ -16,7 +16,7 @@ describe('turn model identity', () => {
     const strip = screen.getByRole('status');
     expect(strip.textContent).toContain('未接入');
     expect(strip.textContent).toContain('无可用模型');
-    expect(strip.textContent).toContain('请在「设置 › 内核」中登录 Claude Code / Codex，或为 Pi 配置 API Key');
+    expect(strip.textContent).toContain('请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key');
     fireEvent.click(within(strip).getByRole('button', { name: /前往配置/ }));
     const q = new URLSearchParams(window.location.hash.slice(window.location.hash.indexOf('?') + 1));
     expect(q.get('group')).toBe('kernel');

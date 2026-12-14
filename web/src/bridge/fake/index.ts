@@ -34,6 +34,7 @@ import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, NO_VOICE, NOW, PIPELINE,
 import { CAPABILITIES } from '../../mock/diag';
 import { lookDemoItems } from '../../mock/look';
 import { demoNative, demoPlugins } from '../../mock/settings';
+import { pluginsStateBody } from '../../mock/pluginsState';
 import { stackPush } from '../../mock/stack';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
@@ -252,7 +253,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // `voice=slow` in the page address: a machine her voice would be slow on.
   const capabilities: MockRoute = { method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { ...CAPABILITIES, items: { ...CAPABILITIES.items, ...lookDemoItems() }, plugins: pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }),
     voice_slow: hashQuery().get('voice') === 'slow' } }) };
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...(opts.routes ?? [])], () => character);
+  const pluginsState: MockRoute = { method: 'GET', path: '/plugins/state', handler: () => ({ status: 200, body: pluginsStateBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved })) }) };
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     characterId: 'voice_a', appearanceId: 'default',

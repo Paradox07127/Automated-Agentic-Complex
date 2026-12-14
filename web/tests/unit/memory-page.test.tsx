@@ -390,10 +390,10 @@ describe('memory › demos', () => {
     expect(screen.getByRole('switch', { name: '记录' }).getAttribute('aria-checked')).toBe('false');
   });
 
-  it('usage_cap: 因用量上限暂停 stands in for 上次整理 and points to 设置 › 内核 › 用量上限', async () => {
+  it('usage_cap: 因用量上限暂停 stands in for 上次整理 and points to 设置 › AI 引擎 › 用量上限', async () => {
     mount('?still=1&demo=usage_cap');
     const status = await screen.findByRole('status', { name: '因用量上限暂停' }, { timeout: 3000 });
-    expect(status.getAttribute('title')).toContain('设置 › 内核 › 用量上限');
+    expect(status.getAttribute('title')).toContain('设置 › AI 引擎 › 用量上限');
     expect(lastRunTip()).toBeUndefined();
   });
 
@@ -410,7 +410,7 @@ describe('memory › demos', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 11, 10, 23, 59, 0));
     mount('?still=1&demo=usage_cap');
-    await screen.findByTitle(/设置 › 内核 › 用量上限/, undefined, { timeout: 3000 });
+    await screen.findByTitle(/设置 › AI 引擎 › 用量上限/, undefined, { timeout: 3000 });
     const reads = () => sent('GET', '/memory/runs?').length;
     const before = reads();
     act(() => vi.advanceTimersByTime(59_000));

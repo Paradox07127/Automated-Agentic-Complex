@@ -187,7 +187,7 @@ describe('chat: kernel not ready', () => {
     const title = await within(thread).findByText('内核未就绪');
     const block = title.closest<HTMLElement>('[role="alert"]')!;
     expect(block.textContent).toContain('Codex 未就绪');
-    expect(within(block).getByRole('link', { name: '设置 › 内核' }).getAttribute('href')).toBe('#/settings?group=kernel');
+    expect(within(block).getByRole('link', { name: '设置 › AI 引擎' }).getAttribute('href')).toBe('#/settings?group=kernel');
     expect((within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).disabled).toBe(false);
   });
 

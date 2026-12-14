@@ -1080,7 +1080,7 @@ describe('快速输入 under the bubble', () => {
     const box = await openInput();
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
     const kernel = (await screen.findByRole('alert')).textContent ?? '';
-    expect(kernel).toContain('内核尚未在应用内登录，请前往「设置 › 内核」登录后重试');
+    expect(kernel).toContain('内核尚未在应用内登录，请前往「设置 › AI 引擎」登录后重试');
     expect(kernel).not.toContain('product_login_required');
     say.mockResolvedValue({ ok: false, reason: 'rejected', status: 409, code: 'ambiguous_task' });
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
@@ -1113,7 +1113,7 @@ describe('快速输入 under the bubble', () => {
     }) as typeof bridge.agentd.request);
     await openInput();
     expect(await screen.findByText('未配置可用模型')).toBeTruthy();
-    expect(screen.getByText('尚未选择 ACP 智能体，请前往「设置 › 内核」选择')).toBeTruthy();
+    expect(screen.getByText('尚未选择 ACP 智能体，请前往「设置 › AI 引擎」选择')).toBeTruthy();
   });
 
   it('a draft kept by esc survives the input folding, and a sent line clears it', async () => {

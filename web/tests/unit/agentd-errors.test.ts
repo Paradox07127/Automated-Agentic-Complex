@@ -97,7 +97,7 @@ describe('409 reads as a conflict only for the conflict codes', () => {
 describe('codes a new user meets first', () => {
   it('pi_connection_missing and no_character say what to do, not the fallback', () => {
     expect(codeText('pi_connection_missing')).not.toBeNull();
-    expect(codeText('pi_connection_missing')).toContain('设置 › 内核');
+    expect(codeText('pi_connection_missing')).toContain('设置 › AI 引擎');
     expect(codeText('pi_connection_missing')).toContain('API Key');
     expect(codeText('no_character')).not.toBeNull();
     expect(codeText('no_character')).toContain('当前角色库为空');
