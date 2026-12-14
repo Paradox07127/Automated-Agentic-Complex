@@ -8,36 +8,37 @@ enum SystemUsage {
     /// The GPU's working-set limit: on unified memory the share of RAM the GPU may hold.
     static let gpuLimit: UInt64 = MTLCreateSystemDefaultDevice()?.recommendedMaxWorkingSetSize ?? 0
     static let host = mach_host_self()
-    /// Each listed tree's GPU time at the previous read, for its share since then.
+    /// Each process's GPU time at the previous read, for its share since then.
     static var lastGpu: [Int32: (time: UInt64, at: UInt64)] = [:]
     static let lock = NSLock()
 
     /// A listed pid whose process is gone, or that this helper may not read, is left out.
     static func usage(_ params: [String: Any]) -> Outcome {
         let listed = (params["pids"] as! [Any]).compactMap { JSON.int($0) }.filter { $0 <= Int(Int32.max) }.map { Int32($0) }
-        let owner = owners(parents: parentTable(), roots: Set(listed))
+        let parents = parentTable()
+        let owner = owners(parents: parents, roots: Set(listed))
         let gpu = accelerator()
-        var trees: [Int32: (cpu: UInt64, memory: UInt64, gpu: UInt64)] = [:]
-        var read = Set<Int32>()
-        for (pid, root) in owner {
-            guard let use = rusage(pid) else { continue }
-            if pid == root { read.insert(pid) }
-            let sum = trees[root] ?? (0, 0, 0)
-            trees[root] = (sum.cpu + use.cpu, sum.memory + use.memory, sum.gpu + (gpu?.time[pid] ?? 0))
+        let readings = owner.keys.sorted().compactMap { pid -> (Int32, String, UInt64, UInt64)? in
+            guard let use = rusage(pid) else { return nil }
+            var name = [CChar](repeating: 0, count: 256)
+            let count = proc_name(pid, &name, UInt32(name.count))
+            return (pid, String(decoding: name.prefix(max(0, Int(count))).map { UInt8(bitPattern: $0) }, as: UTF8.self), use.cpu, use.memory)
         }
         let at = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         var usage: [[String: Any]] = []
         lock.lock()
         let last = lastGpu
         lastGpu = [:]
-        for pid in listed where read.remove(pid) != nil {
-            let tree = trees[pid]!
+        var appShare: Double?
+        for (pid, name, cpu, memory) in readings {
             var share: Double?
-            if gpu != nil {
-                share = last[pid].flatMap { percent(from: $0, to: (tree.gpu, at)) }
-                lastGpu[pid] = (tree.gpu, at)
+            if let time = gpu?.time[pid] {
+                share = last[pid].flatMap { percent(from: $0, to: (time, at)) }
+                if let share { appShare = (appShare ?? 0) + share }
+                lastGpu[pid] = (time, at)
             }
-            usage.append(["pid": Int(pid), "cpu_time_ns": Int(clamping: tree.cpu), "memory_bytes": Int(clamping: tree.memory),
+            usage.append(["pid": Int(pid), "root_pid": Int(owner[pid]!), "parent_pid": Int(parents[pid]!), "name": name,
+                          "cpu_time_ns": Int(clamping: cpu), "memory_bytes": Int(clamping: memory),
                           "gpu_percent": JSON.optional(share), "gpu_memory_bytes": NSNull()])
         }
         lock.unlock()
@@ -46,7 +47,7 @@ enum SystemUsage {
                                      "cpu_busy_ns": Int(clamping: cpu.busy), "cpu_total_ns": Int(clamping: cpu.total),
                                      "memory_total_bytes": Int(clamping: ProcessInfo.processInfo.physicalMemory),
                                      "memory_used_bytes": Int(clamping: memoryUsed()), "usage": usage]
-        result["gpu"] = gpu.map { ["busy_percent": JSON.optional($0.busy), "memory_total_bytes": gpuLimit > 0 ? Int(clamping: gpuLimit) : NSNull(),
+        result["gpu"] = gpu.map { ["app_percent": JSON.optional(appShare), "busy_percent": JSON.optional($0.busy), "memory_total_bytes": gpuLimit > 0 ? Int(clamping: gpuLimit) : NSNull(),
                                    "memory_used_bytes": JSON.optional($0.used.map { Int(clamping: $0) })] as [String: Any] } ?? NSNull()
         return .success(result)
     }
@@ -153,7 +154,9 @@ enum SystemUsage {
                 while child != 0 {
                     if let creator = property(child, "IOUserClientCreator") as? String, let pid = creatorPid(creator),
                        let apps = property(child, "AppUsage") as? [[String: Any]] {
-                        time[pid, default: 0] += apps.reduce(0) { $0 + (($1["accumulatedGPUTime"] as? NSNumber)?.uint64Value ?? 0) }
+                        for app in apps {
+                            if let ticks = app["accumulatedGPUTime"] as? NSNumber { time[pid, default: 0] += ticks.uint64Value }
+                        }
                     }
                     IOObjectRelease(child)
                     child = IOIteratorNext(children)

@@ -65,8 +65,8 @@ const HELPER: Record<string, Record<string, unknown>> = {
   'permissions.request': { state: 'granted' },
   'apps.activate': { activated: true, pid: 2 },
   'system.usage': { at_ns: 1, cpu_busy_ns: 1, cpu_total_ns: 2, memory_total_bytes: 2, memory_used_bytes: 1,
-    gpu: { busy_percent: 1, memory_total_bytes: 2, memory_used_bytes: 1 },
-    usage: [{ pid: process.pid, cpu_time_ns: 1, memory_bytes: 1, gpu_percent: 1, gpu_memory_bytes: 1 }] },
+    gpu: { app_percent: 1, busy_percent: 1, memory_total_bytes: 2, memory_used_bytes: 1 },
+    usage: [{ pid: process.pid, root_pid: process.pid, parent_pid: 1, name: "app", cpu_time_ns: 1, memory_bytes: 1, gpu_percent: 1, gpu_memory_bytes: 1 }] },
 };
 
 /** A renderer that said hello, reported a pipeline and a placement, and lists one action; it takes motion overrides with one

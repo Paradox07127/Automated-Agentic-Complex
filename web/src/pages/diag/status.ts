@@ -73,6 +73,7 @@ export interface DiagProcess {
   pid: number | null;
   /** Share of one core in percent, from supervisor.state; null when not read. */
   cpu_percent: number | null;
+  cores?: number;
   memory_mb: number | null;
   backoff_s?: number;
   /** supervisor.restart accepts it. */
@@ -92,7 +93,7 @@ function causeOf(s: ProcessState | undefined, c: Child): Failure | undefined {
 
 /** 后台服务, 角色, the `ssh` and `local` services and the voice engine's processes from supervisor.state; agentd also from the
  *  bridge connection. */
-export function processesOf(sup: Supervised | null, connection: AgentdConnection | null): DiagProcess[] {
+export function processesOf(sup: Supervised | null, connection: AgentdConnection | null, cores = 1): DiagProcess[] {
   const row = (key: ProcKey, name: string, sub: string): DiagProcess => {
     const c = parseChild(sup?.[key]?.state);
     const cause = causeOf(sup?.[key], c);
@@ -112,6 +113,7 @@ export function processesOf(sup: Supervised | null, connection: AgentdConnection
       ...(cause ? { cause } : {}),
       healthy: tone === 'running',
       pid: sup?.[key]?.pid ?? null,
+      cores,
       cpu_percent: sup?.[key]?.cpuPercent ?? null,
       memory_mb: sup?.[key]?.memoryMB ?? null,
       ...(c.kind === 'backoff' && sup?.[key]?.backoff != null ? { backoff_s: sup[key].backoff } : {}),

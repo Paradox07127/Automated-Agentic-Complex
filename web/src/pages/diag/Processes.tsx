@@ -3,7 +3,6 @@ import type { ServiceId } from '../../bridge/protocol';
 import { Btn, Empty, SecHead, Skel } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { ProcRow } from './ProcRow';
-import { cpuText, memText } from './procText';
 import { lampOf, SERVICE_ROWS, type DiagProcess, type ProcKey } from './status';
 import type { RowAction } from './useDiagActions';
 import type { ProcSample } from './useProcSamples';
@@ -35,24 +34,16 @@ const SERVICES: ReadonlySet<ProcKey> = new Set(SERVICE_ROWS);
 
 /** 进程：one statistic row per supervised process; the CPU / 内存 switch picks what every curve draws. */
 export function Processes({ rows, error, onRetry, samples, now, metric, onMetric, uptime, agentdGone, actions, highlight, onRestart, onLogs, onService }: ProcessesProps) {
-  const cpu = rows?.reduce((a, p) => a + (p.cpu_percent ?? 0), 0) ?? 0;
-  const mem = rows?.reduce((a, p) => a + (p.memory_mb ?? 0), 0) ?? 0;
   const mins = Math.max(1, Math.round((now - (samples[0]?.at ?? now)) / 60_000));
   const { t } = useTranslation(['diag', 'common']);
   return (
     <section className={styles.sec} aria-label={t('tabs.proc')}>
       <SecHead
         title={t('tabs.proc')}
-        count={rows?.length}
         micro="PROCESS MONITOR"
         info={t('proc.info')}
         right={
           <>
-            {rows && (
-              <span className={styles.total}>
-                <Trans t={t} i18nKey="proc.total" values={{ cpu: cpuText(cpu), mem: memText(mem) }} components={{ num: <b className="num" /> }} />
-              </span>
-            )}
             <GameSeg
               label={t('proc.curve')}
               size="compact"

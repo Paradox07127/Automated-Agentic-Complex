@@ -10,6 +10,25 @@ final class SystemUsageTests: XCTestCase {
         XCTAssertEqual(SystemUsage.owners(parents: parents, roots: [99]), [:])
     }
 
+    func testLiveChildAppearsOnceUnderItsNearestRoot() throws {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/cat")
+        let pipe = Pipe()
+        child.standardInput = pipe
+        try child.run()
+        defer { pipe.fileHandleForWriting.closeFile(); child.waitUntilExit() }
+        let me = Int(getpid()), pid = Int(child.processIdentifier)
+        for roots in [[me], [me, pid, pid]] {
+            let rows = try sample(roots)["usage"] as! [[String: Any]]
+            let matches = rows.filter { int($0["pid"]) == pid }
+            XCTAssertEqual(matches.count, 1)
+            let row = try XCTUnwrap(matches.first)
+            XCTAssertEqual(int(row["root_pid"]), roots.last)
+            XCTAssertEqual(int(row["parent_pid"]), me)
+            XCTAssertEqual(row["name"] as? String, "cat")
+        }
+    }
+
     func testCreatorPid() {
         XCTAssertEqual(SystemUsage.creatorPid("pid 712, WindowServer"), 712)
         XCTAssertNil(SystemUsage.creatorPid("WindowServer"))

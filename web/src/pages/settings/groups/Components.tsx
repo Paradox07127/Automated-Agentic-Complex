@@ -11,7 +11,7 @@ import { useSettings } from '../ctx';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import styles from './Components.module.css';
-import { LoadPanel } from './ComponentsLoad';
+import { LoadPanel } from '../../../features/usage/ComponentsLoad';
 
 type Running = 'downloading' | 'verifying' | 'installing';
 const RUNNING: ReadonlySet<string> = new Set<Running>(['downloading', 'verifying', 'installing']);

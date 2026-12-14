@@ -19,24 +19,6 @@ function state(ctx: Partial<OpsContext>) {
   return () => ops['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
 }
 
-test('supervisor.state: CPU as a percent of one core since the last read, null on the first; no pid, no reading', async () => {
-  let seconds = 10;
-  const read = state({ cpuSeconds: () => seconds, residentMB: () => 64 });
-  const before = performance.now();
-  const first = read();
-  const afterFirst = performance.now();
-  assert.equal(first.agentd!.cpuPercent, null);
-  assert.equal(first.agentd!.memoryMB, 64);
-  assert.deepEqual([first.avatar!.cpuPercent, first.avatar!.memoryMB, first.avatar!.pid], [null, null, null]);
-  await new Promise((r) => setTimeout(r, 100));
-  seconds += 0.05;
-  const beforeSecond = performance.now();
-  const share = read().agentd!.cpuPercent as number;
-  // 0.05 CPU seconds over the time between the two reads, which the timer may stretch on a busy machine.
-  const least = 5000 / (performance.now() - before), most = 5000 / (beforeSecond - afterFirst);
-  assert.ok(share >= least && share <= most, `cpu ${share} outside ${least}..${most}`);
-});
-
 test('supervisor.state without a memory reader has no memory; without a CPU reader no CPU', () => {
   const read = state({ cpuSeconds: null });
   read();
@@ -44,7 +26,7 @@ test('supervisor.state without a memory reader has no memory; without a CPU read
   assert.deepEqual([s.agentd!.cpuPercent, s.agentd!.memoryMB, s.agentd!.state], [null, null, 'running']);
 });
 
-test('supervisor.state on Windows: CPU from the helper\'s process.usage, each read showing the answer to the one before', async () => {
+test('avatar stats on Windows: CPU from the helper\'s process.usage, each read showing the answer to the one before', async () => {
   let ns = 10e9;
   const asked: unknown[] = [];
   const helper = { request: async (op: string, params: Record<string, unknown>): Promise<HelperReply> => {
@@ -56,18 +38,6 @@ test('supervisor.state on Windows: CPU from the helper\'s process.usage, each re
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(asked, [['process.usage', { pids: [process.pid] }]]);
   assert.equal(cpuSeconds(process.pid), 10);
-  const read = state({ platform: 'windows', cpuSeconds });
-  assert.equal(read().agentd!.cpuPercent, null, 'the first read has nothing to compare');
-  await new Promise((r) => setTimeout(r, 100));
-  ns += 0.05e9;
-  const beforeSample = performance.now();
-  read();
-  const afterSample = performance.now();
-  await new Promise((r) => setTimeout(r, 100));
-  const beforeNext = performance.now();
-  const share = read().agentd!.cpuPercent as number;
-  const least = 5000 / (performance.now() - beforeSample), most = 5000 / (beforeNext - afterSample);
-  assert.ok(share >= least && share <= most, `cpu ${share} outside ${least}..${most}`);
   assert.equal(cpuSecondsReader('windows'), null, 'no helper, no CPU');
   assert.equal(cpuSecondsReader('mac'), psCpuSeconds);
   const macUsage = processUsageReader({
@@ -121,56 +91,39 @@ test('supervisor.state lists the ssh and local services by id, external as exter
   assert.deepEqual([listed.llm!.state, listed.llm!.backoff], ['backoff(4)', 4]);
 });
 
-test('ProcessHistory keeps the last readings of each process, oldest first, and supervisor.state carries them', () => {
-  let seconds = 10, avatarPid: number | undefined;
-  const ports = { platform: 'windows' as const, cpuSeconds: () => seconds,
-    supervisor: { state: () => ({ kind: 'running' as const }), pid: () => process.pid, avatar: () => ({ kind: 'stopped' as const }),
-      avatarPid: () => avatarPid } };
-  const history = new ProcessHistory(ports, 3);
-  assert.deepEqual(history.of('agentd'), []);
-  for (const at of [1000, 2000, 3000, 4000]) {
-    avatarPid = at >= 3000 ? process.pid : undefined;
-    history.sample(at);
-    seconds += 1;
-  }
-  const agentd = history.of('agentd');
-  assert.deepEqual(agentd.map((r) => r.at), [2000, 3000, 4000], 'past 3 the oldest goes');
-  assert.ok(agentd.every((r) => typeof r.cpuPercent === 'number' && r.memoryMB === null), 'Windows reads no memory');
-  assert.deepEqual(history.of('avatar').slice(0, 2).map((r) => [r.at, r.cpuPercent]), [[2000, null], [3000, null]],
-    'a stopped process and a first read have no CPU');
-  assert.equal(typeof history.of('avatar')[2]!.cpuPercent, 'number');
-  const ops = supervisorOps({ ...ports, supervisor: { ...ports.supervisor, restart() {} }, processHistory: history } as unknown as OpsContext);
-  const s = ops['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
-  const onDemand = history.of('agentd');
-  assert.deepEqual(onDemand.slice(0, -1), agentd.slice(1));
-  assert.ok(onDemand.at(-1)!.at > agentd.at(-1)!.at);
-  assert.deepEqual([s.agentd!.history, s.avatar!.history], [onDemand, history.of('avatar')]);
-});
-
-test('the voice engine\'s gsv_server and text sidecar are sampled while agentd names their pids, and dropped once it does not', () => {
-  let pids: { server: number | null; sidecar: number | null } | null = null;
-  const ports = { platform: 'windows' as const, cpuSeconds: () => 1, voicePids: () => pids,
-    supervisor: { state: () => ({ kind: 'running' as const }), pid: () => process.pid, avatar: () => ({ kind: 'stopped' as const }) } };
-  const history = new ProcessHistory(ports, 10);
-  const ops = supervisorOps({ ...ports, supervisor: { ...ports.supervisor, restart() {} }, processHistory: history } as unknown as OpsContext);
-  const state = () => ops['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
-  history.sample(1000);
-  assert.deepEqual(Object.keys(state()), ['agentd', 'avatar']);
-  assert.deepEqual(history.of('voice'), []);
-  pids = { server: process.pid, sidecar: null };
-  history.sample(2000);
-  assert.deepEqual(Object.keys(state()), ['agentd', 'avatar', 'voice'], 'the sidecar is listed only with its pid');
-  pids = { server: process.pid, sidecar: process.pid };
-  history.sample(3000);
-  const both = state();
-  assert.deepEqual(Object.keys(both), ['agentd', 'avatar', 'voice', 'voiceText']);
-  assert.deepEqual([both.voice!.state, both.voice!.pid, both.voiceText!.pid], ['running', process.pid, process.pid]);
-  // supervisor.state's own on-demand readings come at the clock's time, after these.
-  assert.deepEqual(history.of('voice').map((r) => r.at).filter((at) => at <= 3000), [2000, 3000]);
-  assert.deepEqual(both.voiceText!.history, history.of('voiceText'));
-  // agentd restarted: the shell forgets the pids until /diag/state names them again.
-  pids = null;
-  assert.deepEqual(Object.keys(state()), ['agentd', 'avatar']);
+test('both views count each PID once, including nested workers, without subtracting exited processes', async () => {
+  let n = 0;
+  const member = (pid: number, root: number, cpu: number) => ({
+    pid, root_pid: root, parent_pid: root, name: 'worker', cpu_time_ns: cpu, memory_bytes: 2 ** 20,
+    gpu_percent: null, gpu_memory_bytes: null,
+  });
+  const history = new ProcessHistory();
+  const ctx = { processHistory: history, supervisor: { state: () => ({ kind: 'running' }), pid: () => 123,
+    avatar: () => ({ kind: 'stopped' }), restart() {} }, voicePids: () => ({ server: 456, sidecar: null }),
+    helper: { request: async (op: string, params: { pids: number[] }) => {
+      assert.equal(op, 'system.usage');
+      assert.deepEqual(params.pids, [process.pid, 123, 456]);
+      ++n;
+      return { ok: true, result: { at_ns: n * 100, cpu_total_ns: n * 800, gpu: null, usage: [
+        member(process.pid, process.pid, 10 * n), member(123, 123, n * 20), member(234, 123, n * 40),
+        member(456, 456, n * 8), n === 1 ? member(678, 123, 5000) : member(789, 123, 7000),
+      ] } };
+    } },
+  } as unknown as OpsContext;
+  const read = state(ctx);
+  const [first] = await Promise.all([history.read(ctx), history.read(ctx)]);
+  assert.equal(n, 1);
+  assert.ok(first.parts.every((p) => p.cpuPercent === null));
+  assert.equal(history.of('agentd')[0]?.memoryMB, 3);
+  const next = await history.read(ctx);
+  assert.equal(next.parts.find((p) => p.pid === 789)?.cpuPercent, null);
+  assert.equal(next.parts.reduce((a, p) => a + (p.cpuPercent ?? 0), 0), 9.75);
+  const rows = read();
+  assert.deepEqual([rows.agentd!.cpuPercent, rows.agentd!.memoryMB], [7.5, 3]);
+  assert.deepEqual([rows.voice!.cpuPercent, rows.voice!.memoryMB], [1, 1]);
+  assert.equal(rows.avatar!.cpuPercent, null);
+  assert.equal(history.current('agentd', 444), undefined);
+  assert.deepEqual(rows.agentd!.history, history.of('agentd'));
 });
 
 test("current screen: her placement's display in the fullscreen viewport, else the screen under her window's bottom middle", () => {

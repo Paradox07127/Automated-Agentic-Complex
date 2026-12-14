@@ -3,7 +3,7 @@ import type { ProcessState } from '../../bridge/protocol';
 import { demo as slot } from './demoSlot';
 import type { ProcKey } from './status';
 
-/** One supervisor.state read: CPU (share of one core, %) and memory (MB) per process. */
+/** One supervisor.state read: CPU (share of the machine, %) and memory (MB) per process. */
 export interface ProcSample {
   at: number;
   cpu: Partial<Record<ProcKey, number | null>>;
@@ -24,15 +24,15 @@ interface SupervisorRead {
  * The process readings of the last 30 minutes: the shell's 10 s history from before the page opened, then one per
  * supervisor.state read; `base` is the page clock at mount, so the times line up with the page's other data.
  */
-export function useProcSamples(read: SupervisorRead, base: number, poll: boolean, seed: readonly ProcSample[] = []): ProcSample[] {
+export function useProcSamples(read: SupervisorRead, base: number, poll: boolean, seed: readonly ProcSample[] = [], sampledAt = read.dataUpdatedAt): ProcSample[] {
   const [samples, setSamples] = useState<ProcSample[]>(() => [...seed]);
   const t0 = useRef(Date.now());
   // The shell's readings from before the page opened go in once, ahead of the page's own.
   const seeded = useRef(seed.length > 0);
-  const { data, dataUpdatedAt } = read;
+  const { data } = read;
   useEffect(() => {
-    if (!data || !dataUpdatedAt) return;
-    const at = base + Math.max(0, dataUpdatedAt - t0.current);
+    if (!data || !sampledAt) return;
+    const at = base + Math.max(0, sampledAt - t0.current);
     const keys = Object.keys(data) as ProcKey[];
     if (!seeded.current) {
       seeded.current = true;
@@ -53,7 +53,7 @@ export function useProcSamples(read: SupervisorRead, base: number, poll: boolean
       mem: Object.fromEntries(keys.map((k) => [k, data[k]?.memoryMB ?? null])),
     };
     setSamples((x) => [...x.filter((p) => p.at > at - KEEP_MS && p.at < at), s]);
-  }, [data, dataUpdatedAt, base]);
+  }, [data, sampledAt, base]);
 
   const latest = useRef(read);
   latest.current = read;

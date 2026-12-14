@@ -90,13 +90,14 @@ std::map<DWORD, DWORD> owners(const std::map<DWORD, DWORD>& parents, const std::
     return owner;
 }
 
-std::map<DWORD, DWORD> parent_table() {
+std::map<DWORD, DWORD> parent_table(std::map<DWORD, std::string>& names) {
     std::map<DWORD, DWORD> table;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return table;
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof entry;
     for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+        names[entry.th32ProcessID] = utf8(entry.szExeFile);
         table[entry.th32ProcessID] = entry.th32ParentProcessID;
     }
     CloseHandle(snapshot);
@@ -209,34 +210,35 @@ std::optional<std::vector<GpuEngineUse>> gpu_engine_use() {
 }
 
 // A listed pid whose process is gone, or that this helper may not open, is left out. GPU use is the busiest engine of
-// the adapter: the whole adapter's from every process on it, a tree's from its processes.
+// the adapter: the whole adapter's from every process on it, each process's from its own counters.
 Outcome system_usage(const json::Value& params) {
     std::vector<DWORD> listed;
     for (const json::Value& pid : params.get("pids")->values) {
         if (pid.i <= static_cast<int64_t>(MAXDWORD)) listed.push_back(static_cast<DWORD>(pid.i));
     }
-    std::map<DWORD, DWORD> owner = owners(parent_table(), std::set<DWORD>(listed.begin(), listed.end()));
+    std::map<DWORD, std::string> names;
+    const auto parents = parent_table(names);
+    const auto owner = owners(parents, std::set<DWORD>(listed.begin(), listed.end()));
     const std::optional<Adapter>& gpu = adapter();
     std::optional<std::vector<GpuEngineUse>> engines = gpu ? gpu_engine_use() : std::nullopt;
     GpuMemory memory = gpu && gpu->dedicated >= kDedicatedMin ? gpu_memory(gpu->luid) : GpuMemory{};
 
-    struct Tree {
+    struct Reading {
         uint64_t cpu = 0, memory = 0, gpu_memory = 0;
         std::map<std::wstring, double> engines;  // by luid_..._eng_<n>
-        bool read = false;
     };
-    std::map<DWORD, Tree> trees;
-    for (const auto& [pid, root] : owner) {
+    std::map<DWORD, Reading> readings;
+    for (const auto& entry : owner) {
+        const DWORD pid = entry.first;
         std::optional<std::pair<uint64_t, uint64_t>> use = process_use(pid);
         if (!use) continue;
-        Tree& tree = trees[root];
-        tree.read = tree.read || pid == root;
-        tree.cpu += use->first;
-        tree.memory += use->second;
+        Reading& reading = readings[pid];
+        reading.cpu = use->first;
+        reading.memory = use->second;
         auto held = memory.by_pid.find(pid);
-        if (held != memory.by_pid.end()) tree.gpu_memory += held->second;
+        if (held != memory.by_pid.end()) reading.gpu_memory = held->second;
     }
-    std::map<std::wstring, double> adapter_engines;
+    std::map<std::wstring, double> adapter_engines, app_engines;
     if (engines) {
         for (const GpuEngineUse& engine : *engines) {
             std::wstring name = lower(engine.instance);
@@ -244,8 +246,11 @@ Outcome system_usage(const json::Value& params) {
             if (at == std::wstring::npos) continue;
             std::wstring key = name.substr(at, name.find(L"_engtype_") - at);
             adapter_engines[key] += engine.percent;
-            auto root = owner.find(instance_pid(name));
-            if (root != owner.end()) trees[root->second].engines[key] += engine.percent;
+            auto process = readings.find(instance_pid(name));
+            if (process != readings.end()) {
+                process->second.engines[key] += engine.percent;
+                app_engines[key] += engine.percent;
+            }
         }
     }
     auto busiest = [](const std::map<std::wstring, double>& by_engine) {
@@ -255,16 +260,16 @@ Outcome system_usage(const json::Value& params) {
     };
 
     json::Value usage = json::array();
-    std::set<DWORD> written;
-    for (DWORD pid : listed) {
-        auto tree = trees.find(pid);
-        if (tree == trees.end() || !tree->second.read || !written.insert(pid).second) continue;
+    for (const auto& [pid, reading] : readings) {
         json::Value entry = json::object();
         entry.set("pid", json::integer(pid));
-        entry.set("cpu_time_ns", json::integer(static_cast<int64_t>(tree->second.cpu)));
-        entry.set("memory_bytes", json::integer(static_cast<int64_t>(tree->second.memory)));
-        entry.set("gpu_percent", engines ? json::number(busiest(tree->second.engines)) : json::null());
-        entry.set("gpu_memory_bytes", memory.adapter ? json::integer(static_cast<int64_t>(tree->second.gpu_memory)) : json::null());
+        entry.set("root_pid", json::integer(owner.at(pid)));
+        entry.set("parent_pid", json::integer(parents.at(pid)));
+        entry.set("name", json::str(names.at(pid)));
+        entry.set("cpu_time_ns", json::integer(static_cast<int64_t>(reading.cpu)));
+        entry.set("memory_bytes", json::integer(static_cast<int64_t>(reading.memory)));
+        entry.set("gpu_percent", engines ? json::number(busiest(reading.engines)) : json::null());
+        entry.set("gpu_memory_bytes", memory.adapter ? json::integer(static_cast<int64_t>(reading.gpu_memory)) : json::null());
         usage.push(std::move(entry));
     }
 
@@ -289,6 +294,7 @@ Outcome system_usage(const json::Value& params) {
     result.set("memory_used_bytes", json::integer(static_cast<int64_t>(status.ullTotalPhys - status.ullAvailPhys)));
     if (gpu) {
         json::Value g = json::object();
+        g.set("app_percent", engines ? json::number(busiest(app_engines)) : json::null());
         g.set("busy_percent", engines ? json::number(busiest(adapter_engines)) : json::null());
         bool vram = memory.adapter.has_value();
         g.set("memory_total_bytes", vram ? json::integer(static_cast<int64_t>(gpu->dedicated)) : json::null());

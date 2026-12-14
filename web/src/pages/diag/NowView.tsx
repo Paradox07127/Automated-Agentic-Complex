@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
+import { UsagePanel, useLoad } from '../../features/usage/ComponentsLoad';
 import { getBridge } from '../../bridge';
 import { resetVoice } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
@@ -94,7 +95,19 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const samples = useRenderStats(renderAvailable && !paused);
   const act = useDiagActions(now, toast, side.supervisor.data ?? null);
   const seed = useMemo(() => seedOf(full), [full]);
-  const procSamples = useProcSamples(side.supervisor, base, enabled && !paused && !still, seed);
+  const load = useLoad(enabled && !paused && (tab === 'proc' || tab === 'overview'));
+  const sup = useMemo(() => {
+    const data = side.supervisor.data;
+    if (!data) return null;
+    return Object.fromEntries(Object.entries(data).map(([key, state]) => {
+      const group = load?.members.filter((m) => m.id === key && m.rootPid === state.pid) ?? [];
+      const cpu = group.flatMap((m) => m.cpuPercent === null ? [] : [m.cpuPercent]);
+      return [key, { ...state, cpuPercent: cpu.length ? cpu.reduce((a, b) => a + b, 0) : null,
+        memoryMB: group.length ? group.reduce((sum, m) => sum + m.memoryBytes, 0) / 2 ** 20 : null }];
+    }));
+  }, [side.supervisor.data, load]);
+  const sampledAt = useMemo(() => load ? Date.now() : 0, [load]);
+  const procSamples = useProcSamples({ ...side.supervisor, data: sup }, base, enabled && !paused && !still, seed, sampledAt);
 
   const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
   useEffect(() => {
@@ -159,12 +172,11 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
 
   const d = ds.data ?? null;
   const connection = ds.isError ? 'offline' : (side.connection.data ?? 'connected');
-  const sup = side.supervisor.data ?? null;
   const last = samples.at(-1) ?? null;
   const health = d || ds.isError ? healthOf(connection, side.runtime.data ?? null, sup, d, last?.fps ?? null) : null;
   const offline = ds.isError || connection === 'offline';
   const staleAt = offline ? (ds.data ? ds.at : 0) : null;
-  const procs = sup ? processesOf(sup, side.connection.data ?? null) : null;
+  const procs = sup ? processesOf(sup, side.connection.data ?? null, load?.cores) : null;
 
   const since = now - HOUR;
   const allTurns = turns.data?.turns ?? [];
@@ -332,6 +344,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
       {tab === 'proc' && (
         <div className={styles.view}>
           {gone}
+          <UsagePanel view={load} />
           <Processes
             rows={procs}
             error={side.supervisor.error ? reasonOf(side.supervisor.error) : null}

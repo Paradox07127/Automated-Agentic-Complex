@@ -2363,8 +2363,7 @@ export interface Resources {
       "phaseCur": " │ 进行中"
     },
     "proc": {
-      "info": "CPU 为单核占比，可超过 100%。曲线记录近 30 分钟读数，应用每 10 秒采样一次，页面打开后随刷新追加。",
-      "total": "合计 CPU <num>{{cpu}}</num> │ 内存 <num>{{mem}}</num>",
+      "info": "每项包含其子进程，已单列的服务只计算一次。CPU 按整机计算。曲线保留最近 30 分钟内采集的读数。",
       "curve": "曲线",
       "unreadable": "无法读取进程状态",
       "legend_other": "{{metric}} │ 近 <num>{{count}}</num> 分钟",
@@ -2378,7 +2377,7 @@ export interface Resources {
       "badAt": "过高 {{value}}",
       "badLine": "过高线",
       "justStarted": "刚开始记录",
-      "cpuTick": "CPU │ 单核占比",
+      "cpuTick": "CPU │ 整机占比",
       "memTick": "内存 │ 注意线 {{value}}",
       "memBar": "{{name}}内存，刻度是注意线，满格是过高线"
     },
@@ -7357,6 +7356,8 @@ export interface Resources {
       "readFailed": "读取失败",
       "refresh": "刷新",
       "load": {
+        "app": "本应用（{{size}} 个进程）",
+        "note": "CPU 按整机计算。每组首行是小计，下方列出进程及父进程编号（PPID）。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
         "label": "系统负载",
         "cpu": "处理器",
         "memory": "内存",

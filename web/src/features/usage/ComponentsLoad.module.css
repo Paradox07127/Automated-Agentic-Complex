@@ -10,6 +10,8 @@
   --part-llm: var(--ef-chart-part-7);
   --part-all: var(--ef-ink-s2);
 
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: var(--ef-sp-8);
   margin-bottom: var(--ef-sp-6);
@@ -21,7 +23,7 @@
 
 .bars {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: var(--ef-sp-8) var(--ef-sp-32);
 }
 
@@ -110,7 +112,9 @@
   font: var(--ef-t-meta);
   text-align: left;
   text-overflow: ellipsis;
-  max-width: 0;
+  min-width: 120px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .uses td {
@@ -132,4 +136,28 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ef-sp-8) var(--ef-sp-16);
+  font: var(--ef-t-mono);
+  color: var(--ef-text-1);
+}
+
+.summary strong,
+.note {
+  font: var(--ef-t-meta);
+  color: var(--ef-text-2);
+}
+
+.scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.group {
+  background: var(--ef-chart-cell-empty);
 }

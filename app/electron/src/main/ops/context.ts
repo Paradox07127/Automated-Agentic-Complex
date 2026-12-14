@@ -21,7 +21,7 @@ import type { LivePosePayload } from '../renderer/link.ts';
 import type { ComputerUseHost } from './computer-use.ts';
 import type { Commands } from './jump.ts';
 import type { PreviewHost } from './preview.ts';
-import type { ProcessChild, ProcessReading } from './supervisor.ts';
+import type { ProcessHistory } from './supervisor.ts';
 
 export type Op = Handler<PageSession>;
 /** A tool's last stdout line that is not progress, its exit status and, when that is not 0, the end of its stderr. */
@@ -72,12 +72,10 @@ export interface OpsContext {
   avatar?: AvatarHost | null;
   /** A process's user + system CPU seconds, null when unreadable; null or absent leaves `cpuPercent` 0. */
   cpuSeconds?: ((pid: number) => number | null) | null;
-  /** A process's resident memory in MB, null when unreadable; null or absent leaves `memoryMB` null. */
-  residentMB?: ((pid: number) => number | null) | null;
   /** agentd's local voice engine's pids, from the shell's last `/diag/state` read in this agentd run; null or absent when unknown. */
   voicePids?: (() => VoicePids | null) | null;
   /** The shell's ProcessHistory, one for every surface; null or absent leaves supervisor.state's `history` empty. */
-  processHistory?: { of(child: ProcessChild): ProcessReading[]; sampleIfDue?(): void } | null;
+  processHistory?: ProcessHistory | null;
   /** Her appearance, layers, action switches and mod settings; null or absent without a renderer link. */
   looks?: LooksHost | null;
   /** The character switch and its package reservation; null or absent without a renderer link. */

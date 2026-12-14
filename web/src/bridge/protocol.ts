@@ -117,11 +117,11 @@ export interface ProcessState {
   /** While backing off or failed: the cause's protocol/errors code and its text; null when none was named. */
   code?: string | null;
   detail?: string | null;
-  /** Share of one core since the previous read, in percent; null on the first read or when unreadable. */
+  /** Share of all cores since the previous read, in percent; null on the first read or when unreadable. */
   cpuPercent?: number | null;
   /** Physical memory footprint in MB; null while not running or unreadable. */
   memoryMB?: number | null;
-  /** The shell's readings every 10 s since it started, oldest first, at most the last 30 minutes. */
+  /** The shell's on-demand readings at least 10 s apart, oldest first, at most the last 30 minutes. */
   history?: ProcessReading[];
 }
 
@@ -146,9 +146,9 @@ export interface SystemUsage {
   cpuTotalNs: number;
   memoryTotalBytes: number;
   memoryUsedBytes: number;
-  gpu: { busyPercent: number | null; memoryTotalBytes: number | null; memoryUsedBytes: number | null } | null;
-  /** Each part with every process under it; one whose process is gone is left out. */
-  parts: { id: UsagePartId; cpuNs: number; memoryBytes: number; gpuPercent: number | null; gpuMemoryBytes: number | null }[];
+  gpu: { appPercent: number | null; busyPercent: number | null; memoryTotalBytes: number | null; memoryUsedBytes: number | null } | null;
+  /** One row per readable process, grouped by its nearest supervised ancestor. */
+  parts: { id: UsagePartId; pid: number; rootPid: number; parentPid: number; name: string; cpuPercent: number | null; memoryBytes: number; gpuPercent: number | null; gpuMemoryBytes: number | null }[];
 }
 
 /** `app.look()`: agentd took the 看一下 request; the screenshot follows natively. */

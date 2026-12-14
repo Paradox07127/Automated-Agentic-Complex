@@ -228,6 +228,8 @@
     "readFailed": "Couldn’t read",
     "refresh": "Refresh",
     "load": {
+      "app": "App ({{size}} processes)",
+      "note": "CPU uses all cores as the baseline. Each subtotal includes the processes below it. PPID identifies the parent. GPU estimates may overlap. — means no reading.",
       "label": "System load",
       "cpu": "CPU",
       "memory": "Memory",

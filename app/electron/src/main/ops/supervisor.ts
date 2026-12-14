@@ -5,7 +5,6 @@ import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { SERVICE_IDS, type ServiceId } from '../../common/config.ts';
 import type { SlotState } from '../../common/runtime.ts';
-import { CpuSampler } from './avatar.ts';
 import type { Ops, OpsContext } from './context.ts';
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
@@ -26,7 +25,7 @@ export function processState(state: SlotState, pid: number | undefined,
   usage: { cpuPercent: number | null; memoryMB: number | null } = { cpuPercent: null, memoryMB: null }): Record<string, unknown> {
   const cause = state.kind === 'backoff' || state.kind === 'failed' ? state : null;
   return { state: slotText(state), pid: pid ?? null, backoff: state.kind === 'backoff' ? state.seconds : null,
-    code: cause?.code ?? null, detail: cause?.detail ?? null, ...usage };
+    code: cause?.code ?? null, detail: cause?.detail ?? null, cpuPercent: usage.cpuPercent, memoryMB: usage.memoryMB };
 }
 
 /** `voice` is agentd's gsv_server, `voiceText` its text sidecar. */
@@ -36,8 +35,7 @@ interface UsagePorts {
   supervisor?: Pick<NonNullable<OpsContext['supervisor']>, 'state' | 'pid' | 'avatar' | 'avatarPid'> | null;
   services?: Pick<NonNullable<OpsContext['services']>, 'view'> | null;
   voicePids?: OpsContext['voicePids'];
-  cpuSeconds?: OpsContext['cpuSeconds'];
-  residentMB?: OpsContext['residentMB'];
+  helper?: OpsContext['helper'];
 }
 
 /** agentd, the renderer, the services that have a state and the voice engine's processes agentd names, in supervisor.state's
@@ -54,100 +52,99 @@ function supervised(ctx: UsagePorts): [ProcessChild, SlotState, number | undefin
     ['avatar', ctx.supervisor?.avatar() ?? { kind: 'stopped' }, ctx.supervisor?.avatarPid?.()], ...services, ...voice];
 }
 
-/** CPU (percent of one core since the sampler's last read) and memory of `pid`. */
-function usageOf(ctx: UsagePorts, sampler: CpuSampler, pid: number | undefined): { cpuPercent: number | null; memoryMB: number | null } {
-  const share = sampler.sample(pid, pid === undefined || !ctx.cpuSeconds ? null : ctx.cpuSeconds(pid), performance.now() / 1000);
-  const memoryMB = pid === undefined || !ctx.residentMB ? null : ctx.residentMB(pid);
-  return { cpuPercent: share === null ? null : share * 100, memoryMB };
-}
-
-/** protocol.ts `ProcessReading`; `at` in ms since the epoch. */
 export interface ProcessReading { at: number; cpuPercent: number | null; memoryMB: number | null }
 
-/** ProcessHistory keeps up to 180 readings per process, at least 10 s apart on demand. */
-export const HISTORY_EVERY_MS = 10_000;
-export const HISTORY_KEEP = 180;
-
-/** A ring of readings for each supervised process; past `keep` the oldest is overwritten. */
-export class ProcessHistory {
-  private lastSample = -Infinity;
-  private readonly rings = new Map<ProcessChild, { items: ProcessReading[]; next: number }>();
-  private readonly samplers = new Map<ProcessChild, CpuSampler>();
-  private readonly ctx: UsagePorts;
-  private readonly keep: number;
-
-  constructor(ctx: UsagePorts, keep = HISTORY_KEEP) {
-    this.ctx = ctx;
-    this.keep = keep;
-  }
-
-  /** One reading of every supervised process; one not running reads null. */
-  sample(at = Date.now()): void {
-    this.lastSample = at;
-    for (const [child, , pid] of supervised(this.ctx)) {
-      let sampler = this.samplers.get(child);
-      if (!sampler) this.samplers.set(child, sampler = new CpuSampler());
-      let ring = this.rings.get(child);
-      if (!ring) this.rings.set(child, ring = { items: [], next: 0 });
-      const reading = { at, ...usageOf(this.ctx, sampler, pid) };
-      if (ring.items.length < this.keep) ring.items.push(reading);
-      else ring.items[ring.next] = reading;
-      ring.next = (ring.next + 1) % this.keep;
-    }
-  }
-
-  /** `child`'s readings, oldest first. */
-  of(child: ProcessChild): ProcessReading[] {
-    const ring = this.rings.get(child);
-    return ring ? [...ring.items.slice(ring.next), ...ring.items.slice(0, ring.next)] : [];
-  }
-
-  sampleIfDue(at = Date.now()): void {
-    if (at - this.lastSample >= HISTORY_EVERY_MS) this.sample(at);
-  }
-
-  /** Reads every `every` ms until the returned stop; the timer does not keep the process alive. */
-  start(every = HISTORY_EVERY_MS): () => void {
-    const timer = setInterval(() => this.sample(), every);
-    timer.unref();
-    return () => clearInterval(timer);
-  }
+interface NativeUsage {
+  at_ns: number; cpu_busy_ns: number; cpu_total_ns: number; memory_total_bytes: number; memory_used_bytes: number;
+  gpu: { busy_percent: number | null; app_percent: number | null; memory_total_bytes: number | null; memory_used_bytes: number | null } | null;
+  usage: { pid: number; root_pid: number; parent_pid: number; name: string; cpu_time_ns: number; memory_bytes: number;
+    gpu_percent: number | null; gpu_memory_bytes: number | null }[];
 }
 
-/** protocol.ts `SystemUsage`: the helper's `system.usage` over the shell (its own pid, holding its page and helper
- *  processes) and each supervised process that runs, each counting the processes under it. */
-export async function systemUsage(ctx: Pick<OpsContext, 'helper'> & UsagePorts, shellPid = process.pid): Promise<Record<string, unknown>> {
-  if (!ctx.helper) throw new BridgeFailure('not_implemented', 'helper');
-  const parts = new Map<number, string>([[shellPid, 'shell']]);
-  for (const [child, , pid] of supervised(ctx)) if (pid !== undefined && !parts.has(pid)) parts.set(pid, child);
-  const reply = await ctx.helper.request('system.usage', { pids: [...parts.keys()] });
-  if (!reply.ok) throw new BridgeFailure('failed', reply.error.code);
-  const r = reply.result as { at_ns: number; cpu_busy_ns: number; cpu_total_ns: number; memory_total_bytes: number; memory_used_bytes: number;
-    gpu: { busy_percent: number | null; memory_total_bytes: number | null; memory_used_bytes: number | null } | null;
-    usage: { pid: number; cpu_time_ns: number; memory_bytes: number; gpu_percent: number | null; gpu_memory_bytes: number | null }[] };
-  return {
-    atNs: r.at_ns, cpuBusyNs: r.cpu_busy_ns, cpuTotalNs: r.cpu_total_ns, memoryTotalBytes: r.memory_total_bytes, memoryUsedBytes: r.memory_used_bytes,
-    gpu: r.gpu && { busyPercent: r.gpu.busy_percent, memoryTotalBytes: r.gpu.memory_total_bytes, memoryUsedBytes: r.gpu.memory_used_bytes },
-    parts: r.usage.filter((u) => parts.has(u.pid)).map((u) => ({ id: parts.get(u.pid), cpuNs: u.cpu_time_ns, memoryBytes: u.memory_bytes,
-      gpuPercent: u.gpu_percent, gpuMemoryBytes: u.gpu_memory_bytes })),
-  };
+const HISTORY_EVERY_MS = 10_000;
+const HISTORY_KEEP = 180;
+
+/** One sample for all windows. CPU deltas belong to individual processes: an exiting child must not subtract
+ * its lifetime from its siblings. Keep history only on demand, without starting a background timer. */
+export class ProcessHistory {
+  private previous?: NativeUsage;
+  private pending?: Promise<ReturnType<ProcessHistory['record']>>;
+  private readonly history = new Map<ProcessChild, ProcessReading[]>();
+  private readonly latest = new Map<ProcessChild, ProcessReading & { pid: number }>();
+  private lastSample = 0;
+
+  of(child: ProcessChild): ProcessReading[] {
+    const cutoff = Date.now() - HISTORY_KEEP * HISTORY_EVERY_MS;
+    return this.history.get(child)?.filter((row) => row.at > cutoff) ?? [];
+  }
+
+  current(child: ProcessChild, pid?: number) {
+    const row = this.latest.get(child);
+    return row && row.pid === pid && Date.now() - row.at < 5000 ? row : undefined;
+  }
+
+  read(ctx: UsagePorts) {
+    if (this.pending) return this.pending;
+    if (!ctx.helper) throw new BridgeFailure('not_implemented', 'helper');
+    const roots = new Map<number, ProcessChild | 'shell'>([[process.pid, 'shell']]);
+    for (const [child, , pid] of supervised(ctx)) if (pid !== undefined && !roots.has(pid)) roots.set(pid, child);
+    this.pending = ctx.helper.request('system.usage', { pids: [...roots.keys()] }).then((reply) => {
+      if (!reply.ok) throw new BridgeFailure('failed', reply.error.code);
+      return this.record(reply.result as unknown as NativeUsage, roots);
+    }).catch((error: unknown) => {
+      this.latest.clear();
+      this.previous = undefined;
+      throw error;
+    }).finally(() => { this.pending = undefined; });
+    return this.pending;
+  }
+
+  private record(r: NativeUsage, roots: Map<number, ProcessChild | 'shell'>) {
+    // A page resumed after a long gap has no recent interval to show.
+    const before = this.previous && r.at_ns - this.previous.at_ns <= HISTORY_EVERY_MS * 1e6 ? this.previous : undefined;
+    this.previous = r;
+    const span = before ? r.cpu_total_ns - before.cpu_total_ns : 0;
+    const prior = new Map(before?.usage.map((p) => [p.pid, p]));
+    const at = Date.now();
+    this.latest.clear();
+    const parts = r.usage.flatMap((u) => {
+      const id = roots.get(u.root_pid);
+      if (!id) return [];
+      const old = prior.get(u.pid);
+      const cpuPercent = old && old.name === u.name && old.root_pid === u.root_pid && span > 0 && u.cpu_time_ns >= old.cpu_time_ns
+        ? (u.cpu_time_ns - old.cpu_time_ns) / span * 100 : null;
+      if (id !== 'shell') {
+        const row = this.latest.get(id) ?? { at, pid: u.root_pid, memoryMB: 0, cpuPercent: null };
+        row.memoryMB = (row.memoryMB ?? 0) + u.memory_bytes / 2 ** 20;
+        if (cpuPercent !== null) row.cpuPercent = (row.cpuPercent ?? 0) + cpuPercent;
+        this.latest.set(id, row);
+      }
+      return [{ id, pid: u.pid, rootPid: u.root_pid, parentPid: u.parent_pid, name: u.name, cpuPercent,
+        memoryBytes: u.memory_bytes, gpuPercent: before ? u.gpu_percent : null, gpuMemoryBytes: u.gpu_memory_bytes }];
+    });
+    if (at - this.lastSample >= HISTORY_EVERY_MS) {
+      this.lastSample = at;
+      for (const child of new Set([...this.history.keys(), ...this.latest.keys()])) {
+        const row = this.latest.get(child);
+        const recent = this.of(child);
+        recent.push({ at, cpuPercent: row?.cpuPercent ?? null, memoryMB: row?.memoryMB ?? null });
+        this.history.set(child, recent);
+      }
+    }
+    return {
+      atNs: r.at_ns, cpuBusyNs: r.cpu_busy_ns, cpuTotalNs: r.cpu_total_ns, memoryTotalBytes: r.memory_total_bytes, memoryUsedBytes: r.memory_used_bytes,
+      gpu: r.gpu && { busyPercent: r.gpu.busy_percent, appPercent: before ? r.gpu.app_percent : null, memoryTotalBytes: r.gpu.memory_total_bytes, memoryUsedBytes: r.gpu.memory_used_bytes },
+      parts,
+    };
+  }
 }
 
 export function supervisorOps(ctx: OpsContext): Ops {
-  // One sampler per process across this surface's reads.
-  const samplers = new Map<ProcessChild, CpuSampler>();
-  const samplerOf = (child: ProcessChild): CpuSampler => {
-    let sampler = samplers.get(child);
-    if (!sampler) samplers.set(child, sampler = new CpuSampler());
-    return sampler;
-  };
+  const history = ctx.processHistory ?? new ProcessHistory();
   return {
-    'supervisor.state': () => {
-      ctx.processHistory?.sampleIfDue?.();
-      return Object.fromEntries(supervised(ctx).map(([child, state, pid]) =>
-        [child, { ...processState(state, pid, usageOf(ctx, samplerOf(child), pid)), history: ctx.processHistory?.of(child) ?? [] }]));
-    },
-    'supervisor.usage': () => systemUsage(ctx),
+    'supervisor.state': () => Object.fromEntries(supervised(ctx).map(([child, state, pid]) =>
+      [child, { ...processState(state, pid, history.current(child, pid)), history: history.of(child) }])),
+    'supervisor.usage': () => history.read(ctx),
     'supervisor.restart': ([target]) => {
       if (target !== 'agentd' && target !== 'avatar' && target !== 'all') throw new BridgeFailure('invalid_args', 'supervisor target');
       if (!ctx.supervisor) throw new BridgeFailure('failed', i18n.t('appMain:shared.noSupportDir'));

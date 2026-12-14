@@ -741,13 +741,7 @@ workspaceWatch = helper && !process.argv.includes('--no-attention') ? new Worksp
 /** The status monitor's CPU and memory readings, shared across surfaces via `ac-helper` when running. */
 const processUsage = helper ? processUsageReader(helper) : null;
 const cpuSeconds = processUsage ? processUsage.cpuSeconds : cpuSecondsReader();
-const residentMB = processUsage?.residentMB ?? null;
-/** supervisor.state samples on demand and shares the history across surfaces. */
-const processHistory = new ProcessHistory({
-  cpuSeconds, residentMB, services: services && { view: (id) => services.get(id)!.view },
-  voicePids: () => voicePids,
-  supervisor: supervisor && { state: () => supervisor.state, pid: () => supervisor.pid, avatar: () => rendererState, avatarPid: () => renderer?.pid },
-});
+const processHistory = new ProcessHistory();
 
 /** A test run's switch: push-to-talk is left out, so the helper registers no key and opens no microphone. */
 const noPushToTalk = process.argv.includes('--no-push-to-talk');
@@ -1142,7 +1136,7 @@ function opsContext(surface: Surface): OpsContext {
       captureDir: CAPTURE_DIR,
       captureSaved: notifyCaptureSaved,
     }),
-    cpuSeconds, residentMB, processHistory, voicePids: () => voicePids,
+    cpuSeconds, processHistory, voicePids: () => voicePids,
     looks, switcher, mmdSync,
     placement: placer,
     preview,

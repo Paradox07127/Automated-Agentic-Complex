@@ -5,17 +5,6 @@
   min-width: 0;
 }
 
-.total {
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-  white-space: nowrap;
-}
-
-.total b {
-  color: var(--ef-text-1);
-  font-weight: var(--ef-fw-semibold);
-}
-
 .board {
   display: grid;
   gap: 6px;

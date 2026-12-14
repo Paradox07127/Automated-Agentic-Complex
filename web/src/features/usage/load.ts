@@ -1,6 +1,6 @@
 // 组件's load bars: two supervisor.usage readings as the machine's CPU, memory, GPU and GPU memory, each split into the
 // app's parts and everything else.
-import type { SystemUsage, UsagePartId } from '../../../bridge/protocol';
+import type { SystemUsage, UsagePartId } from '../../bridge/protocol';
 
 /** The parts a bar shows, in bar order: the processes of one feature go together. */
 const PARTS = ['avatar', 'agentd', 'shell', 'voice', 'motion', 'mocap', 'llm'] as const;
@@ -39,11 +39,14 @@ export interface Load {
   gpu: Bar | null;
   gpuMemory: Bar | null;
   uses: PartUse[];
+  members: (SystemUsage['parts'][number] & { part: Part })[];
+  total: Omit<PartUse, 'part'>;
+  cores: number;
 }
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 
-/** The parts' shares scaled down together when they add up past `used`, as two readings taken apart in time can. */
+/** For drawing only. The parts' shares scaled down together when they add up past `used`, as two readings taken apart in time can. */
 function bar(used: number, shares: Map<Part, number>, split: boolean, bytes?: Bar['bytes']): Bar {
   const u = clamp(used);
   const sum = [...shares.values()].reduce((a, b) => a + b, 0);
@@ -66,8 +69,7 @@ export function load(before: SystemUsage | null, now: SystemUsage): Load {
   for (const x of now.parts) {
     const part = PART_OF[x.id];
     add(memOf, part, x.memoryBytes);
-    const prev = before?.parts.find((p) => p.id === x.id);
-    if (prev && span > 0) add(cpuOf, part, Math.max(0, x.cpuNs - prev.cpuNs) / span);
+    if (x.cpuPercent !== null) add(cpuOf, part, x.cpuPercent / 100);
     if (x.gpuPercent !== null) {
       add(gpuOf, part, x.gpuPercent / 100);
       gpuRead.add(part);
@@ -89,12 +91,22 @@ export function load(before: SystemUsage | null, now: SystemUsage): Load {
     : null;
   const uses = present.map((part) => ({
     part,
-    cpuPercent: cpu ? (cpu.parts.find((p) => p.part === part)?.share ?? 0) * 100 : null,
+    cpuPercent: cpuOf.has(part) ? cpuOf.get(part)! * 100 : null,
     memoryBytes: memOf.get(part) ?? 0,
-    gpuPercent: gpu && gpuRead.has(part) ? (gpu.parts.find((p) => p.part === part)?.share ?? 0) * 100 : null,
+    gpuPercent: gpuRead.has(part) ? gpuOf.get(part)! * 100 : null,
     gpuMemoryBytes: vramRead.has(part) ? vramOf.get(part)! : null,
   }));
-  return { cpu, memory, gpu, gpuMemory, uses };
+  const members = now.parts.map((x) => ({ ...x, part: PART_OF[x.id] }));
+  const sum = (values: Map<Part, number>) => [...values.values()].reduce((a, b) => a + b, 0);
+  const total = {
+    cpuPercent: cpuOf.size ? sum(cpuOf) * 100 : null,
+    memoryBytes: sum(memOf),
+    gpuPercent: g?.appPercent ?? null,
+    gpuMemoryBytes: vramOf.size ? sum(vramOf) : null,
+  };
+  const elapsed = before ? now.atNs - before.atNs : 0;
+  const cores = elapsed > 0 && span > 0 ? Math.max(1, Math.round(span / elapsed)) : 1;
+  return { cpu, memory, gpu, gpuMemory, uses, members, total, cores };
 }
 
 /** Bytes as GB with one decimal from 1 GB, else whole MB. */
@@ -105,4 +117,12 @@ export function bytesText(n: number): string {
 /** A share 0-1 as a whole percent, `<1%` for a share that is there but rounds to none. */
 export function percentText(share: number): string {
   return share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`;
+}
+
+
+/** Keep small CPU shares visible even on machines with many cores. */
+export function usageText(percent: number | null): string {
+  if (percent === null) return '—';
+  if (percent > 0 && percent < 0.005) return '<0.01%';
+  return `${Number(percent.toFixed(2))}%`;
 }

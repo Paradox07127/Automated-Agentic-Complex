@@ -179,7 +179,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
         ? t('diag:overview.agentd.upFor', { time: formatDuration(p.now - h.agentd.started_at) })
         : t('diag:overview.agentd.linkOk'),
     reads: [
-      tick(cpuV, cpuU, 'CPU', levelOf(gone ? null : (agentd?.cpu_percent ?? null), LIMITS.agentd.cpu) ?? 'main'),
+      tick(cpuV, cpuU, 'CPU', levelOf(gone || agentd?.cpu_percent == null ? null : agentd.cpu_percent * (agentd.cores ?? 1), LIMITS.agentd.cpu) ?? 'main'),
       tick(memV, memU, t('diag:shared.memory'), levelOf(gone ? null : (agentd?.memory_mb ?? null), LIMITS.agentd.mem) ?? 'ink', true),
     ],
     go: { label: t('diag:shared.viewProc'), onClick: () => p.onTab('proc') },

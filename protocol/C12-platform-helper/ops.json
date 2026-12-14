@@ -72,9 +72,9 @@
     },
     "clip_item": {"fields": {"types": "arr<str>"}, "optional": {"file": "str", "url": "str", "text": "str"}},
     "process_usage": {"fields": {"pid": "int+", "cpu_time_ns": "uint", "resident_bytes": "uint"}},
-    "system_gpu": {"fields": {"busy_percent": "num?", "memory_total_bytes": "uint?", "memory_used_bytes": "uint?"}},
-    "tree_usage": {
-      "fields": {"pid": "int+", "cpu_time_ns": "uint", "memory_bytes": "uint", "gpu_percent": "num?",
+    "system_gpu": {"fields": {"app_percent": "num?", "busy_percent": "num?", "memory_total_bytes": "uint?", "memory_used_bytes": "uint?"}},
+    "member_usage": {
+      "fields": {"root_pid": "int+", "parent_pid": "uint", "name": "str", "pid": "int+", "cpu_time_ns": "uint", "memory_bytes": "uint", "gpu_percent": "num?",
                  "gpu_memory_bytes": "uint?"}
     }
   },
@@ -406,7 +406,7 @@
       "group": "apps", "platforms": ["macos", "windows"], "timeout_ms": 3000,
       "params": {"pids": "arr<int+>"},
       "result": {"at_ns": "uint", "cpu_busy_ns": "uint", "cpu_total_ns": "uint", "memory_total_bytes": "uint",
-                 "memory_used_bytes": "uint", "gpu": "system_gpu?", "usage": "arr<tree_usage>"},
+                 "memory_used_bytes": "uint", "gpu": "system_gpu?", "usage": "arr<member_usage>"},
       "errors": []
     }
   },

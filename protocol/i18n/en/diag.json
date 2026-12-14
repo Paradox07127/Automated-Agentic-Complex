@@ -513,8 +513,7 @@
     "phaseCur": " │ in progress"
   },
   "proc": {
-    "info": "CPU is the share of one core and can go over 100%. Curves keep the last 30 minutes of readings; the app samples every 10 seconds, and the page adds readings as it refreshes.",
-    "total": "Total CPU <num>{{cpu}}</num> │ Memory <num>{{mem}}</num>",
+    "info": "Each group includes its children. Separate services count once. CPU is a share of the whole machine. Charts retain readings from the last 30 minutes.",
     "curve": "Curve",
     "unreadable": "Can’t read process states",
     "legend_one": "{{metric}} │ last <num>{{count}}</num> minute",
@@ -531,7 +530,7 @@
     "badAt": "High {{value}}",
     "badLine": "High line",
     "justStarted": "Recording just started",
-    "cpuTick": "CPU │ Per Core",
+    "cpuTick": "CPU │ All cores",
     "memTick": "Mem │ Caution {{value}}",
     "memBar": "{{name}} memory; the mark is the caution line, full is the high line"
   },

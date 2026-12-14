@@ -146,15 +146,15 @@
   {
     "op": "supervisor.usage",
     "surface": "main",
-    "nullable": ["gpu", "gpu.busyPercent", "gpu.memoryTotalBytes", "gpu.memoryUsedBytes", "parts[].gpuPercent", "parts[].gpuMemoryBytes"],
+    "nullable": ["gpu", "gpu.busyPercent", "gpu.appPercent", "parts[].cpuPercent", "gpu.memoryTotalBytes", "gpu.memoryUsedBytes", "parts[].gpuPercent", "parts[].gpuMemoryBytes"],
     "value": {
       "atNs": 1,
       "cpuBusyNs": 1,
       "cpuTotalNs": 1,
       "memoryTotalBytes": 1,
       "memoryUsedBytes": 1,
-      "gpu": {"busyPercent": 1, "memoryTotalBytes": 1, "memoryUsedBytes": 1},
-      "parts": [{"id": "shell", "cpuNs": 1, "memoryBytes": 1, "gpuPercent": 1, "gpuMemoryBytes": 1}]
+      "gpu": {"appPercent": 1, "busyPercent": 1, "memoryTotalBytes": 1, "memoryUsedBytes": 1},
+      "parts": [{"id": "shell", "pid": 1, "rootPid": 1, "parentPid": 1, "name": "app", "cpuPercent": 1, "memoryBytes": 1, "gpuPercent": 1, "gpuMemoryBytes": 1}]
     }
   },
   {

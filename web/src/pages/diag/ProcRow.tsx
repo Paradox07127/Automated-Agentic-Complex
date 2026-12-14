@@ -35,7 +35,9 @@ export interface ProcRowProps {
 /** One process as a statistic row: dark name plate │ curve since the page opened with its two threshold lines │ CPU and memory │ 日志, 重启. */
 export function ProcRow({ p, metric, samples, now, uptime, stale, action, highlight, onLogs, onRestart, onFix }: ProcRowProps) {
   const { t } = useTranslation(['diag', 'common']);
-  const lim = LIMITS[p.key];
+  const thresholds = LIMITS[p.key];
+  const cores = p.cores ?? 1;
+  const lim = { mem: thresholds.mem, cpu: [thresholds.cpu[0] / cores, thresholds.cpu[1] / cores] as [number, number] };
   const metricName = metric === 'cpu' ? 'CPU' : t('shared.memory');
   const [warn, bad] = lim[metric];
   const pts = samples.map((s) => [s.at, (metric === 'cpu' ? s.cpu : s.mem)[p.key] ?? null] as const);
