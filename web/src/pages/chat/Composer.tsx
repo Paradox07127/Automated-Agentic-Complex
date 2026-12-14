@@ -335,7 +335,6 @@ export function Composer(p: ComposerProps) {
       )}
       <AttachTray items={tray} />
       <div className={styles.cbar}>
-        <Menu label={t('composer.attach')} icon="g-plus" items={plus} />
         <TextArea
           label={t('composer.message')}
           autoGrow
@@ -352,9 +351,14 @@ export function Composer(p: ComposerProps) {
             void adopt(files, true);
           }}
         />
-        <Btn variant={p.quietSend ? 'secondary' : 'primary'} tail="g-send" disabled={inactive} {...(said === '' ? { disabledReason: t('composer.typeFirst') } : p.busy ? { disabledReason: t('composer.waitOperator') } : {})} loading={p.sending} onClick={() => void send()}>
-          {t('composer.send')}
-        </Btn>
+        <span className={styles.round}>
+          <Menu label={t('composer.attach')} icon="g-plus" align="right" items={plus} />
+        </span>
+        <span className={styles.round} data-send="">
+          <Btn variant={p.quietSend ? 'secondary' : 'primary'} tail="g-send" label={t('composer.send')} disabled={inactive} {...(said === '' ? { disabledReason: t('composer.typeFirst') } : p.busy ? { disabledReason: t('composer.waitOperator') } : {})} loading={p.sending} onClick={() => void send()}>
+            {null}
+          </Btn>
+        </span>
       </div>
     </div>
   );

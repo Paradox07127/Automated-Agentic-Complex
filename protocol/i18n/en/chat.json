@@ -18,6 +18,9 @@
     "elsewhere": "The Operator is working in another chat",
     "stopSpeech": "Stop Speaking"
   },
+  "head": {
+    "speaking": "Speaking"
+  },
   "readBanner": {
     "disconnected": "The background service isn’t running: chats and tasks show the last data read",
     "openDiag": "Open Diagnostics →",

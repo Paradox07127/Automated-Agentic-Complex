@@ -1,12 +1,12 @@
-/* Message row: head column 64 px beside the stack of bubbles; hers on the left, the user's mirrored on the right. */
+/* Message row: head column 48 px, 24 px in from the plate's edge, beside the stack of bubbles; hers on the left, the user's mirrored on the right. */
 .msg {
   position: relative;
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  column-gap: 14px;
+  grid-template-columns: 48px minmax(0, 1fr);
+  column-gap: var(--ef-sp-12);
   align-items: start;
   min-width: 0;
-  padding: 8px 18px 0;
+  padding: var(--ef-sp-8) var(--ef-sp-24) 0;
 }
 
 .msg[data-first] {
@@ -14,7 +14,7 @@
 }
 
 .msg[data-kind='me'] {
-  grid-template-columns: minmax(0, 1fr) 64px;
+  grid-template-columns: minmax(0, 1fr) 48px;
 }
 
 .ava {
@@ -51,57 +51,34 @@
   animation-name: cell-fade, cell-in-self;
 }
 
-/* Head: halftone disc, the round face, a broken ring that turns 30° while the row is hovered. */
+/* Head: a square face in a 1 px white frame, a small tab at its lower right corner. */
 .ava {
   position: relative;
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 48px;
+  height: 48px;
 }
 
-.ava::before {
+.ava::after {
   content: '';
   position: absolute;
-  inset: -2px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--ef-text-2) 1px, transparent 1.5px) 0 0 / 4px 4px;
-  -webkit-mask: radial-gradient(circle, #000 34%, transparent 72%);
-  mask: radial-gradient(circle, #000 34%, transparent 72%);
-  opacity: 0.55;
-}
-
-.ring {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  color: var(--ef-text-1);
-  transition: transform var(--ef-dur-g-panel-in) var(--ef-ease-g-enter);
-}
-
-.ring path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-}
-
-.ring circle {
-  fill: currentColor;
-}
-
-.msg:hover .ring {
-  transform: rotate(30deg);
+  right: -1px;
+  bottom: -1px;
+  width: 8px;
+  height: 8px;
+  background: var(--ef-text-1);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
 
 .face {
   position: relative;
-  width: 72%;
-  height: 72%;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  border-radius: 50%;
+  border: 1px solid var(--ef-text-1);
+  border-radius: var(--ef-r-2);
   background: var(--ef-rowplate);
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ef-popup-text) 50%, transparent);
 }
 
 .face img {
@@ -141,7 +118,7 @@
   padding: 10px 16px 11px;
   border-radius: 2px 14px 14px;
   background: var(--ef-plate-top);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ef-popup-band) 6%, transparent), 0 0 0 1px color-mix(in srgb, var(--ef-popup-text) 22%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ef-popup-band) 6%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--ef-popup-text) 22%, transparent);
   color: var(--ef-text-1);
   font: 400 15px/24px var(--ef-font-sans);
 }
@@ -180,7 +157,7 @@
 
 /* The turn open in 轮次详情. */
 .msg[data-sel] .bub {
-  box-shadow: 0 0 0 1.5px var(--ef-accent);
+  box-shadow: inset 0 0 0 1.5px var(--ef-accent);
 }
 
 /* Time line between messages after a long quiet. */

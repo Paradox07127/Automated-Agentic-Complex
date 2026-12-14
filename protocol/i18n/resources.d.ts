@@ -1435,6 +1435,9 @@ export interface Resources {
       "elsewhere": "角色在其他对话中执行",
       "stopSpeech": "停止朗读"
     },
+    "head": {
+      "speaking": "说话中"
+    },
     "readBanner": {
       "disconnected": "后台服务未运行：对话和任务显示上次读到的数据",
       "openDiag": "查看诊断 →",

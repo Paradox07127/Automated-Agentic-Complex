@@ -5,8 +5,8 @@
   width: 26px;
   height: 26px;
   overflow: hidden;
+  border: 1px solid var(--ef-scrim-popup);
   border-radius: 50%;
-  box-shadow: 0 0 0 1.5px var(--ef-scrim-popup);
 }
 
 .face img {

@@ -2,7 +2,8 @@ import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatClock, type Conversation } from '../../domain';
 import { intlLocale } from '../../i18n';
-import { Btn, ContextMenu, Field, IconBtn, Row, SearchField, type MenuItem } from '../../ui';
+import { Btn, ContextMenu, Field, IconBtn, SearchField, type MenuItem } from '../../ui';
+import { Diamond } from '../../ui/game';
 import { Face } from './CharTabs';
 import { CellsIn } from './motion';
 import { useUnread, type ChatCharacter } from './useChatData';
@@ -84,24 +85,41 @@ function TitleBox({ c, onDone }: { c: Conversation; onDone: (title: string | nul
   );
 }
 
-/** One topic: title over her last line, time (or 置顶); the list takes its right click and keys. */
-function TopicRow({ c, on, now, editing, onOpen, onDone }: {
-  c: Conversation; on: boolean; now: number; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
+/** One topic card: her square head, the title, her last line under it, a state capsule (置顶, 执行中 or the time) at the title's right; the list takes its right click and keys. */
+function TopicCard({ c, who, on, now, working, editing, onOpen, onDone }: {
+  c: Conversation; who: ChatCharacter | undefined; on: boolean; now: number; working: boolean; editing: boolean; onOpen: () => void; onDone: (title: string | null, opened: Conversation) => void;
 }) {
-  const { t } = useTranslation('chat');
+  const { t } = useTranslation(['chat', 'common']);
+  const live = working && c.active;
+  const open = () => {
+    if (!editing) onOpen();
+  };
   return (
-    <Row
-      title={editing ? <TitleBox c={c} onDone={onDone} /> : c.title}
-      sub={c.preview}
-      right={c.pinned ? <span className={styles.pin}>{t('topics.pinned')}</span> : whenOf(c.updated_at, now)}
-      height={c.archived ? 'compact' : 'task'}
-      selected={on}
-      tip={c.title}
-      {...(editing ? {} : { onClick: onOpen })}
+    <div
+      role="button"
+      tabIndex={0}
+      className={styles.card}
+      aria-pressed={on}
+      title={c.title}
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        open();
+      }}
       data-g="cell"
       data-topic={c.id}
       data-archived={c.archived || undefined}
-    />
+    >
+      <span className={styles.cava}>
+        <Face c={who} />
+      </span>
+      <span className={styles.cname}>{editing ? <TitleBox c={c} onDone={onDone} /> : c.title}</span>
+      <span className={styles.pv}>{c.preview}</span>
+      <span className={styles.chip} data-tone={c.pinned ? 'pin' : live ? 'live' : undefined}>
+        {c.pinned ? t('topics.pinned') : live ? t('common:status.working') : whenOf(c.updated_at, now)}
+      </span>
+    </div>
   );
 }
 
@@ -124,6 +142,7 @@ function Contact({ c, topics, open, folded }: { c: ChatCharacter; topics: Conver
           </span>
           {unread > 0 && (
             <span className={styles.unread} data-unread={unread} role="img" aria-label={t('topics.unread', { count: unread })}>
+              <Diamond />
               {unread > 99 ? '99+' : unread}
             </span>
           )}
@@ -158,11 +177,13 @@ export function ConvList(p: ConvListProps) {
   if (editing && q !== '' && !hit(editing)) setQ('');
   const newLabel = busy ? busyNew : t('topics.new');
   const row = (c: Conversation) => (
-    <TopicRow
+    <TopicCard
       key={c.id}
       c={c}
+      who={p.contact ?? undefined}
       on={c.id === selected}
       now={now}
+      working={busy}
       editing={p.renaming === c.id}
       onOpen={() => {
         setCtx(null);

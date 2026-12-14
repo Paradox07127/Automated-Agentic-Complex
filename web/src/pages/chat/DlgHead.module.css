@@ -1,97 +1,119 @@
-/* The dialog's title strip (prototype .hd): plate face, theme bars at the left, the topic's name, the colour band at the right. */
-.hd {
+/* The comm window's title strip: dark bar with a light bevel on top, the topic's name, a cyan block with her state, a striped end cap with the menu; three short bars under its right end. */
+.wrap {
   position: relative;
-  display: flex;
   flex: none;
-  align-items: center;
-  height: clamp(50px, 6.4vh, 62px);
+  padding-bottom: var(--ef-sp-8);
+}
+
+.hd {
+  display: flex;
+  align-items: stretch;
+  height: clamp(48px, 6vh, 56px);
   overflow: hidden;
   border-radius: 7px 7px 0 0;
-  background: linear-gradient(180deg, var(--ef-plate-top), var(--ef-fold));
-  box-shadow:
-    inset 0 1px 0 var(--ef-plate-top),
-    inset 0 -1.5px 0 var(--ef-text-2);
-}
-
-.bars {
-  display: flex;
-  gap: 3px;
-  height: 100%;
-}
-
-.bars > i {
-  display: block;
-  width: 7px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-g-prts-blue) 100%, var(--ef-popup-band) 30%), var(--ef-g-prts-blue));
-}
-
-.bars > i + i {
-  width: 3px;
+  background: var(--ef-btn-dark);
+  box-shadow: inset 0 2px 0 var(--ef-g-btn-light-off);
 }
 
 .who {
+  align-self: center;
+  flex: 1;
   min-width: 0;
-  padding-left: 18px;
+  padding-left: var(--ef-sp-24);
   overflow: hidden;
-  color: var(--ef-text-1);
-  font: 600 21px/1.2 var(--ef-font-sans);
+  color: var(--ef-btn-dark-text);
+  font: 600 20px/1.2 var(--ef-font-sans);
   text-overflow: ellipsis;
-  text-shadow: 0 1px 0 var(--ef-overlay-press);
   white-space: nowrap;
 }
 
+/* The cyan block: a stepped left edge, a dot grid, her figure and the state's sign. */
 .band {
   position: relative;
+  display: flex;
   flex: none;
-  width: min(50%, 420px);
-  height: 100%;
-  margin-left: auto;
+  align-items: stretch;
+  justify-content: flex-end;
+  width: clamp(132px, 28%, 300px);
+  padding-right: var(--ef-sp-12);
+  background: var(--ef-g-prts-blue);
   overflow: hidden;
-  color: var(--ef-g-prts-blue);
 }
 
-/* Below 1100 px the topic's name takes the strip. */
-@media (max-width: 1099px) {
-  .band {
-    display: none;
-  }
+.band::before {
+  content: '';
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  left: 40px;
+  width: 30%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ef-on-accent) 40%, transparent) 1.2px, transparent 1.6px) 0 0 / 10px 12px;
+}
+
+/* Pixel steps down the block's left edge, in the bar's grey. */
+.steps {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 28px;
+  background:
+    linear-gradient(var(--ef-btn-dark), var(--ef-btn-dark)) 0 0 / 14px 25% no-repeat,
+    linear-gradient(var(--ef-btn-dark), var(--ef-btn-dark)) 14px 33% / 14px 25% no-repeat,
+    linear-gradient(var(--ef-btn-dark), var(--ef-btn-dark)) 0 67% / 14px 25% no-repeat,
+    linear-gradient(var(--ef-btn-dark), var(--ef-btn-dark)) 14px 100% / 14px 25% no-repeat;
 }
 
 .band svg {
+  position: relative;
   display: block;
-  width: 100%;
   height: 100%;
+  width: auto;
 }
 
-/* A sheen runs across the band every 5 s. */
-.band::after {
-  content: '';
+/* The end cap: light grey with fine rules, the menu's round key in it. */
+.cap {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ef-h-xl);
+  padding-inline: var(--ef-sp-4);
+  background:
+    repeating-linear-gradient(180deg, var(--ef-text-3) 0 1px, transparent 1px 4px) 100% 50% / 8px 40% no-repeat,
+    var(--ef-g-btn-light-off);
+}
+
+.cap [data-stub='IconBtn'] {
+  width: var(--ef-h-md);
+  height: var(--ef-h-md);
+}
+
+.cap [data-stub='IconBtn']::before,
+.cap [data-stub='IconBtn']::after {
+  inset: 0;
+}
+
+/* Magenta, yellow, cyan: short bars under the strip's right end. */
+.tri {
   position: absolute;
-  inset: 0 20% 0 0;
-  background: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--ef-popup-band) 35%, transparent) 48%, transparent 60%);
-  mix-blend-mode: overlay;
-  transform: translateX(-110%);
-  animation: band 5s var(--ef-ease-g-fade) 1s infinite;
+  right: var(--ef-sp-4);
+  bottom: 2px;
+  display: flex;
+  gap: var(--ef-sp-6);
 }
 
-@keyframes band {
-  0% {
-    transform: translateX(-110%);
-  }
-
-  30%,
-  100% {
-    transform: translateX(260%);
-  }
+.tri > i {
+  display: block;
+  width: 36px;
+  height: 3px;
+  background: var(--ef-tri-a);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .band::after {
-    animation: none;
-  }
+.tri > i:nth-child(2) {
+  background: var(--ef-accent);
 }
 
-:global([data-reduce-motion]) .band::after,
-:global(.still) .band::after {
-  animation: none;
+.tri > i:nth-child(3) {
+  background: var(--ef-g-prts-blue);
 }

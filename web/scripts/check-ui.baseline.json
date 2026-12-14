@@ -199,34 +199,32 @@
   },
   "src/pages/chat/Chat.module.css": {
     "fontPx": 2,
-    "space": 16,
+    "space": 7,
     "radius": 2
   },
   "src/pages/chat/Composer.module.css": {
     "fontPx": 9,
-    "space": 21
+    "space": 20
   },
   "src/pages/chat/ConvDialogs.module.css": {
     "fontPx": 1,
     "space": 3
   },
   "src/pages/chat/ConvList.module.css": {
-    "fontPx": 3,
-    "space": 18,
+    "fontPx": 2,
+    "space": 8,
     "radius": 2
+  },
+  "src/pages/chat/ConvList.tsx": {
+    "btn": 1
   },
   "src/pages/chat/DlgHead.module.css": {
     "fontPx": 1,
-    "space": 2,
     "radius": 2
-  },
-  "src/pages/chat/DlgHead.tsx": {
-    "color": 2
   },
   "src/pages/chat/MessagesPart1.css": {
     "fontPx": 3,
-    "color": 2,
-    "space": 14,
+    "space": 10,
     "radius": 7
   },
   "src/pages/chat/MessagesPart2.css": {

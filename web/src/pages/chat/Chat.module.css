@@ -1,8 +1,8 @@
 /* Chat page: contact list column, then the dialog plate. */
 .root {
   --msg-pad: 24px;
-  /* LeftArea 600 g scaled into the window: 260-300 px. */
-  --list-width: clamp(260px, 22vw, 300px);
+  /* LeftArea 600 g scaled into the window: the topic cards' column. */
+  --list-width: clamp(260px, 24vw, 356px);
   position: relative;
   display: grid;
   grid-template-columns: var(--list-width) minmax(0, 1fr);
@@ -33,7 +33,7 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  margin: 1px 30px 12px 5px;
+  margin: 1px var(--ef-sp-24) var(--ef-sp-12);
   border: 1px solid var(--ef-ink-s1);
   border-radius: 10px 10px 0 0;
   background: var(--ef-raised);
@@ -68,6 +68,34 @@
   color: var(--ef-text-3);
 }
 
+/* Working: a three-quarter arc turning. */
+.spin {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ef-state-running);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion]) .spin,
+:global(.still) .spin {
+  animation: none;
+}
+
 .idle {
   font: var(--ef-t-meta);
   color: var(--ef-text-2);
@@ -81,12 +109,7 @@
   overflow-y: auto;
   /* Page.tsx pins the stream to the bottom itself; anchoring's own scroll would unpin it. */
   overflow-anchor: none;
-  padding: 8px 8px 24px;
-}
-
-.col {
-  max-width: 48rem;
-  margin-inline: auto;
+  padding: var(--ef-sp-16) 0 var(--ef-sp-24);
 }
 
 /* Time label between runs: centred grey text, no lines. */
@@ -108,15 +131,11 @@
   margin: 24px 0 0;
 }
 
-/* FriendDialogueSendArea: the send band at the plate's foot. */
+/* FriendDialogueSendArea: the send band across the plate's foot, a hairline on its top edge. */
 .compose {
   flex: none;
-  padding: 10px 16px 12px;
-}
-
-.compose > * {
-  max-width: 48rem;
-  margin-inline: auto;
+  padding: var(--ef-sp-12) var(--ef-sp-24);
+  border-top: 1px solid var(--ef-rule);
 }
 
 /* No conversation at all: one centered empty state over NotSelected's backdrop mask. */

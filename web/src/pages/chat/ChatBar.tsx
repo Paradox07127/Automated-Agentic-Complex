@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import type { ActiveRun } from '../../domain';
+import { stateVisual, type ActiveRun } from '../../domain';
 import { RunRing } from '../../charts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { Btn } from '../../ui';
@@ -29,7 +29,7 @@ export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, tota
   const stoppable = status && canStop;
   const right = stoppable ? (
     <span className={styles.run}>
-      <RunRing state={run?.state ?? 'running'} phase={run?.phase ?? undefined} />
+      {stateVisual(run?.state ?? 'running').tone === 'running' ? <i className={styles.spin} aria-hidden="true" /> : <RunRing state={run?.state ?? 'running'} phase={run?.phase ?? undefined} />}
       <span>
         {t('common:status.working')}
         {totalSteps > 0 && (

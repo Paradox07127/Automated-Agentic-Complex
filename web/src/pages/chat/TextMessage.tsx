@@ -37,19 +37,7 @@ export interface TextMessageProps extends MessageMenuProps {
   turnId?: string | undefined;
 }
 
-/** The two broken arcs and the dot around a head (proto `svg.ring`). */
-function Ring() {
-  return (
-    <svg className={styles.ring} viewBox="0 0 64 64" aria-hidden="true">
-      <path d="M50.5 13.5A26 26 0 0 0 10 22" />
-      <path d="M8.6 30A26 26 0 0 0 20 54" />
-      <path d="M27 57.6A26 26 0 0 0 57.6 27" />
-      <circle cx="54" cy="14" r="1.6" />
-    </svg>
-  );
-}
-
-/** A round head on a halftone disc inside the broken ring: the picture, else the name's first character, else the plain figure (the user). */
+/** A square head in a white frame: the picture, else the name's first character, else the plain figure (the user). */
 export function Head({ name, url }: { name?: string | undefined; url?: string | undefined }) {
   const [failed, setFailed] = useState<string | null>(null);
   const initial = name ? [...name][0] : undefined;
@@ -58,7 +46,6 @@ export function Head({ name, url }: { name?: string | undefined; url?: string | 
       <span className={styles.face}>
         {url && failed !== url ? <img src={url} alt="" onError={() => setFailed(url)} /> : initial ? <span className={styles.initial}>{initial}</span> : <i className={styles.generic} />}
       </span>
-      <Ring />
     </span>
   );
 }

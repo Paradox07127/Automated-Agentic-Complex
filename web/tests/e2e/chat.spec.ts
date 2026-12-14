@@ -93,23 +93,23 @@ test('without an open question the stream stays at the bottom after late content
   expect(gap).toBeLessThan(1);
 });
 
-test('chat default: the command bar is visible, no right column, the reading column is centered and up to 48rem wide; at 1440 the centered composer stays at the bottom', async ({ page }) => {
+test('chat default: the command bar is visible, no right column, the stream spans the plate with heads 24 px in from its edges; at 1440 the composer band spans it at the bottom', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/chat?plugins=all&still=1');
   const thread = page.getByRole('region', { name: '消息' });
   await expect(thread.getByText('按项目分组，不要按日期。')).toBeVisible();
   await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: /轮次详情|任务/ })).toHaveCount(0);
-  const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
   const pane = (await thread.boundingBox())!;
-  const reply = (await page.locator('[data-kind="ai"]').last().boundingBox())!;
-  expect(reply.width).toBeLessThanOrEqual(48 * rem);
-  expect(Math.abs(reply.x + reply.width / 2 - pane.x - pane.width / 2)).toBeLessThanOrEqual(8);
+  const hers = (await page.locator('[data-kind="ai"] [data-head]').last().boundingBox())!;
+  const mine = (await page.locator('[data-kind="me"] [data-head]').last().boundingBox())!;
+  expect(Math.abs(hers.x - pane.x - 24)).toBeLessThanOrEqual(2);
+  expect(Math.abs(pane.x + pane.width - mine.x - mine.width - 24)).toBeLessThanOrEqual(2);
   await page.setViewportSize({ width: 1440, height: 900 });
   const wide = (await thread.boundingBox())!;
-  const input = (await thread.locator('[data-g="composer"] > *').first().boundingBox())!;
-  expect(Math.abs(input.x + input.width / 2 - wide.x - wide.width / 2)).toBeLessThanOrEqual(8);
-  expect(input.y).toBeGreaterThan(wide.y + wide.height / 2);
+  const band = (await thread.locator('[data-g="composer"]').boundingBox())!;
+  expect(Math.abs(band.width - wide.width)).toBeLessThanOrEqual(2);
+  expect(band.y).toBeGreaterThan(wide.y + wide.height / 2);
   expect(errors).toEqual([]);
 });
 

@@ -26,12 +26,31 @@
   color: var(--ef-text-2);
 }
 
-/* ＋ | the input pill | 发送: the pill takes the width between two fixed ends. */
+/* The white input pill across the band, then two round keys: attach, send. */
 .cbar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--ef-sp-8);
   align-items: center;
+}
+
+/* Round keys: the attach menu's icon key and 发送 drawn as 36 px circles; 发送 keeps its capsule shadow. */
+.round [data-stub='IconBtn'],
+.round [data-stub='Btn'] {
+  width: var(--ef-h-lg);
+  min-width: 0;
+  height: var(--ef-h-lg);
+  padding: 0;
+  justify-content: center;
+}
+
+.round [data-stub='IconBtn']::before,
+.round [data-stub='IconBtn']::after {
+  inset: 0;
+}
+
+.round [data-stub='Btn'] > :not([aria-hidden='true']) {
+  display: none;
 }
 
 /* Tray: files and the turn's flags, each a plate chip with its own ×. */
@@ -53,7 +72,7 @@
   background: linear-gradient(180deg, var(--ef-plate-top), var(--ef-fold));
   box-shadow:
     inset 0 1px 0 var(--ef-plate-top),
-    0 0 0 1px var(--ef-plate-rim);
+    inset 0 0 0 1px var(--ef-plate-rim);
   font-size: 12px;
   color: var(--ef-text-1);
 }

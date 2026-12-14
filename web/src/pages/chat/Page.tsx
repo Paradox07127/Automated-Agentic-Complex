@@ -19,7 +19,7 @@ import { ChatReadBanner } from './ChatReadBanner';
 import { Composer } from './Composer';
 import { DeleteCard, SwapCard } from './ConvDialogs';
 import { ConvList, sameDay, whenOf } from './ConvList';
-import { DlgHead } from './DlgHead';
+import { DlgHead, type HeadState } from './DlgHead';
 import { LiveTail } from './LiveTail';
 import { manageItems } from './manage';
 import { Examples, MessageList } from './MessageList';
@@ -208,6 +208,7 @@ export function ChatPage() {
     setRp(null);
   });
 
+  const headState: HeadState = speaking ? 'speaking' : requests.some((r) => !answered[r.id] && !cancelled[r.id]) ? 'waiting' : turnRun != null || headerRun != null ? 'thinking' : 'idle';
   const deliveries = task && view ? view.deliveries.filter((d) => d.task_id === task.id) : [];
   const delivery = [...deliveries].sort((a, b) => b.version - a.version)[0] ?? null;
   const canTask = task != null && view != null && state == null;
@@ -369,7 +370,7 @@ export function ChatPage() {
           e.preventDefault();
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
-        {current && !empty && state == null && <DlgHead title={current.title} />}
+        {current && !empty && state == null && <DlgHead title={current.title} state={headState} menu={manage(current)} />}
         {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} readAt={convs.dataUpdatedAt} onRetry={retryLoad} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty still={still}>
@@ -377,7 +378,7 @@ export function ChatPage() {
           </ChatEmpty>
         ) : (
           <div className={styles.msgs} ref={scroller} data-g="messages">
-            <div className={styles.col}>{body}</div>
+            <div>{body}</div>
           </div>
         )}
         {writable && (

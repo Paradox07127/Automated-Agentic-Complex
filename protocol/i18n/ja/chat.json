@@ -18,6 +18,9 @@
     "elsewhere": "オペレーターは別の会話で実行中です",
     "stopSpeech": "読み上げ停止"
   },
+  "head": {
+    "speaking": "話し中"
+  },
   "readBanner": {
     "disconnected": "バックグラウンドサービスが停止しています：会話とタスクは最後に読み込んだデータを表示しています",
     "openDiag": "診断を確認 →",

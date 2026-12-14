@@ -1,4 +1,4 @@
-/* Chat dialog rows: her bubbles beside her round head on the left, the user's dark bubbles on the right;
+/* Chat dialog rows: her bubbles beside her square head on the left, the user's dark bubbles on the right;
    tool calls and runs are plates in the stack; notices are the system band, a run's end the end line. All drawn in CSS on the shared tokens. */
 @import './MessagesPart1.css';
 @import './MessagesPart2.css';
