@@ -734,6 +734,7 @@
     "phrase": "Catchphrase {{n}}",
     "when": "When to say catchphrase {{n}}",
     "add": "Add a catchphrase",
+    "edit": "Edit “{{label}}”",
     "remove": "Delete catchphrase {{n}}",
     "saveFailed": "Persona not saved: {{reason}}",
     "readFailed": "Couldn’t read the persona: {{reason}}"

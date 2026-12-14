@@ -1339,6 +1339,7 @@ export interface Resources {
       "phrase": "口头禅 {{n}}",
       "when": "口头禅 {{n}} 什么时候说",
       "add": "添加口头禅",
+      "edit": "编辑「{{label}}」",
       "remove": "删除口头禅 {{n}}",
       "saveFailed": "设定没有保存：{{reason}}",
       "readFailed": "未能读取设定：{{reason}}"

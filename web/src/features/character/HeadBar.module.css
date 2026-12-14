@@ -104,11 +104,21 @@
   bottom: -2px;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
-  background: var(--ef-g-reddot);
+  isolation: isolate;
   color: var(--ef-g-btn-hover);
   font: var(--ef-fw-wide) var(--ef-fs-eyebrow) / 14px var(--ef-font-sans);
   text-align: center;
+}
+
+/* The app's orange diamond mark under the upright 「!」. */
+.bad::before {
+  content: '';
+  position: absolute;
+  inset: var(--ef-sp-2);
+  z-index: -1;
+  border: 1.5px solid var(--ef-new-mark-edge);
+  background: var(--ef-new-mark);
+  transform: rotate(45deg);
 }
 
 /* In use (on the desktop): the game's blue running lamp on the circle's upper right edge, its word left to the head's name. */

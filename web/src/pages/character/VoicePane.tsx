@@ -15,7 +15,7 @@ import { useImportState } from '../../features/character/useImportState';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, Switch } from '../../ui';
-import { DarkRow, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
+import { DarkRow, GameSeg, LoadBar, MicroLabel, PowerState, StatusLamp } from '../../ui/game';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './useAppTheme';
 import { failure } from './api';
@@ -428,7 +428,10 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                       <span className={styles.cells}>
                         <span className={styles.lb}>{l.label}</span>
                         <span className={styles.tx}>{l.text}</span>
-                        <i className={styles.bc} aria-hidden="true" />
+                        <span className={styles.bc} aria-hidden="true">
+                          <i className={styles.bars} />
+                          <MicroLabel>AGENTIC</MicroLabel>
+                        </span>
                         <span className={styles.du}>
                           {clip ? (
                             <>

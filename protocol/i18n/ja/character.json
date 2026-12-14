@@ -715,6 +715,7 @@
     "phrase": "口癖 {{n}}",
     "when": "口癖 {{n}} を言うとき",
     "add": "口癖を追加",
+    "edit": "「{{label}}」を編集",
     "remove": "口癖 {{n}} を削除",
     "saveFailed": "設定を保存できませんでした：{{reason}}",
     "readFailed": "設定を読み込めませんでした：{{reason}}"

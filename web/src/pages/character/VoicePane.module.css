@@ -105,11 +105,22 @@
   overflow-wrap: anywhere;
 }
 
+/* The faint barcode over our own name at the row's right end. */
 .bc {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ef-sp-2);
   width: 64px;
+  overflow: hidden;
+  opacity: 0.3;
+}
+
+.bars {
+  width: 100%;
   height: 12px;
   background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px, currentColor 3px 6px, transparent 6px 7px, currentColor 7px 8px, transparent 8px 11px);
-  opacity: 0.12;
+  opacity: 0.5;
 }
 
 .du {

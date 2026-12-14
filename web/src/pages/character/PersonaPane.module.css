@@ -1,25 +1,192 @@
-.rows {
-  margin-bottom: var(--ef-sp-16);
+/* 设定 (the game's operator file): one dark sheet under the tabs, its archive head once, then one dark info row per field. */
+.sheet {
+  --pp-ink: var(--ef-g-btn-hover);
+  --pp-black: var(--ef-popup-text);
+  --pp-sheet: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 80%, var(--pp-ink)) 86%, transparent);
+  --pp-row: color-mix(in srgb, var(--ef-g-frost) 88%, var(--pp-black));
+  --pp-open: color-mix(in srgb, var(--ef-g-frost) 94%, var(--pp-ink));
+
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  padding-bottom: var(--ef-sp-12);
+  background: var(--pp-sheet);
+  color: var(--pp-ink);
 }
 
-/* A phrase, when she says it, and its remove key on one line; the add key under the last. */
-.phrases {
+/* Folder, file code and barcode on a darker strip: decoration, once per pane. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-height: 28px;
+  padding: 0 var(--ef-sp-12);
+  background: color-mix(in srgb, var(--ef-g-frost) 70%, var(--pp-black));
+  color: color-mix(in srgb, var(--pp-ink) 45%, transparent);
+}
+
+.sp {
+  flex: 1;
+}
+
+.rows {
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-6);
+  padding: var(--ef-sp-6) var(--ef-sp-12) 0;
+}
+
+/* One field: label and its Latin line, the value, a rule, then ⋯ (the game's info row: 2 px corners, a short shadow below). */
+.row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 0.15em;
+  background: var(--pp-row);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--pp-black) 25%, transparent);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 var(--ef-sp-8) 0 var(--ef-sp-16);
+}
+
+.label {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ef-sp-2);
+  margin-right: auto;
+}
+
+.title {
+  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.2 var(--ef-font-sans);
+}
+
+/* A long value in one line, cut at the end; the whole text is its tooltip and opens under ⋯. */
+.value {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1.3 var(--ef-font-sans);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A short value in a light grey pill. */
+.pill {
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  padding: var(--ef-sp-2) var(--ef-sp-12);
+  border-radius: 99em;
+  background: color-mix(in srgb, var(--pp-ink) 22%, transparent);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1.4 var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rule {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: color-mix(in srgb, var(--pp-ink) 30%, transparent);
+}
+
+/* The editor opens in place: a lighter band, concentric arcs in its lower right corner. */
+.edit {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  overflow: hidden;
+  padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-16);
+  background: var(--pp-open);
+}
+
+.field {
+  position: relative;
+  z-index: 1;
   width: 100%;
+  min-width: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  border: 1px solid color-mix(in srgb, var(--pp-ink) 28%, transparent);
+  border-radius: 0.15em;
+  background: color-mix(in srgb, var(--pp-black) 18%, transparent);
+  color: var(--pp-ink);
+  font: var(--ef-t-text);
+  resize: none;
+}
+
+.field:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: -1px;
+}
+
+.field[aria-invalid] {
+  border-color: var(--ef-danger-text);
+}
+
+.err {
+  color: var(--ef-danger-text);
+  font: var(--ef-t-meta);
+}
+
+.arcs {
+  position: absolute;
+  right: calc(var(--ef-sp-24) * -1);
+  bottom: calc(var(--ef-sp-24) * -1);
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, transparent 0 5px, color-mix(in srgb, var(--pp-ink) 14%, transparent) 5px 6px);
+  pointer-events: none;
+}
+
+/* 口头禅: the phrases as pills, ＋ under them, the open phrase's two fields below. */
+.phrases {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  padding: var(--ef-sp-6) var(--ef-sp-12) 0;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.phrases li {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) max-content;
+.chip {
+  display: inline-flex;
   align-items: center;
-  gap: var(--ef-sp-6);
+  gap: var(--ef-sp-4);
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--ef-sp-4) var(--ef-sp-4) var(--ef-sp-4) var(--ef-sp-6);
+  border-radius: 99em;
+  background: var(--pp-row);
 }
 
-.phrases li:last-child {
+.chip .pill {
+  max-width: none;
+}
+
+.chip[data-open] .pill {
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+}
+
+.add {
   display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
 }

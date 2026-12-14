@@ -5,6 +5,7 @@ import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../..
 import { ErrorNotice } from '../../features/error';
 import { Btn, Pill, SecHead } from '../../ui';
 import { DeskTag } from './DeskTag';
+import { GoPill } from './GoPill';
 import { sizeText } from './Manage';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from './switchStages';
@@ -140,9 +141,9 @@ export function NameBlock(p: NameBlockProps) {
       )}
       {p.onPersona && (
         <div className={styles.persona}>
-          <Btn size="sm" icon="tune" onClick={p.onPersona}>
+          <GoPill icon="tune" onClick={p.onPersona}>
             {t('persona.title')}
-          </Btn>
+          </GoPill>
         </div>
       )}
       {records.length > 0 && <Records records={records} />}

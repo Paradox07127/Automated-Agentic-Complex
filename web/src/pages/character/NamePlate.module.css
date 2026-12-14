@@ -1,0 +1,61 @@
+/* Lower left of 设定 and 声线, over the stage: it reads on the light training room in both themes. */
+.plate {
+  position: absolute;
+  bottom: var(--ef-sp-24);
+  left: var(--ef-sp-24);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ef-sp-8);
+  max-width: calc(100cqw - var(--panel-room) - var(--rail) - var(--ef-sp-48));
+  color: var(--ef-g-btn-hover);
+  pointer-events: none;
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  font: var(--ef-fw-wide) var(--ef-fs-watermark) / 1.1 var(--ef-font-wide);
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0.04em 0.06em 0 color-mix(in srgb, var(--ef-popup-text) 32%, transparent);
+}
+
+.voice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 var(--ef-sp-16) 0 var(--ef-sp-12);
+  border-radius: 99em;
+  background: color-mix(in srgb, color-mix(in srgb, var(--ef-g-frost) 85%, var(--ef-popup-text)) 78%, transparent);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 1.2 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.vid {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container op (max-width: 1100px) {
+  .plate {
+    bottom: var(--ef-sp-16);
+    left: var(--ef-sp-16);
+  }
+
+  .name {
+    font-size: var(--ef-fs-display);
+  }
+}

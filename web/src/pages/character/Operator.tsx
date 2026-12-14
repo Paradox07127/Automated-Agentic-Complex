@@ -21,6 +21,7 @@ import { LookPane, useModTable, type LookTab } from './LookPane';
 import { Manage } from './Manage';
 import { MotionTable } from './MotionTable';
 import { useCharacterProfile, useVoiceBinding } from './NameBlock';
+import { NamePlate } from './NamePlate';
 import { Panel } from './Panel';
 import { PersonaPane } from './PersonaPane';
 import { Rail, type RailItem } from './Rail';
@@ -227,7 +228,9 @@ export function Operator(p: OperatorProps) {
   const isBare = bare && pane === 'overview';
   // 设定 takes the narrow panel, every other detail pane the wide one.
   const panel = overview ? undefined : pane === 'persona' ? 'narrow' : 'wide';
-  const voice = useVoiceBinding(p.current, overview);
+  // 设定 and 声线 are the game's file pages: her name plate stands at the lower left.
+  const plate = pane === 'persona' || pane === 'voice';
+  const voice = useVoiceBinding(p.current, overview || plate);
   const profile = useCharacterProfile(p.current, overview);
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   // A failed read keeps 模组设置, which then says so.
@@ -507,6 +510,7 @@ export function Operator(p: OperatorProps) {
           bare={isBare}
         />
       </div>
+      {view.parts && plate && ch && <NamePlate name={ch.name} voice={voice?.voiceId ?? t('voice.defaultProfile')} />}
       {view.parts && s.right}
       <Rail
         value={at}
