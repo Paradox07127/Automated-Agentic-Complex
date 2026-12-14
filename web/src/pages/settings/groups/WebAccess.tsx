@@ -8,7 +8,6 @@ import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
-import { SetSection } from '../SetSection';
 
 /** capabilities.features.web_access (capabilities.py describe). */
 interface WebFeature { mode: string; search_via: 'kernel' | 'agentd' | null; fetch_via: 'kernel' | 'agentd' | null; backend_required: boolean }
@@ -23,7 +22,7 @@ const PROVIDERS = [
   { value: 'searxng', label: 'SearXNG' },
 ];
 
-/** 联网: how far she may go online; the search service only when the kernel has no search of its own. */
+/** 联网's rows: how far she may go online; the search service only when the kernel has no search of its own. */
 export function WebAccessSection() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { runtime, ro, model, agentdOff } = useSettings();
@@ -69,7 +68,7 @@ export function WebAccessSection() {
       onConfirm: () => save({ key: '' }),
     });
   return (
-    <SetSection title={t('webAccess.section')}>
+    <>
       <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} descTone={web?.backend_required ? 'attention' : undefined} control={c.seg('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
       {needsService && !backend && readFailed && (
         <SetRow
@@ -129,6 +128,6 @@ export function WebAccessSection() {
           )}
         </>
       )}
-    </SetSection>
+    </>
   );
 }

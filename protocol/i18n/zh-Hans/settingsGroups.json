@@ -113,13 +113,11 @@
       "loading": "读取中",
       "unread": "未读取"
     },
-    "askSection": "提问",
     "ask": {
       "descOff": "关闭后，角色将不再弹出提问卡片",
       "descOn": "当缺少关键信息时，角色可弹出提问卡片向您确认",
       "info": "仅控制角色的提问卡片；关闭时将取消未完成的后台提问任务。工具审批与智能体会话审批卡片不受此开关影响，已授权工作区内的文件操作按授权范围正常执行。"
     },
-    "featuresSection": "功能",
     "perm": {
       "section": "系统权限",
       "openedSettings": "已打开系统设置 › {{name}} │ 完成授权后请返回点击「重新检测」",
@@ -297,14 +295,11 @@
     "folderOpened": "已打开数据文件夹",
     "folderUnsupported": "当前环境暂不支持打开数据文件夹",
     "cleanup": "数据清理",
-    "recentDesc": "同时删除关联的活动摘要与衍生记忆",
     "deletedRecent_other": "已删除最近 {{span}} 的屏幕观察记录（共 {{count}} 条）",
     "deleteFailed": "未能删除：{{error}}",
-    "actDesc": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆与 Trace 事件",
     "cleared": "已清空活动记录 {{activity}} 条、Trace 事件 {{trace}} 条",
     "clearFailed": "未能清空：{{error}}",
     "clearButton": "清空",
-    "allDesc": "删除记忆、对话、任务、活动记录、Trace 与日志；设置项与 API Key 保留",
     "deleteAllButton": "删除全部"
   },
   "general": {
@@ -415,14 +410,9 @@
     "noInstaller": "这个版本没有提供安装命令"
   },
   "kernel": {
-    "pickSection": "选择内核",
-    "pickInfo": "内核负责处理对话推理与任务执行，由所有角色共用；角色设定由各自角色档案决定。Pi 随应用内置；Codex、Claude Code 与 ACP 智能体需在本机预先安装。",
     "offHint": "开启后可设置内核、账号与模型",
     "readingState": "正在读取内核状态…",
     "ai": {
-      "descOn": "开启后，角色将正常响应对话，语音输出、记忆及主动交互也将按配置运行",
-      "descOff": "关闭后，角色将停止回复消息且不记录新对话",
-      "info": "Pi 仅依赖此开关；Codex、Claude Code 及 ACP 智能体还需同时开启外部内核接入，选择时将自动一并开启，关闭时将同时关闭。对话内容将发送至所选内核与模型。更改后需重启后台服务生效。",
       "notRead": "尚未读取设置"
     },
     "loginHead": "登录",
@@ -447,7 +437,6 @@
     "mainModelDesc": "留空时使用内核默认模型",
     "pickAcpFirst": "请先选择 ACP 智能体",
     "perMillion": "每百万 Token",
-    "capsSection": "用量上限",
     "usedUsd": "今日已用费用",
     "usedTokens": "今日已用 Token",
     "unpriced": "未计价模型估价",
@@ -457,7 +446,6 @@
       "auto": "自动检测",
       "noFile": "未选择文件，可执行文件路径保持不变"
     },
-    "runTitle": "{{kernel}} 运行",
     "runInfo": "修改后须点击底部「应用」生效。"
   },
   "engineSteps": {
@@ -467,7 +455,7 @@
     "model": "模型",
     "cost": "今日花费",
     "costTokens": "今日 Token",
-    "costSection": "花费上限",
+    "costSection": "用量上限",
     "run": "运行",
     "llmSection": "自建模型接口",
     "state": {
@@ -495,7 +483,7 @@
     "today": "今天 {{used}} / 上限 {{cap}}",
     "todayNoCap": "今天 {{used}} │ 未设上限",
     "noUsage": "今日用量未读到",
-    "agentdOff": "后台服务未运行：上面谁来回答、账号、模型、花费上限和运行里的设置暂不能修改。自建模型接口存在本机配置里，不经过后台服务，照常可改。"
+    "agentdOff": "后台服务未运行：上面谁来回答、账号、模型、用量上限和运行里的设置暂不能修改。自建模型接口存在本机配置里，不经过后台服务，照常可改。"
   },
   "kernelAcp": {
     "exitCode": "退出码 {{code}}",
@@ -565,7 +553,6 @@
     },
     "noFolder": "没有选择文件夹，工作区保持不变",
     "workspaceDesc": "角色写的文件放在这里",
-    "section": "Pi 运行",
     "info": "改了要点底部「应用」才生效。",
     "approval": {
       "descOn": "bash、PowerShell、write、edit 出审批卡",
@@ -672,7 +659,6 @@
     },
     "section": "网络",
     "descOn": "后台服务及 Pi、Codex、Claude Code 内核通过此代理连接外网",
-    "descOff": "留空时不配置额外代理",
     "info": "后台服务及其启动的 Pi、Codex、Claude Code 连接模型服务时将使用此 HTTP(S) 代理；本机回环地址与上方服务主机保持直连。仅支持填写主机与端口（不支持携带用户名或密码）。"
   },
   "see": {
@@ -846,13 +832,11 @@
     "reconnectFailed": "重新连接语音合成失败：{{error}}",
     "muteMismatch": "当前运行时静音状态与此处配置不一致，切换上方开关即可即时同步",
     "redownloadFailed": "重新下载底模失败：{{error}}",
-    "voiceSection": "语音",
     "muteDesc": "关闭时仍正常生成回复，只是不播放语音",
     "muteInfo": "使用语音播放角色回复与主动发言。",
     "muted": "当前已静音",
     "volumeDesc": "角色说话的音量，所有角色通用",
     "volumeInfo": "静音时不播放语音。某个角色偏响或偏轻时，在角色页「声线」的响度补偿里单独调整。改动从下一句起生效。",
-    "goServices": "前往服务",
     "proactiveSection": "主动交互"
   },
   "quiet": {
@@ -911,7 +895,6 @@
     "noSearch": "当前内核没有自带搜索，配置搜索服务后可用",
     "searchVia": "搜索：{{via}}",
     "fetchVia": "读网页：{{via}}",
-    "section": "联网",
     "readFailed": "读取失败：{{error}}",
     "url": "服务地址",
     "key": "API 密钥",

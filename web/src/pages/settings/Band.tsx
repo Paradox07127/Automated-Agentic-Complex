@@ -11,6 +11,7 @@ import { useControls } from './controls';
 import { useSettings } from './ctx';
 import { eitherText, FeatureServices, useFeature, type Feature, type FeatureStateId } from './featureState';
 import { labelOf, REGISTRY } from './registry';
+import { ModMark } from './SetRow';
 import band from './band.module.css';
 import styles from './rows.module.css';
 
@@ -169,11 +170,14 @@ function Restart() {
 function Head({ plugin, stateOf, on, restartable, page }: { plugin: PluginId; stateOf: PluginId; on: boolean; restartable: boolean; page: boolean }) {
   const id = pluginKey(plugin);
   const b = BAND[plugin];
+  const { model, native } = useSettings();
+  const def = native?.rows[id]?.default;
   const title = (state: ReactNode) => (
     <h4 className={band.bt}>
       <span id={`set-${id}-title`}>{labelOf(id)}</span>
       <InfoTip>{b.tip}</InfoTip>
       {state}
+      {def !== undefined && model.value(id) !== def && <ModMark label={labelOf(id)} onReset={() => model.set(id, def)} />}
     </h4>
   );
   return page ? <CardHead stateOf={stateOf} on={on} restartable={restartable} title={title} desc={b.desc} /> : <SwitchHead plugin={plugin} restartable={restartable} title={title} desc={b.desc} />;

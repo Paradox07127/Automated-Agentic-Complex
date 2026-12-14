@@ -114,13 +114,11 @@
       "loading": "Loading",
       "unread": "Not read"
     },
-    "askSection": "Questions",
     "ask": {
       "descOff": "The Operator won’t show question cards anymore",
       "descOn": "When key information is missing, the Operator can show a question card to check with you",
       "info": "Only controls the Operator’s question cards; turning it off cancels unanswered background questions. Tool approval and agent session approval cards aren’t affected, and file work inside an approved workspace carries on within its approval."
     },
-    "featuresSection": "Features",
     "perm": {
       "section": "System Permissions",
       "openedSettings": "Opened System Settings › {{name}} │ After granting access, come back and click Check Again",
@@ -300,15 +298,12 @@
     "folderOpened": "Opened the data folder",
     "folderUnsupported": "Opening the data folder isn’t supported here",
     "cleanup": "Data Cleanup",
-    "recentDesc": "Also deletes the linked activity summaries and memories",
     "deletedRecent_one": "Deleted screen observations from the last {{span}} ({{count}} record)",
     "deletedRecent_other": "Deleted screen observations from the last {{span}} ({{count}} records)",
     "deleteFailed": "Couldn’t delete: {{error}}",
-    "actDesc": "Deletes all screen observations, the action timeline, activity summaries, memories made from them, and Trace events",
     "cleared": "Cleared activity records: {{activity}}; Trace events: {{trace}}",
     "clearFailed": "Couldn’t clear: {{error}}",
     "clearButton": "Clear",
-    "allDesc": "Deletes memories, chats, tasks, activity records, Trace and logs; settings and API Keys are kept",
     "deleteAllButton": "Delete All"
   },
   "general": {
@@ -419,14 +414,9 @@
     "noInstaller": "This version doesn’t include an install command"
   },
   "kernel": {
-    "pickSection": "Choose AI Engine",
-    "pickInfo": "The AI engine handles chat reasoning and runs tasks, shared by all Operators; each Operator’s persona comes from its own profile. Pi is built into the app; Codex, Claude Code and ACP agents must be installed on this computer first.",
     "offHint": "Turn this on to set the AI engine, account and model",
     "readingState": "Reading AI engine status…",
     "ai": {
-      "descOn": "The Operator responds to chats, and voice output, memory and proactive interaction run as set",
-      "descOff": "The Operator stops replying and doesn’t record new chats",
-      "info": "Pi needs only this switch; Codex, Claude Code and ACP agents also need External AI Engines, which turns on with them when you pick one and off with this switch. Chats are sent to the chosen engine and model. Restart the background service for changes to take effect.",
       "notRead": "Settings haven’t been read yet"
     },
     "loginHead": "Sign-In",
@@ -451,7 +441,6 @@
     "mainModelDesc": "Leave empty to use the AI engine’s default model",
     "pickAcpFirst": "Pick an ACP agent first",
     "perMillion": "per million tokens",
-    "capsSection": "Usage Limit",
     "usedUsd": "Spent today",
     "usedTokens": "Tokens used today",
     "unpriced": "Prices for Unpriced Models",
@@ -461,7 +450,6 @@
       "auto": "Detect automatically",
       "noFile": "No file chosen; the executable path stays the same"
     },
-    "runTitle": "{{kernel}} Run",
     "runInfo": "Click Apply at the bottom for changes to take effect."
   },
   "engineSteps": {
@@ -471,7 +459,7 @@
     "model": "Model",
     "cost": "Today's Spending",
     "costTokens": "Today's tokens",
-    "costSection": "Spending Caps",
+    "costSection": "Usage Limit",
     "run": "Run",
     "llmSection": "Self-Hosted Model API",
     "state": {
@@ -499,7 +487,7 @@
     "today": "Today {{used}} / cap {{cap}}",
     "todayNoCap": "Today {{used}} │ no cap set",
     "noUsage": "Today's use not read",
-    "agentdOff": "The background service is not running: the settings above in Who Answers, Account, Model, Spending Caps and Run can't be changed for now. The self-hosted model API is kept in this computer's config, not in the service, and stays editable."
+    "agentdOff": "The background service is not running: the settings above in Who Answers, Account, Model, Usage Limit and Run can't be changed for now. The self-hosted model API is kept in this computer's config, not in the service, and stays editable."
   },
   "kernelAcp": {
     "exitCode": "Exit code {{code}}",
@@ -569,7 +557,6 @@
     },
     "noFolder": "No folder chosen; the workspace stays the same",
     "workspaceDesc": "Files the Operator writes go here",
-    "section": "Pi Run",
     "info": "Click Apply at the bottom for changes to take effect.",
     "approval": {
       "descOn": "bash, PowerShell, write and edit show an approval card",
@@ -676,7 +663,6 @@
     },
     "section": "Network",
     "descOn": "The background service and the Pi, Codex and Claude Code engines reach the internet through this proxy",
-    "descOff": "Leave empty to use no extra proxy",
     "info": "The background service and the Pi, Codex and Claude Code it starts use this HTTP(S) proxy to reach model services; loopback addresses and the service hosts above connect directly. Enter only the host and port (a user name or password isn’t supported)."
   },
   "see": {
@@ -851,13 +837,11 @@
     "reconnectFailed": "Couldn’t reconnect voice synthesis: {{error}}",
     "muteMismatch": "The current mute state differs from this setting; toggle the switch above to sync it",
     "redownloadFailed": "Couldn’t download the base model again: {{error}}",
-    "voiceSection": "Voice",
     "muteDesc": "When off, replies are still written, just not spoken",
     "muteInfo": "Speaks the Operator’s replies and proactive remarks aloud.",
     "muted": "Muted now",
     "volumeDesc": "How loud the Operator speaks, the same for all Operators",
     "volumeInfo": "Nothing is spoken while muted. If one Operator is too loud or quiet, adjust its loudness in Voice Style on the Operator page. Takes effect from the next sentence.",
-    "goServices": "Go to Services",
     "proactiveSection": "Proactive Interaction"
   },
   "quiet": {
@@ -916,7 +900,6 @@
     "noSearch": "The current engine has no search of its own; set up a search service to use it",
     "searchVia": "Search: {{via}}",
     "fetchVia": "Read pages: {{via}}",
-    "section": "Internet Access",
     "readFailed": "Couldn’t read: {{error}}",
     "url": "Service Address",
     "key": "API Key",

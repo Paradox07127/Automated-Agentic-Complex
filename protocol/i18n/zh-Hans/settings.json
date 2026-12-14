@@ -486,7 +486,7 @@
     "engine": "谁来回答",
     "account": "账号",
     "model": "模型",
-    "usageLimit": "花费上限",
+    "usageLimit": "用量上限",
     "run": "运行",
     "network": "网络",
     "globalShortcuts": "全局快捷键",

@@ -1,4 +1,4 @@
-// AI 引擎 › 花费上限: agentd's global daily caps, read from and saved through PUT /character/runtime.
+// AI 引擎 › 用量上限: agentd's global daily caps, read from and saved through PUT /character/runtime.
 import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
@@ -49,7 +49,7 @@ const type = async (label: string, value: string) => {
 };
 const puts = () => request.mock.calls.filter((c) => c[0] === 'PUT' && c[1] === '/character/runtime').map((c) => c[2]);
 
-describe('settings › AI 引擎 › 花费上限', () => {
+describe('settings › AI 引擎 › 用量上限', () => {
   it("shows today's use before each cap: a quota bar against a set cap, the amount alone without one, and the 80% mark", () => {
     const usage = { calls: 9, input_tokens: 600_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 10_000, output_tokens: 90_000, cost_usd: 4.0, unpriced: 0, estimated_usd: 0.12 };
     diag = diagView({ budget: { screenshots: null, redactions: null, model: { ...usage, by_call: {}, by_channel: {} } } });
@@ -70,7 +70,7 @@ describe('settings › AI 引擎 › 花费上限', () => {
   it('shows the saved caps, an empty one as no cap', () => {
     render(<Harness><KernelGroup /></Harness>);
     openSteps();
-    expect(screen.getByRole('region', { name: '花费上限' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '用量上限' })).toBeTruthy();
     expect((screen.getByRole('spinbutton', { name: '每日费用上限' }) as HTMLInputElement).value).toBe('5');
     const tokens = screen.getByRole('spinbutton', { name: '每日 Token 上限' }) as HTMLInputElement;
     expect(tokens.value).toBe('');
