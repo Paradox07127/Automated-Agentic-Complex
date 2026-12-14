@@ -22,7 +22,7 @@ afterEach(() => {
 
 async function mount() {
   await pluginsSaved();
-  const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&group=speak'] }) });
+  const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&group=perm'] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />

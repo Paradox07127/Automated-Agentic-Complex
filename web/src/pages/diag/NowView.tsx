@@ -392,7 +392,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
             onTasks={() => go({ page: 'tasks' })}
             onTrace={(turn) => go(turn ? { page: 'diag', tab: 'turns', turn } : { page: 'diag', tab: 'turns' })}
             onChat={() => go({ page: 'chat' })}
-            onVoice={() => go({ page: 'settings', group: 'speak', item: 'tts' })}
+            onVoice={() => go({ page: 'settings', group: 'perm', item: 'tts' })}
           >
             <HourBars buckets={bucketsOf(allTurns, range, turns.data?.end ?? now)} range={range} onRange={setRange} onPick={(at) => go({ page: 'diag', tab: 'turns', at })} truncated={turns.data?.truncated ?? false} />
             <UsageCard budget={d?.budget ?? null} loading={loading} unread={ds.isError && !d ? reasonOf(ds.error) : null} />

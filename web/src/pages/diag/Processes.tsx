@@ -26,7 +26,7 @@ export interface ProcessesProps {
   highlight: ProcKey | null;
   onRestart: (target: 'agentd' | 'avatar') => void;
   onLogs: (key: ProcKey) => void;
-  /** A service's row in 设置 › 服务. */
+  /** A service's card in 设置. */
   onService?: (key: ServiceId) => void;
 }
 

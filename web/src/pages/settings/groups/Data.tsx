@@ -48,11 +48,11 @@ const RESET_GROUPS = ['speak', 'keys', 'privacy', 'plugins', 'display'];
 
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
 
-/** 关于's data sections: how long history stays and where, then every way to delete (each confirmed on the white card). */
+/** 隐私与数据's data sections: how long history stays and where, then every way to delete (each confirmed on the white card). */
 export function DataSections() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro: groupRo, agentdOff, native } = useSettings();
-  // The deletions go through agentd; 恢复默认 is config.json and works without it, and 删除全部 runs agentd's offline reset.
+  const { model, ro: groupRo, agentdOff } = useSettings();
+  // The deletions go through agentd; 删除全部 runs agentd's offline reset.
   const ro = groupRo || agentdOff;
   const c = useControls();
   const bridge = getBridge();
@@ -75,30 +75,6 @@ export function DataSections() {
           () => model.notify({ message: t('data.wipe.failed'), severity: 'danger', persistent: true }),
         ),
     });
-
-  /** The confirm lists what this reset really changes: schema defaults turn some reading switches on and others off. */
-  const reset = () => {
-    if (!native) return model.notify({ message: t('data.reset.cantRead'), severity: 'danger', persistent: true });
-    const changes = Object.entries(defaultsOf(native, RESET_GROUPS)).filter(([id, v]) => model.vals[id] !== v);
-    if (changes.length === 0) return model.notify({ message: t('data.reset.alreadyDefault') });
-    const names = (to: boolean) => changes.filter(([, v]) => v === to).map(([id]) => labelOf(id));
-    const on = names(true);
-    const off = names(false);
-    const other = changes.length - on.length - off.length;
-    const sep = t('shared.listSep');
-    const gone = changes.filter(([id, v]) => v === false && native.rows[id]?.destructive).map(([id]) => DELETE_WHAT[id] ?? labelOf(id));
-    model.ask({
-      title: t('data.reset.title'),
-      danger: gone.length > 0,
-      warning: gone.length ? t('data.reset.warnGone', { items: gone.join(sep) }) : t('data.reset.warnCount', { count: changes.length }),
-      list: [on.length ? t('data.reset.turnOn', { names: on.join(sep) }) : '', off.length ? t('data.reset.turnOff', { names: off.join(sep) }) : '', other ? t('data.reset.other', { count: other }) : ''].filter(Boolean),
-      note: t('data.reset.note'),
-      confirmLabel: t('common:actions.resetToDefault'),
-      onConfirm: async () => {
-        if (await model.resetTo(defaultsOf(native, RESET_GROUPS))) model.notify({ message: t('data.reset.done'), severity: 'success' });
-      },
-    });
-  };
 
   return (
     <>
@@ -149,16 +125,6 @@ export function DataSections() {
           }
         />
         <SetRow
-          id="reset"
-          title={labelOf('reset')}
-          desc={t('data.reset.desc')}
-          control={
-            <Btn disabled={groupRo || !native} disabledReason={t('data.reset.cantReadCurrent')} onClick={reset}>
-              {t('data.reset.button')}
-            </Btn>
-          }
-        />
-        <SetRow
           id="delall"
           title={labelOf('delall')}
           desc={t('data.allDesc')}
@@ -170,5 +136,47 @@ export function DataSections() {
         />
       </SetSection>
     </>
+  );
+}
+
+/** 恢复默认设置: config.json's rows back to their defaults, confirmed on the white card; works without agentd. */
+export function ResetRow() {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { model, ro: groupRo, native } = useSettings();
+  /** The confirm lists what this reset really changes: schema defaults turn some reading switches on and others off. */
+  const reset = () => {
+    if (!native) return model.notify({ message: t('data.reset.cantRead'), severity: 'danger', persistent: true });
+    const changes = Object.entries(defaultsOf(native, RESET_GROUPS)).filter(([id, v]) => model.vals[id] !== v);
+    if (changes.length === 0) return model.notify({ message: t('data.reset.alreadyDefault') });
+    const names = (to: boolean) => changes.filter(([, v]) => v === to).map(([id]) => labelOf(id));
+    const on = names(true);
+    const off = names(false);
+    const other = changes.length - on.length - off.length;
+    const sep = t('shared.listSep');
+    const gone = changes.filter(([id, v]) => v === false && native.rows[id]?.destructive).map(([id]) => DELETE_WHAT[id] ?? labelOf(id));
+    model.ask({
+      title: t('data.reset.title'),
+      danger: gone.length > 0,
+      warning: gone.length ? t('data.reset.warnGone', { items: gone.join(sep) }) : t('data.reset.warnCount', { count: changes.length }),
+      list: [on.length ? t('data.reset.turnOn', { names: on.join(sep) }) : '', off.length ? t('data.reset.turnOff', { names: off.join(sep) }) : '', other ? t('data.reset.other', { count: other }) : ''].filter(Boolean),
+      note: t('data.reset.note'),
+      confirmLabel: t('common:actions.resetToDefault'),
+      onConfirm: async () => {
+        if (await model.resetTo(defaultsOf(native, RESET_GROUPS))) model.notify({ message: t('data.reset.done'), severity: 'success' });
+      },
+    });
+  };
+
+  return (
+    <SetRow
+      id="reset"
+      title={labelOf('reset')}
+      desc={t('data.reset.desc')}
+      control={
+        <Btn disabled={groupRo || !native} disabledReason={t('data.reset.cantReadCurrent')} onClick={reset}>
+          {t('data.reset.button')}
+        </Btn>
+      }
+    />
   );
 }

@@ -5,12 +5,12 @@ import { formatTokens, type RuntimeInfo } from '../../../domain';
 import i18next from '../../../i18n';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
-import { Btn, Fold, Missing, RadioDot, Select, Skel, StatusTag, Switch, Table, TableCell, TableHead, TableRow } from '../../../ui';
+import { Btn, Fold, Missing, RadioDot, Select, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
-import { acctOptions, effortOptions, KERNEL_LABEL, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, type ProviderProfile, type Vals } from '../fields';
+import { acctOptions, effortOptions, KERNEL_LABEL, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, type ProviderProfile } from '../fields';
 import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -23,15 +23,17 @@ import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, WorkspaceRow } from './KernelPi';
 import { KernelRoutes, useKernelModels, type KernelModels } from './KernelRoutes';
 import { PiSections } from './Model';
+import { ServiceCards, useServices } from './ServicesData';
+import { RowSource } from '../RowSource';
 import band from '../band.module.css';
 import styles from '../groups.module.css';
 
-const LIGHT = 'plugins.light_ai';
-const OTHERS = 'plugins.harness_bridge';
+export const LIGHT = 'plugins.light_ai';
+export const OTHERS = 'plugins.harness_bridge';
 
 /**
- * 内核: 选择内核 (the 「AI 对话」 switch, the current kernel and the picker), then only what the picked kernel uses: 账号, 模型
- * and its run options. Rows of agentd's runtime settings are drafts applied with the bottom bar.
+ * AI 引擎: 选择内核 (whether 「AI 对话」 is on, the current kernel and the picker), then only what the picked kernel uses: 账号 (the
+ * compatible API's service card last), 模型 and its run options. Rows of agentd's runtime settings are drafts applied with the bottom bar.
  */
 export function KernelGroup() {
   const { t } = useTranslation('settingsGroups');
@@ -50,10 +52,11 @@ export function KernelGroup() {
   // agentd lists with the saved kernel's settings, so applying them reads the lists again.
   const models = useKernelModels(on && runtime ? [mainKey, ...routeKeys] : [], [w?.backend, w?.acp_agent, w?.auth_source, w?.executable].join('\n'));
   const routes = shown('routes') && <KernelRoutes agents={acp.list?.agents ?? []} models={models} />;
+  const llm = <LlmCard />;
   return (
     <>
       <SetSection title={t('kernel.pickSection')} info={t('kernel.pickInfo')}>
-        <AiRow pi={pi} />
+        <AiState pi={pi} />
         {!on && <div className={band.fold}>{t('kernel.offHint')}</div>}
         {runtime ? (
           <OffReadOnly off={!on}>
@@ -65,12 +68,23 @@ export function KernelGroup() {
       </SetSection>
       {runtime && (
         <OffReadOnly off={!on}>
-          {pi ? <PiSections provider={<ProviderRow />} routes={routes} /> : <OtherSections acp={acp} routes={routes} mainKey={mainKey} models={models} />}
+          {pi ? <PiSections provider={<ProviderRow />} routes={routes} llm={llm} /> : <OtherSections acp={acp} routes={routes} mainKey={mainKey} models={models} llm={llm} />}
           <RunSection />
           <CapsSection />
         </OffReadOnly>
       )}
+      {!runtime && <SetSection title={i18next.t('settings:sections.account')}>{llm}</SetSection>}
     </>
+  );
+}
+
+/** The compatible API's service card: config.json's, so agentd down leaves it as it is. */
+function LlmCard() {
+  const s = useServices();
+  return (
+    <RowSource of="native">
+      <ServiceCards s={s} ids={['llm']} />
+    </RowSource>
   );
 }
 
@@ -81,27 +95,24 @@ function OffReadOnly({ off, children }: { off: boolean; children: ReactNode }) {
   return off ? <SettingsCtx.Provider value={{ ...ctx, ro: true, roReason: t('kernel.offHint') }}>{children}</SettingsCtx.Provider> : children;
 }
 
-/** 「AI 对话」: light_ai for Pi, and harness_bridge with it for another kernel; off turns both off. Saved at once with undo. */
-function AiRow({ pi }: { pi: boolean }) {
+/** Whether 「AI 对话」 is on, as its switch in 功能 says; the link goes there. */
+function AiState({ pi }: { pi: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, native } = useSettings();
-  const light = model.value(LIGHT) === true;
-  const checked = light && (pi || model.value(OTHERS) === true);
-  const setOn = (next: boolean) => {
-    const want: Vals = next ? { [LIGHT]: true, ...(pi ? {} : { [OTHERS]: true }) } : { [LIGHT]: false, [OTHERS]: false };
-    const changes = Object.fromEntries(Object.entries(want).filter(([id, v]) => model.vals[id] !== v));
-    if (Object.keys(changes).length === 0) return;
-    const old = Object.fromEntries(Object.keys(changes).map((id) => [id, model.vals[id] ?? null]));
-    const what = labelOf(LIGHT);
-    void model.save(changes, what).then((ok) => ok && model.notify({ message: t('shared.changed', { label: what }), action: { label: t('common:actions.undo'), onClick: () => void model.save(old, what) } }));
-  };
+  const { model, goRow } = useSettings();
+  const checked = model.value(LIGHT) === true && (pi || model.value(OTHERS) === true);
   return (
     <SetRow
-      id={LIGHT}
+      id="aiState"
       title={labelOf(LIGHT)}
       desc={checked ? t('kernel.ai.descOn') : t('kernel.ai.descOff')}
-      info={t('kernel.ai.info')}
-      control={<Switch checked={checked} label={labelOf(LIGHT)} disabled={!native} disabledReason={t('kernel.ai.notRead')} onChange={setOn} />}
+      control={
+        <>
+          <StatusTag state={checked ? 'ok' : 'stopped'} label={checked ? t('common:status.on') : t('common:status.off')} />
+          <Btn go onClick={() => goRow(LIGHT)}>
+            {t('shared.goConfigure')}
+          </Btn>
+        </>
+      }
     />
   );
 }
@@ -187,7 +198,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
 }
 
 /** Codex, Claude Code or ACP: 账号 (its account source, key or sign-in), then 模型, its main model. */
-function OtherSections({ acp, routes, mainKey, models: kernelModels }: { acp: AcpState; routes: ReactNode; mainKey: string; models: KernelModels }) {
+function OtherSections({ acp, routes, mainKey, models: kernelModels, llm }: { acp: AcpState; routes: ReactNode; mainKey: string; models: KernelModels; llm: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, runtime, models } = useSettings();
   const c = useControls();
@@ -244,6 +255,7 @@ function OtherSections({ acp, routes, mainKey, models: kernelModels }: { acp: Ac
         {loginShown && <KernelLoginRow backend={dsh ? 'deepseek' : selected} methods={dsh ? [] : savedMethods} />}
         {!ownLogin && <ProviderRow />}
         {!acctShown && !loginShown && <p className={styles.note}>{t('kernel.acpOwnLogin')}</p>}
+        {llm}
       </SetSection>
       <SetSection title={t('shared.model')}>
         <SetRow

@@ -38,7 +38,7 @@ describe('settings: registry and search', () => {
   });
 
   it('has the history-archive row, defaulting to keep everything', () => {
-    expect(REGISTRY.find((r) => r.id === 'archive')?.group).toBe('about');
+    expect(REGISTRY.find((r) => r.id === 'archive')?.group).toBe('privacy');
     expect(WIRE_RUNTIME.history_retention).toBe('keep');
     expect(ARCHIVE.find((o) => o.value === 'keep')?.label).toBe('长期保留');
   });

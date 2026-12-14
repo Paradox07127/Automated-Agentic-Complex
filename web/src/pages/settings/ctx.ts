@@ -33,6 +33,8 @@ export interface SettingsCtxValue {
   /** Why the group is read-only, as the bar above it says. */
   roReason?: string;
   agentdOff: boolean;
+  /** config.json could not be read; absent outside the page. */
+  nativeErr?: boolean;
   /** Row id flashing after a deep link. */
   hl: string | null;
   demo: string | null;

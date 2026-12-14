@@ -210,13 +210,13 @@ const CAP_FIX: Readonly<Record<string, NavTarget>> = {
   generation: { page: 'settings', group: 'kernel', item: 'kernel' },
   personal_agent: { page: 'settings', group: 'kernel', item: 'kernel' },
   mouth: { page: 'settings', group: 'kernel', item: 'kernel' },
-  voice: { page: 'settings', group: 'speak', item: 'tts' },
+  voice: { page: 'settings', group: 'perm', item: 'tts' },
 };
 /** Reasons fixed on another row than their capability's. */
 const REASON_FIX: Readonly<Record<string, NavTarget>> = {
   native_login_required: { page: 'settings', group: 'kernel', item: 'kernelLogin' },
   product_login_required: { page: 'settings', group: 'kernel', item: 'kernelLogin' },
-  llm_service_off: { page: 'settings', group: 'services', item: 'svc_llm' },
+  llm_service_off: { page: 'settings', group: 'kernel', item: 'svc_llm' },
 };
 
 /** Degraded or unavailable /capabilities items; sharing the user turned off and a muted voice are not problems. */

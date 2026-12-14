@@ -108,7 +108,7 @@ export function GenerateTry(p: GenerateTryProps) {
   if (off)
     return (
       <div className={styles.connect} data-generate="off">
-        <YellowKey label={t('generate.connect')} icon="sync" micro="Motion generation service" onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_motion' })} />
+        <YellowKey label={t('generate.connect')} icon="sync" micro="Motion generation service" onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_motion' })} />
       </div>
     );
   const busy = now.phase === 'busy';

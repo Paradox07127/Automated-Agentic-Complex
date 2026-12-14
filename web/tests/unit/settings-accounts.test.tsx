@@ -11,12 +11,12 @@ import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, SettingsCtx } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
-import { DataSections } from '../../src/pages/settings/groups/Data';
+import { ResetRow } from '../../src/pages/settings/groups/Data';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
+import { ProactiveRows, SpeakVoiceSection } from '../../src/pages/settings/groups/Speak';
 import type { ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import { usePerms } from '../../src/pages/settings/perms';
@@ -24,6 +24,13 @@ import { GROUP_LABEL } from '../../src/pages/settings/registry';
 import type { WireDiagSlice, WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
+
+const SpeakGroup = () => (
+  <>
+    <SpeakVoiceSection />
+    <ProactiveRows />
+  </>
+);
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -72,7 +79,7 @@ const sent = (method: string, path: string) => request.mock.calls.filter((c) => 
 
 describe('账号', () => {
   it("names the page for pi and lists the seven services, Pi's catalog providers by name in place of 其他（Pi 目录）", async () => {
-    expect(GROUP_LABEL.kernel).toBe('内核');
+    expect(GROUP_LABEL.kernel).toBe('AI 引擎');
     render(<Harness d={d}><PiSections /></Harness>);
     await click(screen.getByRole('button', { name: '模型提供方' }));
     const options = within(screen.getByRole('listbox', { name: '模型提供方' })).getAllByRole('option');
@@ -218,7 +225,7 @@ describe('restart notice', () => {
 describe('恢复默认 wording', () => {
   it('names the switches the reset turns on', async () => {
     const off = { ...d, native: { ...d.native, saved: { ...d.native.saved, keys: false } } };
-    render(<Harness d={off}><DataSections /></Harness>);
+    render(<Harness d={off}><ResetRow /></Harness>);
     await click(screen.getByRole('button', { name: '恢复默认' }));
     const text = screen.getByRole('dialog').textContent ?? '';
     expect(text).toContain('将开启：记录键鼠交互频次');
@@ -230,7 +237,7 @@ describe('approval hook', () => {
   it('shows the install steps while the approval hook is not installed and runs them in a terminal', async () => {
     const run = vi.spyOn(window.agenticComplex!.open, 'runInTerminal');
     const hooks = { claude: { installed: false, last_at: null } };
-    render(<Harness d={{ ...d, diag: { ...DIAG, hooks } }}><SeeGroup /></Harness>);
+    render(<Harness d={{ ...d, diag: { ...DIAG, hooks } }}><ActGroup /></Harness>);
     const row = document.querySelector('[data-row="hooks"]') as HTMLElement;
     expect(row.textContent).toContain('未安装');
     const steps = within(row).getByRole('list', { name: 'Claude Code 审批 hook 安装步骤' });
@@ -247,7 +254,7 @@ describe('approval hook', () => {
 
   it('shows 已安装 with the uninstall button and no steps while the approval hook is installed', () => {
     const hooks = { claude: { installed: true, last_at: null } };
-    render(<Harness d={{ ...d, diag: { ...DIAG, hooks } }}><SeeGroup /></Harness>);
+    render(<Harness d={{ ...d, diag: { ...DIAG, hooks } }}><ActGroup /></Harness>);
     const row = document.querySelector('[data-row="hooks"]') as HTMLElement;
     expect(row.textContent).toContain('已安装');
     expect(within(row).getByRole('button', { name: '卸载' })).toBeTruthy();
@@ -278,7 +285,7 @@ describe('permission rows', () => {
   it('asks the system for a permission that was never asked', async () => {
     const ask = vi.spyOn(window.agenticComplex!.permissions, 'request').mockResolvedValue('granted');
     const perms = PERMISSIONS.map((p) => (p.kind === 'microphone' ? { ...p, state: 'notDetermined' as const } : p));
-    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><ActGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
+    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><SeeGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
     await openPerms();
     await click(within(document.querySelector('[data-row="microphone"]') as HTMLElement).getByRole('button', { name: '请求授权' }));
     expect(ask).toHaveBeenCalledWith('microphone');
@@ -291,7 +298,7 @@ describe('permission rows', () => {
       ...PERMISSIONS.map((p) => (p.kind === 'microphone' ? { ...p, state: 'notDetermined' as const } : p)),
       { kind: 'inputMonitoring' as const, label: '输入监控', purpose: '用于按住语音输入全局快捷键', features: ['按住说话'], state: 'notDetermined' as const },
     ];
-    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><ActGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
+    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><SeeGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
     await openPerms();
     const mic = within(document.querySelector('[data-row="microphone"]') as HTMLElement);
     expect(within(document.querySelector('[data-row="inputMonitoring"]') as HTMLElement).getByRole('button', { name: '打开系统设置' })).toBeTruthy();
@@ -304,7 +311,7 @@ describe('permission rows', () => {
   it('reports failure when the native system settings pane cannot open', async () => {
     const open = vi.spyOn(window.agenticComplex!.permissions, 'openSettings').mockRejectedValue({ code: 'failed' });
     const perms = PERMISSIONS.map((p) => p.kind === 'microphone' ? { ...p, state: 'denied' as const } : p);
-    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><ActGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
+    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><SeeGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
     await openPerms();
     await click(within(document.querySelector('[data-row="microphone"]') as HTMLElement).getByRole('button', { name: '打开系统设置' }));
     expect(open).toHaveBeenCalledWith('microphone');
@@ -314,7 +321,7 @@ describe('permission rows', () => {
   it('gives the actual Terminal dependency when the automation probe is inconclusive', async () => {
     const ask = vi.spyOn(window.agenticComplex!.permissions, 'request').mockResolvedValue('notDetermined');
     const perms = PERMISSIONS.map((p) => p.kind === 'automation' ? { ...p, state: 'notDetermined' as const } : p);
-    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><ActGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
+    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><SeeGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
     await openPerms();
     await click(within(document.querySelector('[data-row="automation"]') as HTMLElement).getByRole('button', { name: '请求授权' }));
     expect(ask).toHaveBeenCalledWith('automation');

@@ -27,7 +27,7 @@ export function OverviewGate() {
 
   if (on) return <OverviewPage />;
   return (
-    <PowerState state="off" mode="page" title={t('common:nav.dailyReport')} reason={name ? t('page.gateOff', { name }) : t('page.gateOffNoName')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group: 'privacy', item: 'plugins.daily_brief' }) }}>
+    <PowerState state="off" mode="page" title={t('common:nav.dailyReport')} reason={name ? t('page.gateOff', { name }) : t('page.gateOffNoName')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'plugins.daily_brief' }) }}>
       <div data-page="overview" />
     </PowerState>
   );

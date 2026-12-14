@@ -10,6 +10,7 @@ import type { WireRuntimePublic } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/settings/ctx';
+import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { useSettingsModel, type ModelInit, type SettingsModel } from '../../src/pages/settings/model';
@@ -304,12 +305,12 @@ describe('settings › 应用', () => {
   });
 });
 
-describe('settings › AI › AI 对话', () => {
+describe('settings › 功能 › AI 对话', () => {
   it('writes light_ai alone for Pi and turns harness_bridge on with it for another kernel', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(
       <Harness runtime={piRuntime()}>
-        <KernelGroup />
+        <ActGroup />
       </Harness>,
     );
     const sw = () => screen.getByRole('switch', { name: 'AI 对话' });
@@ -324,7 +325,7 @@ describe('settings › AI › AI 对话', () => {
     // The demo config has harness_bridge off: Codex cannot answer, so the switch reads off.
     render(
       <Harness runtime={codex()}>
-        <KernelGroup />
+        <ActGroup />
       </Harness>,
     );
     expect(sw().getAttribute('aria-checked')).toBe('false');
@@ -349,17 +350,17 @@ describe('settings › AI tab and old links', () => {
     );
   }
 
-  it('has one 内核 tab, and group=kernel lands on it', async () => {
+  it('has one AI 引擎 tab, and group=kernel lands on it', async () => {
     await mount('&group=kernel');
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
-    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '行为', '画面', '交流', '功能', '隐私', '内核', '服务', '快捷键', '关于']);
-    expect(within(nav).getByRole('tab', { name: /内核/ }).getAttribute('aria-selected')).toBe('true');
+    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '角色与桌面', '画面', '功能', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
+    expect(within(nav).getByRole('tab', { name: /AI 引擎/ }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('region', { name: '选择内核' })).toBeTruthy();
   });
 
-  it('keeps the row ids: search and 诊断 jumps land in AI or 服务', () => {
-    for (const id of ['plugins.light_ai', 'kernel', 'kcur', 'acct', 'kernelLogin', 'svc', 'apikey', 'chatModel', 'mainModel', 'piApproval']) expect(groupOf(id), id).toBe('kernel');
-    for (const id of ['svc_tts', 'svc_motion', 'svc_mocap', 'svc_llm', 'motionToken', 'mocapToken']) expect(groupOf(id), id).toBe('services');
+  it('keeps the row ids: search and 诊断 jumps land in AI 引擎 or 功能', () => {
+    for (const id of ['kernel', 'kcur', 'acct', 'kernelLogin', 'svc', 'apikey', 'chatModel', 'mainModel', 'piApproval', 'svc_llm']) expect(groupOf(id), id).toBe('kernel');
+    for (const id of ['plugins.light_ai', 'svc_tts', 'svc_motion', 'svc_mocap', 'motionToken', 'mocapToken']) expect(groupOf(id), id).toBe('perm');
     expect(searchSettings('模型提供方').map((r) => r.id)).toContain('svc');
     // The old name still finds the rows; no row or section is called that any more.
     expect(searchSettings('模型服务').map((r) => r.id)).toEqual(['svc', 'svc_llm']);

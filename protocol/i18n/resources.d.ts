@@ -3101,15 +3101,15 @@ export interface Resources {
     },
     "tts_token_missing": {
       "reason": "语音服务填了地址，但还没有填令牌",
-      "next": "在设置的「交流」页填好语音服务的令牌"
+      "next": "在设置的「功能」页填好语音服务的令牌"
     },
     "blacklist_pattern_invalid": {
       "reason": "排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口",
-      "next": "在设置的「隐私」页改正这条规则，出错的是哪一条写在错误详情里"
+      "next": "在设置的「隐私与数据」页改正这条规则，出错的是哪一条写在错误详情里"
     },
     "blacklist_unreadable": {
       "reason": "排除名单读不出来，修好之前角色看不到任何窗口",
-      "next": "在设置的「隐私」页重新保存排除名单"
+      "next": "在设置的「隐私与数据」页重新保存排除名单"
     },
     "timeout": {
       "reason": "这次请求等了太久仍无响应，已经超时",
@@ -3117,7 +3117,7 @@ export interface Resources {
     },
     "auth_expired": {
       "reason": "对话用的模型账号登录已过期",
-      "next": "在设置的「内核」页重新登录后再试"
+      "next": "在设置的「AI 引擎」页重新登录后再试"
     },
     "rate_limited": {
       "reason": "向模型发得太频繁，被暂时限制了",
@@ -3129,11 +3129,11 @@ export interface Resources {
     },
     "cli_exit_": {
       "reason": "负责对话的程序意外退出了",
-      "next": "再发一次；反复出现时在设置的「内核」页重新检测"
+      "next": "再发一次；反复出现时在设置的「AI 引擎」页重新检测"
     },
     "quota_exhausted": {
       "reason": "模型账号余额不足或可用额度已经用完",
-      "next": "去模型服务那边充值或换个账号，再到设置的「内核」页重新检测"
+      "next": "去模型服务那边充值或换个账号，再到设置的「AI 引擎」页重新检测"
     },
     "refusal": {
       "reason": "模型拒绝回答这次的内容",
@@ -3145,7 +3145,7 @@ export interface Resources {
     },
     "provider_overloaded": {
       "reason": "模型服务现在太忙，暂时接不了请求",
-      "next": "过一会儿再试；一直这样可以在设置的「内核」页换个模型"
+      "next": "过一会儿再试；一直这样可以在设置的「AI 引擎」页换个模型"
     },
     "provider_error": {
       "reason": "模型服务那边出了错，这次请求没有完成",
@@ -3153,27 +3153,27 @@ export interface Resources {
     },
     "access_denied": {
       "reason": "当前模型账号没有权限用这个模型，或所在地区不受支持",
-      "next": "在设置的「内核」页换个模型或账号"
+      "next": "在设置的「AI 引擎」页换个模型或账号"
     },
     "context_too_long": {
       "reason": "这次发给模型的内容太长，超过了模型能读的上限",
-      "next": "开一个新对话再试，或在设置的「内核」页换个能读更长内容的模型"
+      "next": "开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型"
     },
     "model_unavailable": {
       "reason": "模型服务找不到当前选的模型，它可能已经下线或改了名字",
-      "next": "在设置的「内核」页重新选一个模型"
+      "next": "在设置的「AI 引擎」页重新选一个模型"
     },
     "request_rejected": {
       "reason": "模型服务不接受这次请求的内容或参数",
-      "next": "再试一次；反复出现时在设置的「内核」页换个模型"
+      "next": "再试一次；反复出现时在设置的「AI 引擎」页换个模型"
     },
     "no_llm": {
       "reason": "还没有可用的对话模型",
-      "next": "在设置的「内核」页登录账号或配置模型后再试"
+      "next": "在设置的「AI 引擎」页登录账号或配置模型后再试"
     },
     "select_model": {
       "reason": "还没有选好对话用的模型",
-      "next": "在设置的「内核」页选好模型后再试"
+      "next": "在设置的「AI 引擎」页选好模型后再试"
     },
     "run_timeout": {
       "reason": "这件事做得太久，已被停下",
@@ -3189,19 +3189,19 @@ export interface Resources {
     },
     "runner_not_running": {
       "reason": "负责对话的程序没有在运行",
-      "next": "在设置的「内核」页重新检测；仍不行时重启后台服务"
+      "next": "在设置的「AI 引擎」页重新检测；仍不行时重启后台服务"
     },
     "sdk_startup_timeout": {
       "reason": "负责对话的程序没有按时启动",
-      "next": "在设置的「内核」页重新检测后再试"
+      "next": "在设置的「AI 引擎」页重新检测后再试"
     },
     "sdk_unavailable": {
       "reason": "负责对话的程序缺少需要的部分",
-      "next": "在设置的「内核」页重新检测；仍不行时重新安装"
+      "next": "在设置的「AI 引擎」页重新检测；仍不行时重新安装"
     },
     "pi_runtime_unavailable": {
       "reason": "内置的对话程序没能启动",
-      "next": "在设置的「内核」页重新检测后再试"
+      "next": "在设置的「AI 引擎」页重新检测后再试"
     },
     "tool_unavailable": {
       "reason": "角色想用的工具现在用不了",
@@ -6209,25 +6209,19 @@ export interface Resources {
         "label": "通用"
       },
       "behavior": {
-        "label": "行为"
+        "label": "角色与桌面"
       },
       "render": {
         "label": "画面"
       },
-      "speak": {
-        "label": "交流"
-      },
       "perm": {
         "label": "功能"
       },
-      "privacy": {
-        "label": "隐私"
-      },
       "kernel": {
-        "label": "内核"
+        "label": "AI 引擎"
       },
-      "services": {
-        "label": "服务"
+      "privacy": {
+        "label": "隐私与数据"
       },
       "keys": {
         "label": "快捷键"
@@ -6372,7 +6366,7 @@ export interface Resources {
         "label": "通知",
         "purpose": "用于发送系统通知",
         "feature": "系统通知",
-        "tip": "允许应用发送系统通知。当「设置 › 交流」中开启系统通知且角色隐藏或应用全屏时，提醒将由系统通知中心送达。"
+        "tip": "允许应用发送系统通知。当「设置 › 通用」中开启系统通知且角色隐藏或应用全屏时，提醒将由系统通知中心送达。"
       }
     },
     "diag": {
@@ -6480,7 +6474,7 @@ export interface Resources {
         "token_not_cleared": "未能清除旧的语音令牌，服务地址未更改",
         "unknown_service": "应用未识别该服务"
       },
-      "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「设置 › 服务 › 语音合成」中重新保存令牌",
+      "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「设置 › 功能 › 语音」中重新保存令牌",
       "notSaved": "未能保存{{name}}：{{why}}",
       "noReply": "客户端无响应"
     },
@@ -6643,6 +6637,7 @@ export interface Resources {
       "empty": "尚未授权任何文件夹；角色仅能读取您在对话中主动提供的文件"
     },
     "sections": {
+      "chat": "对话与语音",
       "voice": "语音",
       "language": "语言",
       "proactive": "主动交互",
@@ -6665,13 +6660,13 @@ export interface Resources {
       "piRun": "Pi 运行",
       "usageLimit": "用量上限",
       "run": "运行",
-      "services": "服务",
       "network": "网络",
       "globalShortcuts": "全局快捷键",
       "inWindow": "主窗口内",
       "retention": "保留",
       "delete": "删除",
       "about": "关于",
+      "components": "组件",
       "startup": "启动",
       "troubleshooting": "排障",
       "common": "常用",
@@ -6966,11 +6961,11 @@ export interface Resources {
       "sign_in_required": "请先登录 ChatGPT",
       "plan_usage_not_enabled": "ChatGPT 尚未授权订阅用量",
       "runtime_version_not_verified": "内核兼容性检查未通过",
-      "runtime_protocol_unavailable": "内核通信入口不可用，请前往 设置 › 内核 点击「重新检测」",
+      "runtime_protocol_unavailable": "内核通信入口不可用，请前往 设置 › AI 引擎 点击「重新检测」",
       "sdk_protocol_unavailable": "内核缺少必要接口，请更新 CLI 后重新检测",
       "sdk_policy_capability_missing": "内核缺少必要的工具权限控制能力",
       "sdk_effort_capability_missing": "内核缺少本轮所需的推理强度设置能力",
-      "codex_model_catalog_unavailable": "无法读取内核模型目录，请前往 设置 › 内核 点击「重新检测」",
+      "codex_model_catalog_unavailable": "无法读取内核模型目录，请前往 设置 › AI 引擎 点击「重新检测」",
       "provider_profile_requires_api_key": "所选模型服务需要配置 API Key",
       "local_runtime_missing": "未找到本机可执行文件",
       "bundled_runtime_missing": "应用未内置该内核",
@@ -6994,7 +6989,7 @@ export interface Resources {
       "unknown_auth_method": "该 ACP 智能体未提供此登录方式，请点击「重新检测」后重试",
       "local_node_missing": "未找到本机 Node 可执行文件",
       "pi_provider_model_required": "Pi 需要同时指定服务提供方与模型",
-      "pi_connection_missing": "Pi 缺少可用连接：请填写服务提供方，或在 设置 › 内核 中配置 ChatGPT 订阅或 API Key",
+      "pi_connection_missing": "Pi 缺少可用连接：请填写服务提供方，或在 设置 › AI 引擎 中配置 ChatGPT 订阅或 API Key",
       "acp_agent_missing": "未选择 ACP 智能体，或所选智能体已失效",
       "acp_auth_required": "该 ACP 智能体尚未登录",
       "missing_anthropic_api_key": "尚未保存 Anthropic API Key",
@@ -7035,7 +7030,7 @@ export interface Resources {
       },
       "voice": {
         "desc": "让角色念出回答，按住快捷键对角色说话。",
-        "tip": "回答由「设置 › 服务 › 语音合成」选的提供方念出，所有角色共用；按住语音输入需要麦克风权限。关闭后只显示文字。修改后需重启后台服务生效。"
+        "tip": "回答由「设置 › 功能 › 语音」选的提供方念出，所有角色共用；按住语音输入需要麦克风权限。关闭后只显示文字。修改后需重启后台服务生效。"
       },
       "screen_awareness": {
         "desc": "让角色了解你正在用哪个窗口、在做什么，用来主动搭话和生成每日简报。",
@@ -7067,7 +7062,7 @@ export interface Resources {
       },
       "motion_generation": {
         "desc": "用一句文字描述，为角色生成新的动作。",
-        "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「设置 › 服务」中配置。修改后需重启后台服务生效。"
+        "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「设置 › 功能 › 动作生成」中配置。修改后需重启后台服务生效。"
       },
       "scene_studio": {
         "desc": "在「画面」里选择完整建模的交互场景。",
@@ -7075,7 +7070,7 @@ export interface Resources {
       },
       "motion_capture": {
         "desc": "从视频里提取身体、手指和表情动作，套用到当前角色上。",
-        "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频时调用动捕服务，可在「设置 › 服务」连接本机极速（CoreML）或远程高精度 GPU 动捕服务。修改后需重启后台服务生效。"
+        "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频时调用动捕服务，可在「设置 › 功能 › 视频动捕」连接本机极速（CoreML）或远程高精度 GPU 动捕服务。修改后需重启后台服务生效。"
       },
       "harness_bridge": {
         "desc": "改用本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",

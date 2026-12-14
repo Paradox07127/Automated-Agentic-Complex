@@ -28,7 +28,7 @@ const PAGES = [
   'character?pane=mmd',
   'onboarding',
   'onboarding?demo=chat-ok',
-  ...['general', 'behavior', 'speak', 'perm', 'privacy', 'kernel', 'services', 'keys', 'data', 'about'].map((g) => `settings?plugins=all&group=${g}`),
+  ...['general', 'behavior', 'perm', 'kernel', 'privacy', 'keys', 'about'].map((g) => `settings?plugins=all&group=${g}`),
   ...['ov', 'char', 'tm', 'dt'].map((t) => `overview?plugins=all&tab=${t}`),
   ...['run', 'sched', 'done'].map((t) => `tasks?plugins=all&tab=${t}`),
   ...['projects', 'activity', 'pipeline'].map((v) => `memory?plugins=all&source=dev&view=${v}`),
@@ -106,7 +106,7 @@ for (const lang of LANGS) for (const [w, h] of [[800, 600], [1280, 800]] as cons
 }
 
 test('800: 已保存 after a text row saves leaves the field its width', async ({ page }) => {
-  await open(page, 800, 600, 'settings?plugins=all&group=services&item=proxy');
+  await open(page, 800, 600, 'settings?plugins=all&group=general&item=proxy');
   const row = page.locator('[data-row="proxy"]');
   const field = row.getByRole('textbox');
   await field.scrollIntoViewIfNeeded();

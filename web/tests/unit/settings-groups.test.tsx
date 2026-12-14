@@ -14,7 +14,7 @@ import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
+import { ProactiveRows, SpeakVoiceSection } from '../../src/pages/settings/groups/Speak';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 import { SettingsHost } from './settingsHarness';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -27,6 +27,13 @@ import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { DataSections } from '../../src/pages/settings/groups/Data';
 import { setDevMode } from '../../src/shell/devMode';
 import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
+
+const SpeakGroup = () => (
+  <>
+    <SpeakVoiceSection />
+    <ProactiveRows />
+  </>
+);
 
 // findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
 configure({ asyncUtilTimeout: 3000 });
@@ -65,13 +72,13 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-describe('settings › 隐私', () => {
+describe('settings › 功能 and 隐私与数据', () => {
   it('renders coding-session consent off by default and saves its native setting, asking before deletion when switched off', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
     render(
       <Harness>
-        <SeeGroup />
+        <ActGroup />
       </Harness>,
     );
     // The band is the reading's switch: on saves the reading on with it; it has no row of its own.
@@ -90,7 +97,7 @@ describe('settings › 隐私', () => {
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
     render(
       <Harness>
-        <SeeGroup />
+        <ActGroup />
       </Harness>,
     );
     const toggle = () => screen.getByRole('switch', { name: '智能体会话' });
@@ -114,7 +121,7 @@ describe('settings › 隐私', () => {
     native = { ...native, saved: { ...native.saved, 'plugins.coding_sessions': true, agent_sessions: true } };
     render(
       <Harness>
-        <SeeGroup />
+        <ActGroup />
       </Harness>,
     );
     await act(async () => fireEvent.click(screen.getByRole('switch', { name: '智能体会话' })));
@@ -127,7 +134,7 @@ describe('settings › 隐私', () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(
       <Harness>
-        <SeeGroup />
+        <ActGroup />
       </Harness>,
     );
     await act(async () => fireEvent.click(screen.getByRole('switch', { name: '智能体会话' })));
@@ -150,7 +157,7 @@ describe('settings › 隐私', () => {
   });
 });
 
-describe('settings › 交流 › 语音', () => {
+describe('settings › 功能 › 语音', () => {
   /** A bridge whose agentd answers `voice_slow` with `slow`, and 语音 saved off. */
   function machine(slow: boolean | null) {
     const bridge = createFakeBridge({ surface: 'main', still: true,
@@ -204,7 +211,7 @@ describe('settings › 通用 › 通知方式', () => {
   });
 });
 
-describe('settings › 能做 › 系统权限', () => {
+describe('settings › 隐私与数据 › 系统权限', () => {
   // The section is one summary line and a fold of a row per permission, open by itself while one is missing.
   const unfold = async () => expect(screen.getByRole('button', { name: /^各项权限/ }).getAttribute('aria-expanded')).toBe('true');
 
@@ -212,7 +219,7 @@ describe('settings › 能做 › 系统权限', () => {
     const request = vi.spyOn(window.agenticComplex!.permissions, 'openSettings');
     render(
       <Harness>
-        <ActGroup />
+        <SeeGroup />
       </Harness>,
     );
     await unfold();
@@ -227,7 +234,7 @@ describe('settings › 能做 › 系统权限', () => {
     install({ systemSettings: false });
     render(
       <Harness>
-        <ActGroup />
+        <SeeGroup />
       </Harness>,
     );
     await unfold();
@@ -658,10 +665,10 @@ describe('rows for 简报时间 and 代理', () => {
   const click = (el: Element) => act(async () => void fireEvent.click(el));
   const tip = (id: string) => row(id).querySelector('[role="tooltip"]')?.textContent ?? '';
 
-  describe('隐私 › 每日简报 › 简报时间', () => {
+  describe('功能 › 每日简报 › 简报时间', () => {
     it('picks the time agentd writes the briefs after, to the minute, through POST /observation/briefs/settings', async () => {
       const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-      await mount('&group=privacy');
+      await mount('&group=perm');
       const hour = await screen.findByRole('group', { name: '简报生成时间' });
       const selectHour = await within(hour).findByRole('button', { name: '选择简报生成时间' });
       expect(hour.textContent).toContain('09:00');
@@ -675,7 +682,7 @@ describe('rows for 简报时间 and 代理', () => {
     });
 
     it('has an ⓘ that says more than its line and is found by search', async () => {
-      await mount('&group=privacy');
+      await mount('&group=perm');
       await screen.findByRole('group', { name: '简报生成时间' });
       expect(tip('briefHour').length).toBeGreaterThan(20);
       expect(tip('briefHour')).not.toContain(row('briefHour').querySelector('[id$="-desc"]')?.textContent ?? '');
@@ -684,9 +691,9 @@ describe('rows for 简报时间 and 代理', () => {
     });
   });
 
-  describe('服务 › 网络 › 代理', () => {
+  describe('通用 › 网络 › 代理', () => {
     it('saves a proxy the shell takes on blur as a backend setting, and says why the shell would refuse another instead', async () => {
-      await mount('&group=services');
+      await mount('&group=general');
       const field = await screen.findByRole('textbox', { name: '代理' });
       const save = vi.spyOn(window.agenticComplex!.settings, 'save');
       const check = vi.spyOn(window.agenticComplex!.settings, 'validateProxy');
@@ -707,7 +714,7 @@ describe('rows for 简报时间 and 代理', () => {
     });
 
     it('has an ⓘ, is found by search, and 恢复默认 leaves it', async () => {
-      await mount('&group=services');
+      await mount('&group=general');
       await screen.findByRole('textbox', { name: '代理' });
       expect(tip('proxy').length).toBeGreaterThan(20);
       expect(searchSettings('代理').map((r) => r.id)).toContain('proxy');

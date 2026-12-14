@@ -146,7 +146,7 @@ describe('让角色看看', () => {
     expect(await screen.findByText('「AI 对话」已关闭')).toBeTruthy();
     expect((await ask()).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: /前往开启/ }));
-    expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'kernel', item: 'plugins.light_ai' })}`);
+    expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'perm', item: 'plugins.light_ai' })}`);
   });
 
   it('is off with the reason when agentd does not answer, and offers a restart', async () => {

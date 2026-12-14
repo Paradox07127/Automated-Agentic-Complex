@@ -303,7 +303,7 @@ export function MemoryPage() {
           </Off>
         )
       ) : !plugins.light_ai ? (
-        <Off plugin="light_ai" group="kernel" title={t('plugins:light_ai')} reason={t('page.off.light_ai')}>
+        <Off plugin="light_ai" title={t('plugins:light_ai')} reason={t('page.off.light_ai')}>
           {archive}
         </Off>
       ) : offline ? (

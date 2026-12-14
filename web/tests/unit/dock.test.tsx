@@ -260,7 +260,7 @@ describe('her hover buttons', () => {
     await flush(async () => fireEvent.pointerDown(row(/^语音输入$/), { button: 0, pointerId: 1 }));
     await flush(async () => fireEvent.click(row(/^语音输入$/)));
     expect(d.action).not.toHaveBeenCalled();
-    expect(d.openMain.mock.calls).toEqual([[navRoute({ page: 'settings', group: 'perm', item: 'microphone' })]]);
+    expect(d.openMain.mock.calls).toEqual([[navRoute({ page: 'settings', group: 'privacy', item: 'microphone' })]]);
   });
 
   it('clicking disabled 屏幕识读 opens 隐私设置 to its toggle, while voice off opens nothing', async () => {
@@ -272,7 +272,7 @@ describe('her hover buttons', () => {
     await flush(async () => fireEvent.click(row(/^屏幕识读$/)));
     expect(d.action).not.toHaveBeenCalled();
     expect(d.openMain).toHaveBeenCalledWith(expect.stringContaining('/settings?'));
-    expect(d.openMain.mock.calls[0]![0]).toContain('group=privacy');
+    expect(d.openMain.mock.calls[0]![0]).toContain('group=perm');
     expect(d.openMain.mock.calls[0]![0]).toContain('item=plugins.screen_reading');
   });
 

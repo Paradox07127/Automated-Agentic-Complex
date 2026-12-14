@@ -87,7 +87,7 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
               <span role="listitem">
                 <Pill size="lg" dashed={!computerUse}>
                   {labelOf('plugins.computer_use')}
-                  {!computerUse && <Btn variant="link" onClick={() => goRow('plugins.computer_use', 'perm')}>{t('common:actions.turnOnInSettings')}</Btn>}
+                  {!computerUse && <Btn variant="link" onClick={() => goRow('plugins.computer_use')}>{t('common:actions.turnOnInSettings')}</Btn>}
                 </Pill>
               </span>
             </div>

@@ -52,7 +52,7 @@ export function SetRow(p: SetRowProps) {
       mode="block"
       title={t('helper.title')}
       reason={t('helper.reason')}
-      action={{ label: t('helper.action'), onClick: () => goRow('perms', 'perm') }}
+      action={{ label: t('helper.action'), onClick: () => goRow('perms') }}
     >
       <Row {...p} />
     </PowerState>

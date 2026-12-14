@@ -13,7 +13,7 @@ import { demoNative } from '../../src/mock/settings';
 import type { MockRoute } from '../../src/mock/types';
 import { BriefHealth } from '../../src/pages/observe/BriefHealth';
 import { BriefsSec } from '../../src/pages/observe/BriefsSec';
-import { SeeGroup } from '../../src/pages/settings/groups/See';
+import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -67,7 +67,7 @@ describe('settings › 观察 › 每日简报', () => {
     const native = await demoNative(null);
     render(
       <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-        <SeeGroup />
+        <ActGroup />
       </SettingsHost>,
     );
     // The 每日简报 band is the daily report's switch: no row of its own.
@@ -87,7 +87,7 @@ describe('settings › 观察 › 每日简报', () => {
     const native = await demoNative(null);
     render(
       <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-        <SeeGroup />
+        <ActGroup />
       </SettingsHost>,
     );
     await screen.findByRole('switch', { name: '启用每周简报' });
@@ -101,7 +101,7 @@ describe('settings › 观察 › 每日简报', () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(
       <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-        <SeeGroup />
+        <ActGroup />
       </SettingsHost>,
     );
     await screen.findByRole('switch', { name: '启用每周简报' });
@@ -119,7 +119,7 @@ describe('settings › 观察 › 每日简报', () => {
     const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
     render(
       <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-        <SeeGroup />
+        <ActGroup />
       </SettingsHost>,
     );
     await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报功能' })));
@@ -135,7 +135,7 @@ describe('settings › 观察 › 每日简报', () => {
     const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
     render(
       <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-        <SeeGroup />
+        <ActGroup />
       </SettingsHost>,
     );
     await screen.findByRole('switch', { name: '启用每周简报' });
@@ -148,7 +148,7 @@ describe('settings › 观察 › 每日简报', () => {
     const native = await demoNative(null);
     render(
       <SettingsHost native={native} agentdOff recheckPerms={async () => 'denied'}>
-        <SeeGroup />
+        <ActGroup />
       </SettingsHost>,
     );
     const weekly = await screen.findByRole('switch', { name: '启用每周简报' });

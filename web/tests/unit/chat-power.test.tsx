@@ -39,7 +39,7 @@ describe('chat: AI 对话 off', () => {
     expect(board.textContent).toContain('已关闭');
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash.startsWith('#/settings?')).toBe(true);
-    expect(hashQuery().get('group')).toBe('kernel');
+    expect(hashQuery().get('group')).toBe('perm');
     expect(hashQuery().get('item')).toBe('plugins.light_ai');
   });
 

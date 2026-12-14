@@ -96,7 +96,7 @@ export const TOURS: readonly GuideTour[] = [
     id: 'teach-voice',
     page: 'settings',
     kind: 'strong',
-    start: { page: 'settings', group: 'speak' },
+    start: { page: 'settings', group: 'perm' },
     steps: [
       { target: 'set-plugins.voice', speaker: 'tip', next: true },
       { target: 'set-tts', speaker: 'tip', next: true },
@@ -107,7 +107,7 @@ export const TOURS: readonly GuideTour[] = [
     id: 'teach-reading',
     page: 'settings',
     kind: 'strong',
-    start: { page: 'settings', group: 'privacy' },
+    start: { page: 'settings', group: 'perm' },
     steps: [
       { target: 'set-plugins.screen_reading', speaker: 'tip', next: true },
       { speaker: 'her' },
@@ -130,9 +130,9 @@ export const TOURS: readonly GuideTour[] = [
     page: 'settings',
     kind: 'strong',
     start: { page: 'settings', group: 'kernel' },
-    // 当前内核 shows only while AI 对话 is on.
+    // 当前内核 shows only while AI 对话 is on; its switch is in 功能, this row says whether it is.
     steps: [
-      { target: 'set-plugins.light_ai', speaker: 'tip', next: true },
+      { target: 'set-aiState', speaker: 'tip', next: true },
       { target: 'set-kcur', speaker: 'tip', next: true },
       { speaker: 'her' },
     ],

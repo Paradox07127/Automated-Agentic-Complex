@@ -153,7 +153,7 @@ export function LookPanel({ code, detail, actions }: LookPanelProps) {
         {gate.kind === 'off' && (
           <span className={styles.why} data-look="off">
             <span>{t('fix.look.off')}</span>
-            <Btn size="sm" go onClick={() => navigate({ page: 'settings', group: 'kernel', item: 'plugins.light_ai' })}>
+            <Btn size="sm" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'plugins.light_ai' })}>
               {t('common:actions.turnOnInSettings')}
             </Btn>
           </span>

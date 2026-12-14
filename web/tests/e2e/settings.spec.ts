@@ -14,7 +14,8 @@ test('error demo: the config.json groups say the read failed and stay read-only,
   await page.goto('main.html#/settings?plugins=all&state=error&group=privacy&still=1');
   // Shown once above the group; disabled switches keep it as their hidden description.
   await expect(page.getByText('读取设置失败，这一组暂不能修改').filter({ visible: true })).toHaveCount(1);
-  await expect(page.getByText('不可用：')).toHaveCount(0);
+  // 系统权限's line may say a feature is 不可用：…; no row starts with the disabled prefix.
+  await expect(page.getByText(/^不可用：/)).toHaveCount(0);
   await expect(page.getByRole('region', { name: '外发总览' })).toBeVisible();
   await page.goto('main.html#/settings?plugins=all&state=error&group=kernel&still=1');
   await expect(page.getByRole('region', { name: '当前内核' })).toBeVisible();

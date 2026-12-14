@@ -11,7 +11,6 @@ import { ActionBar, StatusLamp, YellowKey } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
-import type { GroupId } from '../../domain/pageTabs';
 import { Loading } from './Bits';
 import { contourUrl } from './contour';
 import { backendIndicator, STEPS, STEP_IDS } from './copy';
@@ -32,9 +31,9 @@ export function OnboardingPage() {
   // The guide's only rows a settings jump can reach are its permission rows on 声音; 'perms' is the settings page's list of them.
   const [seek, setSeek] = useState<PermissionKind | null>(null);
   const goRow = useCallback(
-    (id: string, group?: GroupId) => {
+    (id: string) => {
       const kind = id === 'perms' ? GUIDE_PERMS[0] : GUIDE_PERMS.find((k) => k === id);
-      if (group !== 'perm' || !kind) return;
+      if (!kind) return;
       if (step !== 3) void run('goto', (ops) => ops.goto(3));
       setSeek(kind);
     },

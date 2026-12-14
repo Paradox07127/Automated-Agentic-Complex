@@ -245,7 +245,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
       ]}
       value={tab} onTab={(id) => setTab(id as VoiceTab)} pane="voice">
       {plugins.voice ? body : (
-        <PowerState state="off" mode="page" title={t('plugins:voice')} reason={t('voice.pluginOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group: 'speak', item: 'plugins.voice' }) }}>
+        <PowerState state="off" mode="page" title={t('plugins:voice')} reason={t('voice.pluginOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'plugins.voice' }) }}>
           {body}
         </PowerState>
       )}
@@ -608,7 +608,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               <span className={styles.ref}>
                 <span className={styles.pack}>{name}</span>
                 <StatusLamp size="sm" state={unsupported ? 'broken' : 'ok'} label={unsupported ? t('voice.unsupported', { reason: voiceUnsupported(unsupported) ?? unsupported }) : t('voice.canSpeak')} />
-                <Btn go onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_tts' })}>
+                <Btn go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' })}>
                   {t('voice.toServices')}
                 </Btn>
               </span>
@@ -745,7 +745,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   return reason == null ? (
     content
   ) : (
-    <PowerState state="unlinked" mode="block" title={t('voice.synthesis')} reason={voiceFailure(reason)} action={{ label: t('voice.toSetup'), onClick: () => navigate({ page: 'settings', group: 'services', item: 'svc_tts' }) }}>
+    <PowerState state="unlinked" mode="block" title={t('voice.synthesis')} reason={voiceFailure(reason)} action={{ label: t('voice.toSetup'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' }) }}>
       {content}
     </PowerState>
   );

@@ -5,10 +5,17 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { WIRE_DIAG_GATE } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { GatePanel } from '../../src/pages/diag/GatePanel';
-import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
+import { ProactiveRows, SpeakVoiceSection } from '../../src/pages/settings/groups/Speak';
 import type { Native } from '../../src/pages/settings/native';
 import { setDevMode } from '../../src/shell/devMode';
 import { SettingsHost } from './settingsHarness';
+
+const SpeakGroup = () => (
+  <>
+    <SpeakVoiceSection />
+    <ProactiveRows />
+  </>
+);
 
 let native: Native;
 

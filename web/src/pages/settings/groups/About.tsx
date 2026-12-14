@@ -9,16 +9,19 @@ import { Btn, StatusTag, Switch } from '../../../ui';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
+import { RowSource } from '../RowSource';
 import { Slab } from '../Slab';
-import { DataSections } from './Data';
+import { ComponentsSection, useComponents } from './Components';
+import { ResetRow } from './Data';
 import styles from '../groups.module.css';
 
-/** 关于: the version plate, update checks, the local data (retention and deletion), and troubleshooting (diagnostics, logs, first-run setup,
- *  licences, developer mode). */
+/** 关于: the version plate, update checks, the downloadable components, and troubleshooting (diagnostics, logs, first-run setup,
+ *  licences, developer mode, 恢复默认设置). */
 export function AboutGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, goPage } = useSettings();
   const c = useControls();
+  const components = useComponents();
   const devMode = useDevMode();
   const bridge = getBridge();
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -70,7 +73,9 @@ export function AboutGroup() {
       />
       {model.value('update') === true && <SetRow id="updateChannel" title={labelOf('updateChannel')} desc={t('about.updateChannel.desc')} indent control={c.seg('updateChannel')} />}
 
-      <DataSections />
+      <RowSource of="agentd">
+        <ComponentsSection c={components} />
+      </RowSource>
 
       <SetSection title={t('about.troubleshooting')}>
         <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={act('copy_diagnostics', t('about.copyDiag.done'), t('about.copyDiag.unsupported'))}>{t('common:actions.copy')}</Btn>} />
@@ -143,6 +148,7 @@ export function AboutGroup() {
           }
         />
         <SetRow id="devparams" title={labelOf('devparams')} desc={t('about.config.desc')} control={<Btn go onClick={act('open_config', t('about.config.done'), t('about.config.unsupported'))}>{t('about.config.open')}</Btn>} />
+        <ResetRow />
       </SetSection>
     </>
   );

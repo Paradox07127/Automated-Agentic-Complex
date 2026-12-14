@@ -185,7 +185,7 @@ describe('控制台 page links', () => {
   });
 
   it('the waiting row opens the 每日简报 switch with AI 对话 alone, and the tasks page with 派发任务与定时任务 on', async () => {
-    for (const [plugins, want] of [['', '/settings?group=privacy&item=plugins.daily_brief&focus=set-plugins.daily_brief&still=1'], ['light_ai,personal_agent', '/tasks?still=1']]) {
+    for (const [plugins, want] of [['', '/settings?group=perm&item=plugins.daily_brief&focus=set-plugins.daily_brief&still=1'], ['light_ai,personal_agent', '/tasks?still=1']]) {
       const bridge = stackBridge();
       const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
       mount(plugins);

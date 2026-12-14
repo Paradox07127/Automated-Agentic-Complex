@@ -45,9 +45,9 @@ const power = (el: Element | null) => el?.closest('[data-stub="PowerState"]') as
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 describe('设置 · 未接入', () => {
-  it('says on 语音合成 that the service is unreachable, with no 未接入 strip, and leads to 服务 › 语音合成', async () => {
+  it('says on 语音合成 that the service is unreachable, with no 未接入 strip, and leads to its card', async () => {
     install();
-    await settings('&group=speak');
+    await settings('&group=perm');
     await waitFor(() => expect(row('tts')?.textContent).toContain('无法连接：连接断开'));
     expect(power(row('tts'))).toBeNull();
     await click(within(row('tts') as HTMLElement).getByRole('button', { name: '前往服务' }));
@@ -70,7 +70,7 @@ describe('设置 · 未接入', () => {
 
   it('keeps a row whose helper ops are missing, under 未接入 that leads to 系统权限', async () => {
     install({ helperWindowText: false, helperPushToTalk: false });
-    await settings('&group=privacy');
+    await settings('&group=perm');
     await waitFor(() => expect(row('wintext')).not.toBeNull());
     const block = power(row('wintext'));
     expect(block?.dataset.state).toBe('unlinked');

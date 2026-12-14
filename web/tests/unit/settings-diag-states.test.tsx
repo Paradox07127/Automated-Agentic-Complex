@@ -62,7 +62,7 @@ describe("the settings page's diag stream", () => {
 
 describe('settings error state', () => {
   it('names the cause once above the group; rows keep their text and the segmented control its labels', async () => {
-    mount(SettingsPage, '&state=error&group=privacy');
+    mount(SettingsPage, '&state=error&group=perm');
     const grain = await screen.findByRole('radiogroup', { name: '读取窗口文本' });
     const radios = await within(grain).findAllByRole('radio');
     // A disabled switch keeps the cause as its hidden description for screen readers.

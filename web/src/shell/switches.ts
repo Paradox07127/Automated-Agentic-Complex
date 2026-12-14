@@ -8,14 +8,14 @@ export const offReason = (id: PluginId) =>
   id === 'harness_bridge' ? i18next.t('shell:switches.harnessBridgeOff') : i18next.t('shell:switches.offReason', { name: i18next.t(`plugins:${id}`) });
 
 /** The 设置 group holding each plug-in's switch. */
-const SWITCH_GROUP: Record<PluginId, 'speak' | 'perm' | 'privacy' | 'kernel'> = {
-  light_ai: 'kernel',
-  voice: 'speak',
+const SWITCH_GROUP: Record<PluginId, 'perm' | 'kernel'> = {
+  light_ai: 'perm',
+  voice: 'perm',
   harness_bridge: 'kernel',
-  screen_awareness: 'privacy',
-  screen_reading: 'privacy',
-  daily_brief: 'privacy',
-  coding_sessions: 'privacy',
+  screen_awareness: 'perm',
+  screen_reading: 'perm',
+  daily_brief: 'perm',
+  coding_sessions: 'perm',
   personal_agent: 'perm',
   computer_use: 'perm',
   external_access: 'perm',

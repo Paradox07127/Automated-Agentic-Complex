@@ -249,7 +249,7 @@ export function TasksPage() {
   // Coding sessions are one kind of row in 进行中 and 已完成; with 智能体会话 off that kind says 已关闭 over the list.
   const codeOff =
     plugins.personal_agent && !plugins.coding_sessions && tab !== 'sched' ? (
-      <PowerState state="off" mode="block" title={t('plugins:coding_sessions')} reason={t('page.codeOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' }) }}>
+      <PowerState state="off" mode="block" title={t('plugins:coding_sessions')} reason={t('page.codeOff')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.coding_sessions' }) }}>
         {null}
       </PowerState>
     ) : null;

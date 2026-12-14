@@ -13,7 +13,8 @@ import { diagView } from '../../src/pages/settings/diag';
 import { LeaveGuard } from '../../src/pages/settings/LeaveGuard';
 import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup, type ServicesGroupProps } from '../../src/pages/settings/groups/Services';
-import { ServicesData } from '../../src/pages/settings/groups/ServicesData';
+import { ComponentsSection, useComponents } from '../../src/pages/settings/groups/Components';
+import { ServiceCards, useServices } from '../../src/pages/settings/groups/ServicesData';
 import { joinCommand, splitCommand } from '../../src/pages/settings/servicesDraft';
 import { setDevMode } from '../../src/shell/devMode';
 import type { Go } from '../../src/shell/nav';
@@ -70,9 +71,22 @@ const MIXED_RT: Record<ServiceId, RuntimeService | null> = {
 };
 const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, tts_api: null, tts_openai: null, motion: null, mocap: null, llm: null };
 const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, motion: OFF, mocap: OFF, llm: OFF };
+const ALL = ['tts', 'motion', 'mocap', 'llm'] as const;
+
+/** Every service card under one read, as 功能 and AI 引擎 split them. */
+function ServicesData() {
+  const s = useServices();
+  const components = useComponents();
+  return (
+    <>
+      <ServiceCards s={s} ids={ALL} components={components} />
+      <ComponentsSection c={components} />
+    </>
+  );
+}
 
 function draw(records: Record<ServiceId, ServiceRecord>, runtimes: Record<ServiceId, RuntimeService | null>) {
-  const props: ServicesGroupProps = { records, runtimes, onStart: vi.fn(), onStop: vi.fn(), onRestart: vi.fn(), onLogs: vi.fn(), disabled: false };
+  const props: ServicesGroupProps = { ids: ALL, records, runtimes, onStart: vi.fn(), onStop: vi.fn(), onRestart: vi.fn(), onLogs: vi.fn(), disabled: false };
   render(
     <Harness>
       <ServicesGroup {...props} />
@@ -337,7 +351,7 @@ describe('settings › 服务 cards', () => {
   it('leaving 设置 with 应用内置 → 地址 drafted while the backend is down offers 应用, as the bar does', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
     agentdOff = true;
-    const props: ServicesGroupProps = { records: { ...ALL_OFF, tts_api: { ...OFF, url: 'http://127.0.0.1:9880' } }, runtimes: NONE, onStart: vi.fn(), onStop: vi.fn(), onRestart: vi.fn(), onLogs: vi.fn(), disabled: false };
+    const props: ServicesGroupProps = { ids: ALL, records: { ...ALL_OFF, tts_api: { ...OFF, url: 'http://127.0.0.1:9880' } }, runtimes: NONE, onStart: vi.fn(), onStop: vi.fn(), onRestart: vi.fn(), onLogs: vi.fn(), disabled: false };
     const root = createRootRoute({
       component: () => (
         <Harness>
@@ -511,7 +525,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     await pickVoice('地址');
     type(`${SYNC} 地址`, 'http://10.0.0.5:9880');
     await apply();
-    expect(toast()).toBe('口型同步接口地址已更改，原有令牌已清除，请在「设置 › 服务 › 语音合成」中重新保存令牌');
+    expect(toast()).toBe('口型同步接口地址已更改，原有令牌已清除，请在「设置 › 功能 › 语音」中重新保存令牌');
   });
 
   it('start, stop and restart call their op; a failure says why with the script\'s line; logs open the services source', async () => {

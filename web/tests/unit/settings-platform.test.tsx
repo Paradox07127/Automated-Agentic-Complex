@@ -53,7 +53,7 @@ describe('settings on the Windows shell', () => {
   beforeEach(installWindows);
 
   it('lists only the permissions the shell reads', async () => {
-    await mount('&group=perm');
+    await mount('&group=privacy');
     await unfoldPerms();
     await waitFor(() => expect(row('microphone')?.textContent).toContain('已授予'));
     for (const id of [...MAC_ONLY, 'notifications']) expect(row(id), id).toBeNull();
@@ -64,7 +64,7 @@ describe('settings on the Windows shell', () => {
   const LOADED: Array<[group: string, id: string, text: string]> = [
     ['general', 'sysnotify', '通知'],
     ['keys', 'hk_quick', '系统「切换输入法」'],
-    ['perm', 'perms', '全部已授予'],
+    ['privacy', 'perms', '全部已授予'],
     ['about', 'ver', 'Windows 10.0.26100'],
   ];
   it.each(LOADED)('names no macOS in %s', async (group, id, text) => {
@@ -99,7 +99,7 @@ describe('settings on the Windows shell', () => {
     window.agenticComplex = { ...window.agenticComplex!, capabilities: { ...window.agenticComplex!.capabilities, helperWindowText: false,
       helperPushToTalk: false } };
     const unlinked = (id: string) => row(id)?.closest('[data-stub="PowerState"]')?.getAttribute('data-state') ?? null;
-    await mount('&group=privacy');
+    await mount('&group=perm');
     await waitFor(() => expect(row('web')).not.toBeNull());
     expect([unlinked('wintext'), unlinked('typing')]).toEqual(['unlinked', null]);
     cleanup();
@@ -137,7 +137,7 @@ describe('settings on the macOS shell', () => {
   });
 
   it('keeps every permission row and the macOS wording', async () => {
-    await mount('&group=perm');
+    await mount('&group=privacy');
     await unfoldPerms();
     expect((await screen.findAllByText('屏幕录制')).length).toBeGreaterThan(0);
     for (const id of [...MAC_ONLY, 'microphone', 'notifications']) expect(row(id), id).not.toBeNull();

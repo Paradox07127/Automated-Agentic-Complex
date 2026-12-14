@@ -171,32 +171,32 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `http_4xx` | agentd | 后台服务没有接受这项请求 | 检查填写的内容后重试；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | `restart_backend`, `copy_diagnostics` |
 | `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到设置里检查语音合成 | `retest_voice`, `open_voice_settings` |
-| `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在设置的「交流」页填好语音服务的令牌 | `open_voice_settings` |
-| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口 | 在设置的「隐私」页改正这条规则，出错的是哪一条写在错误详情里 | `open_exclude_list` |
-| `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「隐私」页重新保存排除名单 | `open_exclude_list` |
+| `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在设置的「功能」页填好语音服务的令牌 | `open_voice_settings` |
+| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口 | 在设置的「隐私与数据」页改正这条规则，出错的是哪一条写在错误详情里 | `open_exclude_list` |
+| `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在设置的「隐私与数据」页重新保存排除名单 | `open_exclude_list` |
 | `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | `retest_model` |
-| `auth_expired` | agentd | 对话用的模型账号登录已过期 | 在设置的「内核」页重新登录后再试 | `open_kernel`, `retest_model` |
+| `auth_expired` | agentd | 对话用的模型账号登录已过期 | 在设置的「AI 引擎」页重新登录后再试 | `open_kernel`, `retest_model` |
 | `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
 | `network` | agentd | 连不上需要的网络服务 | 检查网络和代理设置后重试 | `open_proxy`, `retest_model` |
-| `cli_exit_<n>` | agentd | 负责对话的程序意外退出了 | 再发一次；反复出现时在设置的「内核」页重新检测 | `open_kernel`, `reveal_logs` |
-| `quota_exhausted` | agentd | 模型账号余额不足或可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「内核」页重新检测 | `open_kernel` |
+| `cli_exit_<n>` | agentd | 负责对话的程序意外退出了 | 再发一次；反复出现时在设置的「AI 引擎」页重新检测 | `open_kernel`, `reveal_logs` |
+| `quota_exhausted` | agentd | 模型账号余额不足或可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「AI 引擎」页重新检测 | `open_kernel` |
 | `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |
 | `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
-| `provider_overloaded` | agentd | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「内核」页换个模型 | — |
+| `provider_overloaded` | agentd | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「AI 引擎」页换个模型 | — |
 | `provider_error` | agentd | 模型服务那边出了错，这次请求没有完成 | 再试一次；反复出现时等模型服务恢复后再用 | `retest_model` |
-| `access_denied` | agentd | 当前模型账号没有权限用这个模型，或所在地区不受支持 | 在设置的「内核」页换个模型或账号 | `open_kernel` |
-| `context_too_long` | agentd | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「内核」页换个能读更长内容的模型 | — |
-| `model_unavailable` | agentd | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「内核」页重新选一个模型 | `open_kernel` |
-| `request_rejected` | agentd | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「内核」页换个模型 | `open_kernel` |
-| `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「内核」页登录账号或配置模型后再试 | `open_kernel`, `retest_model` |
-| `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「内核」页选好模型后再试 | `open_kernel` |
+| `access_denied` | agentd | 当前模型账号没有权限用这个模型，或所在地区不受支持 | 在设置的「AI 引擎」页换个模型或账号 | `open_kernel` |
+| `context_too_long` | agentd | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型 | — |
+| `model_unavailable` | agentd | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「AI 引擎」页重新选一个模型 | `open_kernel` |
+| `request_rejected` | agentd | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「AI 引擎」页换个模型 | `open_kernel` |
+| `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「AI 引擎」页登录账号或配置模型后再试 | `open_kernel`, `retest_model` |
+| `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「AI 引擎」页选好模型后再试 | `open_kernel` |
 | `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |
 | `run_busy` | agentd | 角色还在处理上一件事 | 等当前回复结束，或先停下它再发 | — |
 | `runner_disconnected` | agentd | 负责对话的程序中途断开了 | 再发一次；反复出现时重启后台服务 | `restart_backend` |
-| `runner_not_running` | agentd | 负责对话的程序没有在运行 | 在设置的「内核」页重新检测；仍不行时重启后台服务 | `open_kernel`, `restart_backend` |
-| `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「内核」页重新检测后再试 | `open_kernel` |
-| `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「内核」页重新检测；仍不行时重新安装 | `open_kernel` |
-| `pi_runtime_unavailable` | agentd | 内置的对话程序没能启动 | 在设置的「内核」页重新检测后再试 | `open_kernel`, `reveal_logs` |
+| `runner_not_running` | agentd | 负责对话的程序没有在运行 | 在设置的「AI 引擎」页重新检测；仍不行时重启后台服务 | `open_kernel`, `restart_backend` |
+| `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「AI 引擎」页重新检测后再试 | `open_kernel` |
+| `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「AI 引擎」页重新检测；仍不行时重新安装 | `open_kernel` |
+| `pi_runtime_unavailable` | agentd | 内置的对话程序没能启动 | 在设置的「AI 引擎」页重新检测后再试 | `open_kernel`, `reveal_logs` |
 | `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 在设置的「功能」页确认相关开关已打开后重试 | — |
 | `unknown_tool` | agentd | 角色想用一个不存在的工具 | 再发一次；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |

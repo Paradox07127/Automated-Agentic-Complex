@@ -44,7 +44,7 @@ describe('brief detail tab', () => {
   it('前往设置 opens the first off switch’s own row', async () => {
     show(await read('scr,read,shot,voice'));
     fireEvent.click(screen.getByRole('button', { name: '前往设置' }));
-    expect(go).toHaveBeenCalledWith({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' });
+    expect(go).toHaveBeenCalledWith({ page: 'settings', group: 'perm', item: 'plugins.coding_sessions' });
   });
 
   it('stars an item through onPins', async () => {

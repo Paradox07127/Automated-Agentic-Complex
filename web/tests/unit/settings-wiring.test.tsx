@@ -15,20 +15,28 @@ import { failure } from '../../src/pages/settings/api';
 import { runtimeView } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
-import { DataSections } from '../../src/pages/settings/groups/Data';
+import { DataSections, ResetRow } from '../../src/pages/settings/groups/Data';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { SpeakGroup } from '../../src/pages/settings/groups/Speak';
+import { ProactiveRows, SpeakVoiceSection } from '../../src/pages/settings/groups/Speak';
 import { TtsSecretRows } from '../../src/pages/settings/groups/SpeakService';
+import { WebAccessSection } from '../../src/pages/settings/groups/WebAccess';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireDiagSlice, WireModelSettings, WireScope } from '../../src/pages/settings/wire';
 import { setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost, type SettingsHostProps } from './settingsHarness';
+
+const SpeakGroup = () => (
+  <>
+    <SpeakVoiceSection />
+    <ProactiveRows />
+  </>
+);
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -125,7 +133,7 @@ describe('native rows (settings.schema / read / save)', () => {
   it('asks before a destructive switch goes off, logs consent, then saves', async () => {
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(<Harness d={d}><SeeGroup /></Harness>);
+    render(<Harness d={d}><ActGroup /></Harness>);
     await click(screen.getByRole('radio', { name: '仅应用状态' }));
     expect(save).not.toHaveBeenCalled();
     await click(within(screen.getByRole('dialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' })).getByRole('button', { name: '关闭并删除' }));
@@ -135,7 +143,7 @@ describe('native rows (settings.schema / read / save)', () => {
 
   it('keeps the warning of a save the running backend did not take, with no 已更改 over it', async () => {
     vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: ['wintext'], error: undefined });
-    render(<Harness d={d}><SeeGroup /></Harness>);
+    render(<Harness d={d}><ActGroup /></Harness>);
     await click(screen.getByRole('switch', { name: '屏幕感知' }));
     expect(screen.getByTestId('toast').textContent).toBe('已保存，读取窗口文本要重启 Agentic Complex 后生效');
     expect(screen.queryByTestId('toast-action')).toBeNull();
@@ -144,7 +152,7 @@ describe('native rows (settings.schema / read / save)', () => {
   it('撤销 of a destructive switch turned on asks before it goes off again, and does nothing once the row changed since', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const off = { ...d, native: { ...d.native, saved: { ...d.native.saved, wintext: false } } };
-    const ui = render(<Harness d={off}><SeeGroup /></Harness>);
+    const ui = render(<Harness d={off}><ActGroup /></Harness>);
     await click(screen.getByRole('radio', { name: '焦点内容' }));
     expect(save).toHaveBeenCalledTimes(1);
     await click(screen.getByTestId('toast-action'));
@@ -153,9 +161,9 @@ describe('native rows (settings.schema / read / save)', () => {
     ui.unmount();
 
     // Turned off elsewhere (config.json read again) before 撤销.
-    const again = render(<Harness d={off}><SeeGroup /></Harness>);
+    const again = render(<Harness d={off}><ActGroup /></Harness>);
     await click(screen.getByRole('radio', { name: '焦点内容' }));
-    again.rerender(<Harness d={{ ...off, native: { ...off.native, saved: { ...off.native.saved } } }}><SeeGroup /></Harness>);
+    again.rerender(<Harness d={{ ...off, native: { ...off.native, saved: { ...off.native.saved } } }}><ActGroup /></Harness>);
     await click(screen.getByTestId('toast-action'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('toast').textContent).toBe('「读取窗口文本」已经又改过，没有撤销');
@@ -166,7 +174,7 @@ describe('native rows (settings.schema / read / save)', () => {
     const preview = vi.spyOn(window.agenticComplex!.settings, 'previewDestructive').mockResolvedValue({ total: 214, counts: { task_understanding: 214 } });
     for (const [id, label] of [['web', '允许读取网页正文'], ['typing', '允许读取当前输入文本']] as const) {
       const on = { ...d, native: { ...d.native, saved: { ...d.native.saved, [id]: true } } };
-      const ui = render(<Harness d={on}><SeeGroup /></Harness>);
+      const ui = render(<Harness d={on}><ActGroup /></Harness>);
       await click(screen.getByRole('switch', { name: label }));
       expect(preview).toHaveBeenLastCalledWith(id);
       expect(screen.getByRole('dialog', { name: `关闭「${label}」并删除已收集的内容？` }).textContent).toContain('将删除 214 条');
@@ -177,7 +185,7 @@ describe('native rows (settings.schema / read / save)', () => {
   it('a preview that fails says 条数未知 and still lets the switch go off', async () => {
     vi.spyOn(window.agenticComplex!.settings, 'previewDestructive').mockRejectedValue({ code: 'failed', detail: 'agentd 503' });
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(<Harness d={d}><SeeGroup /></Harness>);
+    render(<Harness d={d}><ActGroup /></Harness>);
     await click(screen.getByRole('radio', { name: '仅应用状态' }));
     const dialog = screen.getByRole('dialog', { name: '关闭「读取窗口文本」并删除已收集的内容？' });
     expect(dialog.textContent).toContain('条数未知');
@@ -188,7 +196,7 @@ describe('native rows (settings.schema / read / save)', () => {
 
   it('turns 屏幕感知 on and off without a confirm (records stay)', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(<Harness d={d}><SeeGroup /></Harness>);
+    render(<Harness d={d}><ActGroup /></Harness>);
     await click(screen.getByRole('switch', { name: '屏幕感知' }));
     await click(screen.getByRole('switch', { name: '屏幕感知' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -198,7 +206,7 @@ describe('native rows (settings.schema / read / save)', () => {
   it('恢复默认 saves the schema defaults: every read switch ends up off', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
-    render(<Harness d={d}><DataSections /></Harness>);
+    render(<Harness d={d}><ResetRow /></Harness>);
     await click(screen.getByRole('button', { name: '恢复默认' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
     expect(consent.mock.calls.map((c) => c[0]).sort()).toEqual(['web', 'wintext']);
@@ -207,7 +215,7 @@ describe('native rows (settings.schema / read / save)', () => {
   });
 
   it('恢复默认 says up front which reading switches go off', async () => {
-    render(<Harness d={d}><DataSections /></Harness>);
+    render(<Harness d={d}><ResetRow /></Harness>);
     await click(screen.getByRole('button', { name: '恢复默认' }));
     const card = screen.getByRole('dialog').textContent;
     expect(card).toContain('将关闭：读取窗口文本、允许读取网页正文、屏幕识读时附带截图');
@@ -383,7 +391,7 @@ describe('pi 账号与凭据', () => {
   });
 
   it('uninstalls the approval hook through agentd and shows the hook state from /diag/state', async () => {
-    render(<Harness d={d}><SeeGroup /></Harness>);
+    render(<Harness d={d}><ActGroup /></Harness>);
     const claude = document.querySelector('[data-row="hooks"]')!;
     expect(claude.textContent).toContain('已安装');
     expect(document.querySelector('[data-row="hooks2"]')).toBeNull();
@@ -516,7 +524,7 @@ describe('语音状态', () => {
     expect(row()?.textContent).toContain('口型同步接口');
     expect(row()?.textContent).toContain('就绪');
     await click(within(row() as HTMLElement).getByRole('button', { name: '前往服务' }));
-    expect(goRow).toHaveBeenCalledWith('svc_tts', 'services');
+    expect(goRow).toHaveBeenCalledWith('svc_tts');
     unmount();
     render(<Harness d={withTts(WIRE_TTS.unreachable)}><SpeakGroup /></Harness>);
     expect(row()?.textContent).toContain('无法连接：连接断开');
@@ -611,7 +619,7 @@ describe('联网 › 搜索服务', () => {
 
   it('says a failed read of the search service on its row, and 重试 reads it again', async () => {
     request.mockResolvedValueOnce({ status: 0, body: null, error: { code: 'offline' } } as never);
-    render(<Harness d={searching()}><ActGroup /></Harness>);
+    render(<Harness d={searching()}><WebAccessSection /></Harness>);
     await act(async () => {});
     const row = document.querySelector('[data-row="webSearchProvider"]') as HTMLElement;
     expect(row.textContent).toContain('读取失败：后台服务未运行');
@@ -732,10 +740,12 @@ describe('外部语音服务', () => {
   });
 });
 
-describe('AI 对话 over the AI tab', () => {
-  it('holds the account and model rows under the switch and shows them disabled, with where to turn it on, while it is off', async () => {
+describe('AI 对话 over the AI 引擎 tab', () => {
+  it('holds the account and model rows under the state of the switch and shows them disabled, with where to turn it on, while it is off', async () => {
     const { unmount } = render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
-    expect(screen.getByRole('switch', { name: 'AI 对话' })).toBeTruthy();
+    const state = () => document.querySelector('[data-row="aiState"]') as HTMLElement;
+    expect(state().textContent).toContain('开启');
+    expect(screen.queryByRole('switch', { name: 'AI 对话' })).toBeNull();
     expect(document.querySelector('[data-row="svc"]')?.getAttribute('aria-disabled')).toBeNull();
     expect(screen.getByRole('region', { name: '模型' })).toBeTruthy();
     unmount();
@@ -744,7 +754,7 @@ describe('AI 对话 over the AI tab', () => {
     expect(screen.getAllByText('开启后可设置内核、账号与模型').length).toBeGreaterThan(0);
     expect(document.querySelector('[data-row="svc"]')?.getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('region', { name: '模型' })).toBeTruthy();
-    expect(screen.getByRole('switch', { name: 'AI 对话' }).getAttribute('aria-disabled')).toBeNull();
+    expect(within(state()).getByRole('button', { name: '前往配置' }).getAttribute('aria-disabled')).toBeNull();
   });
 });
 
@@ -754,7 +764,7 @@ describe('a row whose plug-in is off', () => {
     render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, 'plugins.screen_reading': false } } }}><KeysGroup /></Harness>);
     const row = document.querySelector('[data-row="hk_look"]') as HTMLElement;
     expect(row.getAttribute('aria-disabled')).toBe('true');
-    expect(row.textContent).toContain('「屏幕识读」已关闭，在「隐私」开启');
+    expect(row.textContent).toContain('「屏幕识读」已关闭，在「功能」开启');
   });
 });
 
@@ -778,7 +788,7 @@ describe('内核 card on plugin_off', () => {
     const goRow = vi.fn();
     render(<Harness d={offWith(false)} goRow={goRow}><KernelGroup /></Harness>);
     const card = document.querySelector('[data-row="kcur"]') as HTMLElement;
-    expect(card.textContent).toContain('「AI 对话」已关闭，在「内核」开启');
+    expect(card.textContent).toContain('「AI 对话」已关闭，在「功能」开启');
     expect(card.textContent).not.toContain('需重启后台服务后生效');
     await click(within(card).getByRole('button', { name: '前往开启' }));
     expect(goRow).toHaveBeenCalledWith('plugins.light_ai');
@@ -789,7 +799,7 @@ describe('内核 card on plugin_off', () => {
     const card = document.querySelector('[data-row="kcur"]') as HTMLElement;
     await click(within(card).getByRole('button', { name: '重新检测' }));
     const toast = screen.getByTestId('toast').textContent;
-    expect(toast).toContain('「AI 对话」已关闭，在「内核」开启');
+    expect(toast).toContain('「AI 对话」已关闭，在「功能」开启');
     expect(toast).not.toContain('需重启后台服务后生效');
   });
 
@@ -832,7 +842,7 @@ describe('agentd rows before their settings are read', () => {
   it('names the AI switch as the cause while both of its plug-ins are off', () => {
     setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
     render(<SettingsHost native={d.native} models={d.models}><GeneralGroup /></SettingsHost>);
-    expect(document.querySelector('[data-row="replyLang"] [title="「AI 对话」已关闭，在「内核」开启"]')).not.toBeNull();
+    expect(document.querySelector('[data-row="replyLang"] [title="「AI 对话」已关闭，在「功能」开启"]')).not.toBeNull();
   });
 });
 

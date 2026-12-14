@@ -6,7 +6,7 @@ import { resolveWorkRoute } from '../../src/shell/resolveWorkRoute';
 const only = (...on: Array<keyof PluginState>): PluginState =>
   Object.fromEntries(Object.keys(DEFAULT_PLUGINS).map((id) => [id, on.includes(id as keyof PluginState)])) as PluginState;
 
-const BRIEF_SWITCH = { page: 'settings', group: 'privacy', item: 'plugins.daily_brief' };
+const BRIEF_SWITCH = { page: 'settings', group: 'perm', item: 'plugins.daily_brief' };
 
 describe('resolveWorkRoute', () => {
   it('with 每日简报 on keeps the briefing targets', () => {

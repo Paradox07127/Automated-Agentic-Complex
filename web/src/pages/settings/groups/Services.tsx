@@ -16,7 +16,6 @@ import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
 import { GROUP_LABEL, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
-import { SetSection } from '../SetSection';
 import { ComponentLine, Progress, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
@@ -25,6 +24,8 @@ import rows from '../rows.module.css';
 import styles from './Services.module.css';
 
 export interface ServicesGroupProps {
+  /** The cards shown, each where the feature it serves is set. */
+  ids: readonly ServiceCard[];
   /** The saved records, as config.json holds them. */
   records: Record<ServiceId, ServiceRecord>;
   runtimes: Record<ServiceId, RuntimeService | null>;
@@ -40,6 +41,8 @@ export interface ServicesGroupProps {
 
 /** Each card and what uses it; the voice card holds the three voice interfaces' services. */
 const SERVICES = ['tts', 'motion', 'mocap', 'llm'] as const;
+
+export type ServiceCard = (typeof SERVICES)[number];
 
 const MODES: ServiceMode[] = ['off', 'url', 'ssh', 'local'];
 /** A voice interface's service has no 关闭: picking another interface stops using it. */
@@ -71,9 +74,9 @@ const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.sta
 /** The service each voice interface connects to. */
 const INTERFACE_SERVICE: Record<VoiceInterface, ServiceId> = { gsv: 'tts_api', openai: 'tts_openai', sync: 'tts' };
 
-/** 服务: one card per service; a change is a draft of the page, applied whole with the bottom bar. A card nothing uses now is one
+/** One card per service; a change is a draft of the page, applied whole with the bottom bar. A card nothing uses now is one
  *  line saying when it is used, opened when search or a link lands on it. */
-export function ServicesGroup({ records, runtimes, disabled, components, ...on }: ServicesGroupProps) {
+export function ServicesGroup({ ids, records, runtimes, disabled, components, ...on }: ServicesGroupProps) {
   const { t } = useTranslation('settingsGroups');
   const { model, item } = useSettings();
   // A feature saved on opens its card before the restart, as its band does.
@@ -90,11 +93,8 @@ export function ServicesGroup({ records, runtimes, disabled, components, ...on }
     return id === 'llm' && !llmUsed ? i18next.t('settings:fold.llm', { name: SERVICE_NAME[id] }) : null;
   };
   return (
-    <SetSection
-      title={t('services.section')}
-      info={t('services.info')}
-    >
-      {SERVICES.map((id) => {
+    <>
+      {ids.map((id) => {
         if (id === 'tts') return <VoiceCard key={id} use={t(`services.use.${id}`)} records={records} runtimes={runtimes} disabled={disabled} components={components} {...on} />;
         const fold = folded(id);
         return fold ? (
@@ -105,7 +105,7 @@ export function ServicesGroup({ records, runtimes, disabled, components, ...on }
           <Service key={id} id={id} use={t(`services.use.${id}`)} record={records[id]} runtime={runtimes[id]} disabled={disabled} {...on} />
         );
       })}
-    </SetSection>
+    </>
   );
 }
 

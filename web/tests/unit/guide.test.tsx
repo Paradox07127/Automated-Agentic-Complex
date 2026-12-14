@@ -228,7 +228,7 @@ describe('startTour', () => {
     rerender(view('settings'));
     const row = anchor('unused', { left: 200, top: 200, width: 600, height: 48 });
     delete row.dataset.guide;
-    row.dataset.navTarget = 'set-plugins.light_ai';
+    row.dataset.navTarget = 'set-aiState';
     await waitFor(() => expect(card()).not.toBeNull(), { timeout: 3000 });
     expect(card()?.getAttribute('data-guide-card')).toBe('teach-model');
     fireEvent.keyDown(window, { key: 'Escape' });

@@ -117,7 +117,7 @@ describe('视频动捕', () => {
     mocapService('off');
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await click(await screen.findByRole('button', { name: /去连接/ }));
-    expect(window.location.hash).toContain('/settings?group=services&item=svc_mocap');
+    expect(window.location.hash).toContain('/settings?group=perm&item=svc_mocap');
   });
 
   it('picks a video, runs mocap.captureVideo without the face the preview cannot play, displays quality summary, and plays the clip', async () => {

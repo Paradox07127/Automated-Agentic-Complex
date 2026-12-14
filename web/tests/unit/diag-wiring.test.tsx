@@ -227,7 +227,7 @@ describe('diag model', () => {
 
   it('keeps sharing turned off and a muted voice out of the issues', () => {
     expect(issuesOf({ ...CAPABILITIES, items: { voice: { state: 'degraded', reason: 'muted' }, share_page_text: { state: 'unavailable', reason: 'off' } } })).toEqual([]);
-    expect(issuesOf(CAPABILITIES).map((i) => [i.id, i.to])).toEqual([['voice', { page: 'settings', group: 'speak', item: 'tts' }]]);
+    expect(issuesOf(CAPABILITIES).map((i) => [i.id, i.to])).toEqual([['voice', { page: 'settings', group: 'perm', item: 'tts' }]]);
   });
 
   it('names the voice reasons agentd sends, by prefix for the ones with a tail', () => {

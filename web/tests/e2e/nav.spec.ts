@@ -25,7 +25,7 @@ test('diag voice row ↗ lands on the voice source row in settings', async ({ pa
   const errors = collectErrors(page);
   await page.goto('main.html#/diag?plugins=all&still=1');
   await page.locator('[data-row="voice"]').getByRole('button', { name: '设置 › 交流' }).click();
-  await expectLanding(page, /#\/settings\?.*group=speak.*item=tts/, 'set-tts');
+  await expectLanding(page, /#\/settings\?.*group=perm.*item=tts/, 'set-tts');
   expect(errors).toEqual([]);
 });
 

@@ -192,7 +192,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
       attachDisabled={attachment?.kind === 'window'}
       noMemory={noMemory}
       onAttach={look ? setAttach : undefined}
-      onLookOff={look ? undefined : () => settings({ page: 'settings', group: 'privacy', item: 'plugins.screen_reading' })}
+      onLookOff={look ? undefined : () => settings({ page: 'settings', group: 'perm', item: 'plugins.screen_reading' })}
       unlinked={unlinked}
       onNoMemory={setNoMemory}
       error={error}

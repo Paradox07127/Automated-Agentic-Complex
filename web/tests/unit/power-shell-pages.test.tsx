@@ -114,7 +114,7 @@ describe('每日简报 off', () => {
     expect(document.querySelector('[inert] [data-page="overview"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
-    expect(hashQuery().get('group')).toBe('privacy');
+    expect(hashQuery().get('group')).toBe('perm');
     expect(hashQuery().get('item')).toBe('plugins.daily_brief');
   });
 
@@ -143,7 +143,7 @@ describe('每日简报 blocks', () => {
     expect(hashQuery().get('group')).toBe('perm');
     expect(hashQuery().get('item')).toBe('plugins.personal_agent');
     fireEvent.click(within(strip).getByRole('button', { name: '开启智能体会话' }));
-    expect(hashQuery().get('group')).toBe('privacy');
+    expect(hashQuery().get('group')).toBe('perm');
     expect(hashQuery().get('item')).toBe('plugins.coding_sessions');
   });
 
@@ -179,7 +179,7 @@ describe('任务 off', () => {
     expect(strip.textContent).toContain('已关闭');
     expect(strip.textContent).toContain('智能体会话还没开启。在「设置 › 隐私」中开启后，这里显示');
     fireEvent.click(within(strip).getByRole('button', { name: /前往开启/ }));
-    expect(hashQuery().get('group')).toBe('privacy');
+    expect(hashQuery().get('group')).toBe('perm');
     expect(hashQuery().get('item')).toBe('plugins.coding_sessions');
   });
 });

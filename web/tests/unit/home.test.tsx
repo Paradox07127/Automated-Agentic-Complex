@@ -434,7 +434,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect(talk.querySelector('[data-icon="lock"]')).toBeTruthy();
     expect(talk.getAttribute('aria-description')).toBe('已关闭：请在设置中开启「AI 对话」');
     fireEvent.click(talk);
-    expect(window.location.hash).toMatch(/^#\/settings\?group=kernel&item=plugins\.light_ai/);
+    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.light_ai/);
   });
 
   it('with 每日简报 off opens on no 已关闭 block or mark: the disc shows her state alone, and the bar keeps 每日简报 locked by 打开对话', async () => {
@@ -453,7 +453,7 @@ describe('home with the plug-ins at their defaults', () => {
     fireEvent.click(talk!);
     expect(window.location.hash).toMatch(/^#\/chat\?/);
     fireEvent.click(brief!);
-    expect(window.location.hash).toMatch(/^#\/settings\?group=privacy&item=plugins\.daily_brief/);
+    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.daily_brief/);
     const disc = screen.getByRole('region', { name: '现在' });
     await vi.waitFor(() => expect(disc.textContent).toBe('坐姿待机 │ 心情低落'));
     expect(disc.querySelector('time')).toBeNull();
@@ -564,7 +564,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect(window.location.hash).toMatch(/^#\/tasks\??$/);
     window.location.hash = '';
     fireEvent.click(screen.getByRole('button', { name: /^提醒：.+ \S+$/ }));
-    expect(window.location.hash).toBe('#/settings?group=privacy&item=plugins.daily_brief&focus=set-plugins.daily_brief');
+    expect(window.location.hash).toBe('#/settings?group=perm&item=plugins.daily_brief&focus=set-plugins.daily_brief');
     expect(screen.queryByRole('button', { name: '提醒' })).toBeNull();
   });
 

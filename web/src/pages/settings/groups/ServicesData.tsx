@@ -8,9 +8,8 @@ import { Region, type RegionSource } from '../../../ui';
 import { readServices } from '../api';
 import { useSettings } from '../ctx';
 import { SERVICE_NAME } from '../servicesDraft';
-import { ComponentsSection, useComponents } from './Components';
-import { NetworkSection } from './Network';
-import { ServicesGroup } from './Services';
+import type { Components } from './Components';
+import { ServicesGroup, type ServiceCard } from './Services';
 
 type Act = 'start' | 'stop' | 'restart';
 /** ensure_failed and stop_failed say nothing beyond the verb; the script's line, when there is one, says why. */
@@ -22,18 +21,16 @@ const ACT_REASON: Record<Extract<ServiceActionResult, { ok: false }>['error'], '
   stop_failed: null,
 };
 
-/** 服务: config.json's `services` through the shell's `services.*`, with each one's state from app.runtime; read again after each 应用.
- *  Then 组件 and 网络, which do not wait for the services' read; the voice card shows the built-in engine of 组件's read. */
-export function ServicesData() {
+/** config.json's `services` through the shell's `services.*`, with each one's state from app.runtime; read again after each 应用. One per page. */
+export function useServices() {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, goPage } = useSettings();
+  const { model, goPage } = useSettings();
   const devMode = useDevMode();
   const [records, setRecords] = useState<RegionSource<Record<ServiceId, ServiceRecord>>>({ status: 'pending', data: undefined });
   const [busy, setBusy] = useState(false);
   // app.runtime's `services`, read again after an op.
   const [runtime, rereadRuntimes] = useRuntimeSnapshot();
   const runtimes = runtime?.services;
-  const components = useComponents();
 
   const read = useCallback(
     () =>
@@ -66,27 +63,30 @@ export function ServicesData() {
     setBusy(false);
   };
 
+  return {
+    records: { ...records, refetch: read },
+    runtimes: {
+      tts: runtimes?.tts ?? null, tts_api: runtimes?.tts_api ?? null, tts_openai: runtimes?.tts_openai ?? null,
+      motion: runtimes?.motion ?? null, mocap: runtimes?.mocap ?? null, llm: runtimes?.llm ?? null,
+    },
+    busy,
+    onStart: (id: ServiceId) => void run('start')(id),
+    onStop: (id: ServiceId) => void run('stop')(id),
+    onRestart: (id: ServiceId) => void run('restart')(id),
+    onLogs: devMode ? () => goPage({ page: 'diag', tab: 'logs', src: 'services' }) : undefined,
+  };
+}
+
+export type Services = ReturnType<typeof useServices>;
+
+/** The cards `ids` under the services' read; the voice card shows the built-in engine of 组件's read. */
+export function ServiceCards({ s, ids, components }: { s: Services; ids: readonly ServiceCard[]; components?: Components }) {
+  const { t } = useTranslation('settingsGroups');
+  const { ro } = useSettings();
+  const { records, busy, ...on } = s;
   return (
-    <>
-      <Region q={{ ...records, refetch: read }} what={t('services.section')} reserve={{ rows: 6 }}>
-        {(data) => (
-          <ServicesGroup
-            records={data}
-            runtimes={{
-              tts: runtimes?.tts ?? null, tts_api: runtimes?.tts_api ?? null, tts_openai: runtimes?.tts_openai ?? null,
-              motion: runtimes?.motion ?? null, mocap: runtimes?.mocap ?? null, llm: runtimes?.llm ?? null,
-            }}
-            components={components}
-            onStart={(id) => void run('start')(id)}
-            onStop={(id) => void run('stop')(id)}
-            onRestart={(id) => void run('restart')(id)}
-            onLogs={devMode ? () => goPage({ page: 'diag', tab: 'logs', src: 'services' }) : undefined}
-            disabled={ro || busy}
-          />
-        )}
-      </Region>
-      <ComponentsSection c={components} />
-      <NetworkSection />
-    </>
+    <Region q={records} what={t('services.section')} reserve={{ rows: 6 }}>
+      {(data) => <ServicesGroup ids={ids} records={data} components={components} {...on} disabled={ro || busy} />}
+    </Region>
   );
 }

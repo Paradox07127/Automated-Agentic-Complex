@@ -245,15 +245,15 @@
   },
   "tts_token_missing": {
     "reason": "The voice service has an address but no token yet",
-    "next": "Enter the voice service token in Settings › Communication"
+    "next": "Enter the voice service token in Settings › Features"
   },
   "blacklist_pattern_invalid": {
     "reason": "A window-title rule in the exclude list is written wrongly; until it is fixed, she sees no window that has a title",
-    "next": "Fix this rule in Settings › Privacy; the error details name the rule"
+    "next": "Fix this rule in Settings › Privacy & Data; the error details name the rule"
   },
   "blacklist_unreadable": {
     "reason": "The exclude list can’t be read; until it’s fixed, the Operator sees no windows",
-    "next": "Save the exclude list again in Settings › Privacy"
+    "next": "Save the exclude list again in Settings › Privacy & Data"
   },
   "timeout": {
     "reason": "This request waited too long without a reply and timed out",

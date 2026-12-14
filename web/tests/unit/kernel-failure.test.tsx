@@ -42,7 +42,7 @@ describe('kernel failure text', () => {
 
   it('a failed run says what its provider error was, in the display language', () => {
     expect(runFailure(run({ error: 'failed', failure: { code: 'quota_exhausted', public_message: '…' } }))?.reason).toBe('模型账号余额不足或额度已用完，请充值或换个账号');
-    expect(runFailure(run({ error: 'failed', failure: { code: 'provider_overloaded', public_message: '…' } }))?.reason).toBe('模型服务现在太忙，暂时接不了请求，过一会儿再试；一直这样可以在设置的「内核」页换个模型');
+    expect(runFailure(run({ error: 'failed', failure: { code: 'provider_overloaded', public_message: '…' } }))?.reason).toBe('模型服务现在太忙，暂时接不了请求，过一会儿再试；一直这样可以在设置的「AI 引擎」页换个模型');
   });
 });
 

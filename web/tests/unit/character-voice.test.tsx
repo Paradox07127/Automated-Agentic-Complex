@@ -443,7 +443,7 @@ describe('声线 tab on each voice interface', () => {
     expect(sent('PUT', '/characters/si/voice')).toEqual([{ tuning: { ...UNSET_TUNING, reference_id: 'reference-2' } }]);
     expect(screen.getByRole('button', { name: '高级参数' })).toBeTruthy();
     await act(async () => void fireEvent.click(within(iface).getByRole('button', { name: '前往服务' })));
-    expect(window.location.hash).toContain('#/settings?group=services&item=svc_tts');
+    expect(window.location.hash).toContain('#/settings?group=perm&item=svc_tts');
   });
 
   it('built in: a reference saved under another interface reads as the one speech uses, and 播放参考音频 plays that', async () => {

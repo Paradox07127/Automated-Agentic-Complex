@@ -96,7 +96,7 @@ export function Overview(p: OverviewProps) {
           tone="warning"
           message={p.textOnly ? t('overview.screenOffTextOnly') : t('overview.screenOff')}
           extra={
-            <Btn size="sm" onClick={() => p.go({ page: 'settings', group: 'perm', item: 'screenRecording' })}>
+            <Btn size="sm" onClick={() => p.go({ page: 'settings', group: 'privacy', item: 'screenRecording' })}>
               {t('common:actions.goToSettings')}
             </Btn>
           }
@@ -255,7 +255,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     sub: [tts ? (voiceSource(tts.provider) ?? 'TTS') : 'TTS', p.d?.mouth_voice.muted ? t('diag:shared.muted') : null].filter(Boolean).join(' │ '),
     child: services.length > 0 ? 'mid' : 'last',
     micro: 'TTS',
-    go: { label: t('diag:overview.voice.go'), external: true, onClick: () => p.go({ page: 'settings', group: 'speak', item: 'tts' }) },
+    go: { label: t('diag:overview.voice.go'), external: true, onClick: () => p.go({ page: 'settings', group: 'perm', item: 'tts' }) },
     ...(gone
       ? { state: 'idle' as const, stateLabel: unknown, why: t('diag:overview.voice.gone'), dim: true }
       : v === 'unreachable'
@@ -292,7 +292,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     why: s.backoff_s != null ? t('diag:overview.restartIn', { count: s.backoff_s }) : t('diag:overview.service.why'),
     actions:
       lampOf(s) === 'ok' ? undefined : (
-        <Btn size="sm" go onClick={() => p.go({ page: 'settings', group: 'services', item: `svc_${s.key}` })}>
+        <Btn size="sm" go onClick={() => p.go({ page: 'settings', group: s.key === 'llm' ? 'kernel' : 'perm', item: `svc_${s.key}` })}>
           {t('common:actions.goToSettings')}
         </Btn>
       ),

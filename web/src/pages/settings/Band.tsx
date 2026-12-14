@@ -101,7 +101,7 @@ export function Band({ plugin, fold, open, restartable = true, also, onFlip, chi
         </div>
         <div className={band.bctl}>
           {need.map((p) => (
-            <button key={p.kind} type="button" className={band.need} data-miss="" title={t('bandRow.missingPerm', { perm: p.label })} onClick={() => goRow(p.kind, 'perm')}>
+            <button key={p.kind} type="button" className={band.need} data-miss="" title={t('bandRow.missingPerm', { perm: p.label })} onClick={() => goRow(p.kind)}>
               ✕ {p.label}
             </button>
           ))}

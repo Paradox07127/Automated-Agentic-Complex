@@ -170,7 +170,7 @@ export function OverviewPage() {
               reason={t('page.runningOff')}
               action={{ label: t('page.turnOn', { name: t('plugins:personal_agent') }), onClick: () => go({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' }) }}
               more={
-                <Btn variant="ghost" size="sm" onClick={() => go({ page: 'settings', group: 'privacy', item: 'plugins.coding_sessions' })}>
+                <Btn variant="ghost" size="sm" onClick={() => go({ page: 'settings', group: 'perm', item: 'plugins.coding_sessions' })}>
                   {t('page.turnOn', { name: t('plugins:coding_sessions') })}
                 </Btn>
               }

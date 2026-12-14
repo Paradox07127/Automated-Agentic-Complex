@@ -115,8 +115,8 @@ export function DockRoot() {
   // 说话 greyed for the microphone and 屏幕识读 greyed for its plug-in open their setting rows.
   const pickOff = (id: string) => {
     if (readPresence(presence).offline) return;
-    if (id === 'talk' && state?.pips.voice === 'denied') bridge.window.openMain(navRoute({ page: 'settings', group: 'perm', item: 'microphone' }));
-    else if (id === 'look' && state && !state.plugins.includes('screen_reading')) bridge.window.openMain(navRoute({ page: 'settings', group: 'privacy', item: 'plugins.screen_reading' }));
+    if (id === 'talk' && state?.pips.voice === 'denied') bridge.window.openMain(navRoute({ page: 'settings', group: 'privacy', item: 'microphone' }));
+    else if (id === 'look' && state && !state.plugins.includes('screen_reading')) bridge.window.openMain(navRoute({ page: 'settings', group: 'perm', item: 'plugins.screen_reading' }));
   };
 
   const dock = state?.dock;

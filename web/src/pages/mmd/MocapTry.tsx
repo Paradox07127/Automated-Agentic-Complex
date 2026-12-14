@@ -393,7 +393,7 @@ export function MocapTry(p: MocapTryProps) {
     if (off) {
       return (
         <div className={styles.connect} data-mocap="off">
-          <YellowKey label={t('mocap.connect')} icon="sync" onClick={() => navigate({ page: 'settings', group: 'services', item: 'svc_mocap' })} />
+          <YellowKey label={t('mocap.connect')} icon="sync" onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_mocap' })} />
         </div>
       );
     }

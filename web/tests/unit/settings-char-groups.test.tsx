@@ -64,12 +64,12 @@ describe('settings 行为 and 画面', () => {
   it('come right after 通用 in the group tabs', async () => {
     expect(SETTING_GROUPS.slice(0, 3).map((g) => [g.id, g.label])).toEqual([
       ['general', '通用'],
-      ['behavior', '行为'],
+      ['behavior', '角色与桌面'],
       ['render', '画面'],
     ]);
     mount(SettingsPage, '&group=general');
     const tabs = await screen.findByRole('tablist', { name: '设置分组' });
-    expect(within(tabs).getAllByRole('tab').slice(0, 3).map((t) => t.textContent)).toEqual(['通用', '行为', '画面']);
+    expect(within(tabs).getAllByRole('tab').slice(0, 3).map((t) => t.textContent)).toEqual(['通用', '角色与桌面', '画面']);
   });
 
   for (const group of ['behavior', 'render'] as const) {

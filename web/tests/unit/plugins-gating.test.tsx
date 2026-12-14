@@ -1,7 +1,7 @@
 // Plug-ins decide which ⌘K actions and settings rows a user can use; 开发者模式 decides which developer pages are listed.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -125,17 +125,19 @@ describe('settings rows of a plug-in', () => {
     }
   });
 
-  it('leave 隐私 with the outbound plate, the folded bands and the redaction switch, and hide no group', async () => {
+  it('leave 隐私与数据 with the outbound plate and the redaction switch, the folded bands on 功能, and hide no group', async () => {
     await mount('&group=privacy');
     expect(await screen.findByRole('switch', { name: '发送前脱敏敏感信息' })).toBeTruthy();
     for (const gone of ['允许读取窗口文本', '屏幕识读时附带截图']) expect(screen.queryByRole('switch', { name: gone })).toBeNull();
     expect(document.querySelector('[data-row="out"]')).not.toBeNull();
-    // Besides the bands' own switches, 键鼠计数 is the only reading left: the coarse beat reads it with screen awareness off.
+    // 键鼠计数 is the only reading left here: the coarse beat reads it with screen awareness off.
     const rows = [...document.querySelectorAll('[data-row]:not([data-row^="plugins."])')].filter((r) => r.querySelector('[role="switch"]'));
     expect(rows.map((r) => r.getAttribute('data-row'))).toEqual(['keys', 'mask']);
-    expect(screen.getByText(/^开启后可设置：窗口文本/)).toBeTruthy();
     const nav = screen.getByRole('tablist', { name: '设置分组' });
-    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '行为', '画面', '交流', '功能', '隐私', '内核', '服务', '快捷键', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '角色与桌面', '画面', '功能', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
+    cleanup();
+    await mount('&group=perm');
+    expect(await screen.findByText(/^开启后可设置：窗口文本/)).toBeTruthy();
   });
 
   it('keep developer rows out of 开发者模式 off', async () => {
@@ -200,25 +202,22 @@ describe('core pages with the plug-ins at their defaults', () => {
 describe('settings › the plug-in bands', () => {
   const band = (id: string) => document.querySelector(`[data-row="plugins.${id}"]`) as HTMLElement;
 
-  it('give plug-ins a band with a switch each in the group they affect; AI has its one 「AI 对话」 switch instead', async () => {
-    const bands: Record<string, string[]> = {
-      perm: ['电脑操作', '派发任务与定时任务', '外部智能体接入', '动作生成', '视频动捕', '高精度三维场景'],
-      privacy: ['屏幕感知', '屏幕识读', '智能体会话', '每日简报功能'],
-      kernel: ['AI 对话'],
-      speak: ['语音'],
-    };
-    for (const [group, names] of Object.entries(bands)) {
-      await mount(`&group=${group}`);
-      await screen.findAllByRole('switch');
-      if (group === 'kernel') await screen.findByRole('switch', { name: 'AI 对话' });
-      const shown = [...document.querySelectorAll('[data-row^="plugins."]')];
-      expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label')), group).toEqual(names);
-      cleanup();
-    }
+  it('give plug-ins a band with a switch each on 功能; AI has its one 「AI 对话」 switch instead, which AI 引擎 only reports', async () => {
+    await mount('&group=perm');
+    await screen.findByRole('switch', { name: 'AI 对话' });
+    const shown = [...document.querySelectorAll('[data-row^="plugins."]')];
+    expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label'))).toEqual([
+      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '电脑操作', '派发任务与定时任务', '外部智能体接入', '动作生成', '视频动捕', '高精度三维场景',
+    ]);
+    cleanup();
+    await mount('&group=kernel');
+    await waitFor(() => expect(document.querySelector('[data-row="aiState"]')).not.toBeNull());
+    expect(document.querySelectorAll('[data-row^="plugins."]')).toHaveLength(0);
+    cleanup();
     // A band shows only the permissions it needs and lacks, each a ✕ chip; granted ones are left to its ⓘ.
     const perms = getBridge().permissions;
     vi.spyOn(perms, 'status').mockResolvedValue({ ...(await perms.status()), accessibility: 'denied' });
-    await mount('&group=privacy');
+    await mount('&group=perm');
     await screen.findAllByRole('switch');
     expect(await within(band('screen_awareness')).findByRole('button', { name: '✕ 辅助功能' })).toBeTruthy();
     expect(within(band('screen_awareness')).queryByRole('button', { name: /屏幕录制/ })).toBeNull();
@@ -227,7 +226,7 @@ describe('settings › the plug-in bands', () => {
 
   it('writes plugins.<id> and keeps running plug-in state unchanged until backend restarts', async () => {
     const save = vi.spyOn(getBridge().settings, 'save');
-    await mount('&group=privacy');
+    await mount('&group=perm');
     await screen.findAllByRole('switch');
     const sw = within(band('daily_brief')).getByRole('switch', { name: '每日简报功能' });
     expect(getPlugins().daily_brief).toBe(false);

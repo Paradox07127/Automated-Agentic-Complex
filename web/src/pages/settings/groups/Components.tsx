@@ -115,7 +115,7 @@ function unlaunched(used: readonly ComponentInUse[], body: WireComponents): stri
 /**
  * The components the shell runs with, merged with agentd's catalog and store. GET /components is read on mount, after
  * each action and every second while a job runs. Once no job runs, a finished install or a removal the shell does not launch
- * with yet restarts the backend once, so its next launch resolves the new composition. One per page: 组件 and the voice card share it.
+ * with yet restarts the backend once, so its next launch resolves the new composition. One per page: 组件 on 关于, the voice card on 功能.
  */
 export function useComponents() {
   const { t } = useTranslation('settingsGroups');

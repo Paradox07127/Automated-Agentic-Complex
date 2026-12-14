@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { resetVoice, retryVoiceBase } from '../../../bridge/agentd';
 import { voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
@@ -14,14 +14,24 @@ import { SetSection } from '../SetSection';
 import { QuietHoursRow, useProactiveSettings } from './SpeakCompanion';
 import { SpeakWhenRow } from './SpeakWhen';
 
-/** 交流: the voice plug-in, whether replies are read out and by which provider, and when she speaks up. */
-export function SpeakGroup() {
-  const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro: groupRo, agentdOff, diag, goRow, reload } = useSettings();
+/** When she speaks up: 主动交互 and, under a level, 免打扰时段. */
+export function ProactiveRows() {
+  const { ro: groupRo, agentdOff } = useSettings();
   // The proactive rows write to agentd.
   const ro = groupRo || agentdOff;
-  const c = useControls();
   const ps = useProactiveSettings();
+  return (
+    <SpeakWhenRow ps={ps} disabled={ro}>
+      <QuietHoursRow ps={ps} disabled={ro} />
+    </SpeakWhenRow>
+  );
+}
+
+/** 语音: the voice plug-in, whether replies are read out and by which provider, then `children`, the voice service's card. */
+export function SpeakVoiceSection({ children }: { children?: ReactNode }) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { model, ro: groupRo, agentdOff, diag, goRow, reload } = useSettings();
+  const c = useControls();
 
   // A reset's state holds until the next /diag/state read replaces diag.voice.
   const [reset, setReset] = useState<{ from: Voice | null; voice: Voice; source: DiagView['voiceSource'] } | null>(null);
@@ -42,7 +52,7 @@ export function SpeakGroup() {
   };
   const down = voice?.state === 'unreachable';
   const local = source?.provider === 'local-gsv';
-  // While agentd runs no provider, the one picked in 服务.
+  // While agentd runs no provider, the one picked on the voice card.
   const providerName = (source && voiceSource(source.provider)) ?? VOICE_PROVIDERS.find((p) => p.value === model.value('voiceProvider'))?.label ?? null;
   // agentd updates mute live when saved; diag.muted reflects runtime temporary mute vs saved setting.
   const muteNote = diag.muted == null || diag.muted === (model.value('mute') === true) ? null : t('speak.muteMismatch');
@@ -58,68 +68,61 @@ export function SpeakGroup() {
   const lamp = voice ? voiceLamp(voice, retryLeft) : null;
 
   return (
-    <>
-      <SetSection title={t('speak.voiceSection')}>
-        <Band plugin="voice" fold={[labelOf('mute'), labelOf('voice_volume'), labelOf('tts')].join(t('shared.listSep'))}>
-          <SetRow
-            id="mute"
-            title={labelOf('mute')}
-            desc={muteNote ?? t('speak.muteDesc')}
-            descTone={muteNote ? 'attention' : undefined}
-            info={t('speak.muteInfo')}
-            indent
-            control={
-              <>
-                {diag.muted && <StatusTag state="waiting" label={t('speak.muted')} />}
-                <Switch checked={mute === false} label={labelOf('mute')} disabled={groupRo || typeof mute !== 'boolean'} onChange={(on) => model.set('mute', !on)} />
-              </>
-            }
-          />
-          <SetRow
-            id="voice_volume"
-            title={labelOf('voice_volume')}
-            desc={t('speak.volumeDesc')}
-            info={t('speak.volumeInfo')}
-            indent
-            control={c.slider('voice_volume')}
-          />
-          <SetRow
-            id="tts"
-            title={labelOf('tts')}
-            desc={
-              <>
-                {providerName && <span>{providerName}</span>} {lamp && <StatusTag state={lamp[0]} label={lamp[1]} />}
-              </>
-            }
-            descTone={lamp?.[0] === 'broken' ? 'bad' : undefined}
-            indent
-            control={
-              <>
-                {local && down ? (
-                  <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={retryLocal}>
-                    {t('common:actions.retry')}
-                  </Btn>
-                ) : (
-                  (down || voice?.state === 'cold') && (
-                    <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={reconnect}>
-                      {t('shared.reconnect')}
-                    </Btn>
-                  )
-                )}
-                <Btn go onClick={() => goRow('svc_tts', 'services')}>
-                  {t('speak.goServices')}
+    <SetSection title={t('speak.voiceSection')}>
+      <Band plugin="voice" fold={[labelOf('mute'), labelOf('voice_volume'), labelOf('tts')].join(t('shared.listSep'))}>
+        <SetRow
+          id="mute"
+          title={labelOf('mute')}
+          desc={muteNote ?? t('speak.muteDesc')}
+          descTone={muteNote ? 'attention' : undefined}
+          info={t('speak.muteInfo')}
+          indent
+          control={
+            <>
+              {diag.muted && <StatusTag state="waiting" label={t('speak.muted')} />}
+              <Switch checked={mute === false} label={labelOf('mute')} disabled={groupRo || typeof mute !== 'boolean'} onChange={(on) => model.set('mute', !on)} />
+            </>
+          }
+        />
+        <SetRow
+          id="voice_volume"
+          title={labelOf('voice_volume')}
+          desc={t('speak.volumeDesc')}
+          info={t('speak.volumeInfo')}
+          indent
+          control={c.slider('voice_volume')}
+        />
+        <SetRow
+          id="tts"
+          title={labelOf('tts')}
+          desc={
+            <>
+              {providerName && <span>{providerName}</span>} {lamp && <StatusTag state={lamp[0]} label={lamp[1]} />}
+            </>
+          }
+          descTone={lamp?.[0] === 'broken' ? 'bad' : undefined}
+          indent
+          control={
+            <>
+              {local && down ? (
+                <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={retryLocal}>
+                  {t('common:actions.retry')}
                 </Btn>
-              </>
-            }
-          />
-        </Band>
-      </SetSection>
-
-      <SetSection title={t('speak.proactiveSection')}>
-        <SpeakWhenRow ps={ps} disabled={ro}>
-          <QuietHoursRow ps={ps} disabled={ro} />
-        </SpeakWhenRow>
-      </SetSection>
-    </>
+              ) : (
+                (down || voice?.state === 'cold') && (
+                  <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={reconnect}>
+                    {t('shared.reconnect')}
+                  </Btn>
+                )
+              )}
+              <Btn go onClick={() => goRow('svc_tts')}>
+                {t('speak.goServices')}
+              </Btn>
+            </>
+          }
+        />
+      </Band>
+      {children}
+    </SetSection>
   );
 }

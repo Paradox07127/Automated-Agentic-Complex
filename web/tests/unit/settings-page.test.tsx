@@ -65,7 +65,7 @@ describe(' 说话: a row under 主动 while 主动 is not chosen', () => {
       seen.push(this);
     };
     try {
-      await mount('&group=speak&item=quiet_hours');
+      await mount('&group=perm&item=quiet_hours');
       const when = (await screen.findByRole('radiogroup', { name: '主动交互' })).closest('[data-row="speakWhen"]') as HTMLElement;
       expect(document.querySelector('[data-row="quiet_hours"]')).toBeNull();
       await waitFor(() => expect(when.className).toMatch(/hl/));
@@ -91,7 +91,7 @@ describe(' a setting with no row of its own', () => {
       seen.push(this);
     };
     try {
-      for (const [item, group, row] of [['agent_sessions', 'privacy', 'plugins.coding_sessions'], ['grain', 'privacy', 'wintext'],
+      for (const [item, group, row] of [['agent_sessions', 'perm', 'plugins.coding_sessions'], ['grain', 'perm', 'wintext'],
         ['beh.pat', 'behavior', 'beh.touch']] as const) {
         await mount(`&group=${group}&item=${item}`);
         await waitFor(() => expect(lit(row)).toMatch(/hl/));
@@ -109,7 +109,7 @@ describe(' a setting with no row of its own', () => {
       await mount('&group=general');
       await act(async () => fireEvent.click(await screen.findByRole('button', { name: '外部内核接入' })));
       const nav = await screen.findByRole('tablist', { name: '设置分组' });
-      await waitFor(() => expect(within(nav).getByRole('tab', { name: /内核/ }).getAttribute('aria-selected')).toBe('true'));
+      await waitFor(() => expect(within(nav).getByRole('tab', { name: /功能/ }).getAttribute('aria-selected')).toBe('true'));
       await waitFor(() => expect(lit('plugins.light_ai')).toMatch(/hl/));
     } finally {
       localStorage.clear();
@@ -123,7 +123,7 @@ describe(' states and navigation', () => {
     // Shown once above the group; disabled switches keep it as their hidden description.
     expect((await screen.findAllByText('读取设置失败，这一组暂不能修改')).filter((el) => !el.closest('[hidden]'))).toHaveLength(1);
     expect(screen.getByRole('region', { name: '外发总览' })).toBeTruthy();
-    expect(screen.getByRole('switch', { name: '记录操作时间线' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('switch', { name: '发送前脱敏敏感信息' }).getAttribute('aria-disabled')).toBe('true');
     cleanup();
     await mount('&state=error&group=kernel');
     expect(await screen.findByRole('region', { name: '当前内核' })).toBeTruthy();
@@ -144,16 +144,16 @@ describe(' states and navigation', () => {
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
     expect(screen.queryByRole('radiogroup', { name: '设置范围' })).toBeNull();
     expect(within(nav).getByRole('tab', { name: /通用/ }).getAttribute('aria-selected')).toBe('true');
-    expect(within(nav).getAllByRole('tab').map((t) => t.textContent?.replace(/[^一-龥A-Z]/g, '').slice(0, 3))).toEqual(['通用', '行为', '画面', '交流', '功能', '隐私', '内核', '服务', '快捷键', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.textContent?.replace(/[^一-龥A-Z]/g, '').slice(0, 3))).toEqual(['通用', '角色与', '画面', '功能', 'AI引', '隐私与', '快捷键', '关于']);
     for (const name of ['外观', '语言', '桌面显示', '启动']) expect(await screen.findByRole('region', { name })).toBeTruthy();
     await act(async () => fireEvent.click(within(nav).getByRole('tab', { name: /隐私/ })));
     expect(await screen.findByRole('region', { name: '外发总览' })).toBeTruthy();
   });
 
   it('says a tab\'s orange mark is for settings that need attention, and marks the row that set it', async () => {
-    await mount('&group=speak');
+    await mount('&group=perm');
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
-    const speak = within(nav).getByRole('tab', { name: /交流/ });
+    const speak = within(nav).getByRole('tab', { name: /功能/ });
     expect(within(speak).getByRole('img').getAttribute('aria-label')).toBe('有需要注意的设置（语音合成未连接）');
     await waitFor(() => expect(document.querySelector('[data-row="tts"] [data-k="attn"]')?.textContent).toBe('需要注意'));
   });
@@ -171,7 +171,7 @@ describe(' states and navigation', () => {
     let finish!: () => void;
     const fake = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = { ...fake, settings: { ...fake.settings, wipeLocalData: () => new Promise<void>((r) => (finish = r)) } };
-    await mount('&group=data');
+    await mount('&group=privacy');
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: '删除全部' })));
     const paper = () => screen.queryByRole('dialog');
     await act(async () => fireEvent.click(within(paper()!).getByRole('button', { name: '删除全部' })));

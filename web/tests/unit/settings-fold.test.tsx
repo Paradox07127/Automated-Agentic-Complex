@@ -12,7 +12,7 @@ import type { WireRuntimePublic } from '../../src/domain/wire';
 import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView, type RuntimeView } from '../../src/pages/settings/ctx';
-import { ActGroup } from '../../src/pages/settings/groups/Act';
+import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
@@ -65,7 +65,7 @@ describe('服务 cards of a feature that is off or not in use', () => {
   const draw = (over: Over = {}, records = RECORDS) =>
     render(
       <Host {...over}>
-        <ServicesGroup records={records} runtimes={NONE} onStart={vi.fn()} onStop={vi.fn()} onRestart={vi.fn()} disabled={false} />
+        <ServicesGroup ids={['tts', 'motion', 'mocap', 'llm']} records={records} runtimes={NONE} onStart={vi.fn()} onStop={vi.fn()} onRestart={vi.fn()} disabled={false} />
       </Host>,
     );
   const modes = (name: string) => screen.queryByRole('radiogroup', { name: `${name} 连接方式` });
@@ -267,7 +267,7 @@ describe('系统权限 a feature that is off needs', () => {
     // automation is denied, and only agent sessions, tasks and the other kernels use it.
     render(
       <Host perms={PERMISSIONS}>
-        <ActGroup />
+        <SeeGroup />
       </Host>,
     );
     expect(row('perms')!.textContent).toContain('开着的功能所需权限都已授予');
@@ -279,17 +279,17 @@ describe('系统权限 a feature that is off needs', () => {
     pluginsOn('coding_sessions');
     render(
       <Host perms={PERMISSIONS}>
-        <ActGroup />
+        <SeeGroup />
       </Host>,
     );
     expect(row('perms')!.textContent).toContain('1 项未授权');
     expect(row('automation')!.querySelector('[data-stub="StatusTag"]')!.getAttribute('data-tone')).not.toBe(tone);
   });
 
-  it('give the 功能 tab no 需要注意 mark', async () => {
+  it('give the 隐私与数据 tab no 需要注意 mark for them', async () => {
     await pluginsSaved();
     const root = createRootRoute({ component: SettingsPage });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&group=perm'] }) });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&group=privacy'] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />

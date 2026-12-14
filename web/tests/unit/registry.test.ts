@@ -26,7 +26,7 @@ describe('character settings search', () => {
 describe('settings keys another row writes', () => {
   it('each lands in the group of the row that writes it', () => {
     expect(Object.fromEntries(['agent_sessions', 'grain', 'proactive', 'speakUp', 'brief_daily', 'beh.pat', 'plugins.harness_bridge'].map((id) => [id, groupOf(id)])))
-      .toEqual({ agent_sessions: 'privacy', grain: 'privacy', proactive: 'speak', speakUp: 'speak', brief_daily: 'privacy', 'beh.pat': 'behavior', 'plugins.harness_bridge': 'kernel' });
+      .toEqual({ agent_sessions: 'perm', grain: 'perm', proactive: 'perm', speakUp: 'perm', brief_daily: 'perm', 'beh.pat': 'behavior', 'plugins.harness_bridge': 'perm' });
   });
 });
 

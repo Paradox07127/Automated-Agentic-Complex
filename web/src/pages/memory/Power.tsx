@@ -4,14 +4,15 @@ import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import { navigate } from '../../shell/nav';
+import { switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { PowerState } from '../../ui/game';
 
 /** A tab whose plug-in is off: the tab's content stays, greyed and inert, under a board that leads to its switch. */
-export function Off({ plugin, group = 'privacy', title, reason, children }: { plugin: PluginId; group?: 'privacy' | 'kernel' | 'perm'; title: string; reason: string; children: ReactNode }) {
+export function Off({ plugin, title, reason, children }: { plugin: PluginId; title: string; reason: string; children: ReactNode }) {
   const { t } = useTranslation('common');
   return (
-    <PowerState state="off" mode="page" title={title} reason={reason} action={{ label: t('actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group, item: `plugins.${plugin}` }) }}>
+    <PowerState state="off" mode="page" title={title} reason={reason} action={{ label: t('actions.turnOnInSettings'), onClick: () => navigate(switchRoute(plugin)) }}>
       {children}
     </PowerState>
   );

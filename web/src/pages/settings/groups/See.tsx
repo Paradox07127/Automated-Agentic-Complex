@@ -1,19 +1,17 @@
-import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { GameSeg } from '../../../ui/game';
-import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
-import { Band } from '../Band';
+import { getBridge, type PermissionKind } from '../../../bridge';
+import type { VisualStateKey } from '../../../domain/states';
+import i18next from '../../../i18n';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { ExcludeList } from '../ExcludeList';
-import { Switch, TimeField, timeText } from '../../../ui';
-import { optionsOf } from '../native';
+import { Btn, Fold, StatusTag } from '../../../ui';
 import { OutboundPlate } from '../Outbound';
-import { labelOf, useRowShown } from '../registry';
-import { pluginKey } from '../../../shell/plugins';
+import { PERM_TIP, permNeeded, type PermRow } from '../perms';
+import { labelOf, usePluginsOn, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
-import { HookRows } from './Hooks';
+import { DataSections } from './Data';
 import styles from '../groups.module.css';
 
 /** This launch's redaction counts, set into the masking row's sentence. */
@@ -30,135 +28,16 @@ function Redactions({ items }: { items: Array<{ label: string; count: number }> 
   );
 }
 
-/** 读取窗口文本: 仅应用状态 is the text switch off (a narrower level reads no text either), each finer level the switch on at that level. */
-function WinTextRow() {
-  const { t } = useTranslation('settingsGroups');
-  const { model, ro, native, schema } = useSettings();
-  const levels = optionsOf(native?.rows.grain ?? schema?.grain);
-  const on = model.value('wintext') === true;
-  const value = on ? String(model.value('grain') ?? '') : STATUS;
-  const pick = (v: string) => {
-    if (v === value) return;
-    // Off goes through the switch's own delete confirm.
-    if (v === STATUS) return model.set('wintext', false);
-    if (on) return model.set('grain', v);
-    model.set('wintext', true, { grain: v });
-  };
-  return (
-    <SetRow
-      id="wintext"
-      title={labelOf('wintext')}
-      desc={t('see.wintextDesc')}
-      info={t('see.grain.info', { shot: labelOf('shot') })}
-      indent
-      control={<GameSeg variant="setting" label={labelOf('wintext')} value={value} options={levels} disabled={ro} onChange={pick} />}
-    />
-  );
-}
-
-const STATUS = 'status';
-
-/** 隐私: what leaves the machine, then each sensing capability as a band over the readings it takes, then redaction and exclusions. */
+/** 隐私与数据: what leaves the machine, redaction and exclusions, the system permissions, then the local data (retention and deletion). */
 export function SeeGroup() {
   const { t } = useTranslation('settingsGroups');
-  const { model, agentdOff, diag } = useSettings();
+  const { diag, item, hl } = useSettings();
   const c = useControls();
   const shown = useRowShown();
-  const briefsOn = shown('brief_weekly');
-  const [briefs, setBriefs] = useState<BriefSettings | null>(null);
-  // Turned on before the settings read: the daily report's write waits for it.
-  const [dailyDue, setDailyDue] = useState(false);
-  const shots = diag.screenshots;
-
-  // Read again when agentd comes back; a failed read leaves the rows at「未读到」.
-  useEffect(() => {
-    if (!briefsOn) return;
-    let live = true;
-    readBriefSettings().then(
-      (b) => live && setBriefs(b),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [agentdOff, briefsOn]);
-
-  const notSaved = (id: string) => (e: unknown) =>
-    model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger', persistent: true });
-  const saveBrief = (body: Partial<BriefSettings>, id: string) =>
-    void saveBriefSettings(body).then(
-      (r) => {
-        setBriefs(r);
-        model.notify({ message: t('shared.changed', { label: labelOf(id) }) });
-      },
-      notSaved(id),
-    );
-  // The band is the daily report's switch: turned on, it turns on a daily report agentd still holds off; the switch's own notice stays.
-  const writeDaily = () => void saveBriefSettings({ daily: true }).then(setBriefs, notSaved(pluginKey('daily_brief')));
-  const dailyOn = (on: boolean) => {
-    setDailyDue(on && !briefs);
-    if (on && briefs?.daily === false) writeDaily();
-  };
-  useEffect(() => {
-    if (!dailyDue || !briefs) return;
-    setDailyDue(false);
-    if (briefs.daily === false) writeDaily();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dailyDue, briefs]);
-  const unread = (id: string) => (
-    <span className={styles.t3} title={t('see.unreadTitle', { label: labelOf(id) })}>
-      {t('see.unread')}
-    </span>
-  );
-  const weekly = briefs ? (
-    <Switch checked={briefs.weekly} label={labelOf('brief_weekly')} disabled={agentdOff} disabledReason={t('see.agentdOffRo')} onChange={(v) => saveBrief({ weekly: v }, 'brief_weekly')} />
-  ) : (
-    unread('brief_weekly')
-  );
-  const at = timeText(briefs?.minute ?? 9 * 60);
 
   return (
     <>
       <OutboundPlate />
-
-      <Band plugin="screen_awareness" fold={t('see.awarenessFold')}>
-        <WinTextRow />
-        <SetRow id="web" title={labelOf('web')} desc={t('see.webDesc')} info={t('see.webInfo')} indent control={c.toggle('web')} />
-        <SetRow id="typing" title={labelOf('typing')} desc={t('see.typingDesc')} indent control={c.toggle('typing')} />
-        <SetRow id="actions" title={labelOf('actions')} desc={t('see.actionsDesc')} indent control={c.toggle('actions')} />
-      </Band>
-
-      <Band plugin="screen_reading" fold={labelOf('shot')}>
-        <SetRow
-          id="shot"
-          title={labelOf('shot')}
-          desc={shots ? t('see.shotUsed', { used: shots.used, limit: shots.limit }) : t('see.shotDesc')}
-          indent
-          control={c.toggle('shot', labelOf('shot'))}
-        />
-      </Band>
-
-      <Band plugin="coding_sessions" fold={t('see.sessionsFold')} also="agent_sessions">
-        <HookRows />
-      </Band>
-
-      <Band plugin="daily_brief" fold={t('see.briefFold')} onFlip={dailyOn}>
-        <SetRow id="brief_weekly" title={labelOf('brief_weekly')} desc={t('see.briefWeekly', { time: at })} indent control={weekly} />
-        <SetRow
-          id="briefHour"
-          title={labelOf('briefHour')}
-          desc={t('see.briefHour.desc')}
-          info={t('see.briefHour.info')}
-          indent
-          control={
-            briefs ? (
-              <TimeField label={labelOf('briefHour')} value={briefs.minute} disabled={agentdOff} onChange={(m) => saveBrief({ minute: m }, 'briefHour')} />
-            ) : (
-              unread('briefHour')
-            )
-          }
-        />
-      </Band>
 
       <SetSection title={t('see.maskSection')} info={t('see.maskInfo')}>
         {/* The coarse beat reads it with 屏幕感知 off too: no band holds it. */}
@@ -177,6 +56,123 @@ export function SeeGroup() {
         />
         {shown('exclude') && <ExcludeList />}
       </SetSection>
+
+      <PermSection open={[item, hl].some((x) => x != null && PERM_KINDS.has(x))} />
+
+      <DataSections />
     </>
+  );
+}
+
+const STATE: Record<PermRow['state'], VisualStateKey> = {
+  granted: 'ok',
+  denied: 'broken',
+  notDetermined: 'waiting',
+  unsupported: 'stopped',
+  loading: 'idle',
+  unread: 'idle',
+};
+
+/** Kinds whose system prompt only shows on request; 去系统设置 stays beside 允许, since a request can come back unanswered or be ignored after a refusal. */
+const ASKABLE: ReadonlySet<PermissionKind> = new Set(['microphone', 'inputMonitoring', 'automation', 'browserAutomation', 'notifications']);
+
+const PERM_KINDS: ReadonlySet<string> = new Set(['screenRecording', 'accessibility', 'microphone', 'inputMonitoring', 'automation', 'browserAutomation', 'notifications']);
+
+/** 系统权限: one summary line, then a fold with a row per permission, its fix path and a re-check; open while one a feature that is on
+ *  needs is missing. One only a feature that is off needs is listed without a warning tone. */
+function PermSection({ open: linked }: { open: boolean }) {
+  const { t } = useTranslation('settingsGroups');
+  const { model, caps, perms, recheckPerms } = useSettings();
+  const { plugins } = usePluginsOn();
+  const needed = (p: PermRow) => permNeeded(p.kind, plugins, model.value('sysnotify') === true);
+  const features = (p: PermRow) => p.features.join(t('shared.listSep'));
+  const bridge = getBridge();
+  const known = perms.filter((p) => p.state !== 'loading' && p.state !== 'unread' && p.state !== 'unsupported');
+  const granted = known.filter((p) => p.state === 'granted').length;
+  const missing = known.filter((p) => p.state !== 'granted' && needed(p));
+  const reading = perms.some((p) => p.state === 'loading');
+  const unread = perms.some((p) => p.state === 'unread');
+
+  const openSettings = async (p: PermRow) => {
+    try {
+      await bridge.permissions.openSettings(p.kind);
+      model.notify({ message: t('act.perm.openedSettings', { name: p.label }), persistent: true });
+    } catch {
+      model.notify({ message: t('act.perm.openFailed', { name: p.label }), severity: 'danger', persistent: true });
+    }
+  };
+  const recheck = async (p: PermRow) => {
+    const s = await recheckPerms(p.kind);
+    if (s === 'granted') model.notify({ message: t('act.perm.granted', { name: p.label, features: features(p) }), severity: 'success' });
+    else model.notify({ message: s ? t('act.perm.stateNow', { name: p.label, state: t(`act.permState.${s}`) }) : t('act.perm.stateUnread', { name: p.label }), severity: 'warning', persistent: true });
+  };
+  const ask = async (p: PermRow) => {
+    let s;
+    try {
+      s = await bridge.permissions.request(p.kind);
+    } catch {
+      return model.notify({ message: t('act.perm.cantAsk', { name: p.label }), severity: 'warning', persistent: true });
+    }
+    await recheckPerms(p.kind);
+    if (s === 'granted') model.notify({ message: t('act.perm.granted', { name: p.label, features: features(p) }), severity: 'success' });
+    // Terminal answers only while it runs, and the system lists it under the app only after that.
+    else if (s === 'notDetermined' && p.kind === 'automation') model.notify({ message: t('act.perm.terminalMissing'), severity: 'warning', persistent: true });
+    else if (s === 'notDetermined' && p.kind === 'browserAutomation') model.notify({ message: t('act.perm.browserMissing'), severity: 'warning', persistent: true });
+    // No prompt came up, or it was refused: the switch is in system settings.
+    else await openSettings(p);
+  };
+
+  const summary = reading ? (
+    <StatusTag state="idle" label={t('act.permState.loading')} />
+  ) : unread ? (
+    <StatusTag state="idle" label={t('act.permState.unread')} />
+  ) : missing.length ? (
+    <StatusTag state="waiting" label={t('act.perm.summary', { granted, missing: missing.length })} />
+  ) : (
+    <StatusTag state="ok" label={granted === known.length ? t('act.perm.allGranted') : i18next.t('settings:perms.neededGranted')} />
+  );
+
+  return (
+    <SetSection title={t('act.perm.section')} right={bridge.platform === 'windows' ? t('act.perm.platformOnly') : undefined}>
+      <SetRow
+        id="perms"
+        title={labelOf('perms')}
+        desc={missing.length ? t('act.perm.missingDesc', { features: missing.flatMap((p) => p.features).join(t('shared.listSep')) }) : t('act.perm.desc')}
+        descTone={missing.length ? 'attention' : undefined}
+        control={summary}
+      />
+      <div className={styles.sub}>
+        <Fold id="perm.list" label={t('act.perm.list')} count={perms.length} rows={perms.length} autoOpen={linked || missing.length > 0}>
+          {perms.map((p) => {
+            const ok = p.state === 'granted';
+            const isKnown = p.state !== 'loading' && p.state !== 'unread';
+            const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind);
+            const [state, text] = (p.kind === 'automation' || p.kind === 'browserAutomation') && p.state === 'notDetermined' ? (['waiting', t('act.perm.notConfirmed')] as const) : [STATE[p.state], t(`act.permState.${p.state}`)] as const;
+            const tone = ok || !isKnown || needed(p) ? state : 'idle';
+            return (
+              <SetRow
+                key={p.kind}
+                id={p.kind}
+                title={p.label}
+                desc={t('act.perm.usedFor', { features: features(p) })}
+                info={PERM_TIP[p.kind] ?? p.purpose}
+                control={
+                  <>
+                    <StatusTag state={tone} label={text} />
+                    {askable && <Btn onClick={() => void ask(p)}>{t('act.perm.request')}</Btn>}
+                    {isKnown && !ok && p.state !== 'unsupported' && (
+                      <Btn go disabled={!caps.systemSettings} disabledReason={t('act.perm.noJump')} onClick={() => void openSettings(p)}>
+                        {t('act.perm.openSettings')}
+                      </Btn>
+                    )}
+                    {!ok && p.state !== 'loading' && p.state !== 'unsupported' && <Btn onClick={() => void recheck(p)}>{t('shared.recheck')}</Btn>}
+                  </>
+                }
+              />
+            );
+          })}
+        </Fold>
+      </div>
+    </SetSection>
   );
 }

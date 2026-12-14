@@ -41,7 +41,8 @@ describe('settings ⓘ', () => {
   it('gives each capability band one plain sentence under its name and an ⓘ that says more', async () => {
     await mount('&group=perm');
     await screen.findByRole('region', { name: '功能' });
-    const bands = [...document.querySelectorAll('[role="group"][data-row^="plugins."]')];
+    // 「AI 对话」 is a row, not a band.
+    const bands = [...document.querySelectorAll('[role="group"][data-row^="plugins."]:not([data-row="plugins.light_ai"])')];
     expect(bands.length).toBeGreaterThan(0);
     for (const b of bands) {
       const tip = b.querySelector('[role="tooltip"]')?.textContent ?? '';

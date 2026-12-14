@@ -10,7 +10,7 @@ import { useDevMode } from '../../shell/devMode';
 import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../shell/plugins';
 import type { IconName } from '../../ui';
 
-// 功能, 隐私 and 内核 keep the ids 'perm', 'privacy' and 'kernel' that other pages and agentd actions link to.
+// 角色与桌面, 功能, AI 引擎 and 隐私与数据 keep the ids 'behavior', 'perm', 'kernel' and 'privacy' that other pages and agentd actions link to.
 export const GROUP_IDS: GroupId[] = SETTING_GROUPS.map((g) => g.id);
 
 export const DEFAULT_GROUP: GroupId = 'general';
@@ -19,11 +19,9 @@ export const GROUP_ICON: Record<GroupId, IconName> = {
   general: 'settings',
   behavior: 'hand',
   render: 'sun',
-  speak: 'voice',
   perm: 'tool',
-  privacy: 'eye',
   kernel: 'kernel',
-  services: 'radio',
+  privacy: 'eye',
   keys: 'keys',
   about: 'info',
 };
@@ -36,11 +34,11 @@ export const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval'
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 export const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
 
-/** Groups whose values all come from agentd; they turn read-only when the backend is down. */
+/** Groups whose values come from agentd but for a block of config.json rows (`RowSource`); they turn read-only when the backend is down. */
 export const NEEDS_AGENTD: GroupId[] = ['kernel'];
 
-/** Groups holding config.json rows; they turn read-only when the shell cannot read it. */
-export const NATIVE_GROUPS: GroupId[] = ['general', 'speak', 'perm', 'privacy', 'services', 'keys', 'about'];
+/** Groups holding config.json rows; they turn read-only when the shell cannot read it, but for their blocks of agentd rows (`RowSource`). */
+export const NATIVE_GROUPS: GroupId[] = ['general', 'perm', 'privacy', 'keys', 'about'];
 
 export function isGroup(v: string | null | undefined): v is GroupId {
   return GROUP_IDS.includes(v as GroupId);
@@ -52,11 +50,11 @@ export const DRAFT_SECTION: Record<string, string> = {
   ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'kernel']))),
   maxCost: 'kernel', piApproval: 'kernel',
   svc: 'm_acct', piProvider: 'm_acct', apiBase: 'm_acct', chatModel: 'm_chat', ctxWindow: 'm_chat', maxOut: 'm_chat', images: 'm_chat', reasoning: 'm_chat', think: 'm_chat',
-  svc_tts: 'services', svc_tts_api: 'services', svc_tts_openai: 'services', svc_motion: 'services', svc_mocap: 'services', svc_llm: 'services',
+  svc_tts: 'services', svc_tts_api: 'services', svc_tts_openai: 'services', svc_motion: 'services', svc_mocap: 'services', svc_llm: 'llm',
 };
 
 /** Which group a draft section belongs to (the tab's draft mark). */
-export const SECTION_GROUP: Record<string, GroupId> = { kernel: 'kernel', m_acct: 'kernel', m_chat: 'kernel', services: 'services' };
+export const SECTION_GROUP: Record<string, GroupId> = { kernel: 'kernel', m_acct: 'kernel', m_chat: 'kernel', llm: 'kernel', services: 'perm' };
 
 /** What a destructive switch removes, for the confirm text. */
 export const DELETE_WHAT: Record<string, string> = {
@@ -89,14 +87,14 @@ type Section = keyof Resources['settings']['sections'];
 type Raw = [id: string, group: RegEntry['group'], section: Section, label?: string];
 
 const RAW: Raw[] = [
-  ['plugins.voice', 'speak', 'voice', 'plugins:voice'],
-  ['mute', 'speak', 'voice'],
-  ['voice_volume', 'speak', 'voice', 'settingsItems:items.voice_volume'],
-  ['tts', 'speak', 'voice', 'settingsItems:items.voice_provider'],
+  ['plugins.voice', 'perm', 'voice', 'plugins:voice'],
+  ['mute', 'perm', 'voice'],
+  ['voice_volume', 'perm', 'voice', 'settingsItems:items.voice_volume'],
+  ['tts', 'perm', 'voice', 'settingsItems:items.voice_provider'],
   ['uiLang', 'general', 'language', 'settingsItems:items.ui_language'],
   ['replyLang', 'general', 'language'],
-  ['speakWhen', 'speak', 'proactive', 'settingsItems:items.proactive_speech'],
-  ['quiet_hours', 'speak', 'proactive'],
+  ['speakWhen', 'perm', 'proactive', 'settingsItems:items.proactive_speech'],
+  ['quiet_hours', 'perm', 'proactive'],
   ['n_done', 'general', 'notifications', 'settingsItems:items.notify_done'],
   ['n_appr', 'general', 'notifications', 'settingsItems:items.notify_approval'],
   ['n_err', 'general', 'notifications', 'settingsItems:items.notify_error'],
@@ -113,27 +111,27 @@ const RAW: Raw[] = [
   ['plugins.motion_generation', 'perm', 'abilities', 'plugins:motion_generation'],
   ['plugins.motion_capture', 'perm', 'abilities', 'plugins:motion_capture'],
   ['plugins.scene_studio', 'perm', 'abilities', 'plugins:scene_studio'],
-  ['perms', 'perm', 'permissions'],
-  ['screenRecording', 'perm', 'permissions'],
-  ['accessibility', 'perm', 'permissions'],
-  ['microphone', 'perm', 'permissions'],
-  ['inputMonitoring', 'perm', 'permissions'],
-  ['automation', 'perm', 'permissions'],
-  ['browserAutomation', 'perm', 'permissions'],
-  ['notifications', 'perm', 'permissions'],
+  ['perms', 'privacy', 'permissions'],
+  ['screenRecording', 'privacy', 'permissions'],
+  ['accessibility', 'privacy', 'permissions'],
+  ['microphone', 'privacy', 'permissions'],
+  ['inputMonitoring', 'privacy', 'permissions'],
+  ['automation', 'privacy', 'permissions'],
+  ['browserAutomation', 'privacy', 'permissions'],
+  ['notifications', 'privacy', 'permissions'],
   ['out', 'privacy', 'outbound'],
-  ['plugins.screen_awareness', 'privacy', 'screenAwareness', 'plugins:screen_awareness'],
-  ['wintext', 'privacy', 'screenAwareness'],
-  ['web', 'privacy', 'screenAwareness', 'settingsItems:items.share_page_text'],
-  ['typing', 'privacy', 'screenAwareness', 'settingsItems:items.share_typed_text'],
-  ['actions', 'privacy', 'screenAwareness', 'settingsItems:items.share_actions'],
-  ['plugins.screen_reading', 'privacy', 'screenReading', 'plugins:screen_reading'],
-  ['shot', 'privacy', 'screenReading', 'settingsItems:items.share_screenshots'],
-  ['plugins.coding_sessions', 'privacy', 'agentSessions', 'plugins:coding_sessions'],
-  ['hooks', 'privacy', 'agentSessions'],
-  ['plugins.daily_brief', 'privacy', 'dailyReport'],
-  ['brief_weekly', 'privacy', 'dailyReport'],
-  ['briefHour', 'privacy', 'dailyReport'],
+  ['plugins.screen_awareness', 'perm', 'screenAwareness', 'plugins:screen_awareness'],
+  ['wintext', 'perm', 'screenAwareness'],
+  ['web', 'perm', 'screenAwareness', 'settingsItems:items.share_page_text'],
+  ['typing', 'perm', 'screenAwareness', 'settingsItems:items.share_typed_text'],
+  ['actions', 'perm', 'screenAwareness', 'settingsItems:items.share_actions'],
+  ['plugins.screen_reading', 'perm', 'screenReading', 'plugins:screen_reading'],
+  ['shot', 'perm', 'screenReading', 'settingsItems:items.share_screenshots'],
+  ['plugins.coding_sessions', 'perm', 'agentSessions', 'plugins:coding_sessions'],
+  ['hooks', 'perm', 'agentSessions'],
+  ['plugins.daily_brief', 'perm', 'dailyReport'],
+  ['brief_weekly', 'perm', 'dailyReport'],
+  ['briefHour', 'perm', 'dailyReport'],
   ['keys', 'privacy', 'masking', 'settingsItems:items.sense_input_counts'],
   ['mask', 'privacy', 'masking', 'settingsItems:items.redact_sensitive'],
   ['exclude', 'privacy', 'masking'],
@@ -144,7 +142,7 @@ const RAW: Raw[] = [
   ['uiZoom', 'general', 'appearance', 'settingsItems:items.ui_zoom'],
   ['capHide', 'general', 'desktop', 'settingsItems:items.hide_on_screen_capture'],
   ['switchTitle', 'general', 'desktop', 'settingsItems:items.switch_title'],
-  ['plugins.light_ai', 'kernel', 'engine', 'plugins:light_ai'],
+  ['plugins.light_ai', 'perm', 'chat', 'plugins:light_ai'],
   ['kcur', 'kernel', 'engine'],
   ['kernel', 'kernel', 'engine'],
   ['acpAgent', 'kernel', 'engine'],
@@ -174,17 +172,17 @@ const RAW: Raw[] = [
   ['unpricedOut', 'kernel', 'usageLimit'],
   ['workspace', 'kernel', 'run'],
   ['exe', 'kernel', 'run'],
-  ['voiceProvider', 'services', 'services', 'settingsItems:items.voice_provider'],
-  ['gsvVariant', 'services', 'services', 'settingsItems:items.gsv_variant'],
-  ['svc_tts', 'services', 'services', 'settingsItems:items.voice_provider'],
-  ['svc_motion', 'services', 'services'],
-  ['motionBackend', 'services', 'services'],
-  ['motionAmbient', 'services', 'services'],
-  ['motionToken', 'services', 'services'],
-  ['svc_mocap', 'services', 'services'],
-  ['mocapToken', 'services', 'services'],
-  ['proxy', 'services', 'network', 'settingsItems:items.proxy_url'],
-  ['svc_llm', 'services', 'services'],
+  ['voiceProvider', 'perm', 'voice', 'settingsItems:items.voice_provider'],
+  ['gsvVariant', 'perm', 'voice', 'settingsItems:items.gsv_variant'],
+  ['svc_tts', 'perm', 'voice', 'settingsItems:items.voice_provider'],
+  ['svc_motion', 'perm', 'abilities'],
+  ['motionBackend', 'perm', 'abilities'],
+  ['motionAmbient', 'perm', 'abilities'],
+  ['motionToken', 'perm', 'abilities'],
+  ['svc_mocap', 'perm', 'abilities'],
+  ['mocapToken', 'perm', 'abilities'],
+  ['proxy', 'general', 'network', 'settingsItems:items.proxy_url'],
+  ['svc_llm', 'kernel', 'account'],
   ['hk_ptt', 'keys', 'globalShortcuts', 'settingsItems:items.voice_hotkey'],
   ['hk_quick', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_quick_input'],
   ['hk_look', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_look'],
@@ -193,12 +191,12 @@ const RAW: Raw[] = [
   ['hk_wheel', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_radial_menu'],
   ['hk_sel', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_selection'],
   ['hk_cmdk', 'keys', 'inWindow', 'common:nav.quickSearch'],
-  ['archive', 'about', 'retention'],
-  ['datadir', 'about', 'retention'],
-  ['delrecent', 'about', 'delete'],
-  ['delact', 'about', 'delete'],
-  ['reset', 'about', 'delete'],
-  ['delall', 'about', 'delete'],
+  ['archive', 'privacy', 'retention'],
+  ['datadir', 'privacy', 'retention'],
+  ['delrecent', 'privacy', 'delete'],
+  ['delact', 'privacy', 'delete'],
+  ['reset', 'about', 'troubleshooting'],
+  ['delall', 'privacy', 'delete'],
   ['ver', 'about', 'about'],
   ['update', 'about', 'about', 'settingsItems:items.auto_update_check'],
   ['updateChannel', 'about', 'about', 'settingsItems:items.update_channel'],

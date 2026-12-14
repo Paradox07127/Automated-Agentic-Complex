@@ -71,7 +71,7 @@ test('menu bar: pending approvals, questions and reviews lead to the 每日简�
   const calls = await recordBridge(page, { 'desktop.onCommand': { kind: 'openConsole' }, 'desktop.onState': desktopState(), 'desktop.onPresence': CONSOLE_PRESENCE });
   await open(page, {}, '/console');
   await page.locator('[data-sec="waiting"]').getByRole('button', { name: /3 项待处理/ }).click();
-  await expect.poll(() => calls('window.openMain')).toEqual([['/settings?group=privacy&item=plugins.daily_brief&focus=set-plugins.daily_brief&still=1']]);
+  await expect.poll(() => calls('window.openMain')).toEqual([['/settings?group=perm&item=plugins.daily_brief&focus=set-plugins.daily_brief&still=1']]);
   await expect.poll(() => calls('desktop.action')).toEqual([]);
   await expect(page.locator('[data-slot="console"]')).toHaveCount(0);
 });

@@ -16,12 +16,12 @@ type Cmp = 'avg' | 'y';
 
 /** 设置页里管这个开关的分组；插件开关带着它的行。 */
 const SWITCH_AT: Record<BriefSwitch, { group: string; item?: string }> = {
-  scr: { group: 'privacy', item: 'plugins.screen_awareness' },
-  read: { group: 'privacy' },
-  shot: { group: 'privacy' },
-  code: { group: 'privacy', item: 'plugins.coding_sessions' },
+  scr: { group: 'perm', item: 'plugins.screen_awareness' },
+  read: { group: 'perm' },
+  shot: { group: 'perm' },
+  code: { group: 'perm', item: 'plugins.coding_sessions' },
   agent: { group: 'perm', item: 'plugins.personal_agent' },
-  voice: { group: 'speak' },
+  voice: { group: 'perm' },
 };
 
 const W = 240;

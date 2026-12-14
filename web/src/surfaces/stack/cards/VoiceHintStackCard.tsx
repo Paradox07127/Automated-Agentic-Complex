@@ -75,7 +75,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
         onClose={denied || failed ? () => act({ type: 'archive', id: card.id }) : undefined}
         footer={
           denied ? (
-            <Btn variant="secondary" size="sm" onClick={() => act({ type: 'open', to: { page: 'settings', group: 'perm', item: 'perms' }, message: t('stack.voice.openedPerms') })}>
+            <Btn variant="secondary" size="sm" onClick={() => act({ type: 'open', to: { page: 'settings', group: 'privacy', item: 'perms' }, message: t('stack.voice.openedPerms') })}>
               {t('stack.voice.goPerms')}
             </Btn>
           ) : ask ? (

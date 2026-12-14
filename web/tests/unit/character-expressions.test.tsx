@@ -187,7 +187,7 @@ describe('生成', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(screen.queryByRole('textbox')).toBeNull();
     await click(connect);
-    expect(window.location.hash).toContain('/settings?group=services&item=svc_motion');
+    expect(window.location.hash).toContain('/settings?group=perm&item=svc_motion');
     cleanup();
 
     motionOn();

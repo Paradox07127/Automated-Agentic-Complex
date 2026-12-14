@@ -178,7 +178,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     expect(talk.getAttribute('data-icon')).toBe('lock');
     expect(talk.getAttribute('title')).toBe('已关闭：请在设置中开启「AI 对话」');
     fireEvent.click(talk);
-    expect(window.location.hash).toMatch(/^#\/settings\?group=kernel&item=plugins\.light_ai/);
+    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.light_ai/);
     cleanup();
     mountTasks('&tab=sched&state=empty');
     expect(await screen.findByText(/^先在设置里开启「AI 对话」，再在对话里跟.+说「每周五下午整理周报」这样的话$/)).toBeTruthy();

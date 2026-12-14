@@ -40,7 +40,7 @@ const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTML
 
 describe('功能 band saved on, backend not yet running it', () => {
   it('opens its rows, marks the band as waiting for a restart and restarts the backend from there', async () => {
-    await mount('&group=privacy', 'coding_sessions');
+    await mount('&group=perm', 'coding_sessions');
     await waitFor(() => expect(row('hooks')).not.toBeNull());
     const band = row('plugins.coding_sessions')!;
     expect(band.textContent).toContain('重启后台服务后生效');
@@ -50,14 +50,14 @@ describe('功能 band saved on, backend not yet running it', () => {
   });
 
   it('keeps a band running and saved on without the mark', async () => {
-    await mount('&group=privacy');
+    await mount('&group=perm');
     await waitFor(() => expect(row('hooks')).not.toBeNull());
     expect(row('plugins.coding_sessions')!.textContent).not.toContain('重启后台服务后生效');
     expect(within(row('plugins.coding_sessions')!).queryByRole('button', { name: '重启后台服务' })).toBeNull();
   });
 
   it('lets screen readers read the one-line description', async () => {
-    await mount('&group=privacy');
+    await mount('&group=perm');
     await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
     const band = row('plugins.coding_sessions')!;
     const hidden = [...band.querySelectorAll('[aria-hidden="true"]')].map((el) => el.textContent).join(' ');
@@ -79,7 +79,7 @@ describe('names shared between pages and the settings search', () => {
   });
 
   it('never sends read sessions to 任务 › 智能体会话', async () => {
-    await mount('&group=privacy');
+    await mount('&group=perm');
     await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
     expect(row('plugins.coding_sessions')!.textContent).not.toContain('任务 › 智能体会话');
   });

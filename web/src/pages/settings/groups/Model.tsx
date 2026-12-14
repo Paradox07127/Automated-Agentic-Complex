@@ -24,9 +24,9 @@ const PI = 'pi:';
 /**
  * 内核 with Pi as the kernel: 账号 │ Pi, the provider (one list, Pi's catalog providers included) with its key or ChatGPT
  * account and the runtime's `provider` row, then 模型, Pi's default model and a connection test, with `routes` under it. A 兼容 API's
- * address and key are its card's in 服务.
+ * address and key are its card's, `llm` at the end of 账号.
  */
-export function PiSections({ provider, routes }: { provider?: ReactNode; routes?: ReactNode }) {
+export function PiSections({ provider, routes, llm }: { provider?: ReactNode; routes?: ReactNode; llm?: ReactNode }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, models, goRow } = useSettings();
   const c = useControls();
@@ -121,7 +121,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
             control={
               <>
                 {keyless && c.seg('acct', keyOptions(model.value('acct')), false, 'API Key')}
-                <Btn go onClick={() => goRow('svc_llm', 'services')}>
+                <Btn go onClick={() => goRow('svc_llm')}>
                   {t('shared.goConfigure')}
                 </Btn>
               </>
@@ -140,6 +140,7 @@ export function PiSections({ provider, routes }: { provider?: ReactNode; routes?
         )}
         {svc === 'chatgpt' && <ChatgptRow />}
         {provider}
+        {llm}
       </SetSection>
 
       <SetSection title={t('shared.model')}>

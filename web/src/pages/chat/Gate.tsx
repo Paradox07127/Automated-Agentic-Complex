@@ -13,7 +13,7 @@ export function ChatGate() {
   const on = (plugins.light_ai || plugins.harness_bridge) && demo !== 'ai-off';
   if (on) return <ChatPage />;
   return (
-    <PowerState state="off" mode="page" title={t('plugins:light_ai')} reason={t('gate.off')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group: 'kernel', item: 'plugins.light_ai' }) }}>
+    <PowerState state="off" mode="page" title={t('plugins:light_ai')} reason={t('gate.off')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'plugins.light_ai' }) }}>
       <div data-page="chat">
         <section aria-label={t('page.messages')} />
       </div>

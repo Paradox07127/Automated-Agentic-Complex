@@ -68,9 +68,10 @@ describe('触碰互动', () => {
 });
 
 describe('tabs', () => {
-  it('are ten: 能力 is 功能, 感知 is 隐私, and 数据 is part of 关于', () => {
-    expect(SETTING_GROUPS.map((g) => g.label)).toEqual(['通用', '行为', '画面', '交流', '功能', '隐私', '内核', '服务', '快捷键', '关于']);
-    for (const id of ['archive', 'datadir', 'delrecent', 'delact', 'reset', 'delall']) expect(REGISTRY.find((r) => r.id === id)?.group, id).toBe('about');
+  it('are eight: 数据 is part of 隐私与数据, and 恢复默认设置 stays in 关于', () => {
+    expect(SETTING_GROUPS.map((g) => g.label)).toEqual(['通用', '角色与桌面', '画面', '功能', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
+    for (const id of ['archive', 'datadir', 'delrecent', 'delact', 'delall']) expect(REGISTRY.find((r) => r.id === id)?.group, id).toBe('privacy');
+    expect(REGISTRY.find((r) => r.id === 'reset')?.group).toBe('about');
   });
 
   it('send 外部内核 to the kernel table, where picking another kernel turns it on', () => {
