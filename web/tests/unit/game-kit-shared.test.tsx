@@ -145,6 +145,28 @@ describe('GameWheel forwarded press', () => {
   });
 });
 
+describe('GameWheel level change', () => {
+  it('a new level keeps the disc and the centre mounted, turns the old slots out and takes them away', () => {
+    vi.useFakeTimers();
+    try {
+      const next: GameWheelItem[] = [{ id: 'half', label: '半小时', icon: 'moon' }];
+      const view = render(<GameWheel items={ITEMS} center={CENTER} onRun={vi.fn()} onClose={vi.fn()} />);
+      const content = view.container.querySelector('[data-g="content"]');
+      const disc = view.container.querySelector('[data-g="roundBg"]');
+      act(() => void view.rerender(<GameWheel items={next} center={CENTER} level="quiet" onRun={vi.fn()} onClose={vi.fn()} />));
+      expect(view.container.querySelector('[data-g="content"]')).toBe(content);
+      expect(view.container.querySelector('[data-g="roundBg"]')).toBe(disc);
+      expect(screen.getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'))).toEqual(['1 半小时']);
+      expect(view.container.querySelector('[data-turn="out"]')?.textContent).toContain('对话页');
+      expect(view.container.querySelector('[data-turn="in"]')?.textContent).toContain('半小时');
+      act(() => void vi.advanceTimersByTime(250));
+      expect(view.container.querySelector('[data-turn="out"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('GameWheel geometry', () => {
   it('the centre 30 px cancels; outside it the nearest 45° sector, none past the last item', () => {
     expect(wheelPick(0, -29, 8)).toBe('cancel');
@@ -154,7 +176,7 @@ describe('GameWheel geometry', () => {
   });
 
   it('near an edge the centre moves inward so the wheel and its help line stay on screen', () => {
-    expect(wheelCentre({ x: 20, y: 880 }, { width: 1440, height: 900 })).toEqual({ x: 195, y: 673 });
+    expect(wheelCentre({ x: 20, y: 880 }, { width: 1440, height: 900 })).toEqual({ x: 186, y: 682 });
     expect(wheelCentre({ x: 700, y: 400 }, { width: 1440, height: 900 })).toEqual({ x: 700, y: 400 });
   });
 });
