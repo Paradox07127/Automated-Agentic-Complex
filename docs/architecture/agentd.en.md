@@ -262,7 +262,7 @@ These are per-module throttles, not one token or cost cap.
 
 ### AI Engine selection and discovery
 
-- In 设置 › 内核 (Settings › AI Engine) the user picks the AI Engine, sign-in source, model, and data scope. Without saved settings Pi is used; only when Pi is unavailable does it fall back to a signed-in local Codex.
+- In Settings › AI Engine the user picks the AI Engine, sign-in source, model, and data scope. Without saved settings Pi is used; only when Pi is unavailable does it fall back to a signed-in local Codex.
 - Pi ships with the app; the packaged app finds `node/bin/node` and `pi-runtime/` through `--harness-site harness.pi=DIR`. Codex and Claude Code use local installs only.
 - The ACP AI Engine drives a local ACP v1 agent over stdio: the selectable agents are listed in `harness/acp_registry.json`, installed ones are found through `LOCAL_COMMANDS` in `harness/acp_agents.py`, and missing ones can run through npx or uvx. The agent manages its own sign-in and model connection; Agentic Complex's tools reach it over stdio MCP.
 - Codex uses the App Server stdio adapter with product dynamic tools; Codex manages its own sign-in and Agentic Complex copies no token.

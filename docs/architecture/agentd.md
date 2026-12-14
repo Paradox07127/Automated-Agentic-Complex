@@ -262,7 +262,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ### 内核选择与发现
 
-- 在「设置 › 内核」选内核、登录来源、模型和资料范围。没保存过设置时用 Pi；只有 Pi 不可用时才自动改用已登录的本机 Codex。
+- 在「设置 › AI 引擎」选内核、登录来源、模型和资料范围。没保存过设置时用 Pi；只有 Pi 不可用时才自动改用已登录的本机 Codex。
 - Pi 随应用内置，打包版从 `--harness-site harness.pi=DIR` 找 `node/bin/node` 和 `pi-runtime/`；Codex 和 Claude Code 只用本机安装。
 - ACP 内核驱动一个本机 ACP v1 agent（stdio）：可选的 agent 列在 `harness/acp_registry.json`，本机已装的按 `harness/acp_agents.py` 的 `LOCAL_COMMANDS` 找，没装的可以经 npx 或 uvx 运行；agent 自己管登录和模型连接，Agentic Complex 的工具经 stdio MCP 提供给它。
 - Codex 用 App Server stdio 适配器和产品 dynamic tools；本机登录由 Codex 自己管理，Agentic Complex 不复制 token。

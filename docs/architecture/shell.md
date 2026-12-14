@@ -159,7 +159,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 ## 外置服务
 
-TTS（`tts`）、动作生成服务 Kimodo（`motion`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，设置页的「服务」组改写它。
+TTS（`tts`）、动作生成服务 Kimodo（`motion`）和兼容 OpenAI 的模型 API（`llm`）在 agent 之外运行。config.json 的 `services.<id>` 描述每个服务，设置页的「功能」和「AI 引擎」页改写它。
 
 - 字段：`mode`、`url`、`ssh_host`、`start_script`、`command`（argv 数组）、`cwd`。没写的字段取默认值，未知字段和类型不对的字段使 config.json 不通过校验（`src/common/config.ts` 的 `serviceRecord`）。
 - 四种接法由 `mode` 决定：`off` 关闭；`url` 直连 `url`，外壳不起进程；`ssh` 经 SSH 转发 `url` 的端口；`local` 由外壳在本机运行 `command`。

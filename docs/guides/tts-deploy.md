@@ -53,7 +53,7 @@ bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9
 
 ## 从 Agentic Complex 连接
 
-在「设置 › 服务」组里设置 TTS 的接法，再在「设置 › 服务」的语音服务里填「令牌」，点「测试连接」。`GET /health` 不需要令牌；合成请求带 `Authorization: Bearer <token>`。接法有四种：关、地址、SSH、本机。字段和校验见[外壳](../architecture/shell.md#外置服务)。
+在「设置 › 功能 › 语音」里设置 TTS 的接法，再在同一处的语音服务里填「令牌」，点「测试连接」。`GET /health` 不需要令牌；合成请求带 `Authorization: Bearer <token>`。接法有四种：关、地址、SSH、本机。字段和校验见[外壳](../architecture/shell.md#外置服务)。
 
 ### 同一台机器：本机或地址
 
@@ -100,7 +100,7 @@ esac
 bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9888 --bind 0.0.0.0
 ```
 
-脚本因此让服务接受任意 `Host`。在「设置 › 服务」选「地址」，填 `http://<服务机器地址>:<port>`，令牌仍然必须填。
+脚本因此让服务接受任意 `Host`。在「设置 › 功能 › 语音」选「地址」，填 `http://<服务机器地址>:<port>`，令牌仍然必须填。
 
 ## 手动部署
 

@@ -43,9 +43,9 @@ python3 -I tools/dev/dev_console.py --release-renderer
 
 启动后访问 `http://127.0.0.1:48780/`，可为 `web`、`shell`、`agentd`、`renderer` 分别切换工作树并查看日志；`web` 和 `shell` 可以单独重启，给 `agentd` 或 `renderer` 换工作树会重建并重启外壳。默认传 `--no-push-to-talk --no-attention`，可在开发控制台或命令行末尾追加外壳参数。开发控制台还显示 agentd 的 `/health`（含 `degraded` 项）、渲染器是否连上和它的角色（取本次外壳启动后 `companion.log` 里最后一行 `HOSTLINK`），以及外壳构建后工作树又有新提交时的提示；日志可按文字过滤，或只看错误和警告。日志的时间戳单列一栏，跨天时插一行日期。日志旁的 `trace` 和 `runs` 只读 agentd 状态目录里的数据库：`trace` 是 `agentd.sqlite` 的 `trace_events`（每回合的输入、上下文、模型开始 / 首字 / 结束及模型名、token、耗时，语音和收尾；不含每几秒一次的 `behavior.ticked`），`runs` 是 `character-agent/runs.sqlite` 的角色内核运行事件和条目（后端、模型、各段耗时、工具调用、回复文字）。两者都取最近 1000 条；`turn=` 和 `run=` 是同一个 id，用它过滤可以对上一回合。`frames` 是 agentd 和内核 runner 之间的每一帧：开发控制台启动外壳时设 `AGENTD_FRAME_LOG=.local/cache/dev-console/agentd-state/harness-frames.jsonl`，记下 `init`（系统提示词、工具定义、配置，凭据已换成 `[redacted]`）、`query`（提示词和历史）、工具请求和结果、增量文字和带用量的 `result`。内核自己再加的系统提示词和它发给模型服务的原始 HTTP 请求不经过这里，所以不在其中。文件超过 64 MiB 时改名成 `harness-frames.jsonl.1`（替换上一份），再从新文件记起；开发控制台只读当前文件。
 
-- 开发版的设置、数据和日志放在 `.local/cache/dev-console/`，不用正式安装版的 `48800` 端口和 `~/Library/Application Support/` 数据目录。内核的工作区和正式版一样，默认是 `~/AgenticComplex`（在「设置 › 内核 › 工作区」改）；Codex 等本机内核还会写它们自己的目录，例如 `~/.codex`。
+- 开发版的设置、数据和日志放在 `.local/cache/dev-console/`，不用正式安装版的 `48800` 端口和 `~/Library/Application Support/` 数据目录。内核的工作区和正式版一样，默认是 `~/AgenticComplex`（在「设置 › AI 引擎 › 工作区」改）；Codex 等本机内核还会写它们自己的目录，例如 `~/.codex`。
 - agentd 端口固定是 `48790`，开发控制台没有改端口的参数。公开检出里开发控制台默认用一个空角色库，启动时没有角色；`--catalog <current.json>` 换成别的角色库。
-- 接模型：开发版第一次启动会打开「首次设置」向导，可以先关掉。然后二选一：在「设置 › 内核 › 账号」填 API Key 或登录；或者先在终端运行 `codex login`，再在「设置 › 内核」改选 Codex。没接模型时，对话会回 `pi_connection_missing`。
+- 接模型：开发版第一次启动会打开「首次设置」向导，可以先关掉。然后二选一：在「设置 › AI 引擎 › 账号」填 API Key 或登录；或者先在终端运行 `codex login`，再在「设置 › AI 引擎」改选 Codex。没接模型时，对话会回 `pi_connection_missing`。
 
 开发控制台给每个组件做这些事：
 
@@ -55,7 +55,7 @@ python3 -I tools/dev/dev_console.py --release-renderer
 
 Ctrl-C 先停外壳（外壳按顺序停渲染器、agentd 和 helper），再停 vite。
 
-config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支持目录，跨次保留）。每次启动重算 `agentd_dir`、`python`（主检出的 `agent/.venv`）、`agentd_port`（`48790`）、`support_dir`、`agentd_state_dir`（`.local/cache/dev-console/agentd-state`）、`character_catalog`（开发控制台自己的角色库副本，见下）、`avatar_app` 和 `avatar_executable`，别的设置保留。没写的感知和分享类开关按关补上，没写 `services` 时三个外置服务都是关闭（TTS 无语音），和打包 app 的默认值一样；要用外置服务，在「设置」的「服务」组里选接法并填地址，之后保留。端口是已装 app 的 `48800`、目录落在已装 app 的数据目录里，或外壳参数里有 `--config` 时，开发控制台报错退出。
+config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支持目录，跨次保留）。每次启动重算 `agentd_dir`、`python`（主检出的 `agent/.venv`）、`agentd_port`（`48790`）、`support_dir`、`agentd_state_dir`（`.local/cache/dev-console/agentd-state`）、`character_catalog`（开发控制台自己的角色库副本，见下）、`avatar_app` 和 `avatar_executable`，别的设置保留。没写的感知和分享类开关按关补上，没写 `services` 时三个外置服务都是关闭（TTS 无语音），和打包 app 的默认值一样；要用外置服务，在「设置 › 功能」里选对应服务的接法并填地址，之后保留。端口是已装 app 的 `48800`、目录落在已装 app 的数据目录里，或外壳参数里有 `--config` 时，开发控制台报错退出。
 
 日志在主检出的 `.local/cache/dev-console/`：`web.log`、`shell.log`（构建步骤和 Electron 的输出），以及外壳支持目录下的 `support/logs/companion.log`（页面来源记作 `DEV_WEB …`）、`agentd.log`、`avatar.log`（渲染器）和 `helper.log`。开发控制台里都能看。
 

@@ -21,10 +21,10 @@
     "neverRun": "Not processed yet",
     "storeBusy": "Another process is writing to the memory store",
     "off": {
-      "projects": "Not on yet: {{names}}. Once {{all}} are all on in Settings › Privacy, your work projects are organized here.",
+      "projects": "Not on yet: {{names}}. Once {{all}} are all on in Settings › Features, your work projects are organized here.",
       "recording": "Recording is paused, so no new work projects are organized. Turn on Recording at the top right of this page to resume.",
-      "screen_awareness": "Screen Awareness isn’t on yet. Once on in Settings › Privacy, the screen is read and organized into work segments.",
-      "light_ai": "AI Chat isn’t on yet. Once on in Settings › AI Engine, personal memories are recorded and organized."
+      "screen_awareness": "Screen Awareness isn’t on yet. Once on in Settings › Features › Screen Awareness, the screen is read and organized into work segments.",
+      "light_ai": "AI Chat isn’t on yet. Once on in Settings › Features, personal memories are recorded and organized."
     },
     "unlinkedTitle": "Background Service",
     "unlinked": "The background service isn’t running, so memories can’t be read or written. Restart the background service to recover."

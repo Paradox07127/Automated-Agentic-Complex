@@ -7,7 +7,7 @@
     "thisChat": "当前对话"
   },
   "gate": {
-    "off": "AI 对话还没开启。在「设置 › 内核」中开启后，角色会回复消息并记录对话。"
+    "off": "AI 对话还没开启。在「设置 › 功能」中开启后，角色会回复消息并记录对话。"
   },
   "charTabs": {
     "label": "角色",
@@ -34,7 +34,7 @@
     "offline": "{{what}}：后台服务未运行",
     "withReason": "{{what}}：{{reason}}",
     "noResponse": "后台服务没有响应",
-    "lookOff": "请在「设置 › 隐私」中开启「屏幕识读附带截图」"
+    "lookOff": "请在「设置 › 功能 › 屏幕识读」中开启「屏幕识读附带截图」"
   },
   "composer": {
     "noAttach": "{{reason}}，不能带文件",
@@ -57,7 +57,7 @@
     "cancelNoMem": "取消「此轮不记录」",
     "kernelNotReady": "内核未就绪",
     "kernelNameNotReady": "{{name}} 未就绪",
-    "kernelLink": "设置 › 内核",
+    "kernelLink": "设置 › AI 引擎",
     "recheck": "重新检测",
     "sendFailed": "■ 发送失败：{{reason}} │ 原文已保留",
     "resend": "重新发送",
@@ -71,7 +71,7 @@
     "waitOperator": "角色执行结束后可发送",
     "send": "发送",
     "noModel": "无可用模型",
-    "noModelReason": "请在「设置 › 内核」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
+    "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
     "setUp": "前往配置"
   },
   "send": {

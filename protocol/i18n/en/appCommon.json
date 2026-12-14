@@ -80,7 +80,7 @@
     "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}"
   },
   "handover": {
-    "textOff": "Reading window text is off; turn it on in Settings › Privacy",
+    "textOff": "Reading window text is off; turn it on in Settings › Features › Read My Screen",
     "noWindow": "No readable window here"
   },
   "mmdSync": {

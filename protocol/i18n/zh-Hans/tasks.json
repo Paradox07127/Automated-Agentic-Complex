@@ -22,7 +22,7 @@
       "sched": "先在设置里开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
     },
     "openChat": "打开对话",
-    "codeOff": "智能体会话还没开启。在「设置 › 隐私」中开启后，这里显示 Claude Code 与 Codex 会话。",
+    "codeOff": "智能体会话还没开启。在「设置 › 功能 › 智能体会话」中开启后，这里显示 Claude Code 与 Codex 会话。",
     "readFailed": {
       "sched": "未能读取定时任务",
       "list": "未能读取任务列表"

@@ -20,14 +20,14 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 ### All 12 Plug-ins
 
 - **Enabled by default**:
-  - **Light AI (Chat & Memory)** (`Settings › 内核`): character conversations, memory, and proactive interaction.
-  - **Voice** (`Settings › 交流`): spoken replies and push-to-talk voice input.
+  - **Light AI (Chat & Memory)** (`Settings › AI Engine`): character conversations, memory, and proactive interaction.
+  - **Voice** (`Settings › Features`): spoken replies and push-to-talk voice input.
 - **Opt-in (off by default)**:
-  - **Screen Awareness** (`Settings › 隐私`): local foreground window and activity summaries for proactive companionship and briefings.
-  - **Screen Reading** (`Settings › 隐私`): reads the screen, selected text, or clipboard only when triggered by hotkey.
-  - **Agent Sessions** (`Settings › 隐私`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
-  - **Daily Brief** (`Settings › 隐私`): generates scheduled daily and weekly briefings from screen awareness records.
-  - **External AI Engines** (`Settings › 内核`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
+  - **Screen Awareness** (`Settings › Features`): local foreground window and activity summaries for proactive companionship and briefings.
+  - **Screen Reading** (`Settings › Features`): reads the screen, selected text, or clipboard only when triggered by hotkey.
+  - **Agent Sessions** (`Settings › Features`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
+  - **Daily Brief** (`Settings › Features`): generates scheduled daily and weekly briefings from screen awareness records.
+  - **External AI Engines** (`Settings › AI Engine`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
   - **Tasks & Schedules** (`Settings › 功能`): background tasks and recurring schedules scoped to user-authorized folders.
   - **Computer Use** (`Settings › 功能`): per-window authorized inspection, reading, screenshots, and UI actions on native windows.
   - **External Access** (`Settings › 功能`): allows other local agents to talk to the character via MCP or CLI.
@@ -38,18 +38,16 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 
 | Group | What It Controls |
 | --- | --- |
-| **通用 (General)** | Light/dark theme, reduce motion, UI zoom, reply language, desktop display (hide while recording, switch banner), launch at login, and notification delivery |
-| **行为 (Behavior)** | Character movement & framing (full/bust, roam range, click action), window interaction, touch & gaze, expression/physics toggles, and desktop overlays (shared across characters) |
+| **通用 (General)** | Light/dark theme, reduce motion, UI zoom, reply language, desktop display (hide while recording, switch banner), launch at login, notification delivery, and network (proxy) |
+| **角色与桌面 (Character & Desktop)** | Character movement & framing (full/bust, roam range, click action), window interaction, touch & gaze, expression/physics toggles, and desktop overlays (shared across characters) |
 | **画面 (Render)** | Quality presets, FPS and battery limits, anti-aliasing (SSAA / temporal TAA / SMAA / off), key light & outline, ground shadow & depth of field, camera, weather, and showcase stage (shared across characters) |
-| **交流 (Communication)** | Voice plug-in toggle, Read Replies Aloud, global speech volume, TTS status, proactive interaction (Only When Asked or one proactive level), and quiet hours |
-| **功能 (Features)** | Question card toggle, web access mode & search backend, computer use / tasks / external access / motion generation / video mocap plug-ins, and system permissions |
-| **隐私 (Privacy)** | Outbound data overview, screen awareness, screen reading, agent sessions, daily brief plug-ins, sensitive redaction, and allow/exclude lists |
-| **内核 (AI Engine)** | Light AI & External AI Engines plug-ins, accounts & API keys, model & per-purpose routing (developer mode), Pi per-run cap (developer mode), and global daily usage caps |
-| **服务 (Services)** | Speech synthesis (built-in `gsv.cpp` engine or external providers), motion generation service, mocap service, OpenAI-compatible LLM service, and downloadable components |
+| **功能 (Features)** | Question card toggle, web access mode & search backend, voice (plug-in toggle, Read Replies Aloud, global speech volume, TTS status), proactive interaction (Only When Asked or one proactive level) and quiet hours, screen awareness / screen reading / agent sessions / daily brief, and computer use / tasks / external access / motion generation / video mocap plug-ins |
+| **AI 引擎 (AI Engine)** | Light AI & External AI Engines plug-ins, accounts & API keys, OpenAI-compatible LLM service, model & per-purpose routing (developer mode), Pi per-run cap (developer mode), and global daily usage caps |
+| **隐私与数据 (Privacy & Data)** | Outbound data overview, system permissions, sensitive redaction, allow/exclude lists, retention periods and the data folder, and local data cleanup and reset to defaults |
 | **快捷键 (Shortcuts)** | Global shortcut bindings and conflict indicators |
-| **关于 (About)** | Version info and updates, retention periods and the data folder, local data cleanup and reset to defaults, copy structured diagnostic summary, re-run first-run setup, font licenses, and developer mode toggle |
+| **关于 (About)** | Version info and updates, downloadable components, copy structured diagnostic summary, re-run first-run setup, font licenses, and developer mode toggle |
 
-Some rows show only in developer mode: Frosted Glass Strength under General; Drag Inertia, Facing, Expressions Synced with Voice, Operator State Affects Behavior and Bubble Opacity under Behavior; Spending Limit per Run and the AI Engine troubleshooting rows (run source, executable, provider, API address) under AI Engine; and Log Folder under About. Turn developer mode on under **Settings › 关于 › 排障**.
+Some rows show only in developer mode: Frosted Glass Strength under General; Drag Inertia, Facing, Expressions Synced with Voice, Operator State Affects Behavior and Bubble Opacity under Character & Desktop; Spending Limit per Run and the AI Engine troubleshooting rows (run source, executable, provider, API address) under AI Engine; and Log Folder under About. Turn developer mode on under **Settings › 关于 › 排障**.
 
 ---
 
@@ -64,12 +62,12 @@ Some rows show only in developer mode: Frosted Glass Strength under General; Dra
 
 ### AI Engines, Accounts & Per-Purpose Routing
 
-Configure the active AI Engine under **Settings › 内核 (AI Engine)**:
+Configure the active AI Engine under **Settings › AI Engine**:
 
-- **Pi** (default, bundled Node SDK runtime): configure providers under **Settings › 内核 › 账号**, supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also manageable under **Settings › 服务**), Pi's offline provider catalog, and **ChatGPT subscriptions**.
+- **Pi** (default, bundled Node SDK runtime): configure providers under **Settings › AI Engine › 账号**, supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also manageable under **Settings › AI Engine**), Pi's offline provider catalog, and **ChatGPT subscriptions**.
 - **Local Codex / Claude Code / ACP agents** (requires **External AI Engines**): executables are auto-detected, or chosen manually in developer mode; accounts reuse each CLI's own login by default (Codex can also use API credentials).
 
-With **Developer mode** and **External AI Engines** both enabled, **Settings › 内核 › 模型** unlocks per-purpose routing to assign distinct AI Engines, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control**. Reply language is configured globally under **Settings › 通用 › 语言** (follow conversation / Simplified Chinese / English / Japanese / AI Engine default).
+With **Developer mode** and **External AI Engines** both enabled, **Settings › AI Engine › 模型** unlocks per-purpose routing to assign distinct AI Engines, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control**. Reply language is configured globally under **Settings › 通用 › 语言** (follow conversation / Simplified Chinese / English / Japanese / AI Engine default).
 
 Persona and performance come from the character package; history, tasks, memory, tool calls, and authorizations stay in the app across AI Engine switches. See [Character AI Engines](architecture/agentd.en.md#character-ai-engines).
 
@@ -85,7 +83,7 @@ Configure online access under **Settings › 功能 › 联网**:
 
 Background observation, daily/weekly briefings, proactive speech, background tasks, and computer use trigger recurring model requests:
 
-- Set daily cost and token caps for all model calls under **Settings › 内核 › 用量上限**; when using Pi, developer mode also offers the per-run cost cap under **Settings › 内核 › Pi 运行**.
+- Set daily cost and token caps for all model calls under **Settings › AI Engine › 用量上限**; when using Pi, developer mode also offers the per-run cost cap under **Settings › AI Engine › Pi 运行**.
 - Review today's call counts, verifiable estimated costs, and turn context sizes in **Diagnostics** (developer mode).
 - Route lighter jobs (proactive judge, screen understanding) to smaller models or lower reasoning effort, and turn off unused plug-ins.
 
@@ -97,11 +95,11 @@ Background observation, daily/weekly briefings, proactive speech, background tas
 
 ## Companionship & Awareness
 
-- **Screen awareness** (off by default): once enabled in **Settings › 隐私**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations without sending data externally.
-- **Filter modes**: **Settings › 隐私 › 遮蔽与排除** supports **allow-list mode** (default: filter by app name, bundle ID, or domain) and **exclude mode** (plus window-title regex). Incognito/private browser windows and secure/password inputs are never read.
+- **Screen awareness** (off by default): once enabled in **Settings › Features › Screen Awareness**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations without sending data externally.
+- **Filter modes**: **Settings › Privacy & Data › 遮蔽与排除** supports **allow-list mode** (default: filter by app name, bundle ID, or domain) and **exclude mode** (plus window-title regex). Incognito/private browser windows and secure/password inputs are never read.
 - **Daily & weekly briefs** (off by default): when **Daily Brief** is on, summarizes the previous day or completed week at your configured time (to the minute) on the **Briefing** page.
-- **Proactive interaction & Do Not Disturb**: under **Settings › 交流 › 主动交互**, pick **Only When Asked** or one proactive level (Balanced, Frequent) for her to speak up on her own; with a level picked, set minute-precision quiet-hour ranges. Built-in break/water reminders can be muted per category from the bubble menu. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM or a custom length pauses observation and shows reminders silently, persisting across backend restarts until the end time; **In a Meeting** keeps reminders active for screen sharing until you end it; **Pause Observing** pauses observation only, for an hour. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › 通用 › 通知送达**.
-- **Agent sessions** (off by default): turning on **Agent Sessions** in **Settings › 隐私** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex); that one switch covers both reading sessions and desktop approval. Turning it off first asks you to confirm deleting the stored session content. Sessions dispatched by the app surface approval cards and completion notices.
+- **Proactive interaction & Do Not Disturb**: under **Settings › Features › 主动交互**, pick **Only When Asked** or one proactive level (Balanced, Frequent) for her to speak up on her own; with a level picked, set minute-precision quiet-hour ranges. Built-in break/water reminders can be muted per category from the bubble menu. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM or a custom length pauses observation and shows reminders silently, persisting across backend restarts until the end time; **In a Meeting** keeps reminders active for screen sharing until you end it; **Pause Observing** pauses observation only, for an hour. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › 通用 › 通知送达**.
+- **Agent sessions** (off by default): turning on **Agent Sessions** in **Settings › Features** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex); that one switch covers both reading sessions and desktop approval. Turning it off first asks you to confirm deleting the stored session content. Sessions dispatched by the app surface approval cards and completion notices.
 - **On-demand screen reading** (off by default): `⌃⌥S` / `Ctrl+Alt+S` pulls selected text (or clipboard) into quick input; `⌃⌥L` / `Ctrl+Alt+L` reads the current screen (screenshot attachments obey a daily quota).
 - **Browser extension**: optional Chrome MV3 extension reporting regular tab status; page text and selection require a separate opt-in toggle. See [Browser extension guide](guides/browser-extension.en.md).
 
@@ -110,7 +108,7 @@ Background observation, daily/weekly briefings, proactive speech, background tas
 ## Desktop & Rendering
 
 - **Transparent desktop overlays**: the borderless character pairs with floating speech bubbles, card stack, hover icon ring, radial command menu, tray console, and status chip for replies, reminders, approvals, and questions. Panels can be dragged to remember custom offsets.
-- **Movement & window interaction**: configure full-body vs. half-body framing, roam range, and click behavior (character interaction vs. quick input) under **Settings › 行为**. Supports automatic step-aside when covered (uncheck Free Roam in the context/tray menu to pin position), window occlusion & peeking past edges, climbing and sitting on top of moving windows, edge leaning, and optional gentle window nudging (see [Desktop window motion](guides/motion-import.en.md#desktop-window-motion)).
+- **Movement & window interaction**: configure full-body vs. half-body framing, roam range, and click behavior (character interaction vs. quick input) under **Settings › Character & Desktop**. Supports automatic step-aside when covered (uncheck Free Roam in the context/tray menu to pin position), window occlusion & peeking past edges, climbing and sitting on top of moving windows, edge leaning, and optional gentle window nudging (see [Desktop window motion](guides/motion-import.en.md#desktop-window-motion)).
 - **Fullscreen & recording protection**: hides automatically behind fullscreen apps while staying along the edge for fullscreen video or games. Under **Settings › 通用 › 桌面显示**, toggle **屏幕录制或共享时隐藏** (Hide While Screen Recording or Sharing) (macOS hides once when recording/sharing starts—press `⌃⌥H` to restore; Windows enables renderer capture protection so the character stays visible to you while hidden from captures/shares).
 - **Click-through & Photo Mode**: `⌃⌥P` / `Ctrl+Alt+P` temporarily lets all clicks pass through the character and overlays. Choose **Photo** from the character's radial wheel to adjust aperture and focus and capture transparent-background PNGs.
 - **Live visual tuning**: under **Settings › 画面**, adjust quality presets, FPS and battery limits, anti-aliasing (SSAA / temporal TAA / SMAA / off), key light direction & outline, ground shadow & depth of field, camera orbit/zoom/closeup/sway, weather effects, and showcase stage for all characters. The character reloads when required. On a base M1 try Low first, then Light if needed. Light uses 50% desktop scale, targets half the triangles on eligible surfaces and limits mipmapped textures to 512 where available. Low uses 85% scale, a 75% triangle target, 1024 textures and SMAA. Both disable ground shadows, bloom and character particles. Medium uses 85% scale, full geometry, 1024 textures, TAA and contact shadows. High restores full scale and textures with cast shadows. Very High uses 2× SSAA. You can tune these options, self-shadow and extra lights separately. Presets reset sharpening and keep FPS, weather and texture filtering unchanged.
@@ -146,12 +144,12 @@ Renderable packages supply 3D models and motion assets; text-only packages still
 
 ### Speech Synthesis (Voice Output)
 
-Replies are spoken by the provider chosen under **Settings › 服务 › 语音合成**, shared across all characters and automatically switching to each character's voice:
+Replies are spoken by the provider chosen under **Settings › Features › Voice**, shared across all characters and automatically switching to each character's voice:
 
 - **Built-in GPT-SoVITS engine (`gsv.cpp`)**: synthesizes locally from the voice model inside a character package (`v5turbo` fast / `v5dev` detailed modes). Asks before downloading the ~2.6 GB shared base model on first use, or imports the files offline from a local folder.
 - **External / self-hosted TTS services**: connects to standard GPT-SoVITS `/tts` APIs, OpenAI-compatible `/v1/audio/speech` endpoints, or the self-hosted NVIDIA GPU lip-sync TTS service ([Deploying the voice service](guides/tts-deploy.en.md)) via direct URL, SSH tunnel (with optional on-demand start script), or local command.
-- **Volume & downloadable components**: adjust global speech volume and text-only mode in **Settings › 交流**, per-character loudness compensation in **Character › 声线**, and optional downloadable engine/runtime/weight components in **Settings › 服务 › 组件**.
-- **No silent fallback**: when speech cannot play, replies appear as text only with the exact reason stated under **Settings › 交流**—never falling back silently to OS text-to-speech.
+- **Volume & downloadable components**: adjust global speech volume and text-only mode in **Settings › Features › Voice**, per-character loudness compensation in **Character › 声线**, and optional downloadable engine/runtime/weight components in **Settings › About › 组件**.
+- **No silent fallback**: when speech cannot play, replies appear as text only with the exact reason stated under **Settings › Features › Voice**—never falling back silently to OS text-to-speech.
 
 ---
 
@@ -160,7 +158,7 @@ Replies are spoken by the provider chosen under **Settings › 服务 › 语音
 ### Privacy & Local Storage
 
 - Window text, page text, typed text, agent sessions, screenshots, input counts, and microphone-using apps each have independent switches, plus outbound sensitive-data redaction.
-- Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\Agentic Complex\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving AI Engine and credentials) under **Settings › 关于**.
+- Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\Agentic Complex\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving AI Engine and credentials) under **Settings › Privacy & Data**.
 - API keys, OAuth tokens, and service tokens are stored in the OS credential store (macOS Keychain / Windows DPAPI) and never returned in plaintext to the UI.
 
 ### Computer Use & External Access
@@ -170,7 +168,7 @@ Replies are spoken by the provider chosen under **Settings › 服务 › 语音
 
 ### System Permissions
 
-All permissions are requested on demand and inspectable under **Settings › 功能 › 系统权限** (showing only items applicable to your platform):
+All permissions are requested on demand and inspectable under **Settings › Privacy & Data › 系统权限** (showing only items applicable to your platform):
 
 | Permission | Purpose | Platform |
 | --- | --- | --- |

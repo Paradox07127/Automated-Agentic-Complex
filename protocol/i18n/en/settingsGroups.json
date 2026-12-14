@@ -602,8 +602,8 @@
   "model": {
     "piCatalog": "{{name}} (Pi catalog)",
     "noKeyNeeded": "Local connections need no key",
-    "keySavedIn": "The key is saved in Settings › Services › Custom Model API",
-    "fillIn": "Enter the address and API Key in Settings › Services › Custom Model API",
+    "keySavedIn": "The key is saved in Settings › AI Engine › Custom Model API",
+    "fillIn": "Enter the address and API Key in Settings › AI Engine › Custom Model API",
     "applyProviderFirst": "Apply the model provider change first",
     "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens.",
     "applyAboveToTest": "Apply the changes above before testing",
@@ -858,7 +858,7 @@
     "withSaveFailed": "Couldn’t save “{{names}}”; {{message}}",
     "descActive": "Offers hints when it sees something it can help with or a related thought",
     "descAsked": "Replies only when you start a chat; task results and reminders still arrive",
-    "info": "Balanced: checks the context about every 3 minutes and doesn’t repeat a topic within 10 minutes. Frequent: checks about every 2 minutes, a topic can repeat after 5 minutes, and proactive actions happen more often. Both need Settings › Privacy › Screen Awareness on. To stay fully silent, turn off “{{mute}}” above.",
+    "info": "Balanced: checks the context about every 3 minutes and doesn’t repeat a topic within 10 minutes. Frequent: checks about every 2 minutes, a topic can repeat after 5 minutes, and proactive actions happen more often. Both need Settings › Features › Screen Awareness on. To stay fully silent, turn off “{{mute}}” above.",
     "readOnly": "The background service can’t be written right now"
   },
   "webAccess": {

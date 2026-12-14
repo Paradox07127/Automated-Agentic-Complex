@@ -53,7 +53,7 @@ flowchart LR
 
 - 网页 UI 经 preload 装的 `window.agenticComplex` 调主进程的 op，直接请求 agentd 路由只能走 `agentd.request`，按 `protocol/ui-bridge/routes.json` 放行。
 - agentd 由 Electron 外壳经 `agentd_launcher.py` 启动；角色页预览也由桌面 `metal-avatar-host` 进程画。
-- TTS、动作生成服务、动捕服务和兼容 OpenAI 的模型 API 不在 app 里，config.json 的 `services.<id>`（`tts`、`motion`、`mocap`、`llm`）各描述一个，设置的「服务」组改写它。每个服务有四种接法：关闭、直连地址、SSH、本机命令。SSH 下 Electron 外壳用 `parent_watch.py` 拉起 `ssh -N -L 127.0.0.1:<端口>:127.0.0.1:<端口> <主机>`；本机命令下由它运行 `command`；应用退出时这些进程一起退出。`ssh_host` 加 `start_script` 时，agentd 在服务没起来时经 ssh 在这台主机上运行脚本。新装的发行版里 TTS、动作生成与视频动捕均默认关闭。字段、校验和脚本协议见[外壳](shell.md#外置服务)。
+- TTS、动作生成服务、动捕服务和兼容 OpenAI 的模型 API 不在 app 里，config.json 的 `services.<id>`（`tts`、`motion`、`mocap`、`llm`）各描述一个，设置的「功能」和「AI 引擎」页改写它。每个服务有四种接法：关闭、直连地址、SSH、本机命令。SSH 下 Electron 外壳用 `parent_watch.py` 拉起 `ssh -N -L 127.0.0.1:<端口>:127.0.0.1:<端口> <主机>`；本机命令下由它运行 `command`；应用退出时这些进程一起退出。`ssh_host` 加 `start_script` 时，agentd 在服务没起来时经 ssh 在这台主机上运行脚本。新装的发行版里 TTS、动作生成与视频动捕均默认关闭。字段、校验和脚本协议见[外壳](shell.md#外置服务)。
 
 agentd 的代码分三层：入口 `agent/agentd/server.py` → `daemon/`（`AgentdServer` 与启动顺序）和 `api/`（HTTP `Handler`，按 `route_registry.py` 的登记检查令牌并分派）→ 领域包（`sessions/`、`observation/`、`personal/`、`character/`、`voice/`、`models/`、`traces/`、`tool_gateway/`、`brain/`、`character_agent/`）→ `infra/`（SQLite 存储、令牌文件、状态路径）。各包和留在根目录的文件见 [agentd 代码结构](agentd.md#代码结构)。
 

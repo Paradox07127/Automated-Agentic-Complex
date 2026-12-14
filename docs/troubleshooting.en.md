@@ -79,22 +79,22 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 ### Conversation and models
 
 - A failed turn leaves a `<source> turn failed: …` line in `agentd-error.jsonl` with a code: the class of the model service's error (`quota_exhausted` balance or quota used up, `rate_limited`, `provider_overloaded`, `provider_error` internal error, `auth_expired`, `access_denied`, `context_too_long`, `model_unavailable`, `request_rejected`, `refusal`), or `timeout`, `network`, `cli_exit_<n>`, `unknown` and others. Services put the same class under different HTTP statuses (an empty balance is 402 at DeepSeek and 429 at OpenAI, Kimi and Zhipu), so the error text decides the class and the status only when the text is not recognized.
-- Open **Settings › 内核** and press 重新检测 (re-check) to see which step it stops at; an expired login or a missing model is fixed there. With the Pi AI Engine, its 模型 section has 测试连接 (test connection).
-- `network`: check the network and **Settings › 服务 › 代理**. `rate_limited`, `provider_overloaded`, `provider_error`: wait and try again; `quota_exhausted`: top up or check the model account's quota with the service; the app's own daily caps are in **Settings › 内核 › 用量上限**.
+- Open **Settings › AI Engine** and press 重新检测 (re-check) to see which step it stops at; an expired login or a missing model is fixed there. With the Pi AI Engine, its 模型 section has 测试连接 (test connection).
+- `network`: check the network and **Settings › General › Network**. `rate_limited`, `provider_overloaded`, `provider_error`: wait and try again; `quota_exhausted`: top up or check the model account's quota with the service; the app's own daily caps are in **Settings › AI Engine › 用量上限**.
 - The backend does not answer (the interface says the backend is disconnected): read the last lines of `agentd.log` and `agentd_exit` in `error.jsonl`. In developer mode, **Settings › 关于 › 后台服务** has 重启后台服务 (restart backend).
 - To see what the character was given and which tools it called in a turn, read `trace_events` as above.
 
 ### Voice
 
-- `speech_failed`: a line got no audio. Press 测试 under **Settings › 交流 › 语音合成** to see whether the voice service answers.
+- `speech_failed`: a line got no audio. Press 测试 under **Settings › Features › Voice** to see whether the voice service answers.
 - `tts_token_missing`: the voice service has an address but no token; enter it in the same place.
 - The local voice engine writes to `gsv_cpp/logs/` in the backend state directory; connections to an external voice service (ssh forwarding, local command) go to `services.log`. Deploying one is in [Deploying the voice service](guides/tts-deploy.en.md).
 
 ### System permissions
 
-- `permission_denied`: the system has not granted a permission; the `message` names it. **Settings › 功能 › 系统权限** shows each one; grant it in the system settings as the row says.
+- `permission_denied`: the system has not granted a permission; the `message` names it. **Settings › Privacy & Data › 系统权限** shows each one; grant it in the system settings as the row says.
 - `helper_exit`, `helper_protocol_mismatch`: read `helper.log`; the latter means the helper and the app are different versions, so reinstall the app.
-- When screen awareness reads no window, look for `blacklist_unreadable` in `agentd-error.jsonl`: while the exclusion list cannot be read every window is hidden. Save the list again under **Settings › 隐私 › 排除名单与允许名单**.
+- When screen awareness reads no window, look for `blacklist_unreadable` in `agentd-error.jsonl`: while the exclusion list cannot be read every window is hidden. Save the list again under **Settings › Privacy & Data › 排除名单与允许名单**.
 
 ### Pages and the shell
 

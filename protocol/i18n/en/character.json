@@ -216,7 +216,7 @@
     "reason": {
       "invalid": "The motion generation service didn’t accept this description; try wording it differently",
       "offline": "The background service isn’t running",
-      "setup": "The motion generation service isn’t set up or can’t be reached; check it in Settings › Services › Motion Generation Service",
+      "setup": "The motion generation service isn’t set up or can’t be reached; check it in Settings › Features › Motion Generation",
       "busy": "The motion generation service is starting up or busy; try again in a moment",
       "generate_failed": "The motion generation service ran into a problem; try another description or try again later",
       "retarget_failed": "The generated motion doesn’t fit this Operator"

@@ -53,7 +53,7 @@ When no token exists, the script creates `<root>/state/tts-token` with `secrets.
 
 ## Connecting from Agentic Complex
 
-In Settings › 服务 (Services), set how TTS connects; then, in the voice service there, fill in 令牌 (Token) and click 测试连接 (Test connection). `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. There are four connections: off, address, SSH, local. For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
+In Settings › Features › Voice, set how TTS connects; then, in the voice service there, fill in 令牌 (Token) and click 测试连接 (Test connection). `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. There are four connections: off, address, SSH, local. For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
 
 ### Same machine: local or address
 
@@ -100,7 +100,7 @@ Add `--bind 0.0.0.0` (or the IPv4 address of one of the machine's interfaces) at
 bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9888 --bind 0.0.0.0
 ```
 
-The script then makes the service accept any `Host`. In Settings › 服务 (Services), choose Address and enter `http://<service machine address>:<port>`; the token is still required.
+The script then makes the service accept any `Host`. In Settings › Features › Voice, choose Address and enter `http://<service machine address>:<port>`; the token is still required.
 
 ## Manual deployment
 

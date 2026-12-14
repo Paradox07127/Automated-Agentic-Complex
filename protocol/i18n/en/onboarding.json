@@ -134,7 +134,7 @@
     "muteDesc": "With text only, replies still come, just not read aloud",
     "aloud": "Read Aloud",
     "textOnly": "Text Only",
-    "providerInfo": "All Operators share one provider, chosen in Settings › Services › Voice Synthesis.",
+    "providerInfo": "All Operators share one provider, chosen in Settings › Features › Voice.",
     "token": "Token",
     "tokenSet": "Saved; paste a new token to replace it",
     "tokenUnset": "Not saved yet",

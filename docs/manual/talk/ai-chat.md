@@ -4,14 +4,14 @@ group: talk
 title: AI 对话
 order: 1
 plugin: light_ai
-target: {"page":"settings","group":"kernel","item":"plugins.light_ai"}
+target: {"page":"settings","group":"perm","item":"plugins.light_ai"}
 tour: teach-model
 related: voice, reply-language, other-kernels, model-offline
 ---
 
 **做什么**：让角色能和你对话、记住你说过的事，并在合适的时候主动搭话。
 
-**在哪、怎么开**：开关在「设置 › 内核」的「AI 对话」，默认开着。第一次用之前，要先在同一页配好模型账号。
+**在哪、怎么开**：开关在「设置 › 功能」的「AI 对话」，默认开着。第一次用之前，要先在「设置 › AI 引擎」配好模型账号。
 
 **开了会怎样**：你说的话会发给你选的模型来生成回答，按模型实际用量计费。关掉后她不再回复消息，也不记录新的对话。
 

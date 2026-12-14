@@ -7,7 +7,7 @@
     "thisChat": "This chat"
   },
   "gate": {
-    "off": "AI Chat isn’t on yet. Once on in Settings › AI Engine, the Operator replies to messages and records chats."
+    "off": "AI Chat isn’t on yet. Once on in Settings › Features, the Operator replies to messages and records chats."
   },
   "charTabs": {
     "label": "Operators",
@@ -34,7 +34,7 @@
     "offline": "{{what}}: the background service isn’t running",
     "withReason": "{{what}}: {{reason}}",
     "noResponse": "The background service isn’t responding",
-    "lookOff": "Turn on “Attach Screenshots to Read My Screen” in Settings › Privacy"
+    "lookOff": "Turn on “Attach Screenshots to Read My Screen” in Settings › Features › Read My Screen"
   },
   "composer": {
     "noAttach": "{{reason}} to attach files",

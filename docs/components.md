@@ -62,7 +62,7 @@ Agentic Complex 由 7 种组件组成（`characters.<id>` 每个角色一个）�
 
 ## 5. 可下载组件
 
-agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi` 和 `voice.gsv` 有一份合格的已装版本（清单的 id、版本、平台对得上，入口在，依赖满足）就用它代替 app 里随包的那份，否则用随包的，并在 `companion.log` 记一行原因。在「设置 › 服务 › 组件」里装好或删除一个组件后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
+agentd 的组件商店把从目录下载的组件装在本地支持目录的 `components/` 下（macOS 是 `~/Library/Application Support/AgenticComplex/components/`，Windows 是 `%LOCALAPPDATA%\Agentic Complex\components\`，`--component-store` 可另指）。`<id>/<版本>/` 是一个 C11 组件目录（`component.json` 和 `payload/`），`installed.json` 记着每个已装 id 的版本。agentd 只装和删，不启动它们。外壳把这个目录用 `--component-store` 传给 agentd，并在每次启动 agentd 时读 `installed.json`：`harness.pi` 和 `voice.gsv` 有一份合格的已装版本（清单的 id、版本、平台对得上，入口在，依赖满足）就用它代替 app 里随包的那份，否则用随包的，并在 `companion.log` 记一行原因。在「设置 › 关于 › 组件」里装好或删除一个组件后，外壳重启 agentd，新组合从这次启动生效。安装、删除和接口见 [agentd · 组件](architecture/agentd.md#组件)。
 
 目录是 `--component-index <url>` 处的 `components-index.json`，经 HTTPS 下载；每个组件压缩包靠目录里的 `sha256` 校验。
 

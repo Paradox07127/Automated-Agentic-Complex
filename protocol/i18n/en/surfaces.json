@@ -124,9 +124,9 @@
   "dock": {
     "talkHold": "Recording… release to send",
     "talkTap": "Recording… click again to send",
-    "micDenied": "Not connected: no microphone permission. Click to turn it on in Settings › Features › System Permissions.",
+    "micDenied": "Not connected: no microphone permission. Click to turn it on in Settings › Privacy & Data › System Permissions.",
     "voiceOff": "Disabled: this device doesn't support Hold to Talk",
-    "lookOff": "Off: turn on Read My Screen in Settings › Privacy",
+    "lookOff": "Off: turn on Read My Screen in Settings › Features",
     "quietUntil": "Do Not Disturb until {{time}}",
     "label": "Operator's buttons"
   },
@@ -390,7 +390,7 @@
       },
       "importFolder": "Import from Folder",
       "label": "Voice: {{title}}",
-      "openedPerms": "Opened in the main window: Settings › Features › System Permissions",
+      "openedPerms": "Opened in the main window: Settings › Privacy & Data › System Permissions",
       "goPerms": "Go to System Permissions",
       "download": "Download",
       "later": "Not Now",

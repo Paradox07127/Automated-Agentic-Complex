@@ -159,7 +159,7 @@ An empty value registers nothing. Names that fail to register (taken by another 
 
 ## External services
 
-TTS (`tts`), the motion generation service Kimodo (`motion`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the 服务 (Services) group in Settings edits.
+TTS (`tts`), the motion generation service Kimodo (`motion`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the Features and AI Engine groups in Settings edit.
 
 - Fields: `mode`, `url`, `ssh_host`, `start_script`, `command` (an argv array), `cwd`. A missing field takes its default; an unknown field or a field of the wrong type makes config.json fail validation (`serviceRecord` in `src/common/config.ts`).
 - `mode` picks one of four ways to connect: `off` disables the service; `url` connects straight to `url` and the shell starts no process; `ssh` forwards the port of `url` over SSH; `local` has the shell run `command` on this machine.
