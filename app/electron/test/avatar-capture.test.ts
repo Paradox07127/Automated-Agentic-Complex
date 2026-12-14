@@ -132,7 +132,7 @@ test('CpuSampler is ProcessSampler.sample for one process: the CPU share of one 
 
 test('avatar.onStats: cpuPercent is the renderer process\'s share of one core ×100 through the cpuSeconds port', async () => {
   const link = new FakeLink();
-  link.lastStats = { v: 1, type: 'stats', fps: 50, frame_ms_p95: 21, gpu_ms: null };
+  link.lastStats = { v: 1, type: 'stats', fps: 50, frame_ms_p95: 21, gpu_ms: null, gpu_load: 'settings' };
   const read: number[] = [];
   const supervisor = { state: () => ({ kind: 'running' }) as const, pid: () => 1, restart: () => {}, restartSoon: () => {}, avatar: () => ({ kind: 'running' }) as const,
     avatarPid: () => 77 };
@@ -154,7 +154,7 @@ test('avatar.onStats: cpuPercent is the renderer process\'s share of one core ×
     assert.deepEqual(await a.reply, { ok: true, value: null });
     assert.deepEqual(await b.reply, { ok: true, value: null });
     assert.ok(await until(2.5, () => a.pushed.length >= 2 && b.pushed.length >= 2), `${a.pushed.length} ${b.pushed.length}`);
-    assert.deepEqual(a.pushed[0], { fps: 50, frameMs: 20, cpuPercent: 0, frameMsP95: 21 });
+    assert.deepEqual(a.pushed[0], { fps: 50, frameMs: 20, cpuPercent: 0, frameMsP95: 21, gpuLoad: 'settings' });
     assert.ok(Math.abs((a.pushed[1]!.cpuPercent as number) - 25) < 1, `${a.pushed[1]!.cpuPercent}`);
     assert.ok(read.length >= 2 && read.every((p) => p === 77));
     assert.deepEqual(b.pushed.slice(0, 2).map((p) => p.cpuPercent), [0, 0]);

@@ -159,7 +159,7 @@ describe('diag page', () => {
 
   it('reads the frame rate from avatar.onStats', async () => {
     const base = window.agenticComplex!;
-    window.agenticComplex = { ...base, avatar: { ...base.avatar, onStats: (cb) => (cb({ fps: 60, frameMs: 10, cpuPercent: 20, frameMsP95: 12, gpuMs: 8 }), () => {}) } };
+    window.agenticComplex = { ...base, avatar: { ...base.avatar, onStats: (cb) => (cb({ fps: 60, frameMs: 10, cpuPercent: 20, frameMsP95: 12, gpuMs: 8, gpuLoad: null }), () => {}) } };
     await mount('&tab=render');
     await waitFor(() => expect(document.querySelector('[data-nav-target="diag-render"]')?.textContent).toMatch(/^60\s*fps/));
   });

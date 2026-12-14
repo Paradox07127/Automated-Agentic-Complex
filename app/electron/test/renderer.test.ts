@@ -492,7 +492,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
     assert.deepEqual({ ...avatar.got[1], req: 0 }, { v: 1, type: 'fps_tier', tier: 'interactive', fps: 60, user_fps: 60, battery_low: true, req: 0 });
     assert.ok(link.connected);
     assert.ok(!events.some((e) => e.kind === 'message' && e.message.type === 'heartbeat'), 'the heartbeat before hello is dropped');
-    avatar.send({ type: 'stats', fps: 60, frame_ms_p95: 17.5, gpu_ms: 3 });
+    avatar.send({ type: 'stats', fps: 60, frame_ms_p95: 17.5, gpu_ms: 3, gpu_load: null });
     avatar.send({ type: 'placement', x: 10, y: 20, scale: 1.5, display_id: 1, reason: 'start' });
 
     const ctx = { surface: 'main', routes, config: { path: '', supportDir: null, devResources: null }, supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {},
@@ -618,11 +618,11 @@ test('host link: stats belong to their connection; the next renderer and a dropp
   };
   try {
     const first = await attach();
-    first.send({ type: 'stats', fps: 60, frame_ms_p95: 17.5, gpu_ms: 3 });
+    first.send({ type: 'stats', fps: 60, frame_ms_p95: 17.5, gpu_ms: 3, gpu_load: null });
     assert.ok(await until(1, () => link.lastStats?.fps === 60));
     const second = await attach();
     assert.equal(link.lastStats, null, 'the closed renderer\'s stats are not this one\'s');
-    second.send({ type: 'stats', fps: 30, frame_ms_p95: null, gpu_ms: null });
+    second.send({ type: 'stats', fps: 30, frame_ms_p95: null, gpu_ms: null, gpu_load: null });
     assert.ok(await until(1, () => link.lastStats?.fps === 30));
     second.close();
     assert.ok(await until(2, () => !link.connected));

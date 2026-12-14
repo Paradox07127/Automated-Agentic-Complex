@@ -308,6 +308,7 @@
       "avatar.actions",
       "avatar.playAction",
       "avatar.playPlaylist",
+      "avatar.onStats",
       "character.list",
       "character.getPlaylist",
       "files.pickFolder",

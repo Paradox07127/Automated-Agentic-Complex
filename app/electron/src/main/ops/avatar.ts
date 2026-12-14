@@ -117,6 +117,7 @@ export function avatarStats(stats: Stats | null, cpuShare: number | null = null)
   const out: Record<string, unknown> = { fps: stats.fps, frameMs: stats.fps > 0 ? 1000 / stats.fps : 0, cpuPercent: (cpuShare ?? 0) * 100 };
   if (typeof stats.frame_ms_p95 === 'number') out.frameMsP95 = stats.frame_ms_p95;
   if (typeof stats.gpu_ms === 'number') out.gpuMs = stats.gpu_ms;
+  out.gpuLoad = stats.gpu_load ?? null;
   return out;
 }
 

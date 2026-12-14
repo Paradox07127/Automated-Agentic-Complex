@@ -249,7 +249,7 @@ describe('home disc', () => {
     ]);
     vi.spyOn(b.avatar, 'state').mockResolvedValue({ ...(await b.avatar.state()), appearanceId: 'uniform' });
     vi.spyOn(b.avatar, 'onStats').mockImplementation((cb) => {
-      queueMicrotask(() => cb({ fps: 59.6, frameMs: 16.8, cpuPercent: 10 }));
+      queueMicrotask(() => cb({ fps: 59.6, frameMs: 16.8, cpuPercent: 10, gpuLoad: null }));
       return () => {};
     });
     mount();

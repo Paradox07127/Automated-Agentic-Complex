@@ -4,7 +4,7 @@ import styles from './StatusMark.module.css';
 /** 圆标里的形状：主图标（要你处理或没看的）和次图标（她在做什么）。 */
 export type MarkShape =
   | 'waiting' | 'error' | 'reminder' | 'unread' | 'report' | 'morning' | 'birthday' | 'plug'
-  | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'done';
+  | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
 
 // Shapes on a 24 grid; `data-cut` parts take the disc's colour, cut out of a filled shape.
 const SHAPE: Record<MarkShape, ReactNode> = {
@@ -73,10 +73,18 @@ const SHAPE: Record<MarkShape, ReactNode> = {
     </>
   ),
   background: <path d="M12 3.5 21 8l-9 4.5L3 8zM3 12l9 4.5 9-4.5M3 16l9 4.5 9-4.5" />,
+  load: (
+    <>
+      <path d="M4.6 18.3A8.5 8.5 0 1 1 19.4 18.3" />
+      <path d="M17.5 7.5A8.5 8.5 0 0 1 20.4 15.5" strokeWidth="3" />
+      <path d="M12 14 16.6 10.1" />
+      <circle cx="12" cy="14" r="1.8" fill="currentColor" stroke="none" />
+    </>
+  ),
   done: <path d="M4.5 12.5 9.5 17.5 19.5 7" strokeWidth="2.8" />,
 };
 
-/** 状态圆标（游戏头顶 IconHolder + StateNode 胶囊）：深底白 .75 描边的圆，里面是形状——待批准橙菱形带 !、出错红三角带 !、提醒蓝铃、未读消息、仪式（日报、太阳、礼物）、未接入灰插头；次图标有录音、转圈、眼睛、计时、叠层、黄勾。不加阴影。她头旁的状态列用；页面行里用 StatusLamp。 */
+/** 状态圆标（游戏头顶 IconHolder + StateNode 胶囊）：深底白 .75 描边的圆，里面是形状——待批准橙菱形带 !、出错红三角带 !、提醒蓝铃、未读消息、仪式（日报、太阳、礼物）、未接入灰插头；次图标有录音、转圈、眼睛、计时、叠层、指针偏到高位的仪表（显卡负载高）、黄勾。不加阴影。她头旁的状态列用；页面行里用 StatusLamp。 */
 export interface StatusMarkProps {
   shape: MarkShape;
   /** 读屏名称（带计数） */

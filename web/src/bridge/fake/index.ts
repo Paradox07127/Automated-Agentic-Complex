@@ -135,7 +135,7 @@ function fakeProxyCheck(v: string): ProxyCheck {
 /** The host's render stats over the fixture minute; it sends none for the suspended seconds. */
 const FAKE_STATS: AvatarStats[] = RENDER_STATS.flatMap((s) => {
   if (s.fps == null) return [];
-  const stats: AvatarStats = { at: s.at, fps: s.fps, frameMs: Math.round((1000 / s.fps) * 10) / 10, cpuPercent: 18 };
+  const stats: AvatarStats = { at: s.at, fps: s.fps, frameMs: Math.round((1000 / s.fps) * 10) / 10, cpuPercent: 18, gpuLoad: null };
   if (s.p95_ms != null) stats.frameMsP95 = s.p95_ms;
   if (s.gpu_ms != null) stats.gpuMs = s.gpu_ms;
   return [stats];
@@ -413,8 +413,11 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       onState: () => none,
       onStats: (cb) => {
         if (hashQuery().get('demo') === 'suspended') return none;
+        // `gpu=background|settings`: the renderer reports high GPU load.
+        const gpu = hashQuery().get('gpu');
+        const gpuLoad = gpu === 'background' || gpu === 'settings' ? gpu : null;
         let live = true;
-        queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb({ ...s })));
+        queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb({ ...s, gpuLoad })));
         return () => void (live = false);
       },
     },

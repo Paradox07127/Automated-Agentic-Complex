@@ -106,6 +106,14 @@ describe('columnOf: state row', () => {
     expect(ambient(raw, {}, null, NOW + 600_000)).toEqual(['background']);
   });
 
+  it('marks high GPU load of either kind after background and before done, and none for null', () => {
+    expect(ambient(presenceOf(), { gpuLoad: 'background' })).toEqual(['load']);
+    expect(col(presenceOf(), { gpuLoad: 'settings' }).ambient).toEqual([{ kind: 'load', count: 0 }]);
+    expect(ambient(presenceOf(), { gpuLoad: null })).toEqual([]);
+    const raw = presenceOf({ role: role('idle', { background_runs: 1 }), agent: { state: 'done', since: SAMPLED, count: 1 } });
+    expect(ambient(raw, { gpuLoad: 'settings' })).toEqual(['background', 'load', 'done']);
+  });
+
   it('watches while observation is active, or for a screen read just back', () => {
     expect(ambient(presenceOf({ observation: { paused: false, active: true } }))).toEqual(['watching']);
     expect(ambient(presenceOf({ observation: { paused: false } }))).toEqual([]);

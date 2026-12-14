@@ -78,6 +78,9 @@
     "watching": "观察桌面",
     "focus": "专注 还剩 {{minutes}} 分钟",
     "background_other": "后台任务 {{count}} 个",
+    "load": "显卡负载高",
+    "loadBackground": "其他程序正在大量使用显卡，画面可能卡顿",
+    "loadSettings": "画质超出显卡负担，可在设置 › 画面调低",
     "moodDoing": "{{mood}}：{{doing}}"
   },
   "computerUse": {

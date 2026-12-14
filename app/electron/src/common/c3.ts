@@ -53,7 +53,8 @@ export function helloFallback(hello: AvatarHello): (Failure & { requested: strin
 }
 
 export interface Heartbeat extends C3Message { type: 'heartbeat'; seq: number; click_through: boolean; frames?: number; render?: string }
-export interface Stats extends C3Message { type: 'stats'; fps: number; frame_ms_p95: number | null; gpu_ms: number | null }
+export interface Stats extends C3Message { type: 'stats'; fps: number; frame_ms_p95: number | null; gpu_ms: number | null;
+  gpu_load: 'background' | 'settings' | null }
 
 export interface ActionRow {
   id: string;

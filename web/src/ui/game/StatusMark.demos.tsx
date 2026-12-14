@@ -15,5 +15,6 @@ export const StatusMarkDemos: Array<{ name: string; props: StatusMarkProps }> = 
   { name: 'watching', props: { shape: 'watching', small: true, label: '观察桌面' } },
   { name: 'focus', props: { shape: 'focus', small: true, count: 18, label: '专注 还剩 18 分钟' } },
   { name: 'background', props: { shape: 'background', small: true, count: 2, label: '后台任务 2 个' } },
+  { name: 'load', props: { shape: 'load', small: true, label: '显卡负载高' } },
   { name: 'done', props: { shape: 'done', small: true, label: '已完成' } },
 ];

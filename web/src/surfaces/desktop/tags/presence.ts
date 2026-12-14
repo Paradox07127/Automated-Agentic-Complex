@@ -189,7 +189,7 @@ export interface PrimaryMark {
 }
 
 /** What she is doing, state only, in the column's order. */
-export type AmbientKind = 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'done';
+export type AmbientKind = 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
 
 export interface AmbientMark {
   kind: AmbientKind;
@@ -221,6 +221,8 @@ export interface ColumnInput {
   looked?: boolean;
   /** The ritual a tap would claim; undefined takes presence's. */
   ritual?: Ritual | null;
+  /** The renderer's last `stats.gpu_load`: the GPU is under high load from other programs or from her picture settings. */
+  gpuLoad?: 'background' | 'settings' | null;
 }
 
 const PRIMARY_MAX = 3;
@@ -238,7 +240,7 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
   const p = readPresence(raw);
   const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ritual: null, ...rest });
   if (p.offline) return { mood: null, primary: [mark('offline')], ambient: [], until: null };
-  const { seen = new Set<string>(), unread = 0, asking = 0, listening = false, looked = false } = input;
+  const { seen = new Set<string>(), unread = 0, asking = 0, listening = false, looked = false, gpuLoad = null } = input;
   const role = p.role?.state ?? 'idle';
   const own = Math.max(p.observedWaiting, p.sessions.filter((s) => s.ownApp).length);
   const asks = Math.max(p.pending.approvals + p.pending.questions, p.sessions.filter((s) => s.status === 'needs_you' && !s.ownApp).length);
@@ -274,6 +276,7 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
     (p.observation.active || looked) && 'watching',
     focusLeft > 0 && 'focus',
     (p.role?.backgroundRuns ?? 0) > 0 && 'background',
+    gpuLoad != null && 'load',
     now < doneUntil && 'done',
   ]
     .filter((k): k is AmbientKind => k !== false)

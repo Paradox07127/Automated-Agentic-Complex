@@ -2,11 +2,12 @@
 {"v":1,"type":"window_frame","frame":{"x":825.0,"y":78.0,"w":270.0,"h":390.0},"scale":2.0,"window_number":4711}
 {"v":1,"type":"hit_capsules","frame":120,"capsules":[{"a":[135.0,60.0],"b":[135.0,250.0],"r":38.0},{"a":[135.0,250.0],"b":[135.0,330.0],"r":30.0}]}
 {"v":1,"type":"hit_capsules","frame":121,"capsules":[]}
-{"v":1,"type":"stats","fps":59.0,"frame_ms_p95":17.6,"gpu_ms":2.4}
+{"v":1,"type":"stats","fps":59.0,"frame_ms_p95":17.6,"gpu_ms":2.4,"gpu_load":null}
+{"v":1,"type":"stats","fps":41.0,"frame_ms_p95":31.2,"gpu_ms":3.1,"gpu_load":"background"}
 {"v":1,"type":"click","button":"left","count":1,"x":140.0,"y":230.5}
 {"v":1,"type":"click","button":"left","count":2,"x":141.0,"y":230.0}
 {"v":1,"type":"click","button":"right","count":1,"x":120.0,"y":300.0}
-{"v":1,"type":"stats","fps":0,"frame_ms_p95":null,"gpu_ms":null}
+{"v":1,"type":"stats","fps":0,"frame_ms_p95":null,"gpu_ms":null,"gpu_load":null}
 {"v":1,"type":"drag","phase":"begin"}
 {"v":1,"type":"window_frame","frame":{"x":900.5,"y":120.0,"w":270.0,"h":390.0},"scale":2.0,"window_number":4711}
 {"v":1,"type":"drag","phase":"end"}

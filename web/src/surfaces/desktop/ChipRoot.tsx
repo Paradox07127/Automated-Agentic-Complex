@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import type { AvatarStats } from '../../bridge/avatar';
 import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isStackApproval } from '../stack/model';
@@ -70,7 +71,7 @@ interface Item {
 /**
  * `stack.html#/chip`, the status column beside her head, its marks the panel's regions: her face on top, then up to three
  * marks for what waits on the user or is unseen (待批准, 出错, 提醒, 未读, a ritual), then a row of up to four for what she is
- * doing (录音, 思考或执行, 观察桌面, 专注, 后台任务, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
+ * doing (录音, 思考或执行, 观察桌面, 专注, 后台任务, 显卡负载高, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
  * goes away from her; the column aligns to her side, and drags the panel (native lets a press without travel click a mark).
  * Hidden while she is docked or her hover buttons are open.
  */
@@ -110,13 +111,15 @@ export function ChipRoot() {
     const t = setTimeout(() => setLooked(null), LOOK_MS);
     return () => clearTimeout(t);
   }, [looked]);
+  const [gpuLoad, setGpuLoad] = useState<AvatarStats['gpuLoad']>(null);
+  useEffect(() => getBridge().avatar.onStats((s) => setGpuLoad(s.gpuLoad)), []);
 
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
   const received = useMemo(() => Date.now(), [presence]);
   const [, tick] = useReducer((n: number) => n + 1, 0);
   const now = view.sampledAt != null ? view.sampledAt * 1000 + Date.now() - received : Date.now();
   const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
-  const column = columnOf(presence, bar, now, { seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed });
+  const column = columnOf(presence, bar, now, { seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad });
   const until = column.until;
   useEffect(() => {
     if (until == null || still) return;
@@ -195,6 +198,8 @@ export function ChipRoot() {
         return { key: m.kind, shape: 'focus', label: t('chip.focus', { minutes: m.count }), tip: t('chip.focus', { minutes: m.count }), count: m.count };
       case 'background':
         return { key: m.kind, shape: 'background', label: t('chip.background', { count: m.count }), tip: t('chip.background', { count: m.count }), count: m.count };
+      case 'load':
+        return { key: m.kind, shape: 'load', label: t('chip.load'), tip: gpuLoad === 'settings' ? t('chip.loadSettings') : t('chip.loadBackground') };
       case 'done':
         return { key: m.kind, shape: 'done', label: t('common:status.completed'), tip: t('common:status.completed'), onClick: tasks };
     }

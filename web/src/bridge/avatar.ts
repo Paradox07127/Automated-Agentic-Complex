@@ -21,6 +21,8 @@ export interface AvatarStats {
   cpuPercent: number;
   frameMsP95?: number;
   gpuMs?: number;
+  /** High GPU load: `background` from other programs, `settings` from her own picture settings. */
+  gpuLoad: 'background' | 'settings' | null;
 }
 
 export type ActionSpeed = 0.5 | 1 | 2;

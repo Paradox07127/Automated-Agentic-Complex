@@ -78,6 +78,9 @@
     "watching": "デスクトップを観察中",
     "focus": "集中 残り {{minutes}} 分",
     "background_other": "バックグラウンドタスク {{count}} 件",
+    "load": "GPUの負荷が高い",
+    "loadBackground": "ほかのアプリがGPUを多く使っていて、動きがカクつくことがあります",
+    "loadSettings": "画質がGPUの負荷に見合っていません。設定 › グラフィックで下げられます",
     "moodDoing": "{{mood}}：{{doing}}"
   },
   "computerUse": {

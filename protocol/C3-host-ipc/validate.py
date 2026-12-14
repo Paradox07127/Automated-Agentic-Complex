@@ -13,6 +13,7 @@ import sys
 MAX_LINE = 65536
 TIERS = {"interactive": 60, "paused": 0}
 MAX_CAPSULES = 64
+GPU_LOADS = (None, "background", "settings")
 SPEECH_CANCEL_REASONS = {"client_cancel", "playback_failed"}
 ERRORS = json.loads((Path(__file__).resolve().parents[1] / "errors" / "errors.json").read_text(encoding="utf-8"))
 # What a renderer reports for a character it did not load (character_change_failed.reason, hello.fallback.code).
@@ -441,6 +442,12 @@ def check_stats(m, _):
             errors.append(f"stats.{k} must be a number > 0 or null")
     if m.get("fps") == 0 and m.get("frame_ms_p95") is not None:
         errors.append("stats.frame_ms_p95 must be null when fps is 0")
+    if "gpu_load" not in m:
+        errors.append("stats.gpu_load is required (null, 'background' or 'settings')")
+    elif m["gpu_load"] not in GPU_LOADS:
+        errors.append("stats.gpu_load must be null, 'background' or 'settings'")
+    elif m.get("fps") == 0 and m["gpu_load"] is not None:
+        errors.append("stats.gpu_load must be null when fps is 0")
     return errors
 
 
