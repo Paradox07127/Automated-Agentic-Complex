@@ -316,10 +316,15 @@
   contain: none;
 }
 
-/* Back to 主页 at the right end: a dark round key on either theme. */
+/* Back to 主页 at the right end: a dark round key on either theme, its glyph's disc filling it as the game's back key. */
 .backKey [data-stub='IconBtn'] {
   --plate: var(--ef-btn-dark);
   color: var(--ef-btn-dark-text);
+}
+
+.backKey [data-stub='IconBtn'] svg {
+  width: 28px;
+  height: 28px;
 }
 
 /* Folded with the tabs in full (data-lean): the lead keeps its own width and the rest goes to the readouts. */

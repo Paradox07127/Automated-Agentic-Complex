@@ -91,6 +91,9 @@ export const LIST = { top: -152, bottom: 220, fade: 12 } as const;
  *  clears the rim), the two of a row touching as in Group1–9; the sprite's own clear margin is the gap. */
 export const KEY = { w: 64, h: 64, gap: 0 } as const;
 
+/** Every key's plate, as under the game's menu cards: 6 px down-right of the face. */
+export const KEY_SHIFT = [6, 6] as const;
+
 /** Key `i` of the list scrolled `s` px: its box, and its row centre's y. */
 export function listKey(i: number, s: number): { box: Box; y: number } {
   const y = ROW.y0 + ROW.pitch * Math.floor(i / 2) - s;

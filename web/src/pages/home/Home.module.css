@@ -118,32 +118,3 @@
 .page:not(:lang(zh)) [data-stub='TopIcon'] [data-label] {
   font-size: var(--ef-fs-eyebrow);
 }
-
-/* The keys as the game's menu cards: the plate 6 px down-right of the face, 3 px on hover as if pressed. */
-.page [data-stub='WatchKey'] [data-tone] > svg:first-child {
-  translate: 6px 6px;
-}
-
-.page [data-stub='WatchKey'] button:is(:hover, :focus-visible) [data-tone] > svg:first-child {
-  translate: 3px 3px;
-}
-
-/* A square key's face: contour lines and a 1 px light frame set in from its rim (the left keys draw their own contours). */
-.page [data-stub='WatchKey'] button:not([data-big]) [data-tone] > span::before,
-.page [data-stub='WatchKey'] button:not([data-big]) [data-tone] > span::after {
-  content: '';
-  position: absolute;
-  inset: calc(6.1% + var(--ef-sp-4)) calc(5.4% + var(--ef-sp-4)) calc(3.4% + var(--ef-sp-4)) calc(3.4% + var(--ef-sp-4));
-  pointer-events: none;
-}
-
-.page [data-stub='WatchKey'] button:not([data-big]) [data-tone] > span::before {
-  background: var(--ef-g-icon);
-  opacity: 0.14;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke='currentColor' stroke-width='.6'%3E%3Cpath d='M-5 18c14-6 22 4 36 0s20-14 34-10 22 12 40 6'/%3E%3Cpath d='M-5 30c16-6 24 6 38 1s22-16 36-11 20 13 36 8'/%3E%3Cpath d='M-5 44c14-4 26 7 40 2s18-15 32-11 24 12 38 7'/%3E%3Cpath d='M-5 60c18-5 26 6 40 1s22-13 36-9 20 10 34 6'/%3E%3Cpath d='M-5 76c16-4 24 5 38 1s22-12 36-8 22 9 36 5'/%3E%3Cpath d='M-5 90c14-3 26 4 40 0s20-10 34-7 22 8 36 4'/%3E%3Cpath d='M52 34c6-6 16-6 20 0s-4 12-12 11-12-5-8-11z'/%3E%3Cpath d='M56 36c4-3 10-3 12 1s-3 7-8 6-7-3-4-7z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-}
-
-.page [data-stub='WatchKey'] button:not([data-big]) [data-tone] > span::after {
-  border: 1px solid color-mix(in srgb, var(--ef-g-btn-hover) 55%, transparent);
-  border-radius: var(--ef-r-card);
-}

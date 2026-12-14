@@ -44,6 +44,12 @@ export interface WatchKeyProps {
   mid?: readonly [number, number];
   /** 左侧大键：图标和名字大一号、面上有等高线 */
   big?: boolean;
+  /** 底板从键面下露出的方向和距离（键自己的 px，x 右 y 下）；悬停、聚焦时收近一半；不给时大键右下、方键左边 */
+  shift?: readonly [number, number];
+  /** 键面里内缩一圈 1 px 浅色细框；默认有 */
+  frame?: boolean;
+  /** 键面上的等高线；默认大键有、方键没有 */
+  contour?: boolean;
   icon: IconName;
   /** 页面名或动作名 */
   title: string;
@@ -71,7 +77,7 @@ const KEY_DEPTH = 24;
 const SHIFT_BIG = [1.85, 1.2] as const;
 const SHIFT_SQUARE = [-2.5, 0.25] as const;
 
-export function WatchKey({ box, pts, mid, big, icon, title, hotkey, off, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
+export function WatchKey({ box, pts, mid, big, shift, frame = true, contour = big, icon, title, hotkey, off, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
   const hover = useKeyHover<HTMLButtonElement>();
   const [mx, my] = mid ?? [box.width / 2, box.height / 2];
   const place = placeAt(box);
@@ -91,7 +97,7 @@ export function WatchKey({ box, pts, mid, big, icon, title, hotkey, off, dormant
         data-g="btn"
         {...hover}
       >
-        <Slab pts={pts ?? unit(SQUARE, box.width, box.height)} w={box.width} h={box.height} depth={KEY_DEPTH} tone="light" contour={big} shift={big ? SHIFT_BIG : SHIFT_SQUARE} g="face">
+        <Slab pts={pts ?? unit(SQUARE, box.width, box.height)} w={box.width} h={box.height} depth={KEY_DEPTH} tone="light" contour={contour} frame={frame} shift={shift ?? (big ? SHIFT_BIG : SHIFT_SQUARE)} g="face">
           <span className={styles.face} style={{ left: mx, top: my }} aria-hidden="true">
             <span className={styles.icon} data-g="icon">
               {/* The game's locked cell: a padlock about a fifth of the key's width. */}

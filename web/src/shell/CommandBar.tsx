@@ -256,7 +256,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         <>
           <div className={styles.lead}>
             <button type="button" className={styles.back} onClick={home} aria-label={t('commandBar.home')} title={t('commandBar.home')}>
-              <Icon name="chevl" size={16} />
+              <Icon name="back" size={16} />
               <span className={styles.backName}>{t('common:nav.home')}</span>
               <Kbd>esc</Kbd>
             </button>
@@ -294,7 +294,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         )}
         {crumbs && (
           <span className={styles.backKey}>
-            <IconBtn icon="chevl" label={t('commandBar.home')} onClick={home} />
+            <IconBtn icon="back" label={t('commandBar.home')} onClick={home} />
           </span>
         )}
       </div>

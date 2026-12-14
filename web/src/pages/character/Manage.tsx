@@ -90,7 +90,7 @@ export function Manage(p: ManageProps) {
   return (
     <section className={styles.manage} aria-label={t('keys.manage')} data-manage="">
       <div className={styles.hd}>
-        <IconBtn icon="chevl" size="sm" label={t('manage.back')} shortcut="Esc" onClick={p.onBack} />
+        <IconBtn icon="back" size="sm" label={t('manage.back')} shortcut="Esc" onClick={p.onBack} />
         <h2>{t('manage.all')}</h2>
         <i aria-hidden="true" />
         {total !== null && <span className={styles.total}>{t('manage.total', { size: sizeText(total) })}</span>}

@@ -2,7 +2,7 @@ import { useId, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent 
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { WatchKey } from '../../ui/game';
-import { arcX, C, KEY, LIST, LIST_LINES, listKey, listMax, ROW, type Box } from './geometry';
+import { arcX, C, KEY, KEY_SHIFT, LIST, LIST_LINES, listKey, listMax, ROW, type Box } from './geometry';
 import { Group } from './Tiles';
 import { useListScroll } from './useListScroll';
 import styles from './RightList.module.css';
@@ -132,6 +132,8 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
             <WatchKey
               key={key.id}
               box={box}
+              shift={KEY_SHIFT}
+              contour
               icon={key.icon}
               title={key.title}
               hotkey={key.hotkey}

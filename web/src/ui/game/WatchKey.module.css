@@ -48,6 +48,11 @@
   --face-a: 1;
 }
 
+/* Hovered or focused, the plate closes in by half as if the key were pressed toward it. */
+.key:is(:hover, :focus-visible) [data-tone] {
+  --sink: 0.5;
+}
+
 .key:active [data-tone] {
   --face-top: color-mix(in srgb, var(--ef-g-btn-hover) 80%, var(--ef-g-btn-face));
   --face-mid: var(--ef-g-btn-face);

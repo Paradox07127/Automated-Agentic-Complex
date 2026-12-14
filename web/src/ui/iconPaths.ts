@@ -10,6 +10,8 @@ export const ICON_PATHS: Record<IconName, string> = {
   chev: 'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
   chevd: 'M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z',
   chevl: 'M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z',
+  // The game's back key: a disc with a stemmed left arrow cut out of it.
+  back: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM6 12l5-5 1.7 1.7-2.1 2.1H18v2.4h-7.4l2.1 2.1L11 17z',
   ext: 'M19 19H5V5h7V3H3v18h18v-9h-2zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3z',
   check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
   more: 'M4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4z',

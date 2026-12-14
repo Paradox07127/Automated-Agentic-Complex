@@ -33,7 +33,7 @@ import { isCandidate } from '../memory/model';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
-import { BANNER, CARD, CLOSE, COUNTERS, HELP, leftTiles, QUIT, STAGE, STATUS, TOP_ICON } from './geometry';
+import { BANNER, CARD, CLOSE, COUNTERS, HELP, KEY_SHIFT, leftTiles, QUIT, STAGE, STATUS, TOP_ICON } from './geometry';
 import { RightList, type ListKey } from './RightList';
 import { RIGHT, type ActId } from './rightKeys';
 import { Contours, Floor } from './Terrain';
@@ -232,7 +232,7 @@ export function HomePage() {
             <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
               {left.map((t, i) => {
                 const k = leftKeys[i]!;
-                return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
+                return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
               })}
             </div>
             <RightList keys={right} scale={k} style={z(40)} />

@@ -39,11 +39,13 @@ export interface SlabProps {
   tone: Tone;
   /** Faint contour lines on the face, as on the game's keys. */
   contour?: boolean;
+  /** A 1 px light frame set in from the face's edge, as on the game's menu cards. */
+  frame?: boolean;
   /** Top of a lighter band across the bottom of the face, as a fraction of `h` (the bar slots' white strip). */
   band?: number;
   /** A yellow edge on the left fading right, over an olive wash (the news banner). */
   accent?: boolean;
-  /** Where the plate shows from under the face, in stage px; down-right when not given. */
+  /** Where the plate shows from under the face, in stage px; down-right when not given. An ancestor's `--sink` scales it. */
   shift?: Pt;
   /** data-g of the face, for a clip that drives its opacity. */
   g?: string;
@@ -54,6 +56,8 @@ export interface SlabProps {
 /** Widths inward from the outline: the rim, then the dark gap to the face (the sprites' 3 px and 3 px at half size). */
 const RIM = 1.5;
 const GAP = 1.5;
+/** The frame's distance in from the face's edge. */
+const FRAME = 3.5;
 
 /**
  * Two layers, as the game's keys are a Shadow image with the Btn image 30 units above it. The plate is the shadow: the
@@ -62,7 +66,7 @@ const GAP = 1.5;
  * a dark gap, then the see-through face. Strokes clipped to the outline draw the rim and gap at an even width round
  * any shape; a mask of the outline less those widths cuts the face.
  */
-export function Slab({ pts, w, h, depth, tone, contour, band, accent, shift = [1.85, 1.2], g, children }: SlabProps) {
+export function Slab({ pts, w, h, depth, tone, contour, frame, band, accent, shift = [1.85, 1.2], g, children }: SlabProps) {
   const id = useId();
   const path = roundPath(pts, 4);
   const seed = ((w * 7.3 + h * 13.7) % 10) / 10;
@@ -70,7 +74,7 @@ export function Slab({ pts, w, h, depth, tone, contour, band, accent, shift = [1
   const box = { width: w, height: h, viewBox: `0 0 ${w} ${h}`, overflow: 'visible', 'aria-hidden': true } as const;
   const inner = `url(#${id}m)`;
   return (
-    <span className={styles.slab} data-tone={tone} style={{ '--depth': `${depth}px`, '--shift': `${shift[0]}px ${shift[1]}px` } as CSSProperties}>
+    <span className={styles.slab} data-tone={tone} style={{ '--depth': `${depth}px`, '--shift-x': `${shift[0]}px`, '--shift-y': `${shift[1]}px` } as CSSProperties}>
       <svg className={styles.plate} {...box}>
         <path d={path} />
         <path className={styles.plateRim} d={path} strokeWidth={RIM * 2} clipPath={`url(#${id}c)`} />
@@ -88,6 +92,12 @@ export function Slab({ pts, w, h, depth, tone, contour, band, accent, shift = [1
           <mask id={`${id}m`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
             <path d={path} fill="white" stroke="black" strokeWidth={(RIM + GAP) * 2} />
           </mask>
+          {frame && (
+            <mask id={`${id}r`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
+              <path d={path} fill="none" stroke="white" strokeWidth={(RIM + GAP + FRAME + 1) * 2} />
+              <path d={path} fill="none" stroke="black" strokeWidth={(RIM + GAP + FRAME) * 2} />
+            </mask>
+          )}
           {accent && (
             <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0" className={styles.accentOn} />
@@ -106,6 +116,7 @@ export function Slab({ pts, w, h, depth, tone, contour, band, accent, shift = [1
           </g>
         )}
         <g clipPath={`url(#${id}c)`} fill="none">
+          {frame && <path className={styles.frame} d={path} mask={`url(#${id}r)`} />}
           <path className={styles.gap} d={path} strokeWidth={(RIM + GAP) * 2} />
           <path className={styles.rim} d={path} strokeWidth={RIM * 2} stroke={accent ? `url(#${id}a)` : undefined} />
         </g>

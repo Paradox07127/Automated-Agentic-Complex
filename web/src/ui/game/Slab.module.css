@@ -20,6 +20,7 @@
   --plate-rim: color-mix(in srgb, #fff 39%, transparent);
   --rim: #dfdfdf;
   --gap: color-mix(in srgb, #000 22%, transparent);
+  --frame: color-mix(in srgb, var(--ef-g-btn-hover) 55%, transparent);
 }
 
 .slab[data-tone='dark'] {
@@ -31,6 +32,7 @@
   --plate-rim: color-mix(in srgb, var(--ef-g-watch-ink) 18%, transparent);
   --rim: color-mix(in srgb, var(--ef-g-watch-ink) 30%, transparent);
   --gap: transparent;
+  --frame: color-mix(in srgb, var(--ef-g-watch-ink) 18%, transparent);
 }
 
 /* watchfactory_bg under the #FADA27 tint, its Light copy white at 0.5 over it: a bright yellow with a white strip. */
@@ -44,6 +46,7 @@
   --rim: color-mix(in srgb, #fff 60%, var(--ef-g-yellow));
   --gap: color-mix(in srgb, #000 22%, transparent);
   --band: color-mix(in srgb, #fff 82%, var(--ef-g-yellow));
+  --frame: color-mix(in srgb, var(--ef-g-btn-hover) 60%, transparent);
 }
 
 .plate,
@@ -53,12 +56,13 @@
   transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
-/* --shift: where the Shadow shows past the Btn (a left key's Btn sits up-left of it, a right key's to its right). */
+/* --shift-x/y: where the Shadow shows past the Btn (a left key's Btn sits up-left of it, a right key's to its right);
+   --sink (set by the button that holds it) scales it. */
 /* --dim: a disabled key's alpha, set on each layer (not on the key, which would flatten the 3D). */
 .plate {
   opacity: var(--dim, 1);
   fill: var(--plate);
-  translate: var(--shift);
+  translate: calc(var(--shift-x) * var(--sink, 1)) calc(var(--shift-y) * var(--sink, 1));
 }
 
 .plateRim {
@@ -111,6 +115,10 @@
   stroke: var(--gap);
 }
 
+.frame {
+  fill: var(--frame);
+}
+
 .rim {
   stroke: var(--rim);
 }
@@ -141,6 +149,7 @@
   --plate-rim: color-mix(in srgb, #000 30%, transparent);
   --rim: #fff;
   --gap: color-mix(in srgb, #000 16%, transparent);
+  --frame: color-mix(in srgb, var(--ef-g-btn-hover) 80%, transparent);
   --face-rest: 0.85;
 }
 

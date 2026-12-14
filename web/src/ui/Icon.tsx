@@ -10,6 +10,7 @@ export type IconName =
   | 'chev'
   | 'chevd'
   | 'chevl'
+  | 'back'
   | 'ext'
   | 'check'
   | 'more'
