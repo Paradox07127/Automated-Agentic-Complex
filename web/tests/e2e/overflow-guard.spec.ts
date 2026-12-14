@@ -28,7 +28,7 @@ const PAGES = [
   'character?pane=mmd',
   'onboarding',
   'onboarding?demo=chat-ok',
-  ...['general', 'behavior', 'perm', 'kernel', 'privacy', 'keys', 'about'].map((g) => `settings?plugins=all&group=${g}`),
+  ...['general', 'behavior', 'render', 'perm', 'kernel', 'privacy', 'keys', 'about'].map((g) => `settings?plugins=all&group=${g}`),
   ...['ov', 'char', 'tm', 'dt'].map((t) => `overview?plugins=all&tab=${t}`),
   ...['run', 'sched', 'done'].map((t) => `tasks?plugins=all&tab=${t}`),
   ...['projects', 'activity', 'pipeline'].map((v) => `memory?plugins=all&source=dev&view=${v}`),

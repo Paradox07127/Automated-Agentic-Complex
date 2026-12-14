@@ -34,8 +34,11 @@ async function mount(search = '', component: RouteComponent = CharacterPage) {
   await waitFor(() => expect(document.querySelector('[data-page], [data-group]')).not.toBeNull());
 }
 
-/** The developer quality rows live on 设置 › 画面 (开发者模式 is on in tests). */
-const tune = () => mount('&group=render', SettingsPage);
+/** The developer quality rows live in 设置 › 画面's 自定义 (开发者模式 is on in tests). */
+const tune = async () => {
+  await mount('&group=render', SettingsPage);
+  await click(await screen.findByRole('button', { name: '自定义' }));
+};
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 /** 导入 opened from 动作's 「导入动作…」 imports motions only. */
@@ -132,7 +135,7 @@ describe('render settings (rnd.*)', () => {
 
   it('a failed read says why instead of showing made-up values', async () => {
     vi.spyOn(bridge.settings, 'read').mockRejectedValue({ code: 'config_unreadable', detail: 'config.json' });
-    await tune();
+    await mount('&group=render', SettingsPage);
     expect(await screen.findByText(/未能读取设置/)).toBeTruthy();
     expect(screen.queryByRole('radiogroup', { name: '自阴影精度' })).toBeNull();
   });

@@ -1343,6 +1343,28 @@ export interface Resources {
       "remove": "删除口头禅 {{n}}",
       "saveFailed": "设定没有保存：{{reason}}",
       "readFailed": "未能读取设定：{{reason}}"
+    },
+    "renderLoad": {
+      "title": "实时负载",
+      "fps": "帧率",
+      "fpsValue": "{{fps}} / {{cap}} fps",
+      "gpu": "显卡每帧",
+      "gpuValue": "{{ms}} / {{budget}} ms",
+      "gpuMeter": "显卡每帧用时占帧预算的比例",
+      "gpuNone": "渲染器没有报告显卡用时",
+      "ok": "显卡负载正常",
+      "hidden": "角色已隐藏，读不到负载数据",
+      "down": "角色没有运行，读不到负载数据",
+      "reloading": "正在重新载入角色，载入后显示",
+      "waiting": "还没有收到渲染数据",
+      "impact": {
+        "gpu": "显卡",
+        "gpuSmall": "显卡（小）",
+        "gpuParticles": "显卡（有粒子时）",
+        "memory": "内存",
+        "look": "外观"
+      },
+      "impactTip": "主要影响：{{what}}"
     }
   };
   "charts": {

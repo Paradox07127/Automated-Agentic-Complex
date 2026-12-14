@@ -47,7 +47,7 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 | **快捷键 (Shortcuts)** | Global shortcut bindings and conflict indicators |
 | **关于 (About)** | Version info and updates, downloadable components, copy structured diagnostic summary, re-run first-run setup, font licenses, and developer mode toggle |
 
-Some rows show only in developer mode: Frosted Glass Strength under General; Drag Inertia, Facing, Expressions Synced with Voice, Operator State Affects Behavior and Bubble Opacity under Character & Desktop; Spending Limit per Run and the AI Engine troubleshooting rows (run source, executable, provider, API address) under AI Engine; and Log Folder under About. Turn developer mode on under **Settings › 关于 › 排障**.
+Some rows show only in developer mode: Frosted Glass Strength under General; Drag Inertia, Facing, Expressions Synced with Voice, Operator State Affects Behavior and Bubble Opacity under Character & Desktop; Extra Lights, Self Shadows, Shadow Quality, Texture Filtering and Sharpening under Graphics; Spending Limit per Run and the AI Engine troubleshooting rows (run source, executable, provider, API address) under AI Engine; and Log Folder under About. Turn developer mode on under **Settings › 关于 › 排障**.
 
 ---
 

@@ -237,7 +237,7 @@ const RAW: Raw[] = [
   ['rnd.lightPitch', 'render', 'light', 'settingsItems:items.render_light_pitch'],
   ['rnd.lightStrength', 'render', 'light', 'settingsItems:items.render_light_strength'],
   ['rnd.outline', 'render', 'light', 'settingsItems:items.render_outline'],
-  ['rnd.ground', 'render', 'shadow', 'settingsItems:items.render_ground_shadow'],
+  ['rnd.ground', 'render', 'quality', 'settingsItems:items.render_ground_shadow'],
   ['rnd.dof', 'render', 'shadow', 'settingsItems:items.render_dof'],
   ['rnd.weather', 'render', 'weather', 'settingsItems:items.render_weather'],
   ['rnd.weatherLevel', 'render', 'weather', 'settingsItems:items.render_weather_intensity'],
@@ -282,7 +282,8 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 /** Rows only a developer needs. */
 export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut',
   'glassAlpha', 'maxCost', 'logdir', 'beh.inertia', 'beh.watch', 'beh.face', 'beh.mood', 'beh.bubbleOpacity',
-  'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov']);
+  'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov',
+  'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];

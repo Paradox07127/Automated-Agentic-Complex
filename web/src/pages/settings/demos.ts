@@ -53,4 +53,9 @@ export const demos: Demo[] = [
   { name: 'privacy-flow', params: { group: 'privacy', plugins: 'all' } }, // 外部数据流向：每项功能开着，动作生成与动捕的服务也列出
   { name: 'privacy-flow-light', params: { group: 'privacy', plugins: 'all', theme: 'light' } },
   { name: 'privacy-perms-unused', params: { group: 'privacy', item: 'automation' } }, // 默认功能下：自动化（终端）没有开着的功能需要，置灰
+  { name: 'render', params: { group: 'render' } }, // 画面：画质总档、实时负载，「自定义」收起
+  { name: 'render-light', params: { group: 'render', theme: 'light' } },
+  { name: 'render-load-high', params: { group: 'render', gpu: 'settings', gpums: '21.4' } }, // 实时负载满格：画质超出显卡负担
+  { name: 'render-nodata', params: { group: 'render', stats: 'none' } }, // 实时负载：还没有收到渲染数据
+  { name: 'render-custom', params: { group: 'render', item: 'rnd.texLimit' } }, // 搜索落到「自定义」里的行：折叠展开
 ];

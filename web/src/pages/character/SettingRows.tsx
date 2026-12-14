@@ -1,18 +1,18 @@
 // The settings page's 行为 or 画面 group: its sections from sections.ts, then 「其他」 for unplaced @character rows; each section the settings page's SetSection, each row the shared SRow.
-import { useContext, type ReactNode } from 'react';
+import { Fragment, useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
-import { Btn, DevMark, EffectTag, IconBtn, OrbitPad, Select, SRow, Switch, type OrbitAxis } from '../../ui';
+import { Btn, DevMark, EffectTag, Fold, IconBtn, OrbitPad, Pill, Select, SRow, Switch, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
-import { CHAR_SECTIONS, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS, tabOf,
-  TOUCH_PAIR, type CharTab } from './sections';
+import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, LOOK_SECTIONS, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS,
+  tabOf, TOUCH_PAIR, type CharTab } from './sections';
 import { gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
 import styles from './SettingRows.module.css';
@@ -32,6 +32,8 @@ export interface SettingRowsProps {
   toast: Toast;
   /** Drawn first in the tab's first section: 画面's 角色大小. */
   lead?: ReactNode;
+  /** Drawn right after the 自定义 fold's tier row: 画面's live load. */
+  load?: ReactNode;
 }
 
 const visible = (n: Native, id: string) =>
@@ -76,7 +78,7 @@ function axisOf(r: SchemaRow, v: SettingValue | undefined, label: string): Orbit
 /** What a row saves for an axis value: the option whose value it is, or the number. */
 const savedOf = (r: SchemaRow, x: number): SettingValue => (r.kind === 'slider' ? x : (r.options?.find((o) => Number(o.value) === x)?.value ?? String(x)));
 
-export function SettingRows({ n, tab, set, setMany, pending, failed, offline, toast, lead }: SettingRowsProps) {
+export function SettingRows({ n, tab, set, setMany, pending, failed, offline, toast, lead, load }: SettingRowsProps) {
   // The row a settings search or link landed on flashes, as on the page's other groups.
   const { t } = useTranslation('character');
   const hl = useContext(SettingsCtx)?.hl;
@@ -123,8 +125,10 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     const restarts = r.restart === 'avatar';
     const waits = restarts && pending.has(id);
     const tip = [rowTip(id), restarts ? i18next.t('ui:effectTag.character.title') : undefined].filter(Boolean).join(' │ ');
+    const impact = CUSTOM_FOLD.rows[id];
+    const cost = impact && t(`renderLoad.impact.${impact}`);
     return (
-      <div key={id} title={changed ? rowDesc(id) : undefined}>
+      <div key={id} className={styles.item} title={changed ? rowDesc(id) : undefined}>
         <SRow
           id={id}
           title={r.label}
@@ -149,6 +153,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
           modified={changed}
           control={
             <>
+              {cost && <Pill title={t('renderLoad.impactTip', { what: cost })}>{cost}</Pill>}
               {changed && <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: r.label })} disabled={off} onClick={() => set(id, n.rows[id]!.default)} />}
               {DROPDOWN_ROWS.has(id) ? (
                 <Select label={r.label} value={String(value)} options={r.options ?? []} disabled={off} onChange={save} />
@@ -162,26 +167,30 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     );
   };
 
-  const pad = () => {
+  const pad = (lit: boolean) => {
     const yaw = n.rows[LIGHT_PAD.yaw]!;
     const pitch = n.rows[LIGHT_PAD.pitch]!;
-    const changed = isChanged(n, LIGHT_PAD.yaw) || isChanged(n, LIGHT_PAD.pitch);
+    const strength = lit ? n.rows[LIGHT_PAD.strength]! : null;
+    const ids = strength ? [yaw.id, pitch.id, strength.id] : [yaw.id, pitch.id];
+    const changed = ids.some((id) => isChanged(n, id));
     return (
       <SRow
         key="pad"
         id={LIGHT_PAD.yaw}
         title={t('rows.light.title')}
-        className={hl && rowOf(hl) === LIGHT_PAD.yaw ? rowStyles.hl : undefined}
+        className={hl && (rowOf(hl) === LIGHT_PAD.yaw || hl === LIGHT_PAD.strength) ? rowStyles.hl : undefined}
         data-changed={changed || undefined}
         data-pad=""
         data-row={LIGHT_PAD.yaw}
         data-nav-target={`set-${LIGHT_PAD.yaw}`}
-        desc={changed ? t('rows.light.default', { value: valueText(yaw, yaw.default) }) : t('rows.light.desc')}
+        desc={failed[LIGHT_PAD.strength] ?? (changed ? t('rows.light.default', { value: valueText(yaw, yaw.default) }) : t('rows.light.desc'))}
+        descTone={failed[LIGHT_PAD.strength] ? 'bad' : undefined}
         modified={changed}
         control={
           <>
             {changed && (
-              <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: t('rows.light.title') })} onClick={() => setMany({ [LIGHT_PAD.yaw]: yaw.default, [LIGHT_PAD.pitch]: pitch.default }, t('rows.light.title'))} />
+              <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: t('rows.light.title') })}
+                onClick={() => setMany(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default as SettingValue])), t('rows.light.title'))} />
             )}
             <OrbitPad
               label={t('rows.light.title')}
@@ -191,7 +200,14 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
             />
           </>
         }
-      />
+      >
+        {strength && (
+          <div id={`set-${strength.id}`} className={styles.sub} data-row={strength.id} data-changed={isChanged(n, strength.id) || undefined}>
+            <span className={styles.subLabel}>{strength.label}</span>
+            {gameControl(strength, n.saved[strength.id], false, (v, quiet) => set(strength.id, v, quiet))}
+          </div>
+        )}
+      </SRow>
     );
   };
 
@@ -233,7 +249,17 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     const held = camera ? all.filter((id) => !shown(id) && isChanged(n, id)) : [];
     if (ids.length === 0 && !first && !camera) return null;
     const both = ids.includes(LIGHT_PAD.yaw) && ids.includes(LIGHT_PAD.pitch);
+    const lit = both && ids.includes(LIGHT_PAD.strength);
     const pair = ids.includes(TOUCH_PAIR.regions) && ids.includes(TOUCH_PAIR.pat);
+    const draw = (list: string[]) =>
+      list.map((id) =>
+        both && id === LIGHT_PAD.yaw ? pad(lit) : (both && id === LIGHT_PAD.pitch) || (lit && id === LIGHT_PAD.strength) ? null
+          : pair && id === TOUCH_PAIR.regions ? touch() : pair && id === TOUCH_PAIR.pat ? null
+          : id === CUSTOM_FOLD.tier && load ? [row(id), <Fragment key="load">{load}</Fragment>] : row(id),
+      );
+    const folded = key === CUSTOM_FOLD.section ? ids.filter((id) => id in CUSTOM_FOLD.rows) : [];
+    const tier = n.rows[CUSTOM_FOLD.tier];
+    const custom = n.saved[CUSTOM_FOLD.tier] === 'custom';
     return (
       <SetSection
         key={key}
@@ -252,16 +278,32 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         }
       >
         {first}
-        {ids.map((id) =>
-          both && id === LIGHT_PAD.yaw ? pad() : both && id === LIGHT_PAD.pitch ? null : pair && id === TOUCH_PAIR.regions ? touch() : pair && id === TOUCH_PAIR.pat ? null : row(id),
+        {draw(ids.filter((id) => !folded.includes(id)))}
+        {folded.length > 0 && (
+          <Fold
+            label={i18next.t('settingsItems:options.render_quality.custom')}
+            right={!custom && tier ? valueText(tier, n.saved[CUSTOM_FOLD.tier]) : undefined}
+            autoOpen={custom || (hl != null && folded.includes(hl))}
+          >
+            {draw(folded)}
+          </Fold>
         )}
       </SetSection>
     );
   };
 
+  const sections = CHAR_SECTIONS.filter((s) => s.tab === tab).map((s, i) => ({ s, el: section(s.id, s.title(), s.rows.filter((id) => visible(n, id)), i === 0 ? lead : undefined) }));
+  const look = sections.filter(({ s, el }) => LOOK_SECTIONS.has(s.id) && el);
+  const lookTitle = i18next.t('settings:sections.appearance');
   return (
     <>
-      {CHAR_SECTIONS.filter((s) => s.tab === tab).map((s, i) => section(s.id, s.title(), s.rows.filter((id) => visible(n, id)), i === 0 ? lead : undefined))}
+      {sections.filter(({ s }) => !LOOK_SECTIONS.has(s.id)).map(({ el }) => el)}
+      {look.length > 0 && (
+        <div role="group" aria-label={lookTitle} className={styles.look}>
+          <h3 className={styles.lookHead}>{lookTitle}</h3>
+          {look.map(({ el }) => el)}
+        </div>
+      )}
       {section('other', otherTitle(), others(n, tab))}
     </>
   );

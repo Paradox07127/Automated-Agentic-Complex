@@ -70,3 +70,53 @@
   flex: none;
   align-items: center;
 }
+
+/* A settings-page row: an option that does not fit its segment wraps to a second line instead of losing its end. */
+.item [data-stub='GameSeg'][data-variant='setting'] [role='radiogroup'] {
+  height: auto;
+  min-height: 34px;
+}
+
+.item [data-stub='GameSeg'][data-variant='setting'] [role='radio'] {
+  padding-block: var(--ef-sp-2);
+  line-height: 1.15;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+/* A row's cost tag keeps its words whole beside the control. */
+.item [data-stub='Pill'] {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 主光方向's 主光源强度: its own name and slider under the direction ball, the slider in the row's control column. */
+.sub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--cw, 330px));
+  column-gap: var(--ef-sp-20);
+  align-items: center;
+}
+
+.subLabel {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+/* 外观: the sections that change only how she looks, under one heading after 画质与性能. */
+.look {
+  margin-top: var(--ef-sp-32);
+}
+
+.lookHead {
+  margin: 0 0 var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
+  font-stretch: var(--ef-wide);
+  letter-spacing: 0.08em;
+}
+
+.look > section:first-of-type {
+  margin-top: 0;
+}

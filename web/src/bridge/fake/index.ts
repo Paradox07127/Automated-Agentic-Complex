@@ -426,12 +426,14 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         control: done, onPosition: () => none, facial: async () => false, playGenerated: async () => false },
       onState: () => none,
       onStats: (cb) => {
-        if (hashQuery().get('demo') === 'suspended') return none;
-        // `gpu=background|settings`: the renderer reports high GPU load.
+        // `stats=none`: the renderer has sent nothing yet.
+        if (hashQuery().get('demo') === 'suspended' || hashQuery().get('stats') === 'none') return none;
+        // `gpu=background|settings`: the renderer reports high GPU load; `gpums=<ms>`: its GPU time per frame.
         const gpu = hashQuery().get('gpu');
         const gpuLoad = gpu === 'background' || gpu === 'settings' ? gpu : null;
+        const gpuMs = Number(hashQuery().get('gpums'));
         let live = true;
-        queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb({ ...s, gpuLoad })));
+        queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb({ ...s, gpuLoad, ...(gpuMs > 0 ? { gpuMs } : {}) })));
         return () => void (live = false);
       },
     },

@@ -2,3 +2,36 @@
   font-size: var(--ef-fs-body);
   color: var(--ef-text-2);
 }
+
+/* 实时负载's readings: 帧率 and its value on the first line; 显卡每帧, its meter and its value on the second. */
+.load {
+  display: grid;
+  grid-template-columns: auto minmax(48px, 1fr) auto;
+  align-items: center;
+  gap: var(--ef-sp-4) var(--ef-sp-12);
+  width: 100%;
+}
+
+.loadKey {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.loadValue {
+  justify-self: end;
+  color: var(--ef-text-1);
+  font: var(--ef-t-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.loadKey + .loadValue,
+.loadNone {
+  grid-column: 2 / -1;
+}
+
+.loadNone {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}

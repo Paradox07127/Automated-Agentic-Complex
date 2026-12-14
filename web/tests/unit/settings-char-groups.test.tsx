@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { CHAR_SECTIONS, LIGHT_PAD, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from '../../src/pages/character/sections';
+import { CHAR_SECTIONS, CUSTOM_FOLD, LIGHT_PAD, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from '../../src/pages/character/sections';
 import { SETTING_GROUPS } from '../../src/domain/pageTabs';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { REGISTRY } from '../../src/pages/settings/registry';
@@ -27,11 +27,14 @@ function mount(component: RouteComponent, search: string) {
   return router;
 }
 
-/** Row ids CHAR_SECTIONS puts in this group's section, as drawn for these saved values: the light pad is one row under 主光源水平角度's id. */
+/** Row ids CHAR_SECTIONS puts in this group's section, as drawn for these saved values: the light pad is one row under 主光源水平角度's id, and
+ *  自定义 is shut under a preset. */
 function expected(tab: CharTab, saved: Record<string, unknown>, rows: Record<string, unknown>) {
+  const shut = saved[CUSTOM_FOLD.tier] !== 'custom';
   return CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => [
     s.title(),
-    s.rows.filter((id) => id in rows && id !== LIGHT_PAD.pitch && id !== TOUCH_PAIR.pat && (SHOWN_WHEN[id]?.(saved) ?? true)),
+    s.rows.filter((id) => id in rows && id !== LIGHT_PAD.pitch && id !== LIGHT_PAD.strength && id !== TOUCH_PAIR.pat && (SHOWN_WHEN[id]?.(saved) ?? true)
+      && !(shut && id in CUSTOM_FOLD.rows)),
   ]);
 }
 
@@ -42,10 +45,10 @@ async function drawn(group: CharTab) {
     if (!el?.querySelector('[data-stub="SRow"]')) throw new Error('rows not drawn');
     return el as HTMLElement;
   });
-  // 角色大小 heads 画质与性能 but is no @character row.
+  // 角色大小 and 实时负载 are in 画质与性能 but are no @character rows.
   return [...list.querySelectorAll('section')].map((s) => [
     s.getAttribute('aria-label'),
-    [...s.querySelectorAll('[data-stub="SRow"]')].map((r) => r.id.replace(/^set-/, '')).filter((id) => id !== 'look-scale'),
+    [...s.querySelectorAll('[data-stub="SRow"]')].map((r) => r.id.replace(/^set-/, '')).filter((id) => id !== 'look-scale' && id !== 'render-load'),
   ]);
 }
 
@@ -80,12 +83,13 @@ describe('settings 行为 and 画面', () => {
     });
   }
 
-  it('keeps the individual render controls available for presets and custom settings', async () => {
+  it('keeps the individual render controls in 自定义, shut under a preset and open under 自定义', async () => {
     const ids = async () => (await drawn('render')).flatMap(([, rows]) => rows as string[]);
-    expect(await ids()).toEqual(expect.arrayContaining(['rnd.sharpen', 'rnd.detail', 'rnd.scale', 'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.particles', 'rnd.bloom']));
+    const custom = ['rnd.sharpen', 'rnd.detail', 'rnd.scale', 'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.particles', 'rnd.bloom'];
+    expect((await ids()).filter((id) => custom.includes(id))).toEqual([]);
     cleanup();
     await bridge.settings.save({ 'rnd.quality': 'custom' });
-    expect(await ids()).toContain('rnd.sharpen');
+    expect(await ids()).toEqual(expect.arrayContaining(custom));
   });
 
   it('undoes a change from its toast, as the footer says', async () => {

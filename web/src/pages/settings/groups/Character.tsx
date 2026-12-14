@@ -15,6 +15,7 @@ import { useLook } from '../../character/useLook';
 import { SettingsCtx } from '../ctx';
 import { rowOf } from '../registry';
 import styles from './Character.module.css';
+import { RenderLoad } from './RenderLoad';
 
 const QUALITY = 'rnd.quality';
 const TIER_ROWS = Object.keys(QUALITY_ROWS);
@@ -182,6 +183,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
       )}
       <SettingRows
         lead={tab === 'render' && avatar ? <SizeRow toast={toast} offline={offline} /> : undefined}
+        load={tab === 'render' && avatar ? <RenderLoad cap={Number(n.saved['rnd.fps'])} reloading={Object.keys(pending).length > 0} /> : undefined}
         n={n}
         tab={tab}
         set={set}

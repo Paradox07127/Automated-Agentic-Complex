@@ -131,11 +131,12 @@ describe(' 开发者模式 off', () => {
     expect(screen.queryByRole('tab', { name: '行为与画面' })).toBeNull();
   });
 
-  it('opens 设置 › 画面 with the 画面增强 row even in user mode', async () => {
+  it('opens 设置 › 画面 with the 画面增强 row in 自定义 even in user mode', async () => {
     mountAt(SettingsPage, '&group=render');
     const menu = await screen.findByRole('tablist', { name: '设置分组' });
     expect(within(menu).getByRole('tab', { name: /画面/ }).getAttribute('aria-selected')).toBe('true');
     expect((await screen.findAllByText('角色描边')).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: '自定义' }));
     expect((await screen.findAllByText('画面增强')).length).toBeGreaterThan(0);
   });
 });

@@ -27,14 +27,31 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/touch', ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse']),
   section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood']),
   section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint']),
-  section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.aa', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.sharpen']),
+  section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
+    'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),
-  section('render', 'render/ground', ['rnd.ground', 'rnd.dof']),
-  // SHOWN_WHEN keeps one framing's camera.
-  section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov']),
+  section('render', 'render/ground', ['rnd.dof']),
   section('render', 'render/weather', ['rnd.weather', 'rnd.weatherLevel']),
   section('render', 'render/scene', ['scn.mode']),
+  // SHOWN_WHEN keeps one framing's camera.
+  section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov']),
 ];
+
+/** Sections drawn together under 外观, after the rest of their page. */
+export const LOOK_SECTIONS: ReadonlySet<SectionId> = new Set(['render/light', 'render/ground', 'render/weather', 'render/scene', 'render/camera']);
+
+/** What a 自定义 row mainly costs: its tag at the row's right. */
+export type Impact = 'gpu' | 'gpuSmall' | 'gpuParticles' | 'memory' | 'look';
+
+/** A section's 自定义 fold: these rows, shut while the `tier` row holds a preset rather than `custom`; a row with an impact is tagged with it. */
+export const CUSTOM_FOLD: { section: SectionId; tier: string; rows: Readonly<Record<string, Impact | null>> } = {
+  section: 'render/quality',
+  tier: 'rnd.quality',
+  rows: {
+    'rnd.scale': 'gpu', 'rnd.aa': 'gpu', 'rnd.detail': 'gpuSmall', 'rnd.texLimit': 'memory', 'rnd.bloom': 'gpuSmall', 'rnd.particles': 'gpuParticles', 'rnd.ground': 'memory',
+    'rnd.lights': 'look', 'rnd.selfShadow': 'look', 'rnd.shadow': 'look', 'rnd.texture': null, 'rnd.sharpen': null,
+  },
+};
 
 /** Kept in the schema, the bridge and the renderer, but drawn nowhere and left out of the search. */
 export const HIDDEN_ROWS: ReadonlySet<string> = new Set(['scn.parallax', 'scn.id']);
@@ -42,8 +59,8 @@ export const HIDDEN_ROWS: ReadonlySet<string> = new Set(['scn.parallax', 'scn.id
 /** Option rows drawn as one switch titled by the `on` option's label: 场景模式 with 舞台盒 hidden is the 展示台 switch. */
 export const SWITCH_ROWS: Readonly<Record<string, { on: string; off: string }>> = { 'scn.mode': { on: 'stage', off: 'off' } };
 
-/** 主光方向: one direction ball for these two rows. */
-export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch' } as const;
+/** 主光方向: one direction ball for these two rows, and the `strength` row's slider under it in the same row. */
+export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch', strength: 'rnd.lightStrength' } as const;
 
 /** 触碰互动: one switch for these two rows, on while either is; each works without the other (a click's region, a rub on her head). */
 export const TOUCH_PAIR = { regions: 'beh.touch', pat: 'beh.pat' } as const;

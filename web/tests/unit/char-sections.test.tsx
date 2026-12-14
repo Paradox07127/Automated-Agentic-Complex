@@ -126,15 +126,18 @@ describe('SettingRows', () => {
   it('marks a changed row: ↺ puts that row back, the second line names the default; an unchanged row keeps its description', async () => {
     const n = await demoNative(null);
     const set = vi.fn(async () => true);
-    draw({ ...n, saved: { ...n.saved, 'rnd.lightStrength': 1.25, 'rnd.lightPitch': 10 } }, 'render', { set });
+    const setMany = vi.fn(async () => true);
+    draw({ ...n, saved: { ...n.saved, 'rnd.lightStrength': 1.25 } }, 'render', { set, setMany });
+    const light = document.getElementById('set-rnd.lightYaw')!;
     const strength = document.getElementById('set-rnd.lightStrength')!;
+    expect(light.contains(strength)).toBe(true);
+    expect(light.hasAttribute('data-changed')).toBe(true);
     expect(strength.hasAttribute('data-changed')).toBe(true);
-    expect(within(strength).getByText('默认：100%')).toBeTruthy();
     expect((within(strength).getByRole('slider', { name: '主光源强度' }) as HTMLInputElement).value).toBe('125');
     expect(within(strength).queryByRole('radiogroup')).toBeNull();
-    fireEvent.click(within(strength).getByRole('button', { name: '恢复「主光源强度」默认值' }));
-    expect(set).toHaveBeenCalledWith('rnd.lightStrength', 1);
-    expect(within(document.getElementById('set-rnd.lightYaw')!).getByText('默认：0°（正中）')).toBeTruthy();
+    expect(within(light).getByText('默认：0°（正中）')).toBeTruthy();
+    fireEvent.click(within(light).getByRole('button', { name: '恢复「主光方向」默认值' }));
+    expect(setMany).toHaveBeenCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 0, 'rnd.lightStrength': 1 }, '主光方向');
     const dof = document.getElementById('set-rnd.dof')!;
     expect(dof.hasAttribute('data-changed')).toBe(false);
     expect(within(dof).queryByRole('button', { name: /恢复/ })).toBeNull();
@@ -169,12 +172,14 @@ describe('SettingRows', () => {
     expect(within(document.getElementById('set-beh.sit')!).getByText('没有保存「坐在窗口顶上」：原生设置服务没有响应')).toBeTruthy();
   });
 
-  it('keeps the quality rows on 画面 even outside developer mode, and 舞蹈播放 off it', async () => {
+  it('keeps 画质总档 and 自定义\'s rows on 画面 outside developer mode, without its developer rows, and 舞蹈播放 off it', async () => {
     setDevMode(false);
-    draw(await demoNative(null), 'render');
+    const n = await demoNative(null);
+    draw({ ...n, saved: { ...n.saved, 'rnd.quality': 'custom' } }, 'render');
     expect(shown('舞蹈播放')).toBe(false);
     expect(shown('角色描边')).toBe(true);
-    for (const label of ['画面增强', '自阴影精度']) expect(shown(label)).toBe(true);
+    for (const label of ['画质总档', '画面增强', '贴图分辨率']) expect(shown(label), label).toBe(true);
+    for (const label of ['自阴影精度', '纹理过滤']) expect(shown(label), label).toBe(false);
   });
 
   it('draws no row the schema lacks', async () => {
@@ -291,13 +296,12 @@ describe('SettingRows', () => {
     expect(screen.getByRole('button', { name: '场景模式' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('draws 场景模式 as the 展示台 switch at the end of 画面, saving 展示台 or 关闭', async () => {
+  it('draws 场景模式 as the 展示台 switch under 外观, saving 展示台 or 关闭', async () => {
     const n = await demoNative(null);
     const set = vi.fn(async () => true);
     draw(n, 'render', { set });
-    const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
-    expect(regions.at(-1)).toBe('场景');
     const stage = document.getElementById('set-scn.mode')!;
+    expect(within(screen.getByRole('group', { name: '外观' })).getByRole('region', { name: '场景' }).contains(stage)).toBe(true);
     expect(within(stage).queryAllByRole('radio')).toHaveLength(0);
     fireEvent.click(within(stage).getByRole('switch', { name: '展示台' }));
     expect(set).toHaveBeenLastCalledWith('scn.mode', 'stage', undefined);

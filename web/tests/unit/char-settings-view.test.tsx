@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import type { AvatarStats } from '../../src/bridge/avatar';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -65,12 +66,14 @@ function view(tab: CharTab) {
 const resetBtn = () => screen.queryByRole('button', { name: /^恢复本页默认/ }) as HTMLButtonElement | null;
 
 describe('CharGroup', () => {
-  it('draws the render sections, 画质与性能 first with 角色大小 atop it and 场景 last', async () => {
+  it('draws the render sections, 画质与性能 first with 角色大小 atop it, then 外观\'s sections with 镜头 last', async () => {
     setDevMode(true);
     view('render');
     await screen.findByRole('switch', { name: '景深效果' });
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '镜头', '天气', '场景']);
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '天气', '场景', '镜头']);
     expect(screen.getAllByRole('region')[0]!.querySelector('[data-stub="SRow"]')!.id).toBe('set-look-scale');
+    const look = screen.getByRole('group', { name: '外观' });
+    expect(within(look).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['主光与轮廓', '阴影与景深', '天气', '场景', '镜头']);
     expect(screen.queryByText('舞蹈播放')).toBeNull();
     expect(screen.queryByText('镜头、帧率、环境光和光线包裹只作用在桌面上的角色，预览不跟随')).toBeNull();
   });
@@ -135,21 +138,46 @@ describe('CharGroup', () => {
     expect(physics.textContent).toContain('修改后须重启角色生效');
   });
 
-  it('draws the quality rows on 画面 even outside developer mode, without DEV', async () => {
+  it('keeps 自定义 shut under a tier, naming the tier at its right, and open under 自定义 with each row\'s main cost', async () => {
     setDevMode(false);
     view('render');
-    for (const id of ['rnd.aa', 'rnd.shadow']) {
-      await waitFor(() => expect(document.getElementById(`set-${id}`)).not.toBeNull());
-      expect(document.getElementById(`set-${id}`)!.querySelector('[data-stub="DevMark"]')).toBeNull();
-    }
+    const head = await screen.findByRole('button', { name: '自定义' });
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(head.closest('[data-stub="Fold"]')!.textContent).toContain('高（精细阴影）');
+    expect(document.getElementById('set-rnd.texLimit')).toBeNull();
+    for (const id of ['rnd.quality', 'rnd.fps', 'rnd.batt']) expect(document.getElementById(`set-${id}`), id).not.toBeNull();
+    cleanup();
+    await getBridge().settings.save({ 'rnd.quality': 'custom' });
+    view('render');
+    await waitFor(() => expect(screen.getByRole('button', { name: '自定义' }).getAttribute('aria-expanded')).toBe('true'));
+    const cost = (id: string) => within(document.getElementById(`set-${id}`)!).getByTitle(/^主要影响：/).textContent;
+    expect(Object.fromEntries(['rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground'].map((id) => [id, cost(id)]))).toEqual({
+      'rnd.scale': '显卡', 'rnd.aa': '显卡', 'rnd.detail': '显卡（小）', 'rnd.texLimit': '内存', 'rnd.bloom': '显卡（小）', 'rnd.particles': '显卡（有粒子时）', 'rnd.ground': '内存',
+    });
+    expect(screen.getByRole('region', { name: '阴影与景深' }).querySelector('#set-rnd\\.ground')).toBeNull();
+  });
+
+  it('draws 附加灯光, 角色自阴影, 自阴影精度, 纹理过滤 and 锐化 only in developer mode, at the end of 自定义', async () => {
+    const dev = ['rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen'];
+    await getBridge().settings.save({ 'rnd.quality': 'custom' });
+    const folded = () => [...document.querySelectorAll('[data-stub="Fold"] [data-stub="SRow"]')].map((r) => r.id.slice(4));
+    setDevMode(false);
+    view('render');
+    await waitFor(() => expect(document.getElementById('set-rnd.texLimit')).not.toBeNull());
+    for (const id of dev) expect(document.getElementById(`set-${id}`), id).toBeNull();
     cleanup();
     setDevMode(true);
     view('render');
-    for (const id of ['rnd.aa', 'rnd.shadow']) {
-      await waitFor(() => expect(document.getElementById(`set-${id}`)).not.toBeNull());
-      expect(document.getElementById(`set-${id}`)!.querySelector('[data-stub="DevMark"]')).toBeNull();
-    }
-    expect(document.getElementById('set-rnd.fps')!.querySelector('[data-stub="DevMark"]')).toBeNull();
+    await waitFor(() => expect(document.getElementById('set-rnd.texLimit')).not.toBeNull());
+    expect(folded().slice(-5).sort()).toEqual([...dev].sort());
+    for (const id of dev) expect(document.getElementById(`set-${id}`)!.querySelector('[data-stub="DevMark"]'), id).not.toBeNull();
+  });
+
+  it('counts a changed row inside the shut 自定义 and a hidden developer row in 恢复本页默认', async () => {
+    setDevMode(false);
+    await getBridge().settings.save({ 'rnd.texLimit': '512', 'rnd.sharpen': 0.3 });
+    view('render');
+    await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复本页默认（2）'));
   });
 
   it('saves a dragged slider without toasts and toasts once for the value it is released at', async () => {
@@ -276,6 +304,62 @@ describe('CharGroup', () => {
     } finally {
       save.mockRestore();
     }
+  });
+});
+
+describe('画质与性能\'s live load', () => {
+  const load = () => document.getElementById('set-render-load')!;
+  const loaded = () => screen.findByRole('group', { name: '实时负载' });
+  const feed = (s: Partial<AvatarStats>) =>
+    vi.spyOn(getBridge().avatar, 'onStats').mockImplementation((cb) => {
+      queueMicrotask(() => cb({ fps: 58, frameMs: 17.2, cpuPercent: 18, gpuLoad: null, ...s }));
+      return () => {};
+    });
+
+  it('says no data has come yet, with no reading', async () => {
+    vi.spyOn(getBridge().avatar, 'onStats').mockReturnValue(() => {});
+    view('render');
+    await waitFor(() => expect(within(load()).getByText('还没有收到渲染数据')).toBeTruthy());
+    expect(within(load()).queryByRole('meter')).toBeNull();
+    expect(load().textContent).not.toMatch(/\d/);
+  });
+
+  it('reads the frame rate against its cap and the GPU time against the frame budget', async () => {
+    feed({ fps: 58, gpuMs: 8.3 });
+    view('render');
+    const meter = await within(await loaded()).findByRole('meter', { name: '显卡每帧用时占帧预算的比例' });
+    expect(meter.getAttribute('aria-valuenow')).toBe('50');
+    expect(load().textContent).toContain('58 / 60 fps');
+    expect(load().textContent).toContain('8.3 / 16.7 ms');
+    expect(within(load()).getByText('显卡负载正常')).toBeTruthy();
+  });
+
+  it('says in the desktop chip\'s words when her own picture settings overload the GPU', async () => {
+    feed({ fps: 41, gpuMs: 21.4, gpuLoad: 'settings' });
+    view('render');
+    expect(await within(await loaded()).findByText('画质超出显卡负担，可在设置 › 画面调低')).toBeTruthy();
+    expect(within(load()).getByRole('meter').getAttribute('aria-valuenow')).toBe('100');
+  });
+
+  it('says why there is no data while she is hidden', async () => {
+    feed({ gpuMs: 8.3 });
+    const s = await getBridge().app.runtime();
+    const hidden: RuntimeSnapshot = { ...s, visibility: { ...s.visibility, hidden: true } };
+    vi.spyOn(getBridge().app, 'runtime').mockResolvedValue(hidden);
+    vi.spyOn(getBridge().app, 'onRuntime').mockImplementation((cb) => (queueMicrotask(() => cb(hidden)), () => {}));
+    view('render');
+    expect(await within(await loaded()).findByText('角色已隐藏，读不到负载数据')).toBeTruthy();
+    expect(within(load()).queryByRole('meter')).toBeNull();
+  });
+
+  it('says she is reloading once a tier is picked', async () => {
+    feed({ gpuMs: 8.3 });
+    view('render');
+    await within(await loaded()).findByRole('meter');
+    fireEvent.click(screen.getByRole('button', { name: '画质总档' }));
+    fireEvent.click(await screen.findByRole('option', { name: /^低/ }));
+    expect(await within(load()).findByText('正在重新载入角色，载入后显示')).toBeTruthy();
+    expect(within(load()).queryByRole('meter')).toBeNull();
   });
 });
 

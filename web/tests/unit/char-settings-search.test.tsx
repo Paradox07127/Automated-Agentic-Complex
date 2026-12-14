@@ -1,7 +1,7 @@
 // Settings search over the 行为 and 画面 rows: a result lands on its own group and row; developer-only rows stay out of a normal search.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
@@ -39,6 +39,22 @@ describe('settings search · 行为 and 画面 rows', () => {
     expect(await screen.findByRole('group', { name: '角色描边' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /画面/ }).getAttribute('aria-selected')).toBe('true');
     expect(document.querySelector('[data-row="rnd.outline"]')?.className).toMatch(/hl/);
+  });
+
+  it('lands 主光源水平角度, 主光源俯仰角度 and 主光源强度 on the one 主光方向 row', async () => {
+    for (const q of ['主光源水平角度', '主光源俯仰角度', '主光源强度']) {
+      await search(q);
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(q) }));
+      await waitFor(() => expect(document.querySelector('[data-pad]')?.className, q).toMatch(/hl/));
+      cleanup();
+    }
+  });
+
+  it('opens 自定义 at a row a search lands in it', async () => {
+    setDevMode(false);
+    await search('贴图分辨率');
+    fireEvent.click(await screen.findByRole('button', { name: /贴图分辨率/ }));
+    await waitFor(() => expect(document.querySelector('[data-row="rnd.texLimit"]')?.className).toMatch(/hl/));
   });
 
   it('lists the 画面 quality rows even outside developer mode', async () => {

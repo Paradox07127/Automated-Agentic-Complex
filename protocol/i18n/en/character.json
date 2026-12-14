@@ -738,5 +738,27 @@
     "remove": "Delete catchphrase {{n}}",
     "saveFailed": "Persona not saved: {{reason}}",
     "readFailed": "Couldn’t read the persona: {{reason}}"
+  },
+  "renderLoad": {
+    "title": "Live Load",
+    "fps": "Frame rate",
+    "fpsValue": "{{fps}} / {{cap}} fps",
+    "gpu": "GPU per frame",
+    "gpuValue": "{{ms}} / {{budget}} ms",
+    "gpuMeter": "GPU time per frame as a share of the frame budget",
+    "gpuNone": "The renderer does not report GPU time",
+    "ok": "GPU load is normal",
+    "hidden": "Character hidden, no data",
+    "down": "Character not running, no data",
+    "reloading": "Reloading the character; data shows once she is back",
+    "waiting": "No render data received yet",
+    "impact": {
+      "gpu": "GPU",
+      "gpuSmall": "GPU (small)",
+      "gpuParticles": "GPU (with particles)",
+      "memory": "Memory",
+      "look": "Looks"
+    },
+    "impactTip": "Mainly affects: {{what}}"
   }
 }
