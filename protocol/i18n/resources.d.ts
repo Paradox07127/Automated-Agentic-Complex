@@ -80,7 +80,7 @@ export interface Resources {
       "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}"
     },
     "handover": {
-      "textOff": "未开启窗口文本读取，可在「设置 › 隐私」中启用",
+      "textOff": "未开启窗口文本读取，可在「设置 › 功能 › 屏幕识读」中启用",
       "noWindow": "当前位置没有可读取的窗口"
     },
     "mmdSync": {
@@ -836,7 +836,7 @@ export interface Resources {
       "reason": {
         "invalid": "动作生成服务不接受这段描述，换个说法再试",
         "offline": "后台服务未运行",
-        "setup": "动作生成服务没有设置好或连不上，去「设置 › 服务 › 动作生成服务」检查",
+        "setup": "动作生成服务没有设置好或连不上，去「设置 › 功能 › 动作生成」检查",
         "busy": "动作生成服务正在启动或正忙，稍后再试",
         "generate_failed": "动作生成服务出错了，换个描述或稍后再试",
         "retarget_failed": "生成的动作套不到这个角色身上"
@@ -1425,7 +1425,7 @@ export interface Resources {
       "thisChat": "当前对话"
     },
     "gate": {
-      "off": "AI 对话还没开启。在「设置 › 内核」中开启后，角色会回复消息并记录对话。"
+      "off": "AI 对话还没开启。在「设置 › 功能」中开启后，角色会回复消息并记录对话。"
     },
     "charTabs": {
       "label": "角色",
@@ -1452,7 +1452,7 @@ export interface Resources {
       "offline": "{{what}}：后台服务未运行",
       "withReason": "{{what}}：{{reason}}",
       "noResponse": "后台服务没有响应",
-      "lookOff": "请在「设置 › 隐私」中开启「屏幕识读附带截图」"
+      "lookOff": "请在「设置 › 功能 › 屏幕识读」中开启「屏幕识读附带截图」"
     },
     "composer": {
       "noAttach": "{{reason}}，不能带文件",
@@ -1475,7 +1475,7 @@ export interface Resources {
       "cancelNoMem": "取消「此轮不记录」",
       "kernelNotReady": "内核未就绪",
       "kernelNameNotReady": "{{name}} 未就绪",
-      "kernelLink": "设置 › 内核",
+      "kernelLink": "设置 › AI 引擎",
       "recheck": "重新检测",
       "sendFailed": "■ 发送失败：{{reason}} │ 原文已保留",
       "resend": "重新发送",
@@ -1489,7 +1489,7 @@ export interface Resources {
       "waitOperator": "角色执行结束后可发送",
       "send": "发送",
       "noModel": "无可用模型",
-      "noModelReason": "请在「设置 › 内核」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
+      "noModelReason": "请在「设置 › AI 引擎」中登录 Claude Code / Codex，或为 Pi 配置 API Key",
       "setUp": "前往配置"
     },
     "send": {
@@ -2182,7 +2182,7 @@ export interface Resources {
         "gone": "后台服务未运行，无法读取内核状态",
         "ok": "内核检测通过",
         "unreadable": "无法读取内核状态",
-        "go": "设置 › 内核"
+        "go": "设置 › AI 引擎"
       },
       "avatar": {
         "name": "桌面角色",
@@ -2193,7 +2193,7 @@ export interface Resources {
         "go": "查看帧与负载"
       },
       "voice": {
-        "go": "设置 › 交流",
+        "go": "设置 › 功能 › 语音",
         "gone": "后台服务未运行，无法读取语音状态",
         "retryIn_other": "{{count}} 秒后自动重试，期间仅展示文字回复",
         "textOnly": "当前仅展示文字回复",
@@ -2525,21 +2525,21 @@ export interface Resources {
         "refusal": "模型拒绝了这次请求，请调整请求内容",
         "tool_failed": "工具执行失败，请检查操作后重试",
         "usage_cap": "已达到用量上限，请稍后再试或调整用量设置",
-        "native_login_required": "当前内核尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › 内核」重新检测",
+        "native_login_required": "当前内核尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › AI 引擎」重新检测",
         "bundled_cli_missing": "内置内核文件不完整，请重新安装应用",
-        "bundled_runtime_missing": "应用未内置该内核，请在「设置 › 内核」切换运行来源",
-        "runtime_protocol_unavailable": "内核入口不可用，请更新工具后在「设置 › 内核」重新检测",
-        "api_error": "内核调用失败，请在「设置 › 内核」重新检测",
-        "pi_connection_missing": "尚未配置模型连接，请前往「设置 › 内核」填写 API Key",
-        "product_login_required": "内核尚未在应用内登录，请前往「设置 › 内核」登录后重试",
-        "acp_auth_required": "ACP 智能体尚未登录，请登录后在「设置 › 内核」重新检测",
-        "missing_provider_api_key": "尚未填写模型服务的 API Key，请前往「设置 › 内核」填写",
-        "local_node_missing": "未找到本地 Node.js，请安装后在「设置 › 内核」重新检测",
-        "pi_provider_model_required": "尚未选择模型，请前往「设置 › 内核」选择服务提供方和模型",
+        "bundled_runtime_missing": "应用未内置该内核，请在「设置 › AI 引擎」切换运行来源",
+        "runtime_protocol_unavailable": "内核入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
+        "api_error": "内核调用失败，请在「设置 › AI 引擎」重新检测",
+        "pi_connection_missing": "尚未配置模型连接，请前往「设置 › AI 引擎」填写 API Key",
+        "product_login_required": "内核尚未在应用内登录，请前往「设置 › AI 引擎」登录后重试",
+        "acp_auth_required": "ACP 智能体尚未登录，请登录后在「设置 › AI 引擎」重新检测",
+        "missing_provider_api_key": "尚未填写模型服务的 API Key，请前往「设置 › AI 引擎」填写",
+        "local_node_missing": "未找到本地 Node.js，请安装后在「设置 › AI 引擎」重新检测",
+        "pi_provider_model_required": "尚未选择模型，请前往「设置 › AI 引擎」选择服务提供方和模型",
         "character_context_unavailable": "角色资料尚未就绪，请稍后重试",
-        "acp_agent_missing": "尚未选择 ACP 智能体，请前往「设置 › 内核」选择",
-        "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › 内核」重新检测",
-        "runtime_version_not_verified": "内核版本未通过兼容检查，请更新后在「设置 › 内核」重新检测",
+        "acp_agent_missing": "尚未选择 ACP 智能体，请前往「设置 › AI 引擎」选择",
+        "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › AI 引擎」重新检测",
+        "runtime_version_not_verified": "内核版本未通过兼容检查，请更新后在「设置 › AI 引擎」重新检测",
         "no_llm": "内核尚未就绪",
         "no_character": "当前角色库为空，请前往「角色」页导入角色",
         "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",
@@ -3972,7 +3972,7 @@ export interface Resources {
       "chat": {
         "1": "在这里打字，按回车发给我。按住 {key:hk_ptt} 也可以直接对我说话。",
         "2": "左边是话题列表，每个角色的话题分开保存。",
-        "3": "现在还没有能用的模型。点「前往配置」，到「设置 › 内核」登录账号后就能聊天。"
+        "3": "现在还没有能用的模型。点「前往配置」，到「设置 › AI 引擎」登录账号后就能聊天。"
       },
       "character": {
         "1": "我的外观、动作和声线都在这一页，用右边这一栏切换；最下面一格是舞蹈。",
@@ -4094,16 +4094,16 @@ export interface Resources {
       "viewTabs": "记忆视图",
       "record": "记录",
       "resume": "继续记录",
-      "cappedTitle": "可在「设置 › 内核 › 用量上限」中调整",
+      "cappedTitle": "可在「设置 › AI 引擎 › 用量上限」中调整",
       "capped": "因用量上限暂停",
       "lastRun": "上次整理 {{time}}",
       "neverRun": "尚未整理",
       "storeBusy": "记忆库正在被另一个进程写入",
       "off": {
-        "projects": "{{names}}还没开启。在「设置 › 隐私」中把{{all}}都开启后，这里整理出你的工作项目。",
+        "projects": "{{names}}还没开启。在「设置 › 功能」中把{{all}}都开启后，这里整理出你的工作项目。",
         "recording": "记录已暂停，不再整理新的工作项目。打开本页右上角的「记录」开关后恢复。",
-        "screen_awareness": "屏幕感知还没开启。在「设置 › 隐私」中开启后，读取屏幕内容并整理成工作片段。",
-        "light_ai": "AI 对话还没开启。在「设置 › 内核」中开启后，记录并整理个人记忆。"
+        "screen_awareness": "屏幕感知还没开启。在「设置 › 功能 › 屏幕感知」中开启后，读取屏幕内容并整理成工作片段。",
+        "light_ai": "AI 对话还没开启。在「设置 › 功能」中开启后，记录并整理个人记忆。"
       },
       "unlinkedTitle": "后台服务",
       "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。"
@@ -5321,7 +5321,7 @@ export interface Resources {
       "muteDesc": "只显示文字时照样回答，只是不念",
       "aloud": "念出来",
       "textOnly": "只显示文字",
-      "providerInfo": "所有角色共用一个提供方，在设置的「服务 › 语音合成」里选。",
+      "providerInfo": "所有角色共用一个提供方，在设置的「功能 › 语音」里选。",
       "token": "令牌",
       "tokenSet": "已保存，粘贴新令牌可以替换",
       "tokenUnset": "还没有保存",
@@ -7715,8 +7715,8 @@ export interface Resources {
     "model": {
       "piCatalog": "{{name}}（Pi 目录）",
       "noKeyNeeded": "本机连接无需配置密钥",
-      "keySavedIn": "密钥已保存于「设置 › 服务 › 自建模型接口」",
-      "fillIn": "请在「设置 › 服务 › 自建模型接口」填写地址与 API Key",
+      "keySavedIn": "密钥已保存于「设置 › AI 引擎 › 自建模型接口」",
+      "fillIn": "请在「设置 › AI 引擎 › 自建模型接口」填写地址与 API Key",
       "applyProviderFirst": "请先应用模型提供方的更改",
       "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。",
       "applyAboveToTest": "请先应用上方更改再进行测试",
@@ -7970,7 +7970,7 @@ export interface Resources {
       "withSaveFailed": "未能保存「{{names}}」；{{message}}",
       "descActive": "检测到可辅助的场景或关联思考时主动提示",
       "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
-      "info": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。两档都需开启「设置 › 隐私 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
+      "info": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。两档都需开启「设置 › 功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
       "readOnly": "后台服务当前不可写"
     },
     "webAccess": {
@@ -8266,7 +8266,7 @@ export interface Resources {
     "listSep": "、",
     "agentdOffline": "后台服务未运行",
     "switches": {
-      "harnessBridgeOff": "已关闭：请在「设置 › 内核」选用 Codex、Claude Code 或 ACP",
+      "harnessBridgeOff": "已关闭：请在「设置 › AI 引擎」选用 Codex、Claude Code 或 ACP",
       "offReason": "已关闭：请在设置中开启「{{name}}」"
     },
     "desktop": {
@@ -8519,9 +8519,9 @@ export interface Resources {
     "dock": {
       "talkHold": "录音中…松开发送",
       "talkTap": "录音中…再次点击发送",
-      "micDenied": "未接入：缺少麦克风权限，点击前往「设置 › 功能 › 系统权限」开启",
+      "micDenied": "未接入：缺少麦克风权限，点击前往「设置 › 隐私与数据 › 系统权限」开启",
       "voiceOff": "未启用：当前设备不支持按住语音输入",
-      "lookOff": "已关闭：请在「设置 › 隐私」中开启「屏幕识读」",
+      "lookOff": "已关闭：请在「设置 › 功能」中开启「屏幕识读」",
       "quietUntil": "免打扰到 {{time}}",
       "label": "角色的按钮"
     },
@@ -8779,7 +8779,7 @@ export interface Resources {
         },
         "importFolder": "从文件夹导入",
         "label": "语音：{{title}}",
-        "openedPerms": "已在主窗口打开：设置 › 功能 › 系统权限",
+        "openedPerms": "已在主窗口打开：设置 › 隐私与数据 › 系统权限",
         "goPerms": "前往系统权限",
         "download": "下载",
         "later": "以后再说",
@@ -8835,7 +8835,7 @@ export interface Resources {
         "sched": "先在设置里开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
       },
       "openChat": "打开对话",
-      "codeOff": "智能体会话还没开启。在「设置 › 隐私」中开启后，这里显示 Claude Code 与 Codex 会话。",
+      "codeOff": "智能体会话还没开启。在「设置 › 功能 › 智能体会话」中开启后，这里显示 Claude Code 与 Codex 会话。",
       "readFailed": {
         "sched": "未能读取定时任务",
         "list": "未能读取任务列表"
