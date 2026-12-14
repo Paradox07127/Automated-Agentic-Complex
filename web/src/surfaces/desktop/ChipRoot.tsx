@@ -6,6 +6,8 @@ import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isStackApproval } from '../stack/model';
 import { doingOf } from './bubble/doing';
+import { quietHeld } from './cmd/actions';
+import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
 import { useAnchor } from './hooks/useAnchor';
@@ -71,7 +73,7 @@ interface Item {
 /**
  * `stack.html#/chip`, the status column beside her head, its marks the panel's regions: her face on top, then up to three
  * marks for what waits on the user or is unseen (待批准, 出错, 提醒, 未读, a ritual), then a row of up to four for what she is
- * doing (录音, 思考或执行, 观察桌面, 专注, 后台任务, 显卡负载高, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
+ * doing (免打扰, which a click ends, 录音, 思考或执行, 观察桌面, 专注, 后台任务, 显卡负载高, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
  * goes away from her; the column aligns to her side, and drags the panel (native lets a press without travel click a mark).
  * Hidden while she is docked or her hover buttons are open.
  */
@@ -118,8 +120,9 @@ export function ChipRoot() {
   const received = useMemo(() => Date.now(), [presence]);
   const [, tick] = useReducer((n: number) => n + 1, 0);
   const now = view.sampledAt != null ? view.sampledAt * 1000 + Date.now() - received : Date.now();
+  const held = quietHeld(state, now);
   const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
-  const column = columnOf(presence, bar, now, { seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad });
+  const column = columnOf(presence, bar, now, { seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: held.quiet || held.meeting || held.paused });
   const until = column.until;
   useEffect(() => {
     if (until == null || still) return;
@@ -186,6 +189,11 @@ export function ChipRoot() {
   const ambient = (m: AmbientMark): Item => {
     const tasks = () => bridge.window.openMain('/tasks');
     switch (m.kind) {
+      case 'quiet':
+        return {
+          key: m.kind, shape: 'quiet', label: t('chip.quiet'), tip: t('chip.quietTip'),
+          onClick: () => void runCmdAction({ id: 'quietEnd', label: t('ring.quietEnd') }, { bridge, state, now: Date.now }).then((o) => o.kind === 'receipt' && bridge.desktop.notice(o.text)),
+        };
       case 'listening':
         return { key: m.kind, shape: 'listening', label: t('common:status.recording'), tip: t('common:status.recording') };
       case 'working': {

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction } from '../../../../bridge';
 import type { WheelPress } from '../../../../ui/game/GameWheel';
 import type { CommandSlotProps } from '../../types';
-import { actionItems, danceItems, giftOff, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
+import { actionItems, danceItems, giftOff, placeItems, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { CommandRing, WHEEL_BOX } from './CommandRing';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
@@ -12,7 +12,7 @@ import styles from './RingSlot.module.css';
 /** The pick out, which outlives the open, and the mount, that sent it: no wheel takes another until it has answered. */
 let out: Promise<void> | null = null;
 
-/** Her wheel, centred where she was right-clicked. 免打扰, 展示, 动作, 舞蹈 and 姿态 open their level in place, 自定义时长 its card in
+/** Her wheel, centred where she was right-clicked. 免打扰, 展示, 动作, 位置与大小, 舞蹈 and 姿态 open their level in place, 自定义时长 its card in
  *  the wheel's place; any other chosen item closes the panel, and its receipt goes to her bubble. */
 export function RingSlot({ state, command, close }: CommandSlotProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
@@ -96,7 +96,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   };
   const run = (item: CmdItem) => {
     if (out) return;
-    if (item.id === 'quiet' || item.id === 'view' || item.id === 'actions' || item.id === 'dances' || item.id === 'poses') setLevel(item.id);
+    if (item.id === 'quiet' || item.id === 'view' || item.id === 'place' || item.id === 'actions' || item.id === 'dances' || item.id === 'poses') setLevel(item.id);
     else if (item.id === 'quietCustom') setCustom(true);
     else go({ ...item, id: item.id });
   };
@@ -105,7 +105,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
     setPress(undefined);
     setCustom(false);
   };
-  // Quiet, 开会 or the pause turned on elsewhere: 免打扰's level and its card start nothing more, and 03 ends it on the first level.
+  // Quiet, 开会 or the pause turned on elsewhere: 免打扰's level and its card start nothing more, and 01 ends it on the first level.
   const held = quietHeld(state, Date.now());
   const on = held.quiet || held.meeting || held.paused;
   useEffect(() => {
@@ -122,23 +122,27 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
       ? quietItems(state, Date.now())
       : level === 'view'
         ? viewItems(state)
-        : level === 'poses'
+        : level === 'place'
+          ? placeItems(state)
+          : level === 'poses'
           ? poseItems(state)
           : level === 'dances'
             ? danceItems(state, setlist, names)
             : level === 'actions'
               ? actionItems(state, setlist, names, actions ? giftOff(actions) : null)
               : wheelItems(state, Date.now(), names);
-  // A level's centre names the slot that opened it on the level above: 免打扰 is 03, 展示 06, 动作 07, 舞蹈 01 and 姿态 03.
+  // A level's centre names the slot that opened it on the level above: 免打扰 is 01, 展示 02, 动作 03, 位置与大小 04, 舞蹈 01 and 姿态 03.
   const center =
     level === null
       ? { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: t('ring.standby') }
       : level === 'quiet'
-        ? { en: '03', name: t('ring.quiet'), desc: '' }
+        ? { en: '01', name: t('ring.quiet'), desc: '' }
         : level === 'view'
-          ? { en: '06', name: t('ring.view'), desc: '' }
-          : level === 'actions'
-            ? { en: '07', name: t('common:nav.motions'), desc: '' }
+          ? { en: '02', name: t('ring.view'), desc: '' }
+          : level === 'place'
+            ? { en: '04', name: t('ring.place'), desc: '' }
+            : level === 'actions'
+            ? { en: '03', name: t('common:nav.motions'), desc: '' }
             : level === 'dances'
               ? { en: '01', name: t('ring.dances'), desc: '' }
               : { en: '03', name: t('ring.poses'), desc: '' };

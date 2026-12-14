@@ -41,10 +41,10 @@ const group = () => screen.getByRole('group', { name: '角色的按钮' });
 const row = (name: RegExp) => within(group()).getByRole('button', { name });
 
 describe('her hover buttons', () => {
-  it('show 快速输入, 说话, 给角色看 and 隐藏 without their keys while native has them open, and nothing while closed', async () => {
+  it('show 快速输入, 说话 and 给角色看 without their keys while native has them open, and nothing while closed', async () => {
     const d = mount();
     await flush(async () => {});
-    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['快速输入', '语音输入', '屏幕识读', '隐藏']);
+    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['快速输入', '语音输入', '屏幕识读']);
     expect(group().textContent).not.toContain('⌃Space');
     expect(group().querySelector('kbd')).toBeNull();
     expect(document.querySelector('[data-surface-root="dock"] [data-region]')).not.toBeNull();
@@ -59,7 +59,7 @@ describe('her hover buttons', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await d.state({ ...STATE, dock: { open: false, side: 'right', compact: false } });
     expect(document.querySelector('[data-stub="OptionStack"]')?.hasAttribute('data-leaving')).toBe(true);
-    expect(within(group()).getAllByRole('button').map((b) => (b as HTMLElement).style.getPropertyValue('--o'))).toEqual(['3', '2', '1', '0']);
+    expect(within(group()).getAllByRole('button').map((b) => (b as HTMLElement).style.getPropertyValue('--o'))).toEqual(['2', '1', '0']);
     await flush(async () => vi.advanceTimersByTime(1));
     expect(screen.queryByRole('group', { name: '角色的按钮' })).not.toBeNull();
     await flush(async () => vi.advanceTimersByTime(1000));
@@ -101,17 +101,17 @@ describe('her hover buttons', () => {
     await flush(async () => {});
     expect(columns()).toEqual([
       { col: 'left', side: 'left', rows: ['快速输入', '语音输入'], note: false },
-      { col: 'right', side: 'right', rows: ['屏幕识读', '隐藏'], note: true },
+      { col: 'right', side: 'right', rows: ['屏幕识读'], note: true },
     ]);
     // Only the columns take clicks: the panel's middle, over her, is no region.
     expect(document.querySelector('[data-surface-root="dock"] [role="group"]')?.hasAttribute('data-region')).toBe(false);
-    expect(within(group()).getAllByRole('button')).toHaveLength(4);
+    expect(within(group()).getAllByRole('button')).toHaveLength(3);
   });
 
-  it('beside her on one side, all four rows in one column', async () => {
+  it('beside her on one side, all three rows in one column', async () => {
     mount({ ...STATE, dock: { open: true, side: 'left', compact: false } });
     await flush(async () => {});
-    expect(columns()).toEqual([{ col: 'left', side: 'left', rows: ['快速输入', '语音输入', '屏幕识读', '隐藏'], note: false }]);
+    expect(columns()).toEqual([{ col: 'left', side: 'left', rows: ['快速输入', '语音输入', '屏幕识读'], note: false }]);
   });
 
   it('split and recording, only 语音输入 stays, in its own column', async () => {
@@ -123,11 +123,11 @@ describe('her hover buttons', () => {
     expect(row(/^录音中/).hasAttribute('data-live')).toBe(true);
   });
 
-  it('快速输入, 给角色看 and 隐藏 go through desktop.action', async () => {
+  it('快速输入 and 给角色看 go through desktop.action; 隐藏 is not among them', async () => {
     const d = mount();
     await flush(async () => {});
-    for (const name of [/^快速输入$/, /^屏幕识读$/, /^隐藏$/]) await flush(async () => fireEvent.click(row(name)));
-    expect(d.action.mock.calls).toEqual([['quickInput', undefined], ['look', undefined], ['hide', undefined]]);
+    for (const name of [/^快速输入$/, /^屏幕识读$/]) await flush(async () => fireEvent.click(row(name)));
+    expect(d.action.mock.calls).toEqual([['quickInput', undefined], ['look', undefined]]);
   });
 
   it('a press released off its row picks nothing; released on it, it picks', async () => {
@@ -200,7 +200,7 @@ describe('her hover buttons', () => {
     now.mockReturnValue(1000 + TAP_MS + 300);
     await flush(async () => fireEvent.pointerCancel(row(/^录音中/), { pointerId: 1 }));
     expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
-    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['快速输入', '语音输入', '屏幕识读', '隐藏']);
+    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['快速输入', '语音输入', '屏幕识读']);
   });
 
   it('说话 cancelled before a tap would count stops recording, and the next Enter on it starts afresh', async () => {
@@ -225,7 +225,7 @@ describe('her hover buttons', () => {
     await flush(async () => fireEvent.pointerUp(row(/^录音中/), { button: 0, pointerId: 1, clientX: 20, clientY: 90 }));
     await flush(async () => fireEvent.click(row(/^(录音中|语音输入)/)));
     expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
-    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['快速输入', '语音输入', '屏幕识读', '隐藏']);
+    expect(within(group()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['快速输入', '语音输入', '屏幕识读']);
     await flush(async () => fireEvent.click(row(/^语音输入$/)));
     expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop'], ['talk', 'start']]);
   });

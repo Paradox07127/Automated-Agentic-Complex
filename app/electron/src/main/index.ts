@@ -1403,20 +1403,19 @@ const recent = new RecentAnnouncements();
 recent.onChange = () => desktop?.recentChanged();
 const menus = shellMenus({
   recent,
-  settings: () => readObject(configPath),
   characters: () => config && config.characters.map((c) => ({ id: c.id, name: c.name })),
   launched,
   currentCharacter: () => blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null,
   processes: () => processStatus(config === null, agentdState, rendererState, [rendererState, agentdState,
     ...[...services?.values() ?? []].flatMap((s) => (s.supervised ? [s.state.kind === 'external' ? { kind: 'running' } as const : s.state] : []))]),
-  link: hostLink, looks, switcher: switcher && {
+  link: hostLink, switcher: switcher && {
     get busy() { return switcher.held || switcher.busy; },
     async switchOutcome(id) {
       const recovery = await recoverRole(id);
       if (recovery === null) return switcher.switchOutcome(id);
       return recovery.ok ? { kind: 'switched' } : { kind: 'failed', stage: recovery.stage, reason: recovery.reason };
     },
-  }, observation, pushToTalk, interaction, camera: camera ? camera.camera : null,
+  }, observation, pushToTalk,
   desktop: () => desktop, placer: () => placer,
   restartChildren: () => {
     void supervisor?.restart();

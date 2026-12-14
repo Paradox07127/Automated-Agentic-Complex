@@ -201,6 +201,24 @@ describe('the status column page', () => {
     expect(c.openMain).toHaveBeenLastCalledWith('/tasks');
   });
 
+  it('免打扰 on shows the moon in the state row; a click ends quiet and 开会 and tells her bubble', async () => {
+    const c = mountChip();
+    const bridge = getBridge();
+    const request = vi.spyOn(bridge.agentd, 'request');
+    const notice = vi.spyOn(bridge.desktop, 'notice');
+    await c.push(presenceOf());
+    expect(items()).toEqual(['mood']);
+    await c.push(presenceOf(), { quietUntil: NOW + 60 * 60_000 });
+    expect(items()).toEqual(['mood', 'quiet']);
+    expect(screen.getByRole('button', { name: '免打扰中' }).querySelector('svg')?.getAttribute('data-shape')).toBe('quiet');
+    expect(tip('quiet')).toBe('点一下结束免打扰');
+    await flush(async () => void press('quiet'));
+    expect(request.mock.calls.map((r) => [r[0], r[1], r[2]])).toEqual([['PUT', '/observation/quiet', { until: null }], ['PUT', '/observation/meeting', { on: false }]]);
+    expect(notice.mock.calls).toEqual([['免打扰已结束']]);
+    await c.push(presenceOf(), { meeting: true });
+    expect(items()).toEqual(['mood', 'quiet']);
+  });
+
   it('marks no wait the bubble shows on an approval card', async () => {
     const c = mountChip();
     await c.push(presenceOf({ pending: { approvals: [{ id: 'a1' }] } }));

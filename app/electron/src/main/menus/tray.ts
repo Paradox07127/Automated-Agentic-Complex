@@ -3,7 +3,7 @@ import type { ShellPlatform } from '../../common/config.ts';
 import { i18n } from '../../common/i18n.ts';
 import { MENU_ROUTES, type MenuState } from '../../common/menus.ts';
 import { menuBarKeys } from '../platform/index.ts';
-import { appearanceItem, characterEntries, framingItems, freeRoamItem, item, label, type MenuItem, type MenuPorts, page, quietItem, SEPARATOR,
+import { characterEntries, item, label, type MenuItem, type MenuPorts, page, quietItem, SEPARATOR,
   submenu } from './items.ts';
 
 /** `checkUpdates`: 检查更新; absent in a dev run, which greys it. */
@@ -32,13 +32,8 @@ export function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
     submenu('recent', i18n.t('menus:tray.recent'), recent), SEPARATOR,
     quietItem(s, ports),
   ];
-  e.push(...framingItems(s, ports));
-  const freeRoam = freeRoamItem(s, ports);
-  if (freeRoam) e.push(freeRoam);
   e.push(item('resetPosition', i18n.t('menus:tray.resetPosition'), ports.resetPosition), item('resetPanels', i18n.t('menus:tray.resetPanels'), ports.resetPanels), SEPARATOR,
     submenu('characters', i18n.t('menus:tray.characters'), characterEntries(s, ports), { enabled: !s.characterSwitching }));
-  const looks = appearanceItem(s, ports);
-  if (looks) e.push(looks);
   e.push(SEPARATOR, item('settings', i18n.t('menus:tray.settings'), page(ports, MENU_ROUTES.settings), { accelerator: 'Command+,' }),
     item('checkUpdates', i18n.t('menus:tray.checkUpdates'), ports.checkUpdates), diag, item('turns', i18n.t('menus:tray.turns'), page(ports, MENU_ROUTES.turns)),
     item('restartChildren', i18n.t('menus:tray.restartChildren'), ports.restartChildren), quitItem);

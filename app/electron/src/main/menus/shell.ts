@@ -5,22 +5,16 @@ import { i18n } from '../../common/i18n.ts';
 import { iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
 import type { PushToTalk } from '../../common/push-to-talk.ts';
 import type { RecentAnnouncements } from '../../common/recent-announcements.ts';
-import { stayInPlace } from '../../common/settings.ts';
 import { mainRoute } from '../../common/stack-cards.ts';
 import type { CharacterSwitch, SwitchOutcome } from '../../common/switch.ts';
-import type { AvatarCamera } from '../camera/gesture.ts';
 import type { DesktopAssembly } from '../desktop/assembly.ts';
-import type { Interaction } from '../interaction/shell.ts';
 import type { ObservationControl } from '../ops/observation.ts';
 import type { AvatarPlacer } from '../placement/controller.ts';
 import type { HostLink } from '../renderer/link.ts';
-import type { AvatarLooks } from '../renderer/looks.ts';
 import { type IconBitmap, iconBitmap } from './icon.ts';
 import type { MenuPorts } from './items.ts';
 
 export interface ShellMenusOptions {
-  /** config.json as saved now. */
-  settings(): Record<string, unknown>;
   /** The roster; null when config.json did not load. */
   characters(): MenuOption[] | null;
   /** The character the app launched with; '' for none. */
@@ -28,15 +22,10 @@ export interface ShellMenusOptions {
   currentCharacter?(): string | null;
   /** processStatus of the children now. */
   processes(): Pick<MenuBarStatus, 'agentdConnected' | 'childFailed' | 'restarting'>;
-  link: Pick<HostLink, 'hidden' | 'clickThroughAll' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'appearanceSwitching'> | null;
-  /** The same switch as `avatar.setAppearance`. */
-  looks: Pick<AvatarLooks, 'setAppearance'> | null;
+  link: Pick<HostLink, 'hidden' | 'clickThroughAll' | 'currentCharacter'> | null;
   switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'> | null;
   observation: Pick<ObservationControl, 'state' | 'quietUntil' | 'load' | 'setQuiet'> | null;
   pushToTalk: Pick<PushToTalk, 'held'> | null;
-  interaction: Pick<Interaction, 'actions'> | null;
-  /** 调整镜头; null without a link. */
-  camera: Pick<AvatarCamera, 'begin'> | null;
   /** The desktop panels; null until the app is ready. */
   desktop(): Pick<DesktopAssembly, 'resetOffsets'> | null;
   placer(): Pick<AvatarPlacer, 'resetPosition'> | null;
@@ -64,8 +53,6 @@ export interface ShellMenus {
   pendingApprovalsChanged(count: number): void;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 /** Why a switch did not reach its character, in the words the shell uses for the same failure elsewhere; null when it
  *  switched or a later pick took its place. */
 function switchFailure(outcome: SwitchOutcome): string | null {
@@ -88,7 +75,7 @@ export function openAnnouncement(recent: Pick<RecentAnnouncements, 'open'>, open
 }
 
 export function shellMenus(o: ShellMenusOptions): ShellMenus {
-  const { link, looks, switcher, observation, interaction, camera } = o;
+  const { link, switcher, observation } = o;
   let pending = 0;
 
   const refreshIcon = () => {
@@ -105,7 +92,6 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
   const current = () => o.currentCharacter ? o.currentCharacter() : link?.currentCharacter ?? (o.launched === '' ? null : o.launched);
 
   const state = (): MenuState => {
-    const saved = o.settings();
     const characters = o.characters();
     // refreshObservationState: quiet, meeting and pause set elsewhere show in the icon once agentd answers.
     if (observation && o.processes().agentdConnected) void observation.load().then(refreshIcon);
@@ -114,15 +100,9 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       recent: o.recent?.rows() ?? [],
       configError: characters ? null : i18n.t('menus:shell.configError'),
       quiet: (observation?.quietUntil() ?? null) !== null,
-      freeRoam: !stayInPlace(saved),
-      bust: saved.framing === 'bust',
       characters: characters ?? [],
       currentCharacter: current(),
       characterSwitching: switcher?.busy ?? false,
-      appearances: (link?.appearances ?? []).map((a) => ({ id: a.id, name: a.name })),
-      currentAppearance: link?.currentAppearance ?? null,
-      // The target of a running switch is not known; "" greys the group without marking an item.
-      appearanceSwitchingTo: link?.appearanceSwitching ? '' : null,
     };
   };
 
@@ -137,13 +117,6 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
         await observation.setQuiet(until);
         refreshIcon();
       } : undefined,
-      toggleFreeRoam: interaction ? () => {
-        interaction.actions.freeRoam().catch((e: unknown) => o.log(`free roam from the menu failed: ${message(e)}`));
-      } : undefined,
-      toggleFraming: interaction ? () => {
-        interaction.actions.framing().catch((e: unknown) => o.log(`framing from the menu failed: ${message(e)}`));
-      } : undefined,
-      adjustCamera: camera ? () => { camera.begin(); } : undefined,
       resetPosition: placer ? () => placer.resetPosition() : undefined,
       resetPanels: desktop ? () => desktop.resetOffsets() : undefined,
       switchCharacter: switcher ? (id) => {
@@ -152,14 +125,6 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
           if (why === null) return;
           const name = o.characters()?.find((c) => c.id === id)?.name ?? id;
           o.notice('switch-failed', why === '' ? i18n.t('menus:shell.switchFailed', { name }) : i18n.t('menus:shell.switchFailedWhy', { name, why }));
-        });
-      } : undefined,
-      switchAppearance: looks ? (id) => {
-        looks.setAppearance(id).catch((e: unknown) => {
-          o.log(`appearance id=${id} failed: ${message(e)}`);
-          const name = link?.appearances.find((a) => a.id === id)?.name ?? id;
-          const why = readable(message(e));
-          o.notice('appearance-failed', why === '' ? i18n.t('menus:shell.appearanceFailed', { name }) : i18n.t('menus:shell.appearanceFailedWhy', { name, why }));
         });
       } : undefined,
       restartChildren: o.restartChildren,

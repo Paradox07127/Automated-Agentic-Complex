@@ -18,15 +18,8 @@ export interface MenuPorts {
   markAllAnnouncementsRead?(): void;
   /** `PUT /observation/quiet`: `until` in epoch seconds, null to end it. */
   setQuiet?(until: number | null): Promise<void>;
-  /** Flips config.json's `stay_mode` and PUTs the switches. */
-  toggleFreeRoam?(): void;
-  /** Flips config.json's `framing` between 全身 and 半身. */
-  toggleFraming?(): void;
-  /** 调整镜头 on her. */
-  adjustCamera?(): void;
   resetPosition?(): void;
   switchCharacter?(id: string): void;
-  switchAppearance?(id: string): void;
   restartChildren?(): void;
   /** 复位浮窗: the desktop panels back to their default offsets. */
   resetPanels?(): void;
@@ -80,18 +73,6 @@ export function quietItem(s: MenuState, ports: MenuPorts): MenuItem {
   ], { checked: s.quiet });
 }
 
-/** 自由活动: 全身 only. */
-export function freeRoamItem(s: MenuState, ports: MenuPorts): MenuItem | null {
-  if (s.bust) return null;
-  const toggle = ports.toggleFreeRoam;
-  return item('freeRoam', i18n.t('menus:items.freeRoam'), toggle, { checked: s.freeRoam });
-}
-
-/** 半身, checked in bust, and 调整镜头…. */
-export function framingItems(s: MenuState, ports: MenuPorts): MenuItem[] {
-  return [item('framing', i18n.t('menus:items.framing'), ports.toggleFraming, { checked: s.bust }), item('adjustCamera', i18n.t('menus:items.adjustCamera'), ports.adjustCamera)];
-}
-
 /** The character list and 打开角色页…, under 切换角色. */
 export function characterEntries(s: MenuState, ports: MenuPorts): MenuItem[] {
   const pick = ports.switchCharacter;
@@ -100,15 +81,6 @@ export function characterEntries(s: MenuState, ports: MenuPorts): MenuItem[] {
       { checked: c.id === s.currentCharacter, enabled: !s.characterSwitching })),
     SEPARATOR, item('characterCard', i18n.t('menus:items.characterPage'), page(ports, MENU_ROUTES.character)),
   ];
-}
-
-/** null with fewer than two appearances. */
-export function appearanceItem(s: MenuState, ports: MenuPorts): MenuItem | null {
-  if (s.appearances.length < 2) return null;
-  const enabled = !s.characterSwitching && s.appearanceSwitchingTo === null, pick = ports.switchAppearance;
-  return submenu('appearances', i18n.t('menus:items.appearances'), s.appearances.map((a) => item(`appearance.${a.id}`,
-    a.id === s.appearanceSwitchingTo ? i18n.t('menus:items.switching', { name: a.name }) : a.name, pick && (() => pick(a.id)),
-    { checked: a.id === s.currentAppearance, enabled })), { enabled });
 }
 
 /** The settings change source: event `change` with the settings page's ids of the keys that have one. */

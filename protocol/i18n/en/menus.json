@@ -43,20 +43,13 @@
     "hour": "1 Hour",
     "untilMorning": "Until 7:00 Tomorrow",
     "endQuiet": "End Do Not Disturb",
-    "freeRoam": "Free Roam",
-    "framing": "Upper Body",
-    "adjustCamera": "Adjust View…",
-    "characterPage": "Open Operator Page…",
-    "appearances": "Appearance",
-    "switching": "{{name}} (Switching)"
+    "characterPage": "Open Operator Page…"
   },
   "shell": {
     "rendererNotConnected": "The Operator renderer is not connected yet",
     "rendererTimeout": "The Operator renderer is not responding",
     "configError": "Check the config file, or look in Settings",
     "switchFailed": "Could not switch to {{name}}",
-    "switchFailedWhy": "Could not switch to {{name}}: {{why}}",
-    "appearanceFailed": "Could not switch to appearance {{name}}",
-    "appearanceFailedWhy": "Could not switch to appearance {{name}}: {{why}}"
+    "switchFailedWhy": "Could not switch to {{name}}: {{why}}"
   }
 }

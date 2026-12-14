@@ -44,7 +44,7 @@ function mount(hash: string, state: DesktopState) {
 describe('屏幕识读 off', () => {
   it('her hover buttons keep 给角色看 greyed as 已关闭, before the state comes too', () => {
     const look = (s: DesktopState | null) => dockItems(s, null, null).find((i) => i.id === 'look');
-    expect(dockItems(STATE, null, null).map((i) => i.id)).toEqual(['quickInput', 'talk', 'look', 'hide']);
+    expect(dockItems(STATE, null, null).map((i) => i.id)).toEqual(['quickInput', 'talk', 'look']);
     // The wheel's and the hot key's 快速输入, by its name and its icon.
     expect(dockItems(STATE, null, null)[0]).toMatchObject({ label: '快速输入', icon: 'bolt' });
     expect(look(STATE)?.off).toMatch(/^已关闭/);
@@ -56,7 +56,7 @@ describe('屏幕识读 off', () => {
     mount('#/dock?still=1', { ...STATE, dock: { open: true, side: 'right', compact: false } });
     const group = await screen.findByRole('group', { name: '角色的按钮' });
     expect(within(group).getByRole('button', { name: '屏幕识读' }).getAttribute('aria-disabled')).toBe('true');
-    expect(within(group).getAllByRole('button')).toHaveLength(4);
+    expect(within(group).getAllByRole('button')).toHaveLength(3);
   });
 
   it('with 屏幕识读 on, 快速输入 offers 附上当前窗口', async () => {

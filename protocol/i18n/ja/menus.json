@@ -43,20 +43,13 @@
     "hour": "1時間",
     "untilMorning": "明朝7:00まで",
     "endQuiet": "サイレントを終了",
-    "freeRoam": "自由行動",
-    "framing": "上半身",
-    "adjustCamera": "視点移動…",
-    "characterPage": "オペレーターページを開く…",
-    "appearances": "外見",
-    "switching": "{{name}}（切り替え中）"
+    "characterPage": "オペレーターページを開く…"
   },
   "shell": {
     "rendererNotConnected": "オペレーターの描画プロセスがまだ接続されていません",
     "rendererTimeout": "オペレーターの描画プロセスが応答しません",
     "configError": "設定ファイルを確認するか、設定画面で原因を調べてください",
     "switchFailed": "{{name}} に切り替えられませんでした",
-    "switchFailedWhy": "{{name}} に切り替えられませんでした：{{why}}",
-    "appearanceFailed": "外見 {{name}} に切り替えられませんでした",
-    "appearanceFailedWhy": "外見 {{name}} に切り替えられませんでした：{{why}}"
+    "switchFailedWhy": "{{name}} に切り替えられませんでした：{{why}}"
   }
 }

@@ -20,6 +20,13 @@ const ERROR_SESSION = { id: 's1', title: 'Codex', state: 'error', status: 'error
 const TWO_APPROVALS = { approvals: [{ id: 'a1' }, { id: 'a2' }] };
 const ONE_REMINDER = { reminders: [{ id: 'r1' }] };
 
+describe('columnOf: 免打扰', () => {
+  it('the moon leads the state row while quiet holds, and is not there otherwise', () => {
+    expect(ambient(presenceOf({ role: role('thinking') }), { quiet: true })).toEqual(['quiet', 'working']);
+    expect(ambient(presenceOf({ role: role('thinking') }))).toEqual(['working']);
+  });
+});
+
 describe('columnOf: primary marks', () => {
   it('takes waiting, error, reminder, unread and the ritual in that order, three at most', () => {
     const raw = presenceOf({ pending: { ...TWO_APPROVALS, ...ONE_REMINDER }, sessions: [ERROR_SESSION], ritual: { kind: 'report', since: SAMPLED } });

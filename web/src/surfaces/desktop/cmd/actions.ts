@@ -1,4 +1,4 @@
-// Her wheel's action table: 8 slots a level. 免打扰, 展示 and 动作 open their level in place, 动作's 舞蹈 and 姿态 theirs; the rest run at once.
+// Her wheel's action table: 8 slots a level. 免打扰, 展示, 动作 and 位置与大小 open their level in place, 动作's 舞蹈 and 姿态 theirs; the rest run at once.
 import type { AvatarAction, DesktopState } from '../../../bridge';
 import { formatClock, formatElapsed, nextMorning } from '../../../domain';
 import i18next from '../../../i18n';
@@ -7,12 +7,12 @@ import { offReason } from '../../../shell/switches';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
-  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'quickInput' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop' | 'goCharacter'
+  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop' | 'goCharacter'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'poses' | 'gift' | 'pose' | 'framing' | 'adjustCamera'
   | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve';
 
 /** The levels under the first, named as the slot that opens each. */
-export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'actions' | 'dances' | 'poses'>;
+export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'place' | 'actions' | 'dances' | 'poses'>;
 
 export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
@@ -49,24 +49,25 @@ export function quietHeld(s: DesktopState | null, now: number): { quiet: boolean
   };
 }
 
-/** The wheel's 8 slots clockwise from the top; the toggles follow the desktop state, 免打扰 opens quietItems and is
- *  结束免打扰 while quiet, 开会 or the pause holds, 展示 opens viewItems, and 动作 is 停止 while she plays, named from her `actions`. */
+/** The wheel's 8 slots clockwise from the top, the four on the axes the ones used most: 免打扰 (opens quietItems; 结束免打扰
+ *  while quiet, 开会 or the pause holds), 展示, 动作 (停止 while she plays, named from her `actions`), 位置与大小, 隐藏, 角色设置,
+ *  打开对话, and an empty slot. */
 export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = []): (CmdItem | null)[] {
   const held = quietHeld(s, now);
   const t = i18next.t;
   return [
-    { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
-    { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc') },
     held.quiet || held.meeting || held.paused
       ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t(held.quiet || held.meeting ? 'surfaces:ring.quietEndDesc' : 'surfaces:ring.observeResumeDesc'), on: true }
       : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', deeper: true },
-    { id: 'quickInput', label: t('surfaces:shared.quickInput'), icon: 'bolt', desc: t('surfaces:ring.quickInputDesc') },
-    { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') },
     { id: 'view', label: t('surfaces:ring.view'), icon: 'g-image', deeper: true },
     s?.playing != null
       ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
       : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },
+    { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },
+    { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
     { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'user', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
+    { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
+    null,
   ];
 }
 
@@ -92,14 +93,22 @@ export function quietItems(s: DesktopState | null, now = Date.now()): CmdItem[] 
   ];
 }
 
-/** 展示's level: 半身 (on in bust), 调整镜头, 自由活动 in full only, and 拍照, greyed while her renderer lists no `capture`. */
+/** 展示's level: 半身 (on in bust), 调整镜头 and 拍照, greyed while her renderer lists no `capture`. */
 export function viewItems(s: DesktopState | null): CmdItem[] {
-  const bust = s?.framing === 'bust';
   return [
-    { id: 'framing', label: i18next.t('surfaces:ring.framing'), icon: 'user', on: bust },
+    { id: 'framing', label: i18next.t('surfaces:ring.framing'), icon: 'user', on: s?.framing === 'bust' },
     { id: 'adjustCamera', label: i18next.t('surfaces:ring.adjustCamera'), icon: 'grid' },
-    ...(bust ? [] : [{ id: 'roam', label: i18next.t('surfaces:ring.roam'), icon: 'sync', desc: i18next.t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true } satisfies CmdItem]),
     { id: 'photo', label: i18next.t('surfaces:photo.title'), icon: 'eye', desc: i18next.t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: i18next.t('surfaces:shared.noCapture') }) },
+  ];
+}
+
+/** 位置与大小's level: 调整大小, 重置位置, and 自由活动 in full only. */
+export function placeItems(s: DesktopState | null): CmdItem[] {
+  const t = i18next.t;
+  return [
+    { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc') },
+    { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') },
+    ...(s?.framing === 'bust' ? [] : [{ id: 'roam', label: t('surfaces:ring.roam'), icon: 'sync', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true } satisfies CmdItem]),
   ];
 }
 

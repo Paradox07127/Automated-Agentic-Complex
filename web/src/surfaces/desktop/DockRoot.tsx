@@ -45,7 +45,6 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk)
     { id: 'quickInput', label: i18next.t('surfaces:shared.quickInput'), icon: 'bolt', off: away },
     voice,
     { id: 'look', label: i18next.t('plugins:screen_reading'), icon: 'look', off: away ?? lookOff },
-    { id: 'hide', label: i18next.t('surfaces:dock.hide'), icon: 'privacy' },
   ];
 }
 
@@ -53,7 +52,7 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk)
 const LEFT_ROWS = new Set(['quickInput', 'talk']);
 
 /**
- * `stack.html#/dock`, her hover buttons beside her chest: 快速输入, 说话, 给她看, 隐藏.
+ * `stack.html#/dock`, her hover buttons beside her chest: 快速输入, 说话, 给她看.
  * Native opens and closes them (`desktop.onState` `dock`) and places the panel; a pick closes them, but 说话, which holds
  * them while it records: held down it records until the release, a short press records until the next click.
  * Split, the panel spans her: the page reports one column's size, draws 快速输入 and 说话 at its left end and the others at its
@@ -73,7 +72,7 @@ export function DockRoot() {
   useMountedLog('dock');
 
   const bridge = getBridge();
-  const act = (name: 'quickInput' | 'look' | 'hide' | 'talk', arg?: string) => void bridge.desktop.action(name, arg).catch(() => {});
+  const act = (name: 'quickInput' | 'look' | 'talk', arg?: string) => void bridge.desktop.action(name, arg).catch(() => {});
   const start = (mode: Talk) => {
     setTalk(mode);
     act('talk', 'start');
@@ -112,7 +111,6 @@ export function DockRoot() {
     }
     if (id === 'quickInput') act('quickInput');
     else if (id === 'look') act('look');
-    else if (id === 'hide') act('hide');
   };
   // 说话 greyed for the microphone and 屏幕识读 greyed for its plug-in open their setting rows.
   const pickOff = (id: string) => {

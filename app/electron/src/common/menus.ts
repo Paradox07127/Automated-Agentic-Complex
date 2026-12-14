@@ -9,26 +9,17 @@ export interface MenuAnnouncement { id: string; text: string; time: string; unre
 export interface MenuState {
   recent: MenuAnnouncement[];
   quiet: boolean;
-  freeRoam: boolean;
-  /** config.json `framing` is 半身: 自由活动 is not offered. */
-  bust: boolean;
   characters: MenuOption[];
   currentCharacter: string | null;
   characterSwitching: boolean;
-  /** 外观 appears only with two or more. */
-  appearances: MenuOption[];
-  currentAppearance: string | null;
-  /** While an appearance loads the whole group is disabled; `""` disables it without marking an item. */
-  appearanceSwitchingTo: string | null;
   /** Config failed to load: the tray menu keeps only the error, 打开主页, 诊断, a grey 重启后台和角色 and 退出. */
   configError: string | null;
 }
 
 /** The menu state before anything is known. */
 export const MENU_STATE_DEFAULTS: MenuState = {
-  recent: [], quiet: false, freeRoam: true, bust: false,
+  recent: [], quiet: false,
   characters: [], currentCharacter: null, characterSwitching: false,
-  appearances: [], currentAppearance: null, appearanceSwitchingTo: null,
   configError: null,
 };
 

@@ -4463,21 +4463,14 @@ export interface Resources {
       "hour": "1 小时",
       "untilMorning": "到明早 7:00",
       "endQuiet": "结束免打扰",
-      "freeRoam": "自由活动",
-      "framing": "半身",
-      "adjustCamera": "调整镜头…",
-      "characterPage": "打开角色页…",
-      "appearances": "外观",
-      "switching": "{{name}}（切换中）"
+      "characterPage": "打开角色页…"
     },
     "shell": {
       "rendererNotConnected": "角色渲染进程尚未连接",
       "rendererTimeout": "角色渲染进程无响应",
       "configError": "请检查配置文件或前往设置排查",
       "switchFailed": "没能切换到 {{name}}",
-      "switchFailedWhy": "没能切换到 {{name}}：{{why}}",
-      "appearanceFailed": "没能切换到外观 {{name}}",
-      "appearanceFailedWhy": "没能切换到外观 {{name}}：{{why}}"
+      "switchFailedWhy": "没能切换到 {{name}}：{{why}}"
     }
   };
   "mmd": {
@@ -8491,6 +8484,8 @@ export interface Resources {
       "focus": "专注 还剩 {{minutes}} 分钟",
       "background_other": "后台任务 {{count}} 个",
       "load": "显卡负载高",
+      "quiet": "免打扰中",
+      "quietTip": "点一下结束免打扰",
       "loadBackground": "其他程序正在大量使用显卡，画面可能卡顿",
       "loadSettings": "画质超出显卡负担，可在设置 › 画面调低",
       "moodDoing": "{{mood}}：{{doing}}"
@@ -8532,7 +8527,6 @@ export interface Resources {
       "micDenied": "未接入：缺少麦克风权限，点击前往「设置 › 功能 › 系统权限」开启",
       "voiceOff": "未启用：当前设备不支持按住语音输入",
       "lookOff": "已关闭：请在「设置 › 隐私」中开启「屏幕识读」",
-      "hide": "隐藏",
       "quietUntil": "免打扰到 {{time}}",
       "label": "角色的按钮"
     },
@@ -8608,7 +8602,6 @@ export interface Resources {
       "noGift": "当前角色尚未导入原作赠礼动作",
       "goChat": "打开对话",
       "goChatDesc": "在主窗口打开对话页",
-      "quickInputDesc": "在角色旁打开输入框",
       "resize": "调整大小",
       "resizeDesc": "拖动或输入比例，调整大小和地面高度",
       "quietEnd": "结束免打扰",
@@ -8632,6 +8625,9 @@ export interface Resources {
       "home": "重置位置",
       "homeDesc": "将角色与浮窗恢复至默认位置",
       "view": "展示",
+      "place": "位置与大小",
+      "hide": "隐藏",
+      "hideDesc": "到 Agentic Complex 菜单里再显示",
       "stop": "停止动作",
       "goCharacter": "角色设置",
       "goCharacterDesc": "切换角色、外观、姿态与镜头",

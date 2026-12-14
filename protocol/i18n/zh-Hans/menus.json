@@ -43,20 +43,13 @@
     "hour": "1 小时",
     "untilMorning": "到明早 7:00",
     "endQuiet": "结束免打扰",
-    "freeRoam": "自由活动",
-    "framing": "半身",
-    "adjustCamera": "调整镜头…",
-    "characterPage": "打开角色页…",
-    "appearances": "外观",
-    "switching": "{{name}}（切换中）"
+    "characterPage": "打开角色页…"
   },
   "shell": {
     "rendererNotConnected": "角色渲染进程尚未连接",
     "rendererTimeout": "角色渲染进程无响应",
     "configError": "请检查配置文件或前往设置排查",
     "switchFailed": "没能切换到 {{name}}",
-    "switchFailedWhy": "没能切换到 {{name}}：{{why}}",
-    "appearanceFailed": "没能切换到外观 {{name}}",
-    "appearanceFailedWhy": "没能切换到外观 {{name}}：{{why}}"
+    "switchFailedWhy": "没能切换到 {{name}}：{{why}}"
   }
 }

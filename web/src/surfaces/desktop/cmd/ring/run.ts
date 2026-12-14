@@ -9,7 +9,7 @@ import { quietHeld, type CmdActionId, type CmdLevel } from '../actions';
 
 export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string; tone: Severity };
 
-/** A wheel item that runs (免打扰, 展示, 动作, 舞蹈 and 姿态 open a level instead, 自定义时长 its card). */
+/** A wheel item that runs (免打扰, 展示, 动作, 位置与大小, 舞蹈 and 姿态 open a level instead, 自定义时长 its card). */
 export interface RunItem {
   id: Exclude<CmdActionId, CmdLevel | 'quietCustom'>;
   label: string;
@@ -45,8 +45,8 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
       case 'goMocap':
         if (item.to) bridge.window.openMain(navRoute(item.to));
         return CLOSE;
-      case 'quickInput':
-        await bridge.desktop.action('quickInput');
+      case 'hide':
+        await bridge.desktop.action('hide');
         return CLOSE;
       case 'photo':
         await bridge.desktop.action('photo');

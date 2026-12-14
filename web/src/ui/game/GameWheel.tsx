@@ -209,7 +209,7 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
       l.opener = null;
       if (it?.deeper && !it.off)
         l.resting = setTimeout(() => {
-          // The slot turned into another item while the pointer rested (03 turned 结束免打扰): it runs nothing.
+          // The slot turned into another item while the pointer rested (01 turned 结束免打扰): it runs nothing.
           if (turned(s)) return;
           live.current.opener = s;
           live.current.opening = true;

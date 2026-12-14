@@ -22,8 +22,6 @@ const SAMPLE: MenuState = {
     { id: 'a5', text: 'TTS 隧道断开', time: '14:03', unread: false }],
   characters: [{ id: 'aster', name: '示例甲' }, { id: 'birch', name: '示例乙' }],
   currentCharacter: 'aster',
-  appearances: [{ id: 'standard', name: '标准制服' }, { id: 'field', name: '外勤' }, { id: 'dayoff', name: '休息日' }],
-  currentAppearance: 'standard',
 };
 
 /** Every port, each recording its call; `without` leaves ports out. */
@@ -34,8 +32,7 @@ function ports(without: (keyof MenuPorts)[] = []) {
     openMain: rec('openMain'), quit: rec('quit'), log: rec('log'),
     openAnnouncement: rec('openAnnouncement'), markAllAnnouncementsRead: rec('markAllAnnouncementsRead'),
     setQuiet: async (until) => { calls.push(`setQuiet ${until}`); },
-    toggleFreeRoam: rec('toggleFreeRoam'), toggleFraming: rec('toggleFraming'), adjustCamera: rec('adjustCamera'),
-    resetPosition: rec('resetPosition'), switchCharacter: rec('switchCharacter'), switchAppearance: rec('switchAppearance'),
+    resetPosition: rec('resetPosition'), switchCharacter: rec('switchCharacter'),
     restartChildren: rec('restartChildren'), resetPanels: rec('resetPanels'),
     now: () => Date.UTC(2026, 10, 20, 6, 0, 0),
   };
@@ -66,24 +63,12 @@ test('menus: tray shortcuts, checks and greyed items follow the state; unread �
     ['TTS 隧道断开', undefined, undefined, '14:03']]);
   assert.equal(find(recent, '全部标为已读').enabled, true);
   assert.equal(find(sub(trayMenu({ ...SAMPLE, recent: [] }, ports().ports), '最近消息'), '全部标为已读').enabled, false);
-  assert.equal(find(menu, '自由活动').checked, true);
-  assert.equal(find(trayMenu({ ...SAMPLE, freeRoam: false }, ports().ports), '自由活动').checked, false);
-  assert.equal(find(menu, '半身').checked, false);
-  // 半身 stays in place: no 自由活动.
-  const bust = trayMenu({ ...SAMPLE, bust: true }, ports().ports);
-  assert.equal(find(bust, '半身').checked, true);
-  assert.ok(!titles(bust).includes('自由活动'));
-  assert.ok(titles(bust).includes('调整镜头…'));
   assert.equal(find(sub(menu, '切换角色'), '示例甲').checked, true);
-  assert.equal(find(sub(menu, '外观'), '标准制服').checked, true);
-  // Switching, one appearance.
+  // What her wheel and her page hold is not here a second time.
+  for (const gone of ['半身', '调整镜头…', '自由活动', '外观']) assert.ok(!titles(menu).includes(gone), gone);
   const switching = trayMenu({ ...SAMPLE, characterSwitching: true }, ports().ports);
   assert.equal(find(switching, '切换角色').enabled, false);
   assert.ok(sub(switching, '切换角色').filter((i) => i.label !== '打开角色页…' && i.type !== 'separator').every((i) => i.enabled === false));
-  assert.equal(find(switching, '外观').enabled, false);
-  assert.ok(!titles(trayMenu({ ...SAMPLE, appearances: SAMPLE.appearances.slice(0, 1) }, ports().ports)).includes('外观'));
-  const loading = sub(trayMenu({ ...SAMPLE, appearanceSwitchingTo: 'field' }, ports().ports), '外观');
-  assert.deepEqual(loading.map((i) => [i.label, i.enabled]), [['标准制服', false], ['外勤（切换中）', false], ['休息日', false]]);
 });
 
 test('menus: on Windows the tray icon\'s menu is the Mac\'s without its Command+ shortcuts, a config error\'s included', () => {
@@ -115,20 +100,19 @@ test('menus: a config error keeps only the error, 打开主页, 诊断, 重启�
 test('menus: each tray item calls its port; a missing port greys its item', async () => {
   const h = ports();
   const menu = trayMenu(SAMPLE, h.ports);
-  for (const label of ['打开主页', '对话', '半身', '调整镜头…', '自由活动', '重置角色位置', '重置桌面浮窗', '设置…', '诊断', '对话轮次',
+  for (const label of ['打开主页', '对话', '重置角色位置', '重置桌面浮窗', '设置…', '诊断', '对话轮次',
     '重启后台服务与角色', '退出 Agentic Complex']) click(find(menu, label));
   click(find(sub(menu, '最近消息'), '● codex 会话没能启动'));
   click(find(sub(menu, '最近消息'), '全部标为已读'));
   click(find(sub(menu, '切换角色'), '示例乙'));
   click(find(sub(menu, '切换角色'), '打开角色页…'));
-  click(find(sub(menu, '外观'), '外勤'));
-  assert.deepEqual(h.calls, ['openMain "/home"', 'openMain "/chat"', 'toggleFraming', 'adjustCamera', 'toggleFreeRoam', 'resetPosition',
+  assert.deepEqual(h.calls, ['openMain "/home"', 'openMain "/chat"', 'resetPosition',
     'resetPanels', 'openMain "/settings"', 'openMain "/diag"', 'openMain "/diag?tab=turns"', 'restartChildren', 'quit',
-    'openAnnouncement "a2"', 'markAllAnnouncementsRead', 'switchCharacter "birch"', 'openMain "/character"', 'switchAppearance "field"']);
+    'openAnnouncement "a2"', 'markAllAnnouncementsRead', 'switchCharacter "birch"', 'openMain "/character"']);
 
-  const bare = trayMenu(SAMPLE, ports(['setQuiet', 'toggleFreeRoam', 'toggleFraming', 'adjustCamera', 'resetPosition', 'resetPanels', 'switchCharacter', 'switchAppearance',
+  const bare = trayMenu(SAMPLE, ports(['setQuiet', 'resetPosition', 'resetPanels', 'switchCharacter',
     'restartChildren', 'openAnnouncement', 'markAllAnnouncementsRead']).ports);
-  for (const label of ['半身', '调整镜头…', '自由活动', '重置角色位置', '重置桌面浮窗', '重启后台服务与角色']) {
+  for (const label of ['重置角色位置', '重置桌面浮窗', '重启后台服务与角色']) {
     assert.equal(find(bare, label).enabled, false, label);
     assert.equal(find(bare, label).click, undefined, label);
   }
@@ -136,7 +120,6 @@ test('menus: each tray item calls its port; a missing port greys its item', asyn
   assert.ok(sub(bare, '最近消息').every((i) => i.type === 'separator' || i.enabled === false));
   assert.equal(find(sub(bare, '切换角色'), '示例甲').enabled, false);
   assert.equal(find(sub(bare, '切换角色'), '打开角色页…').enabled, true);
-  assert.equal(find(sub(bare, '外观'), '外勤').enabled, false);
   for (const label of ['打开主页', '对话', '设置…', '诊断', '对话轮次', '退出 Agentic Complex']) assert.equal(find(bare, label).enabled, true);
   await settle();
 });

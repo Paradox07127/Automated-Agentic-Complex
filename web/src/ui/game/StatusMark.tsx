@@ -4,7 +4,7 @@ import styles from './StatusMark.module.css';
 /** 圆标里的形状：主图标（要你处理或没看的）和次图标（她在做什么）。 */
 export type MarkShape =
   | 'waiting' | 'error' | 'reminder' | 'unread' | 'report' | 'morning' | 'birthday' | 'plug'
-  | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
+  | 'quiet' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
 
 // Shapes on a 24 grid; `data-cut` parts take the disc's colour, cut out of a filled shape.
 const SHAPE: Record<MarkShape, ReactNode> = {
@@ -48,6 +48,7 @@ const SHAPE: Record<MarkShape, ReactNode> = {
     </>
   ),
   plug: <path data-plug="" d="M7.5 3.5v4.5M13.5 3.5v4.5M5 8h11v3.8a5.5 5.5 0 0 1-11 0zM10.5 17.3v2.2a2 2 0 0 0 2 2h7" />,
+  quiet: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />,
   listening: (
     <>
       <path d="M9 4.5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.5M8.5 20.5h7" />
