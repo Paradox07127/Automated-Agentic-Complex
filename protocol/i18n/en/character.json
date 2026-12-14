@@ -138,7 +138,7 @@
   },
   "rowTip": {
     "rnd": {
-      "quality": "Render scale is 50% on Light, 70% on Low, 85% on Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom and particles, and reset sharpening. FPS, weather and texture filtering stay unchanged.",
+      "quality": "Render scale is 50% on Light, 85% on Low and Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom and particles, and reset sharpening. FPS, weather and texture filtering stay unchanged.",
       "aa": "SSAA uses the most graphics power. TAA may leave trails during fast motion. SMAA processes only the current frame. Off leaves jagged edges.",
       "texture": "Higher filtering keeps patterns clear at an angle. Lower Texture Resolution to save graphics memory.",
       "scale": "50% halves both dimensions. Only desktop rendering changes. Hit areas, animation speed and the FPS limit stay the same.",

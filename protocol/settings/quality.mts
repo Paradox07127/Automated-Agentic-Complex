@@ -14,7 +14,7 @@ export const QUALITY_TIERS = {
   medium: { render_aa: 'taa', render_shadow: '512', render_ground_shadow: 'contact', render_sharpen: 0,
     render_scale: 0.85, render_model_detail: '100', render_texture_limit: '1024', render_self_shadow: true, render_extra_lights: true, render_bloom: true, render_particles: true },
   low: { render_aa: 'smaa', render_shadow: '512', render_ground_shadow: 'off', render_sharpen: 0,
-    render_scale: 0.7, render_model_detail: '75', render_texture_limit: '1024', render_self_shadow: true, render_extra_lights: true, render_bloom: false, render_particles: false },
+    render_scale: 0.85, render_model_detail: '75', render_texture_limit: '1024', render_self_shadow: true, render_extra_lights: true, render_bloom: false, render_particles: false },
   light: { render_aa: 'off', render_shadow: '512', render_ground_shadow: 'off', render_sharpen: 0,
     render_scale: 0.5, render_model_detail: '50', render_texture_limit: '512', render_self_shadow: true, render_extra_lights: true, render_bloom: false, render_particles: false },
 } satisfies Record<string, Record<QualityKey, boolean | string | number>>;
