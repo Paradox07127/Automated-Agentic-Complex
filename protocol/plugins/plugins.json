@@ -473,7 +473,9 @@
       "subsystems": []
     },
     "web": {
-      "pages": [],
+      "pages": [
+        "play"
+      ],
       "settings": []
     }
   }

@@ -474,7 +474,9 @@ export const PLUGINS = [
       "subsystems": []
     },
     "web": {
-      "pages": [],
+      "pages": [
+        "play"
+      ],
       "settings": []
     }
   }

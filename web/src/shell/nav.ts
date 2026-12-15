@@ -45,6 +45,7 @@ export type NavTarget =
       focus?: string;
     }
   | { page: 'home'; focus?: string }
+  | { page: 'play'; focus?: string }
   /** `pane: 'mmd'`: `sel` the dance (an `mmd_` id) to select, `view: 'mocap'` opens 视频复刻. */
   | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'manage' | 'mmd' | 'persona'; row?: string; sel?: string; view?: 'mocap' | 'generate'; focus?: string }
   | {
@@ -85,6 +86,7 @@ const PAGE_NAME = {
   character: 'operator',
   diag: 'diagnostics',
   settings: 'settings',
+  play: 'cardGame',
   onboarding: 'firstTimeSetup',
 } as const;
 

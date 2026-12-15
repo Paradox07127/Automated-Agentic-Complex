@@ -94,6 +94,7 @@
         "plugins.motion_generation": false,
         "plugins.motion_capture": false,
         "plugins.scene_studio": false,
+        "plugins.card_game": false,
         "beh.sit": false,
         "beh.lean": false,
         "beh.push": false,

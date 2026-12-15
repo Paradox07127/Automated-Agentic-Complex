@@ -1,0 +1,348 @@
+/* 和角色打牌：左 60% 是牌桌（上角色、中间轮次和按键、下你），右 40% 是角色的座位，留给以后透出的三维场景。 */
+.page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ef-text-1);
+}
+
+/* The stage ground under the whole page: the table's side darker, a floor light where the character will sit. */
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 26% 34% at 80% 86%, color-mix(in srgb, var(--ef-mission-accent) 7%, transparent), transparent),
+    linear-gradient(90deg, var(--ef-canvas) 0 58%, var(--ef-base));
+}
+
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 60%;
+  background: radial-gradient(circle, var(--ef-contour) 1.2px, transparent 1.5px) 0 0 / 22px 22px;
+  mask: linear-gradient(180deg, transparent, var(--ef-hud-shade));
+}
+
+.seat {
+  min-width: 0;
+}
+
+.table {
+  --card-w: clamp(52px, min(12cqi, 17vh), 120px);
+  container-type: inline-size;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  margin: var(--ef-sp-16) 0 var(--ef-sp-16) var(--ef-space-page);
+  padding: var(--ef-sp-16) var(--ef-sp-24) var(--ef-sp-8);
+  border: var(--ef-lw-hair) solid var(--ef-line);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-surface-1) 70%, transparent), color-mix(in srgb, var(--ef-base) 70%, transparent));
+}
+
+/* Corner ticks of the table's frame. */
+.table::before,
+.table::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  border: var(--ef-lw-focus) solid var(--ef-line-strong);
+}
+
+.table::before {
+  inset: calc(var(--ef-lw-hair) * -1) auto auto calc(var(--ef-lw-hair) * -1);
+  border-width: var(--ef-lw-focus) 0 0 var(--ef-lw-focus);
+}
+
+.table::after {
+  inset: auto calc(var(--ef-lw-hair) * -1) calc(var(--ef-lw-hair) * -1) auto;
+  border-width: 0 var(--ef-lw-focus) var(--ef-lw-focus) 0;
+}
+
+.side {
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--ef-sp-8);
+  min-height: 0;
+}
+
+.side[data-who='user'] {
+  grid-row: 4;
+  flex-direction: column-reverse;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-16);
+  min-width: 0;
+}
+
+.name {
+  font: var(--ef-t-h2);
+  white-space: nowrap;
+}
+
+.felt {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-16);
+  min-width: 0;
+}
+
+/* Three backs, each a little down and right of the one under it. */
+.deck {
+  position: relative;
+  flex: none;
+  width: calc(var(--card-w) * 0.62);
+  height: calc(var(--card-w) * 0.62 * 1.4);
+}
+
+.deck > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+
+.deck > svg:nth-child(2) {
+  transform: translate(2px, 2px);
+}
+
+.deck > svg:nth-child(3) {
+  transform: translate(4px, 4px);
+}
+
+.hand {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot {
+  flex: none;
+  width: var(--card-w);
+  perspective: 600px;
+}
+
+/* From the second card on, each covers part of the one before it. */
+.slot + .slot {
+  margin-left: calc(var(--card-w) * -0.3);
+}
+
+.flip {
+  position: relative;
+  display: block;
+  transform-style: preserve-3d;
+}
+
+.front,
+.rear {
+  display: block;
+  backface-visibility: hidden;
+}
+
+.rear {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+/* A card the last step dealt comes off the deck face down and turns over, one after another. */
+.slot[data-fresh] .flip {
+  animation: deal var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--n) * 140ms);
+}
+
+@keyframes deal {
+  from {
+    transform: translateX(calc(var(--card-w) * -1)) rotateY(180deg);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+
+.empty {
+  width: var(--card-w);
+  aspect-ratio: 100 / 140;
+  border: var(--ef-lw-hair) dashed var(--ef-line-strong);
+  border-radius: var(--ef-r-card);
+}
+
+.score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ef-sp-6);
+  min-width: 0;
+}
+
+.points {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ef-sp-2);
+  white-space: nowrap;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.points b {
+  color: var(--ef-text-1);
+  font: var(--ef-t-big);
+}
+
+.points[data-over] b {
+  color: var(--ef-danger-vivid);
+}
+
+.mark {
+  padding: 0 var(--ef-sp-8);
+  border: var(--ef-lw-hair) solid var(--ef-line-strong);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+  animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+}
+
+.mark[data-mark='bust'] {
+  border-color: var(--ef-danger-vivid);
+  color: var(--ef-danger-vivid);
+}
+
+.mark[data-mark='twentyOne'] {
+  border-color: var(--ef-mission-accent);
+  color: var(--ef-mission-accent);
+}
+
+.mark[data-mark='stood'] {
+  color: var(--ef-text-2);
+}
+
+@keyframes stamp {
+  from {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+.hp {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}
+
+.cells {
+  display: flex;
+  gap: var(--ef-sp-2);
+}
+
+.cells i {
+  width: 12px;
+  height: 8px;
+  transform: skewX(-20deg);
+  border: var(--ef-lw-hair) solid var(--ef-line-strong);
+}
+
+.cells i[data-cell='on'] {
+  border-color: var(--ef-text-1);
+  background: var(--ef-text-1);
+}
+
+.cells i[data-cell='stake'] {
+  border-color: var(--ef-badge-dot);
+  background: repeating-linear-gradient(-45deg, var(--ef-badge-dot) 0 2px, transparent 2px 4px);
+}
+
+.cells i[data-cell='lost'] {
+  border-color: var(--ef-danger-vivid);
+  background: color-mix(in srgb, var(--ef-danger-vivid) 35%, transparent);
+}
+
+.hpNum {
+  min-width: 5ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--ef-text-2);
+  font: var(--ef-t-num);
+  white-space: nowrap;
+}
+
+.center {
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  margin: var(--ef-sp-12) 0;
+  padding: var(--ef-sp-12) 0;
+  border-block: var(--ef-lw-hair) solid var(--ef-line);
+}
+
+.round {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--ef-sp-16);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.stake {
+  color: var(--ef-badge-dot);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ef-sp-12) var(--ef-sp-24);
+  min-height: var(--ef-h-lg);
+}
+
+.status {
+  flex: 1 1 16em;
+  min-width: 0;
+  margin: 0;
+  font: var(--ef-t-text);
+}
+
+.page:is([data-phase='round'], [data-phase='over']) .status {
+  font: var(--ef-t-h2);
+}
+
+.keys {
+  display: flex;
+  flex: none;
+  gap: var(--ef-sp-12);
+}
+
+.foot {
+  grid-row: 5;
+  display: flex;
+  justify-content: flex-start;
+  min-height: var(--ef-h-sm);
+  padding-top: var(--ef-sp-8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot[data-fresh] .flip,
+  .mark {
+    animation: none;
+  }
+}

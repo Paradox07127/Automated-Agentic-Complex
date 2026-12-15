@@ -210,4 +210,4 @@ PLUGINS = [{'id': 'light_ai',
   'outbound': [],
   'agentd': {'routes': ['/play']},
   'shell': {'subsystems': []},
-  'web': {'pages': [], 'settings': []}}]
+  'web': {'pages': ['play'], 'settings': []}}]

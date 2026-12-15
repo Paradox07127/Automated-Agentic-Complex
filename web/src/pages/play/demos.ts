@@ -1,0 +1,13 @@
+import type { Demo } from '../../shell/types';
+
+// src/mock/play.ts answers each `demo` with its snapshot; without one the mock table plays a real game.
+export const demos: Demo[] = [
+  { name: 'default', params: { plugins: 'card_game' } },
+  { name: 'none', params: { plugins: 'card_game', demo: 'none' } },
+  { name: 'turn', params: { plugins: 'card_game', demo: 'turn' } },
+  { name: 'wait', params: { plugins: 'card_game', demo: 'wait' } },
+  { name: 'round', params: { plugins: 'card_game', demo: 'round' } },
+  { name: 'over', params: { plugins: 'card_game', demo: 'over' } },
+  { name: 'light', params: { plugins: 'card_game', demo: 'turn', theme: 'light' } },
+  { name: 'off', params: {} },
+];

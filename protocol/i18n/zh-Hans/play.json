@@ -1,0 +1,60 @@
+{
+  "gate": {
+    "reason": "和角色打牌还没开启。在「设置 › 功能」中开启后，就能在这里和角色玩 21 点。"
+  },
+  "side": {
+    "user": "你",
+    "character": "角色"
+  },
+  "aria": {
+    "table": "牌桌",
+    "side": "{{name}}，{{points}} 点",
+    "handUser": "你的手牌",
+    "handCharacter": "角色的手牌",
+    "card": "{{suit}} {{rank}}",
+    "hp": "血量 {{hp}}/{{max}}",
+    "seat": "角色的位置"
+  },
+  "suit": {
+    "spades": "黑桃",
+    "hearts": "红桃",
+    "diamonds": "方块",
+    "clubs": "梅花"
+  },
+  "round": "第 {{round}} 轮",
+  "stake": "这一轮输了扣 {{n}} 点血",
+  "mark": {
+    "bust": "爆牌",
+    "twentyOne": "正好 21 点",
+    "stood": "停牌"
+  },
+  "status": {
+    "none": "和角色比谁更接近 21 点。超过 21 点就爆牌；每轮输的一方扣血，先扣光的一方输掉这一局。",
+    "turn": "轮到你：再要一张牌，或者停牌。",
+    "wait": "你这一轮不再要牌，角色还在要牌。",
+    "roundWon": "这一轮你赢了，角色扣 {{n}} 点血。",
+    "roundLost": "这一轮角色赢了，你扣 {{n}} 点血。",
+    "roundTie": "这一轮平局，双方都不扣血。",
+    "gameWon": "角色的血扣光了，你赢下这一局。",
+    "gameLost": "你的血扣光了，这一局角色赢了。"
+  },
+  "key": {
+    "start": "开始",
+    "hit": "要牌",
+    "stand": "停牌",
+    "advance": "继续",
+    "next": "下一轮",
+    "again": "再来一局",
+    "leave": "结束这一局"
+  },
+  "reason": {
+    "busy": "正在等牌桌回应",
+    "notNow": "现在不能这样做"
+  },
+  "error": {
+    "read": "读不到牌桌：{{reason}}",
+    "noGame": "这一局已经结束，牌桌已重新读取。",
+    "illegal": "现在不能这样做，牌桌已重新读取。",
+    "other": "{{reason}}牌桌已重新读取。"
+  }
+}

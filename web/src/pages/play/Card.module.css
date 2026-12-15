@@ -1,0 +1,94 @@
+/* 牌面：纸色底、内细线框、两角的点数和花色、中间的花色或人头字框、斜向半透明叠层。牌背：深色底、斜织纹、细框和菱形标记。 */
+.card {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.paper {
+  fill: var(--ef-paper);
+  stroke: var(--ef-ink-s2);
+  stroke-width: 1;
+}
+
+.frame {
+  fill: none;
+  stroke: var(--ef-ink-s1);
+  stroke-width: 0.8;
+}
+
+.sheen {
+  fill: var(--ef-paper-text);
+  opacity: 0.04;
+}
+
+.card[data-suit] {
+  color: var(--ef-paper-text);
+  fill: currentColor;
+}
+
+.card[data-suit='hearts'],
+.card[data-suit='diamonds'] {
+  color: var(--ef-danger-vivid);
+}
+
+.rank {
+  font-family: var(--ef-font-num);
+  font-weight: var(--ef-fw-semibold);
+}
+
+.ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.8;
+  opacity: 0.35;
+}
+
+.courtBox {
+  fill: var(--ef-paper-text);
+  fill-opacity: 0.05;
+  stroke: var(--ef-ink-s2);
+  stroke-width: 0.8;
+}
+
+.courtLine {
+  fill: none;
+  stroke: var(--ef-ink-s2);
+  stroke-width: 0.6;
+}
+
+.courtRank {
+  font-family: var(--ef-font-wide);
+  font-weight: var(--ef-fw-wide);
+}
+
+.back {
+  fill: var(--ef-surface-2);
+  stroke: var(--ef-line-strong);
+  stroke-width: 1;
+}
+
+.weave {
+  stroke: var(--ef-mission-accent);
+  stroke-width: 1;
+  opacity: 0.16;
+}
+
+.backFrame {
+  fill: none;
+  stroke: var(--ef-mission-accent);
+  stroke-opacity: 0.6;
+  stroke-width: 0.8;
+}
+
+.backMark {
+  fill: var(--ef-surface-1);
+  stroke: var(--ef-mission-accent);
+  stroke-width: 1;
+}
+
+.backLine {
+  fill: var(--ef-mission-accent);
+  fill-opacity: 0.25;
+}
