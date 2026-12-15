@@ -90,37 +90,6 @@
     "loadSettings": "Picture quality is too much for the GPU; lower it in Settings › Graphics",
     "moodDoing": "{{mood}}: {{doing}}"
   },
-  "computerUse": {
-    "phase": {
-      "disabled": "Computer Control is off",
-      "ready": "Waiting for your task",
-      "waitingPermission": "Waiting for your choice",
-      "observing": "Looking",
-      "executing": "Operating",
-      "verifying": "Checking the result",
-      "paused": "Paused",
-      "completed": "Completed",
-      "failed": "Not completed"
-    },
-    "scope": {
-      "observation": "Read Controls",
-      "text": "Read Text",
-      "image": "View Screenshots",
-      "control": "Take Actions"
-    },
-    "grant": {
-      "off": "Disabled",
-      "allowed": "Allowed",
-      "systemPermissionRequired": "Needs System Permission",
-      "unavailable": "Unavailable"
-    },
-    "confirming": "Confirming",
-    "collapse": "Hide Computer Control status",
-    "noAutoGrant": "Opening this panel grants nothing",
-    "stopNow": "Cancel the current Computer Control now",
-    "label": "Computer Control status",
-    "offReason": "Computer Control is off in Settings › Features, so the Operator can't view or operate windows"
-  },
   "dock": {
     "talkHold": "Recording… release to send",
     "talkTap": "Recording… click again to send",

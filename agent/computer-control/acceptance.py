@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manual-grant acceptance against ControlFixture.app only; no permission automation or user data."""
+"""Acceptance against ControlFixture.app only, with computer use switched on in Settings; no permission automation or user data."""
 import argparse
 import json
 import re
@@ -16,7 +16,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--support-dir", required=True, type=Path)
     parser.add_argument("--session", default="own:control-acceptance")
-    parser.add_argument("--exercise-fixture", action="store_true", help="Write synthetic text and press the fixture button, after manual task grants")
+    parser.add_argument("--exercise-fixture", action="store_true", help="Write synthetic text and press the fixture button")
     args = parser.parse_args()
     run = args.support_dir / "run"
     client = ComputerControlClient(ComputerControlConfig(str(run / "computer-control.sock")), args.session, allow_control=args.exercise_fixture)
@@ -39,7 +39,7 @@ def main():
 
     status = client.call("desktop_status", {"target": target})
     emit("status", enabled=status["enabled"], ax_trusted=status["ax_trusted"], windows=len(status.get("windows", [])))
-    snapshot = observe()  # First run intentionally stops here if task grants have not been clicked.
+    snapshot = observe()
     emit("observation", lines=snapshot["lines"], includes_image="image" in snapshot)
     if not args.exercise_fixture:
         return 0
@@ -72,8 +72,7 @@ def main():
     if result.get("verified") is not True:
         raise RuntimeError("Fixture button effect did not read back")
     emit("button_verified", verified=True)
-    client.call("desktop_cancel", {})
-    emit("cancelled", granted=client.call("desktop_status", {}).get("session_granted"))
+    emit("cancelled", cancelled=client.call("desktop_cancel", {}).get("cancelled"))
     return 0
 
 

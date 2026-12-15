@@ -34,23 +34,13 @@ export interface Resources {
       "catalogNeedsHost": "角色目录需要 avatar_app"
     },
     "computerControl": {
-      "permissions": {
-        "observation": "观察控件",
-        "text": "读取文字",
-        "image": "查看截图",
-        "control": "执行操作"
-      },
       "messages": {
-        "stopped": "已停止；需要重新授权才可继续",
-        "dismissed": "已收起并停止电脑操作",
+        "stopped": "已停止",
         "closed": "电脑操作已关闭",
-        "intervened": "你已接管输入；授权保留，点击继续后恢复。",
-        "systemPermission": "系统权限尚未授予；授权后再点对应按钮。所有选项均可跳过。",
-        "noChallenge": "请先让会话请求指定窗口，再选择权限。",
-        "waiting_other": "请明确选择此窗口可用的权限；不选择就不会读取或操作。执行操作：允许在此窗口内操作最多 {{count}} 次（{{minutes}} 分钟内）。",
-        "disabled": "设置 › 功能 中启用电脑操作；每个窗口仍需单独授权。"
+        "intervened": "你动了键盘或鼠标，当前操作已停下",
+        "disabled": "在「设置 › 功能」中打开「屏幕识读」或「电脑操作」后，角色才会查看或操作窗口。"
       },
-      "defaultAction": "只有你启用后，才会查看或操作指定窗口。"
+      "defaultAction": "打开「屏幕识读」或「电脑操作」后，角色会查看或操作你指定的窗口。"
     },
     "desktopAction": {
       "quickInputArgs": "quickInput 的参数应是 {scopeId, files}",
@@ -537,19 +527,9 @@ export interface Resources {
       "applyFailed": "更新失败"
     },
     "control": {
-      "targetUpdatedCheck": "授权目标已更新，请核对当前窗口后重新选择权限",
-      "confirming": "正在确认{{permission}}…",
-      "targetChanged": "授权目标已改变，请让会话重新观察",
-      "revokedByStop": "授权请求已被后来的停止撤销",
-      "grantedPaused": "授权已更新；点击继续后恢复。",
-      "granted": "权限已更新。",
-      "expired": "授权已过期，请重新发起任务。",
-      "windowChanged": "窗口已改变，请重新发起任务并授权。",
-      "tookOver": "你已接管输入；请再次点击继续。",
-      "resumed": "已继续；会先重新观察窗口。",
       "cancelled": "任务已取消",
       "failed": "桌面工具未能完成",
-      "observing": "正在读取已授权窗口的有限控件摘要",
+      "observing": "正在读取目标窗口的有限控件摘要",
       "observed_other": "已返回 {{count}} 个控件；只对这次观察执行操作",
       "executing": "正在执行 {{action}}（输入操作可随时接管中止）",
       "actConfirmed": "已读回确认结果，后续操作需重新观察",
@@ -557,22 +537,10 @@ export interface Resources {
       "verifying": "正在读取控件状态以核验结果",
       "verified": "已读回确认预期结果",
       "unsatisfied": "当前读数不符合预期；没有自动重放动作",
-      "targetUpdated": "授权目标已更新，请重新选择权限",
-      "stopped": "任务已停止",
-      "revoked": "权限已取消；其他勾选项保持不变。",
       "chipWindow": "窗口 {{id}}",
-      "chipSession": "会话 {{id}}",
-      "chipDuration": "10分钟",
-      "grantUsed": "本次操作授权已用完或已过期，需要重新允许",
-      "taskExpired": "本次任务授权已过期"
+      "chipSession": "会话 {{id}}"
     },
     "controlError": {
-      "stoppedRegrant": "任务已停止；重新授权后才可继续",
-      "grantExpired": "本次任务授权已过期",
-      "sessionNotGranted": "此会话没有获得桌面授权",
-      "targetChangedRegrant": "目标窗口或进程已改变，请重新观察和授权",
-      "needsPermission": "需要单独授权：{{permission}}",
-      "grantUsedUp": "本次操作授权已用完或已过期，需要重新允许",
       "observationInvalid": "观察已失效，请重新观察",
       "observationStale": "观察已过期或窗口已移动",
       "positiveInteger": "{{key}}必须是有效正整数",
@@ -580,19 +548,18 @@ export interface Resources {
       "actionMissing": "缺少操作类型",
       "clickNeedsElement": "点击控件需要先通过页面观察获取目标控件标识",
       "textNeedsElement": "需要目标控件标识及不超过 4096 字节的文本",
-      "pointOutside": "坐标必须位于已授权窗口范围内",
+      "pointOutside": "坐标必须位于目标窗口范围内",
       "actionUnsupported": "当前操作类型不受支持",
-      "axPermission": "辅助功能权限未授予",
-      "targetMoved": "目标进程、窗口或几何位置已改变，请重新观察并授权",
+      "axPermission": "辅助功能权限未授予：请在系统设置的「隐私与安全性 › 辅助功能」中允许本应用",
+      "targetMoved": "目标进程、窗口或几何位置已改变，请重新观察",
       "elementGone": "需要重新观察后获取目标控件标识",
       "windowStale": "窗口状态已过期，请先重新执行页面观察",
       "secureElement": "出于安全策略，不操作密码输入框",
       "secureInput": "当前处于安全输入状态，已暂停电脑操作",
       "actionRefused": "控件未响应此操作，请重新观察结果后再决定下一步",
-      "actionRefusedLook": "控件未响应此操作，请重新观察后再决定下一步",
       "platformUnsupported": "当前平台不支持该操作类型",
       "scrollInvalid": "滚动偏移量须为有效整数",
-      "foregroundRequired": "坐标操作仅适用于位于前台的已授权窗口，系统不会主动切换焦点",
+      "foregroundRequired": "坐标操作仅适用于位于前台的目标窗口，系统不会主动切换焦点",
       "occluded": "目标位置被其他窗口遮挡或无法验证",
       "imageTooLarge": "截图尺寸超出单次工具限制",
       "nativeFailed": "桌面控制组件执行失败",
@@ -602,24 +569,21 @@ export interface Resources {
       "titleUnreadable": "读不到窗口标题，无法核对标题排除规则",
       "titleExcluded": "此窗口标题被排除",
       "invalidRequest": "请求缺少会话或方法",
-      "disabledSetup": "电脑操作未启用：请在「设置 › 功能」中启用后重启后台服务",
       "unknownMethod": "未知的桌面工具",
-      "userTookOver": "用户已接管；请在授权卡点击继续并重新观察",
       "targetRequired": "请指定应用bundle_id或pid",
       "targetAmbiguous": "应用不唯一或尚未运行",
       "windowAmbiguous": "需要指定唯一的可见window_id；不会替你选择其它窗口",
-      "targetChangedGeometry": "目标进程、窗口或几何已改变，请重新观察并授权",
-      "disabled": "电脑操作已关闭",
-      "desktopBusy": "另一个会话正在使用此桌面，请先停止它",
-      "grantInCard": "请在桌面操作卡片中授予「{{title}}」权限后重试，请勿循环轮询",
-      "userTookInput": "用户已接管输入，请在授权卡片点击继续",
-      "userStopped": "用户已停止当前任务",
+      "targetChangedGeometry": "目标进程、窗口或几何已改变，请重新观察",
+      "userTookInput": "用户动了键盘或鼠标，这次操作已停下；先重新观察，确认用户停手后再继续",
+      "userStopped": "用户已停止这次电脑操作；用户再次要求前不要继续",
       "inputMonitor": "输入监听尚未就绪，暂不执行操作，请检查辅助功能或输入监控权限后重试",
       "toolFailed": "桌面工具未能完成",
       "cooldown": "操作间隔过短，请先检查执行结果",
       "onlySupports": "仅支持 {{actions}}",
       "actionStopped": "操作已停止",
-      "verifyNeedsElement": "结果核验需要最新观察中的目标控件标识"
+      "verifyNeedsElement": "结果核验需要最新观察中的目标控件标识",
+      "readOff": "屏幕识读和电脑操作都没有打开：请在「设置 › 功能」中打开其中一项",
+      "actOff": "电脑操作没有打开，不能替你操作：请在「设置 › 功能」中打开「电脑操作」"
     }
   };
   "character": {
@@ -8646,37 +8610,6 @@ export interface Resources {
       "loadBackground": "其他程序正在大量使用显卡，画面可能卡顿",
       "loadSettings": "画质超出显卡负担，可在设置 › 画面调低",
       "moodDoing": "{{mood}}：{{doing}}"
-    },
-    "computerUse": {
-      "phase": {
-        "disabled": "电脑操作已关闭",
-        "ready": "等待你的任务",
-        "waitingPermission": "等待你的选择",
-        "observing": "正在查看",
-        "executing": "正在操作",
-        "verifying": "正在检查结果",
-        "paused": "已暂停",
-        "completed": "已完成",
-        "failed": "操作未完成"
-      },
-      "scope": {
-        "observation": "观察控件",
-        "text": "读取文字",
-        "image": "查看截图",
-        "control": "执行操作"
-      },
-      "grant": {
-        "off": "未启用",
-        "allowed": "已允许",
-        "systemPermissionRequired": "需系统授权",
-        "unavailable": "不可用"
-      },
-      "confirming": "正在确认",
-      "collapse": "收起电脑操作状态",
-      "noAutoGrant": "不会因打开此面板自动授权",
-      "stopNow": "立即取消当前电脑操作",
-      "label": "电脑操作状态",
-      "offReason": "「设置 › 功能」中未启用「电脑操作」，角色无法查看或操作窗口"
     },
     "dock": {
       "talkHold": "录音中…松开发送",

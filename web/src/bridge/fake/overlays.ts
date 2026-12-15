@@ -1,7 +1,6 @@
-// What the fake bridge shows on the 调整镜头, 调整大小, 拍照, annotation and 电脑操作 pages, which native fills with its own state.
+// What the fake bridge shows on the 调整镜头, 调整大小, 拍照 and annotation pages, which native fills with its own state.
 // `demo=edge` stands her against the right edge of the page; `demo=bust` opens 调整镜头 in 半身.
 import type { CameraOps, CameraOverlayState, CameraValue } from '../camera';
-import type { ComputerUsePanel } from '../computerUse';
 import type { PhotoOverlayState } from '../photo';
 import type { AnnotateOverlayState, Region } from '../desktop';
 import type { ResizeOps, ResizeOverlayState } from '../resize';
@@ -33,18 +32,6 @@ export const ANNOTATE_DEMO: AnnotateOverlayState = {
     { id: 'label', kind: 'label', rect: { x: 820, y: 420, width: 100, height: 28 }, text: '保存', drawMs: 300 },
     { id: 'pointer', kind: 'pointer', rect: { x: 120, y: 480, width: 80, height: 28 }, from: { x: 480, y: 320 }, drawMs: 300 },
   ],
-};
-
-export const COMPUTER_DEMO: ComputerUsePanel = {
-  phase: 'waitingPermission',
-  targetApp: 'Safari',
-  action: '在「设置」里打开「通知」，关掉邮件的横幅提醒',
-  scopeChips: ['Safari 当前窗口', '本次会话', '15 分钟'],
-  permissions: { observation: 'allowed', text: 'off', image: 'off', control: 'off' },
-  pendingGrants: [],
-  showsPermissionChoices: true,
-  canResume: false,
-  challenge: 'demo',
 };
 
 const done = async (): Promise<void> => {};

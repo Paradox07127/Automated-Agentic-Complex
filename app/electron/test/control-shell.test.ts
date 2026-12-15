@@ -46,20 +46,20 @@ function setup(o: { argv?: string[]; config?: string } = {}) {
     supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
     saved: (path) => {
       loads += 1;
-      const v = JSON.parse(readFileSync(path, 'utf8')) as { plugins?: { computer_use?: unknown } };
-      const on = v.plugins?.computer_use;
-      if (typeof on !== 'boolean') throw new Error('does not load');
-      return { plugins: { ...DEFAULT_PLUGINS, computer_use: on } };
+      const v = JSON.parse(readFileSync(path, 'utf8')) as { plugins?: { computer_use?: unknown; screen_reading?: unknown } };
+      const on = v.plugins?.computer_use, reading = v.plugins?.screen_reading ?? false;
+      if (typeof on !== 'boolean' || typeof reading !== 'boolean') throw new Error('does not load');
+      return { plugins: { ...DEFAULT_PLUGINS, computer_use: on, screen_reading: reading } };
     },
     ownPids: () => [process.pid],
     log: (line) => logs.push(line),
   });
-  /** agentd's `desktop_status` through the helper's `control.request`; the `enabled` it was answered. */
-  const status = async (conn: number) => {
+  /** agentd's `desktop_status` through the helper's `control.request`; the `enabled` (acting) it was answered, or `reading`. */
+  const status = async (conn: number, key: 'enabled' | 'reading' = 'enabled') => {
     control!.event('control.request', { conn, request: { id: `r${conn}`, method: 'desktop_status', session_id: 's1', params: {} } });
     await settle(30);
     const sent = requests.filter(([op, p]) => op === 'control.respond' && p.conn === conn)[0]?.[1];
-    return ((sent?.response as Record<string, unknown> | undefined)?.result as Record<string, unknown> | undefined)?.enabled;
+    return ((sent?.response as Record<string, unknown> | undefined)?.result as Record<string, unknown> | undefined)?.[key];
   };
   return { dir, configPath, control, requests, logs, status, loads: () => loads,
     sent: (op: string) => requests.filter(([x]) => x === op).map(([, p]) => p),
@@ -115,13 +115,28 @@ test('the computer_use plug-in is read again only when config.json changes; a co
   } finally { h.done(); }
 });
 
+test('screen_reading alone lets the host read but not act; computer_use lets it do both', async () => {
+  const h = setup({ config: JSON.stringify({ plugins: { computer_use: false, screen_reading: true } }) });
+  try {
+    h.control!.helper(true);
+    await settle(30);
+    assert.deepEqual([await h.status(1, 'reading'), await h.status(2)], [true, false]);
+    writeFileSync(h.configPath, JSON.stringify({ plugins: { computer_use: false, screen_reading: false } }));
+    utimesSync(h.configPath, new Date(), new Date(Date.now() + 5000));
+    assert.deepEqual([await h.status(3, 'reading'), await h.status(4)], [false, false]);
+    writeFileSync(h.configPath, JSON.stringify({ plugins: { computer_use: true, screen_reading: false } }));
+    utimesSync(h.configPath, new Date(), new Date(Date.now() + 10_000));
+    assert.deepEqual([await h.status(5, 'reading'), await h.status(6)], [true, true]);
+  } finally { h.done(); }
+});
+
 test('computerUse.state reads the host OpsContext gives; without one it is not_implemented', async () => {
   const none = computerUseOps({} as OpsContext);
   assert.throws(() => none['computerUse.state']([], {} as never), /not_implemented/);
   const h = setup();
   try {
     const ops = computerUseOps({ computerUse: h.control } as unknown as OpsContext);
-    assert.deepEqual(ops['computerUse.state']([], {} as never), { granted: [], active: false });
+    assert.deepEqual(ops['computerUse.state']([], {} as never), { granted: ['observation', 'text', 'image', 'control'], active: false });
     assert.equal(ops['computerUse.stop']([], {} as never), null);
   } finally { h.done(); }
 });
@@ -151,7 +166,7 @@ test('a launch with computer_use off still gets the endpoint: turning it on and 
     h.control!.helper(true);
     await settle(30);
     assert.deepEqual(h.sent('control.listen'), [{ endpoint: controlEndpoint(h.dir, shellPlatform(), process.getuid?.() ?? 0) }]);
-    // No input is watched while it is off.
+    // No input is watched before an act.
     assert.deepEqual(h.sent('input.watch'), []);
     assert.equal(await h.status(1), false);
     writeFileSync(h.configPath, JSON.stringify({ plugins: { computer_use: true } }));
@@ -191,35 +206,27 @@ test('computer control: each published state reaches the stack card and computer
     log: () => {},
     onState: (s) => {
       stack.setComputerUse(s);
-      phases.push([s.phase, computerUseState(s).active]);
+      phases.push([s.phase, computerUseState(s, { read: true, act: true }).active]);
     },
   });
   try {
-    const observe = (conn: number) => control!.event('control.request', { conn,
-      request: { id: `r${conn}`, method: 'desktop_observe', session_id: 's1', params: { pid: 800, window_id: 77 } } });
-    control!.helper(true);
-    // The hello's last step asks the system permissions.
-    assert.ok(await until(5, () => asked.includes('permissions.status')));
-    observe(1);
-    assert.ok(await until(5, () => respond.length === 1), 'the observe without a grant is answered');
-    assert.deepEqual(phases.at(-1), ['waitingPermission', false]);
-    assert.deepEqual(stack.snapshot().cards, []);
-    await control!.grant('observation', control!.state.challenge);
-    assert.ok(await until(5, () => phases.at(-1)?.[0] === 'ready'));
-    // The fake helper has no control.observe: observing, then failed.
     const seen: { phase: string; cards: unknown[] }[] = [];
-    const before = phases.length;
     const was = stack.setComputerUse.bind(stack);
     stack.setComputerUse = (s) => {
       was(s);
       seen.push({ phase: s?.phase ?? 'none', cards: stack.snapshot().cards.map((c) => c.id) });
     };
-    observe(2);
-    assert.ok(await until(5, () => phases.length > before && phases.at(-1)?.[0] === 'failed'));
-    assert.deepEqual(phases.slice(before), [['observing', true], ['failed', false]]);
+    control!.helper(true);
+    // The hello's last step asks the system permissions.
+    assert.ok(await until(5, () => asked.includes('permissions.status')));
+    // No grant is asked: the fake helper has no control.observe, so the observe goes observing, then failed.
+    control!.event('control.request', { conn: 1,
+      request: { id: 'r1', method: 'desktop_observe', session_id: 's1', params: { pid: 800, window_id: 77 } } });
+    assert.ok(await until(5, () => respond.length === 1 && phases.at(-1)?.[0] === 'failed'));
+    assert.deepEqual(phases, [['observing', true], ['failed', false]]);
     assert.deepEqual(seen, [{ phase: 'observing', cards: ['computer-use'] }, { phase: 'failed', cards: [] }]);
     assert.equal(stack.snapshot().history[0]!.title, '电脑操作');
-    assert.equal(computerUseState(control!.state).active, false);
+    assert.equal(control!.computerUse.active, false);
   } finally {
     await control?.stop();
     rmSync(dir, { recursive: true, force: true });

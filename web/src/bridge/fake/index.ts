@@ -26,7 +26,7 @@ import {
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
 import { COMPONENTS_IN_USE } from '../../mock/components';
-import { ANNOTATE_DEMO, COMPUTER_DEMO, fakeCamera, fakeResize, PHOTO_DEMO } from './overlays';
+import { ANNOTATE_DEMO, fakeCamera, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, NO_VOICE, NOW, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
@@ -534,13 +534,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     logs: fakeLogs(still),
     computerUse: {
       state: async () => ({ ...computerUse, granted: [...computerUse.granted] }),
-      grant: async (scopes) => void (computerUse.granted = [...new Set([...computerUse.granted, ...scopes])]),
-      revoke: async (scopes) => void (computerUse.granted = computerUse.granted.filter((s) => !scopes.includes(s))),
       stop: async () => void (computerUse.active = false),
       onState: () => none,
-      resume: done,
-      dismiss: done,
-      onPanel: (cb) => (cb(COMPUTER_DEMO), none),
     },
     camera: fakeCamera(hashQuery),
     resize: fakeResize(hashQuery),

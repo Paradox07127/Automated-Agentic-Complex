@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { controlEndpoint } from '../../common/agentd.ts';
-import type { ComputerUsePanelState } from '../../common/computer-control.ts';
+import type { ComputerUseActivity, ControlEnabled } from '../../common/computer-control.ts';
 import type { Plugins } from '../../common/plugins.ts';
 import type { BlacklistFile } from '../attention/blacklist.ts';
 import { shellPlatform } from '../platform/index.ts';
@@ -20,18 +20,16 @@ export interface ShellControlOptions {
   saved(path: string): { plugins: Plugins };
   /** This shell's processes, never a target. */
   ownPids(): readonly number[];
-  /** Whether an `input.activity` event belongs to the ControlPanel itself. */
-  isPanelInput?: (kind: unknown) => boolean;
   log(line: string): void;
-  /** Each published panel state, for the stack card, `desktop.onState` and the panel (`raise`,
-   *  `ControlPanel.present`). */
-  onState?(state: ComputerUsePanelState, raise: boolean): void;
+  /** Each published state, for the stack card and `desktop.onState`. */
+  onState?(state: ComputerUseActivity): void;
 }
 
-/** The `computer_use` plug-in: config.json is loaded again only when its mtime, size or inode changes; false
- *  while it is missing or does not load. */
-export function savedComputerUse(path: string, saved: ShellControlOptions['saved']): () => boolean {
-  let stamp: string | null = null, enabled = false;
+/** The `screen_reading` and `computer_use` plug-ins as the host reads them: config.json is loaded again only when its mtime,
+ *  size or inode changes; both off while it is missing or does not load. */
+export function savedPlugins(path: string, saved: ShellControlOptions['saved']): () => ControlEnabled {
+  const OFF: ControlEnabled = { read: false, act: false };
+  let stamp: string | null = null, enabled = OFF;
   return () => {
     let now: string;
     try {
@@ -39,14 +37,15 @@ export function savedComputerUse(path: string, saved: ShellControlOptions['saved
       now = `${st.mtimeNs}:${st.size}:${st.ino}`;
     } catch {
       stamp = null;
-      enabled = false;
+      enabled = OFF;
       return enabled;
     }
     if (now !== stamp) {
       try {
-        enabled = saved(path).plugins.computer_use;
+        const { plugins } = saved(path);
+        enabled = { read: plugins.screen_reading || plugins.computer_use, act: plugins.computer_use };
       } catch {
-        enabled = false;
+        enabled = OFF;
       }
       stamp = now;
     }
@@ -58,15 +57,9 @@ export function savedComputerUse(path: string, saved: ShellControlOptions['saved
 export function shellControl(o: ShellControlOptions): ControlHost | null {
   if (o.argv.includes('--no-attention')) return null;
   const host = new ControlHost({
-    helper: o.helper, endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedComputerUse(o.configPath, o.saved),
-    blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, now: Date.now,
-    after: (ms, fn) => {
-      const timer = setTimeout(fn, ms);
-      return () => clearTimeout(timer);
-    },
-    newId: () => randomUUID(), log: o.log,
-    ...(o.isPanelInput && { isPanelInput: o.isPanelInput }),
+    helper: o.helper, endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedPlugins(o.configPath, o.saved),
+    blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, now: Date.now, newId: () => randomUUID(), log: o.log,
   });
-  if (o.onState) host.onPanel = o.onState;
+  if (o.onState) host.onState = o.onState;
   return host;
 }

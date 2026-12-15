@@ -48,22 +48,19 @@ class ApprovalPolicy:
                        reason="dispatch" if kind != "tool" else "dangerous" if dangerous else "ordinary")
 
     def desktop_elicitation(self, mode, tool_params, native_status):
-        """Codex's desktop_act approval form in an own session: the native panel when that session already holds a
-        window grant, else a card. tool_params has passed computer_use.validate; native_status is the session's
-        desktop_status, None when it was not read."""
+        """Codex's desktop_act approval form in an own session: accepted for Companion to check when the session may act
+        and Companion reports computer use on (the plug-in switched on is the user's consent), else a card. tool_params has
+        passed computer_use.validate; native_status is the session's desktop_status, None when it was not read."""
         status = native_status or {}
-        permissions = status.get("permissions")
-        if mode == "workspace_write" and isinstance(tool_params, dict) and status.get("session_granted") is True \
-                and isinstance(status.get("paused"), bool) and isinstance(permissions, list) \
-                and "observation" in permissions:
-            return Verdict("native_panel", reason="window_granted")
-        return Verdict("card", reason="no_window_grant")
+        if mode == "workspace_write" and isinstance(tool_params, dict) and status.get("enabled") is True:
+            return Verdict("native_panel", reason="computer_use_on")
+        return Verdict("card", reason="computer_use_off")
 
     def desktop(self, caller, name):
-        """A desktop_* call; the Companion panel grants the window, the policy only names the method."""
+        """A desktop_* call; Companion checks the plug-ins and its refusals, the policy only names the method."""
         if BUILTIN[name].grant == "none":
             return Verdict("none", reason="no_window_access")
-        return Verdict("native_panel", reason="companion_grant")
+        return Verdict("native_panel", reason="companion_checks")
 
     def web(self, name, host=None, allowed=frozenset()):
         """web_search sends only the query and never asks; web_fetch asks once for each host a run has not been allowed."""

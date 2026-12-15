@@ -3,11 +3,10 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, ComputerUsePanel, DesktopAnchor, DesktopCommand, DesktopState } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge, DesktopAnchor, DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
-import { ComputerUseRoot } from '../../src/surfaces/desktop/ComputerUseRoot';
 import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
 import { dockItems } from '../../src/surfaces/desktop/DockRoot';
 import { PowerMark } from '../../src/ui/game';
@@ -154,20 +153,5 @@ describe('快速输入', () => {
     const chip = await screen.findByRole('button', { name: '附上当前窗口（已关闭，点击前往设置开启屏幕识读）' });
     fireEvent.click(chip);
     expect(m.openMain.mock.calls[0]![0]).toMatch(/^\/settings\?.*group=perm.*item=plugins\.screen_reading/);
-  });
-});
-
-describe('电脑操作 off', () => {
-  it('reads 已关闭 and opens its switch in the main window', () => {
-    const bridge = stackBridge();
-    let push: (p: ComputerUsePanel) => void = () => {};
-    vi.spyOn(bridge.computerUse, 'onPanel').mockImplementation((cb) => ((push = cb), () => {}));
-    const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
-    render(<ComputerUseRoot />);
-    flush(() => push({ phase: 'disabled', targetApp: null, action: '', scopeChips: [], permissions: {}, pendingGrants: [], showsPermissionChoices: false, canResume: false, challenge: '' }));
-    const status = screen.getByRole('status', { name: '电脑操作' });
-    expect(status.textContent).toContain('已关闭');
-    fireEvent.click(within(status).getByRole('button', { name: /前往设置/ }));
-    expect(openMain.mock.calls[0]![0]).toMatch(/^\/settings\?.*group=perm.*item=plugins\.computer_use/);
   });
 });

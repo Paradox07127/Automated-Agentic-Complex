@@ -32,23 +32,13 @@
     "catalogNeedsHost": "角色目录需要 avatar_app"
   },
   "computerControl": {
-    "permissions": {
-      "observation": "观察控件",
-      "text": "读取文字",
-      "image": "查看截图",
-      "control": "执行操作"
-    },
     "messages": {
-      "stopped": "已停止；需要重新授权才可继续",
-      "dismissed": "已收起并停止电脑操作",
+      "stopped": "已停止",
       "closed": "电脑操作已关闭",
-      "intervened": "你已接管输入；授权保留，点击继续后恢复。",
-      "systemPermission": "系统权限尚未授予；授权后再点对应按钮。所有选项均可跳过。",
-      "noChallenge": "请先让会话请求指定窗口，再选择权限。",
-      "waiting_other": "请明确选择此窗口可用的权限；不选择就不会读取或操作。执行操作：允许在此窗口内操作最多 {{count}} 次（{{minutes}} 分钟内）。",
-      "disabled": "设置 › 功能 中启用电脑操作；每个窗口仍需单独授权。"
+      "intervened": "你动了键盘或鼠标，当前操作已停下",
+      "disabled": "在「设置 › 功能」中打开「屏幕识读」或「电脑操作」后，角色才会查看或操作窗口。"
     },
-    "defaultAction": "只有你启用后，才会查看或操作指定窗口。"
+    "defaultAction": "打开「屏幕识读」或「电脑操作」后，角色会查看或操作你指定的窗口。"
   },
   "desktopAction": {
     "quickInputArgs": "quickInput 的参数应是 {scopeId, files}",

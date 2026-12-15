@@ -1,19 +1,19 @@
-// Computer control's rules: the grants, their budget and lifetimes, the interruption tickets, the socket
+// Computer control's rules: what the plug-ins allow, the snapshots an act may point at, the socket
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import { type BlacklistRules, hides, isBrowser, type Rect, redactText } from './attention.ts';
 import { i18n, tKey } from './i18n.ts';
 import { asObject } from './json.ts';
-import type { Point, Rect as PlaceRect, ScreenInfo } from './placement.ts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
 export const PERMISSIONS: readonly ControlPermission[] = ['observation', 'text', 'image', 'control'];
-/** Each grant's title. */
-export const PERMISSION_TITLES: Readonly<Record<ControlPermission, string>> = {
-  get observation() { return i18n.t('appCommon:computerControl.permissions.observation'); },
-  get text() { return i18n.t('appCommon:computerControl.permissions.text'); },
-  get image() { return i18n.t('appCommon:computerControl.permissions.image'); },
-  get control() { return i18n.t('appCommon:computerControl.permissions.control'); },
-};
+
+/** What config.json's plug-ins allow now: `read` (observe, read values, images) while screen_reading or computer_use is on,
+ *  `act` while computer_use is on. Turning a plug-in on is the user's consent; no window is asked for again. */
+export interface ControlEnabled { read: boolean; act: boolean }
+
+/** The scopes `computerUse.state` reports as given. */
+export const allowedScopes = (on: ControlEnabled): ControlPermission[] =>
+  PERMISSIONS.filter((p) => (p === 'control' ? on.act : on.read));
 
 /** One exact window of one process generation, with its geometry. */
 export interface ControlTarget { bundleId: string; pid: number; windowId: number; launchedAt: number; frame: Rect }
@@ -45,220 +45,65 @@ export class ControlError extends Error {
   }
 }
 
-/** The grants' constants and its snapshot limits. */
-export const CONSENT = { controlActions: 20, controlSeconds: 120, grantSeconds: 600, snapshotSeconds: 60, snapshotsKept: 16 } as const;
+/** How long a snapshot stays valid, and how many are kept. */
+export const SNAPSHOT = { seconds: 60, kept: 16 } as const;
 
-/** No model output can create a grant. `snapshot` takes the helper's snapshot id. */
-export class ControlConsent {
-  epoch = 0;
-  sessionId: string | null = null;
-  target: ControlTarget | null = null;
-  permissions = new Set<ControlPermission>();
-  expiresAt = 0;
-  stopped = false;
-  controlActionsLeft = 0;
-  controlExpiresAt = 0;
-  private snapshots = new Map<string, { epoch: number; target: ControlTarget; at: number }>();
+/** The observations an act or a verify may point at: each of one session and one exact window, valid for `SNAPSHOT.seconds`
+ *  and until `invalidate` (every act, the user's input, a Stop). Ids are the helper's snapshot ids. */
+export class ControlSnapshots {
+  private snapshots = new Map<string, { session: string; target: ControlTarget; at: number }>();
 
-  grant(sessionId: string, target: ControlTarget, permission: ControlPermission, now: number): void {
-    if (this.sessionId !== sessionId || !sameTarget(this.target, target) || this.stopped || now >= this.expiresAt) {
-      this.revoke();
-      this.sessionId = sessionId;
-      this.target = target;
-      this.stopped = false;
-      this.expiresAt = now + CONSENT.grantSeconds;
-    }
-    if (permission === 'control') {
-      this.expiresAt = now + CONSENT.grantSeconds;
-      this.controlActionsLeft = CONSENT.controlActions;
-      this.controlExpiresAt = now + CONSENT.controlSeconds;
-    }
-    this.permissions.add(permission);
-    this.epoch += 1;
-    this.snapshots.clear();
-  }
-
-  revoke(): void {
-    this.epoch += 1;
-    this.permissions = new Set();
-    this.snapshots.clear();
-    this.sessionId = null;
-    this.target = null;
-    this.expiresAt = 0;
-    this.stopped = true;
-  }
-
-  /** A finished task gives back its grant; nothing is left stopped. Returns whether the session held a live grant. */
-  release(sessionId: string, now: number): boolean {
-    if (this.sessionId !== sessionId) return false;
-    const live = !this.stopped && now < this.expiresAt;
-    this.revoke();
-    this.stopped = false;
-    return live;
-  }
-
-  /** When `granted` next shrinks by itself; null if nothing is live. */
-  nextExpiry(now: number): number | null {
-    if (this.sessionId === null || this.stopped || now >= this.expiresAt) return null;
-    if (!this.permissions.has('control') || this.controlActionsLeft <= 0 || now >= this.controlExpiresAt) return this.expiresAt;
-    return Math.min(this.controlExpiresAt, this.expiresAt);
-  }
-
-  /** One capability less, without extending the others. */
-  revokeOne(permission: ControlPermission): void {
-    if (!this.permissions.delete(permission)) return;
-    this.invalidateSnapshots();
-  }
-
-  check(sessionId: string, target: ControlTarget, permission: ControlPermission, now: number): void {
-    const control = permission === 'control';
-    if (this.stopped) throw new ControlError('stopped', 'stoppedRegrant');
-    if (now >= this.expiresAt) throw new ControlError(control ? 'approval_required' : 'grant_expired', 'grantExpired');
-    if (this.sessionId !== sessionId) throw new ControlError('session_not_granted', 'sessionNotGranted');
-    if (!sameTarget(this.target, target)) {
-      throw new ControlError(control ? 'approval_required' : 'target_changed', 'targetChangedRegrant');
-    }
-    if (!this.permissions.has(permission)) {
-      throw new ControlError(control ? 'approval_required' : 'permission_required', 'needsPermission', { permission });
-    }
-    if (!this.granted(now).has(permission)) throw new ControlError('approval_required', 'grantUsedUp');
-  }
-
-  /** What is usable at `now`: control drops out once its act budget or its window is spent. */
-  granted(now: number): Set<ControlPermission> {
-    if (this.controlActionsLeft > 0 && now < this.controlExpiresAt) return new Set(this.permissions);
-    return new Set([...this.permissions].filter((p) => p !== 'control'));
-  }
-
-  snapshot(sessionId: string, target: ControlTarget, now: number, id: string): string {
-    this.check(sessionId, target, 'observation', now);
-    for (const [key, s] of this.snapshots) if (now - s.at >= CONSENT.snapshotSeconds) this.snapshots.delete(key);
-    if (this.snapshots.size >= CONSENT.snapshotsKept) {
+  add(session: string, target: ControlTarget, now: number, id: string): void {
+    for (const [key, s] of this.snapshots) if (now - s.at >= SNAPSHOT.seconds) this.snapshots.delete(key);
+    if (this.snapshots.size >= SNAPSHOT.kept) {
       const oldest = [...this.snapshots].reduce((a, b) => (b[1].at < a[1].at ? b : a))[0];
       this.snapshots.delete(oldest);
     }
-    this.snapshots.set(id, { epoch: this.epoch, target, at: now });
-    return id;
+    this.snapshots.set(id, { session, target, at: now });
   }
 
-  validate(snapshotId: string, sessionId: string, target: ControlTarget, permission: ControlPermission, now: number): void {
-    this.check(sessionId, target, permission, now);
-    const s = this.snapshots.get(snapshotId);
-    if (!s || s.epoch !== this.epoch) throw new ControlError('stale_snapshot', 'observationInvalid');
-    if (!(now - s.at < CONSENT.snapshotSeconds) || now < s.at || !sameTarget(s.target, target)) {
+  validate(id: string, session: string, target: ControlTarget, now: number): void {
+    const s = this.snapshots.get(id);
+    if (!s || s.session !== session) throw new ControlError('stale_snapshot', 'observationInvalid');
+    if (!(now - s.at < SNAPSHOT.seconds) || now < s.at || !sameTarget(s.target, target)) {
       throw new ControlError('stale_snapshot', 'observationStale');
     }
   }
 
-  /** Spends one act of the control budget. */
-  consumeControl(): void {
-    this.controlActionsLeft = Math.max(0, this.controlActionsLeft - 1);
-    if (this.controlActionsLeft === 0) this.permissions.delete('control');
-  }
-
-  /** The granted session asking for another window ends its control grant, even if the window comes back. */
-  targetRequested(sessionId: string, target: ControlTarget): void {
-    if (this.sessionId !== sessionId || this.target === null || sameTarget(this.target, target)) return;
-    this.permissions.delete('control');
-    this.controlActionsLeft = 0;
-  }
-
-  invalidateSnapshots(): void {
-    this.epoch += 1;
+  invalidate(): void {
     this.snapshots.clear();
   }
 }
 
-/** A queued grant cannot undo a later Stop or user takeover. */
-export class ControlInterruption {
-  private revision = 0;
-  private stoppedNow = false;
-  private owner: string | null = null;
+// ---- The stack card's state
 
-  get isStopped(): boolean {
-    return this.stoppedNow;
-  }
-
-  prepare(session: string): void {
-    this.revision += 1;
-    this.owner = session;
-  }
-
-  ticket(): number {
-    return this.revision;
-  }
-
-  interrupt(): number {
-    this.revision += 1;
-    this.stoppedNow = true;
-    return this.revision;
-  }
-
-  interruptSession(session: string): boolean {
-    if (this.owner !== session) return false;
-    this.revision += 1;
-    this.stoppedNow = true;
-    return true;
-  }
-
-  activate(ticket: number, session: string): boolean {
-    if (this.revision !== ticket) return false;
-    this.stoppedNow = false;
-    this.owner = session;
-    return true;
-  }
-}
-
-// ---- The panel's state
-
-export type ComputerUsePhase = 'disabled' | 'ready' | 'waitingPermission' | 'observing' | 'executing' | 'verifying' | 'paused'
-  | 'completed' | 'failed';
-export type GrantState = 'off' | 'allowed' | 'systemPermissionRequired' | 'unavailable';
+export type ComputerUsePhase = 'disabled' | 'ready' | 'observing' | 'executing' | 'verifying' | 'paused' | 'completed' | 'failed';
 
 export const defaultAction = () => i18n.t('appCommon:computerControl.defaultAction');
 
-export interface ComputerUsePanelState {
+/** What the host is doing, for the stack card and `computerUse.onState`. */
+export interface ComputerUseActivity {
   phase: ComputerUsePhase;
   targetApp: string | null;
   action: string;
+  /** The window and the session. */
   scopeChips: string[];
-  permissions: Partial<Record<ControlPermission, GrantState>>;
-  pendingGrants: ControlPermission[];
-  showsPermissionChoices: boolean;
-  canResume: boolean;
-  /** The shown request's opaque id, which a grant click carries back; null when no request is shown. */
-  challenge: string | null;
 }
 
-export function initialPanelState(): ComputerUsePanelState {
-  return { phase: 'disabled', targetApp: null, action: defaultAction(), scopeChips: [], permissions: {}, pendingGrants: [],
-    showsPermissionChoices: true, canResume: false, challenge: null };
-}
-
-export const grantState = (s: ComputerUsePanelState, p: ControlPermission): GrantState => s.permissions[p] ?? 'off';
-
-/** A grant button can ask now: not already asked, and in a state a click acts on. */
-export function canRequest(s: ComputerUsePanelState, p: ControlPermission): boolean {
-  return !s.pendingGrants.includes(p) && ['off', 'allowed', 'systemPermissionRequired'].includes(grantState(s, p));
+export function initialActivity(): ComputerUseActivity {
+  return { phase: 'ready', targetApp: null, action: defaultAction(), scopeChips: [] };
 }
 
 /** Protocol.ts `ComputerUseState` of `computerUse.state` and `computerUse.onState`. */
-export function computerUseState(s: ComputerUsePanelState): { granted: ControlPermission[]; active: boolean } {
-  return { granted: PERMISSIONS.filter((p) => grantState(s, p) === 'allowed'),
-    active: s.phase === 'observing' || s.phase === 'executing' || s.phase === 'verifying' };
+export function computerUseState(s: ComputerUseActivity, on: ControlEnabled): { granted: ControlPermission[]; active: boolean } {
+  return { granted: allowedScopes(on), active: s.phase === 'observing' || s.phase === 'executing' || s.phase === 'verifying' };
 }
 
-/** The panel's words. */
+/** The card's words. */
 export const MESSAGES = {
   get stopped() { return i18n.t('appCommon:computerControl.messages.stopped'); },
-  get dismissed() { return i18n.t('appCommon:computerControl.messages.dismissed'); },
   get closed() { return i18n.t('appCommon:computerControl.messages.closed'); },
   get intervened() { return i18n.t('appCommon:computerControl.messages.intervened'); },
-  get systemPermission() { return i18n.t('appCommon:computerControl.messages.systemPermission'); },
-  get noChallenge() { return i18n.t('appCommon:computerControl.messages.noChallenge'); },
-  get waiting() {
-    return i18n.t('appCommon:computerControl.messages.waiting', { count: CONSENT.controlActions, minutes: CONSENT.controlSeconds / 60 });
-  },
   get disabled() { return i18n.t('appCommon:computerControl.messages.disabled'); },
 };
 
@@ -270,46 +115,11 @@ export function displayText(raw: string, limit: number): string {
   return points.length > limit ? `${points.slice(0, limit).join('')}…` : safe;
 }
 
-/** What the panel, the stack card and `computerUse.onState` are given. */
-export function displayState(s: ComputerUsePanelState): ComputerUsePanelState {
+/** What the stack card and `computerUse.onState` are given. */
+export function displayState(s: ComputerUseActivity): ComputerUseActivity {
   return { ...s, targetApp: s.targetApp === null ? null : displayText(s.targetApp, 48), action: displayText(s.action, 180),
     scopeChips: s.scopeChips.slice(0, 4).map((c) => displayText(c, 24)) };
 }
-
-// ---- The panel's window; rects in the placement space (y up, as AppKit's)
-
-export const PANEL_WIDTH = 336;
-
-const containsPoint = (r: PlaceRect, p: Point) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
-
-/** The top quarter of her body on the visible frame of the screen her head is on; without her
- *  body, a point 16 pt in from the main screen's visible top right. */
-export function headAnchor(body: PlaceRect | null, screens: readonly ScreenInfo[]): { head: PlaceRect; visible: PlaceRect } {
-  if (body) {
-    const screen = screens.find((s) => containsPoint(s.frame, { x: body.x + body.w / 2, y: body.y + body.h })) ?? screens[0];
-    return { head: { x: body.x, y: body.y + body.h - body.h / 4, w: body.w, h: body.h / 4 }, visible: screen?.visibleFrame ?? body };
-  }
-  const visible = screens[0]?.visibleFrame ?? { x: 0, y: 0, w: 0, h: 0 };
-  return { head: { x: visible.x + visible.w - 16, y: visible.y + visible.h - 16, w: 0, h: 0 }, visible };
-}
-
-/** Above her head (below it when there is no room), inside the visible frame; an open panel
- *  keeps its place and its top edge, and its height while the pointer is on it. */
-export function panelFrame(head: PlaceRect, visible: PlaceRect, fittingHeight: number, current: PlaceRect | null, pointer: Point): PlaceRect {
-  const fit = Math.min(Math.max(220, fittingHeight), Math.max(220, visible.h - 24));
-  if (current) {
-    const h = containsPoint(current, pointer) ? current.h : fit;
-    return { x: Math.max(visible.x + 12, Math.min(current.x, visible.x + visible.w - current.w - 12)),
-      y: Math.max(visible.y + 12, Math.min(current.y + current.h - h, visible.y + visible.h - h - 12)), w: current.w, h };
-  }
-  const x = Math.min(Math.max(head.x + head.w / 2 - PANEL_WIDTH / 2, visible.x + 12), visible.x + visible.w - PANEL_WIDTH - 12);
-  let y = head.y + head.h + 12;
-  if (y + fit > visible.y + visible.h) y = Math.max(visible.y + 12, head.y - fit - 12);
-  return { x, y, w: PANEL_WIDTH, h: fit };
-}
-
-/** The phases StackSource.setComputerUse makes a card of; the web desktop then hides the panel. */
-export const CARD_PHASES: ReadonlySet<ComputerUsePhase> = new Set(['observing', 'executing', 'verifying', 'paused']);
 
 // ---- The socket's requests and answers (docs/architecture/tool-gateway.md)
 
@@ -319,8 +129,6 @@ export interface ControlRequest {
   method: string | null;
   sessionId: string | null;
   params: Record<string, unknown>;
-  waitForPermission: boolean;
-  waitForResume: boolean;
 }
 
 /** A request object as the socket handler reads it; null when it is not an object (the socket closes without an answer). */
@@ -328,8 +136,7 @@ export function decodeRequest(raw: unknown): ControlRequest | null {
   const o = asObject(raw);
   if (!o) return null;
   return { id: o.id ?? null, method: typeof o.method === 'string' ? o.method : null,
-    sessionId: typeof o.session_id === 'string' ? o.session_id : null, params: asObject(o.params) ?? {},
-    waitForPermission: o.wait_for_permission === true, waitForResume: o.wait_for_resume === true };
+    sessionId: typeof o.session_id === 'string' ? o.session_id : null, params: asObject(o.params) ?? {} };
 }
 
 /** A session id the host takes: non-empty, at most 128 UTF-8 bytes. */

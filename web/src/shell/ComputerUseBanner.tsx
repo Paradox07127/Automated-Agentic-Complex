@@ -7,7 +7,7 @@ import { toast } from './toast';
 /** `demo=computer-use`: a session acting with two scopes, for screenshots. */
 export const COMPUTER_USE_DEMO: ComputerUseState = { granted: ['observation', 'control'], active: true };
 
-/** 操作电脑：只在角色观察或操作时出现在顶栏，可以当场停止；授权仍在桌面上的面板里给。`demo` replaces the bridge's state. */
+/** 操作电脑：只在角色观察或操作时出现在顶栏，可以当场停止；打开「屏幕识读」或「电脑操作」就是同意，不再逐个窗口授权。`demo` replaces the bridge's state. */
 export function ComputerUseBanner({ demo }: { demo?: ComputerUseState }) {
   const { t } = useTranslation(['shell', 'common']);
   const [live, setState] = useState<ComputerUseState | null>(null);
@@ -28,7 +28,6 @@ export function ComputerUseBanner({ demo }: { demo?: ComputerUseState }) {
     };
   }, []);
   if (!state?.active) return null;
-  // The native computer-use panel's scope titles.
   const granted = state.granted.map((s) => t(`computerUse.scope.${s}`)).join(t('listSep'));
   const stop = () => void getBridge().computerUse.stop().catch(() => toast(t('computerUse.stopFailed'), { severity: 'danger' }));
   return (

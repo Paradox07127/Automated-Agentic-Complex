@@ -16,7 +16,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
 // Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/cmd`, `#/console`,
-// `#/computer`, `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`. Each panel loads only its own Root's chunk.
+// `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`. Each panel loads only its own Root's chunk.
 const path = window.location.hash.replace(/^#/, '').split('?')[0];
 type RootModule = Promise<{ default: ComponentType }>;
 const ROOTS: Record<string, () => RootModule> = {
@@ -25,7 +25,6 @@ const ROOTS: Record<string, () => RootModule> = {
   '/chip': () => import('./surfaces/desktop/ChipRoot').then((m) => ({ default: m.ChipRoot })),
   '/cmd': () => import('./surfaces/desktop/CmdRoot').then((m) => ({ default: m.CmdRoot })),
   '/console': () => import('./surfaces/desktop/ConsoleRoot').then((m) => ({ default: m.ConsoleRoot })),
-  '/computer': () => import('./surfaces/desktop/ComputerUseRoot').then((m) => ({ default: m.ComputerUseRoot })),
   '/camera': () => import('./surfaces/desktop/CameraRoot').then((m) => ({ default: m.CameraRoot })),
   '/resize': () => import('./surfaces/desktop/ResizeRoot').then((m) => ({ default: m.ResizeRoot })),
   '/photo': () => import('./surfaces/desktop/PhotoRoot').then((m) => ({ default: m.PhotoRoot })),

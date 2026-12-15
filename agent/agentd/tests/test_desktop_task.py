@@ -299,8 +299,8 @@ class DesktopTaskTests(unittest.TestCase):
         fake = Bridge()
         with patch('tool_gateway.desktop.ComputerControlClient') as client:
             def call(name, args, **kwargs):
+                self.assertEqual(set(kwargs), {'timeout'})
                 self.assertLessEqual(kwargs['timeout'], 3)
-                self.assertTrue(kwargs['wait_for_permission'])
                 return fake(name, args)
             client.return_value.timeout = 195
             client.return_value.call.side_effect = call

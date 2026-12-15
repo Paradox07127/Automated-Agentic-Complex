@@ -126,34 +126,23 @@ class ComputerControlGrantTest(unittest.TestCase):
             self.addCleanup(replacement.stop)
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_cross_bundle_action_requires_approval(self):
-        self.client.call("desktop_observe", OBSERVE)
-        self.code = "target_changed"
-        with self.assertRaises(ComputerUseError) as error:
-            self.client.call("desktop_act", {"snapshot_id": "s", "action": "scroll", "x": 1, "y": 2, "delta_y": 1})
-        self.assertEqual(error.exception.code, "approval_required")
-        self.assertEqual(self.client.snapshots, {})
-        self.assertEqual(len(self.requests), 2)
+    def test_act_refusals_reach_the_model_as_companion_gave_them(self):
+        for code in ("target_changed", "stopped", "user_paused", "disabled"):
+            self.client.call("desktop_observe", OBSERVE)
+            self.code = code
+            with self.assertRaises(ComputerUseError) as error:
+                self.client.call("desktop_act", {"snapshot_id": "s", "action": "scroll", "x": 1, "y": 2, "delta_y": 1})
+            self.assertEqual(error.exception.code, code)
+            self.assertEqual(self.client.snapshots, {})
+            self.code = None
+        self.assertEqual(len(self.requests), 8)
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_over_count_action_requires_approval(self):
-        self.client.call("desktop_observe", OBSERVE)
-        self.client.call("desktop_act", {"snapshot_id": "s", "action": "click", "x": 1, "y": 2})
-        self.client.call("desktop_observe", OBSERVE)
-        self.code = "permission_required"
-        with self.assertRaises(ComputerUseError) as error:
+    def test_more_than_twenty_acts_are_sent_without_asking_again(self):
+        for _ in range(25):
+            self.client.call("desktop_observe", OBSERVE)
             self.client.call("desktop_act", {"snapshot_id": "s", "action": "click", "x": 1, "y": 2})
-        self.assertEqual(error.exception.code, "approval_required")
-        self.assertEqual(len(self.requests), 4)
-
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_expired_action_grant_requires_approval(self):
-        self.client.call("desktop_observe", OBSERVE)
-        self.code = "grant_expired"
-        with self.assertRaises(ComputerUseError) as error:
-            self.client.call("desktop_act", {"snapshot_id": "s", "action": "press", "element_id": "2"})
-        self.assertEqual(error.exception.code, "approval_required")
-        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(len(self.requests), 50)
 
 
 class ComputerUseTest(unittest.TestCase):
@@ -253,34 +242,11 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(len(self.native.requests), 1)
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_permission_wait_is_explicit_and_only_for_observation(self):
-        client = ComputerControlClient(self.native.config, "own:waiting", allow_control=True, wait_for_permission=True)
+    def test_no_request_asks_companion_to_wait_for_the_user(self):
+        client = ComputerControlClient(self.native.config, "own:plain", allow_control=True)
         client.call("desktop_observe", OBSERVE)
-        self.assertTrue(self.native.requests[-1]["wait_for_permission"])
-        client.call("desktop_status", {})
-        self.assertNotIn("wait_for_permission", self.native.requests[-1])
         client.call("desktop_act", {"snapshot_id": "snap-1", "action": "press", "element_id": "2"})
-        self.assertNotIn("wait_for_permission", self.native.requests[-1])
-        self.assertTrue(self.native.requests[-1]["wait_for_resume"])
-
-    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_waiting_observation_continues_after_one_user_decision(self):
-        decision = threading.Event()
-        def reply(request):
-            self.assertTrue(decision.wait(2))
-            return {"id": request["id"], "result": {"snapshot_id": "after-grant", "target": TARGET, "elements": []}}
-        self.native.reply = reply
-        client = ComputerControlClient(self.native.config, "own:waiting", timeout=3, wait_for_permission=True)
-        with concurrent.futures.ThreadPoolExecutor() as pool:
-            future = pool.submit(client.call, "desktop_observe", OBSERVE)
-            deadline = time.monotonic() + 1
-            while not self.native.requests and time.monotonic() < deadline:
-                time.sleep(.01)
-            self.assertEqual(len(self.native.requests), 1)
-            self.assertFalse(future.done())
-            decision.set()
-            self.assertEqual(future.result(timeout=2)["snapshot_id"], "after-grant")
-        self.assertEqual(len(self.native.requests), 1, "the same observation waits; it is not polled or replayed")
+        self.assertEqual([set(r) - {"id", "method", "params", "session_id"} for r in self.native.requests], [set(), set()])
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_observation_of_another_window_cannot_seed_an_action(self):
@@ -292,10 +258,10 @@ class ComputerUseTest(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_denial_is_structured_and_never_retried(self):
-        self.native.reply = lambda r: {"id": r["id"], "error": {"code": "permission_required", "message": "Grant this task in Companion"}}
+        self.native.reply = lambda r: {"id": r["id"], "error": {"code": "disabled", "message": "Turn it on in Settings"}}
         with self.assertRaises(ComputerUseError) as error:
             self.client.call("desktop_observe", OBSERVE)
-        self.assertEqual(error.exception.code, "permission_required")
+        self.assertEqual(error.exception.code, "disabled")
         self.assertEqual(len(self.native.requests), 1)
         self.assertEqual(self.client.snapshots, {})
 
@@ -532,7 +498,7 @@ class OwnComputerWiringTest(unittest.TestCase):
         self.assertEqual(manager.ask.call_count, 2)
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_native_window_grant_avoids_only_the_duplicate_desktop_action_card(self):
+    def test_computer_use_on_avoids_the_desktop_action_card(self):
         session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")
         session.native_id = "thread-1"
         manager = types.SimpleNamespace(computer_control=self.config, progress=Mock(), ask=Mock(return_value="deny"), verdict=Mock(),
@@ -543,20 +509,17 @@ class OwnComputerWiringTest(unittest.TestCase):
                   "requestedSchema": {"type": "object", "properties": {}},
                   "_meta": {"codex_approval_kind": "mcp_tool_call",
                             "tool_params": {"action": "press", "snapshot_id": "s", "element_id": "e"}}}
-        status = {"session_granted": True, "paused": False, "permissions": ["observation", "control"]}
+        status = {"enabled": True, "reading": True, "stopped": False}
         with patch("tool_gateway.desktop.ComputerControlClient") as client:
             client.return_value.call.return_value = status
             process._approval({"id": 1, "method": "mcpServer/elicitation/request", "params": params}, None)
             self.assertEqual(process.write.call_args.args[0]["result"]["action"], "accept")
             manager.ask.assert_not_called()
-            client.return_value.call.return_value = {**status, "permissions": ["observation"]}
-            process._approval({"id": 5, "method": "mcpServer/elicitation/request", "params": params}, None)
-            self.assertEqual(process.write.call_args.args[0]["result"]["action"], "accept", "native control grant is still required before any effect")
-            client.return_value.call.return_value = {**status, "paused": True}
+            client.return_value.call.return_value = {**status, "stopped": True}
             process._approval({"id": 2, "method": "mcpServer/elicitation/request", "params": params}, None)
-            self.assertEqual(process.write.call_args.args[0]["result"]["action"], "accept")
+            self.assertEqual(process.write.call_args.args[0]["result"]["action"], "accept", "Companion still refuses a stopped session")
             manager.ask.assert_not_called()
-            client.return_value.call.return_value = {**status, "session_granted": False}
+            client.return_value.call.return_value = {**status, "enabled": False}
             process._approval({"id": 4, "method": "mcpServer/elicitation/request", "params": params}, None)
             self.assertEqual(process.write.call_args.args[0]["result"]["action"], "decline")
             manager.ask.assert_called_once()

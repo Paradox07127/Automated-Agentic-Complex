@@ -1,4 +1,4 @@
-"""agentd's side of Companion's per-session desktop grant. The only constructor of ComputerControlClient."""
+"""agentd's side of Companion's desktop sessions. The only constructor of ComputerControlClient."""
 import threading
 import time
 
@@ -9,7 +9,7 @@ from tool_gateway.registry import tool_error
 RELEASE_REASONS = frozenset({"run_end", "shutdown", "own_idle", "own_turn_end", "conversation_idle",
                              "conversation_switch"})
 ACQUIRE_WAIT = 3.0  # seconds a new lease waits for releases still in flight
-IDLE_RELEASE = 120.0  # seconds; the shell's control-grant window (computer-control.ts CONSENT), reused per conversation
+IDLE_RELEASE = 120.0  # seconds a conversation's lease outlives its last run
 
 
 def _revoke(config, session_id, reason, timeout):
@@ -30,8 +30,7 @@ def status(config, session_id):
 
 
 def session_client(config, session_id, mode):
-    return ComputerControlClient(config, session_id, allow_control=mode == "workspace_write", timeout=195,
-                                 wait_for_permission=True)
+    return ComputerControlClient(config, session_id, allow_control=mode == "workspace_write", timeout=195)
 
 
 def _lease(key):
@@ -51,6 +50,7 @@ class DesktopLeases:
         self._idle = {}  # conversation lease -> its pending idle-release timer
         self._releasing = set()  # an Event per release still in flight
         self._task_runs = set()  # Messages tasks must release even a conversation lease at run_end
+        self._stopped = set()  # leases the user stopped in Companion: released at run_end, so the next run is not refused
 
     def enter(self, key):
         """Binds the run's calls to its conversation's lease; leases of other conversations are released."""
@@ -83,12 +83,12 @@ class DesktopLeases:
             pending = None
             if client is None:
                 client = self._held[_lease(key)] = ComputerControlClient(config, key.native_session,
-                    allow_control=True, timeout=195, wait_for_permission=True)
+                    allow_control=True, timeout=195)
                 pending = list(self._releasing)
             if key.conversation_id is not None:
                 self._owner[key.conversation_id] = key.run_id
         if pending is not None:
-            # Companion holds one grant at a time; a release still in flight would make this run desktop_busy.
+            # A release of the same session still in flight would drop this run's first observation.
             deadline = min(time.monotonic() + ACQUIRE_WAIT, task_deadline) if computer_task else time.monotonic() + ACQUIRE_WAIT
             for done in pending:
                 done.wait(max(0.0, deadline - time.monotonic()))
@@ -99,12 +99,15 @@ class DesktopLeases:
                 if remaining <= 0:
                     return tool_error("bridge_timeout")
                 base_timeout = client.timeout if isinstance(client.timeout, (int, float)) else 195
-                result = client.call(name, args, timeout=min(base_timeout, remaining), wait_for_permission=True)
+                result = client.call(name, args, timeout=min(base_timeout, remaining))
             elif timeout is not None:
                 result = client.call(name, args, timeout=timeout)
             else:
                 result = client.call(name, args)
         except ComputerUseError as error:
+            if error.code == "stopped":
+                with self._lock:
+                    self._stopped.add(_lease(key))
             return tool_error(error.code)
         egress = self._egress()
         def clean(value):
@@ -136,7 +139,7 @@ class DesktopLeases:
             lease = _lease(key) if key else run_id
             if lease not in self._held:
                 return False
-            if reason == "run_end" and lease in self._owner and not task_run:
+            if reason == "run_end" and lease in self._owner and not task_run and lease not in self._stopped:
                 if lease not in {_lease(other) for other in self._runs.values()}:
                     self._idle_release(lease, run_id)
                 return True
@@ -171,6 +174,7 @@ class DesktopLeases:
     def _take(self, lease):
         """Called under _lock: removes a held lease; returns (client, its in-flight Event)."""
         self._owner.pop(lease, None)
+        self._stopped.discard(lease)
         timer = self._idle.pop(lease, None)
         if timer is not None:
             timer.cancel()

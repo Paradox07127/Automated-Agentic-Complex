@@ -5,7 +5,7 @@
 // goes to a system notification goes through `notifier`; without one it is taken as handled and shows nothing.
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
-import type { ComputerUsePanelState, ComputerUsePhase } from './computer-control.ts';
+import type { ComputerUseActivity, ComputerUsePhase } from './computer-control.ts';
 import { i18n } from './i18n.ts';
 import type { Cancel, EventSource, StreamEvent } from './page.ts';
 import type { VoiceHint } from './push-to-talk.ts';
@@ -860,13 +860,13 @@ export class StackSource implements EventSource {
 
   /** P0 电脑操作 while a session is at work; 收起 only folds it, 停止 is `computerUse.stop`. Any other phase, or null, sends
    *  the card to history. */
-  setComputerUse(state: ComputerUsePanelState | null): void {
+  setComputerUse(state: ComputerUseActivity | null): void {
     const id = COMPUTER_USE_ID, title = state && COMPUTER_USE_TITLES[state.phase];
     if (!state || title === undefined) {
       if (this.entries.has(id)) this.retire(id);
       return;
     }
-    // The panel state has no window title.
+    // The host's state has no window title.
     const card: Json = { id, kind: 'notice', variant: 'computer', title, phase: state.phase, target_app: state.targetApp, target_title: null,
       action: state.action, scopes: state.scopeChips };
     this.put(id, { kind: 'computerUse' }, card, i18n.t('plugins:computer_use'));

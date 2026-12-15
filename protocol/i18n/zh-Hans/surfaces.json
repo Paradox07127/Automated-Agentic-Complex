@@ -85,37 +85,6 @@
     "loadSettings": "画质超出显卡负担，可在设置 › 画面调低",
     "moodDoing": "{{mood}}：{{doing}}"
   },
-  "computerUse": {
-    "phase": {
-      "disabled": "电脑操作已关闭",
-      "ready": "等待你的任务",
-      "waitingPermission": "等待你的选择",
-      "observing": "正在查看",
-      "executing": "正在操作",
-      "verifying": "正在检查结果",
-      "paused": "已暂停",
-      "completed": "已完成",
-      "failed": "操作未完成"
-    },
-    "scope": {
-      "observation": "观察控件",
-      "text": "读取文字",
-      "image": "查看截图",
-      "control": "执行操作"
-    },
-    "grant": {
-      "off": "未启用",
-      "allowed": "已允许",
-      "systemPermissionRequired": "需系统授权",
-      "unavailable": "不可用"
-    },
-    "confirming": "正在确认",
-    "collapse": "收起电脑操作状态",
-    "noAutoGrant": "不会因打开此面板自动授权",
-    "stopNow": "立即取消当前电脑操作",
-    "label": "电脑操作状态",
-    "offReason": "「设置 › 功能」中未启用「电脑操作」，角色无法查看或操作窗口"
-  },
   "dock": {
     "talkHold": "录音中…松开发送",
     "talkTap": "录音中…再次点击发送",

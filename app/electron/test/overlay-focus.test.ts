@@ -7,19 +7,19 @@ import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 import { DesktopPanel } from '../src/main/desktop/panel.ts';
 import { makeOverlay, OVERLAY_LEVELS, overlayOptions } from '../src/main/platform/index.ts';
 
-test('overlay levels: 调整大小 and 调整镜头 over her hover buttons and the bubble, the control approval over every other overlay', () => {
+test('overlay levels: 调整大小 and 调整镜头 over her hover buttons and the bubble, the command layer and the console over every other overlay', () => {
   const L = OVERLAY_LEVELS;
   for (const frame of [L.resize, L.camera]) for (const below of [L.dock, L.bubble, L.chip]) assert.ok(frame > below);
   assert.ok(L.dock > L.bubble && L.dock > L.chip);
   // NSPopUpMenuWindowLevel (101) over the avatar's status level (25).
   assert.deepEqual([L.cmd, L.console], [76, 76]);
-  for (const [name, level] of Object.entries(L)) if (name !== 'control') assert.ok(L.control > level, name);
+  for (const [name, level] of Object.entries(L)) if (name !== 'cmd' && name !== 'console') assert.ok(L.cmd > level, name);
   const calls: unknown[][] = [];
   const win = { setAlwaysOnTop: (...a: unknown[]) => calls.push(a), setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {},
     setHiddenInMissionControl() {} } as unknown as BrowserWindow;
   makeOverlay(win, 'resize', null, 'mac');
-  makeOverlay(win, 'control', null, 'mac');
-  assert.deepEqual(calls, [[true, 'status', L.resize], [true, 'status', L.control]]);
+  makeOverlay(win, 'cmd', null, 'mac');
+  assert.deepEqual(calls, [[true, 'status', L.resize], [true, 'status', L.cmd]]);
 });
 
 test('overlay: on Windows each overlay that shows or takes key raises the shown ones, lowest level first, over the avatar window', () => {
@@ -30,10 +30,10 @@ test('overlay: on Windows each overlay that shows or takes key raises the shown 
     setAlwaysOnTop: (_on: boolean, level: unknown) => levels.push(level), setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {}, setHiddenInMissionControl() {},
     isDestroyed: () => false, isVisible: () => shown.has(name), moveTop: () => raised.push(name),
   });
-  const cmd = make('cmd'), bubble = make('bubble'), control = make('control'), mac = make('mac-cmd');
+  const cmd = make('cmd'), bubble = make('bubble'), resize = make('resize'), mac = make('mac-cmd');
   makeOverlay(cmd as unknown as BrowserWindow, 'cmd', null, 'windows');
   makeOverlay(bubble as unknown as BrowserWindow, 'bubble', null, 'windows');
-  makeOverlay(control as unknown as BrowserWindow, 'control', null, 'windows');
+  makeOverlay(resize as unknown as BrowserWindow, 'resize', null, 'windows');
   makeOverlay(mac as unknown as BrowserWindow, 'cmd', null, 'mac');
   // Electron puts a Windows window at 'status' and the other macOS panel levels behind the taskbar, out of the topmost band.
   assert.deepEqual(levels, ['screen-saver', 'screen-saver', 'screen-saver', 'status']);
@@ -52,7 +52,7 @@ test('overlay: on Windows each overlay that shows or takes key raises the shown 
   assert.deepEqual(raised, []);
   cmd.emit('show');
   assert.deepEqual(raised, ['cmd']);
-  for (const w of [cmd, control, mac]) w.emit('closed');
+  for (const w of [cmd, resize, mac]) w.emit('closed');
 });
 
 test('overlay: on Windows a panel window is made unfocusable and kept out of the taskbar; on the Mac it is a panel', () => {

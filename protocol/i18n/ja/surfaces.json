@@ -85,37 +85,6 @@
     "loadSettings": "画質がGPUの負荷に見合っていません。設定 › グラフィックで下げられます",
     "moodDoing": "{{mood}}：{{doing}}"
   },
-  "computerUse": {
-    "phase": {
-      "disabled": "PC操作はOFFです",
-      "ready": "タスク待ち",
-      "waitingPermission": "選択待ち",
-      "observing": "確認中",
-      "executing": "操作中",
-      "verifying": "結果を確認中",
-      "paused": "一時停止中",
-      "completed": "完了",
-      "failed": "操作未完了"
-    },
-    "scope": {
-      "observation": "コントロールを確認",
-      "text": "テキストを読み取り",
-      "image": "スクリーンショットを確認",
-      "control": "操作を実行"
-    },
-    "grant": {
-      "off": "無効",
-      "allowed": "許可済み",
-      "systemPermissionRequired": "システム権限が必要",
-      "unavailable": "使用不可"
-    },
-    "confirming": "確認中",
-    "collapse": "PC操作の状態を閉じる",
-    "noAutoGrant": "このパネルを開いても自動では許可されません",
-    "stopNow": "現在のPC操作を今すぐ取り消す",
-    "label": "PC操作の状態",
-    "offReason": "「設定 › 機能」で「PC操作」が無効のため、オペレーターはウィンドウを確認・操作できません"
-  },
   "dock": {
     "talkHold": "録音中…離すと送信",
     "talkTap": "録音中…もう一度クリックで送信",

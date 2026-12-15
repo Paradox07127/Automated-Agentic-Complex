@@ -150,6 +150,16 @@ class ConversationLeaseTests(unittest.TestCase):
         self.assertEqual(self.released(), [('run-a', 'character:conv-1', 'conversation_idle')])
         self.assertEqual(self.leases.held(), {})
 
+    def test_a_lease_the_user_stopped_is_released_at_run_end_so_the_next_run_is_not_refused(self):
+        calls = fake_bridge(self, refuse={'desktop_observe': 'stopped'})
+        key = SessionKey('character', 'run-a', 'conv-1')
+        self.leases.enter(key)
+        self.assertEqual(self.leases.call(key, 'desktop_observe', {})['error']['code'], 'stopped')
+        self.assertTrue(self.leases.release('run-a', 'run_end'))
+        until(self, lambda: ('character:conv-1', 'desktop_release') in calls, timeout=3)
+        self.assertEqual(self.released(), [('run-a', 'character:conv-1', 'run_end')])
+        self.assertEqual((self.leases.held(), self.timers.made), ({}, []))
+
     def test_run_in_another_conversation_releases_the_old_lease_first(self):
         gate = threading.Event(); self.addCleanup(gate.set)
         calls = fake_bridge(self, block=gate)

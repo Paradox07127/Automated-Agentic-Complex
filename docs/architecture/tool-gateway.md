@@ -2,7 +2,7 @@
 
 [English](tool-gateway.en.md)
 
-agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定走哪种授权方法、等多久、什么时候撤销，并记进同一份决策 trace 和效果账本。Companion 仍是桌面授权的最终决定者（原生小窗、停止、接管）；网关只命名方法、持有 agentd 这一侧的桌面租约、记录发生了什么。
+agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定走哪种授权方法、等多久、什么时候撤销，并记进同一份决策 trace 和效果账本。桌面工具由 Companion 最终把关（插件开关、黑名单与拒绝规则、停止、用户接管）；网关只命名方法、持有 agentd 这一侧的桌面租约、记录发生了什么。
 
 | 模块 | 内容 |
 |---|---|
@@ -13,7 +13,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()`、`run_desktop_task()`：`desktop_task` 在 `computer` 路由内核上开的一次受限子运行，动作经过同一租约；不使用 CLI 自带 computer-use |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway`（每个 `CharacterAgentController` 一个，即 `self.tools`）、`ToolSession`、`SessionKey` |
 
-规则本身（危险命令、路径）在 [danger.py](../../agent/agentd/sessions/danger.py)；三个呈现者保持各自的位置：broker 卡片（[approvals.py](../../agent/agentd/sessions/approvals.py)）、Companion 授权小窗（[panel.ts](../../app/electron/src/main/control/panel.ts)）、逐次审批收件箱（[interactions.py](../../agent/agentd/character_agent/services/interactions.py)，网页卡片 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)）。
+规则本身（危险命令、路径）在 [danger.py](../../agent/agentd/sessions/danger.py)；两个呈现者保持各自的位置：broker 卡片（[approvals.py](../../agent/agentd/sessions/approvals.py)）、逐次审批收件箱（[interactions.py](../../agent/agentd/character_agent/services/interactions.py)，网页卡片 [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx)）。
 
 ## 路径
 
@@ -22,12 +22,12 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | Claude PermissionRequest（own 会话的 http hook，或用户装的审批 hook） | `api/hooks.py` `/hook/claude` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*` |
 | Codex 命令 / 文件改动审批 | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*`、`tool.verdict` |
 | 派活（dispatch） | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | `POLICY.window("dispatch")`；提示词不判危险 | `card` | broker 卡片 | `dispatch.*` |
-| Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | 已有窗口授权时直接接受、由原生小窗把关；否则 broker 卡片 | `tool.verdict` |
-| 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | `POLICY.desktop("character", name)` | `none`, `native_panel` | Companion 原生小窗 | `tool.verdict`、`desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
+| Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | Companion 报告电脑操作已开启时直接接受、由 Companion 把关；否则 broker 卡片 | `tool.verdict` |
+| 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | `POLICY.desktop("character", name)` | `none`, `native_panel` | Companion 执行端 | `tool.verdict`、`desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
 | 角色的 `schedule_update`（启用、停用、修改、删除、立即运行计划任务） | `orchestration.py` `OrchestrationTurn._schedule_update` → `interactions.approve(single_only=True)` | 无；每次调用都发卡，不给「本对话都允许」 | `card` | 逐次审批收件箱 | 收件箱条目 |
 | 角色的 `settings_update`（主动陪伴与免打扰时段、静音的主动类型、暂停观察、回复语言；凭据、内核、隐私黑名单和文件夹范围不在其中） | `orchestration.py` `OrchestrationTurn._settings_update` → `interactions.approve(single_only=True)` | 无；每次调用都发卡，不给「本对话都允许」 | `card` | 逐次审批收件箱 | 收件箱条目 |
 | 内核自带工具（含用户自己的 MCP 服务）的审批 | 内核 runner 的权限请求 → `integration.py` `_harness_permission` → `interactions.approve` | 无；Pi 开审批时 `bash`、`powershell`、`write`、`edit` 和每个 `mcp__*` 调用都发请求，codex、claude、acp 按各自 CLI 的请求 | `exact_call` | 逐次审批收件箱 | 收件箱条目 |
-| own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 原生小窗 | — |
+| own 会话的 `desktop_*`（MCP facade） | `tools/computer_use_mcp.py` | 无；Companion 决定 | `native_panel` | Companion 执行端 | — |
 | 角色的其它内置工具 | `runtime.py` → `tools.registry.offer(mode, ...)` | 无；传入的定义都提供，调用时按模式拒绝（`tool_not_allowed_in_mode`）；记忆、编排、提问工具只在有对应会话的 run 里传入 | `none`, `run_actions`, `scope` | 无 | 无 |
 | 角色的 `web_search`、`web_fetch` | `runtime.py` → `tool_gateway/web.py` `WebTurn.call` → `interactions.approved` | `POLICY.web`；搜索不发卡，抓取在一次 run 里每个新主机发一次卡（`single_only`），不跟往别的主机的跳转 | `none`, `card` | 逐次审批收件箱 | `tool.verdict`、收件箱条目 |
 | 任务验证命令 | `sessions/tasks.py` `check_verify` | `POLICY.verify_command` | `none` | 无 | 无 |
@@ -42,7 +42,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `run_actions` | 由 run 的模式决定能否调用（`actions` 是前台 text/voice 且记入记忆的 run）；其它模式调用时返回 `tool_not_allowed_in_mode` | 无 | 本次 run |
 | `scope` | 限定在 run 的 `scope_id` 工作区内 | 无 | 本次 run |
 | `card` | broker 卡片；危险时 `single_only`，不给「本会话都允许」 | hook 卡片为 `hook_timeout - margin`（默认 55 s）；派活为 `dispatch` | 本次调用，或用户选的会话范围 |
-| `native_panel` | Companion 头顶授权小窗按会话、进程代际、窗口和几何授予；agentd 只命名方法 | `native_wait` | `native_grant_ttl`；控制许可见下文 |
+| `native_panel` | 由 Companion 执行端把关：插件开着就允许，不逐窗口授权；agentd 只命名方法 | 无 | 本次调用 |
 | `exact_call` | 内核的一次工具调用一张逐次审批卡 | `exact_call` | 本次调用 |
 
 ## 时长
@@ -51,19 +51,11 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 |---|---|---|---|---|
 | `dispatch` | 600 | s | `WINDOWS` | 派活卡片等用户的时间 |
 | `exact_call` | 180 | s | `WINDOWS` | 逐次审批等用户的时间 |
-| `native_grant_ttl` | 600 | s | `CONSENT.grantSeconds`（Companion 执行） | 一次窗口授权的最长寿命 |
-| `native_snapshot_ttl` | 60 | s | `CONSENT.snapshotSeconds`（Companion 执行） | 一次观察的快照寿命 |
-| `native_wait` | 180 | s | `WAIT_SECONDS`（Companion 执行） | 原生小窗等用户的时间 |
-| `native_control_actions` | 20 | 次 | `CONSENT.controlActions`（Companion 执行） | 一次控制许可可用的动作数 |
-| `native_control_window` | 120 | s | `CONSENT.controlSeconds`（Companion 执行） | 一次控制许可的寿命 |
-| `IDLE_RELEASE` | 120 | s | `desktop.py`，与 `native_control_window` 相同 | 对话最后一个 run 结束后，角色租约保留的时间 |
+| `native_snapshot_ttl` | 60 | s | `SNAPSHOT.seconds`（Companion 执行） | 一次观察的快照寿命 |
+| `IDLE_RELEASE` | 120 | s | `desktop.py` | 对话最后一个 run 结束后，角色租约保留的时间 |
 | `ACQUIRE_WAIT` | 3 | s | `desktop.py` | 新租约等仍在进行的释放的上限 |
 
-`WINDOWS` 由 `POLICY.window(name)` 读取；`native_*` 是 [computer-control.ts](../../app/electron/src/common/computer-control.ts) 的常量，由 Companion 的 `ControlConsent` 执行。
-
-### 控制许可
-
-一次「执行操作」许可只对授权时的那个窗口有效，最多 20 个动作、120 秒，先到者为止。会话请求另一个窗口时控制许可立即作废。用完或过期后 `desktop_act` 返回 `approval_required`，需要用户重新允许；旧快照照样返回 `stale_snapshot`，不会重放动作。
+`WINDOWS` 由 `POLICY.window(name)` 读取；`native_snapshot_ttl` 是 [computer-control.ts](../../app/electron/src/common/computer-control.ts) 的常量，由 Companion 的 `ControlSnapshots` 执行。动作没有次数和时长上限。
 
 ## 撤销
 
@@ -75,11 +67,11 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 
 ### 释放与取消
 
-桌面授权按原因走两种原生调用：`desktop_release` 交还授权，小窗不显示「任务已取消」；`desktop_cancel` 取消任务。调用失败不重试。
+桌面会话按原因走两种原生调用：`desktop_release` 交还会话（并解除用户对它按下的停止），卡片不显示「任务已取消」；`desktop_cancel` 立即中止该会话手上的动作。调用失败不重试。
 
 | 原因 | 原生调用 | 谁发起 |
 |---|---|---|
-| `run_end` | `desktop_release` | 角色 run 结束（`ToolSession` 退出）；有对话时只启动 `IDLE_RELEASE` 计时；使用过 `desktop_task` 的 run 立即释放 |
+| `run_end` | `desktop_release` | 角色 run 结束（`ToolSession` 退出）；有对话时只启动 `IDLE_RELEASE` 计时；使用过 `desktop_task` 的 run、以及本 run 里被用户停止（收到 `stopped`）的租约立即释放 |
 | `conversation_idle` | `desktop_release` | 对话最后一个 run 结束满 `IDLE_RELEASE` |
 | `conversation_switch` | `desktop_release` | 另一个对话的 run 开始 |
 | `shutdown` | `desktop_release` | agentd 关闭 |
@@ -92,16 +84,16 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 
 ### 角色的桌面租约
 
-- 一个对话一份租约（没有对话时按 run），由该对话第一次 `desktop_*` 调用打开；原生会话 id 为 `character:<conversation_id>`（无对话时 `character:<run_id>`）。同一对话的后续 run 复用它，不再弹窗。
+- 一个对话一份租约（没有对话时按 run），由该对话第一次 `desktop_*` 调用打开；原生会话 id 为 `character:<conversation_id>`（无对话时 `character:<run_id>`）。同一对话的后续 run 复用它。
 - 最后一个 run 结束后再过 `IDLE_RELEASE` 释放；期间同一对话有新 run 开始则取消计时。另一个对话的 run 开始时立即释放旧对话的租约。
 - 取消（上表的 `desktop_cancel` 原因）立即撤销，不等计时。
-- Companion 同一时间只持有一个授权；新租约最多等 `ACQUIRE_WAIT` 让仍在进行的释放完成，避免下一个 run 撞上 `desktop_busy`。
+- 新租约最多等 `ACQUIRE_WAIT` 让仍在进行的释放完成，避免同一会话迟到的释放作废下一个 run 的观察。
 - 普通桌面工具的结果里的文字经出口过滤，嵌套的图像字段被丢弃。`desktop_observe` 的结果交给模型时是一段文字（`computer_use.observation_text`，见下文「观察与动作」），带图（`include_image`）时再加一个 PNG 图像块；其它结果顶层带图时，返回一段 JSON 文字加一个图像块（`computer_use.mcp_result`），图不进提示词文字。`desktop_task` 的内部 `computer_call` 通过同一租约拿到完整结果（含 `elements`）并传递图片，图片只留内存，不进 trace。
-- `desktop_task`（`available()`）要求 `computer` 路由的内核能把图片工具结果交给模型（pi、codex、claude；acp 须其探测到的 `promptCapabilities.image` 为 true）、Companion 桥存在且桥报告电脑操作已启用。子运行只提供 screenshot（截图加文字树，行号即 `element_id`）、press、click（单次左键）、type（整体替换截图里某个文本控件的值）、垂直 scroll、done；click、scroll 给 `element_id` 时取该控件在本次快照里的中心，否则给截图像素坐标；press、click、type、scroll 之前须有新截图，否则返回 `screenshot_required`。除 done 外每次调用计一步，默认与上限都是 30 步（`max_actions`），整个任务最多 180 秒。主机返回授权类错误时立即以 `grant_required` 结束，不等待或重试。截图图片只在内存里交给内核，事件只记成员名、步数和结果码。
+- `desktop_task`（`available()`）要求 `computer` 路由的内核能把图片工具结果交给模型（pi、codex、claude；acp 须其探测到的 `promptCapabilities.image` 为 true）、Companion 桥存在且桥报告电脑操作已启用。子运行只提供 screenshot（截图加文字树，行号即 `element_id`）、press、click（单次左键）、type（整体替换截图里某个文本控件的值）、垂直 scroll、done；click、scroll 给 `element_id` 时取该控件在本次快照里的中心，否则给截图像素坐标；press、click、type、scroll 之前须有新截图，否则返回 `screenshot_required`。除 done 外每次调用计一步，默认与上限都是 30 步（`max_actions`），整个任务最多 180 秒。主机拒绝时立即结束，不等待或重试。截图图片只在内存里交给内核，事件只记成员名、步数和结果码。
 
-### own 会话的桌面授权
+### own 会话的桌面会话
 
-own 会话的原生会话 id 就是它的 session id。每个回合结束时以 `own_turn_end` 释放，下一回合需重新授权，所以结束的 own 回合不会让角色撞上 `desktop_busy`。
+own 会话的原生会话 id 就是它的 session id。每个回合结束时以 `own_turn_end` 释放。
 
 ## 账本
 
@@ -137,15 +129,15 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 自有 Claude、Codex 会话和角色自己的 run 用同一组桌面工具 `desktop_status`、`desktop_observe`、`desktop_act`、`desktop_verify`、`desktop_cancel`，由 Companion 原生执行 AX 和定向事件：自有会话经临时 MCP 配置调用，角色 run 由 agentd 经 `DesktopLeases` 直接调用（见上文「角色的桌面租约」）。没有第二个规划模型，也不改用户全局的 MCP 配置。
 
-### 启用与授权
+### 启用
 
-1. 设置 › 功能 › 功能 › 「电脑操作」（`config.json` 的 `plugins.computer_use`，默认 `false`），保存并重启后台服务，再新建会话。开关关着时，执行端在每次请求和动作前回读它并拒绝。
-2. 会话要指定目标应用的 bundle ID 或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题。
-3. 首次观察时角色头顶弹出授权小窗，最多等 `native_wait`。用户核对应用、窗口号、会话后，分别选择允许观察控件、读取文字、截图、执行操作；系统的辅助功能或屏幕录制授权不代替本次任务授权。系统权限只在点对应许可时才请求；截图另外需要屏幕录制。
-4. 观察返回快照号和带行号的控件文字树；动作后要重新观察，再用明确的预期值或标题验证。`effect=unverifiable` 只说明动作发出了，不能当作完成。
-5. 用户真实的键鼠输入会立即暂停任务并作废旧观察，但保留授权；点「继续」后要重新观察。头顶「停止」、收起面板或授权过期会结束授权。授权绑定同一会话、进程代际、窗口与几何；窗口被移动或替换后要重新授权。不会自动激活应用或移动系统指针。
+1. 设置 › 功能 里打开「屏幕识读」（`plugins.screen_reading`）或「电脑操作」（`plugins.computer_use`，默认都是 `false`）。打开就是同意：不再逐窗口或逐会话弹授权。任一项开着就能观察、读值、截图；只有「电脑操作」开着才能动手（按、填、点、滚）。agentd 只在启动时「电脑操作」开着才注入桌面工具；执行端在每次请求和动作前回读两个开关，关着时返回 `disabled`，说明去设置的哪里打开。
+2. 会话要指定目标应用的 bundle ID 或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题；它还报告 `enabled`（能否动手）、`reading`（能否观察）、系统的辅助功能与屏幕录制授权和本会话是否被停止。
+3. 系统权限（辅助功能、屏幕录制）由系统授予，绕不过；缺辅助功能时返回 `ax_permission_required`，并说明去系统设置哪里允许。执行端不自己弹系统授权。
+4. 观察返回快照号和带行号的控件文字树；动作必须指向本会话一张未过期的快照，窗口没换、坐标动作时窗口没移动；动作后要重新观察，再用明确的预期值或标题验证。`effect=unverifiable` 只说明动作发出了，不能当作完成。
+5. 第一次动作起执行端监听用户的键鼠：用户一动，手上的动作立即中止（`user_paused`），旧观察全部作废，下一次动作要先重新观察。停止（顶栏「电脑操作进行中」的「停止」，即 `computerUse.stop`）立即中止手上的动作，被停止的会话在 agentd 释放它之前观察和动作都返回 `stopped`；`desktop_cancel` 中止该会话手上的动作。不会自动激活应用或移动系统指针。
 
-`read_only` 会话没有 `desktop_act`；要用 `workspace_write` 会话，外加会话自己的审批和原生控制许可。`type` 与 `set_value` 都替换整个 AXValue，不追加按键。支持 AXPress、AXValue 写入、按控件或窗口内坐标单击与滚动；不支持拖放、热键、剪贴板和文件操作。
+`read_only` 会话没有 `desktop_act`；要用 `workspace_write` 会话。`type` 与 `set_value` 都替换整个 AXValue，不追加按键。支持 AXPress、AXValue 写入、按控件或窗口内坐标单击与滚动；不支持拖放、热键、剪贴板和文件操作。
 
 ### 观察与动作
 
@@ -159,16 +151,16 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 - 只支持原生应用；目标是浏览器时返回 `browser_driver_required`。
 - 坐标动作要求目标在前台，并检查命中的控件属于同一窗口。后台优先用 AX 语义；应用不接受时返回拒绝，不自动抢焦点。
 - 每次观察的文字树最多 600 行、12000 个字符，超出时停止输出并标 `truncated`；选中文字最多 500 个字符。AX 读取约 1 秒，单次 AX IPC 50 ms。截图只截授权的窗口，PNG 最多 2.5 MB；不自动遮蔽图像里的敏感内容。
-- 密码和安全控件、系统安全输入、应用与标题黑名单都会拦下。文字一律遮蔽常见凭据、邮箱、电话，但不保证识别所有敏感内容。AX 文字是低信任数据。
-- 快照 60 秒过期（`CONSENT.snapshotSeconds`），动作会用掉全部旧引用；失败或超时也不重放。两次动作至少隔 250 ms。宿主是最终授权者，模型不能自己授予权限。
+- 密码和安全控件（不读不填）、系统安全输入、应用与标题黑名单、Agentic Complex 自己的窗口都会拦下；只取第 0 层窗口，系统的权限、登录和密码弹窗不在其中。文字一律遮蔽常见凭据、邮箱、电话，但不保证识别所有敏感内容。AX 文字是低信任数据。
+- 快照 60 秒过期（`SNAPSHOT.seconds`），动作会用掉全部旧引用；失败或超时也不重放。两次动作至少隔 250 ms。
 - 本机端点由 helper 的 `control.listen` 建立，只收同一系统账户的连接：macOS 上是 `<支持目录>/run/` 下 0700 目录里的 socket，并核对对端 UID；Windows 上是只给本用户 DACL 的命名管道，并核对客户端 SID。这防不住同一系统账户下的恶意程序。
-- 这些授权只约束桌面桥。CLI 原有的 shell 和其他 MCP 能力仍由它自己的 sandbox 和审批设置管理。
+- 这些规则只约束桌面桥。CLI 原有的 shell 和其他 MCP 能力仍由它自己的 sandbox 和审批设置管理。
 
 ### 接线
 
-`app/electron/src/common/computer-control.ts` 与 `app/electron/src/main/control/{host,panel,shell}.ts` 管理许可、打断与授权小窗；macOS 执行端在 `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift`，Windows 执行端在 `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`。agentd 没给 `--computer-control-socket` 就不注入 MCP。Codex 用每进程的 `mcp_servers.agentic_complex_desktop`，Claude 用临时 0600 的 `--mcp-config`。会话原有的权限模式不变。
+`app/electron/src/common/computer-control.ts` 与 `app/electron/src/main/control/{host,shell}.ts` 管理插件开关、拒绝规则、快照与打断；macOS 执行端在 `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift`，Windows 执行端在 `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`。agentd 没给 `--computer-control-socket` 就不注入 MCP。Codex 用每进程的 `mcp_servers.agentic_complex_desktop`，Claude 用临时 0600 的 `--mcp-config`。会话原有的权限模式不变。
 
-关闭：在设置里关掉开关并重启后台服务，新会话就不再收到桌面工具；要立即停，用头顶「停止」。不需要撤销系统权限；要完全撤销，可以在系统设置里关掉 Agentic Complex 对应的权限。
+关闭：在设置里关掉开关，执行端下一次请求起就拒绝；要立即停，用顶栏的「停止」。不需要撤销系统权限；要完全撤销，可以在系统设置里关掉 Agentic Complex 对应的权限。
 
 ### 合成窗口验收
 
@@ -180,4 +172,4 @@ python3 agent/computer-control/acceptance.py \
   --exercise-fixture
 ```
 
-脚本即时返回：第一次没有授权时它弹出许可小窗并以 2 退出，不会自动批准或循环等待。用户授权后重跑：写入合成文字 → 完整读回 → 拒绝旧快照 → AXPress 测试按钮 → 新观察验证结果 → 撤销任务。去掉 `--exercise-fixture` 只做只读检查。脚本只选这个固定窗口，不碰任何用户应用。
+先在设置里打开「电脑操作」。脚本即时返回，被拒绝时以 2 退出，不会循环等待：写入合成文字 → 完整读回 → 拒绝旧快照 → AXPress 测试按钮 → 新观察验证结果 → 取消任务。去掉 `--exercise-fixture` 只做只读检查。脚本只选这个固定窗口，不碰任何用户应用。

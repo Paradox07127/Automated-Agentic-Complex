@@ -654,9 +654,6 @@
   "src/surfaces/desktop/CmdRoot.module.css": {
     "space": 1
   },
-  "src/surfaces/desktop/ComputerUseRoot.module.css": {
-    "space": 7
-  },
   "src/surfaces/desktop/DeskPanel.module.css": {
     "fontPx": 4,
     "space": 11

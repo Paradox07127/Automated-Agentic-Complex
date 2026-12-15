@@ -28,7 +28,7 @@ class CharacterPathsTest(unittest.TestCase):
         controller.tools = self.tools
         controller._native('desktop_observe', {}, run_id='r1', is_current=lambda: True)
         self.assertEqual(self.verdicts(), [({'tool': 'desktop_observe', 'method': 'native_panel', 'dangerous': False,
-                                             'rule': None, 'reason': 'companion_grant'}, 'r1')])
+                                             'rule': None, 'reason': 'companion_checks'}, 'r1')])
 
 
 if __name__ == '__main__':

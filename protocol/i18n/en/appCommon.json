@@ -33,24 +33,13 @@
     "catalogNeedsHost": "The Operator catalog needs avatar_app"
   },
   "computerControl": {
-    "permissions": {
-      "observation": "Inspect Controls",
-      "text": "Read Text",
-      "image": "View Screenshots",
-      "control": "Perform Actions"
-    },
     "messages": {
-      "stopped": "Stopped; grant access again to continue",
-      "dismissed": "Hidden, and Computer Control stopped",
+      "stopped": "Stopped",
       "closed": "Computer Control is off",
-      "intervened": "You took over the input. Access is kept; click Continue to resume.",
-      "systemPermission": "System permission isn’t granted yet; grant it, then click the button again. You can skip any option.",
-      "noChallenge": "Have the session request a window first, then choose permissions.",
-      "waiting_one": "Choose what’s allowed in this window; nothing is read or operated until you do. Perform Actions: up to {{count}} action in this window (within {{minutes}} min).",
-      "waiting_other": "Choose what’s allowed in this window; nothing is read or operated until you do. Perform Actions: up to {{count}} actions in this window (within {{minutes}} min).",
-      "disabled": "Turn on Computer Control in Settings › Features; each window still needs its own permission."
+      "intervened": "You used the keyboard or mouse, so the current action stopped",
+      "disabled": "Turn on Read My Screen or Computer Control in Settings › Features to let the character view or operate windows."
     },
-    "defaultAction": "It views or operates the chosen window only after you turn it on."
+    "defaultAction": "With Read My Screen or Computer Control on, the character views or operates the window you name."
   },
   "desktopAction": {
     "quickInputArgs": "quickInput takes {scopeId, files}",

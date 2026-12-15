@@ -32,23 +32,13 @@
     "catalogNeedsHost": "オペレーターカタログには avatar_app が必要です"
   },
   "computerControl": {
-    "permissions": {
-      "observation": "コントロールの確認",
-      "text": "テキストの読み取り",
-      "image": "スクリーンショットの確認",
-      "control": "操作の実行"
-    },
     "messages": {
-      "stopped": "停止しました。続けるには再度許可が必要です",
-      "dismissed": "PC操作を閉じて停止しました",
+      "stopped": "停止しました",
       "closed": "PC操作はOFFです",
-      "intervened": "入力を引き継ぎました。許可は保持され、「続行」をクリックすると再開します。",
-      "systemPermission": "システムの権限がまだ許可されていません。許可してから該当するボタンを押してください。どの項目もスキップできます。",
-      "noChallenge": "先にセッションからウィンドウを指定してリクエストしてから、権限を選んでください。",
-      "waiting_other": "このウィンドウで許可する権限を選んでください。選ばない限り読み取りも操作もしません。操作の実行：このウィンドウ内で最大 {{count}} 回（{{minutes}} 分以内）。",
-      "disabled": "設定 › 機能 でPC操作をオンにしてください。ウィンドウごとに個別の許可が必要です。"
+      "intervened": "キーボードかマウスが使われたので、現在の操作を止めました",
+      "disabled": "「設定 › 機能」で「画面読み取り」か「PC操作」をオンにすると、ウィンドウを確認・操作します。"
     },
-    "defaultAction": "有効にした後にだけ、指定したウィンドウを確認・操作します。"
+    "defaultAction": "「画面読み取り」か「PC操作」がオンなら、指定したウィンドウを確認・操作します。"
   },
   "desktopAction": {
     "quickInputArgs": "quickInput の引数は {scopeId, files} です",

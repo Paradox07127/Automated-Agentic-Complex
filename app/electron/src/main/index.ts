@@ -17,7 +17,6 @@ import { boot, BridgeFailure, handle, type Handler, type Reply, type Surface } f
 import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, LANGUAGE_CHANNEL } from '../common/channels.ts';
 import { i18n } from '../common/i18n.ts';
 import { uiLanguage, type UiLanguage } from '../common/language.ts';
-import { computerUseState } from '../common/computer-control.ts';
 import type { ActionPlayed } from '../common/c3.ts';
 import { DesktopPlay } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
@@ -66,7 +65,6 @@ import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
 import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
-import { CONTROL_PANEL_WINDOW, ControlPanel } from './control/panel.ts';
 import { shellControl } from './control/shell.ts';
 import { syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
@@ -855,17 +853,16 @@ store?.subscribe((e) => context?.feed(e));
 const windowHandover = config && helper ? shellWindowHandover({ argv: process.argv, helper, settings: () => readObject(configPath),
   helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }) : null;
 /** The computer control host over the helper (src/main/control/shell.ts), for agentd's desktop tools, whatever the plug-ins:
- *  it refuses requests while computer_use is off in config.json; none with `--no-attention`. */
+ *  it refuses reading while screen_reading and computer_use are off in config.json and acting while computer_use is off; none
+ *  with `--no-attention`. */
 const control = config && helper && sharedBlacklist ? shellControl({
   argv: process.argv, helper, blacklist: sharedBlacklist, supportDir: config.supportDir, configPath,
   saved: (path) => loadConfig(path),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
-  isPanelInput: (kind) => controlPanel?.ownsInput(kind) ?? false,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
-  onState: (state, raise) => {
+  onState: (state) => {
     desktop?.source.setComputerUse(state);
     desktop?.pushState();
-    controlPanel?.present(state, raise);
   },
 }) : null;
 /** A placement space rect in C3 global points. */
@@ -905,7 +902,6 @@ const pages = new Map<number, { surface: Surface; page: PageSession; ops?: Reado
 const pageContents = new WeakMap<PageSession, WebContents>();
 /** The desktop panels (desktop/assembly.ts); made once the app is ready with the web UI built. */
 let desktop: DesktopAssembly | null = null;
-let controlPanel: ControlPanel | null = null;
 let mainWindow: BrowserWindow | null = null;
 /** Every quit (the menus' 退出, Cmd+Q, a signal, an update, the system's shutdown on macOS) passes `before-quit` before it
  *  closes the windows: the main window then closes instead of hiding. */
@@ -1347,7 +1343,7 @@ function desktopState(): Record<string, unknown> {
     screens: desktopScreens(placer?.currentScreen() ?? null, screen.getAllDisplays()), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { agentd: processState(agentdState, supervisor?.pid), avatar: processState(rendererState, renderer?.pid),
       voice: pushToTalk?.voice ?? 'off', helper: helper ? processState(helperState, helper.pid) : null },
-    computerUseActive: control ? computerUseState(control.state).active : false,
+    computerUseActive: control ? control.computerUse.active : false,
     plugins: enabledPlugins(supervisor?.plugins ?? DEFAULT_PLUGINS),
     playing: play.id, poses: camera ? desktopPoses(camera.poses) : null, playback: reports?.playback() ?? {},
     capture: !!hostLink && hostLink.capabilities.includes('capture') && hostLink.companionCapabilities.includes('capture'),
@@ -1679,9 +1675,8 @@ app.on('will-quit', (e) => {
     mocapLiveEndedAt = Date.now();
     hostLink?.sendLivePose({ active: false });
   }
-  // Its grant ends now; the helper stops after it.
+  // Its act at hand ends now; the helper stops after it.
   const controlStopped = stop('computer control', () => control?.stop());
-  controlPanel?.stop();
   looks?.stop();
   devReloader?.stop();
   stopTools();
@@ -1866,33 +1861,6 @@ void app.whenReady().then(async () => {
   });
   // The panels' pages load from the scheme, and their ops are the main window's test cards' target.
   startDesktop();
-  if (control && serve) {
-    const space = c3Space(screen);
-    controlPanel = new ControlPanel({
-      host: control, url: `${ORIGIN}/stack.html#/computer`,
-      makeWindow: () => {
-        const win = new BrowserWindow({ ...overlayOptions(), ...CONTROL_PANEL_WINDOW,
-          webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
-        makeOverlay(win, 'control', macAddon);
-        win.setIgnoreMouseEvents(false);
-        guardWebContents(win.webContents, 'stack', webGuard);
-        return win;
-      },
-      toDip: c3Dip(screen), body: () => placer?.anchorSample().body ?? null, screens: () => space.screens(),
-      mouse: () => {
-        const p = screen.getCursorScreenPoint();
-        const r = space.fromDip({ x: p.x, y: p.y, width: 0, height: 0 });
-        return { x: r.x, y: r.y };
-      },
-      webDesktop: () => desktop !== null,
-      register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
-      unregister: (id) => pages.delete(id),
-      baseOps: surfaceOps('stack'),
-    });
-    screen.on('display-added', () => controlPanel?.place());
-    screen.on('display-removed', () => controlPanel?.place());
-    screen.on('display-metrics-changed', () => controlPanel?.place());
-  }
   syncHotkeys();
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState]]);

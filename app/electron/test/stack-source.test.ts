@@ -1,7 +1,7 @@
 // The stack's approval and announcement cards (src/common/stack-source.ts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ComputerUsePanelState } from '../src/common/computer-control.ts';
+import type { ComputerUseActivity } from '../src/common/computer-control.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import { type Notify, StackDecisions, StackSource, TEST_APPROVAL_ID } from '../src/common/stack-source.ts';
 
@@ -467,9 +467,8 @@ test('a look receipt lasts two seconds', () => {
   assert.deepEqual(h.ids.at(-1), []);
 });
 
-function panel(phase: ComputerUsePanelState['phase'], o: Partial<ComputerUsePanelState> = {}): ComputerUsePanelState {
-  return { phase, targetApp: null, action: '只有你启用后，才会查看或操作指定窗口。', scopeChips: [], permissions: {}, pendingGrants: [],
-    showsPermissionChoices: true, canResume: false, challenge: null, ...o };
+function panel(phase: ComputerUseActivity['phase'], o: Partial<ComputerUseActivity> = {}): ComputerUseActivity {
+  return { phase, targetApp: null, action: '正在读取目标窗口的有限控件摘要', scopeChips: [], ...o };
 }
 
 test('computer use is a resident card that folds and goes to history when the session ends', () => {
@@ -506,7 +505,7 @@ test('computer use is a resident card that folds and goes to history when the se
 test('the computer use card is up while observing, executing, verifying or paused, under ComputerUsePhase.title', () => {
   const h = new Harness();
   const titles: Record<string, string> = { observing: '正在查看', executing: '正在操作', verifying: '正在检查结果', paused: '已暂停' };
-  for (const phase of ['disabled', 'ready', 'waitingPermission', 'observing', 'executing', 'verifying', 'paused', 'completed', 'failed'] as const) {
+  for (const phase of ['disabled', 'ready', 'observing', 'executing', 'verifying', 'paused', 'completed', 'failed'] as const) {
     h.source.setComputerUse(panel(phase));
     assert.equal(h.card('computer-use')?.title, titles[phase], phase);
   }

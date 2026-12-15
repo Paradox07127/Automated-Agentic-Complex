@@ -16,7 +16,7 @@ from sessions.lifecycle import SessionRun  # noqa: E402
 from sessions.own import CodexProcess, OwnSession, SessionManager, real_argv  # noqa: E402
 from test_computer_use import Native  # noqa: E402
 
-GRANTED = {"session_granted": True, "paused": False, "permissions": ["observation", "control"]}
+GRANTED = {"enabled": True, "reading": True, "stopped": False}
 
 
 class OwnApprovalPolicyTest(unittest.TestCase):
@@ -74,16 +74,16 @@ class OwnApprovalPolicyTest(unittest.TestCase):
         self.assertEqual(self.process.write.call_args.args[0], {"id": 1, "result": {"action": "accept", "content": {}}})
         self.assertEqual(self.broker.pending(), [])
         self.assertEqual(self.verdicts(), [({"tool": "desktop_act", "method": "native_panel", "dangerous": False,
-                                             "rule": None, "reason": "window_granted"}, self.session.session_id)])
+                                             "rule": None, "reason": "computer_use_on"}, self.session.session_id)])
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
-    def test_desktop_without_grant_opens_card(self):
-        self.status = {**GRANTED, "session_granted": False}
+    def test_desktop_with_computer_use_off_opens_card(self):
+        self.status = {**GRANTED, "enabled": False}
         card = self.answer(self.elicitation(2), "allow")
         self.assertEqual(card["tool_name"], "desktop_control")
         self.assertEqual(self.process.write.call_args.args[0], {"id": 2, "result": {"action": "accept", "content": {}}})
         self.assertEqual(self.verdicts(), [
-            ({"tool": "desktop_act", "method": "card", "dangerous": False, "rule": None, "reason": "no_window_grant"},
+            ({"tool": "desktop_act", "method": "card", "dangerous": False, "rule": None, "reason": "computer_use_off"},
              self.session.session_id),
             ({"tool": "desktop_control", "method": "card", "dangerous": False, "rule": None, "reason": "ordinary"},
              self.session.session_id)])

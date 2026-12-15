@@ -1,11 +1,11 @@
-// src/common/computer-control.ts: consent, interruption and the control host's request checks, one test per rule.
+// src/common/computer-control.ts: snapshots, what the plug-ins allow and the control host's request checks, one test per rule.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import {
-  actParams, appRefusal, canRequest, chooseApp, computerUseState, CONSENT, ControlConsent, ControlError, ControlInterruption,
-  type ControlTarget, decodeApps, decodeRequest, errorResponse, helperFailure, initialPanelState, observedElements, observedTree, okResponse,
-  requestedInteger, type RunningApp, sameFrame, sameTarget, scrollDelta, titleRefusal, validSession,
+  actParams, appRefusal, chooseApp, computerUseState, ControlError, ControlSnapshots, type ControlTarget, decodeApps, decodeRequest,
+  errorResponse, helperFailure, initialActivity, observedElements, observedTree, okResponse, requestedInteger, type RunningApp, sameFrame,
+  sameTarget, scrollDelta, SNAPSHOT, titleRefusal, validSession,
 } from '../src/common/computer-control.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -34,141 +34,30 @@ test('sameTarget compares window identity; sameFrame compares geometry', () => {
   assert.ok(!sameFrame(T, { ...T, frame: { ...T.frame, x: 1 } }));
 });
 
-test('no grant: every check fails and nothing is granted', () => {
-  const c = new ControlConsent();
-  assert.equal(code(() => c.check('s1', T, 'observation', NOW)), 'grant_expired');
-  assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'approval_required');
-  assert.deepEqual([...c.granted(NOW)], []);
+test('snapshots live 60 s, only for the session and the window they were taken of, until invalidated', () => {
+  assert.equal(SNAPSHOT.seconds, 60);
+  const c = new ControlSnapshots();
+  c.add('s1', T, NOW, 'o-1');
+  assert.equal(code(() => c.validate('o-1', 's1', T, NOW + 59.9)), 'none');
+  assert.equal(code(() => c.validate('o-1', 's1', T, NOW + 60)), 'stale_snapshot');
+  assert.equal(code(() => c.validate('o-1', 's2', T, NOW)), 'stale_snapshot');
+  assert.equal(code(() => c.validate('o-1', 's1', { ...T, windowId: 641 }, NOW)), 'stale_snapshot');
+  assert.equal(code(() => c.validate('o-2', 's1', T, NOW)), 'stale_snapshot');
+  c.invalidate();
+  assert.equal(code(() => c.validate('o-1', 's1', T, NOW)), 'stale_snapshot');
 });
 
-test('a grant is for one session, one exact window and one permission', () => {
-  const c = new ControlConsent();
-  c.grant('s1', T, 'observation', NOW);
-  assert.equal(code(() => c.check('s1', T, 'observation', NOW)), 'none');
-  assert.equal(code(() => c.check('s2', T, 'observation', NOW)), 'session_not_granted');
-  assert.equal(code(() => c.check('s1', { ...T, windowId: 641 }, 'observation', NOW)), 'target_changed');
-  assert.equal(code(() => c.check('s1', T, 'text', NOW)), 'permission_required');
-  assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'approval_required');
+test('at most 16 snapshots are kept, the oldest dropped first', () => {
+  const c = new ControlSnapshots();
+  for (let i = 0; i < 17; i += 1) c.add('s1', T, NOW + i * 0.1, `o-${i}`);
+  assert.equal(code(() => c.validate('o-0', 's1', T, NOW + 2)), 'stale_snapshot');
+  assert.equal(code(() => c.validate('o-16', 's1', T, NOW + 2)), 'none');
 });
 
-test('the task grant lasts 600 s', () => {
-  const c = new ControlConsent();
-  c.grant('s1', T, 'observation', NOW);
-  assert.equal(code(() => c.check('s1', T, 'observation', NOW + 599.9)), 'none');
-  assert.equal(code(() => c.check('s1', T, 'observation', NOW + 600)), 'grant_expired');
-});
-
-test('control allows 20 acts within 120 s and snapshots last 60 s', () => {
-  assert.equal(CONSENT.controlActions, 20);
-  assert.equal(CONSENT.snapshotSeconds, 60);
-  const c = new ControlConsent();
-  c.grant('s1', T, 'control', NOW);
-  for (let i = 0; i < CONSENT.controlActions; i += 1) {
-    assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'none');
-    c.consumeControl();
-  }
-  assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'approval_required');
-  const d = new ControlConsent();
-  d.grant('s1', T, 'control', NOW);
-  assert.equal(code(() => d.check('s1', T, 'control', NOW + 119.9)), 'none');
-  assert.equal(code(() => d.check('s1', T, 'control', NOW + 120)), 'approval_required');
-  assert.ok(!d.granted(NOW + 120).has('control'));
-});
-
-test('a text write spends 1 action and keeps the control grant', () => {
-  const c = new ControlConsent();
-  c.grant('s1', T, 'control', NOW);
-  c.consumeControl();
-  assert.equal(c.controlActionsLeft, CONSENT.controlActions - 1);
-  assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'none');
-});
-
-test('a stop revokes everything and leaves the consent stopped; release leaves it unstopped', () => {
-  const c = new ControlConsent();
-  c.grant('s1', T, 'observation', NOW);
-  c.revoke();
-  assert.equal(code(() => c.check('s1', T, 'observation', NOW)), 'stopped');
-  const d = new ControlConsent();
-  d.grant('s1', T, 'observation', NOW);
-  assert.equal(d.release('s2', NOW), false);
-  assert.equal(d.sessionId, 's1');
-  assert.equal(d.release('s1', NOW), true);
-  assert.equal(d.stopped, false);
-  assert.equal(d.sessionId, null);
-});
-
-test('revoking one permission keeps the others and their lifetime', () => {
-  const c = new ControlConsent();
-  c.grant('s1', T, 'observation', NOW);
-  c.grant('s1', T, 'text', NOW + 10);
-  c.revokeOne('text');
-  assert.equal(code(() => c.check('s1', T, 'text', NOW + 10)), 'permission_required');
-  assert.equal(code(() => c.check('s1', T, 'observation', NOW + 10)), 'none');
-  assert.equal(c.expiresAt, NOW + 600);
-});
-
-test('a grant for another window replaces the first one; asking for another window ends control', () => {
-  const c = new ControlConsent();
-  c.grant('s1', T, 'control', NOW);
-  c.targetRequested('s1', { ...T, windowId: 641 });
-  assert.equal(code(() => c.check('s1', T, 'control', NOW)), 'approval_required');
-  c.grant('s1', { ...T, windowId: 641 }, 'observation', NOW);
-  assert.equal(code(() => c.check('s1', T, 'observation', NOW)), 'target_changed');
-});
-
-test('snapshots live 60 s, only for the epoch they were taken in and the same window', () => {
-  const c = new ControlConsent();
-  c.grant('s1', T, 'observation', NOW);
-  c.snapshot('s1', T, NOW, 'o-1');
-  assert.equal(code(() => c.validate('o-1', 's1', T, 'observation', NOW + 59.9)), 'none');
-  assert.equal(code(() => c.validate('o-1', 's1', T, 'observation', NOW + 60)), 'stale_snapshot');
-  assert.equal(code(() => c.validate('o-2', 's1', T, 'observation', NOW)), 'stale_snapshot');
-  c.invalidateSnapshots();
-  assert.equal(code(() => c.validate('o-1', 's1', T, 'observation', NOW)), 'stale_snapshot');
-});
-
-test('a snapshot needs the observation grant; at most 16 are kept', () => {
-  const c = new ControlConsent();
-  assert.equal(code(() => c.snapshot('s1', T, NOW, 'o-1')), 'grant_expired');
-  c.grant('s1', T, 'observation', NOW);
-  for (let i = 0; i < 17; i += 1) c.snapshot('s1', T, NOW + i * 0.1, `o-${i}`);
-  assert.equal(code(() => c.validate('o-0', 's1', T, 'observation', NOW + 2)), 'stale_snapshot');
-  assert.equal(code(() => c.validate('o-16', 's1', T, 'observation', NOW + 2)), 'none');
-});
-
-test('nextExpiry is the earlier of the control window and the task grant', () => {
-  const c = new ControlConsent();
-  assert.equal(c.nextExpiry(NOW), null);
-  c.grant('s1', T, 'observation', NOW);
-  assert.equal(c.nextExpiry(NOW), NOW + 600);
-  c.grant('s1', T, 'control', NOW);
-  assert.equal(c.nextExpiry(NOW), NOW + 120);
-});
-
-test('the interruption: a ticket taken before a stop cannot activate', () => {
-  const i = new ControlInterruption();
-  const ticket = i.ticket();
-  i.interrupt();
-  assert.ok(i.isStopped);
-  assert.equal(i.activate(ticket, 's1'), false);
-  assert.ok(i.isStopped);
-  assert.equal(i.activate(i.ticket(), 's1'), true);
-  assert.ok(!i.isStopped);
-});
-
-test('the interruption: a cancel only stops the session that owns it', () => {
-  const i = new ControlInterruption();
-  i.prepare('s1');
-  assert.equal(i.interruptSession('s2'), false);
-  assert.ok(!i.isStopped);
-  assert.equal(i.interruptSession('s1'), true);
-  assert.ok(i.isStopped);
-});
-
-test('requests: decoded fields, session ids up to 128 bytes', () => {
+test('requests: decoded fields, session ids up to 128 bytes; a wait for permission is not read', () => {
   assert.equal(decodeRequest([1]), null);
   assert.deepEqual(decodeRequest({ id: 'a', method: 'desktop_observe', session_id: 's', params: { pid: 1 }, wait_for_permission: true }),
-    { id: 'a', method: 'desktop_observe', sessionId: 's', params: { pid: 1 }, waitForPermission: true, waitForResume: false });
+    { id: 'a', method: 'desktop_observe', sessionId: 's', params: { pid: 1 } });
   assert.ok(validSession('s'.repeat(128)));
   assert.ok(!validSession('s'.repeat(129)));
   assert.ok(!validSession('é'.repeat(65)));
@@ -212,6 +101,8 @@ test('helper failures map to the control error codes; unknown ones are native_er
   assert.equal(helperFailure('element_gone').code, 'element_required');
   assert.equal(helperFailure('too_large').code, 'image_too_large');
   assert.equal(helperFailure('foreground_required').code, 'foreground_required');
+  assert.equal(helperFailure('secure_element').code, 'secure_element');
+  assert.equal(helperFailure('secure_input').code, 'secure_input');
   assert.equal(helperFailure('helper_exited').code, 'native_error');
   assert.equal(helperFailure('helper_timeout').code, 'native_error');
 });
@@ -286,15 +177,9 @@ test('observedTree: the tree redacted but whole, selected text only when asked a
     { tree: '', mode: 'full', lines: 0, truncated: false, focused: null, selected_text: null, pointer: null });
 });
 
-test('computerUseState: the allowed scopes and whether a session is at work', () => {
-  const s = { ...initialPanelState(), phase: 'executing' as const, permissions: { observation: 'allowed' as const, control: 'off' as const } };
-  assert.deepEqual(computerUseState(s), { granted: ['observation'], active: true });
-  assert.deepEqual(computerUseState({ ...s, phase: 'paused' }), { granted: ['observation'], active: false });
-});
-
-test('canRequest: not while the same grant is being confirmed', () => {
-  const s = initialPanelState();
-  assert.ok(canRequest(s, 'text'));
-  assert.ok(!canRequest({ ...s, pendingGrants: ['text'] }, 'text'));
-  assert.ok(!canRequest({ ...s, permissions: { text: 'unavailable' } }, 'text'));
+test('computerUseState: the scopes the plug-ins give and whether a session is at work', () => {
+  const s = { ...initialActivity(), phase: 'executing' as const };
+  assert.deepEqual(computerUseState(s, { read: true, act: true }), { granted: ['observation', 'text', 'image', 'control'], active: true });
+  assert.deepEqual(computerUseState(s, { read: true, act: false }), { granted: ['observation', 'text', 'image'], active: true });
+  assert.deepEqual(computerUseState({ ...s, phase: 'paused' }, { read: false, act: false }), { granted: [], active: false });
 });
