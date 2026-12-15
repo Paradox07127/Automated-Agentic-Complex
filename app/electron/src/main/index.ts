@@ -126,6 +126,7 @@ import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.
 import { quitOnSignals } from './quit.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { liveSaved } from './renderer/saved.ts';
+import { previewRoom } from './renderer/studio.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { activateRoleFromEmpty, blockedStartupRole, verifyStartupRole } from './role-recovery.ts';
@@ -568,6 +569,7 @@ const preview = (() => {
     library: async (id) => (catalog ? loadMotionLibrary(catalog, id, shellPlatform()) : null),
     modSettings: (id) => looks?.modSettings(id) ?? {},
     renderArgs: () => [...lookArguments(readObject(configPath)), '--agentic-complex-scene-stage', 'charinfo'],
+    room: () => previewRoom(readObject(configPath), config.supportDir, currentCharacterOf(switcher, hostLink, launched) ?? undefined),
   });
 })();
 /** The renderer restart after a package write; the preview keeps each action's old bundle until told. */

@@ -2,7 +2,7 @@
 // the stage on top of everything, so anything the page draws over the stage has to make it hide.
 import { QueryClientContext } from '@tanstack/react-query';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { getBridge, type BridgeError, type PreviewPlacement } from '../../bridge';
+import { getBridge, type BridgeError, type PreviewPlacement, type PreviewRoomState } from '../../bridge';
 import { failureLine, type Failure } from '../../domain/errorText';
 import { MODAL_ROOT_ID } from '../../ui';
 
@@ -92,6 +92,9 @@ interface LivePreviewWant {
   stage?: boolean | undefined;
   /** The stage's own overlay (not running, switching) is up. */
   blocked: boolean;
+  /** Draws her in the selected room scene, opening at `station` (absent: its default); `usePreviewRoom` moves her after. Turning
+   *  it on or off shows again; another station here does not. */
+  room?: { station?: string; camera?: string } | undefined;
 }
 
 type PreviewPhase = { phase: 'idle' | 'loading' | 'live' } | { phase: 'failed'; message: string; failure: Failure };
@@ -159,8 +162,8 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     };
     const report = () => {
       frame = 0;
-      const { character, action, appearance, request, loop, stage: asStage, off } = latest.current;
-      const what = `${character}|${action ?? ''}|${loop ? 'loop' : ''}|${asStage ? 'stage' : ''}|${appearance ?? ''}|${request ?? ''}`;
+      const { character, action, appearance, request, loop, stage: asStage, off, room } = latest.current;
+      const what = `${character}|${action ?? ''}|${loop ? 'loop' : ''}|${asStage ? 'stage' : ''}|${appearance ?? ''}|${request ?? ''}|${room ? 'room' : ''}`;
       const s = stage.getBoundingClientRect();
       const layer = document.querySelector(PREVIEW_LAYER) ?? stage;
       const r = layer === stage ? s : layer.getBoundingClientRect();
@@ -180,6 +183,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
         ...(loop ? { loop } : {}),
         ...(request != null ? { request } : {}),
         ...(asStage ? { stage: true } : {}),
+        ...(room ? { room: { ...(room.station ? { station: room.station } : {}), ...(room.camera ? { camera: room.camera } : {}) } } : {}),
       };
       // Her look changing shows again without loading anew on the page: the stage stays live unless the show fails.
       const key = `${drawing}|${at.x},${at.y},${at.w},${at.h}`;
@@ -243,9 +247,43 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
   }, [stage]);
 
   const off = covered || want.blocked;
-  useEffect(() => schedule.current(), [off, want.character, want.action, loop, asStage, want.appearance, want.request]);
+  const roomOn = !!want.room;
+  useEffect(() => schedule.current(), [off, want.character, want.action, loop, asStage, want.appearance, want.request, roomOn]);
   const placed = status.phase === 'loading' || status.phase === 'live';
   // A service that reports no progress: the first show on this stage counts 0 until her first frame.
   const progress = !placed ? null : (report.fraction ?? (status.phase === 'loading' && !drawn && !report.seen ? 0 : null));
   return { ...status, progress, retry: () => retry.current() };
+}
+
+/** The room preview's state (`avatar.preview.room`) and her move to another station; `state` is null before the shell answers and
+ *  outside the shell. */
+export interface PreviewRoom {
+  state: PreviewRoomState | null;
+  /** Moves her to `station` (under a short fade to black; within the same station the camera glides to `camera`); `skip` cuts.
+   *  Rejects when no room is drawn or the room lacks the station. */
+  go: (station: string, camera?: string, skip?: boolean) => Promise<void>;
+}
+
+/** Reads the room preview's state each time `phase` (useLivePreview's) turns live and after each move. */
+export function usePreviewRoom(phase: PreviewPhase['phase']): PreviewRoom {
+  const [state, setState] = useState<PreviewRoomState | null>(null);
+  const read = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    const bridge = getBridge();
+    if (!window.agenticComplex || bridge.surface !== 'main' || !bridge.capabilities.avatar) return;
+    let alive = true;
+    read.current = () => bridge.avatar.preview.room().then((s) => { if (alive) setState(s); }, () => {});
+    return () => {
+      alive = false;
+      read.current = async () => {};
+    };
+  }, []);
+  useEffect(() => {
+    if (phase === 'live') void read.current();
+  }, [phase]);
+  const go = async (station: string, camera?: string, skip?: boolean) => {
+    await getBridge().avatar.preview.control({ op: 'station', station, ...(camera ? { camera } : {}), ...(skip ? { skip } : {}) });
+    await read.current();
+  };
+  return { state, go };
 }

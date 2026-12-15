@@ -46,6 +46,14 @@ export function activeStudio(settings: Record<string, unknown>): string | null {
     && typeof settings.scene_id === 'string' && settings.scene_id.startsWith(studioPrefix) ? settings.scene_id : null;
 }
 
+/** The room scene selected for the character page's preview, whatever the viewport: scene_studio on, scene_mode box and a studio
+ *  scene with a room package; null otherwise. */
+export function previewRoom(settings: Record<string, unknown>, support: string, character?: string): { id: string; dir: string } | null {
+  const key = activeStudio({ ...settings, viewport: 'fullscreen' });
+  const scene = key ? studioScenes(support, character, key)[0] : undefined;
+  return scene?.room ? { id: scene.id, dir: scene.room } : null;
+}
+
 export function selectedStudio(settings: Record<string, unknown>, support: string, character?: string) {
   const key = activeStudio(settings);
   return key ? studioScenes(support, character, key)[0] : undefined;

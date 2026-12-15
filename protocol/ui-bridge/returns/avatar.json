@@ -1223,6 +1223,24 @@
     "value": false
   },
   {
+    "op": "avatar.preview.room",
+    "surface": "main",
+    "value": {
+      "scene": null,
+      "on": false,
+      "station": null,
+      "camera": null,
+      "default": null,
+      "stations": []
+    },
+    "nullable": [
+      "scene",
+      "station",
+      "camera",
+      "default"
+    ]
+  },
+  {
     "op": "mocap.captureVideo",
     "surface": "main",
     "args": [

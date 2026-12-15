@@ -422,7 +422,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null }),
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: fakePreviewSequence, onProgress: () => none, view: fakePreviewView(),
-        control: done, onPosition: () => none, facial: async () => false, playGenerated: async () => false },
+        control: done, onPosition: () => none, facial: async () => false, playGenerated: async () => false,
+        room: async () => ({ scene: null, on: false, station: null, camera: null, default: null, stations: [] }) },
       onState: () => none,
       onStats: (cb) => {
         // `stats=none`: the renderer has sent nothing yet.

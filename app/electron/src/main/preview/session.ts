@@ -59,10 +59,17 @@ export interface PreviewSelection {
   /** Plays `action`'s tracks (its camera and music) as the stage; set only with `action`. */
   stage?: true;
   action?: string;
+  /** Draws her in the room package `dir` at `station` (absent: its default) through `camera` (absent: the station's first). */
+  room?: PreviewRoom;
 }
+
+export interface PreviewRoom { dir: string; station?: string; camera?: string }
 
 /** The page's transport over a stage load. */
 export type StageControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at: number };
+
+/** Preview `station` over a room load: she goes to `station` under the cover, or the camera moves within it; `skip` cuts. */
+export interface StationRequest { station: string; camera?: string; skip?: boolean }
 
 /** A stage load's `position`: `t` seconds of `duration` into its clip; `action` the dance it plays. */
 export interface StagePosition { t: number; duration: number; playing: boolean; action: string }
@@ -82,6 +89,15 @@ const DEFAULT_VIEW: CameraView = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame
 
 const OUTPUT_HEIGHTS = [576, 864, 1152, 1440, 1728];
 const OUTPUT_MAX = 4096;
+/** A room preview's 16:9 heights; the last is the room's pixel budget (RoomMode.pixelBudget). */
+const ROOM_HEIGHTS = [720, 1080, 1440];
+
+/** A room preview's 16:9 output: the least of ROOM_HEIGHTS that covers `rect` × `scale` both ways, else the last. */
+export function roomOutput(rect: { w: number; h: number }, scale: number): [number, number] {
+  const need = Math.max(rect.h * scale, (rect.w * scale * 9) / 16);
+  const height = ROOM_HEIGHTS.find((h) => h >= need) ?? ROOM_HEIGHTS.at(-1)!;
+  return [(height * 16) / 9, height];
+}
 
 /** `rect` (CSS px) × `scale` (device px per CSS px), rounded up to a height of OUTPUT_HEIGHTS, the width from the rect's aspect
  *  to a multiple of 16 within 240–4096: a small resize keeps the output, so the service does not reload. Past 4096 wide the height
@@ -129,7 +145,9 @@ function eventFailure(m: Record<string, unknown>, generic: Failure): Failure {
   return CODE.test(f.code) ? f : { code: generic.code, detail: detailOf(f.code) ?? generic.detail ?? f.code };
 }
 
-const sameSelection = (a: PreviewSelection, b: PreviewSelection | null) => b !== null && JSON.stringify(a) === JSON.stringify(b);
+/** Another station of the same room is no new selection: `station` moves her there. */
+const selectionKey = (s: PreviewSelection) => JSON.stringify(s.room ? { ...s, room: s.room.dir } : s);
+const sameSelection = (a: PreviewSelection, b: PreviewSelection | null) => b !== null && selectionKey(a) === selectionKey(b);
 /** The same playback asked for again: only her look, render arguments or output differ. */
 const samePlayback = (a: PreviewSelection, b: PreviewSelection) =>
   a.character === b.character && a.clip === b.clip && a.generated?.take === b.generated?.take && a.loop === b.loop && a.request === b.request;
@@ -168,6 +186,12 @@ export class PreviewSession<S> {
   private stageAt = 0;
   /** The last position reported was not null. */
   private positioned = false;
+  /** Room packages the service would not load (Windows has none): their loads go without the room. */
+  private readonly roomRefused = new Set<string>();
+  /** The room the current load asked for; null without one. */
+  private roomSent: string | null = null;
+  /** Callers of `station`, answered in order by the service's `station` or station `error`. */
+  private stations: { resolve(): void; reject(e: Error): void }[] = [];
 
   constructor(options: SessionOptions<S>) {
     this.options = options;
@@ -203,6 +227,12 @@ export class PreviewSession<S> {
       if (value.stage) {
         message.stage = true;
         message.action = value.action;
+      }
+      const room = value.room !== undefined && !this.roomRefused.has(value.room.dir) ? value.room : undefined;
+      this.roomSent = room?.dir ?? null;
+      if (room !== undefined) {
+        message.room = { dir: room.dir, ...(room.station !== undefined && { station: room.station }),
+          ...(room.camera !== undefined && { camera: room.camera }) };
       }
       if (!this.send(message)) {
         this.fail(NOT_SENT);
@@ -245,6 +275,33 @@ export class PreviewSession<S> {
   view(v: CameraView): void {
     this.lastView = v;
     if (this.connected) this.send({ op: 'view', ...v });
+  }
+
+  /** The room the current selection draws her in; null without one or when the service would not load it. */
+  get room(): PreviewRoom | null {
+    const room = this.selection?.room;
+    return room !== undefined && this.roomSent === room.dir ? room : null;
+  }
+
+  /** Preview `station` over the room load; resolves once the service takes it, rejects with its error (`unknown_station …`). */
+  station(r: StationRequest): Promise<void> {
+    const room = this.room;
+    if (!this.connected || room === null) return Promise.reject(new PreviewFailure('unavailable', 'no room preview'));
+    if (!this.send({ op: 'station', station: r.station, ...(r.camera !== undefined && { camera: r.camera }), ...(r.skip && { skip: true }) })) {
+      return Promise.reject(new PreviewFailure(NOT_SENT.code, NOT_SENT.detail));
+    }
+    const selection = this.selection!;
+    return new Promise((resolve, reject) => this.stations.push({ reject, resolve: () => {
+      // A later load of this selection, after a reconnect, opens where she is now.
+      selection.room = { dir: room.dir, station: r.station, ...(r.camera !== undefined && { camera: r.camera }) };
+      resolve();
+    } }));
+  }
+
+  private endStations(failure: Failure): void {
+    const ended = this.stations;
+    this.stations = [];
+    for (const s of ended) s.reject(new PreviewFailure(failure.code, failure.detail));
   }
 
   /** The presenter's `active` changed: `pause` or `resume` to match it. */
@@ -307,6 +364,7 @@ export class PreviewSession<S> {
     if (this.releaseTimer !== null) clearTimeout(this.releaseTimer);
     this.releaseTimer = null;
     this.clearAcks();
+    this.endStations({ code: 'preview_disconnected', detail: 'the connection ended' });
     const connected = this.connected;
     this.connected = false;
     this.connectionID += 1;
@@ -371,6 +429,7 @@ export class PreviewSession<S> {
     }
     this.selection = null;
     this.phase = { kind: 'failed', failure };
+    this.endStations(failure);
     const ended = this.waiters;
     this.waiters = [];
     for (const w of ended) w.reject(new PreviewFailure(failure.code, failure.detail));
@@ -442,9 +501,32 @@ export class PreviewSession<S> {
       return;
     }
     switch (message.event) {
-      case 'error':
+      case 'error': {
+        // A station the room lacks fails that request alone; the room stays on screen.
+        if (message.op === 'station') {
+          const f = eventFailure(message, { code: 'preview_request_invalid' });
+          this.stations.shift()?.reject(new PreviewFailure(f.code, f.detail));
+          return;
+        }
         if (message.load_id !== this.loadID) return;
-        this.fail(eventFailure(message, { code: 'preview_pack_load_failed' }));
+        const failure = eventFailure(message, { code: 'preview_pack_load_failed' });
+        const selection = this.selection;
+        if (this.roomSent !== null && selection !== null && this.phase.kind === 'loading') {
+          // A service without rooms, or one that cannot load this one: the same load again without the room.
+          this.options.log(`character preview load_id=${this.loadID} room ${this.roomSent} refused, loading without it: ${failure.code}`
+            + `${failure.detail !== undefined ? `: ${failure.detail}` : ''}`);
+          this.roomRefused.add(this.roomSent);
+          const waiting = this.waiters;
+          this.waiters = [];
+          this.selection = null;
+          this.load(selection).then(() => waiting.forEach((w) => w.resolve()), (e: Error) => waiting.forEach((w) => w.reject(e)));
+          return;
+        }
+        this.fail(failure);
+        return;
+      }
+      case 'station':
+        this.stations.shift()?.resolve();
         return;
       case 'disconnected':
         if (!this.connected) return;
