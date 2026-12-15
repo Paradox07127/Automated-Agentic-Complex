@@ -945,8 +945,9 @@ class Library:
                         if not any(path.iterdir()): path.rmdir()
                     elif _same_entry(path, shipped / path.relative_to(copied).as_posix()): path.unlink()
                 Package(current.path, copied, current.unpacked)
-                # key_text reads the overlay directory's mtime, which copytree copied from stage.
-                now = max(time.time_ns(), (overlay.stat().st_mtime_ns if overlay.exists() else time.time_ns()) + 1)
+                # key_text reads the overlay directory's mtime, which copytree copied from stage. NTFS keeps 100 ns units,
+                # and Windows' clock may not move between two publications.
+                now = max(time.time_ns(), (overlay.stat().st_mtime_ns if overlay.exists() else time.time_ns()) + 100)
                 os.utime(copied, ns=(now, now))
                 kept, aside = any(copied.iterdir()), None
                 if overlay.exists():

@@ -303,7 +303,8 @@ class GsvCppProcesses:
         try:
             if os.fstat(fd).st_size > self.OUT_CAP:
                 os.ftruncate(fd, 0)
-            start = os.fstat(fd).st_size
+            # Windows' O_APPEND is the C runtime's, not the handle's: the process would write from the file's start.
+            start = os.lseek(fd, 0, os.SEEK_END)
             try:
                 proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=fd, stderr=subprocess.STDOUT,
                                         env=self._environment(), cwd=self.root / "work", close_fds=True,
