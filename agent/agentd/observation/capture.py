@@ -397,6 +397,13 @@ class CaptureManager:
                 return 409, {"error": denied, "status": "unavailable"}
             return 202, {"request_id": request_id, "status": "pending"}
 
+    def readable(self, window_id):
+        """None when nothing capture refuses a window for privacy (secure input, the blacklist, an incognito window)
+        keeps the window's controls from being read, else that reason; the screenshot and window text settings do not
+        count."""
+        with self._lock:
+            return self._blocked(window_id)
+
     def image(self, request_id, window_id, image, url_host=None):
         """POST /context/image: PNG or JPEG bytes answering an open image request."""
         with self._lock:
@@ -636,16 +643,20 @@ class CaptureManager:
             }
 
     def cancel(self, request_id, reason):
-        """Withdraw an image request still waiting for its upload; True when it was open."""
+        """Withdraw an image request still waiting for its upload, or a look_window text request still waiting for its
+        text; True when it was open."""
         with self._lock:
-            if self.open.pop(request_id, None) is None:
-                return False
-            self.budget.release(request_id)
+            if self.open.pop(request_id, None) is not None:
+                self.budget.release(request_id)
+            else:
+                record = self.observations.get(request_id)
+                if record is None or not record.get("_look_window") or record["status"] != "pending":
+                    return False
             self._settle(request_id, "cancelled", reason)
             return True
 
     def withdraw(self, reason):
-        """Every image and OCR request still waiting for the shell is cancelled with reason."""
+        """Every image, OCR and look_window text request still waiting for the shell is cancelled with reason."""
         with self._lock:
             for request_id in list(self.open):
                 self.cancel(request_id, reason)
@@ -654,6 +665,8 @@ class CaptureManager:
                     state = self.windows.get(record["window_id"])
                     if record["status"] == "pending" and state is not None and state.get("ocr_request") == request_id:
                         state["ocr_decision"] = None
+                    self._settle(request_id, "cancelled", reason)
+                elif record.get("_look_window"):
                     self._settle(request_id, "cancelled", reason)
 
     def clear(self):

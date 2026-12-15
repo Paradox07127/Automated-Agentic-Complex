@@ -177,6 +177,10 @@ class SwitchesMixin:
         """PUT /observation/paused: the end, and quiet's end, are saved too, so a restart keeps both (see load_pause)."""
         self._pauses = self._spans(self._pauses, until)
         self.paused_until = until
+        if until is not None and self.clock() < until:  # as hiding her: her places go and no look waits on the shell
+            self.guide.clear("paused")
+            if self.capture is not None:
+                self.capture.withdraw("paused")
         # Quiet pauses observation through here too; only the user's own pause freezes user_now.
         self.user_now.pause(None if until is not None and until == self.quiet_until else until)
         if self.memory is not None:

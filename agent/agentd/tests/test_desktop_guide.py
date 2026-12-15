@@ -398,6 +398,25 @@ class StopTest(unittest.TestCase):
         self.assertNotIn("error", self.leases.call(other, *observe))
         support.until(self, lambda: "desktop_cancel" in Logged.log, timeout=3)
 
+    def test_ending_direct_calls_stops_only_a_run_waiting_or_acting_outside_a_desktop_task_now(self):
+        observe = ("desktop_observe", {"target": {"pid": 7}})
+        self.leases.call(self.key, "desktop_wait_user", {"snapshot_id": "s0", "element_id": "3", "timeout_s": 1},
+                         guide=self.guide)
+        self.leases.end_direct("user_spoke")
+        self.assertNotIn("error", self.leases.call(self.key, *observe), "its wait had ended")
+        done = []
+        waiting = threading.Thread(target=lambda: done.append(self.leases.call(
+            self.key, "desktop_wait_user", {"snapshot_id": "s0", "element_id": "3", "timeout_s": 60}, guide=self.guide)))
+        waiting.start()
+        support.until(self, lambda: self.guide._pressed, timeout=3)
+        self.leases.end_tasks("user_spoke")
+        waiting.join(0.3)
+        self.assertEqual(done, [], "no desktop_task goes on")
+        self.leases.end_direct("user_spoke")
+        waiting.join(1)
+        self.assertEqual(done, [{"outcome": "stopped"}])
+        support.until(self, lambda: "desktop_cancel" in Logged.log, timeout=3)
+
 
 class Acting(Leased):
     """The lease's client for desktop_act: each call goes in the shared log; refuse: the code the shell answers with."""

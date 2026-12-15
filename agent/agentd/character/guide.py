@@ -179,7 +179,7 @@ class Guide:
         elif element_id is not None:
             found = client.element_rect(snapshot_id, element_id)
         else:
-            snapshot = client.snapshots.get(snapshot_id)
+            snapshot = client.snapshot(snapshot_id)
             found = ({"x": point[0] - ACT_SPOT / 2, "y": point[1] - ACT_SPOT / 2, "width": ACT_SPOT,
                       "height": ACT_SPOT}, snapshot["target"]) if snapshot else None
         arrival = {"event": threading.Event()}

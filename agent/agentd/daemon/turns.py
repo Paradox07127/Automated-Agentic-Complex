@@ -30,8 +30,6 @@ SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech befor
 TEXT_HOLD_MS, TEXT_HOLD_MAX_MS = 60, 3000
 # observation state -> event status; declined and unavailable are policy outcomes, not faults; failed stays failed
 OBSERVED = {"ready": "ok", "declined": "ok", "unavailable": "ok", "cancelled": "cancelled", "expired": "expired"}
-# capture.look refusals that still let the window's controls be read: no image (off, over budget) or no focus window
-UNREAD_IMAGE = ("vision_off", "daily_cap", "min_interval", "hourly_cap", "no_focus")
 
 
 def _kept(source, text):
@@ -118,8 +116,10 @@ class TurnsMixin:
                 with self._turn_lock:  # a cancel of the old generation cannot cut the new line
                     if side:
                         generation, cancel = self.turn_generation, threading.Event()
-                        # Her run goes on, but the user has moved on from the desktop_task it leads or acts in.
+                        # Her run goes on, but the user has moved on from the desktop_task it leads or acts in, and
+                        # from the step it waits for or the act it is about to send.
                         self.character_agent.tools.desktop.end_tasks("user_spoke")
+                        self.character_agent.tools.desktop.end_direct("user_spoke")
                         self._end_sides("superseded")
                         self._side_lines.add(cancel)
                     else:
@@ -154,8 +154,6 @@ class TurnsMixin:
                                               "window_id": asked["window_id"]})
                         else:
                             refused = looked.get("reason") or looked["error"]
-                            if refused not in UNREAD_IMAGE:
-                                controls = None
                             # Capture gives a refused look no request_id; this one names it in the trace only.
                             self._step(trace, "observation.settled", trace["observation"],
                                        status=OBSERVED.get(looked["status"], "failed"), duration_ms=0,
@@ -228,14 +226,14 @@ class TurnsMixin:
 
     def _controls_target(self, window):
         """desktop_observe's target of look_window, else of the focus window, else of the window of the latest
-        attention beat; None when its process is unknown."""
+        attention beat; None when its process is unknown or capture refuses the window for privacy (readable)."""
         focus = self.capture.focus() or {}
         if window is None and not focus and self.attention is not None:
             run = self.attention.dwell()  # unlike focus(), also a window looked at for less than GAZE_MIN
             focus = run[2] if run is not None else {}
         if window is None or "pid" not in window and focus.get("window_id") == window["window_id"]:
             window = focus
-        if not window.get("pid") or not window.get("window_id"):
+        if not window.get("pid") or not window.get("window_id") or self.capture.readable(window["window_id"]):
             return None
         return {"pid": window["pid"], "window_id": window["window_id"]}
 
@@ -520,7 +518,7 @@ class TurnsMixin:
             last_clause = None  # (speech_id, whether it got a clause_intent) of the latest clause voiced
             changed = False  # a fact this line was made from changed before one of its clauses was voiced
             shown_intent = False  # this line's one shown-only clause_intent went out
-            asked = False  # a line shown only as text asked its delivery check
+            asked = False  # the line asked its delivery check
             framed = 0  # count of element markers a text-only line already framed
             performed = 0  # count of motion markers already dispatched
             policy = "clause_end" if source == "proactive" else "immediate"
@@ -571,7 +569,7 @@ class TurnsMixin:
                         memory_cut()  # stale from here, as after a failed delivery check
                         return
                     if utterance is None:
-                        if recheck is not None and not recheck():
+                        if recheck is not None and not asked and not recheck():
                             cancel.set()  # stale from here: nothing voiced, the row and /feed end cancelled
                             return
                         if source == "proactive":
@@ -605,11 +603,10 @@ class TurnsMixin:
                 return None if end is None else (intent, next((emotion for o, emotion in reversed(felt) if o < end), None))
 
             def delivered(text):
-                """False once a line shown only as text fails its delivery check, asked once before its first visible
-                text goes out; the line is stale from then: nothing shown, the row and /feed end cancelled."""
+                """False once the line fails its delivery check, asked once before its first visible text goes out;
+                the line is stale from then: nothing shown or voiced, the row and /feed end cancelled."""
                 nonlocal asked
-                if asked or recheck is None or not text.strip() or utterance is not None \
-                        or not (self.speech is None or trace.get("held") or self._text_only(source)):
+                if asked or recheck is None or not text.strip() or utterance is not None:
                     return True
                 asked = True
                 if recheck():

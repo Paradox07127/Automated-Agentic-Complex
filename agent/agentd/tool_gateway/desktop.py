@@ -81,6 +81,7 @@ class DesktopLeases:
         self._stopped = set()  # leases the user stopped in Companion: released at run_end, so the next run is not refused
         self._halted = set()  # run ids stop() took off the desktop, until their run_end
         self._tasks = collections.Counter()  # run_id -> its desktop_task runs going on now
+        self._direct = collections.Counter()  # run_id -> its own desktop_wait_user and desktop_act calls going on now
         self._seen = {}  # run_id -> the snapshot ids its own turn got back, until its run_end
 
     def enter(self, key):
@@ -132,6 +133,14 @@ class DesktopLeases:
         for client in clients:
             release_session(client.config, client.session_id, reason)
 
+    def end_direct(self, reason):
+        """The user began a new turn: each run waiting for the user's step or acting in its own call (not in a
+        desktop_task) now is stopped as stop() stops it."""
+        with self._lock:
+            clients = self._halt(set(self._direct))
+        for client in clients:
+            release_session(client.config, client.session_id, reason)
+
     def _halt(self, run_ids):
         """Called under _lock: the runs are halted; their leases' clients, for the caller to release outside it (a call
         to the shell)."""
@@ -175,6 +184,10 @@ class DesktopLeases:
                 seen = self._seen.setdefault(key.run_id, set())
         reading = {"seen": seen} if name == "desktop_observe" and seen is not None else {}
         pointing = ran = False
+        direct = not computer_task and name in ("desktop_wait_user", "desktop_act")
+        if direct:
+            with self._lock:
+                self._direct[key.run_id] += 1
         try:
             if name == "desktop_show":
                 validate(name, args)
@@ -225,6 +238,11 @@ class DesktopLeases:
         finally:
             if pointing:
                 guide.after_act(ran)
+            if direct:
+                with self._lock:
+                    self._direct[key.run_id] -= 1
+                    if not self._direct[key.run_id]:
+                        del self._direct[key.run_id]
         egress = self._egress()
         def clean(value):
             if isinstance(value, str):

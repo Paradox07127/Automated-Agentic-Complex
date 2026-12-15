@@ -3,6 +3,7 @@ import math
 from pathlib import Path
 import sys
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 
@@ -51,6 +52,9 @@ class FakeClient:
         snapshot = self.snapshots.get(snapshot_id)
         place = snapshot["elements"].get(element_id, {}).get("bounds") if snapshot else None
         return (dict(place), snapshot["target"]) if place else None
+
+    def snapshot(self, snapshot_id):
+        return self.snapshots.get(snapshot_id)
 
 
 class FakeTimer:
@@ -378,6 +382,18 @@ class ActTest(unittest.TestCase):
         spot = {"x": 38, "y": 88, "width": 24, "height": 24}
         self.assertEqual([(a["kind"], a["rect"]) for a in self.events[-1]][-2:], [("box", spot), ("pointer", spot)])
         self.assertEqual(shell_accepts({"annotations": self.events[-1]})[1:], (0, 0))
+
+    def test_a_snapshot_the_shell_no_longer_takes_frames_neither_an_acts_place_nor_a_cue(self):
+        from tool_gateway.computer_use import ComputerControlClient, snapshot_elements
+        client = self.guide.client = ComputerControlClient(None, "guide")
+        result = observed()
+        client.snapshots["snap-1"] = {"target": result["target"], "elements": snapshot_elements(result["elements"]),
+                                      "expires": time.monotonic() - 1}  # expired, or replaced by a later read
+        self.assertFalse(self.guide.before_act("snap-1", point=(50, 100)))
+        self.assertFalse(self.guide.before_act("snap-1", "3"))
+        self.guide.cue("s1", "snap-1", ["3"])
+        self.guide.reached("s1")
+        self.assertEqual((self.events, self.changes), ([], []))
 
     def test_her_arrival_ends_the_wait_at_once(self):
         self.guide.attend(lambda: True)
@@ -721,14 +737,71 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.assertEqual((self.server.character_agent.seen[0]["snapshot_id"], len(self.client.calls)), ("snap-1", 1))
         capture.budget.per_day = 1500
         self.client = self.server.guide.client = FakeClient(observed(window_id=5))
-        self.look(look_window={"window_id": 5, "pid": 7})  # window text sharing is off: capture refuses its text
+        # Window text sharing is off: capture refuses its text, and turning screen reading on let her read its controls.
+        self.look(look_window={"window_id": 5, "pid": 7})
         trace, _, refused = self.server.character_agent.seen
-        self.assertEqual((refused, trace.get("snapshot_id"), self.client.calls), ("permission_unavailable", None, []))
+        self.assertEqual((refused, trace.get("snapshot_id"), len(self.client.calls)), (None, "snap-1", 1))
         capture.text(test_capture.text(test_capture.CODE, "x", incognito=True))
         self.client = self.server.guide.client = FakeClient(observed(window_id=2))
         self.look()
         trace, _, refused = self.server.character_agent.seen
         self.assertEqual((refused, trace.get("snapshot_id"), self.client.calls), ("incognito", None, []))
+
+    def test_with_screenshots_off_a_window_capture_refuses_for_privacy_still_has_no_controls_read(self):
+        capture = self.server.capture
+        capture.vision = None  # capture refuses the look's image with vision_off before it looks at the window
+        capture.text(test_capture.text(test_capture.KEYCHAIN, "x"))
+        for name, window, block, undo in (
+                ("incognito", None, lambda: capture.text(test_capture.text(test_capture.CODE, "x", incognito=True)),
+                 lambda: capture.text(test_capture.text(test_capture.CODE, "x"))),
+                ("blacklisted", {"window_id": 9, "pid": 7}, lambda: None, lambda: None),
+                ("secure_input", None, lambda: capture.secure_input(True), lambda: capture.secure_input(False))):
+            with self.subTest(name):
+                block()
+                self.client = self.server.guide.client = FakeClient(observed(window_id=2))
+                self.look(**({"look_window": window} if window else {}))
+                undo()
+                self.assertEqual(self.client.calls, [])
+                self.assertIsNone(self.server.character_agent.seen[0].get("controls"))
+
+    def test_a_turn_holding_the_windows_controls_does_not_say_it_could_not_see_the_window(self):
+        self.server.capture.share_text = True
+        for body in ({"look": True}, {"look_window": {"window_id": 2, "pid": 7}}):
+            with self.subTest(body):
+                self.client = self.server.guide.client = FakeClient(observed(window_id=2))
+                self.look(**body)
+                self.assertIn("\t3 button 取消", self.server.character_agent.seen[0]["controls"])
+                self.assertNotIn("Could not see the user's window", self.server.mouth.calls[-1][1])
+
+    def test_pausing_observation_takes_her_places_and_cues_down(self):
+        self.look()
+        first, second = self.clause_ids()
+        self.server.playback(first, "started", 0, 32000, None)
+        self.server.set_paused_until(self.server.clock() + 600)
+        self.server.set_paused_until(None)
+        self.server.playback(second, "started", 0, 32000, None)
+        self.assertEqual([shown for shown in self.annotations() if shown], [], "a cue queued before the pause")
+        self.client = self.server.guide.client = FakeClient(observed(window_id=2))
+        self.look()
+        self.server.playback(self.clause_ids()[-1], "started", 0, 32000, None)
+        self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+        self.server.set_paused_until(self.server.clock() + 600)
+        self.assertEqual(self.annotations()[-1], [])
+
+    def test_pausing_observation_withdraws_the_look_a_turn_waits_for(self):
+        server = self.server
+        self.client = server.guide.client = FakeClient(observed(lines=2, window_id=2))  # too few lines: it waits for the image
+        conn, response = self.open_feed()
+        started = time.monotonic()
+        self.assertEqual(self.request("POST", "/say", {"text": "这个怎么弄", "look": True})[0], 202)
+        self.assertTrue(wait_for(lambda: self.client.calls))
+        [request_id] = list(server.capture.observations)
+        server.set_paused_until(server.clock() + 600)
+        self.lines_until_final(response)
+        conn.close()
+        self.assertTrue(wait_for(lambda: not server._live_lines))
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(server.capture.observation(request_id)["status"], "cancelled")
 
     def test_hiding_her_or_pausing_observation_while_the_window_is_read_drops_its_snapshot(self):
         server = self.server

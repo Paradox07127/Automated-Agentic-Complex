@@ -228,7 +228,9 @@ class ContextMixin:
         elif look is not None:
             # Only this line's own observation answers it; an older view never stands in.
             seen = self.capture.observation(look) or {"status": "unknown", "reason": None, "text": None}
-            if seen["status"] == "ready" and seen["text"]:
+            if seen["status"] == "cancelled" and seen["reason"] == "controls_read":
+                pass  # the turn holds the window's controls in place of its view
+            elif seen["status"] == "ready" and seen["text"]:
                 text += f"\nThe user's window, just looked at: {seen['text']}"
                 note(("view", look))
             else:

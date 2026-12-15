@@ -68,17 +68,15 @@ class TimedMouth(test_server.FakeMouth):
 
 
 class FlipMouth(test_server.FakeMouth):
-    """FakeMouth that calls after_first once its first delta has gone out."""
+    """FakeMouth that calls before_first as its stream starts, after the line's claim and before its first delta."""
 
-    def __init__(self, chunks, after_first):
+    def __init__(self, chunks, before_first):
         super().__init__(chunks)
-        self.after_first = after_first
+        self.before_first = before_first
 
     def stream(self, text, context):
-        for i, chunk in enumerate(super().stream(text, context)):
-            yield chunk
-            if i == 0:
-                self.after_first()
+        self.before_first()
+        yield from super().stream(text, context)
 
 
 class BlockedMouth(test_server.FakeMouth):
@@ -433,6 +431,44 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(leases.computer_call(key, "desktop_show", show, timeout=60, guide=guide)["error"]["code"], "stopped")
         self.assertEqual(shell.log, [])
 
+    def test_the_users_next_turn_ends_her_own_wait_for_their_step_and_the_act_she_is_about_to_send(self):
+        from character.guide import Guide
+        from tool_gateway.gateway import SessionKey
+        leases, key, shell = self.tasking()
+        guide, done = Guide(lambda event, data: None), []
+        wait = {"snapshot_id": "s0", "element_id": "3", "timeout_s": 60}
+        waiting = threading.Thread(target=lambda: done.append(leases.call(key, "desktop_wait_user", wait, guide=guide)),
+                                   daemon=True)
+        waiting.start()
+        self.assertTrue(wait_for(lambda: guide._pressed))
+        self.assertEqual(self.say("算了，先不弄了")[0], 202)
+        waiting.join(1)
+        self.assertEqual(done, [{"outcome": "stopped"}])
+        leases.release("run-1", "run_end")
+        key = SessionKey("character", "run-2", "conv-1")
+        leases.enter(key)
+        going = threading.Event()
+
+        class Going:
+            def before_act(self, snapshot_id, element_id=None, client=None, point=None, is_current=lambda: True):
+                going.set()
+                deadline = time.monotonic() + 3
+                while is_current() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+
+            def after_act(self, ran=True):
+                pass
+        act = {"snapshot_id": "s0", "action": "press", "element_id": "3"}
+        acting = threading.Thread(target=lambda: done.append(leases.call(key, "desktop_act", act, guide=Going())),
+                                  daemon=True)
+        acting.start()
+        self.assertTrue(going.wait(2))
+        shell.log = []
+        self.assertEqual(self.say("等一下，我自己来")[0], 202)
+        acting.join(1)
+        self.assertEqual(done[-1]["error"]["code"], "stopped")
+        self.assertNotIn("desktop_act", shell.log)
+
     def test_the_users_next_turn_refuses_the_next_act_of_her_desktop_task(self):
         leases, key, shell = self.tasking()
         act = {"snapshot_id": "s0", "action": "press", "element_id": "3"}
@@ -697,12 +733,13 @@ class TurnTest(test_server.FeedServerCase):
                 self.assertTrue(self.server.claim_line(line_id, "（主动搭话）", recheck))
                 self.assertTrue(wait_for(lambda: not self.server._live_lines))
                 time.sleep(0.2)  # a clause sent to TTS would have arrived by now
-                self.assertEqual(checked, [True, holds])  # before the kernel runs, then before the first clause
-                [final] = [i["data"] for i in self.server.feed.since(0)
-                           if i["event"] == "line" and i["data"]["line_id"] == line_id and i["data"]["final"]]
-                self.assertEqual((final["cancelled"], rows[-1]["turn_id"], rows[-1]["state"]),
-                                 (not holds, line_id, "completed" if holds else "cancelled"))
+                self.assertEqual(checked, [True, holds])  # before the kernel runs, then before its first text
+                lines = [i["data"] for i in self.server.feed.since(0)
+                         if i["event"] == "line" and i["data"]["line_id"] == line_id]
+                self.assertEqual((lines[-1]["final"], lines[-1]["cancelled"], rows[-1]["turn_id"], rows[-1]["state"]),
+                                 (True, not holds, line_id, "completed" if holds else "cancelled"))
                 self.assertEqual([b["text"] for _, b in tts.bodies[sent:]], ["好久没动了。"] if holds else [])
+                self.assertEqual("".join(line["text_delta"] for line in lines), "好久没动了。" if holds else "")
 
     def test_a_line_shown_only_as_text_that_fails_its_delivery_check_shows_none_of_its_text(self):
         self.server.speech = None

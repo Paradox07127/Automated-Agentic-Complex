@@ -820,6 +820,28 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(m.look(window_id=77), (409, {"error": "permission_unavailable", "status": "unavailable"}))
         self.assertEqual(self.requests(), [])
 
+    def test_a_look_window_text_request_is_cancelled_by_cancel_and_by_withdraw(self):
+        m = self.manager(share_text=True)
+        _, first = m.look(window_id=77)
+        self.assertTrue(m.cancel(first["request_id"], "controls_read"))
+        seen = m.observation(first["request_id"])
+        self.assertEqual((seen["status"], seen["reason"]), ("cancelled", "controls_read"))
+        self.assertFalse(m.cancel(first["request_id"], "controls_read"), "settled already")
+        _, second = m.look(window_id=77)
+        m.withdraw("paused")
+        self.assertEqual(m.result(second["request_id"]), "cancelled")
+
+    def test_readable_refuses_what_capture_refuses_for_privacy_whatever_the_screenshot_and_text_settings(self):
+        m = self.manager()  # no screenshots, no window text
+        self.assertIsNone(m.readable(CODE["window_id"]))
+        self.assertIsNone(m.readable(77), "a window capture knows nothing of")
+        m.text(text(CODE, "x", incognito=True))
+        self.assertEqual(m.readable(CODE["window_id"]), "incognito")
+        m.text(text(KEYCHAIN, "x"))
+        self.assertEqual(m.readable(KEYCHAIN["window_id"]), "blacklisted")
+        m.secure_input(True)
+        self.assertEqual(m.readable(77), "secure_input")
+
     def test_look_window_image_asks_that_window_for_an_image(self):
         m = self.manager(FakeVision(), share_text=True)
         m.text(text(self.NOTES, LONG))
