@@ -372,6 +372,12 @@
       "result": {"state": "enum(granted|denied|notDetermined|notApplicable)"},
       "errors": []
     },
+    "permissions.owner": {
+      "group": "permissions", "platforms": ["macos"], "timeout_ms": 2000,
+      "params": {},
+      "result": {"app": "str?"},
+      "errors": []
+    },
     "clipboard.read": {
       "group": "clipboard", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {},

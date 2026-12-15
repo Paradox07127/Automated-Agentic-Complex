@@ -1,15 +1,30 @@
 import ApplicationServices
 import AVFoundation
 import CoreGraphics
+import Darwin
 import IOKit.hid
 import Speech
 import UserNotifications
+
+/// The process TCC charges this one's grants to (libsystem; no public counterpart).
+@_silgen_name("responsibility_get_pid_responsible_for_pid")
+private func responsiblePid(_ pid: pid_t) -> pid_t
 
 /// `permissions.status`, read without showing a system prompt, and
 /// `permissions.request`, which does. The grants belong to the helper's responsible process, the app that started it.
 enum Permissions {
     /// Off the main thread: AEDeterminePermissionToAutomateTarget can wait on the target app.
     static func status(_ params: [String: Any]) -> Outcome { .success(states()) }
+
+    /// `permissions.owner`: the app the system lists for the grants, the one the user drags into a privacy list. Started
+    /// from a terminal or another app's process, that app is the owner rather than the shell's own bundle.
+    static func owner(_ params: [String: Any]) -> Outcome {
+        var path = [CChar](repeating: 0, count: Int(4 * MAXPATHLEN))
+        guard proc_pidpath(responsiblePid(getpid()), &path, UInt32(path.count)) > 0 else { return .success(["app": NSNull()]) }
+        var url = URL(fileURLWithPath: String(cString: path))
+        while url.pathExtension != "app" && url.path != "/" { url.deleteLastPathComponent() }
+        return .success(["app": url.pathExtension == "app" ? url.path : NSNull()])
+    }
 
     static func states() -> [String: String] {
         [

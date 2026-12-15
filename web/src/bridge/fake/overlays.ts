@@ -1,6 +1,8 @@
-// What the fake bridge shows on the 调整镜头, 调整大小, 拍照 and annotation pages, which native fills with its own state.
-// `demo=edge` stands her against the right edge of the page; `demo=bust` opens 调整镜头 in 半身.
+// What the fake bridge shows on the 调整镜头, 调整大小, 拍照, annotation and 拖进系统设置 pages, which native fills with its own state.
+// `demo=edge` stands her against the right edge of the page; `demo=bust` opens 调整镜头 in 半身. On 拖进系统设置 `demo=play` flies the
+// card in, grants after 3 s and flies it back, again and again; `demo=granted` holds the success mark.
 import type { CameraOps, CameraOverlayState, CameraValue } from '../camera';
+import type { GrantGuideState, GrantOps } from '../grant';
 import type { PhotoOverlayState } from '../photo';
 import type { AnnotateOverlayState, Region } from '../desktop';
 import type { ResizeOps, ResizeOverlayState } from '../resize';
@@ -35,6 +37,36 @@ export const ANNOTATE_DEMO: AnnotateOverlayState = {
 };
 
 const done = async (): Promise<void> => {};
+
+/** A rounded square standing in for the app's icon. */
+const DEMO_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect x="8" y="8" width="112" height="112" rx="26" fill="#1c1c1c"/><path d="M40 88 64 34l24 54" fill="none" stroke="#ffe600" stroke-width="10" stroke-linejoin="round"/></svg>')}`;
+
+/** System Settings' window and the settings page's button on a 1280×800 page. */
+const GRANT_DEMO: GrantGuideState = {
+  phase: 'wait', kind: 'accessibility', app: 'Agentic Complex', icon: DEMO_ICON,
+  anchor: { x: 520, y: 90, width: 640, height: 520 }, from: { x: 120, y: 600, width: 96, height: 28 }, shown: true,
+};
+
+export function fakeGrant(query: () => URLSearchParams): GrantOps {
+  return {
+    onState: (cb) => {
+      const demo = query().get('demo');
+      if (demo === 'granted') return cb({ ...GRANT_DEMO, phase: 'granted' }), () => {};
+      cb(GRANT_DEMO);
+      if (demo !== 'play') return () => {};
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const loop = () => {
+        timers.push(setTimeout(() => cb({ ...GRANT_DEMO, phase: 'granted' }), 3000));
+        timers.push(setTimeout(() => cb({ ...GRANT_DEMO, phase: 'leave' }), 4100));
+        timers.push(setTimeout(() => (cb({ ...GRANT_DEMO }), loop()), 5600));
+      };
+      loop();
+      return () => timers.forEach(clearTimeout);
+    },
+    drag: done,
+    close: done,
+  };
+}
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Her frame at `scale`, feet on `ground`: centred on x, against the right edge with `edge`. */

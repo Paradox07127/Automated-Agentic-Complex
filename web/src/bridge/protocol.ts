@@ -12,8 +12,9 @@ import type { GuideOps } from './guide';
 import type { LogsOps } from './logs';
 import type { MmdOps } from './mmd';
 import type { OnboardingOps } from './onboarding';
-import type { PermissionKind, PermissionState, SystemSettingsPane } from './permissions';
+import type { DragGrantKind, PermissionKind, PermissionState, SystemSettingsPane } from './permissions';
 import type { PhotoOps } from './photo';
+import type { GrantOps } from './grant';
 import type { ResizeOps } from './resize';
 import type { ServiceId, ServicesOps } from './services';
 import type { SettingsOps } from './settings';
@@ -28,6 +29,7 @@ export type * from './character';
 export type * from './components';
 export type * from './computerUse';
 export type * from './desktop';
+export type * from './grant';
 export type * from './guide';
 export type * from './motionOverrides';
 export type * from './onboarding';
@@ -237,6 +239,9 @@ export interface AgenticComplexBridge {
     request(kind: PermissionKind): Promise<PermissionState>;
     /** Opens the system settings pane; requires `capabilities.systemSettings`. */
     openSettings(pane: SystemSettingsPane): Promise<void>;
+    /** macOS: opens the pane and a card under System Settings' window with the app to drag into its list, flying in from
+     *  `from` (the button, in screen points); resolves with the grant's state when the card leaves. */
+    guide(kind: DragGrantKind, from: { x: number; y: number; width: number; height: number }): Promise<PermissionState>;
   };
   /** Available only on the onboarding surface. */
   onboarding: OnboardingOps;
@@ -281,6 +286,7 @@ export interface AgenticComplexBridge {
   photo: PhotoOps;
   /** Her annotations' overlay page. */
   annotate: AnnotateOps;
+  grant: GrantOps;
   window: DesktopWindowOps & {
     /** `glass`: the page's card rects for native glass; a report without it removes the glass. */
     setInteractiveRegions(r: Region[], glass?: GlassRect[]): void;

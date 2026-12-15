@@ -126,6 +126,12 @@
     "copy": "Copy",
     "reveal": "Show in Finder"
   },
+  "grant": {
+    "drag": "Drag {{app}} into the list above",
+    "listed": "Already in the list? Turn on its switch",
+    "granted": "{{name}} allowed",
+    "dragLabel": "Drag {{app}}"
+  },
   "resize": {
     "size": "Size",
     "title": "Resize",

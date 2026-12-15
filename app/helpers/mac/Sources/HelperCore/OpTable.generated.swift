@@ -67,6 +67,7 @@ enum C12Ops {
         Op(name: "control.respond", platforms: .both, params: [("conn", "int+"), ("response", "obj")], optional: [], oneOf: []),
         Op(name: "permissions.status", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "permissions.request", platforms: .both, params: [("kind", "enum(accessibility|screenRecording|microphone|automation|browserAutomation|inputMonitoring|notifications)")], optional: [], oneOf: []),
+        Op(name: "permissions.owner", platforms: .mac, params: [], optional: [], oneOf: []),
         Op(name: "clipboard.read", platforms: .both, params: [], optional: [("first_only", "bool")], oneOf: []),
         Op(name: "apps.running", platforms: .both, params: [], optional: [("regular_only", "bool")], oneOf: []),
         Op(name: "apps.activate", platforms: .both, params: [], optional: [("pid", "int+"), ("app_id", "str+"), ("ancestors", "bool")], oneOf: ["pid", "app_id"]),

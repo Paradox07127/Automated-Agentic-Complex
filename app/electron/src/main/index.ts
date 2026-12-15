@@ -8,7 +8,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, release } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
 import { type ChildState, firstVoiceLaunch } from '../common/agentd.ts';
@@ -57,6 +57,7 @@ import { shellAttention } from './attention/shell.ts';
 import { shellRecorders, shellWatchers, surfaceLinkOptions } from './attention/watchers.ts';
 import { CameraOverlayWindow } from './camera/overlay.ts';
 import { PhotoOverlayWindow } from './camera/photo-overlay.ts';
+import { GrantGuide } from './grant/guide.ts';
 import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
@@ -95,7 +96,7 @@ import { watch } from './ops/events.ts';
 import { type OpsContext, registry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { sessionsRoute } from './ops/open.ts';
-import { helperStatus } from './ops/permissions.ts';
+import { helperStatus, readGrant } from './ops/permissions.ts';
 import { saveSettings, settingsOps } from './ops/settings.ts';
 import { coalescedRestart, ProcessHistory, processState } from './ops/supervisor.ts';
 import { runAgentdTool } from './ops/tools.ts';
@@ -438,6 +439,8 @@ let resizeOverlay: ResizeOverlayWindow | null = null;
 let photoOverlay: PhotoOverlayWindow | null = null;
 /** Her annotations' window, kept to end it at quit and when she hides. */
 let annotationOverlay: AnnotationOverlayWindow | null = null;
+/** 拖进系统设置's window (macOS with the helper), kept to end it at quit. */
+let grantGuide: GrantGuide | null = null;
 const renderer = config && new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: () => readObject(configPath), state: () => readObject(join(config!.supportDir, 'state.json')),
   // The last character a switch remembered, as at the app's launch.
@@ -1105,7 +1108,7 @@ function surfaceOps(surface: Surface): ReadonlyMap<string, Handler<PageSession>>
 /** Each overlay's `stack` ops, made at its first open, once what they read is up, and kept for the window it makes again at
  *  each open: a registry's feed source stays subscribed to the store. */
 const overlayRegistries = new Map<string, ReadonlyMap<string, Handler<PageSession>>>();
-function overlayOps(overlay: 'camera' | 'resize' | 'photo' | 'annotate'):ReadonlyMap<string, Handler<PageSession>> {
+function overlayOps(overlay: 'camera' | 'resize' | 'photo' | 'annotate' | 'grant'):ReadonlyMap<string, Handler<PageSession>> {
   let ops = overlayRegistries.get(overlay);
   if (ops === undefined) overlayRegistries.set(overlay, ops = surfaceOps('stack'));
   return ops;
@@ -1259,6 +1262,7 @@ function opsContext(surface: Surface): OpsContext {
     look: surface === 'main' ? (agentdClient === null ? null : agentdLook(agentdClient, log))
       : context && (() => context.look()),
     computerUse: control,
+    grantGuide,
     log,
   };
 }
@@ -1664,6 +1668,7 @@ app.on('will-quit', (e) => {
   resizeOverlay?.stop();
   photoOverlay?.stop();
   annotationOverlay?.stop();
+  grantGuide?.stop();
   titleOverlay?.stop();
   placer?.stop();
   sharedBlacklist?.stop();
@@ -1861,6 +1866,41 @@ void app.whenReady().then(async () => {
   });
   // The panels' pages load from the scheme, and their ops are the main window's test cards' target.
   startDesktop();
+  if (helper && serve && shellPlatform() === 'mac') {
+    const ask = async (op: string, params: Record<string, unknown> = {}) => {
+      const r = await helper.request(op, params);
+      return r.ok ? r.result : null;
+    };
+    grantGuide = new GrantGuide({
+      url: `${ORIGIN}/stack.html#/grant`,
+      makeWindow: () => {
+        const win = new BrowserWindow({ ...overlayOptions(), width: 100, height: 100,
+          webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+        makeOverlay(win, 'camera', macAddon);
+        guardWebContents(win.webContents, 'stack', webGuard);
+        return win;
+      },
+      register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
+      unregister: (id) => pages.delete(id),
+      get baseOps() { return overlayOps('grant'); },
+      cursor: () => screen.getCursorScreenPoint(),
+      workArea: (r) => screen.getDisplayMatching(r).workArea,
+      settingsWindow: async () => {
+        const list = (await ask('windows.list', { layer0_only: true, include_titles: true }))?.windows as
+          Array<{ app_id?: string | null; bounds: Rectangle }> | undefined;
+        // Front to back; the front one is the window the user works in. Its sheets and the panel list are smaller windows.
+        const at = list?.findIndex((w) => w.app_id === 'com.apple.systempreferences' && w.bounds.width >= 320 && w.bounds.height >= 240) ?? -1;
+        return at < 0 ? null : { bounds: list![at]!.bounds, front: at === 0 };
+      },
+      state: (kind) => readGrant({ helper, log }, kind),
+      owner: async () => {
+        const path = (await ask('permissions.owner'))?.app;
+        if (typeof path !== 'string') return null;
+        const icon = await nativeImage.createThumbnailFromPath(path, { width: 128, height: 128 }).catch(() => app.getFileIcon(path, { size: 'normal' }));
+        return { path, name: basename(path, '.app'), icon };
+      },
+    });
+  }
   syncHotkeys();
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState]]);

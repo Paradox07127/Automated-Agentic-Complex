@@ -8647,6 +8647,12 @@ export interface Resources {
       "copy": "拷贝",
       "reveal": "在 Finder 中显示"
     },
+    "grant": {
+      "drag": "把 {{app}} 拖到上方列表",
+      "listed": "列表里已有它：打开它旁边的开关",
+      "granted": "已允许{{name}}",
+      "dragLabel": "拖动 {{app}}"
+    },
     "resize": {
       "size": "大小",
       "title": "调整大小",

@@ -81,6 +81,7 @@ enum Ops {
             "system.usage": Handler(onMain: false, run: SystemUsage.usage),
             "permissions.status": Handler(onMain: false, run: Permissions.status),
             "permissions.request": Handler(onMain: false, run: { Permissions.request($0, .live) }),
+            "permissions.owner": Handler(onMain: false, run: Permissions.owner),
         ]
         // SpeechAnalyzer is macOS 26 and later; below it hello leaves these ops out and they answer unsupported.
         if #available(macOS 26, *) {

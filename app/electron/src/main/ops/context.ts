@@ -13,6 +13,7 @@ import type { AgentdClient } from '../agentd/client.ts';
 import type { AgentStore } from '../agentd/store.ts';
 import type { ComponentInUse } from '../components.ts';
 import type { ServiceActionResult } from '../services/supervisor.ts';
+import type { GrantGuide } from '../grant/guide.ts';
 import type { HelperReply } from '../helper/client.ts';
 import type { CharacterHold, CharacterSwitch } from '../../common/switch.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
@@ -169,6 +170,8 @@ export interface OpsContext {
   look?: (() => Promise<LookResult>) | null;
   /** The computer control host; null or absent leaves `computerUse.*` unimplemented. */
   computerUse?: ComputerUseHost | null;
+  /** 拖进系统设置 (src/main/grant/guide.ts); null or absent leaves `permissions.guide` unimplemented. */
+  grantGuide?: Pick<GrantGuide, 'open'> | null;
   /** Opens the first-run guide's window or brings it front; null or absent leaves `open_onboarding` unimplemented. */
   openOnboarding?: (() => void) | null;
   /** Quits the app (`app.action('quit')`); null or absent leaves it unimplemented. */

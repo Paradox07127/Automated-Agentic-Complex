@@ -80,6 +80,7 @@ inline const std::vector<Op>& ops() {
         {"control.respond", Platforms::both, {{"conn", "int+"}, {"response", "obj"}}, {}, {}},
         {"permissions.status", Platforms::both, {}, {}, {}},
         {"permissions.request", Platforms::both, {{"kind", "enum(accessibility|screenRecording|microphone|automation|browserAutomation|inputMonitoring|notifications)"}}, {}, {}},
+        {"permissions.owner", Platforms::mac, {}, {}, {}},
         {"clipboard.read", Platforms::both, {}, {{"first_only", "bool"}}, {}},
         {"apps.running", Platforms::both, {}, {{"regular_only", "bool"}}, {}},
         {"apps.activate", Platforms::both, {}, {{"pid", "int+"}, {"app_id", "str+"}, {"ancestors", "bool"}}, {"pid", "app_id"}},

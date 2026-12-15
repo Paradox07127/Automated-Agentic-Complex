@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { Capabilities } from '../../src/bridge/protocol';
 import type { WireRuntimePublic } from '../../src/domain/wire';
-import { WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { PERMISSIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative, routes } from '../../src/mock/settings';
 import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/settings/ctx';
 import type { Native } from '../../src/pages/settings/native';
@@ -228,6 +228,24 @@ describe('settings › 隐私与数据 › 系统权限', () => {
     expect(request).toHaveBeenCalledWith('automation');
     expect(screen.getByTestId('toast').textContent).toContain('自动化');
     expect(screen.getByRole('button', { name: '重新检测' })).toBeTruthy();
+  });
+
+  it('flies the drag card from「打开系统设置」for a list that takes the app, and reads the row again once it is granted', async () => {
+    const perms = window.agenticComplex!.permissions;
+    const guide = vi.spyOn(perms, 'guide').mockResolvedValue('granted');
+    const open = vi.spyOn(perms, 'openSettings');
+    const recheck = vi.fn(async () => 'granted' as const);
+    render(
+      <SettingsHost native={native} perms={PERMISSIONS.map((p) => ({ ...p, state: p.kind === 'accessibility' ? 'notDetermined' : 'granted' }))} recheckPerms={recheck}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    await unfold();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开系统设置' })));
+    expect(guide).toHaveBeenCalledWith('accessibility', expect.objectContaining({ width: expect.any(Number), height: expect.any(Number) }));
+    expect(open).not.toHaveBeenCalled();
+    expect(recheck).toHaveBeenCalledWith('accessibility');
+    expect(screen.getByTestId('toast').textContent).toContain('已授予');
   });
 
   it('disables「去系统设置」when the shell cannot open system settings', async () => {

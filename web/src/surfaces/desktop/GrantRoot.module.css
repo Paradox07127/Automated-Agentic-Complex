@@ -1,0 +1,270 @@
+/* The page covers the screen of System Settings' window; only the card takes the pointer (data-region). */
+.root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* The shared card as one row: the icon's slot, then the words; it follows System Settings' window as the window moves. */
+.root .card {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  min-width: 300px;
+  padding: 14px 22px 14px 14px;
+  transform-origin: 50% 50%;
+  transition: left 150ms linear, top 150ms linear, opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 0s;
+}
+
+.card[data-hidden] {
+  opacity: 0;
+  visibility: hidden;
+  transition: left 150ms linear, top 150ms linear, opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
+}
+
+/* The icon's slot: the icon to pick up, with the way up drawn over it. Picked up, the slot keeps a dashed outline of it. */
+.slot {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition: box-shadow 160ms var(--ef-ease-g-fade);
+}
+
+.icon {
+  width: 56px;
+  height: 56px;
+  cursor: grab;
+  filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, .45));
+  transition: transform 220ms var(--ef-ease-snap), filter 220ms var(--ef-ease-snap), opacity 160ms var(--ef-ease-g-fade);
+}
+
+.icon:hover {
+  transform: translate(-1px, -3px) scale(1.07);
+  filter: drop-shadow(4px 8px 8px rgba(0, 0, 0, .5));
+}
+
+.icon:active {
+  cursor: grabbing;
+  transform: scale(.95);
+  filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, .45));
+  transition-duration: 90ms;
+}
+
+.slot[data-lifted] {
+  box-shadow: inset 0 0 0 1.5px var(--ef-line-strong);
+  background: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--ef-text-1) 7%, transparent) 5px 6.5px);
+}
+
+.slot[data-lifted] .icon {
+  opacity: .28;
+  transform: scale(.9);
+}
+
+/* Two chevrons rising off the icon toward the list above, one after the other. */
+.hint {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  display: grid;
+  width: 16px;
+  height: 18px;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.hint svg {
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 10px;
+  fill: none;
+  stroke: var(--ef-accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  animation: grant-rise 1.6s var(--ef-ease-g-enter) infinite;
+}
+
+.hint svg + svg {
+  animation-delay: .32s;
+}
+
+.slot[data-lifted] .hint,
+.card[data-granted] .hint {
+  display: none;
+}
+
+@keyframes grant-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  30% {
+    opacity: 1;
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* Granted: a ring spreads from the icon and the mark springs in at its lower right corner. */
+.ring,
+.check {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.ring {
+  inset: 4px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 2px var(--ef-accent);
+}
+
+.check {
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ef-accent);
+  box-shadow: 2px 3px 4px rgba(0, 0, 0, .45);
+  transform: scale(0);
+}
+
+.check svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--ef-on-accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 14;
+  stroke-dashoffset: 14;
+}
+
+.card[data-granted] .ring {
+  animation: grant-ring 700ms var(--ef-ease-g-enter) forwards;
+}
+
+.card[data-granted] .check {
+  opacity: 1;
+  animation: grant-pop 460ms cubic-bezier(.3, 1.6, .5, 1) 80ms forwards;
+}
+
+.card[data-granted] .check svg {
+  animation: grant-tick 260ms var(--ef-ease-g-enter) 300ms forwards;
+}
+
+.card[data-granted] .icon {
+  cursor: default;
+  transform: none;
+}
+
+@keyframes grant-ring {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes grant-pop {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes grant-tick {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 500 12px / 1.4 var(--ef-font-sans);
+  color: var(--ef-text-2);
+}
+
+.words b {
+  font: 700 14px / 1.35 var(--ef-font-sans);
+  color: var(--ef-text-1);
+}
+
+.card[data-granted] .words b {
+  animation: grant-words 240ms var(--ef-ease-g-enter);
+}
+
+@keyframes grant-words {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* ✕ on the top right corner, on hover or focus only; hidden, it is no region. */
+.close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  translate: 50% -50%;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 150ms;
+}
+
+.card:hover .close,
+.card:focus-within .close {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint svg {
+    animation: none;
+    opacity: 1;
+  }
+
+  .hint svg + svg {
+    display: none;
+  }
+
+  .icon,
+  .icon:hover,
+  .icon:active {
+    transform: none;
+    transition: opacity 160ms var(--ef-ease-g-fade);
+  }
+
+  .card[data-granted] .ring {
+    animation: none;
+  }
+
+  .card[data-granted] .check,
+  .card[data-granted] .check svg {
+    animation-duration: 1ms;
+    animation-delay: 0s;
+  }
+}

@@ -5,6 +5,8 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
+import { DRAG_GRANTS } from '../grant/guide.ts';
+import { finite } from '../interactive-overlay.ts';
 import { grantPrompts } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 
@@ -33,6 +35,12 @@ export async function helperStatus(ctx: Pick<OpsContext, 'helper' | 'log'>): Pro
   if (reply.ok) return reply.result;
   ctx.log(`helper permissions.status failed code=${reply.error.code}`);
   return null;
+}
+
+/** One grant's protocol.ts `PermissionState` now. */
+export async function readGrant(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: string): Promise<string> {
+  const status = await helperStatus(ctx);
+  return status ? webState(kind, status[kind], ctx.helper) : 'unsupported';
 }
 
 /** `permissions.request` for one of the helper's kinds; its state, or null when the helper did not answer. */
@@ -74,11 +82,12 @@ const PANES: Record<ShellPlatform, Record<string, string>> = {
   windows: { microphone: 'ms-settings:privacy-microphone', notifications: 'ms-settings:notifications' },
 };
 
-/** Opens a protocol.ts `SystemSettingsPane`; throws when there is none or it did not open. */
-export async function openSettings(ctx: OpsContext, pane: string): Promise<void> {
+/** Opens a protocol.ts `SystemSettingsPane`; throws when there is none or it did not open. Without `ask` the screen
+ *  recording and accessibility panes open without the app asking first, which the guide's drag stands in for. */
+export async function openSettings(ctx: OpsContext, pane: string, ask = true): Promise<void> {
   const platform = ctx.platform ?? 'mac', url = PANES[platform][pane];
   // These two panes list the app only after it asked once.
-  if (grantPrompts(platform) && (pane === 'screenRecording' || pane === 'accessibility')) await helperRequest(ctx, pane);
+  if (ask && grantPrompts(platform) && (pane === 'screenRecording' || pane === 'accessibility')) await helperRequest(ctx, pane);
   try {
     if (url === undefined) throw new Error(`no page for ${pane}`);
     await ctx.shell.openExternal(url);
@@ -102,6 +111,14 @@ export function permissionsOps(ctx: OpsContext): Ops {
       if (!prompts && kind === 'notifications') return 'unsupported';
       const state = await helperRequest(ctx, kind);
       return state === null ? 'unsupported' : webState(kind, state, ctx.helper);
+    },
+    'permissions.guide': async ([kind, from]) => {
+      if (typeof kind !== 'string' || !DRAG_GRANTS.includes(kind)) throw new BridgeFailure('invalid_args', 'permission kind');
+      const r = from as Record<string, unknown> | null;
+      if (!finite(r?.x, r?.y, r?.width, r?.height)) throw new BridgeFailure('invalid_args', '{x, y, width, height}');
+      if (!ctx.grantGuide) throw new BridgeFailure('not_implemented', 'permissions.guide');
+      await openSettings(ctx, kind, false);
+      return ctx.grantGuide.open(kind, { x: r!.x as number, y: r!.y as number, width: r!.width as number, height: r!.height as number });
     },
     'permissions.openSettings': async ([pane]) => {
       if (typeof pane !== 'string' || !(PERMISSION_KINDS.includes(pane) || pane === 'loginItems')) {

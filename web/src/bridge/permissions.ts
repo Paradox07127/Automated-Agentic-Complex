@@ -8,6 +8,9 @@ export type PermissionKind =
   | 'inputMonitoring'
   | 'notifications';
 
+/** The grants whose System Settings list takes a dragged app (`permissions.guide`). */
+export type DragGrantKind = Extract<PermissionKind, 'accessibility' | 'screenRecording' | 'inputMonitoring'>;
+
 export type PermissionState = 'granted' | 'denied' | 'notDetermined' | 'unsupported';
 
 /** System settings panes the UI can open: every permission plus login items. */

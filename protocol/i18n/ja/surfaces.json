@@ -121,6 +121,12 @@
     "copy": "コピー",
     "reveal": "Finder で表示"
   },
+  "grant": {
+    "drag": "{{app}} を上のリストへドラッグ",
+    "listed": "リストにある場合は横のスイッチをオン",
+    "granted": "{{name}}を許可しました",
+    "dragLabel": "{{app}} をドラッグ"
+  },
   "resize": {
     "size": "サイズ",
     "title": "サイズ調整",
