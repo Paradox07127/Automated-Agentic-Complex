@@ -75,6 +75,13 @@ test('--no-attention starts no computer control: the helper gets no control.list
   } finally { h.done(); }
 });
 
+test('--control starts computer control beside --no-attention', () => {
+  const h = setup({ argv: ['electron', '.', '--no-attention', '--control'] });
+  try {
+    assert.notEqual(h.control, null);
+  } finally { h.done(); }
+});
+
 test("each helper hello asks control.listen for this platform's endpoint of the support dir", async () => {
   const h = setup();
   try {

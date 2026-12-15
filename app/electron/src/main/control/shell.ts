@@ -9,7 +9,8 @@ import { shellPlatform } from '../platform/index.ts';
 import { ControlHost, type ControlPorts } from './host.ts';
 
 export interface ShellControlOptions {
-  /** The shell's arguments: `--no-attention` (test and host runs) starts no control, so no window is read or acted on. */
+  /** The shell's arguments: `--no-attention` (test and host runs) starts no control, so no window is read or acted on,
+   *  unless `--control` asks for it: control reads only the window agentd names. */
   argv: readonly string[];
   helper: ControlPorts['helper'];
   /** Shared blacklist file. */
@@ -53,9 +54,9 @@ export function savedPlugins(path: string, saved: ShellControlOptions['saved']):
   };
 }
 
-/** Idle until the helper's first hello, which asks for the endpoint; null with `--no-attention`. */
+/** Idle until the helper's first hello, which asks for the endpoint; null with `--no-attention` and no `--control`. */
 export function shellControl(o: ShellControlOptions): ControlHost | null {
-  if (o.argv.includes('--no-attention')) return null;
+  if (o.argv.includes('--no-attention') && !o.argv.includes('--control')) return null;
   const host = new ControlHost({
     helper: o.helper, endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedPlugins(o.configPath, o.saved),
     blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, now: Date.now, newId: () => randomUUID(), log: o.log,

@@ -715,7 +715,7 @@ store?.subscribe((e) => turnMarks?.feed(e));
 store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   (line) => appendLog(config!.supportDir, 'companion', line)));
 store?.subscribe((e) => handleAnnotations(e, annotationOverlay, (line) => appendLog(config!.supportDir, 'companion', line)));
-const sharedBlacklist = config && !process.argv.includes('--no-attention')
+const sharedBlacklist = config && (!process.argv.includes('--no-attention') || process.argv.includes('--control'))
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json')).watch()
   : null;
 let axWatch: AxWatchMux | null = null;
@@ -870,7 +870,7 @@ const windowHandover = config && helper ? shellWindowHandover({ argv: process.ar
   helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }) : null;
 /** The computer control host over the helper (src/main/control/shell.ts), for agentd's desktop tools, whatever the plug-ins:
  *  it refuses reading while screen_reading and computer_use are off in config.json and acting while computer_use is off; none
- *  with `--no-attention`. */
+ *  with `--no-attention` unless `--control` is given. */
 const control = config && helper && sharedBlacklist ? shellControl({
   argv: process.argv, helper, blacklist: sharedBlacklist, supportDir: config.supportDir, configPath,
   saved: (path) => loadConfig(path),

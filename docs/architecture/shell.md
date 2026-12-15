@@ -42,7 +42,7 @@
 - vite 的回答带开发 CSP：脚本和样式加 `'unsafe-inline'`，`connect-src` 放开 vite 的 HMR websocket。vite 要带 `EF_DEV_HMR_PORT=<端口>` 启动（`web/vite.config.ts`），因为协议 URL 里没有端口。
 - 每个页面文档在 `companion.log` 记一行 `DEV_WEB <页面> <- <vite 地址> <状态>`。
 
-`--quit-after <秒>`（1–600）到时记一行 `QUIT_AFTER …`，再像托盘的「退出」一样退出。`--no-push-to-talk` 不建按住说话；`--no-attention` 不采样用户的窗口、不注册全局热键。开发控制台默认带这两个参数，见[开发](../development.md#开发运行dev-console)。
+`--quit-after <秒>`（1–600）到时记一行 `QUIT_AFTER …`，再像托盘的「退出」一样退出。`--no-push-to-talk` 不建按住说话；`--no-attention` 不采样用户的窗口、不注册全局热键，也不建电脑控制；同时带 `--control` 时仍建电脑控制（它只读 agentd 点名的那个窗口）。开发控制台默认带这两个参数，见[开发](../development.md#开发运行dev-console)。
 
 ## 从 app 包启动
 

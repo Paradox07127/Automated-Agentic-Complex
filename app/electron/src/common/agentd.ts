@@ -253,7 +253,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
   if (ctx.uiLanguage !== undefined) args.push('--ui-language', ctx.uiLanguage);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
-  if (config.plugins.computer_use) {
+  if (config.plugins.screen_reading || config.plugins.computer_use) {
     args.push('--computer-control-socket', controlEndpoint(config.supportDir, ctx.platform ?? 'mac', ctx.uid));
   }
   for (const id of SERVICE_IDS) {

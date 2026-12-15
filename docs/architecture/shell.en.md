@@ -42,7 +42,7 @@
 - Vite's answers carry a dev CSP: scripts and styles allow `'unsafe-inline'`, and `connect-src` admits vite's HMR websocket. Start vite with `EF_DEV_HMR_PORT=<port>` (`web/vite.config.ts`), because the scheme URL has no port.
 - Each page document logs one line `DEV_WEB <page> <- <vite url> <status>` in `companion.log`.
 
-`--quit-after <seconds>` (1–600) logs a `QUIT_AFTER …` line when the time is up, then quits as the tray's 退出 (Quit) does. `--no-push-to-talk` builds no push-to-talk; `--no-attention` samples none of the user's windows and registers no global hot key. The Dev Console passes both by default; see [development and releases](../development.en.md#local-development-dev-console).
+`--quit-after <seconds>` (1–600) logs a `QUIT_AFTER …` line when the time is up, then quits as the tray's 退出 (Quit) does. `--no-push-to-talk` builds no push-to-talk; `--no-attention` samples none of the user's windows, registers no global hot key and builds no computer control; with `--control` beside it computer control is still built (it reads only the window agentd names). The Dev Console passes both by default; see [development and releases](../development.en.md#local-development-dev-console).
 
 ## Launch from the app bundle
 

@@ -140,6 +140,8 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
   has(base, '--gsv-variant', 'v5turbo');
   has(agentdArguments(config({ gsv_variant: 'v5dev' }), ctx), '--gsv-variant', 'v5dev');
   assert.ok(!base.includes('--computer-control-socket'));
+  // Her reading desktop tools go through the same socket with screen reading alone.
+  has(agentdArguments(config({ plugins: { screen_reading: true } }), ctx), '--computer-control-socket', '/s/run/computer-control.sock');
   assert.ok(!base.includes('--ui-language'));
   has(agentdArguments(config(), { ...ctx, uiLanguage: 'ja' }), '--ui-language', 'ja');
   const all = agentdArguments(config({
