@@ -22,7 +22,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   conn_gone.
 - cancel on each side of a request's commit point: a mic.start cancelled while a fresh helper loads the recognizer
   leaves no session, so the next one records. With a
-  desktop: a control.act press cancelled while the test window's thread sleeps never presses; a set_value cancelled
+  desktop: a control.act press cancelled while the test window's thread sleeps never presses, nor, with PUMPING_APP in
+  front, brings the test window to the front; a set_value cancelled
   while the edit's text change sleeps (after the action went out) answers its effect and cancel answers false; an
   ax.watch replacement cancelled while its focus read waits leaves the old watch sending; ax.focused, which commits as
   it starts, is not stopped by a cancel.
@@ -35,11 +36,11 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   during it, which gives ptt.typed once, and a hold without one, which does not;
   mic.start answers locale_unsupported, mic_busy and not_recording where
   due, and records (no_audio_device or permission_denied where the machine has no usable microphone) with mic.level
-  for level_events. With an empty models directory speech.model says missing with the model's bytes (unsupported for a
+  for level_events. With an empty models directory speech.model says missing with the model's bytes and both hosts, github.com alone with only Silero's file missing (unsupported for a
   language SenseVoice lacks), mic.start answers model_missing and speech.fetch locale_unsupported for such a language. A Chinese and an English sentence spoken to 16 kHz WAVs by Windows' SAPI voices (System.Speech)
   go through the recognizer (ac-helper.exe --transcribe) and must come back with their words; the Chinese one played
   as the microphone (AC_HELPER_MIC_WAV) must give mic.level, speech.partial and mic.stop's text, and with
-  end_silence_ms one mic.silence heard true after it; a silent WAV with no_speech_ms one heard false. Every helper of the
+  end_silence_ms one mic.silence heard true after it, or at the 60 s cap for an end_silence_ms past it; a silent WAV with no_speech_ms one heard false. Every helper of the
   replay keeps the model in MODELS (AC_HELPER_MODELS_DIR), under the checkout, so the first run downloads it.
 - input.watch with AC_HELPER_INPUT_PROBE: the helper feeds its Raw Input path control.act's click, wheel turn and key
   tagged INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
@@ -76,14 +77,14 @@ no title or value) inside the window, the button's and the check box's with AXPr
 or the empty pane (its check box and button go under the window's line) or for the static text of the button's own
 name in that button, which ax.window_tree lists; the focused edit with its selection, the pointer a line only while
 the cursor is over the window, and a whole PNG for include_image; against its own snapshot an empty diff; without
-include_text the same lines without names, values or selection; with the password edit focused the window's line as
+include_text the same lines without names, values or selection, also against a snapshot with them (full); with the password edit focused the window's line as
 focused and no selection. control.read reads the edit; a click outside the window is invalid_point and voids nothing; with the edit made a
 password edit (ES_PASSWORD) after the snapshot set_value and read are secure_element; set_value is confirmed, a second
 act right after it waits out the 250 ms and finds its snapshot stale, as does a read, a new snapshot reads the new
 text back and, against the snapshot the action ended, is one ~ line with it; press on the button with PUMPING_APP in
 front brings the test window to the front, is confirmed or unverifiable and the window gets its WM_COMMAND, press on
 the check box checks it, and control.read reads the check box as 0 before and 1 after; select by text and by start and
-length is confirmed and is the edit's selection, of a text the edit lacks or past its end invalid_range, on the button
+length is confirmed and is the edit's selection, after a surrogate pair too (or refused), of a text the edit lacks or past its end invalid_range, on the button
 unsupported_action; insert_text by element_id and at the focus replaces the edit's selection by its value, confirmed;
 a second helper finds a live snapshot id stale; no line holds the password edit's text. set_value on the combo
 window's editable combo box, with the focus on the window's button, is confirmed and reaches the box's owner, which
@@ -105,7 +106,9 @@ window over it and records, and a scroll with PUMPING_APP in front brings the te
 drag ending outside the window, alt+f4, the Windows key (cmd), a
 modifier twice and an empty insert_text are refused, key and insert_text with the password edit focused are
 secure_element, a key with LOCKED_APP in front foreground_required and a key on the Send button while it hands the
-focus on to the edit action_refused, all recording nothing; a key with PUMPING_APP in front brings the test window to
+focus on to the edit action_refused, to a password edit inside it secure_element, and one whose focus the
+window's thread takes 2 s to answer timeout, all recording nothing (that one also after the thread wakes); a key on the
+edit with no control focused records the key; a key with PUMPING_APP in front brings the test window to
 the front and records; right_click records the
 move and the secondary button, double_click the primary twice, drag the primary down, drag_steps moves to its end
 and the up there over drag_ms, key ctrl+shift+a the modifiers down, the key down and up and the modifiers up, key
@@ -168,6 +171,9 @@ FOCUS_FIELDS = ('focus_role', 'focus_native_role', 'focus_window_role', 'focus_w
 VOICE = {'speech.model', 'speech.fetch', 'mic.devices', 'mic.start', 'mic.stop', 'ptt.register', 'ptt.unregister'}
 MODELS = REPO / '.local/cache/helper-models'
 MODEL_FILES = {'model.int8.onnx': 239233841, 'tokens.txt': 315894, 'silero_vad.onnx': 643854}  # ops_voice.cpp's kModel
+MODEL_DIR = 'sensevoice-c71f0ce0'  # under AC_HELPER_MODELS_DIR, named by the start of model.int8.onnx's sha256
+ALL_SOURCES = 'huggingface.co, github.com'  # speech.model's source when every file, or none, is missing
+SESSION_CAP_S = 60  # ops_voice.cpp's kMaxSessionSamples in seconds
 # (SAPI culture, sentence, words the recognizer must return) for the TTS check.
 SPEECH = (('zh-CN', '今天天气很好，我们去公园散步。', ('天气', '公园')),
           ('en-US', 'Please open the settings window and check the microphone.', ('settings', 'microphone')))
@@ -212,8 +218,10 @@ COMBO_ID, COMBO_BUTTON_ID = 110, 111
 NAMED_LABEL = '密码'
 NAMED_TEXT = 'c12-replay-named-4Kp'
 NAMED_LABEL_ID, NAMED_ID = 104, 105
-WM_FOCUS_CONTROL = 0x8000  # WM_APP; wParam is EDIT_ID or PASSWORD_ID
+WM_FOCUS_CONTROL = 0x8000  # WM_APP; wParam is EDIT_ID or PASSWORD_ID, or 0 for no control
 WM_HANG = 0x8001  # wParam: milliseconds the window's thread sleeps, answering no message meanwhile
+WM_SECRET = 0x8002  # wParam 1 makes the password edit inside send (secret), 0 destroys it
+SECRET_ID = 112
 # A combo the replay holds with RegisterHotKey for one ptt.register, and its hot key id.
 TAKEN_COMBO, TAKEN_ID = 'control+option+shift+f9', 0x4321
 INPUT_MARKER = 0x44464355  # win32.h's kInputMarker, the dwExtraInfo of control.act's input
@@ -482,7 +490,9 @@ class TestWindow:
         self.crowd_buttons = []
         self.clicks = 0
         self.slow_change = 0  # seconds the window's thread sleeps on each change of the edit's text
-        self.bounce = False  # send hands the keyboard focus on to edit as it takes it
+        self.bounce = None  # the control send hands the keyboard focus on to as it takes it
+        self.slow_focus = 0  # seconds the window's thread sleeps as send takes the keyboard focus
+        self.secret = None  # a password edit inside send, while WM_SECRET has made it
         self.adopted = COMBO_TEXT  # the combo box's text as its owner last took it
         self.combo_codes = []  # the combo box's notification codes since reset_combo
         self.combo_bounce = False  # combo hands the keyboard focus on to combo_button as it takes it
@@ -531,8 +541,18 @@ class TestWindow:
                 return 0
             if msg == 0x0111 and hwnd == self.hwnd and wparam == BUTTON_ID:  # WM_COMMAND, BN_CLICKED (0) << 16
                 self.clicks += 1
-            if msg == 0x0111 and hwnd == self.pane and wparam == 6 << 16 | SEND_ID and self.bounce:  # BN_SETFOCUS
-                user32.SetFocus(self.edit)
+            if msg == 0x0111 and hwnd == self.pane and wparam == 6 << 16 | SEND_ID and (self.bounce or self.slow_focus):
+                time.sleep(self.slow_focus)  # BN_SETFOCUS
+                if self.bounce:
+                    user32.SetFocus(self.bounce)
+                return 0
+            if msg == WM_SECRET and hwnd == self.hwnd:
+                if wparam:
+                    self.secret = user32.CreateWindowExW(0, 'EDIT', PASSWORD_TEXT, style | 0x0020, 60, 4, 32, 16,
+                                                         self.send, SECRET_ID, instance, None)
+                else:
+                    user32.DestroyWindow(self.secret)
+                    self.secret = None
                 return 0
             if msg == 0x0111 and hwnd == self.hwnd and wparam == 0x0300 << 16 | EDIT_ID and self.slow_change:
                 time.sleep(self.slow_change)  # EN_CHANGE: the edit's WM_SETTEXT returns after this
@@ -553,6 +573,9 @@ class TestWindow:
                     return 0
             if msg == WM_FOCUS_CONTROL and hwnd == self.combo_window:
                 user32.SetFocus(self.combo_button)
+                return 0
+            if msg == WM_FOCUS_CONTROL and hwnd == self.hwnd and not wparam:
+                user32.SetFocus(None)
                 return 0
             if msg == WM_FOCUS_CONTROL and hwnd == self.hwnd:
                 # SetFocus works on this thread's windows only. EM_SETSEL: SELECTED in the edit, all of the password.
@@ -673,8 +696,13 @@ class TestWindow:
         return user.GetForegroundWindow() == self.hwnd
 
     def focus_control(self, control):
-        """Moves the keyboard focus to the edit (EDIT_ID) or the password edit (PASSWORD_ID) and sets its selection."""
+        """Moves the keyboard focus to the edit (EDIT_ID) or the password edit (PASSWORD_ID) and sets its selection, or
+        off every control (0)."""
         user32().SendMessageW(self.hwnd, WM_FOCUS_CONTROL, control, 0)
+
+    def secret_in_send(self, on):
+        """Makes a password edit with PASSWORD_TEXT inside send (secret), or destroys it."""
+        user32().SendMessageW(self.hwnd, WM_SECRET, 1 if on else 0, 0)
 
     def hang(self, seconds):
         """The windows' thread sleeps for seconds from now: UIA's calls into the test window wait meanwhile."""
@@ -1264,7 +1292,7 @@ def check_voice(checks, name, request, got):
         checks.expect(isinstance((result or {}).get('unregistered'), bool), f'{name} succeeds', f'answer {got!r:.300}')
     elif op == 'speech.model':
         result = result or {}
-        checks.expect(result.get('source') == 'huggingface.co'
+        checks.expect(result.get('source') in (ALL_SOURCES, 'huggingface.co', 'github.com')
                       and (result.get('state'), result.get('bytes') is None) in (('ready', True), ('missing', False)),
                       f'{name} is ready, or missing with its bytes', f'answer {got!r:.300}')
     elif op == 'speech.fetch':
@@ -1345,9 +1373,9 @@ def voice(exe, checks):
 
 
 def voice_model(exe, checks):
-    """With an empty models directory: speech.model says missing with the model's bytes, and unsupported for a language
-    SenseVoice lacks; mic.start answers model_missing, speech.fetch locale_unsupported for that language. Downloads
-    nothing."""
+    """With an empty models directory: speech.model says missing with the model's bytes and both hosts, and unsupported
+    for a language SenseVoice lacks; mic.start answers model_missing, speech.fetch locale_unsupported for that language.
+    Downloads nothing. With SenseVoice's files there and Silero's not, speech.model names github.com alone."""
     empty = REPO / '.local/cache' / f'helper-models-none-{os.getpid()}'
     shutil.rmtree(empty, ignore_errors=True)
     empty.mkdir(parents=True)
@@ -1360,10 +1388,11 @@ def voice_model(exe, checks):
 
         helper.request(HELLO)
         got = ask('speech.model', locale='zh-CN')
-        checks.expect(got.get('result') == {'state': 'missing', 'bytes': sum(MODEL_FILES.values()), 'source': 'huggingface.co'},
-                      'voice speech.model without the model is missing with its bytes', f'answer {got!r:.300}')
+        checks.expect(got.get('result') == {'state': 'missing', 'bytes': sum(MODEL_FILES.values()), 'source': ALL_SOURCES},
+                      'voice speech.model without the model is missing with its bytes and both hosts',
+                      f'answer {got!r:.300}')
         got = ask('speech.model', locale='fr-FR')
-        checks.expect(got.get('result') == {'state': 'unsupported', 'bytes': None, 'source': 'huggingface.co'},
+        checks.expect(got.get('result') == {'state': 'unsupported', 'bytes': None, 'source': ALL_SOURCES},
                       'voice speech.model fr-FR is unsupported', f'answer {got!r:.300}')
         got = ask('mic.start', session='m-1', locale='zh-CN')
         checks.expect(got.get('error', {}).get('code') == 'model_missing', 'voice mic.start without the model is model_missing',
@@ -1371,10 +1400,19 @@ def voice_model(exe, checks):
         got = ask('speech.fetch', session='m-2', locale='fr-FR')
         checks.expect(got.get('error', {}).get('code') == 'locale_unsupported', 'voice speech.fetch fr-FR is locale_unsupported',
                       f'answer {got!r:.300}')
+        checks.expect(not any(empty.iterdir()), 'voice model session downloads nothing', f'files {list(empty.iterdir())}')
+        # SenseVoice's files at their sizes (speech.model reads only sizes): only Silero is missing.
+        (empty / MODEL_DIR).mkdir()
+        for name in ('model.int8.onnx', 'tokens.txt'):
+            with open(empty / MODEL_DIR / name, 'wb') as out:
+                out.truncate(MODEL_FILES[name])
+        got = ask('speech.model', locale='zh-CN')
+        checks.expect(got.get('result') == {'state': 'missing', 'bytes': MODEL_FILES['silero_vad.onnx'],
+                                            'source': 'github.com'},
+                      'voice speech.model with only Silero missing names github.com', f'answer {got!r:.300}')
         checks.expect(helper.exit_code() == 0, 'voice model session exit', '')
         problem = validate.check(helper.transcript, SPEC)
         checks.expect(problem is None, 'voice model session validate.check', problem)
-        checks.expect(not any(empty.iterdir()), 'voice model session downloads nothing', f'files {list(empty.iterdir())}')
     finally:
         shutil.rmtree(empty, ignore_errors=True)
 
@@ -1556,7 +1594,8 @@ def voice_spoken(exe, checks, wavs):
 def voice_silence(exe, checks, wavs, scratch):
     """mic.start's end_silence_ms and no_speech_ms: the Chinese sentence as the microphone, silence after it, gives one
     mic.silence heard true once end_silence_ms of that silence has gone by, and mic.stop the words; a silent WAV gives
-    one heard false after no_speech_ms, and mic.stop no text. Both sessions record on after it until mic.stop."""
+    one heard false after no_speech_ms, and mic.stop no text. Both sessions record on after it until mic.stop. The
+    sentence with an end_silence_ms past the helper's 60 s cap gives its one mic.silence, heard true, at the cap."""
     culture, _, words = SPEECH[0]
     if culture not in wavs:
         return
@@ -1568,18 +1607,22 @@ def voice_silence(exe, checks, wavs, scratch):
         out.writeframes(b'\0\0' * 16000)
     with wave.open(str(wavs[culture]), 'rb') as spoken:
         said = spoken.getnframes() / spoken.getframerate()
-    for wav, params, heard, earliest in ((wavs[culture], {'end_silence_ms': 800, 'no_speech_ms': 8000}, True, said + 0.5),
-                                         (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9)):
+    for wav, params, heard, earliest, label in (
+            (wavs[culture], {'end_silence_ms': 800, 'no_speech_ms': 8000}, True, said + 0.5, ''),
+            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, ''),
+            # The silence it asks for is longer than the 60 s the helper records at most: the cap ends it.
+            (wavs[culture], {'end_silence_ms': 90000}, True, SESSION_CAP_S, '-cap')):
         helper = Helper(exe, env=dict(os.environ, AC_HELPER_MIC_WAV=str(wav)))
         helper.request(HELLO)
-        session = f'silence-{heard}'.lower()
+        session = f'silence-{heard}{label}'.lower()
         started = time.monotonic()
         got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'mic.start',
                               'params': dict(params, session=session, locale='zh-CN')}) or {}
         answered = time.monotonic()
         if checks.expect((got.get('result') or {}).get('session') == session, f'voice silence mic.start {session}',
                          f'answer {got!a:.300}'):
-            found = helper.wait_event(lambda e: e['event'] == 'mic.silence', earliest + 6)
+            # The WAV plays in 50 ms waits, each up to a timer tick longer.
+            found = helper.wait_event(lambda e: e['event'] == 'mic.silence', earliest * 1.3 + 6)
             at = time.monotonic() - started
             helper.wait_event(lambda e: False, 1)
             silences = [e['data'] for e in helper.events if e['event'] == 'mic.silence']
@@ -1674,7 +1717,7 @@ def voice_download(exe, checks, wavs):
                           and 0 <= d['fraction'] <= 1 for d in downloads),
                       'download speech.download counts the model\'s bytes', f'events {downloads[-3:]!r}')
         got = ask('speech.model', locale='zh-CN')
-        checks.expect(got.get('result') == {'state': 'ready', 'bytes': None, 'source': 'huggingface.co'},
+        checks.expect(got.get('result') == {'state': 'ready', 'bytes': None, 'source': ALL_SOURCES},
                       'download speech.model says ready', f'answer {got!r:.300}')
         checks.expect(helper.exit_code() == 0, 'download session exit', '')
         problem = validate.check(helper.transcript, SPEC)
@@ -2201,6 +2244,10 @@ def desktop_control(exe, checks, window, target):
                   and bare_lines[0] == '0 window',
                   'desktop control.observe without include_text has the same lines without names, values or selection',
                   f'answer {got!a:.400}')
+    got, crossed = observe(include_text=False, previous=snap)
+    checks.expect(crossed.get('mode') == 'full' and crossed.get('tree') == bare.get('tree'),
+                  'desktop control.observe without include_text against a snapshot with it is the full tree, without text',
+                  f'answer {got!a:.400}')
     window.focus_control(PASSWORD_ID)
     time.sleep(0.2)
     got, secret = observe()
@@ -2602,18 +2649,59 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
     r = physical_rect(window.send)
     send = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
-    window.bounce = True
+    window.bounce = window.edit
     try:
         bounced = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='key', key='return',
                       element_id=send.get('element_id', 'e-missing'))
     finally:
-        window.bounce = False
+        window.bounce = None
         window.focus_control(EDIT_ID)
     checks.expect(code(bounced) == 'action_refused',
                   'desktop control.act key on a button that hands the focus on is action_refused',
                   f'answer {bounced!r:.300}')
+    window.secret_in_send(True)
+    window.bounce = window.secret
+    try:
+        result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+        send = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
+        guarded = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='key', key='a',
+                      element_id=send.get('element_id', 'e-missing'))
+    finally:
+        window.bounce = None
+        window.secret_in_send(False)
+        window.focus_control(EDIT_ID)
+    checks.expect(code(guarded) == 'secure_element',
+                  'desktop control.act key on a button that hands the focus on to a password edit inside it is '
+                  'secure_element', f'answer {guarded!r:.300}')
+    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+    send = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
+    window.slow_focus = 2
+    try:
+        slow = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='key', key='a',
+                   element_id=send.get('element_id', 'e-missing'))
+        time.sleep(2.5)  # past the sleep: a key that still went out has been recorded
+        late = sent(0)
+    finally:
+        window.slow_focus = 0
+        window.focus_control(EDIT_ID)
+    checks.expect(code(slow) == 'timeout' and late == [],
+                  'desktop control.act key whose element takes the focus after the act timed out sends nothing',
+                  f'answer {slow!r:.300}, records {late!r:.300}')
     refusals = sent(0)
     checks.expect(refusals == [], 'desktop control.act refusals of the new actions record no input', f'stderr {refusals!r:.300}')
+    window.focus_control(0)
+    time.sleep(0.2)
+    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+    r = physical_rect(window.edit)
+    edit = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
+    got = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='key', key='right',
+              element_id=edit.get('element_id', 'e-missing'))
+    arrow = keys(sent(2))
+    window.focus_control(EDIT_ID)
+    print(f'note: desktop control.observe with no control focused: focused {result.get("focused")!r}', flush=True)
+    checks.expect(got.get('result') == {'effect': 'unverifiable'} and [(k[0], k[2]) if k else k for k in arrow] == [(0x27, 1), (0x27, 3)],
+                  'desktop control.act key on the edit with no control focused gives it the focus and sends the key',
+                  f'answer {got!r:.300}, records {arrow!r:.300}')
     with other_app_in_front(PUMPING_APP) as other:
         got = ask('control.act', snapshot_id=snapshot(), action='key', key='right')
         front = user32().GetForegroundWindow() == window.hwnd
@@ -2697,6 +2785,10 @@ def select_and_insert(checks, ask, code, window, observe, element):
         _, first = observe()
         refused = [act('select', text='bread'), act('select', on='button', text=BUTTON_TEXT),
                    act('select', start=0, length=len(EDIT_TEXT) + 1)]
+        window.set_edit_text('\U0001F95A ' + EDIT_TEXT)
+        after_pair = act('select', text='eggs')
+        _, paired = observe()
+        window.set_edit_text(EDIT_TEXT)
         act('select', text='eggs')
         inserted = act('insert_text', text='tea')
         into = window.edit_text()
@@ -2714,6 +2806,10 @@ def select_and_insert(checks, ask, code, window, observe, element):
     checks.expect([code(g) for g in refused] == ['invalid_range', 'unsupported_action', 'invalid_range'],
                   'desktop control.act select of a text the edit lacks or past its end is invalid_range, on the button '
                   'unsupported_action', f'answers {refused!r:.400}')
+    checks.expect(after_pair.get('result') == {'effect': 'confirmed'} and paired.get('selected_text') == 'eggs'
+                  or code(after_pair) == 'unsupported_action',
+                  'desktop control.act select after a surrogate pair selects that text or refuses',
+                  f'answer {after_pair!r:.200}, selection {paired.get("selected_text")!a}')
     checks.expect(inserted.get('result') == {'effect': 'confirmed'} and into == EDIT_TEXT.replace('eggs', 'tea')
                   and focused.get('result') == {'effect': 'confirmed'}
                   and at_focus == EDIT_TEXT.replace('eggs', 'tea').replace('milk', 'jam'),
@@ -2747,6 +2843,22 @@ def cancel_act(helper, checks, ids, window, observe, element):
     checks.expect(cancelled is True and got.get('error', {}).get('code') == 'cancelled' and window.clicks == before,
                   'desktop control.act cancelled before its commit point answers cancelled and never presses',
                   f'cancelled {cancelled}, answer {got!r:.200}, clicks {before} -> {window.clicks}')
+    _, result = observe()
+    button = element(result, window.button)
+    with other_app_in_front(PUMPING_APP) as other:
+        window.hang(0.7)
+        cancelled, got = cancelled_act(helper, ids, {'snapshot_id': result.get('snapshot_id', 'o-missing'),
+                                                     'action': 'press', 'element_id': button.get('element_id', 'e-missing')},
+                                       0.2)
+        helper.wait_event(lambda e: False, 2)  # past the sleep and the second a retry waits for the window to come forward
+        front = user32().GetForegroundWindow() == window.hwnd
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    checks.expect(other and cancelled is True and got.get('error', {}).get('code') == 'cancelled' and not front
+                  and window.clicks == before,
+                  'desktop control.act cancelled while its window is behind another app never brings it to the front',
+                  f'other app in front {other}, cancelled {cancelled}, answer {got!r:.200}, test window in front {front}, '
+                  f'clicks {before} -> {window.clicks}')
     _, result = observe()
     edit = element(result, window.edit)
     later = EDIT_TEXT + ' and tea'

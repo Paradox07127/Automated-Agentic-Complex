@@ -487,7 +487,7 @@ bool playing_sessions(std::vector<std::wstring>& out) {
             IID_PPV_ARGS(&statics))) ||
         FAILED(statics->RequestAsync(&request)) ||
         !await(request.Get(), GetTickCount64() + kMediaMs, manager.GetAddressOf()) ||
-        FAILED(manager->GetSessions(&list)) || FAILED(list->get_Size(&count))) {
+        FAILED(manager->GetSessions(&list)) || !list || FAILED(list->get_Size(&count))) {
         return false;
     }
     for (UINT32 k = 0; k < count; ++k) {
@@ -495,7 +495,7 @@ bool playing_sessions(std::vector<std::wstring>& out) {
         ComPtr<control::IGlobalSystemMediaTransportControlsSessionPlaybackInfo> info;
         control::GlobalSystemMediaTransportControlsSessionPlaybackStatus status{};
         HString id;
-        if (SUCCEEDED(list->GetAt(k, &session)) && SUCCEEDED(session->GetPlaybackInfo(&info)) &&
+        if (SUCCEEDED(list->GetAt(k, &session)) && session && SUCCEEDED(session->GetPlaybackInfo(&info)) && info &&
             SUCCEEDED(info->get_PlaybackStatus(&status)) &&
             status == control::GlobalSystemMediaTransportControlsSessionPlaybackStatus_Playing &&
             SUCCEEDED(session->get_SourceAppUserModelId(id.GetAddressOf()))) {

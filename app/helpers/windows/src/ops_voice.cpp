@@ -746,13 +746,13 @@ void send_levels(std::shared_ptr<Session> s) {
     }
 }
 
-// mic.silence once the session's end_silence follows speech, or its no_speech has gone by without any.
-void send_silence(Session& s, const Segments& segments) {
+// mic.silence once the session's end_silence follows speech, or its no_speech has gone by without any, or, when it
+// asked for either, once full (it has recorded kMaxSessionSamples, after which no audio comes to end it).
+void send_silence(Session& s, const Segments& segments, bool full) {
     bool heard = segments.heard();
-    if (s.silence_sent || !(heard ? s.end_silence && segments.quiet() >= s.end_silence
-                                  : s.no_speech && segments.fed() >= s.no_speech)) {
-        return;
-    }
+    bool due = heard ? s.end_silence && segments.quiet() >= s.end_silence
+                     : s.no_speech && segments.fed() >= s.no_speech;
+    if (s.silence_sent || !(due || (full && (s.end_silence || s.no_speech)))) return;
     s.silence_sent = true;
     json::Value data = json::object();
     data.set("session", json::str(s.id));
@@ -769,13 +769,15 @@ void send_partials(std::shared_ptr<Session> s) {
     while (WaitForSingleObject(s->done, kVadMs) == WAIT_TIMEOUT) {
         if (!s->live) continue;
         std::vector<float> audio;
+        bool full = false;
         {
             std::lock_guard<std::mutex> hold(s->lock);
             if (s->audio.size() == segments.fed()) continue;
             audio.assign(s->audio.begin() + static_cast<ptrdiff_t>(segments.fed()), s->audio.end());
+            full = s->audio.size() >= kMaxSessionSamples;
         }
         segments.feed(audio.data(), audio.size());
-        send_silence(*s, segments);
+        send_silence(*s, segments, full);
         ULONGLONG now = GetTickCount64();
         if (now - decoded < kPartialMs) continue;
         decoded = now;
@@ -970,13 +972,23 @@ Outcome speech_model(const json::Value& params) {
     if (dir.empty()) return failure("internal", "there is no local application data directory for the model");
     json::Value result = json::object();
     uint64_t missing = 0;
+    // The hosts of the files speech.fetch would download, or of all of them when none is missing.
+    std::vector<std::string> hosts, all;
     for (const ModelFile& file : kModel) {
-        if (!file_size_is(dir + L"\\" + file.name, file.size)) missing += file.size;
+        std::string url = utf8(file.url);
+        size_t from = url.find("://") + 3;
+        std::string host = url.substr(from, url.find('/', from) - from);
+        if (std::find(all.begin(), all.end(), host) == all.end()) all.push_back(host);
+        if (file_size_is(dir + L"\\" + file.name, file.size)) continue;
+        missing += file.size;
+        if (std::find(hosts.begin(), hosts.end(), host) == hosts.end()) hosts.push_back(host);
     }
+    std::string source;
+    for (const std::string& host : hosts.empty() ? all : hosts) source += (source.empty() ? "" : ", ") + host;
     bool covered = !match_locale(params.get("locale")->s).empty();
     result.set("state", json::str(!covered ? "unsupported" : missing ? "missing" : "ready"));
     result.set("bytes", covered && missing ? json::integer(static_cast<int64_t>(missing)) : json::null());
-    result.set("source", json::str("huggingface.co"));
+    result.set("source", json::str(source));
     return success(std::move(result));
 }
 

@@ -126,6 +126,7 @@ struct Snapshot {
     Target target;
     std::map<std::string, ComPtr<IUIAutomationElement>> elements;  // by element_id
     std::vector<tree::Line> lines;
+    bool text = false;  // observed with include_text
     ULONGLONG at = 0;
     bool ended = false;  // an action ended it: it has no elements, its lines stay for a diff
 };
@@ -167,12 +168,13 @@ public:
         return found->second;
     }
 
-    // The lines of snapshot id when it is of target's window, ended or not.
-    std::optional<std::vector<tree::Line>> lines(const std::string& id, const Target& target) {
+    // The lines of snapshot id when it is of target's window and observed with include_text as text, ended or not.
+    std::optional<std::vector<tree::Line>> lines(const std::string& id, const Target& target, bool text) {
         std::lock_guard<std::mutex> hold(lock_);
         auto found = kept_.find(id);
         if (found == kept_.end() || GetTickCount64() - found->second->at >= kLifetimeMs ||
-            found->second->target.pid != target.pid || found->second->target.hwnd != target.hwnd) {
+            found->second->target.pid != target.pid || found->second->target.hwnd != target.hwnd ||
+            found->second->text != text) {
             return std::nullopt;
         }
         return found->second->lines;
@@ -185,6 +187,7 @@ public:
             auto ended = std::make_shared<Snapshot>();
             ended->target = k.second->target;
             ended->lines = k.second->lines;
+            ended->text = k.second->text;
             ended->at = k.second->at;
             ended->ended = true;
             k.second = std::move(ended);
@@ -306,7 +309,7 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
             if (part.ok(child->BuildUpdatedCache(whole.Get(), &full)) && full) {
                 parts.push_back(full);
             } else {
-                skipped = skipped || part.timed_out;
+                skipped = true;
             }
         }
     }
@@ -497,7 +500,8 @@ bool in_front(const Target& target) {
     return front && GetAncestor(front, GA_ROOT) == target.hwnd;
 }
 
-bool holds_focus(IUIAutomation* automation, IUIAutomationElement* element, Reads& reads);
+bool holds_focus(IUIAutomation* automation, IUIAutomationElement* element, Reads& reads,
+                 ComPtr<IUIAutomationElement>& focus);
 
 // The edit of element when it is a Win32 editable combo box (CBS_DROPDOWN, as a WinForms ComboBox is too), else null.
 HWND combo_edit(IUIAutomationElement* element, const Info& i) {
@@ -521,7 +525,9 @@ HWND combo_edit(IUIAutomationElement* element, const Info& i) {
 Outcome combo_on(IUIAutomation* automation, const Snapshot& snapshot, IUIAutomationElement* element, HWND edit,
                  IUIAutomationValuePattern* pattern, const std::wstring& text, Reads& reads, Request& request) {
     if (!in_front(snapshot.target)) return not_in_front();
-    if (!reads.ok(element->SetFocus()) || !holds_focus(automation, element, reads)) {
+    if (!request.open) return answered_before();
+    ComPtr<IUIAutomationElement> landed;
+    if (!reads.ok(element->SetFocus()) || !holds_focus(automation, element, reads, landed)) {
         // The Mac helper's words: the model reads the same refusal from both.
         return reads.timed_out ? late(true)
                                : failure("action_refused", "the combo box takes a value only with the keyboard focus, "
@@ -758,6 +764,20 @@ const char* refusal(const std::string& key, const std::vector<std::string>& modi
     return nullptr;
 }
 
+// A modifier key the user holds that modifiers does not name: SendInput's keys combine with the keyboard's state, which
+// the Mac helper's events, of a private event source, do not.
+bool held_modifier(const std::vector<std::string>& modifiers) {
+    static const std::pair<const char*, int> kHeld[] = {
+        {"cmd", VK_LWIN}, {"cmd", VK_RWIN}, {"ctrl", VK_CONTROL}, {"alt", VK_MENU}, {"shift", VK_SHIFT}};
+    for (const auto& held : kHeld) {
+        if (std::find(modifiers.begin(), modifiers.end(), held.first) == modifiers.end() &&
+            (GetAsyncKeyState(held.second) & 0x8000)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 INPUT key_input(WORD vk, WORD scan, DWORD flags) {
     INPUT in{};
     in.type = INPUT_KEYBOARD;
@@ -797,9 +817,11 @@ std::vector<INPUT> text_records(const std::wstring& text) {
     return records;
 }
 
-// The number of records that went out, gap_ms apart when it is not 0. Under AC_HELPER_INPUT_RECORD, the replay's switch
-// so that no test sends input into the host's session, each record goes to stderr instead and none is sent.
-UINT send_input(std::vector<INPUT>& records, DWORD pid, DWORD gap_ms = 0) {
+// The number of records that went out, gap_ms apart when it is not 0, up to the first k at which intact(k), when given,
+// is false. Under AC_HELPER_INPUT_RECORD, the replay's switch so that no test sends input into the host's session, each
+// record goes to stderr instead and none is sent.
+UINT send_input(std::vector<INPUT>& records, DWORD pid, DWORD gap_ms = 0,
+                const std::function<bool(size_t)>& intact = nullptr) {
     bool record = GetEnvironmentVariableW(L"AC_HELPER_INPUT_RECORD", nullptr, 0) != 0;
     if (!record && gap_ms == 0) {
         return SendInput(static_cast<UINT>(records.size()), records.data(), static_cast<int>(sizeof(INPUT)));
@@ -807,6 +829,7 @@ UINT send_input(std::vector<INPUT>& records, DWORD pid, DWORD gap_ms = 0) {
     UINT sent = 0;
     for (INPUT& in : records) {
         if (sent > 0 && gap_ms > 0) Sleep(gap_ms);
+        if (!record && sent > 0 && intact && !intact(sent)) return sent;
         if (!record) {
             if (SendInput(1, &in, static_cast<int>(sizeof(INPUT))) != 1) return sent;
         } else if (in.type == INPUT_KEYBOARD) {
@@ -826,8 +849,8 @@ UINT send_input(std::vector<INPUT>& records, DWORD pid, DWORD gap_ms = 0) {
 
 // nullopt once the target's window is in front and the top-level window at each of at is it: at once when both hold,
 // else once bring_front has made them hold, within kFrontMs (Windows names the new foreground window a moment before it
-// is over the windows that covered it); else why the action does not go.
-std::optional<Outcome> forward(const Target& target, const std::vector<POINT>& at) {
+// is over the windows that covered it); else why the action does not go, answered_before once request is.
+std::optional<Outcome> forward(const Request& request, const Target& target, const std::vector<POINT>& at) {
     auto ready = [&] {
         for (POINT p : at) {
             HWND hit = WindowFromPoint(p);
@@ -836,8 +859,10 @@ std::optional<Outcome> forward(const Target& target, const std::vector<POINT>& a
         return in_front(target);
     };
     if (ready()) return std::nullopt;
+    if (!request.open) return answered_before();
     uia::bring_front(target.hwnd);
     for (ULONGLONG until = GetTickCount64() + kFrontMs; !ready(); Sleep(20)) {
+        if (!request.open) return answered_before();
         if (GetTickCount64() >= until) return in_front(target) ? occluded() : not_in_front();
     }
     return std::nullopt;
@@ -880,9 +905,28 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
     desk.bottom = desk.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
     std::vector<INPUT> records = input_records(kind, at, desk, GetSystemMetrics(SM_SWAPBUTTON) != 0, delta_y);
     DWORD gap = kind == Pointer::drag ? kDragMs / static_cast<DWORD>(records.size() - 1) : 0;
+    std::function<bool(size_t)> intact;
+    if (kind == Pointer::drag) {
+        // Before record k the pointer is where record k - 1 left it (input_records' steps) and the window in front:
+        // otherwise the user has taken the pointer or another window the front, and the drag stops.
+        intact = [&](size_t k) {
+            int step = k < 2 ? 0 : static_cast<int>(k) - 2;
+            POINT want{at[0].x + (at[1].x - at[0].x) * step / kDragSteps,
+                       at[0].y + (at[1].y - at[0].y) * step / kDragSteps};
+            POINT now{};
+            return in_front(target) && GetCursorPos(&now) && std::abs(now.x - want.x) <= 1 &&
+                   std::abs(now.y - want.y) <= 1;
+        };
+    }
     if (!commit(request)) return answered_before();
     action_out();
-    if (send_input(records, target.pid, gap) != records.size()) {
+    UINT sent = send_input(records, target.pid, gap, intact);
+    if (sent != records.size()) {
+        if (kind == Pointer::drag && sent >= 2) {
+            std::vector<INPUT> up = {records.back()};  // the primary button is down
+            send_input(up, target.pid);
+            return failure("action_refused", "the drag stopped: the pointer moved or another window came to the front");
+        }
         return failure("action_refused", "Windows did not take all of the input");
     }
     return effect("unverifiable");
@@ -905,18 +949,28 @@ bool units(const std::wstring& text, int64_t start, int64_t length, size_t& offs
     return true;
 }
 
-// The range of document's text count UTF-16 units long from offset, as TextUnit_Character counts them; null when UIA
-// refuses it.
-ComPtr<IUIAutomationTextRange> range_at(IUIAutomationTextRange* document, size_t offset, size_t count, Reads& reads) {
-    ComPtr<IUIAutomationTextRange> range;
-    int moved = 0;
-    if (!reads.ok(document->Clone(&range)) || !range ||
-        !reads.ok(range->MoveEndpointByRange(TextPatternRangeEndpoint_End, document, TextPatternRangeEndpoint_Start)) ||
-        (offset > 0 && !reads.ok(range->Move(TextUnit_Character, static_cast<int>(offset), &moved))) ||
-        (count > 0 && !reads.ok(range->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character,
-                                                          static_cast<int>(count), &moved)))) {
-        return nullptr;
-    }
+// The range of document's text (whole, its text) count UTF-16 units long from offset, moved there by
+// TextUnit_Character; null when UIA refuses it or places it elsewhere: a provider's character may be more than one unit
+// (a surrogate pair).
+ComPtr<IUIAutomationTextRange> range_at(IUIAutomationTextRange* document, const std::wstring& whole, size_t offset,
+                                        size_t count, Reads& reads) {
+    ComPtr<IUIAutomationTextRange> range, before;
+    int moved = 0, stretched = 0;
+    BSTR head = nullptr, inside = nullptr;
+    bool placed =
+        reads.ok(document->Clone(&range)) && range &&
+        reads.ok(range->MoveEndpointByRange(TextPatternRangeEndpoint_End, document, TextPatternRangeEndpoint_Start)) &&
+        (offset == 0 || (reads.ok(range->Move(TextUnit_Character, static_cast<int>(offset), &moved)) &&
+                         moved == static_cast<int>(offset))) &&
+        (count == 0 || (reads.ok(range->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character,
+                                                           static_cast<int>(count), &stretched)) &&
+                        stretched == static_cast<int>(count))) &&
+        reads.ok(document->Clone(&before)) && before &&
+        reads.ok(before->MoveEndpointByRange(TextPatternRangeEndpoint_End, range.Get(),
+                                             TextPatternRangeEndpoint_Start)) &&
+        reads.ok(before->GetText(-1, &head)) && reads.ok(range->GetText(-1, &inside));
+    std::wstring lead = uia::take_wide(head), within = uia::take_wide(inside);
+    if (!placed || lead != whole.substr(0, offset) || within != whole.substr(offset, count)) return nullptr;
     return range;
 }
 
@@ -946,7 +1000,7 @@ Outcome select_on(IUIAutomation* automation, const Snapshot& snapshot, const std
     } else if (!units(doc, start, length, offset, count)) {
         return failure("invalid_range", "the element's text is shorter than that range");
     }
-    ComPtr<IUIAutomationTextRange> range = range_at(document.Get(), offset, count, reads);
+    ComPtr<IUIAutomationTextRange> range = range_at(document.Get(), doc, offset, count, reads);
     if (!range) {
         return reads.timed_out ? late(true) : failure("unsupported_action", "the element's text has no such range");
     }
@@ -1008,7 +1062,7 @@ bool splice(IUIAutomationElement* element, const std::wstring& text, Reads& read
     }
     ComPtr<IUIAutomationTextRange> fresh, caret;
     if (reads.ok(pattern->get_DocumentRange(&fresh)) && fresh) {
-        caret = range_at(fresh.Get(), lead.size() + text.size(), 0, reads);
+        caret = range_at(fresh.Get(), next, lead.size() + text.size(), 0, reads);
         if (caret) reads.ok(caret->Select());
     }
     BSTR back = nullptr;
@@ -1017,8 +1071,8 @@ bool splice(IUIAutomationElement* element, const std::wstring& text, Reads& read
     return true;
 }
 
-// The keyboard focus after the checks a key or typed text needs: a control of target's window that is no password
-// control; false with why otherwise.
+// The keyboard focus after the checks a key or typed text needs: null when no control has it, else a control of
+// target's window that is no password control; false with why otherwise.
 bool focus_in(IUIAutomation* automation, const Target& target, Reads& reads, ComPtr<IUIAutomationElement>& focus,
               Outcome& why) {
     IUIAutomationCacheRequest* cache = control_cache(automation);
@@ -1026,8 +1080,19 @@ bool focus_in(IUIAutomation* automation, const Target& target, Reads& reads, Com
         why = failure("internal", "cannot make a UIA cache request");
         return false;
     }
-    if (!reads.ok(automation->GetFocusedElementBuildCache(cache, &focus)) || !focus ||
-        !remake(automation, focus, reads)) {
+    if (!reads.ok(automation->GetFocusedElementBuildCache(cache, &focus))) {
+        why = reads.timed_out ? late(true) : failure("foreground_required", "no control has the keyboard focus");
+        return false;
+    }
+    // With nothing focused UIA answers the desktop.
+    ComPtr<IUIAutomationElement> root;
+    BOOL desktop = FALSE;
+    if (!focus || (SUCCEEDED(automation->GetRootElement(&root)) && root &&
+                   SUCCEEDED(automation->CompareElements(focus.Get(), root.Get(), &desktop)) && desktop)) {
+        focus.Reset();
+        return true;
+    }
+    if (!remake(automation, focus, reads)) {
         why = reads.timed_out ? late(true) : failure("foreground_required", "no control has the keyboard focus");
         return false;
     }
@@ -1043,14 +1108,16 @@ bool focus_in(IUIAutomation* automation, const Target& target, Reads& reads, Com
     return true;
 }
 
-// The keyboard focus is element or inside it, within kFocusMs: a provider may move the focus a moment after SetFocus.
-bool holds_focus(IUIAutomation* automation, IUIAutomationElement* element, Reads& reads) {
+// The keyboard focus, which focus is then, is element or inside it, within kFocusMs: a provider may move the focus a
+// moment after SetFocus.
+bool holds_focus(IUIAutomation* automation, IUIAutomationElement* element, Reads& reads,
+                 ComPtr<IUIAutomationElement>& focus) {
     IUIAutomationCacheRequest* cache = control_cache(automation);
     ComPtr<IUIAutomationTreeWalker> walker;
     if (!cache || FAILED(automation->get_ControlViewWalker(&walker))) return false;
     for (ULONGLONG until = GetTickCount64() + kFocusMs;; Sleep(20)) {
-        ComPtr<IUIAutomationElement> at;
-        if (!reads.ok(automation->GetFocusedElementBuildCache(cache, &at))) return false;
+        if (!reads.ok(automation->GetFocusedElementBuildCache(cache, &focus))) return false;
+        ComPtr<IUIAutomationElement> at = focus;
         for (int depth = 0; at && depth < kOwnerDepth; ++depth) {
             BOOL same = FALSE;
             if (SUCCEEDED(automation->CompareElements(at.Get(), element, &same)) && same) return true;
@@ -1086,15 +1153,32 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
     if (!in_front(target)) return not_in_front();
     ComPtr<IUIAutomationElement> focus;
     if (!focus_in(automation, target, reads, focus, why)) return why;
-    if (!key && !element && splice(focus.Get(), text, reads, request, spliced)) return spliced;
+    if (!key && !element) {
+        if (!focus) return failure("element_required", "insert_text needs an element_id or a focused control");
+        if (splice(focus.Get(), text, reads, request, spliced)) return spliced;
+    }
     if (reads.timed_out) return late(true);
     std::vector<INPUT> records = key ? std::vector<INPUT>() : text_records(text);
     if (key && !key_records(name, modifiers, records)) return failure("internal", "the key has no virtual key");
+    if (element) {
+        if (!request.open) return answered_before();
+        ComPtr<IUIAutomationElement> landed;
+        if (!reads.ok(element->SetFocus()) || !holds_focus(automation, element.Get(), reads, landed) ||
+            !remake(automation, landed, reads)) {
+            return reads.timed_out ? late(true)
+                                   : failure("action_refused", "the element did not take the keyboard focus");
+        }
+        // SetFocus may hand the focus on to a control inside element, which no check has seen yet.
+        if (uia::info(landed.Get()).secure) {
+            return failure("secure_element", "the keyboard focus is on a password control");
+        }
+    }
+    if (held_modifier(key ? modifiers : std::vector<std::string>())) {
+        return failure("action_refused", "a modifier key held down would change the keys; let go of it first", true);
+    }
+    if (!in_front(target)) return not_in_front();
     if (!commit(request)) return answered_before();
     action_out();
-    if (element && (!reads.ok(element->SetFocus()) || !holds_focus(automation, element.Get(), reads))) {
-        return reads.timed_out ? late(false) : failure("action_refused", "the element did not take the keyboard focus");
-    }
     if (send_input(records, target.pid) != records.size()) {
         return failure("action_refused", "Windows did not take all of the input");
     }
@@ -1125,7 +1209,7 @@ Outcome control_observe(const json::Value& params) {
     Outcome looked = look_in_time(target, text, request, observed);
     if (!looked.ok) return looked;
     std::optional<std::vector<tree::Line>> old;
-    if (const json::Value* previous = params.get("previous")) old = snapshots().lines(previous->s, target);
+    if (const json::Value* previous = params.get("previous")) old = snapshots().lines(previous->s, target, text);
     // A truncated walk is answered whole: a diff would give its unread lines as removed.
     bool diffed = old && !observed.truncated;
     std::vector<std::string> shown;
@@ -1161,6 +1245,7 @@ Outcome control_observe(const json::Value& params) {
     snapshot->target = target;
     snapshot->elements = std::move(observed.refs);
     snapshot->lines = std::move(observed.lines);
+    snapshot->text = text;
     snapshot->at = GetTickCount64();
     result.set("snapshot_id", json::str(snapshots().add(std::move(snapshot))));
     return success(std::move(result));
@@ -1272,7 +1357,7 @@ Outcome control_act(const json::Value& params) {
             POINT p{};
             if (screen_point(snapshot->target.bounds, point.first, point.second, p)) at.push_back(p);
         }
-        if (std::optional<Outcome> refused = forward(snapshot->target, at)) return *refused;
+        if (std::optional<Outcome> refused = forward(*request, snapshot->target, at)) return *refused;
         ULONGLONG spent = GetTickCount64() - started;
         DWORD left = spent < kActMs + kFrontMs ? static_cast<DWORD>(kActMs + kFrontMs - spent) : 0;
         if (!left) return late(true);
