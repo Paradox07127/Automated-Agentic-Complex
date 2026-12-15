@@ -37,12 +37,13 @@ class ToolSession:
 
 class ToolGateway:
     def __init__(self, run_store, *, computer_control=lambda: None, egress=lambda: None,
-                 report=lambda kind, attrs, key: None):
-        """computer_control() and egress() are read at call time; report is ApprovalBroker.report."""
+                 report=lambda kind, attrs, key: None, user_input=lambda: None):
+        """computer_control() and egress() are read at call time; report is ApprovalBroker.report; user_input: see
+        DesktopLeases."""
         self.policy, self.ledger, self.report = POLICY, EffectLedger(run_store), report
         self.registry = REGISTRY
         self.computer_control, self.egress = computer_control, egress
-        self.desktop = DesktopLeases(computer_control, egress, report)
+        self.desktop = DesktopLeases(computer_control, egress, report, user_input=user_input)
 
     def session(self, key):
         return ToolSession(self, key)

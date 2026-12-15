@@ -17,7 +17,8 @@ import test_character_agent_integration as integration  # noqa: E402
 from test_desktop_task import CONFIG, Session  # noqa: E402
 from tool_gateway import computer_toolset  # noqa: E402
 from tool_gateway.computer_use import ComputerUseError, snapshot_elements, wait_user  # noqa: E402
-from tool_gateway.desktop import DesktopLeases  # noqa: E402
+from observation.user_now import UserNow  # noqa: E402
+from tool_gateway.desktop import DesktopLeases, recent_input  # noqa: E402
 from tool_gateway.gateway import SessionKey  # noqa: E402
 
 TARGET = {"bundle_id": "com.example.sheet", "pid": 7, "window_id": 42}
@@ -83,11 +84,11 @@ def press(element_id, snapshot_id="s0", window_id=42):
 
 
 class WaitUserTest(unittest.TestCase):
-    def wait(self, *reads, presses=(), current=lambda: True, **params):
+    def wait(self, *reads, presses=(), current=lambda: True, active=lambda: None, **params):
         self.clock = Clock()
         self.window = Window(self.clock, *reads)
         return wait_user(self.window, {"snapshot_id": "s0", "element_id": "3", **params},
-                         Presses(self.clock, *presses), is_current=current, clock=self.clock)
+                         Presses(self.clock, *presses), is_current=current, clock=self.clock, active=active)
 
     def test_a_press_inside_the_target_is_target_with_the_window_read_after_it_settles(self):
         result = self.wait(presses=[(101.0, press("3"))])
@@ -109,6 +110,18 @@ class WaitUserTest(unittest.TestCase):
         self.assertEqual((result["outcome"], result["element_id"]), ("elsewhere", "4"))
         result = self.wait(presses=[(101.0, press("5"))])
         self.assertEqual((result["outcome"], result["element_id"]), ("elsewhere", "3"))
+
+    def test_a_change_the_window_makes_itself_while_no_one_uses_the_keyboard_or_mouse_is_not_a_step(self):
+        title = ("~\t0 window Untitled 2", "diff")
+        result = self.wait(title, timeout_s=3, active=lambda: False)
+        self.assertEqual((result["outcome"], result["tree"], result["element_id"]), ("timeout", title[0], "3"))
+        self.assertEqual(self.window.reads_at, [3.0], "the window is read once, when the wait ends")
+        result = self.wait(title, active=lambda: self.clock.since() >= 2.0)
+        self.assertEqual((result["outcome"], self.window.reads_at), ("elsewhere", [2.0]))
+        result = self.wait(title, presses=[(101.0, press("3"))], active=lambda: False)
+        self.assertEqual((result["outcome"], result["tree"]), ("target", title[0]))
+        result = self.wait(("~\t3 button Export, Expanded", "diff"), active=lambda: True)
+        self.assertEqual(result["outcome"], "target")
 
     def test_a_press_on_her_box_on_another_window_is_not_this_step(self):
         result = self.wait(presses=[(100.5, press("3", window_id=9))], timeout_s=1)
@@ -206,6 +219,29 @@ class LeaseTest(unittest.TestCase):
         self.assertEqual((done[0]["outcome"], done[0]["element_id"], done[0]["mode"]), ("target", "3", "diff"))
         self.assertNotIn("elements", done[0])
         self.assertFalse(self.guide.pressed(box), "the wait stopped listening")
+
+    def test_desktop_wait_user_reads_the_window_once_the_user_used_the_keyboard_or_mouse(self):
+        class Titled(Leased):
+            def call(self, method, params, *, timeout=None):
+                self.reads += 1
+                return observed(f"r{self.reads}", "~\t0 window Untitled 2", "diff")
+        args = {"snapshot_id": "s0", "element_id": "3", "timeout_s": 1}
+        for used, outcome in ((False, "timeout"), (True, "elsewhere")):
+            with self.subTest(used=used), patch("tool_gateway.desktop.ComputerControlClient", side_effect=Titled):
+                leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None, user_input=lambda: used)
+                self.assertEqual(leases.call(self.key, "desktop_wait_user", args, guide=self.guide)["outcome"], outcome)
+
+    def test_the_user_s_input_is_user_now_s_hid_idle_of_the_last_two_seconds(self):
+        now = [1000.0]
+        user = UserNow(clock=lambda: now[0])
+        self.assertIsNone(recent_input(user.snapshot()), "no beat yet")
+        user.coarse({"ts": now[0], "idle_s": 0.5})
+        self.assertTrue(recent_input(user.snapshot()))
+        now[0] += 2
+        user.coarse({"ts": now[0], "idle_s": 2.5})
+        self.assertFalse(recent_input(user.snapshot()))
+        user.pause(now[0] + 60)
+        self.assertIsNone(recent_input(user.snapshot()), "paused, it holds an old value")
 
 
 class Logged(Leased):
@@ -436,6 +472,12 @@ class InjectionTest(integration.IntegrationFixture):
                 system = self.sessions[-1].calls[-1]["system_prompt"]
                 self.assertEqual(tuple(s for s in (rule, only) if s in system), says)
 
+    def test_her_waits_hear_the_keyboard_and_mouse_through_user_now(self):
+        user_input = self.controller.tools.desktop.user_input
+        self.assertIsNone(user_input())
+        self.server.user_now.coarse({"ts": self.server.clock(), "idle_s": 0.5})
+        self.assertTrue(user_input())
+
     def test_a_guide_only_desktop_task_must_name_its_mode(self):
         self.offered(True, False)
         schema = next(d for d in self.definitions[-1] if d["name"] == "desktop_task")["input_schema"]
@@ -481,23 +523,35 @@ class GuideRunTest(unittest.TestCase):
         self.assertEqual([d["name"] for d in self.made[0]], ["desktop_observe", "desktop_show", "desktop_wait_user", "done"])
         self.assertEqual(self.session.system, computer_toolset.GUIDE_SYSTEM)
         self.assertEqual([c[0] for c in self.bridge.calls],
-                         ["desktop_observe", "desktop_show", "desktop_wait_user", "desktop_show", "desktop_wait_user"])
-        observe, show, _, show_next, wait = (c[1] for c in self.bridge.calls)
+                         ["desktop_observe", "desktop_observe", "desktop_show", "desktop_wait_user", "desktop_show", "desktop_wait_user"])
+        first, observe, show, _, show_next, wait = (c[1] for c in self.bridge.calls)
+        self.assertEqual(first, observe)
         self.assertEqual(observe, {"target": {"pid": 7, "window_id": 42}, "include_text": True})
         self.assertEqual(show, {"snapshot_id": "o1", "element_id": "2", "text": "先点「文件」"})
-        self.assertEqual(show_next["snapshot_id"], "w3", "the wait's new snapshot is the latest")
-        self.assertEqual(wait, {"snapshot_id": "w3", "element_id": "3", "timeout_s": 60})
+        self.assertEqual(show_next["snapshot_id"], "w4", "the wait's new snapshot is the latest")
+        self.assertEqual(wait, {"snapshot_id": "w4", "element_id": "3", "timeout_s": 60})
         self.assertEqual([r[1].get("error", {}).get("code") for r in self.session.results[4:6]], ["invalid_action"] * 2)
         self.assertTrue(self.session.results[2][1]["content"][0]["text"].startswith("outcome target | element_id 2\napp "))
         self.assertEqual(self.cleared, [True])
 
-    def test_a_show_or_wait_before_any_observation_asks_for_one_and_a_bad_wait_is_recoverable(self):
-        result = self.run_guide(("desktop_show", {"element_id": "2", "text": "x"}), ("desktop_observe", {}),
-                                ("desktop_wait_user", {"element_id": "2", "timeout_s": 500}), ("done", {"result": "停在第一步。"}),
+    def test_the_run_starts_with_the_window_read_so_its_first_call_frames_a_control(self):
+        result = self.run_guide(("desktop_show", {"element_id": "2", "text": "先点「文件」"}), ("desktop_wait_user", {"element_id": "2"}),
+                                ("desktop_show", {"element_id": "3", "text": "再点「导出」"}), ("desktop_wait_user", {"element_id": "3"}),
+                                ("done", {"result": "导出对话框已经打开。"}), bridge=GuideBridge(("target", "2"), ("target", "3")))
+        self.assertEqual((result["code"], result["actions"]), ("completed", 4))
+        self.assertEqual([r[1].get("error") for r in self.session.results], [None] * 5, "no call is spent on observe_required")
+        self.assertEqual([c[0] for c in self.bridge.calls],
+                         ["desktop_observe", "desktop_show", "desktop_wait_user", "desktop_show", "desktop_wait_user"])
+        self.assertEqual(self.bridge.calls[1][1]["snapshot_id"], "o1")
+        self.assertTrue(self.session.prompt.startswith("教我把这个表导出成 PDF\n\n<window>\napp com.example.sheet | window 42 | "
+                                                       "snapshot o1 |"))
+        self.assertTrue(self.session.prompt.endswith(TREE + "\n</window>"))
+
+    def test_a_bad_wait_is_recoverable(self):
+        result = self.run_guide(("desktop_wait_user", {"element_id": "2", "timeout_s": 500}), ("done", {"result": "停在第一步。"}),
                                 bridge=GuideBridge())
         self.assertEqual(result["code"], "completed")
-        self.assertEqual([r[1].get("error", {}).get("code") for r in self.session.results[:3]],
-                         ["observe_required", None, "invalid_action"])
+        self.assertEqual(self.session.results[0][1]["error"]["code"], "invalid_action")
         self.assertEqual(self.cleared, [True])
 
     def test_a_wait_the_user_stopped_ends_the_run_at_once_and_takes_her_boxes_down(self):
@@ -511,7 +565,7 @@ class GuideRunTest(unittest.TestCase):
                                 ("desktop_wait_user", {"element_id": "2"}), ("desktop_show", {"element_id": "2", "text": "再点一次"}),
                                 ("done", {"result": "停了。"}), bridge=Stopped())
         self.assertEqual((result["code"], result["actions"]), ("stopped", 3))
-        self.assertEqual([c[0] for c in self.bridge.calls], ["desktop_observe", "desktop_show", "desktop_wait_user"])
+        self.assertEqual([c[0] for c in self.bridge.calls], ["desktop_observe", "desktop_observe", "desktop_show", "desktop_wait_user"])
         self.assertTrue(self.session.cancelled_seen)
         self.assertEqual(self.cleared, [True])
 

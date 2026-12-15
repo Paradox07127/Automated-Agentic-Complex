@@ -36,6 +36,15 @@ def session_client(config, session_id, mode):
     return ComputerControlClient(config, session_id, allow_control=mode == "workspace_write", timeout=195)
 
 
+def recent_input(now):
+    """wait_user's active() from user_now's snapshot now: whether the keyboard or mouse was used in about the last two
+    seconds (HID idle at the last coarse beat, mouse moves too); None when no beat came lately or observation is paused,
+    as its value is then an old one."""
+    if now["presence"] == "unknown" or now["paused"]:
+        return None
+    return now["input_active"]
+
+
 def _lease(key):
     return key.conversation_id or key.run_id
 
@@ -55,8 +64,10 @@ def _point_at(guide, client, args, is_current):
 class DesktopLeases:
     """Character runs: one lease per conversation (per run_id without one), opened by its first desktop_* call."""
 
-    def __init__(self, computer_control, egress, report, timer=threading.Timer):
+    def __init__(self, computer_control, egress, report, timer=threading.Timer, user_input=lambda: None):
+        """user_input(): desktop_wait_user's active() (see recent_input)."""
         self._config, self._egress, self._report = computer_control, egress, report
+        self.user_input = user_input
         self._timer = timer
         self._lock = threading.Lock()
         self._held = {}  # lease (conversation id, or run id) -> client
@@ -143,7 +154,8 @@ class DesktopLeases:
                 presses = queue.Queue()
                 unlisten = guide.listen(presses.put)
                 try:
-                    result = wait_user(client, args, presses, is_current=live, deadline=task_deadline)
+                    result = wait_user(client, args, presses, is_current=live, deadline=task_deadline,
+                                       active=self.user_input)
                 finally:
                     unlisten()
             elif computer_task:

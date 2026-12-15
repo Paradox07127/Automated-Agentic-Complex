@@ -214,6 +214,8 @@ KINDS = {
     "desktop.lease_opened": {"run_id": _str, "session_id": _str},
     "tool.verdict": {"tool": _str, "method": _str, "dangerous": _bool, "rule": _opt_str, "reason": _opt_str},
     "desktop.lease_released": {"run_id": _str, "session_id": _str, "reason": _str},
+    # one tool call of a desktop_task sub-run: the tool the model named, the step it was, its result code
+    "desktop.task_member": {"member": _str, "count": _int, "code": _str},
     "motion.published": {"motion_id": _str, "behavior_id": _str, "total_ms": _int},
     "motion.fallback": {"reason": _str},
     "motion.matched": {"action_id": _str, "group": _str, "length_s": _positive, "seconds": _positive, "prompt": _opt_text},

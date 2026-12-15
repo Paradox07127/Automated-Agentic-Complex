@@ -148,9 +148,10 @@ GUIDE_TOOLS = [
                            ("snapshot_id", "element_id", "text"))},
     {"name": "desktop_wait_user", "description": "Wait for the user to do one step themselves on a control of an observed snapshot, usually the one desktop_show framed. "
      "outcome is target (the user pressed inside that control, or its value, selection or expansion changed, or it disappeared while the window stayed), "
-     "elsewhere (something else in the window changed, or the user pressed another framed control), timeout, stopped (the user pressed stop or the turn ended) "
-     "or window_gone. With it comes a new snapshot of the same window: snapshot_id, the tree as a diff against the last read, and element_id, "
-     "the control's line in it (null once it is gone). It never acts.",
+     "elsewhere (the user used the keyboard or mouse and something else in the window changed, or pressed another framed control), timeout, "
+     "stopped (the user pressed stop or the turn ended) or window_gone. What the window changes by itself while the user does not touch "
+     "the keyboard or mouse does not end the wait. With it comes a new snapshot of the same window: snapshot_id, the tree as a diff against "
+     "the last read, and element_id, the control's line in it (null once it is gone). It never acts.",
      "inputSchema": schema({"snapshot_id": ID, "element_id": {**ID, "description": "The line number of the control in the snapshot's tree."},
                             "timeout_s": {"type": "integer", "minimum": 1, "maximum": WAIT_MAX, "default": WAIT_DEFAULT,
                                           "description": f"Seconds to wait; default {WAIT_DEFAULT}."}}, ("snapshot_id", "element_id"))},
@@ -415,17 +416,21 @@ def _follow_whole(old, new, element_id):
     return follow, "elsewhere" if changed else None
 
 
-def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.monotonic):
+def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.monotonic, active=lambda: None):
     """desktop_wait_user: client is the ComputerControlClient whose snapshot table holds params' snapshot; presses a
     queue.Queue the guide puts each press of one of her boxes on ({"window_id", "snapshot_id", "element_id"}). The window
     is read every POLL seconds and SETTLE seconds after a press on it, whichever tells first; it never waits past deadline
-    (monotonic). Each read is a diff against the one before (the shell's `previous`)."""
+    (monotonic). Each read is a diff against the one before (the shell's `previous`).
+    active(): whether the user used the keyboard or mouse lately, None when nothing tells. While it is False the polls
+    do not read, so what the window changes by itself (a new document's title) is no step of the user's; a read when
+    the wait times out shows it."""
     validate("desktop_wait_user", params)
     snapshot = client.snapshots.get(params["snapshot_id"])
     if snapshot is None or params["element_id"] not in snapshot["elements"]:
         raise ComputerUseError("stale_snapshot", "That snapshot or line is gone; observe the window again")
     target = {k: snapshot["target"][k] for k in ("pid", "window_id")}
     element, whole, latest = params["element_id"], None, None  # whole: the last whole tree's lines, to compare the next with
+    skipped = False  # a poll went unread since the last read
     end = clock() + params.get("timeout_s", WAIT_DEFAULT)
     end = end if deadline is None else min(end, deadline)
     next_read = clock() + POLL
@@ -465,7 +470,13 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
         if not is_current():
             return outcome("stopped")
         if now >= end:
-            return outcome("timeout", latest)
+            if not skipped:
+                return outcome("timeout", latest)
+            result, ended = read()
+            if ended:
+                return outcome(ended)
+            take(result)
+            return outcome("timeout", result)
         try:
             press = presses.get(timeout=min(TICK, max(0.0, min(next_read, end) - now)))
         except queue.Empty:
@@ -485,11 +496,13 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
                 return outcome(ended)
             take(result)
             return outcome("target" if hit else "elsewhere", result)
-        if clock() >= next_read:
+        if clock() >= next_read and active() is False:
+            skipped, next_read = True, clock() + TICK
+        elif clock() >= next_read:
             result, ended = read()
             if ended:
                 return outcome(ended)
-            change, latest, next_read = take(result), result, clock() + POLL
+            change, latest, next_read, skipped = take(result), result, clock() + POLL, False
             if change:
                 return outcome(change, result)
 

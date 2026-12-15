@@ -252,6 +252,20 @@ class TraceFormatTest(unittest.TestCase):
         events[1]["parent_span_id"] = "0123456789abcdef"
         self.assertTrue(any("is no span in the stream" in e for e in validate_stream(events)))
 
+    def test_each_member_a_desktop_task_reports_is_a_valid_event(self):
+        from test_desktop_task import CONFIG, TARGET, Bridge, Session
+        from tool_gateway import computer_toolset
+        base = {k: v for k, v in sample()[16].items() if k != "text"}
+        for mode, tools in (("act", computer_toolset.TOOLS), ("guide", computer_toolset.GUIDE_TOOLS)):
+            reported = []
+            computer_toolset.run_desktop_task(Bridge(), {"target": TARGET, "goal": "x", "mode": mode}, config=CONFIG,
+                session_factory=lambda definitions, config: Session([(d["name"], {}) for d in definitions]),
+                is_current=lambda: True, report=reported.append)
+            self.assertEqual({e["member"] for e in reported}, {t["name"] for t in tools} - {"done"})
+            for attrs in reported:
+                with self.subTest(mode=mode, member=attrs["member"]):
+                    self.assertEqual(validate_event({**base, "kind": "desktop.task_member", "attrs": attrs}), [])
+
     def test_companion_ui_event_shape(self):
         # Field for field what companion TraceForwarder.event(...) sends for a ui.* mark.
         event = {"v": 1, "event_id": "8f14e45f-ceea-467a-9b36-7a5c1d3e2b10",

@@ -42,6 +42,7 @@ from infra.store import checkpoint
 from infra.urls import api_url_problem
 from personal.worklog import work_row_allowed
 from sessions.danger import COMMAND_TOOLS, FILE_TOOLS
+from tool_gateway.desktop import recent_input
 from tool_gateway.gateway import SessionKey, ToolGateway
 from tool_gateway.policy import POLICY
 from tool_gateway.web import WebSearchSettings, WebTurn, page_host
@@ -128,7 +129,8 @@ class CharacterAgentController:
                 self.store.close()
                 raise
         self.tools = ToolGateway(self.store, computer_control=lambda: server.computer_control,
-                                 egress=lambda: server.egress, report=server.broker.report)
+                                 egress=lambda: server.egress, report=server.broker.report,
+                                 user_input=lambda: recent_input(server.user_now.snapshot()))
         from character.looks import Looks
         self.looks = Looks(server)
         self._presentation_lock = threading.RLock()
