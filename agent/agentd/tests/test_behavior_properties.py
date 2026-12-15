@@ -1,0 +1,466 @@
+"""Properties of her behavior state machine, the Director's levels over Spatial, on random but repeatable sequences of
+what happens around her: windows that cover her, fullscreen, the user's typing, speech and drags, her own lines, hiding,
+do-not-disturb, session events and the user's absences, against a fake renderer that answers every behavior. Each
+outside condition but the cover changes at most twice in WINDOW seconds, so a pair of levels that switches more often
+does so of agentd's own accord; the cover comes and goes within seconds, as windows do."""
+import datetime
+import random
+import unittest
+
+import support  # noqa: F401
+
+import c1  # noqa: E402
+from character import director  # noqa: E402
+from character.behavior import Behavior  # noqa: E402
+from character.gate import Gate  # noqa: E402
+from character.returning import Return  # noqa: E402
+from character.routine import Routine  # noqa: E402
+from motion.chooser import MotionChooser  # noqa: E402
+from observation import spatial  # noqa: E402
+from test_spatial import PACK, SpatialCase, role  # noqa: E402
+
+SEEDS = range(10)
+LENGTH = 600  # seconds of each sequence before every outside condition clears
+WINDOW = 10.0  # seconds in which one pair of levels switches at most SWITCHES times
+SWITCHES = 2
+# seconds after every outside condition cleared by which she is on her own schedule again: the longest a level outlasts
+# what made it hold (a hold on her body nothing of the renderer's backs, LOCAL_BUSY_MAX), and two polls
+SETTLE = max(spatial.LOCAL_BUSY_MAX, spatial.GIVE_WAY_CLEAR, spatial.RETURN_WAIT) + 2 * spatial.POLL
+OWN = ("routine", "hard", "idle")  # the levels of her own schedule
+SPOKEN = ("speech", "attend")  # the levels at which she turns to the user to talk or to have a session seen to
+NOON = datetime.datetime(2026, 12, 15, 12, 0)  # the gate's clock: outside quiet hours
+EDGE = {"kind": "edge", "side": "nearest"}  # the quiet stage's walk to the edge, a task behavior on her body
+PLACES = {"floor_seat": True, "window_tops": [], "edges": [],
+          "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}
+
+
+class World(SpatialCase):
+    """Spatial with the demo pack's chooser, her real routine, the Director's facts, her return and the proactive gate,
+    driven one second at a time by the outside conditions of a seed, with what each poll and each behavior saw kept for
+    the properties."""
+
+    def setUp(self):
+        super().setUp()
+        self.flushing = False
+        self.notes = {}  # behavior id -> what held when it went out
+        self.noted = 0
+        self.cancelled = set()  # behavior ids agentd sent behavior_cancel for
+        self.stage = "normal"
+        self.spatial.stage = lambda: self.stage
+        self.registry.consumed = self.spatial.consumed
+        self.registry.on_intent = self.spatial.motion_intent
+        self.spatial.use_motion(MotionChooser(PACK))
+        self.returning = Return(self.spatial, lambda: True, clock=lambda: self.now)
+        self.spatial.consumed.seen = self.returning.ended
+        self.gate = Gate(enabled=True, spawn=lambda fn: None)
+        self.facts = {"focus_state": "idle", "busy_since": None, "tool_since": None, "pending": 0,
+                      "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "scene": None,
+                      "meeting": False, "fullscreen": False, "typing": False}
+        self.spatial.director.facts = lambda: dict(self.facts)
+        self.spatial.director.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
+        self.covered = False
+        self.spatial.window_scene.covering = lambda: self.covered
+        self.rev = 0
+        self.body(None)
+        self.polls = []  # one entry per poll of the sequence
+        self.switches = []  # (clock time, from, to) of each level change
+        self.activities = []  # the Director's level at each activity it gave the chooser
+        self.dangling = []  # (clock time, behavior id, which side still runs it)
+        self.repeated = []  # (clock time, behavior) a second poll on the same input sent again
+        self.lines = []  # (clock time, stage) of each line of her own that started
+        self.dones = []  # (stage, whether the terminal kept its body cue) of each done
+        trace_level = self.spatial.trace_level
+        self.spatial.trace_level = lambda previous, level, reason: (
+            self.switches.append((self.now, previous, level)), trace_level(previous, level, reason))
+        set_activity = self.spatial.set_activity
+        self.spatial.set_activity = lambda name, mood: (
+            self.activities.append(self.spatial.director.level), set_activity(name, mood))
+
+    def body(self, holder, blocks=()):
+        self.rev += 1
+        self.spatial.body_report({"rev": self.rev, "at_ms": int(self.now * 1000), "holder": holder,
+                                  "blocks": list(blocks), "places": PLACES}, traced=False)
+        self.flush()
+
+    def flush(self):
+        """SpatialCase's fake renderer, which takes each message in order: one its answers publish waits for the
+        messages before it."""
+        if self.flushing:
+            return
+        self.flushing = True
+        try:
+            SpatialCase.flush(self)
+        finally:
+            self.flushing = False
+        for message in self.log[self.noted:]:
+            if message["event"] == "behavior_cancel":
+                self.cancelled.add(message["behavior_id"])
+            elif message["event"] == "behavior" and message["behavior_id"] not in self.notes:
+                record = self.spatial.records.get(message["behavior_id"])
+                spec = record["spec"] if record is not None else {}
+                old = self.notes.get(message["replaces"])
+                self.notes[message["behavior_id"]] = {
+                    "message": message, "at": self.now, "level": self.spatial.director.level, "stage": self.stage,
+                    "holder": self.spatial.body_state.holder, "chosen": bool(spec.get("chosen")),
+                    "rest": bool(spec.get("rest")), "consumed": bool(self.dones) and not self.dones[-1][1],
+                    "renewal": old is not None and all(old["message"].get(k) == message.get(k)
+                                                       for k in ("type", "target", "trigger", "clip", "variant"))}
+        self.noted = len(self.log)
+
+    def run_clock(self, seconds):
+        """The motion clock's wakes over seconds; the fake renderer lets what runs out expire."""
+        for _ in range(round(seconds / spatial.MOTION_WAKE)):
+            self.now = round(self.now + spatial.MOTION_WAKE, 3)
+            for behavior_id, message in list(self.unity.items()):
+                if message["expires_at_ms"] <= self.now * 1000:
+                    self.receipt(behavior_id, "expired")
+            self.spatial.motion_step()
+            self.flush()
+
+    # the outside conditions
+
+    def set_stage(self, offstage, quiet):
+        stage = "offstage" if offstage else "quiet" if quiet else "normal"
+        if stage != self.stage:
+            self.stage = self.gate.stage = stage
+            self.spatial.stage_event(f"stage.{stage}")
+            self.registry.set_quiet(stage != "normal")
+            self.flush()
+
+    def set_session(self, state):
+        needs = state in ("awaiting_approval", "awaiting_input", "error")
+        self.s.update(session=None if state == "idle" else "role:r1", state=state, needs_user=needs,
+                      related=[] if state == "idle" else ["role:r1"])
+        self.facts.update(focus_state=state, busy_since=self.now if state == "thinking" else None,
+                          pending=1 if needs else 0)
+        self.registry.set_role_focus(None if state == "idle" else role(state), generation=self.generation)
+        if state == "done":
+            focus = [i for i in self.registry.intents if "event" not in i][-1]
+            self.dones.append((self.stage, "outcome" in focus))
+        self.flush()
+
+    def drag(self, on):
+        if on:
+            for behavior_id, message in list(self.unity.items()):
+                if "full_body" in message["channels"]:
+                    self.receipt(behavior_id, "cancelled", "user_drag")
+        self.body("drag" if on else None, ["dragging"] if on else ())
+
+    def speak(self, user, own):
+        """The user's speech, and her voice: her reply or a line of her own."""
+        voice = user is None and own is not None
+        self.s.update(user_speaking=user is not None, speaking=voice, voicing=voice, voice_started=voice,
+                      line_id=own)
+        self.gate.user_speaking = user is not None
+
+    # one sequence
+
+    def play(self, seed):
+        rng = random.Random(seed)
+        self.use(random.Random(seed))
+        self.spatial.director.routine = Routine(rng=random.Random(seed))
+        world = Conditions(rng)
+        neutral_since = self.now
+        for second in range(LENGTH + int(SETTLE) + 5):
+            world.advance(self, second, last=second >= LENGTH)
+            self.run_clock(1)
+            if not world.neutral():
+                neutral_since = self.now
+            before = len(self.sent)
+            self.step(0)
+            self.check(neutral_since, world)
+            if rng.random() < 0.2:  # the same input once more
+                first = {_identity(m) for m in self.sent[before:]}
+                after = len(self.sent)
+                self.step(0)
+                self.repeated += [(self.now, m) for m in self.sent[after:] if _identity(m) in first]
+
+    def check(self, neutral_since, world):
+        self.polls.append({"at": self.now, "level": self.spatial.director.level, "stage": self.stage,
+                           "settled": self.now - neutral_since, "one_shot": self.spatial.director._one_shot is not None,
+                           "user_turn": world.user_turn,
+                           "line_before": world.line_stage})
+        running = {i for i, r in self.spatial.active.items() if not r.get("exiting")}
+        for behavior_id in running - set(self.unity):
+            self.dangling.append((self.now, behavior_id, "agentd"))
+        for behavior_id in set(self.unity) - set(self.spatial.active) - self.cancelled:
+            self.dangling.append((self.now, behavior_id, "renderer"))
+
+
+def _identity(message):
+    return message["type"], str(message["target"]), message["trigger"]["source"], message["trigger"]["event"], \
+        str(message.get("clip"))
+
+
+class Conditions:
+    """The outside conditions of one sequence: each runs on and off for random spells of its own."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.until = {}  # condition -> clock second its current spell ends
+        self.on = {name: False for name in ("cover", "fullscreen", "typing", "quiet", "offstage", "hold", "talk",
+                                            "focus")}
+        self.hold = self.away = None  # the kind of hold; the second the absence began
+        self.session, self.session_until = "idle", 0
+        self.user_turn = False  # the talk is the user's: their speech and her reply
+        self.line_stage = None  # the stage a line of her own started on, while it plays
+        self.talk_parts = []
+        self.asked = False  # the user's play was asked for at this second
+
+    def neutral(self):
+        """No condition from outside holds a level: no cover, fullscreen, stage, speech, need of the user or hold on
+        her body that the renderer backs; a play asked for that nothing backs holds only at the second it is asked."""
+        asked, self.asked = self.asked, False
+        return not (asked or self.on["cover"] or self.on["fullscreen"] or self.on["quiet"] or self.on["offstage"]
+                    or self.on["talk"] or self.session in ("awaiting_approval",)
+                    or self.on["hold"] and self.hold in ("drag", "play"))
+
+    def spell(self, name, second, on, off):
+        """Whether condition name turns now: its spells last a draw of on or off seconds, the first one off."""
+        if name not in self.until:
+            self.until[name] = second + self.rng.randint(*off)
+        if second < self.until[name]:
+            return False
+        self.until[name] = second + self.rng.randint(*(off if self.on[name] else on))
+        return True
+
+    def advance(self, w, second, last):
+        r = self.rng
+        if last:  # every outside condition clears
+            for name in ("cover", "fullscreen", "typing", "quiet", "offstage", "hold", "talk"):
+                if self.on[name]:
+                    self.toggle(w, name, second)
+            if self.session != "idle":
+                self.session = "idle"
+                w.set_session("idle")
+            return
+        # a cover comes back within seconds of going, then stays away for a while
+        if self.spell("cover", second, (1, 4), (1, 10) if r.random() < 0.5 else (30, 180)):
+            self.toggle(w, "cover", second)
+        for name, on, off in (("fullscreen", (10, 60), (60, 300)), ("typing", (5, 30), (7, 60)),
+                              ("quiet", (10, 90), (30, 150)), ("focus", (20, 120), (20, 120)),
+                              ("hold", (1, 12), (20, 120)), ("talk", (5, 18), (7, 60))):
+            if self.spell(name, second, on, off):
+                self.toggle(w, name, second)
+        # hidden for a while, or the user away long enough for a return
+        if self.spell("offstage", second, (150, 300) if r.random() < 0.3 else (10, 60), (30, 150)):
+            self.toggle(w, "offstage", second)
+        if self.talk_parts and second >= self.talk_parts[0][0]:
+            _, user, own = self.talk_parts.pop(0)
+            w.speak(user, own)
+        if second >= self.session_until:
+            nxt = {"idle": ("thinking",), "thinking": ("done", "awaiting_approval"), "done": ("idle",),
+                   "awaiting_approval": ("thinking",)}[self.session]
+            self.session = r.choice(nxt)
+            self.session_until = second + r.randint(*{"idle": (10, 60), "thinking": (10, 120), "done": (4, 8),
+                                                      "awaiting_approval": (5, 40)}[self.session])
+            w.set_session(self.session)
+
+    def toggle(self, w, name, second):
+        on = self.on[name] = not self.on[name]
+        r = self.rng
+        if name == "cover":
+            w.covered = on
+        elif name == "fullscreen":
+            w.s["fullscreen"] = w.gate.fullscreen = w.facts["fullscreen"] = on
+        elif name == "typing":
+            w.s["typing"] = w.gate.typing = w.facts["typing"] = on
+        elif name == "focus":
+            w.s["window_id"] = 202 if w.s["window_id"] == 101 else 101
+        elif name in ("quiet", "offstage"):
+            if name == "offstage" and on and self.until["offstage"] - second >= 150:  # the user is away
+                self.away = w.now
+                w.s["absence"] = {"id": "1-1", "since": w.now}
+                w.facts.update(presence="afk", presence_s=0.0)
+            w.set_stage(self.on["offstage"], self.on["quiet"])
+            if name == "offstage" and not on and self.away is not None:
+                w.s["absence"] = None
+                w.facts.update(presence="active", presence_s=0.0)
+                w.returning.returned({"ts": w.now, "data": {"away_s": w.now - self.away}}, lambda: None)
+                w.flush()
+                self.away = None
+        elif name == "hold":
+            if on:
+                self.hold = r.choice(("drag", "play", "unbacked"))
+                if self.hold == "drag":
+                    w.drag(True)
+                else:
+                    w.spatial.user_play(True)
+                    self.asked = True
+                    if self.hold == "play":
+                        w.body("user")
+                    w.flush()
+            elif self.hold == "drag":
+                w.drag(False)
+            elif self.hold == "play":
+                w.body(None)
+                w.spatial.user_play(False)
+                w.flush()
+        elif name == "talk":
+            self.talk_parts.clear()
+            if not on:
+                self.user_turn, self.line_stage = False, None
+                w.speak(None, None)
+            elif r.random() < 0.5:  # the user speaks, then she replies
+                self.user_turn = True
+                listen = r.randint(2, 6)
+                w.speak("user", None)
+                self.talk_parts.append((second + listen, None, f"l-{second}"))
+            elif w.gate.check("comment", now=NOON, level="P1") is None:  # a line of her own, as the gate lets it
+                self.line_stage = w.stage
+                w.lines.append((w.now, w.stage))
+                w.speak(None, f"l-{second}")
+            else:
+                self.on["talk"] = False
+
+
+_RUNS = {}
+
+
+def run(seed):
+    """The World that played seed's sequence, played once for every property."""
+    if seed not in _RUNS:
+        world = World()
+        world.setUp()
+        world.play(seed)
+        _RUNS[seed] = world
+    return _RUNS[seed]
+
+
+def worlds():
+    for seed in SEEDS:
+        yield seed, run(seed)
+
+
+class BehaviorPropertyTest(unittest.TestCase):
+    def test_hidden_she_neither_speaks_nor_starts_a_body_behavior(self):
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual([p for p in w.polls if p["stage"] == "offstage" and p["level"] in SPOKEN], [])
+                self.assertEqual([at for at, stage in w.lines if stage == "offstage"], [])
+                self.assertEqual([(n["at"], n["message"]["type"]) for n in w.notes.values()
+                                  if n["stage"] == "offstage" and set(n["message"]["channels"]) & set(spatial.BODY)
+                                  and not n["renewal"] and not n["rest"]], [])
+                self.assertEqual([kept for stage, kept in w.dones if stage == "offstage" and kept], [])
+
+    def test_on_do_not_disturb_she_starts_no_line_and_no_task_takes_her_body(self):
+        """Her speech level holds on the quiet stage only for the user's own turn; her body goes on, but a task
+        behavior takes her head only, and a session that ends shows on her body neither then nor later."""
+        body = done = 0
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual([at for at, stage in w.lines if stage == "quiet"], [])
+                self.assertEqual([p["at"] for p in w.polls if p["stage"] == "quiet" and p["level"] == "speech"
+                                  and not p["user_turn"] and p["line_before"] in (None, "quiet")], [])
+                fresh = [n for n in w.notes.values() if n["stage"] == "quiet" and not n["renewal"]]
+                self.assertEqual([(n["at"], n["message"]["type"]) for n in fresh
+                                  if n["message"]["trigger"]["source"] in spatial.TASK
+                                  and set(n["message"]["channels"]) & set(spatial.BODY)
+                                  and n["message"]["type"] != "idle" and n["message"]["target"] != EDGE], [])
+                self.assertEqual([kept for stage, kept in w.dones if stage == "quiet" and kept], [])
+                self.assertEqual([n["at"] for n in w.notes.values()
+                                  if n["message"]["trigger"]["event"] == "session.done" and n["consumed"]], [])
+                body += sum(1 for n in fresh if set(n["message"]["channels"]) & set(spatial.BODY))
+                done += sum(1 for stage, _ in w.dones if stage == "quiet")
+        self.assertGreater(body, 0, "no body behavior went out on the quiet stage")
+        self.assertGreater(done, 0, "no session ended on the quiet stage")
+
+    def test_once_nothing_from_outside_holds_she_is_on_her_own_schedule_within_settle(self):
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual([(p["at"], p["level"]) for p in w.polls
+                                  if p["settled"] >= SETTLE and p["level"] not in OWN], [])
+                self.assertIn(w.polls[-1]["level"], OWN)
+
+    def test_a_pair_of_levels_switches_at_most_twice_in_ten_seconds(self):
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                pairs = {}
+                for at, previous, level in w.switches:
+                    if previous is not None:
+                        pairs.setdefault(frozenset((previous, level)), []).append(at)
+                flapping = [(sorted(pair), times[i]) for pair, times in pairs.items() for i in range(len(times))
+                            if sum(1 for t in times[i:] if t - times[i] < WINDOW) > SWITCHES]
+                self.assertEqual(flapping, [])
+
+    def test_a_cover_that_flips_every_second_switches_her_level_at_most_twice(self):
+        w = World()
+        w.setUp()
+        for second in range(60):
+            w.covered = second % 2 == 0
+            w.run_clock(1)
+            w.step(0)
+        w.covered = False
+        for _ in range(int(spatial.GIVE_WAY_CLEAR) + 1):
+            w.run_clock(1)
+            w.step(0)
+        self.assertLessEqual(len([s for s in w.switches if s[1] is not None]), SWITCHES)
+
+    def test_her_routine_activity_is_replaced_only_once_it_ended_or_a_level_above_took_over(self):
+        order = list(director.LEVELS)
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                replaced = []
+                for note in w.notes.values():
+                    message = note["message"]
+                    old = w.notes.get(message["replaces"])
+                    if old is None or note["renewal"] or note["chosen"] or old["chosen"]:
+                        continue
+                    same_source = message["trigger"]["source"] == old["message"]["trigger"]["source"] == "tick"
+                    if same_source and order.index(note["level"]) >= order.index(old["level"]):
+                        replaced.append((note["at"], old["message"]["trigger"]["event"], message["trigger"]["event"]))
+                self.assertEqual(replaced, [])
+
+    def test_what_agentd_counts_as_running_is_what_the_renderer_runs(self):
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual(w.dangling, [])
+                unanswered = [i for i in w.notes if i in w.unity and i not in w.spatial.active and i not in w.cancelled]
+                self.assertEqual(unanswered, [])
+
+    def test_while_the_user_drags_her_no_walk_goes_out(self):
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual([(n["at"], n["message"]["type"]) for n in w.notes.values()
+                                  if n["holder"] == "drag" and n["message"]["type"] in c1.MOVING], [])
+
+    def test_a_hold_on_her_body_nothing_backs_ends_after_local_busy_max(self):
+        w = World()
+        w.setUp()
+        w.spatial.user_play(True)  # the shell asked for the user's play; the renderer never played it
+        for _ in range(int(spatial.LOCAL_BUSY_MAX) + 2):
+            w.run_clock(1)
+            w.step(0)
+        self.assertIn(w.spatial.director.level, OWN)
+
+    @unittest.expectedFailure  # Spatial.body_taken trusts a holder in TAKEN for as long as the renderer reports it
+    def test_a_renderer_holder_that_never_lets_go_is_released_or_reported(self):
+        w = World()
+        w.setUp()
+        w.body("local", ["body_locked:local"])
+        for _ in range(int(SETTLE) * 4):
+            w.run_clock(1)
+            w.step(0)
+        self.assertIn(w.spatial.director.level, OWN)
+
+    def test_the_same_input_polled_again_sends_nothing_again(self):
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual([(at, m["type"]) for at, m in w.repeated], [])
+
+    def test_each_behavior_goes_out_only_at_a_level_that_allows_it(self):
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual([level for level in w.activities if level not in director.MOVES], [])
+                self.assertEqual([p["at"] for p in w.polls if p["one_shot"] and p["level"] not in director.SHOTS], [])
+                self.assertEqual([(n["at"], n["level"], n["message"]["type"]) for n in w.notes.values()
+                                  if n["message"]["trigger"]["source"] == "tick" and not n["chosen"]
+                                  and not n["renewal"] and n["level"] not in ("routine", "idle")], [])
+
+    @unittest.skipUnless("guide" in director.LEVELS, "LEVELS has no guide level yet")
+    def test_a_guide_walk_and_point_go_on_while_the_user_types_or_she_speaks(self):
+        self.fail("write this property against the guide level: typing and her speech cancel none of its behaviors")
+
+
+if __name__ == "__main__":
+    unittest.main()

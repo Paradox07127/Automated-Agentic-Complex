@@ -164,13 +164,15 @@ class SessionReactionTest(test_server.FeedServerCase):
         self.assertEqual(self.reactions(), [])
         self.assertEqual(self.server.spatial.consumed.ids(), [consumed])
 
-    def test_quiet_mode_sends_no_reaction(self):
-        registry = self.server.registry
-        registry.set_quiet(True)
+    def test_do_not_disturb_consumes_the_reaction(self):
+        self.server.spatial.stage = lambda: self.server.user_now.snapshot()["stage"]  # as main() binds it
+        self.server.set_quiet_until(time.time() + 600)
+        self.assertEqual(self.server.spatial.stage(), "quiet")
         self.hook("PermissionRequest", 0.0, "A", tool_name="Bash")
         self.hook("UserPromptSubmit", 0.1, "B")
         self.hook("StopFailure", 0.2, "B", error="api")
         self.assertEqual(self.reactions(), [])
+        self.assertEqual(len(self.server.spatial.consumed.ids()), 1)
 
     def test_a_focus_session_finishing_while_another_works_reacts(self):
         self.hook("UserPromptSubmit", 0.0, "A")

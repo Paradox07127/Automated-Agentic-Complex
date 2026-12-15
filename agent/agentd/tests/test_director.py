@@ -1273,6 +1273,50 @@ class ReceiptLevelTest(DirectedCase):
         self.assertEqual(self.sent, [walk])
 
 
+class GiveWayClearTest(DirectedCase):
+    """A give-way to a covering window starts at the poll that sees the cover and ends once no window has covered her
+    for GIVE_WAY_CLEAR; meanwhile she stays where she gave way."""
+
+    def cover(self, on):
+        self.spatial.window_scene.covering = lambda: on
+
+    def test_she_stays_given_way_until_no_window_has_covered_her_for_a_while(self):
+        self.written = traced(self.spatial)
+        self.cover(True)
+        self.do("walk")
+        self.assertEqual((self.spatial.director.level, self.sent), ("give_way", []))
+        self.cover(False)
+        for _ in range(int(spatial.GIVE_WAY_CLEAR) - 1):
+            self.do("walk")
+            self.assertEqual((self.spatial.director.level, self.sent), ("give_way", []))
+        self.cover(True)  # covered again before the wait is over: it starts again
+        self.do("walk")
+        self.cover(False)
+        for _ in range(int(spatial.GIVE_WAY_CLEAR) - 1):
+            self.do("walk")
+            self.assertEqual((self.spatial.director.level, self.sent), ("give_way", []))
+        self.do("walk")
+        self.assertEqual(self.spatial.director.level, "routine")
+        self.assertEqual([m["type"] for m in self.sent], ["short_walk"])
+        self.assertEqual([(e["attrs"]["from"], e["attrs"]["to"]) for e in self.written if e["kind"] == "director.level"],
+                         [(None, "give_way"), ("give_way", "routine")])
+
+    def test_a_cover_that_comes_and_goes_every_few_seconds_does_not_switch_her_back_and_forth(self):
+        self.written = traced(self.spatial)
+        self.do("walk")
+        for second in range(60):
+            self.cover(second % 4 < 2)
+            self.step(1)
+        self.assertEqual([(e["attrs"]["from"], e["attrs"]["to"]) for e in self.written if e["kind"] == "director.level"],
+                         [(None, "routine"), ("routine", "give_way")])
+
+    def test_a_give_way_starts_at_the_poll_that_sees_the_cover(self):
+        self.do("walk")
+        self.cover(True)
+        self.step(1)
+        self.assertEqual(self.spatial.director.level, "give_way")
+
+
 class RoutineOutcomeTest(DirectedCase):
     """An activity whose behavior the renderer refused or blocked never ran: her needs and recent ones are as before."""
 

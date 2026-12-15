@@ -2094,6 +2094,34 @@ class ChooserTest(SpatialCase):
         self.assertEqual(self.performs()[-1]["clip"], {"id": "base_loop"})
         self.assertValid()
 
+    def test_a_done_on_the_quiet_stage_turns_her_head_to_it_once_and_never_shows_on_her_body(self):
+        self.run_clock(1)
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.step(0, session="role:r1", state="thinking", related=["role:r1"])
+        self.run_clock(1)
+        self.stage = "quiet"
+        self.spatial.stage_event("stage.quiet")
+        self.registry.set_quiet(True)
+        self.flush()
+        count = len(self.log)
+        self.registry.set_role_focus(role("done"), generation=self.generation)
+        self.step(0, state="done")
+        self.run_clock(3)
+        during = [m for m in self.log[count:] if m["event"] == "behavior"]
+        self.assertEqual([(m["type"], m["channels"]) for m in during if m["trigger"]["source"] == "session"],
+                         [("attend_session", ["eyes", "head"])])  # the quiet stage's walk to the edge goes on too
+        self.assertNotIn({"id": "cheer"}, [m.get("clip") for m in during])
+        self.assertFalse({m["event"] for m in self.log[count:]} & {"text_line", "clause_intent"})  # she says nothing
+        self.stage = "normal"
+        self.spatial.stage_event("stage.normal")
+        self.registry.set_quiet(False)  # the done still holds when quiet ends
+        again = [i for i in self.registry.intents if "event" not in i][-1]
+        self.assertEqual((again["state"], self.spatial.consumed.ids()), ("done", [again["occurrence_id"]]))
+        self.assertNotIn("outcome", again)  # its body cue is consumed: it never shows later
+        self.run_clock(3)
+        self.assertNotIn({"id": "cheer"}, [m["clip"] for m in self.performs()])
+        self.assertValid()
+
     def test_a_shown_done_plays_its_terminal_clip(self):
         self.run_clock(1)
         self.registry.set_role_focus(role("thinking"), generation=self.generation)
@@ -2870,7 +2898,7 @@ class LocalMotionsTest(SpatialCase):
         self.start()  # a character switch commits
         self.run_clock(spatial.MOTION_WAKE)
         self.assertEqual(self.performs()[-1]["trigger"]["event"], "character.enter")
-        self.stage = "quiet"
+        self.stage = "offstage"
         self.start()
         count = len(self.performs())
         self.run_clock(1)
@@ -2891,7 +2919,7 @@ class LocalMotionsTest(SpatialCase):
         return [m for m in self.performs() if m["trigger"]["event"] == "character.enter"]
 
     def test_her_entrance_waits_for_a_stage_she_shows_on(self):
-        self.stage = "quiet"
+        self.stage = "offstage"
         self.start()
         self.run_clock(2)
         self.assertEqual(self.entrances(), [])
@@ -2912,10 +2940,10 @@ class LocalMotionsTest(SpatialCase):
         self.assertValid()
 
     def test_a_switch_while_her_entrance_waits_leaves_one_entrance(self):
-        self.stage = "quiet"
+        self.stage = "offstage"
         self.start()
         self.run_clock(1)
-        self.start()  # a character switch commits while the stage is still quiet
+        self.start()  # a character switch commits while the stage is still offstage
         self.run_clock(1)
         self.stage = "normal"
         self.run_clock(4)

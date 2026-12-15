@@ -6,11 +6,12 @@ import logging
 import threading
 import time
 
+from observation.spatial import BLOCKING
+
 LOG = logging.getLogger(__name__)
 SHORT = 120.0  # seconds away under which a return plays nothing
 LONG = 600.0  # seconds away from which she welcomes fully
 ENDED_KEPT = 1024  # terminal occurrences remembered
-BLOCKING = ("offstage",)  # stages a return plays nothing on; do-not-disturb (quiet) stops her speech, not her body
 
 
 class Return:

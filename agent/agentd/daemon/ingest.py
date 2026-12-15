@@ -45,8 +45,9 @@ class IngestMixin:
                     "event" not in i and (i["display_session"], i["state"]) == (after.display_id, after.state)
                     for i in registry.intents_since(seq)):
                 occurrence = registry.occurrence_of(after)
-                # withheld first: a stage that blocks it consumes it even when quiet already keeps it unsent
-                if not registry.withheld(occurrence) and not registry.quiet:
+                # the stage that consumes a focus terminal consumes this one: it names no clip, so there is no head-only
+                # showing of it on the quiet stage
+                if not registry.withheld(occurrence):
                     registry.publish_event("session_reaction", {
                         "display_session": after.display_id, "state": after.state,
                         "turn_generation": registry.turn_generation, "occurrence_id": occurrence})

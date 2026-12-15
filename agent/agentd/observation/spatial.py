@@ -31,6 +31,9 @@ LOCAL_BUSY_MAX = 15.0  # seconds her local reaction holds the chosen performs af
 RETURN_WAIT = 5.0  # seconds a return waits for the chooser to be ready before it is over with not_ready
 RETURN_PARTS = ("face", "welcome", "report")  # a return's parts in the order it sends them, which played keeps
 BUSY_FOR = 10.0  # seconds at most a proposal refused busy waits for a sign her body came free, without a body_state
+# seconds no window may cover her before her give-way to a covering window ends, as a cover she walked away from tends
+# to come back within seconds; two give-ways then start at least GIVE_WAY_CLEAR + POLL, ten seconds, apart
+GIVE_WAY_CLEAR = 9.0
 TAKEN = ("drag", "user", "local", "pose")  # body_state holders that keep every body behavior of agentd's off her body
 # body_state holders of a seat; with no seated behavior of agentd's running, the renderer seated her itself (a drop)
 SEATS = ("seat", "window_seat")
@@ -45,7 +48,11 @@ TASK = ("session", "agent", "decision")  # trigger sources of task behaviors
 SPOKEN = ("speech", "agent")  # trigger sources of behaviors her speech drives
 HELD = SEATED + ("hold_window_edge", "short_walk")  # postures her speech does not break
 IN_PLACE = ("face", "idle", "think", "listen", "accompany")  # body types the renderer plays without holding her body
-BLOCKING = ("offstage", "quiet")  # stages that consume a terminal arriving on them
+# stages on which nothing of hers shows what arrives: a terminal is consumed, a return plays nothing, her entrance waits
+BLOCKING = ("offstage",)
+# stages that consume a terminal arriving on them: on quiet she shows it as it arrives only as far as admit lets task
+# behaviors on her (her head), and never later
+CONSUMING = BLOCKING + ("quiet",)
 # admit reasons that hold the chooser's clips back before they are proposed: no refusal, the chooser undoes the pick;
 # its tick draws none of her own while they hold (_gate)
 GATED = ("stage", "speech")
@@ -162,7 +169,7 @@ def _reactions(chooser, standing, posture):
 
 
 class Consumed:
-    """The terminal occurrences a stage in BLOCKING kept from being shown (C1 snapshot `consumed`), the newest
+    """The terminal occurrences a stage in CONSUMING kept from being shown (C1 snapshot `consumed`), the newest
     CONSUMED_MAX; a consumed one is never shown later.
     Lock order: Spatial lock, registry.cv, then this lock, under which nothing else is locked."""
 
@@ -178,7 +185,7 @@ class Consumed:
         with self._lock:
             if occurrence_id in self._ids:
                 return True
-            if self.stage() not in BLOCKING:
+            if self.stage() not in CONSUMING:
                 return False
             self._ids.append(occurrence_id)
             return True
@@ -252,6 +259,7 @@ class Spatial:
         self._local_busy = False  # the renderer's local reaction chain holds her body: no chosen perform goes out
         self._local_at = 0.0  # clock time of her local reaction's last busy motion_state
         self._giving_way = False  # the last poll saw a give-way hold (_gives_way)
+        self._covered_at = -math.inf  # clock time of the last poll a window covered her at (_covered)
         # a chain perform got rejected / unsupported: one perform per clip until a report, a lost renderer or cancel_all
         self._chains_off = False
         # (behavior id of the chain perform, [_choose's arguments but s and now]) of the choices that wait for that chain
@@ -376,6 +384,8 @@ class Spatial:
                             self._chain_over(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
+            if self._covered():
+                self._covered_at = now
             give_way = self._gives_way(s)
             if give_way != self._giving_way:
                 self._giving_way = give_way
@@ -384,10 +394,15 @@ class Spatial:
             self.director.poll(s, now, give_way, facts)
             self._exit(s)
 
+    def _covered(self):
+        """Whether a window covers her: window_scene asks the renderer to give way to it, or the body_state's holder
+        says the renderer gives way."""
+        return self.window_scene.covering() or self.body_state.holder == "give_way"
+
     def _gives_way(self, s):
-        """Whether the renderer gives way now: over a fullscreen app, from a window that covers her (window_scene asks
-        for it), or as the body_state's holder says."""
-        return bool(s["fullscreen"]) or self.window_scene.covering() or self.body_state.holder == "give_way"
+        """Whether she gives way now: over a fullscreen app, or to a covering window until the polls have seen none
+        cover her for GIVE_WAY_CLEAR."""
+        return bool(s["fullscreen"]) or self._covered() or self.clock() - self._covered_at < GIVE_WAY_CLEAR
 
     def _give_way(self, now, reason):
         """A give-way starts: each chosen base perform but the rest loop gets `behavior_cancel` / reason, as the
