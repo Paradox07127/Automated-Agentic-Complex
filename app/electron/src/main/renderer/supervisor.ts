@@ -278,7 +278,8 @@ export interface RendererOptions {
   prefix?: string[];
   onStatus?: (state: ChildState) => void;
   onLoading?: (loading: Loading) => void;
-  /** At each launch: the room package it runs (the scene project's id and the directory), or null without one. */
+  /** At each launch: the room package it runs (the scene project's id and the directory), or null without one; null also
+   *  when she is hidden or her character is text-only. */
   onRoom?: (room: { id: string; dir: string } | null) => void;
   /** Scales the backoff and the startup poll; tests shorten the backoff with it. */
   timeScale?: number;
@@ -344,6 +345,7 @@ export class RendererSupervisor {
     if (this.ended || this.enabled === enabled) return;
     this.enabled = enabled;
     if (!enabled) {
+      this.options.onRoom?.(null);
       void this.halt('hidden');
       return;
     }
@@ -432,6 +434,7 @@ export class RendererSupervisor {
     const character = this.options.character();
     // A text-only character, or none, has nothing to show; stopped hides the loading panel without an error.
     if (character === '' || this.config.characters.find((c) => c.id === character)?.renderEnabled === false) {
+      this.options.onRoom?.(null);
       return this.setState({ kind: 'stopped' });
     }
     const link = this.options.link;

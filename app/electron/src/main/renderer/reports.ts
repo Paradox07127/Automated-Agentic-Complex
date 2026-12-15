@@ -109,7 +109,7 @@ export function rendererReports(o: ReportPorts) {
     motionTail = motionTail.then(async () => {
       // agentdReady sends the latest ones.
       if (character === null || !o.agentdRunning()) return;
-      const body = motionPrefs(character), sentRun = run, sentKey = JSON.stringify(body);
+      const body = motionPrefs(character), sentRun = run, sentKey = JSON.stringify(body), sentLink = linkGeneration;
       if (motionDelivered?.run === sentRun && motionDelivered.key === sentKey) return;
       let answer = { status: 0, reply: {} as Record<string, unknown> }, tries = 0, pause = 250;
       for (;;) {
@@ -124,12 +124,12 @@ export function rendererReports(o: ReportPorts) {
         if (tries === 1) o.log(`motion_prefs ${body.character_id}: agentd is switching character, trying again until it takes them`);
         await wait(pause);
         pause = Math.min(pause * 2, 5000);
-        // agentd's next run, or the newer body, sends its own.
-        if (!o.agentdRunning() || character !== body.character_id || JSON.stringify(motionPrefs(character)) !== sentKey) return;
+        // agentd's next run, the next renderer, or the newer body, sends its own.
+        if (!o.agentdRunning() || sentLink !== linkGeneration || character !== body.character_id || JSON.stringify(motionPrefs(character)) !== sentKey) return;
       }
       if (answer.status !== 200) return o.log(`motion_prefs ${body.character_id} status=${answer.status}`);
       if (tries > 1) o.log(`motion_prefs ${body.character_id}: went through after ${tries} tries`);
-      motionDelivered = { run: sentRun, key: sentKey };
+      if (sentLink === linkGeneration) motionDelivered = { run: sentRun, key: sentKey };
       const switches = (answer.reply.action_switches as { adjusted?: unknown[] } | undefined)?.adjusted ?? [];
       const overrides = (answer.reply.motion_overrides as { adjusted?: unknown[] } | undefined)?.adjusted ?? [];
       if (switches.length > 0 || overrides.length > 0) {
@@ -196,6 +196,8 @@ export function rendererReports(o: ReportPorts) {
       if (e.kind === 'lost') {
         latest = null;
         delivered = null;
+        character = null;
+        motionDelivered = null;
         dispatchesUnit = false;
         linkGeneration += 1;
         return;

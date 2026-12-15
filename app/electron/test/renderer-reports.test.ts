@@ -419,6 +419,31 @@ test('a character_changed wait ends with agentd, a newer body, or another answer
   }
 });
 
+test('a character_changed wait ends with the link; the next agentd run puts nothing until a renderer names her again', async () => {
+  let error = 'character_changed';
+  const { reports, calls } = setup({ settings: structuredClone(PREFS),
+    status: (_m, path) => (path === '/behavior/motion_prefs' ? (error === 'character_changed' ? 409 : 200) : 200),
+    body: (path) => (path === '/behavior/motion_prefs' ? { error } : undefined) });
+  const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs');
+  try {
+    reports.linkEvent({ kind: 'message', message: { ...ACTIONS } });
+    assert.ok(await until(1, () => puts().length > 30));
+    reports.linkEvent({ kind: 'lost', reason: 'eof' });
+    await sleep(20);
+    const ended = puts().length;
+    await sleep(50);
+    assert.equal(puts().length, ended, 'no more PUTs for the lost link');
+    reports.agentdReady();
+    await sleep(50);
+    assert.equal(puts().length, ended, 'no renderer, no character to put');
+    error = 'none';
+    reports.linkEvent({ kind: 'message', message: { ...ACTIONS } });
+    assert.ok(await until(1, () => puts().length === ended + 1));
+  } finally {
+    error = 'no_motion';
+  }
+});
+
 test('motion settings wait for agentd to run; its run gets the latest ones', async () => {
   const { reports, calls, state } = setup({ settings: structuredClone(PREFS), running: false });
   const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs');

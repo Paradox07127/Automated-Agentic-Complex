@@ -15,7 +15,7 @@ import { lsofListeners, ownSshListeners, tasklistImage } from '../src/main/platf
 import { remoteArguments, SERVICE_TIMING, type ServiceOptions, ServiceSupervisor, tunnelArguments, watcherArguments } from '../src/main/services/supervisor.ts';
 
 /** Appends its arguments and working directory as one JSON line to ARGS, then stays until SIGTERM; exits 255 at once with
- *  `crash`; with `listen` and a `--port P` among its arguments, listens on 127.0.0.1:P after LISTEN_DELAY ms; like a
+ *  `crash`; exits 600 ms after SIGTERM with `slow`; with `listen` and a `--port P` among its arguments, listens on 127.0.0.1:P after LISTEN_DELAY ms; like a
  *  connected ssh, listens on the port of an `-L` among its arguments after LISTEN_DELAY ms unless `handshake`. */
 const WATCHER = String.raw`
 const { appendFileSync } = require('node:fs');
@@ -24,6 +24,7 @@ appendFileSync(process.env.TUNNEL_ARGS, JSON.stringify({ args, cwd: process.cwd(
 console.log('watcher up');
 console.error('watcher err');
 if (process.env.TUNNEL_MODE === 'crash') process.exit(255);
+if (process.env.TUNNEL_MODE === 'slow') process.on('SIGTERM', () => setTimeout(() => process.exit(0), 600));
 const listen = (p) => setTimeout(() => require('node:net').createServer().listen(p, '127.0.0.1'), Number(process.env.LISTEN_DELAY ?? 0));
 const port = args.indexOf('--port');
 if (process.env.TUNNEL_MODE === 'listen' && port >= 0) listen(Number(args[port + 1]));
@@ -696,6 +697,34 @@ test('a local command whose port does not listen within 90 s is stopped and fail
     service.start();
     assert.ok(await until(10, () => service.state.kind === 'failed'), s.seen.join('\n'));
     assert.deepEqual(s.seen, ['starting', 'stopped', `failed(90 秒内端口 ${port} 没有开始监听)`]);
+  } finally {
+    await service.stop();
+    await s.cleanup();
+  }
+});
+
+test('an end or restart while the 90 s deadline stops the command is not undone by that stop\'s failure', async () => {
+  const s = setup({ mode: 'slow' });
+  const port = await freePort();
+  // The deadline at 900 ms; the command exits 600 ms after its SIGTERM.
+  const config = s.write({ mode: 'local', url: `http://127.0.0.1:${port}`, command: ['srv'] });
+  const service = supervisor({ config, watcherScript: s.watcher, timeScale: 0.25, listenTimeScale: 0.01, onStatus: s.onStatus });
+  const kind = () => service.state.kind;
+  try {
+    service.start();
+    assert.ok(await until(5, () => s.launches().length === 1), s.seen.join('\n'));
+    await new Promise((r) => setTimeout(r, 1200));
+    assert.equal(kind(), 'starting', 'the deadline stop waits for the exit');
+    await service.end();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(kind(), 'stopped', s.seen.join('\n'));
+    await service.restart(config);
+    assert.ok(await until(5, () => s.launches().length === 2), s.seen.join('\n'));
+    await new Promise((r) => setTimeout(r, 1200));
+    await service.restart(config);
+    assert.ok(await until(5, () => s.launches().length === 3), s.seen.join('\n'));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(kind(), 'starting', s.seen.join('\n'));
   } finally {
     await service.stop();
     await s.cleanup();

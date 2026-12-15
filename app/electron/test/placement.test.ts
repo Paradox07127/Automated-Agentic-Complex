@@ -874,6 +874,18 @@ test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (phy
   }
 });
 
+test('Windows: a fullscreen anchor below its display (negative ground) names the nearest display, never efw\'s own index', () => {
+  const primary = display(2101, { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
+  const second = display(2102, { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
+  const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
+    'windows');
+  assert.equal(space.displayFromC3(1, { x: 500, y: 600 }), 2101);
+  assert.equal(space.displayFromC3(2, { x: 3000, y: 700 }), 2102);
+  assert.equal(space.displayFromC3(1, { x: 500, y: 1150 }), 2101);
+  assert.equal(space.displayFromC3(2, { x: 3000, y: 1700 }), 2102);
+  assert.equal(space.displayFromC3(2, { x: 1950, y: 1300 }), 2102, 'inside the taller display\'s frame');
+});
+
 /** The two displays of the Windows tests in C3 (physical pixels, y down), with the helper's `stable_key` of each, if any. */
 const PRIMARY_C3 = { x: 0, y: 0, width: 1920, height: 1080 }, SECOND_C3 = { x: 1920, y: 0, width: 2560, height: 1440 };
 const MONITOR_A = '\\\\?\\DISPLAY#DEL41B8#5&2a5d4b8&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}';

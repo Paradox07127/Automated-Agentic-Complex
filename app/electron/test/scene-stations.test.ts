@@ -80,6 +80,41 @@ test('a launch with a room package reports the scene and its stations once the r
   }
 });
 
+test('hiding her or switching to a text-only character tells agentd no room is active', async () => {
+  const { dir, support } = roomProject();
+  const script = join(dir, 'avatar.mjs'), configPath = join(dir, 'config.json');
+  writeFileSync(script, 'setInterval(() => {}, 1000);\n');
+  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }],
+    avatar_executable: process.execPath, agentd_dir: dir, python: process.execPath, agentd_port: 1, support_dir: support,
+    agentd_state_dir: join(dir, 'state') }));
+  const r = recorder(), reports = sceneReporter({ post: r.post, log: r.logLine });
+  const settings = { plugins: { scene_studio: true }, scene_mode: 'box', scene_id: 'studio:inn' };
+  let character = 'aster', launches = 0;
+  const renderer = new RendererSupervisor({ config: loadConfig(configPath), settings: () => settings, state: () => ({}),
+    character: () => character, link: null, captureDir: join(dir, 'captures'), prefix: [script],
+    onRoom: (launched) => { if (launched !== null) launches += 1; reports.launched(launched); } });
+  try {
+    renderer.start();
+    assert.ok(await until(10, () => launches === 1), JSON.stringify(renderer.state));
+    reports.connected();
+    assert.deepEqual(r.posted, [['/scene/active', SUMMARY]]);
+    renderer.setEnabled(false);
+    assert.ok(await until(10, () => renderer.state.kind === 'stopped'), JSON.stringify(renderer.state));
+    assert.deepEqual(r.posted.at(-1), ['/scene/active', { scene: null }]);
+    renderer.setEnabled(true);
+    assert.ok(await until(10, () => launches === 2), JSON.stringify(renderer.state));
+    reports.connected();
+    assert.deepEqual(r.posted.at(-1), ['/scene/active', SUMMARY]);
+    character = '';
+    await renderer.restart();
+    assert.equal(renderer.state.kind, 'stopped');
+    assert.deepEqual(r.posted.at(-1), ['/scene/active', { scene: null }]);
+  } finally {
+    await renderer.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a run without a room reports nothing', () => {
   const r = recorder(), reports = sceneReporter({ post: r.post, log: r.logLine });
   reports.launched(null);

@@ -26,7 +26,7 @@ export interface PlacementSpace {
   pointFromC3(p: Point): Point;
   pointToC3(p: Point): Point;
   /** The Electron screen id of C3 display `id` whose anchor is `at` (C3). macOS: `id`, both are the CGDirectDisplayID.
-   *  Windows: efw numbers its monitors 1..N, so the id of the screen under `at`, else `id`. */
+   *  Windows: efw numbers its monitors 1..N, so the id of the screen under `at`, else of the screen nearest it. */
   displayFromC3(id: number, at: Point): number;
   /** What the placement files name Electron display `id` by, which outlasts a restart. macOS: `id`, the CGDirectDisplayID.
    *  Windows, whose Electron ids change with a restart: the helper's `stable_key` of the display; null while none is known. */
@@ -121,7 +121,12 @@ export function placementSpace(screen: ElectronScreen, platform: 'mac' | 'window
     pointFromC3: platform === 'mac' ? same : flipPoint,
     pointToC3: platform === 'mac' ? same : flipPoint,
     displayFromC3: platform === 'mac' ? same
-      : (id, at) => screens().find((s) => boxContains(s.frame, flipPoint(at)))?.id ?? id,
+      : (_id, at) => {
+        const p = flipPoint(at), all = screens();
+        // A negative ground puts the fullscreen anchor below its display's frame.
+        const gap = (f: Rect) => Math.hypot(Math.max(f.x - p.x, 0, p.x - (f.x + f.w)), Math.max(f.y - p.y, 0, p.y - (f.y + f.h)));
+        return (all.find((s) => boxContains(s.frame, p)) ?? all.reduce((best, s) => (gap(s.frame) < gap(best.frame) ? s : best))).id;
+      },
     displayKey: platform === 'mac' ? same
       : (id) => {
         const s = screens().find((d) => d.id === id);

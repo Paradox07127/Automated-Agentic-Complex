@@ -135,6 +135,8 @@ export class ServiceSupervisor {
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private stopping: Promise<void> | undefined;
   private restarts = 0;
+  /** Counts halt calls; the listen deadline's failure stands only when no other stop or restart joined its halt. */
+  private halts = 0;
   /** Set by stop: the shell is quitting, and nothing starts the service again. */
   private ended = false;
   /** The remote `ensure`s still running; a halt aborts them. */
@@ -265,6 +267,7 @@ export class ServiceSupervisor {
 
   private halt(reason: string): Promise<void> {
     for (const ensure of this.ensures) ensure.abort();
+    this.halts += 1;
     this.stopping ??= this.stopNow(reason).finally(() => { this.stopping = undefined; });
     return this.stopping;
   }
@@ -362,7 +365,9 @@ export class ServiceSupervisor {
       }
       if (launched !== this.generation) return;
       if (performance.now() < deadline) return void this.after(SERVICE_TIMING.listenPoll, () => void poll());
-      await this.stopNow('listen_deadline');
+      const stopped = this.halt('listen_deadline'), halt = this.halts;
+      await stopped;
+      if (halt !== this.halts) return;
       this.setState({ kind: 'failed', reason: i18n.t('appMain:services.notListening', { port, seconds: SERVICE_TIMING.listenDeadline }) });
     };
     void poll();
