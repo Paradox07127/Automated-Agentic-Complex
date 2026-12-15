@@ -245,7 +245,7 @@ test('screen reading alone: observe and verify go through, an act is refused as 
   try {
     const id = await h.observe({ ...TARGET, include_text: true });
     assert.deepEqual((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: 'hello' })).result,
-      { effect: 'confirmed', verified: true });
+      { effect: 'confirmed', verified: true, value: 'hello', title: 'To' });
     const act = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
     assert.deepEqual(act.error, { code: 'disabled', message: '电脑操作没有打开，不能替你操作：请在「设置 › 功能」中打开「电脑操作」', retryable: false });
     assert.deepEqual([h.sent('control.act'), h.sent('input.watch')], [[], []]);
@@ -465,6 +465,25 @@ test('act: the user\'s own input while the window settles ends the wait; the act
     assert.deepEqual(r.result, { action_id: r.result?.action_id, effect: 'unverifiable', verified: false, user_acted: true,
       target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000, bounds: WINDOWS[0].bounds } });
     assert.equal(h.sent('control.observe').length, 2);
+  } finally { h.cleanup(); }
+});
+
+test('act: an app that does not answer the read right after the act (a context menu opening) is read again until it does', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    const menu = scripted(['+5 menu', '+5 menu']);
+    let reads = 0;
+    h.helper['control.observe'] = (p) => (++reads === 1 ? err('ax_timeout') : menu(p));
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'right_click', x: 10, y: 10 });
+    assert.deepEqual([r.result?.effect, r.result?.tree, r.result?.snapshot_id], ['confirmed', '+5 menu', 'o-s-2']);
+    assert.deepEqual(h.sleeps, [300, 300]);
+    h.sleeps.length = 0;
+    await h.advance(300);
+    // One that never answers is waited for as a busy window, then the act fails.
+    h.helper['control.observe'] = err('ax_timeout');
+    assert.equal((await h.ask('desktop_act', { snapshot_id: 'o-s-2', action: 'right_click', x: 10, y: 10 })).error?.code, 'native_error');
+    assert.equal(h.sleeps.reduce((a, b) => a + b, 0), 5000);
   } finally { h.cleanup(); }
 });
 
@@ -747,21 +766,42 @@ for (const [name, interrupt, code] of [
   });
 }
 
-test('the user\'s own input stops the act at hand; the next act needs a fresh observation and then goes on', async () => {
+test('the user\'s own input between two acts: the next act is user_paused once, even on the snapshot an act returned, then they go on', async () => {
   const h = await setup();
   try {
-    let id = await h.observe();
-    assert.ok((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).result);
-    await h.advance(300);
-    id = await h.observe();
-    h.host.event('input.activity', { kind: 'key' });
+    const first = await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS });
+    h.host.event('input.activity', { kind: 'mouse_down' });
     await h.advance(0);
     assert.deepEqual([h.host.state.phase, h.host.state.action], ['paused', '你动了键盘或鼠标，当前操作已停下']);
-    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
-    await h.advance(800);
-    const next = await h.observe();
-    assert.ok((await h.ask('desktop_act', { snapshot_id: next, ...PRESS })).result);
-    assert.equal(h.sent('control.act').length, 2);
+    await h.advance(2000);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: first.result?.snapshot_id, ...PRESS })).error?.code, 'user_paused');
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+    await h.advance(300);
+    // A fresh observation after the input does not take its place.
+    h.host.event('input.activity', { kind: 'scroll' });
+    await h.advance(2000);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).error?.code, 'user_paused');
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+    assert.equal(h.sent('control.act').length, 3);
+  } finally { h.cleanup(); }
+});
+
+test('an input that cut the act at hand short is told by that act alone, and one before a release by none', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe(), plain = h.helper['control.observe'];
+    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 2', '~1 text 3']);
+    h.hooks.onSleep = () => h.host.event('input.activity', { kind: 'key' });
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).result?.user_acted, true);
+    h.hooks.onSleep = () => {};
+    h.helper['control.observe'] = plain;
+    await h.advance(1000);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+    await h.advance(300);
+    h.host.event('input.activity', { kind: 'key' });
+    await h.advance(1000);
+    assert.deepEqual((await h.ask('desktop_release')).result, { released: true });
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
   } finally { h.cleanup(); }
 });
 
@@ -773,6 +813,7 @@ test('without the input monitor nothing is acted on; retrying dynamically succee
     const fail = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
     assert.equal(fail.error?.code, 'input_monitor_unavailable');
     assert.ok(!(fail.error?.message ?? '').includes('重启'));
+    assert.ok(h.logs.includes('computer control: user input detection unavailable: input.watch failed code=permission_denied'), h.logs.join('\n'));
     assert.deepEqual(h.sent('control.act'), []);
     watchOk = true;
     assert.ok((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).result);
@@ -828,19 +869,38 @@ test('mouse_up does not stop an act', async () => {
   } finally { h.cleanup(); }
 });
 
-test('verify: reads the element and compares', async () => {
+test('verify: reads the element and compares; what it read comes back only on an observation with text', async () => {
   const h = await setup();
   try {
-    const id = await h.observe();
+    const bare = await h.observe();
+    assert.deepEqual((await h.ask('desktop_verify', { snapshot_id: bare, element_id: 'e1', expected_value: 'hello' })).result,
+      { effect: 'confirmed', verified: true });
+    const id = await h.observe({ ...TARGET, include_text: true });
     assert.deepEqual((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1' })).result,
       { effect: 'unknown', verified: false, reason: '需要明确预期值或标题' });
     assert.deepEqual((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: 'hello' })).result,
-      { effect: 'confirmed', verified: true });
+      { effect: 'confirmed', verified: true, value: 'hello', title: 'To' });
     assert.equal(h.host.state.phase, 'completed');
     assert.deepEqual((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_title: 'From' })).result,
-      { effect: 'unsatisfied', verified: false });
+      { effect: 'unsatisfied', verified: false, value: 'hello', title: 'To' });
     assert.equal((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e9', expected_value: 'x' })).error?.code, 'element_required');
-    assert.deepEqual(h.sent('control.read')[0][1], { snapshot_id: id, element_id: 'e1' });
+    assert.deepEqual(h.sent('control.read')[1][1], { snapshot_id: id, element_id: 'e1' });
+  } finally { h.cleanup(); }
+});
+
+test('verify: a switch\'s value is compared as its text, and what was read comes back redacted', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe({ ...TARGET, include_text: true });
+    for (const [value, expected, effect] of [[1, '1', 'confirmed'], ['1', '1', 'confirmed'], [0, '1', 'unsatisfied'], [true, 'true', 'confirmed'],
+      [null, '', 'unsatisfied']] as const) {
+      h.helper['control.read'] = ok({ value, title: null });
+      const r = await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: expected });
+      assert.deepEqual(r.result, { effect, verified: effect === 'confirmed', value: value === null ? null : String(value), title: null });
+    }
+    h.helper['control.read'] = ok({ value: 'write to a@b.com', title: 'To' });
+    const r = await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: 'write to a@b.com' });
+    assert.deepEqual([r.result?.effect, (r.result?.value as string).includes('a@b.com')], ['confirmed', false]);
   } finally { h.cleanup(); }
 });
 

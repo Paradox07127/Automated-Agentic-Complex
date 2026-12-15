@@ -283,9 +283,10 @@ enum Foreground {
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(target.pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
 
-    /// True once `window` is in front: at once when it is, else after one raise and within `wait`.
-    static func bring(_ target: ControlTarget, _ window: AXUIElement) -> Bool {
-        if inFront(target, window) { return true }
+    /// True once `window` is in front and `clear` holds: at once when both do, else after one raise and within `wait`. AX
+    /// calls a raised window focused a moment before the window server puts it over the window that covered it.
+    static func bring(_ target: ControlTarget, _ window: AXUIElement, clear: () -> Bool = { true }) -> Bool {
+        if inFront(target, window) && clear() { return true }
         if ControlInput.record {
             FileHandle.standardError.write(Data("ac-helper: recorded raise pid=\(target.pid) window=\(target.windowId)\n".utf8))
             return false
@@ -293,10 +294,10 @@ enum Foreground {
         raise(target, window)
         let until = Date().addingTimeInterval(wait)
         while Date() < until {
-            if inFront(target, window) { return true }
+            if inFront(target, window) && clear() { return true }
             Thread.sleep(forTimeInterval: 0.05)
         }
-        return inFront(target, window)
+        return inFront(target, window) && clear()
     }
 }
 
@@ -647,10 +648,7 @@ enum Control {
                 }
                 points.append(CGPoint(x: target.bounds.minX + local.x, y: target.bounds.minY + local.y))
             }
-            if let refused = forward(target, reader, request) { return refused }
-            guard points.allSatisfy({ hits($0, target, reader) }) else {
-                return fail("occluded_target", "another window or element is at that point")
-            }
+            if let refused = forward(target, reader, request, clear: { points.allSatisfy { hits($0, target, reader) } }) { return refused }
             let window = target.windowId, origin = target.bounds.origin
             let events = action == "drag" ? ControlInput.drag(from: points[0], to: points[1], window: window, origin: origin)
                 : ControlInput.events(action, at: points[0], deltaY: JSON.int(params["delta_y"]) ?? 0, window: window, origin: origin)
@@ -751,14 +749,16 @@ enum Control {
         role == kAXComboBoxRole && actions.contains(kAXConfirmAction)
     }
 
-    /// nil once the target's window is the key window of the app in front, brought there if need be; else why the
-    /// action does not go.
-    private static func forward(_ target: ControlTarget, _ reader: AXReader, _ request: Request) -> Outcome? {
+    /// nil once the target's window is the key window of the app in front, brought there if need be, and `clear` (that
+    /// nothing covers the action's points) holds; else why the action does not go.
+    private static func forward(_ target: ControlTarget, _ reader: AXReader, _ request: Request, clear: (() -> Bool)? = nil) -> Outcome? {
         guard let window = axWindow(reader, target) else {
             return reader.timedOut ? timedOut : fail("target_changed", "the window has no AX window now")
         }
         guard !request.cancelled() else { return cancelledOutcome }
-        return Foreground.bring(target, window) ? nil : fail("foreground_required", "the target window did not come to the front")
+        if Foreground.bring(target, window, clear: clear ?? { true }) { return nil }
+        return clear != nil && Foreground.inFront(target, window) ? fail("occluded_target", "another window or element is at that point")
+            : fail("foreground_required", "the target window did not come to the front")
     }
 
     private static func settable(_ element: AXUIElement, _ attribute: String) -> Bool {
@@ -836,7 +836,7 @@ enum Control {
             guard !cancelled() else { return cancelledOutcome }
             let v = reader.attributes(element, [kAXValueAttribute, kAXTitleAttribute])
             if reader.timedOut { return timedOut }
-            return .success(["value": JSON.optional(v[0] as? String), "title": JSON.optional(v[1] as? String)])
+            return .success(["value": JSON.optional(WindowTree.valueText(v[0])), "title": JSON.optional(v[1] as? String)])
         }
     }
 }

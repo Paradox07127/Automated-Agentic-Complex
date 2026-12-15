@@ -32,11 +32,14 @@ export function sameFrame(a: ControlTarget | null | undefined, b: ControlTarget 
 /** A desktop tool's refusal: `message` is the Chinese text the agent reads, `shown()` the same in the display language. */
 export class ControlError extends Error {
   readonly code: string;
+  /** The helper's own code, when the helper refused (`helperFailure`). */
+  readonly helperCode: string | null;
   private readonly key: string;
   private readonly params: Record<string, string>;
-  constructor(code: string, key: string, params: Record<string, string> = {}) {
+  constructor(code: string, key: string, params: Record<string, string> = {}, helperCode: string | null = null) {
     super(tKey(`appMain:controlError.${key}`, { ...params, lng: 'zh-Hans' }));
     this.code = code;
+    this.helperCode = helperCode;
     this.key = key;
     this.params = params;
   }
@@ -303,7 +306,7 @@ const HELPER_CODES: Record<string, [string, string]> = {
 
 export function helperFailure(code: string): ControlError {
   const known = HELPER_CODES[code];
-  return known ? new ControlError(known[0], known[1]) : new ControlError('native_error', 'nativeFailed');
+  return known ? new ControlError(known[0], known[1], {}, code) : new ControlError('native_error', 'nativeFailed', {}, code);
 }
 
 export function targetJSON(t: ControlTarget): Record<string, unknown> {

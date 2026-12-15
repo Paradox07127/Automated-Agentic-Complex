@@ -459,6 +459,9 @@ enum WindowTree {
         return (children ?? [], visibleChildren)
     }
 
+    /// An AX value as a line shows it and `control.read` gives it: a switch's or a slider's number as its text.
+    static func valueText(_ value: CFTypeRef?) -> String? { value as? String ?? (value as? NSNumber)?.stringValue }
+
     /// Nil for a hidden or role-less element. A secure one's value is never read.
     static func node(_ element: AXUIElement, _ reader: AXReader) -> (node: TreeNode, children: [AXUIElement])? {
         let v = reader.attributes(element, attributes)
@@ -472,8 +475,7 @@ enum WindowTree {
             node.shown = range(first: all.firstIndex { CFEqual($0, head) }, shown: visible.count, total: all.count)
         }
         if valueRoles.contains(role), !node.secure {
-            let value = reader.value(element, kAXValueAttribute)
-            node.value = value as? String ?? (value as? NSNumber)?.stringValue
+            node.value = valueText(reader.value(element, kAXValueAttribute))
         }
         return (node, visible ?? all)
     }

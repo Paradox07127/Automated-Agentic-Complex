@@ -439,6 +439,35 @@ final class ControlTests: XCTestCase {
         }
     }
 
+    func testReadGivesASwitchsNumberAsTheTreeShowsIt() {
+        XCTAssertEqual(WindowTree.valueText("Helvetica" as CFString), "Helvetica")
+        XCTAssertEqual(WindowTree.valueText(NSNumber(value: 1)), "1")
+        XCTAssertEqual(WindowTree.valueText(NSNumber(value: 0)), "0")
+        XCTAssertEqual(WindowTree.valueText(NSNumber(value: 24.5)), "24.5")
+        XCTAssertNil(WindowTree.valueText(nil))
+    }
+
+    func testAPointStillCoveredAsTheWindowComesUpIsWaitedForAndClearOnceTheWindowServerFollows() {
+        // AX calls the raised window focused a moment before the window server puts it over the one that covered it.
+        foreground(front: { $0 > 0 }) { raised in
+            var checks = 0
+            XCTAssertTrue(Foreground.bring(target, element, clear: {
+                checks += 1
+                return checks > 2
+            }))
+            XCTAssertEqual(raised(), 1)
+        }
+    }
+
+    func testAPointThatStaysCoveredInFrontIsRefusedAfterTheWait() {
+        foreground(wait: 0.1, front: { _ in true }) { raised in
+            let start = Date()
+            XCTAssertFalse(Foreground.bring(target, element, clear: { false }))
+            XCTAssertEqual(raised(), 1)
+            XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.1)
+        }
+    }
+
     func testRecordingRaisesNothing() {
         let was = ControlInput.record
         ControlInput.record = true

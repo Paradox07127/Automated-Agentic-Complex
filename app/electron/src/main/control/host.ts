@@ -7,7 +7,7 @@ import {
   ACTIONS, actEffect, actParams, appRefusal, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
   computerUseState, type ControlEnabled, ControlError, type ControlRequest, type ControlResponse, ControlSnapshots, type ControlTarget,
   decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, helperFailure, initialActivity, MESSAGES,
-  observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
+  observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, safeText, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
   SETTLE_MAX_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, titleRefusal, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
 import { asObject } from '../../common/json.ts';
@@ -53,6 +53,8 @@ export class ControlHost {
   private readonly acted = new Set<string>();
   /** Sessions a Stop ended: refused until agentd releases them. */
   private readonly stopped = new Set<string>();
+  /** Acting sessions the user's input came in on while no act of theirs was at hand: their next act is `user_paused`. */
+  private readonly intervened = new Set<string>();
   /** Bumped by the user's own input: an act that began before it is not sent. */
   private inputRevision = 0;
   /** Unix milliseconds of the user's last input while a session acted. */
@@ -120,12 +122,13 @@ export class ControlHost {
     return this.interruptAll(new ControlError('stopped', 'userStopped'), MESSAGES.closed);
   }
 
-  /** The user's own key, click or scroll while a session acts: the act at hand stops and the observations end; the next
-   *  act needs a fresh observation and `USER_QUIET_MS` without input. */
+  /** The user's own key, click or scroll while a session acts: the act at hand stops and the observations end; every other
+   *  acting session's next act is `user_paused`, and any act after needs a fresh observation and `USER_QUIET_MS` without input. */
   userIntervened(): Promise<void> {
     if (this.acted.size === 0) return Promise.resolve();
     this.inputRevision += 1;
     this.lastInputAt = this.ports.now();
+    for (const session of this.acted) if (this.acting?.session !== session) this.intervened.add(session);
     return this.interruptAll(new ControlError('user_paused', 'userTookInput'), MESSAGES.intervened);
   }
 
@@ -171,6 +174,7 @@ export class ControlHost {
       return this.enqueue(async () => {
         const known = this.sessions.delete(session);
         this.stopped.delete(session);
+        this.intervened.delete(session);
         if (this.acted.delete(session) && this.acted.size === 0) await this.watchInput(false);
         if (!known) return okResponse(id, { released: false });
         this.dropObservations();
@@ -342,6 +346,7 @@ export class ControlHost {
   }
 
   private async act(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
     const input = this.inputRevision;
     const { id, target, elements, text, freshTarget } = await this.valid(session, params, 'act');
     const action = params.action;
@@ -355,6 +360,7 @@ export class ControlHost {
     const helperParams = actParams(id, params, target.frame, typeof elementId === 'string' && elements.has(elementId));
     if (this.stopped.has(session)) throw new ControlError('stopped', 'userStopped');
     if (this.inputRevision !== input || this.ports.now() - this.lastInputAt < USER_QUIET_MS) {
+      this.intervened.delete(session);
       throw new ControlError('user_paused', 'userTookInput');
     }
     const acting = this.acting = { session, abort: new AbortController() };
@@ -400,21 +406,35 @@ export class ControlHost {
       }
       return this.read(session, fresh, text, false, before, signal);
     };
-    let last = await read();
+    // An app opening a menu or a dialog may not answer AX for a moment (the helper's `ax_timeout`): that read is waited
+    // out as a busy window is.
+    const attempt = (): Promise<{ read: Record<string, unknown> | null; busy: ControlError | null }> => read().then(
+      (r) => ({ read: r, busy: null }),
+      (e: unknown) => {
+        if (e instanceof ControlError && e.helperCode === 'ax_timeout') return { read: null, busy: e };
+        throw e;
+      });
+    let got = await attempt();
+    let last = got.read;
     for (;;) {
-      const limit = showsBusy(last.tree as string) ? SETTLE_BUSY_MAX_MS : SETTLE_MAX_MS;
+      const limit = got.read === null || showsBusy(last!.tree as string) ? SETTLE_BUSY_MAX_MS : SETTLE_MAX_MS;
       const wait = Math.min(SETTLE_STEP_MS, start + limit - this.ports.now());
-      if (wait <= 0) return last;
+      if (wait <= 0) {
+        if (last === null) throw got.busy!;
+        return last;
+      }
       await this.ports.sleep(wait, signal);
       if (signal.aborted) throw signal.reason instanceof ControlError ? signal.reason : new ControlError('stopped', 'actionStopped');
-      const next = await read();
-      if (sameRead(last, next) && !showsBusy(next.tree as string)) return next;
+      got = await attempt();
+      const next = got.read;
+      if (next === null) continue;
+      if (last !== null && sameRead(last, next) && !showsBusy(next.tree as string)) return next;
       last = next;
     }
   }
 
   private async verify(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const { id, target, elements } = await this.valid(session, params, 'read');
+    const { id, target, elements, text } = await this.valid(session, params, 'read');
     this.publish('verifying', i18n.t('appMain:control.verifying'));
     const ref = params.element_id;
     if (typeof ref !== 'string' || !elements.has(ref)) throw new ControlError('element_required', 'verifyNeedsElement');
@@ -422,11 +442,16 @@ export class ControlHost {
     const expectedTitle = typeof params.expected_title === 'string' ? params.expected_title : null;
     if (expectedValue === null && expectedTitle === null) return { effect: 'unknown', verified: false, reason: '需要明确预期值或标题' };
     const r = await this.call('control.read', { snapshot_id: id, element_id: ref });
-    const ok = (expectedValue === null || r.value === expectedValue) && (expectedTitle === null || r.title === expectedTitle);
+    // A switch's value may come as a number or a boolean; the model names it as text, as the tree shows it.
+    const asText = (v: unknown) => (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : null);
+    const value = asText(r.value), title = asText(r.title);
+    const ok = (expectedValue === null || value === expectedValue) && (expectedTitle === null || title === expectedTitle);
     await this.current(target);
     await this.require('read', session, target);
     this.publish(ok ? 'completed' : 'ready', ok ? i18n.t('appMain:control.verified') : i18n.t('appMain:control.unsatisfied'));
-    return { effect: ok ? 'confirmed' : 'unsatisfied', verified: ok };
+    // What was read goes back only to a session that observed the window with its text.
+    return { effect: ok ? 'confirmed' : 'unsatisfied', verified: ok,
+      ...(text && { value: value === null ? null : safeText(value), title: title === null ? null : safeText(title) }) };
   }
 
   private dropObservations(): void {
@@ -492,7 +517,7 @@ export class ControlHost {
     this.inputMonitorAvailable = false;
     const ask = ++this.inputAsk;
     const r = await this.ports.helper.request('input.watch', { enabled: on }, undefined, 'control');
-    if (!r.ok) this.ports.log(`computer control: input.watch failed code=${r.error.code}`);
+    if (!r.ok) this.ports.log(`computer control: ${on ? 'user input detection unavailable: ' : ''}input.watch failed code=${r.error.code}`);
     if (ask === this.inputAsk) this.inputMonitorAvailable = on && r.ok;
   }
 
