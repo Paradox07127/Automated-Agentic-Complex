@@ -43,6 +43,49 @@ final class AttentionTests: XCTestCase {
         XCTAssertNil(failed.incognito)
     }
 
+    /// A second reading of a browser while one is out waits for that one's answer.
+    func testAReadingWhileOneIsOutGetsItsAnswer() {
+        let started = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), group = DispatchGroup()
+        let lock = NSLock()
+        var first: Int?, second: Int?
+        DispatchQueue.global().async(group: group) {
+            let got = Browser.bounded("t-shared", seconds: 2) { () -> Int in
+                started.signal()
+                release.wait()
+                return 7
+            }
+            lock.withLock { first = got }
+        }
+        XCTAssertEqual(started.wait(timeout: .now() + 2), .success)
+        DispatchQueue.global().async(group: group) {
+            let got = Browser.bounded("t-shared", seconds: 2) { 8 }
+            lock.withLock { second = got }
+        }
+        Thread.sleep(forTimeInterval: 0.1)
+        release.signal()
+        XCTAssertEqual(group.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(lock.withLock { first }, 7)
+        XCTAssertEqual(lock.withLock { second }, 7, "the second reading answered nothing while the first was out")
+    }
+
+    /// A reading that does not answer holds one thread, and every reading of it in the meantime answers nil in time.
+    func testAHungReadingHoldsOneThread() {
+        let release = DispatchSemaphore(value: 0), reads = Recorder()
+        defer { release.signal() }
+        let start = Date()
+        XCTAssertNil(Browser.bounded("t-hung", seconds: 0.1) { () -> Int in
+            reads.add("read")
+            release.wait()
+            return 1
+        })
+        XCTAssertNil(Browser.bounded("t-hung", seconds: 0.1) { () -> Int in
+            reads.add("read")
+            return 2
+        })
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertEqual(reads.names, ["read"])
+    }
+
     /// Fast user switching sends the edge `lock`, so a session off the console reads as locked too.
     func testLockedWhenTheScreenIsLockedOrTheSessionIsOffTheConsole() {
         XCTAssertTrue(Attention.locked(["CGSSessionScreenIsLocked": true, kCGSessionOnConsoleKey: true]))

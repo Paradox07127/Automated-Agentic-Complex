@@ -64,7 +64,7 @@ final class ControlTests: XCTestCase {
 
     func testSnapshotsLiveFifteenSeconds() {
         let snapshots = ControlSnapshots(prefix: "t")
-        let id = snapshots.add(target, ["0": element], lines: [], now: 100)
+        let id = snapshots.add(target, ["0": element], lines: [], text: true, now: 100)
         XCTAssertEqual(id, "o-t-1")
         XCTAssertEqual(snapshots.find(id, now: 114.9)?.target, target)
         XCTAssertNotNil(snapshots.find(id, now: 114.9)?.elements["0"])
@@ -74,7 +74,7 @@ final class ControlTests: XCTestCase {
 
     func testSixteenSnapshotsAreKeptAndAnActionEndsThemAll() {
         let snapshots = ControlSnapshots(prefix: "t")
-        let ids = (0..<17).map { snapshots.add(target, [:], lines: [], now: 100 + Double($0) / 10) }
+        let ids = (0..<17).map { snapshots.add(target, [:], lines: [], text: true, now: 100 + Double($0) / 10) }
         XCTAssertNil(snapshots.find(ids[0], now: 102), "the oldest goes when a seventeenth comes")
         XCTAssertTrue(ids.dropFirst().allSatisfy { snapshots.find($0, now: 102) != nil })
         snapshots.invalidate()
@@ -83,10 +83,10 @@ final class ControlTests: XCTestCase {
 
     func testSnapshotIdsOfAnotherHelperAreStale() {
         let first = ControlSnapshots(), second = ControlSnapshots()
-        let id = first.add(target, [:], lines: [], now: 100)
+        let id = first.add(target, [:], lines: [], text: true, now: 100)
         XCTAssertNotNil(first.find(id, now: 100))
         XCTAssertNil(second.find(id, now: 100))
-        XCTAssertNotEqual(second.add(target, [:], lines: [], now: 100), id)
+        XCTAssertNotEqual(second.add(target, [:], lines: [], text: true, now: 100), id)
     }
 
     func testLinesAreNumberedAndEmptyContainersTakeNoNumberAndNoElement() {
@@ -264,10 +264,10 @@ final class ControlTests: XCTestCase {
         let after = walk(window([Fake(TreeNode(role: "AXTextField", value: "eggs", frame: at(120, 60))),
                                  Fake(TreeNode(role: "AXButton", title: "A", frame: at(120, 90), actions: ["AXPress"]))]))
         let snapshots = ControlSnapshots(prefix: "t")
-        let id = snapshots.add(target, [:], lines: before.lines, now: 100)
+        let id = snapshots.add(target, [:], lines: before.lines, text: true, now: 100)
         snapshots.invalidate()
         XCTAssertNil(snapshots.find(id, now: 101))
-        let previous = snapshots.lines(id, of: target, now: 101)
+        let previous = snapshots.lines(id, of: target, text: true, now: 101)
         XCTAssertEqual(previous, before.lines, "an action ends the elements, not the lines a diff needs")
         let got = answer(after, previous: previous)
         XCTAssertEqual(got["mode"] as? String, "diff")
@@ -278,9 +278,23 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(same["mode"] as? String, "diff")
         XCTAssertEqual(same["tree"] as? String, "")
         let other = ControlTarget(pid: 42, appId: "com.example.app", windowId: 8, bounds: target.bounds, launchedAt: 1)
-        XCTAssertNil(snapshots.lines(id, of: other, now: 101), "a snapshot of another window gives no diff")
-        XCTAssertNil(snapshots.lines(id, of: target, now: 115))
+        XCTAssertNil(snapshots.lines(id, of: other, text: true, now: 101), "a snapshot of another window gives no diff")
+        XCTAssertNil(snapshots.lines(id, of: target, text: true, now: 115))
         XCTAssertEqual(answer(after, skipped: true, previous: previous)["mode"] as? String, "full")
+    }
+
+    func testAnObservationWithoutTextIsNoDiffAgainstOneWithText() {
+        let with = walk(window([Fake(TreeNode(role: "AXTextField", value: "milk", frame: at(120, 60))),
+                                Fake(TreeNode(role: "AXButton", title: "Pay Alice", frame: at(120, 90), actions: ["AXPress"]))]))
+        let without = walk(window([Fake(TreeNode(role: "AXTextField", value: "milk", frame: at(120, 60)))]), names: false)
+        let snapshots = ControlSnapshots(prefix: "t")
+        let id = snapshots.add(target, [:], lines: with.lines, text: true, now: 100)
+        let got = answer(without, previous: snapshots.lines(id, of: target, text: false, now: 101))
+        XCTAssertEqual(got["mode"] as? String, "full")
+        XCTAssertEqual(got["tree"] as? String, "0 window\n\t1 text field", "the removed lines of the observation with text")
+        let bare = snapshots.add(target, [:], lines: without.lines, text: false, now: 100)
+        XCTAssertNil(snapshots.lines(bare, of: target, text: true, now: 101), "nor one with text against one without")
+        XCTAssertEqual(snapshots.lines(bare, of: target, text: false, now: 101), without.lines)
     }
 
     func testTheFocusIsTheLineOfTheFocusedElementOrOfItsNearestNumberedAncestor() {
@@ -354,6 +368,30 @@ final class ControlTests: XCTestCase {
         XCTAssertFalse(AccessibilitySwitch.turnOn(getpid(), browsers: true), "the test runner is neither")
     }
 
+    func testAProcessThatDidNotTakeTheSwitchIsToldAgainAndOneThatDidIsNot() {
+        let pid: Int32 = -4242
+        var writes = 0, takes = false, nested: Bool?
+        func turnOn(launched: Double = 5, _ kind: AccessibilitySwitch.Kind = .electron, browsers: Bool = true) -> Bool {
+            AccessibilitySwitch.turnOn(pid, launched: launched, browsers: browsers, kind: { kind }) { _ in
+                writes += 1
+                if nested == nil { nested = AccessibilitySwitch.turnOn(pid, launched: launched, browsers: browsers, kind: { kind }) { _ in true } }
+                return takes
+            }
+        }
+        XCTAssertFalse(turnOn())
+        XCTAssertEqual(nested, false, "a second write went while the first was out")
+        XCTAssertEqual(writes, 1)
+        takes = true
+        XCTAssertTrue(turnOn(), "a write that failed is not tried again")
+        XCTAssertEqual(writes, 2)
+        XCTAssertFalse(turnOn())
+        XCTAssertEqual(writes, 2, "a switch that took is written again")
+        XCTAssertTrue(turnOn(launched: 6), "a new process of that pid")
+        XCTAssertFalse(turnOn(launched: 7, .browser, browsers: false))
+        XCTAssertFalse(turnOn(launched: 8, .other))
+        XCTAssertEqual(writes, 3)
+    }
+
     func testActParamsAreCheckedBeforeAnyAXCall() {
         func code(_ params: [String: Any]) -> String? {
             guard case let .failure(code, _, _)? = Control.paramsProblem(params) else { return nil }
@@ -375,7 +413,7 @@ final class ControlTests: XCTestCase {
         let was = Control.secureInputOn
         Control.secureInputOn = { true }
         defer { Control.secureInputOn = was }
-        let id = Control.snapshots.add(target, ["0": element], lines: [], now: Date().timeIntervalSince1970)
+        let id = Control.snapshots.add(target, ["0": element], lines: [], text: true, now: Date().timeIntervalSince1970)
         guard case let .failure(code, _, _) = Control.read(["snapshot_id": id, "element_id": "0"], cancelled: { false }) else { return XCTFail("read answered") }
         XCTAssertEqual(code, "secure_input")
     }
@@ -418,14 +456,42 @@ final class ControlTests: XCTestCase {
 
     func testAWindowInFrontIsActedOnWithoutARaise() {
         foreground(front: { _ in true }) { raised in
-            XCTAssertTrue(Foreground.bring(target, element))
+            var commits = 0
+            XCTAssertTrue(Foreground.bring(target, element, Request(cancelled: { false }, commit: { commits += 1; return true })))
             XCTAssertEqual(raised(), 0)
+            XCTAssertEqual(commits, 0, "a window in front is no side effect to commit")
         }
+    }
+
+    func testACancelledActionRaisesNothing() {
+        foreground(front: { _ in false }) { raised in
+            XCTAssertFalse(Foreground.bring(target, element, cancelledRequest))
+            XCTAssertEqual(raised(), 0, "the window was raised after the cancel")
+        }
+    }
+
+    func testACancelWhileTheWindowComesUpEndsTheWaitAndTheActionDoesNotGo() {
+        var cancelled = false
+        let request = Request(cancelled: { cancelled }, commit: { true })
+        foreground(wait: 1, front: { raised in
+            if raised > 0 { cancelled = true }
+            return false
+        }) { raised in
+            let start = Date()
+            XCTAssertFalse(Foreground.bring(target, element, request))
+            XCTAssertEqual(raised(), 1)
+            XCTAssertLessThan(Date().timeIntervalSince(start), 0.5, "the wait went on after the cancel")
+        }
+        var acted = false
+        guard case .failure("cancelled", _, _) = Control.perform(request, { acted = true; return .success([:]) }) else {
+            return XCTFail("an action cancelled after its raise answered")
+        }
+        XCTAssertFalse(acted, "the action went after a cancel that came past the raise's commit")
     }
 
     func testAWindowBehindIsRaisedOnceAndActedOnOnceInFront() {
         foreground(front: { $0 > 0 }) { raised in
-            XCTAssertTrue(Foreground.bring(target, element))
+            XCTAssertTrue(Foreground.bring(target, element, liveRequest))
             XCTAssertEqual(raised(), 1)
         }
     }
@@ -433,7 +499,7 @@ final class ControlTests: XCTestCase {
     func testAWindowThatStaysBehindIsRefusedAfterTheWait() {
         foreground(wait: 0.1, front: { _ in false }) { raised in
             let start = Date()
-            XCTAssertFalse(Foreground.bring(target, element))
+            XCTAssertFalse(Foreground.bring(target, element, liveRequest))
             XCTAssertEqual(raised(), 1)
             XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.1)
         }
@@ -451,7 +517,7 @@ final class ControlTests: XCTestCase {
         // AX calls the raised window focused a moment before the window server puts it over the one that covered it.
         foreground(front: { $0 > 0 }) { raised in
             var checks = 0
-            XCTAssertTrue(Foreground.bring(target, element, clear: {
+            XCTAssertTrue(Foreground.bring(target, element, liveRequest, clear: {
                 checks += 1
                 return checks > 2
             }))
@@ -462,7 +528,7 @@ final class ControlTests: XCTestCase {
     func testAPointThatStaysCoveredInFrontIsRefusedAfterTheWait() {
         foreground(wait: 0.1, front: { _ in true }) { raised in
             let start = Date()
-            XCTAssertFalse(Foreground.bring(target, element, clear: { false }))
+            XCTAssertFalse(Foreground.bring(target, element, liveRequest, clear: { false }))
             XCTAssertEqual(raised(), 1)
             XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.1)
         }
@@ -473,7 +539,7 @@ final class ControlTests: XCTestCase {
         ControlInput.record = true
         defer { ControlInput.record = was }
         foreground(front: { _ in false }) { raised in
-            XCTAssertFalse(Foreground.bring(target, element))
+            XCTAssertFalse(Foreground.bring(target, element, liveRequest))
             XCTAssertEqual(raised(), 0)
         }
     }
@@ -617,6 +683,104 @@ final class ControlTests: XCTestCase {
         XCTAssertTrue(events.allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == InputWatch.marker })
     }
 
+    func testADragStoppedPartWayLetsTheButtonGoWhereItIsAndPostsNoMore() throws {
+        let was = ControlInput.record
+        ControlInput.record = true
+        defer { ControlInput.record = was }
+        let before = ControlInput.recorded.count
+        let events = try XCTUnwrap(ControlInput.drag(from: CGPoint(x: 10, y: 20), to: CGPoint(x: 90, y: 60), window: 7, origin: .zero))
+        var checks = 0
+        let all = ControlInput.post(events, to: getpid(), gap: 0.001, stop: {
+            checks += 1
+            return checks >= 3
+        })
+        let recorded = Array(ControlInput.recorded.dropFirst(before))
+        XCTAssertFalse(all)
+        XCTAssertEqual(recorded.map(\.type), [.leftMouseDown, .leftMouseDragged, .leftMouseDragged, .leftMouseUp])
+        XCTAssertEqual(recorded.last?.location, events[2].location)
+        XCTAssertEqual(recorded.last?.getIntegerValueField(ControlInput.windowNumberField), 7)
+        XCTAssertEqual(recorded.last?.getIntegerValueField(.eventSourceUserData), InputWatch.marker)
+    }
+
+    /// `keyboard`'s steps over made-up elements: the focus `focus` gives before and after the raise, and what went.
+    private func keyboard(_ action: String, _ element: Fake?, before: Fake?, after: Fake?, moved: Fake? = nil,
+                          insertable: Set<Fake> = []) -> (Outcome, [String]) {
+        var done: [String] = [], raised = false, focus = before
+        func name(_ node: Fake?) -> String { node.map { $0.node.title ?? $0.node.role } ?? "nothing" }
+        let steps = Control.KeyboardSteps<Fake>(
+            focus: { .success(raised ? after : before) },
+            insertable: { insertable.contains($0) },
+            insert: {
+                done.append("insert into \(name($0))")
+                return .success(["effect": "unverifiable"])
+            },
+            forward: {
+                done.append("forward")
+                raised = true
+                focus = after
+                return nil
+            },
+            moveFocus: {
+                done.append("focus \(name($0))")
+                focus = moved ?? $0
+            },
+            focused: { focus },
+            parent: { $0.parent },
+            secure: { $0.node.secure },
+            post: { done.append("post into \(name(focus))") })
+        return (Control.keyboard(action, element, steps, liveRequest), done)
+    }
+
+    private func code(_ outcome: Outcome) -> String? {
+        guard case let .failure(code, _, _) = outcome else { return nil }
+        return code
+    }
+
+    func testInsertTextWithoutAnElementBringsABackgroundWindowForwardBeforeItLooksForTheFocus() {
+        let field = Fake(TreeNode(role: "AXTextField", title: "To"))
+        let (outcome, done) = keyboard("insert_text", nil, before: nil, after: field, insertable: [field])
+        XCTAssertNil(code(outcome))
+        XCTAssertEqual(done, ["forward", "insert into To"], "insert_text answered element_required before the window came forward")
+        let (typed, typing) = keyboard("insert_text", nil, before: nil, after: field)
+        XCTAssertNil(code(typed))
+        XCTAssertEqual(typing, ["forward", "post into To"])
+        let (none, nothing) = keyboard("insert_text", nil, before: nil, after: nil)
+        XCTAssertEqual(code(none), "element_required")
+        XCTAssertEqual(nothing, ["forward"])
+    }
+
+    func testKeysGoOnlyWhereTheFocusLandsWhenThatIsNoPasswordField() {
+        let password = Fake(TreeNode(role: "AXTextField", subrole: "AXSecureTextField"))
+        let login = Fake(TreeNode(role: "AXGroup", title: "Login"), [password])
+        let other = Fake(TreeNode(role: "AXTextField", title: "Search"))
+        let (secure, typed) = keyboard("key", login, before: other, after: other, moved: password)
+        XCTAssertEqual(code(secure), "secure_element")
+        XCTAssertEqual(typed, ["forward", "focus Login"], "keys went into the password field the element handed the focus to")
+        let (outside, posted) = keyboard("key", login, before: other, after: other, moved: Fake(TreeNode(role: "AXTextField", title: "Elsewhere")))
+        XCTAssertEqual(code(outside), "action_refused", "the focus went outside the element")
+        XCTAssertEqual(posted, ["forward", "focus Login"])
+        let name = Fake(TreeNode(role: "AXTextField", title: "Name"))
+        let form = Fake(TreeNode(role: "AXGroup", title: "Form"), [name])
+        let (ok, went) = keyboard("key", form, before: other, after: other, moved: name)
+        XCTAssertNil(code(ok))
+        XCTAssertEqual(went, ["forward", "focus Form", "post into Name"])
+    }
+
+    func testKeysDoNotGoOnceSecureInputIsOnAfterTheFocusMoved() {
+        let was = Control.secureInputOn
+        defer { Control.secureInputOn = was }
+        var moved = false
+        Control.secureInputOn = { moved }
+        let field = Fake(TreeNode(role: "AXTextField", title: "Name"))
+        var done: [String] = []
+        let steps = Control.KeyboardSteps<Fake>(
+            focus: { .success(field) }, insertable: { _ in false }, insert: { _ in .success([:]) }, forward: { nil },
+            moveFocus: { _ in moved = true }, focused: { field }, parent: { $0.parent }, secure: { $0.node.secure },
+            post: { done.append("post") })
+        XCTAssertEqual(code(Control.keyboard("key", field, steps, liveRequest)), "secure_input")
+        XCTAssertEqual(done, [], "keys went while secure input was on")
+    }
+
     func testASelectionCountsScalarsAndATextIsItsFirstOccurrence() {
         let value = "😀 milk and milk"
         XCTAssertEqual(Control.textRange(value, start: 2, length: 4, text: nil), NSRange(location: 3, length: 4))
@@ -625,6 +789,13 @@ final class ControlTests: XCTestCase {
         XCTAssertNil(Control.textRange(value, start: 14, length: 2, text: nil))
         XCTAssertEqual(Control.textRange(value, start: nil, length: nil, text: "milk"), NSRange(location: 3, length: 4))
         XCTAssertNil(Control.textRange(value, start: nil, length: nil, text: "bread"))
+    }
+
+    func testARangePastTheTextIsNoneHoweverLarge() {
+        XCTAssertNil(Control.textRange("milk", start: Int.max, length: Int.max, text: nil))
+        XCTAssertNil(Control.textRange("milk", start: 2, length: Int.max, text: nil))
+        XCTAssertNil(Control.textRange("milk", start: 5, length: 0, text: nil))
+        XCTAssertEqual(Control.textRange("milk", start: 4, length: 0, text: nil), NSRange(location: 4, length: 0))
     }
 
     func testListenPaths() {

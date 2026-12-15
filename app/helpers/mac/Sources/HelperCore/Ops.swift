@@ -2,7 +2,7 @@ import Foundation
 
 /// What a running handler asks its session about its request.
 struct Request {
-    /// The request was cancelled meanwhile; its answer is dropped then.
+    /// The request was cancelled meanwhile: before the commit its answer is dropped then; after it its own answer goes.
     let cancelled: () -> Bool
     /// The handler's step right before a side effect: false when the request was cancelled, else a cancel is too late from
     /// now on and the handler's own answer is written.

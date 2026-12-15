@@ -116,6 +116,26 @@ final class SessionTests: XCTestCase {
         XCTAssertNil(lines.next(0.2), "one answer each")
     }
 
+    func testAnActionPastItsCommitSeesALaterCancelAndItsOwnAnswerGoes() {
+        let committed = DispatchSemaphore(value: 0), asked = DispatchSemaphore(value: 0)
+        let (session, lines) = started(["control.act": Handler(onMain: false, committing: { _, request in
+            Control.perform(request) {
+                committed.signal()
+                asked.wait()
+                return request.cancelled() ? .failure(code: "cancelled", message: "stopped part way") : .success(["effect": "unverifiable"])
+            }
+        })])
+        send(session, ["v": 1, "id": 2, "op": "control.act", "params": act])
+        XCTAssertEqual(committed.wait(timeout: .now() + 5), .success, "the action did not go")
+        send(session, ["v": 1, "id": 3, "op": "cancel", "params": ["target": 2]])
+        XCTAssertEqual(object(lines.next())["result"] as? [String: Bool], ["cancelled": false])
+        asked.signal()
+        let target = object(lines.next())
+        XCTAssertEqual(target["id"] as? Int, 2)
+        XCTAssertEqual(code(target), "cancelled", "the action did not see the cancel")
+        XCTAssertNil(lines.next(0.2), "one answer each")
+    }
+
     func testACancelBeforeTheCommitStopsTheActionAndTakesBackWhatAWatchOpened() {
         let checked = DispatchSemaphore(value: 0), go = DispatchSemaphore(value: 0), returned = DispatchSemaphore(value: 0)
         let lock = NSLock()

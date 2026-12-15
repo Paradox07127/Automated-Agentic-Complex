@@ -25,6 +25,8 @@ final class ControlSnapshots: @unchecked Sendable {
         let target: ControlTarget
         var elements: [String: AXUIElement]
         let lines: [TreeLine]
+        /// Its lines carry names and values (include_text).
+        let text: Bool
         let at: TimeInterval
         /// An action ended it: its elements are gone, its lines stay for a diff.
         var ended = false
@@ -37,13 +39,13 @@ final class ControlSnapshots: @unchecked Sendable {
 
     init(prefix: String = String(UInt32.random(in: 1...UInt32.max), radix: 36)) { self.prefix = prefix }
 
-    func add(_ target: ControlTarget, _ elements: [String: AXUIElement], lines: [TreeLine], now: TimeInterval) -> String {
+    func add(_ target: ControlTarget, _ elements: [String: AXUIElement], lines: [TreeLine], text: Bool, now: TimeInterval) -> String {
         lock.withLock {
             kept = kept.filter { now - $0.value.at < Self.lifetime }
             if kept.count >= C12Ops.Limits.controlObserveSnapshotsKept, let oldest = kept.min(by: { $0.value.at < $1.value.at })?.key { kept[oldest] = nil }
             counter += 1
             let id = "o-\(prefix)-\(counter)"
-            kept[id] = Snapshot(target: target, elements: elements, lines: lines, at: now)
+            kept[id] = Snapshot(target: target, elements: elements, lines: lines, text: text, at: now)
             return id
         }
     }
@@ -55,10 +57,11 @@ final class ControlSnapshots: @unchecked Sendable {
         }
     }
 
-    /// The lines of snapshot `id` when it is of the same window as `target`, ended or not.
-    func lines(_ id: String, of target: ControlTarget, now: TimeInterval) -> [TreeLine]? {
+    /// The lines of snapshot `id` when it is of the same window as `target` and was read with the same `text`, ended or
+    /// not: a diff gives removed lines as they were read.
+    func lines(_ id: String, of target: ControlTarget, text: Bool, now: TimeInterval) -> [TreeLine]? {
         lock.withLock {
-            guard let found = kept[id], found.target.pid == target.pid, found.target.windowId == target.windowId,
+            guard let found = kept[id], found.target.pid == target.pid, found.target.windowId == target.windowId, found.text == text,
                   now >= found.at, now - found.at < Self.lifetime else { return nil }
             return found.lines
         }
@@ -75,8 +78,8 @@ final class ControlSnapshots: @unchecked Sendable {
 }
 
 /// Electron apps and Chromium browsers build their full AX tree only once told that an assistive app reads them: Electron
-/// through `AXManualAccessibility`, the browsers through `AXEnhancedUserInterface`. Each process is told once and never
-/// told back.
+/// through `AXManualAccessibility`, the browsers through `AXEnhancedUserInterface`. Each process is told until it takes it,
+/// and never told back.
 enum AccessibilitySwitch {
     enum Kind: Equatable { case electron, browser, other }
 
@@ -88,7 +91,10 @@ enum AccessibilitySwitch {
     private struct Seen {
         let launched: Double
         let kind: Kind
+        /// It took the switch.
         var written = false
+        /// A call is telling it.
+        var writing = false
     }
 
     private static let lock = NSLock()
@@ -101,20 +107,35 @@ enum AccessibilitySwitch {
         return FileManager.default.fileExists(atPath: framework) ? .electron : .other
     }
 
-    /// Tells `pid` when it is an Electron app, or a browser and `browsers` is set, and no call told it yet; true when this
-    /// call told it and the process took it.
+    /// Tells `pid` when it is an Electron app, or a browser and `browsers` is set, and it has not taken it yet nor is another
+    /// call telling it; true when this call told it and the process took it.
     static func turnOn(_ pid: Int32, browsers: Bool) -> Bool {
         let app = NSRunningApplication(processIdentifier: pid)
-        let launched = app?.launchDate?.timeIntervalSince1970 ?? 0
+        return turnOn(pid, launched: app?.launchDate?.timeIntervalSince1970 ?? 0, browsers: browsers,
+                      kind: { kind(bundleId: app?.bundleIdentifier, bundleURL: app?.bundleURL) }, write: { write(pid, $0) })
+    }
+
+    /// `turnOn` with the process' launch time and kind, and the write that tells it, given.
+    static func turnOn(_ pid: Int32, launched: Double, browsers: Bool, kind: () -> Kind, write: (Kind) -> Bool) -> Bool {
         let kind: Kind? = lock.withLock {
-            var entry = seen[pid].flatMap { $0.launched == launched ? $0 : nil }
-                ?? Seen(launched: launched, kind: kind(bundleId: app?.bundleIdentifier, bundleURL: app?.bundleURL))
+            var entry = seen[pid].flatMap { $0.launched == launched ? $0 : nil } ?? Seen(launched: launched, kind: kind())
             defer { seen[pid] = entry }
-            guard !entry.written, entry.kind == .electron || (entry.kind == .browser && browsers) else { return nil }
-            entry.written = true
+            guard !entry.written, !entry.writing, entry.kind == .electron || (entry.kind == .browser && browsers) else { return nil }
+            entry.writing = true
             return entry.kind
         }
         guard let kind else { return false }
+        let took = write(kind)
+        lock.withLock {
+            guard seen[pid]?.launched == launched else { return }
+            seen[pid]?.writing = false
+            seen[pid]?.written = took
+        }
+        return took
+    }
+
+    /// True when the process took the switch.
+    private static func write(_ pid: Int32, _ kind: Kind) -> Bool {
         let element = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(element, AX.text)
         let attribute = (kind == .electron ? "AXManualAccessibility" : "AXEnhancedUserInterface") as CFString
@@ -241,21 +262,33 @@ enum ControlInput {
         return events
     }
 
-    /// `gap` seconds apart.
-    static func post(_ events: [CGEvent], to pid: pid_t, gap: TimeInterval = 0) {
+    /// `gap` seconds apart. Once `stop` holds before an event, it and the rest are left, and a left button the posted
+    /// ones hold down is let go where it is; false then.
+    @discardableResult
+    static func post(_ events: [CGEvent], to pid: pid_t, gap: TimeInterval = 0, stop: () -> Bool = { false }) -> Bool {
         for (k, event) in events.enumerated() {
             if k > 0 && gap > 0 { Thread.sleep(forTimeInterval: gap) }
-            guard record else {
-                event.postToPid(pid)
-                continue
+            if k > 0 && stop() {
+                let last = events[k - 1]
+                if last.type == .leftMouseDown || last.type == .leftMouseDragged, let up = last.copy() {
+                    up.type = .leftMouseUp
+                    send(up, to: pid)
+                }
+                return false
             }
-            let line = "ac-helper: recorded input type=\(event.type.rawValue) x=\(event.location.x) y=\(event.location.y) "
-                + "delta_y=\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) "
-                + "keycode=\(event.getIntegerValueField(.keyboardEventKeycode)) flags=\(event.flags.rawValue) "
-                + "marker=\(event.getIntegerValueField(.eventSourceUserData)) pid=\(pid)\n"
-            FileHandle.standardError.write(Data(line.utf8))
-            lock.withLock { kept.append(event) }
+            send(event, to: pid)
         }
+        return true
+    }
+
+    private static func send(_ event: CGEvent, to pid: pid_t) {
+        guard record else { return event.postToPid(pid) }
+        let line = "ac-helper: recorded input type=\(event.type.rawValue) x=\(event.location.x) y=\(event.location.y) "
+            + "delta_y=\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) "
+            + "keycode=\(event.getIntegerValueField(.keyboardEventKeycode)) flags=\(event.flags.rawValue) "
+            + "marker=\(event.getIntegerValueField(.eventSourceUserData)) pid=\(pid)\n"
+        FileHandle.standardError.write(Data(line.utf8))
+        lock.withLock { kept.append(event) }
     }
 }
 
@@ -284,20 +317,23 @@ enum Foreground {
     }
 
     /// True once `window` is in front and `clear` holds: at once when both do, else after one raise and within `wait`. AX
-    /// calls a raised window focused a moment before the window server puts it over the window that covered it.
-    static func bring(_ target: ControlTarget, _ window: AXUIElement, clear: () -> Bool = { true }) -> Bool {
+    /// calls a raised window focused a moment before the window server puts it over the window that covered it. The raise
+    /// is `request`'s side effect: it commits first, and a cancel ends the wait.
+    static func bring(_ target: ControlTarget, _ window: AXUIElement, _ request: Request, clear: () -> Bool = { true }) -> Bool {
         if inFront(target, window) && clear() { return true }
         if ControlInput.record {
             FileHandle.standardError.write(Data("ac-helper: recorded raise pid=\(target.pid) window=\(target.windowId)\n".utf8))
             return false
         }
+        guard request.commit(), !request.cancelled() else { return false }
         raise(target, window)
         let until = Date().addingTimeInterval(wait)
         while Date() < until {
+            if request.cancelled() { return false }
             if inFront(target, window) && clear() { return true }
             Thread.sleep(forTimeInterval: 0.05)
         }
-        return inFront(target, window) && clear()
+        return !request.cancelled() && inFront(target, window) && clear()
     }
 }
 
@@ -380,7 +416,7 @@ enum Control {
         shown.names = text
         let walked = WindowTree.outline(window, read: { element -> (node: TreeNode, children: [AXUIElement])? in
             guard visited.insert(CFHash(element)).inserted else { return nil }
-            var item = WindowTree.node(element, reader).flatMap { keeps($0.node, in: target) ? $0 : nil }
+            var item = WindowTree.node(element, reader, values: text ? .visible : .unread).flatMap { keeps($0.node, in: target) ? $0 : nil }
             item?.node.actions = actions(actionNames(element, reader))
             // A subtree that timed out is left out; the walk goes on with a reader of its own.
             if reader.timedOut {
@@ -407,7 +443,7 @@ enum Control {
                 selected = WindowTree.cut(chosen, C12Ops.Limits.controlObserveSelectedTextScalars)
             }
         }
-        let previous = (params["previous"] as? String).flatMap { snapshots.lines($0, of: target, now: now) }
+        let previous = (params["previous"] as? String).flatMap { snapshots.lines($0, of: target, text: text, now: now) }
         var result = answer(walked, skipped: skipped, target: target, previous: previous, focused: focused, pointer: pointer)
         result["selected_text"] = JSON.optional(selected)
         if image {
@@ -429,7 +465,7 @@ enum Control {
             }
         }
         let refs = Dictionary(uniqueKeysWithValues: walked.nodes.enumerated().map { (String($0.offset), $0.element.element) })
-        result["snapshot_id"] = snapshots.add(target, refs, lines: walked.lines, now: now)
+        result["snapshot_id"] = snapshots.add(target, refs, lines: walked.lines, text: text, now: now)
         return .success(result)
     }
 
@@ -614,17 +650,15 @@ enum Control {
                 return fail("action_refused", "the element's AXValue cannot be set")
             }
             let confirm = confirms(role: reader.string(element, kAXRoleAttribute), actions: actionNames(element, reader))
-            if confirm {
-                if let refused = forward(target, reader, request) { return refused }
+            if confirm, let refused = forward(target, reader, request) { return refused }
+            return perform(request) {
                 // The app takes a confirmed value only from the box being edited, which is the one with the keyboard focus.
-                if !focused(element, reader) {
+                if confirm && !focused(element, reader) {
                     AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
                     guard focused(element, reader) else {
                         return fail("action_refused", "the combo box takes a value only with the keyboard focus, which AX cannot give it; click it first")
                     }
                 }
-            }
-            return perform(request) {
                 guard AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString) == .success else {
                     return fail("action_refused", "the element did not take the text")
                 }
@@ -655,7 +689,9 @@ enum Control {
             guard let events else { return fail("internal", "the input events could not be made") }
             let gap = action == "drag" ? TimeInterval(C12Ops.Limits.controlActDragMs) / 1000 / TimeInterval(events.count - 1) : 0
             return perform(request) {
-                ControlInput.post(events, to: target.pid, gap: gap)
+                guard ControlInput.post(events, to: target.pid, gap: gap, stop: action == "drag" ? request.cancelled : { false }) else {
+                    return fail("cancelled", "the drag was cancelled part way; its button was let go where it was")
+                }
                 return .success(["effect": "unverifiable"])
             }
         }
@@ -670,7 +706,7 @@ enum Control {
         }
         guard let start, let length else { return nil }
         let scalars = value.unicodeScalars
-        guard start >= 0, length >= 0, start + length <= scalars.count else { return nil }
+        guard start >= 0, length >= 0, start <= scalars.count, length <= scalars.count - start else { return nil }
         let from = scalars.index(scalars.startIndex, offsetBy: start), to = scalars.index(from, offsetBy: length)
         return NSRange(from..<to, in: value)
     }
@@ -705,36 +741,86 @@ enum Control {
     private static func keyboard(_ action: String, _ element: AXUIElement?, _ params: [String: Any], _ target: ControlTarget,
                                  _ reader: AXReader, _ request: Request) -> Outcome {
         let text = params["text"] as? String ?? ""
-        if action == "insert_text", let element, settable(element, kAXSelectedTextAttribute) { return insert(text, into: element, request) }
-        switch self.focus(target, reader) {
+        let events = action == "key" ? ControlInput.key(params["key"] as! String, modifiers: params["modifiers"] as? [String] ?? [])
+            : ControlInput.typing(text)
+        guard let events else { return fail("internal", "the input events could not be made") }
+        return keyboard(action, element, KeyboardSteps(
+            focus: { focus(target, reader) },
+            insertable: { settable($0, kAXSelectedTextAttribute) },
+            insert: { insert(text, into: $0, request) },
+            forward: { forward(target, reader, request) },
+            moveFocus: { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) },
+            focused: { reader.element(reader.app(), kAXFocusedUIElementAttribute) },
+            parent: { reader.element($0, kAXParentAttribute) },
+            secure: { element in
+                let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
+                // An element that does not answer counts as one.
+                return v[0] == nil || AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
+                                                       description: v[3] as? String)
+            },
+            post: { ControlInput.post(events, to: target.pid) }), request)
+    }
+
+    /// The AX steps of `keyboard`, over `Node` so that tests can take them on a made-up window.
+    struct KeyboardSteps<Node> {
+        /// The app's keyboard focus after the checks a key or typed text needs (`focus`).
+        let focus: () -> Result<Node?, Failure>
+        /// The element's AXSelectedText can be set.
+        let insertable: (Node) -> Bool
+        /// The text goes in as the element's AXSelectedText.
+        let insert: (Node) -> Outcome
+        /// Nil once the target's window is in front (`forward`).
+        let forward: () -> Outcome?
+        let moveFocus: (Node) -> Void
+        /// The app's keyboard focus as it is.
+        let focused: () -> Node?
+        let parent: (Node) -> Node?
+        /// A password field.
+        let secure: (Node) -> Bool
+        let post: () -> Void
+    }
+
+    static func keyboard<Node: Hashable>(_ action: String, _ element: Node?, _ steps: KeyboardSteps<Node>, _ request: Request) -> Outcome {
+        if action == "insert_text", let element, steps.insertable(element) { return steps.insert(element) }
+        switch steps.focus() {
         case let .failure(failure):
             // A focus in another window of the app gives way once the target's window is the key window.
             guard case .failure("foreground_required", _, _) = failure.outcome else { return failure.outcome }
         case let .success(focus):
-            if action == "insert_text" && element == nil {
-                guard let focus else { return fail("element_required", "insert_text needs an element_id or a focused control") }
-                if settable(focus, kAXSelectedTextAttribute) { return insert(text, into: focus, request) }
-            }
+            // A window behind may have no focus until it is in front.
+            if action == "insert_text", element == nil, let focus, steps.insertable(focus) { return steps.insert(focus) }
         }
-        if let refused = forward(target, reader, request) { return refused }
-        switch self.focus(target, reader) {
+        if let refused = steps.forward() { return refused }
+        switch steps.focus() {
         case let .failure(failure): return failure.outcome
         case let .success(focus):
-            if action == "insert_text" && element == nil && focus == nil {
-                return fail("element_required", "insert_text needs an element_id or a focused control")
+            if action == "insert_text" && element == nil {
+                guard let focus else { return fail("element_required", "insert_text needs an element_id or a focused control") }
+                if steps.insertable(focus) { return steps.insert(focus) }
             }
         }
-        let events = action == "key" ? ControlInput.key(params["key"] as! String, modifiers: params["modifiers"] as? [String] ?? [])
-            : ControlInput.typing(text)
-        guard let events else { return fail("internal", "the input events could not be made") }
         return perform(request) {
             if let element {
-                AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-                guard focused(element, reader) else { return fail("action_refused", "the element did not take the keyboard focus") }
+                steps.moveFocus(element)
+                if let refused = landed(steps.focused(), in: element, parent: steps.parent, secure: steps.secure) { return refused }
             }
-            ControlInput.post(events, to: target.pid)
+            guard !secureInputOn() else { return secureInput }
+            steps.post()
             return .success(["effect": "unverifiable"])
         }
+    }
+
+    /// Nil when `focus`, where the keyboard focus went once moved to `element`, is `element` or inside it with no password
+    /// field from it up to `element`; else why keys do not go there.
+    private static func landed<Node: Hashable>(_ focus: Node?, in element: Node, parent: (Node) -> Node?, secure: (Node) -> Bool) -> Outcome? {
+        var node = focus
+        for _ in 0..<64 {
+            guard let current = node else { break }
+            if current == element { return nil }
+            if secure(current) { return fail("secure_element", "the keyboard focus went to a password field") }
+            node = parent(current)
+        }
+        return fail("action_refused", "the element did not take the keyboard focus")
     }
 
     /// The app's keyboard focus is `element` or inside it.
@@ -756,7 +842,8 @@ enum Control {
             return reader.timedOut ? timedOut : fail("target_changed", "the window has no AX window now")
         }
         guard !request.cancelled() else { return cancelledOutcome }
-        if Foreground.bring(target, window, clear: clear ?? { true }) { return nil }
+        if Foreground.bring(target, window, request, clear: clear ?? { true }) { return nil }
+        if request.cancelled() { return cancelledOutcome }
         return clear != nil && Foreground.inFront(target, window) ? fail("occluded_target", "another window or element is at that point")
             : fail("foreground_required", "the target window did not come to the front")
     }
@@ -795,10 +882,10 @@ enum Control {
         return .success(focus)
     }
 
-    /// The action goes out after every check, unless the request was cancelled by then; once it goes, its answer is the
-    /// action's own.
+    /// The action goes out after every check, unless the request was cancelled by then (also after a raise committed it);
+    /// once it goes, its answer is the action's own.
     static func perform(_ request: Request, _ action: () -> Outcome) -> Outcome {
-        guard request.commit() else { return cancelledOutcome }
+        guard request.commit(), !request.cancelled() else { return cancelledOutcome }
         begin()
         return action()
     }

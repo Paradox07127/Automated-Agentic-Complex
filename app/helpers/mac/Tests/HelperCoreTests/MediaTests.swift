@@ -58,7 +58,7 @@ final class MediaTests: XCTestCase {
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 480, height: 96))
         let font = CTFontCreateWithName("Helvetica" as CFString, 48, nil)
-        let text = NSAttributedString(string: "你好终末地 42", attributes: [
+        let text = NSAttributedString(string: "你好世界 42", attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0, green: 0, blue: 0, alpha: 1)])
         context.textPosition = CGPoint(x: 24, y: 30)
@@ -66,7 +66,7 @@ final class MediaTests: XCTestCase {
         let png = try XCTUnwrap(Capture.encode(try XCTUnwrap(context.makeImage()), jpeg: false, maxLongSide: nil))
         let outcome = OCR.recognize(["image": ["format": "png", "width": 480, "height": 96, "data": png.data.base64EncodedString()]])
         guard case let .success(result) = outcome else { return XCTFail("\(outcome)") }
-        XCTAssertEqual(result["text"] as? String, "你好终末地 42")
+        XCTAssertEqual(result["text"] as? String, "你好世界 42")
         XCTAssertEqual(result["languages"] as? [String], OCR.defaultLanguages)
         let bounds = try XCTUnwrap((result["lines"] as? [[String: Any]])?.first?["bounds"] as? [String: Double])
         XCTAssertTrue(bounds["x"]! > 0 && bounds["y"]! > 0.2 && bounds["y"]! + bounds["height"]! < 0.9, "\(bounds)")
@@ -158,6 +158,32 @@ final class MediaTests: XCTestCase {
         for _ in 0..<12 { feed(buffer) }
         wait(for: [sent], timeout: 1)
         XCTAssertEqual(got.names, ["v-silence true"])
+    }
+
+    /// A silence heard before mic.start's answer is out still goes once it is out.
+    @available(macOS 26, *)
+    func testASilenceBeforeTheStartsAnswerGoesOnceItIsOut() throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-early"))
+        defer { Mic.release(recording) }
+        let sent = expectation(description: "mic.silence")
+        let got = Recorder()
+        Events.connect { name, data, live in
+            guard name == "mic.silence", live() else { return }
+            got.add("\(data["session"]!) \(data["heard"]!)")
+            sent.fulfill()
+        }
+        defer { Events.connect { _, _, _ in } }
+        let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false, watch: SilenceWatch(endSilence: 0.8, noSpeech: 0.5))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: Tone.format, frameCapacity: 1600))
+        buffer.frameLength = 1600
+        for k in 0..<1600 { buffer.floatChannelData![0][k] = 0 }
+        for _ in 0..<6 { feed(buffer) }
+        // The levels' writer has tried those before the answer.
+        Thread.sleep(forTimeInterval: 0.2)
+        Mic.answered(["session": "v-early"])
+        for _ in 0..<6 { feed(buffer) }
+        wait(for: [sent], timeout: 1)
+        XCTAssertEqual(got.names, ["v-early false"])
     }
 
     /// A mic.start that timed out or was cancelled has released its session; its start task opens no input after that.

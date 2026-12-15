@@ -20,6 +20,7 @@ public final class Session: @unchecked Sendable {
     private let lock = NSRecursiveLock()  // recursive: an event's `live` may ask whether a request was cancelled
     private var running: [Int: String] = [:]  // id -> op of each request whose handler has not answered yet
     private var committed: Set<Int> = []      // the running requests past their commit, for which a cancel is too late
+    private var stopped: Set<Int> = []        // the committed requests a cancel came for since
     private var ready = false                  // hello answered
     private var seq = 0                        // the last event's seq
     private var lastId = 0                     // the reading thread's last request id
@@ -164,7 +165,7 @@ public final class Session: @unchecked Sendable {
             return answer(id, .failure(code: "unsupported", message: "\(name) is not implemented in the macOS helper yet"))
         }
         running[id] = name
-        let cancelled = { [self] in lock.withLock { running[id] == nil } }
+        let cancelled = { [self] in lock.withLock { running[id] == nil || stopped.contains(id) } }
         let commit = { [self] in
             lock.withLock { () -> Bool in
                 guard running[id] != nil else { return false }
@@ -178,6 +179,7 @@ public final class Session: @unchecked Sendable {
             lock.lock()
             defer { lock.unlock() }
             committed.remove(id)
+            stopped.remove(id)
             guard running.removeValue(forKey: id) != nil else { return }
             if delivered(id, outcome), case .success = outcome { handler.answered?(params) }
         }
@@ -209,8 +211,10 @@ public final class Session: @unchecked Sendable {
         ]))
     }
 
-    /// Callers hold the lock. A request past its commit is not cancelled: its own answer follows.
+    /// Callers hold the lock. A request past its commit is not cancelled: its own answer follows, and its handler sees the
+    /// cancel, so that an action in steps stops at the next one.
     private func cancel(_ id: Int, _ target: Int) {
+        if committed.contains(target) { stopped.insert(target) }
         let cancelled = !committed.contains(target) && running.removeValue(forKey: target) != nil
         if cancelled { answer(target, .failure(code: "cancelled", message: "cancelled by request \(id)")) }
         answer(id, .success(["cancelled": cancelled]))

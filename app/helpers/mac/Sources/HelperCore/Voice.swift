@@ -377,7 +377,8 @@ enum Mic {
         return { buffer in
             let samples = buffer.floatChannelData?[0], count = Int(buffer.frameLength)
             let measured = levels || watch != nil ? samples.flatMap { count > 0 ? rms($0, count) : nil } : nil
-            if let measured, let heard = watch?.add(level: measured, seconds: Double(count) / buffer.format.sampleRate) {
+            // The watch counts from mic.start's answer on: its one mic.silence cannot go before that.
+            if let measured, watch != nil, live(recording), let heard = watch?.add(level: measured, seconds: Double(count) / buffer.format.sampleRate) {
                 levelWriter.async {
                     Events.emit("mic.silence", ["session": recording.id, "heard": heard], live: { live(recording) })
                 }

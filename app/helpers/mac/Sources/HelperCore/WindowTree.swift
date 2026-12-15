@@ -35,6 +35,11 @@ struct TreeText {
     var valueScalars = C12Ops.Limits.axWindowTreeValueScalars
 }
 
+/// The values a walk reads: every value whole, the values on screen (of a text area its visible range), or none.
+enum TreeValues {
+    case whole, visible, unread
+}
+
 /// An element `control.observe` keeps, with the kept elements under it.
 struct TreeItem<Node> {
     let element: Node
@@ -443,7 +448,7 @@ enum WindowTree {
             return .success(["matched": false, "tree_id": id, "mode": "full", "text": "", "lines": 0, "truncated": false, "secure": false])
         }
         var visited: Set<CFHashCode> = []
-        let walked = walk(window, read: { element in visited.insert(CFHash(element)).inserted ? node(element, reader) : nil },
+        let walked = walk(window, read: { element in visited.insert(CFHash(element)).inserted ? node(element, reader, values: .whole) : nil },
                           maxLines: C12Ops.Limits.axWindowTreeMaxLines,
                           maxScalars: C12Ops.Limits.axWindowTreeMaxScalars,
                           stop: { reader.expired || cancelled() })
@@ -462,8 +467,20 @@ enum WindowTree {
     /// An AX value as a line shows it and `control.read` gives it: a switch's or a slider's number as its text.
     static func valueText(_ value: CFTypeRef?) -> String? { value as? String ?? (value as? NSNumber)?.stringValue }
 
+    /// The value a line of `role` shows, as `values` says, from `read` (an attribute) and `ranged` (a parameterized one).
+    static func value(role: String, values: TreeValues, read: (String) -> CFTypeRef?, ranged: (String, CFTypeRef) -> CFTypeRef?) -> String? {
+        switch values {
+        case .unread: return nil
+        case .visible where role == "AXTextArea":
+            guard let range = read(kAXVisibleCharacterRangeAttribute), CFGetTypeID(range) == AXValueGetTypeID(),
+                  AXValueGetType(range as! AXValue) == .cfRange else { return nil }
+            return ranged(kAXStringForRangeParameterizedAttribute, range) as? String
+        case .visible, .whole: return valueText(read(kAXValueAttribute))
+        }
+    }
+
     /// Nil for a hidden or role-less element. A secure one's value is never read.
-    static func node(_ element: AXUIElement, _ reader: AXReader) -> (node: TreeNode, children: [AXUIElement])? {
+    static func node(_ element: AXUIElement, _ reader: AXReader, values: TreeValues) -> (node: TreeNode, children: [AXUIElement])? {
         let v = reader.attributes(element, attributes)
         guard (v[4] as? Bool) != true, let role = v[0] as? String else { return nil }
         var node = TreeNode(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
@@ -475,7 +492,8 @@ enum WindowTree {
             node.shown = range(first: all.firstIndex { CFEqual($0, head) }, shown: visible.count, total: all.count)
         }
         if valueRoles.contains(role), !node.secure {
-            node.value = valueText(reader.value(element, kAXValueAttribute))
+            node.value = value(role: role, values: values, read: { reader.value(element, $0) },
+                               ranged: { reader.parameterized(element, $0, $1) })
         }
         return (node, visible ?? all)
     }

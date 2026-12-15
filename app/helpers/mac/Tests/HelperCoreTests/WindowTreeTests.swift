@@ -1,5 +1,6 @@
 // ax.window_tree's text: its lines, the folded containers, the visible ranges, the secure nodes, the budgets and the
 // diff against a kept version.
+import ApplicationServices
 @testable import HelperCore
 import XCTest
 
@@ -110,6 +111,36 @@ final class WindowTreeTests: XCTestCase {
         let table = WindowTree.items(rows: [7, 8, 9], visibleRows: [8], children: [1], visibleChildren: nil)
         XCTAssertEqual(table.all, [7, 8, 9])
         XCTAssertEqual(table.visible, [8])
+    }
+
+    /// control.observe reads no value without text and of a text area only what is on screen; ax.window_tree reads values whole.
+    func testValuesAreReadAsAsked() throws {
+        var range = CFRange(location: 120, length: 5)
+        let onScreen = try XCTUnwrap(AXValueCreate(.cfRange, &range))
+        var asked: [String] = []
+        var shown: CFTypeRef? = onScreen
+        func value(_ role: String, _ values: TreeValues) -> String? {
+            asked = []
+            return WindowTree.value(role: role, values: values, read: { name in
+                asked.append(name)
+                return name == kAXVisibleCharacterRangeAttribute ? shown : "the whole document" as CFString
+            }, ranged: { name, parameter in
+                asked.append(name)
+                var r = CFRange()
+                guard AXValueGetValue(parameter as! AXValue, .cfRange, &r) else { return nil }
+                return "\(r.location)+\(r.length)" as CFString
+            })
+        }
+        XCTAssertNil(value("AXTextArea", .unread))
+        XCTAssertNil(value("AXStaticText", .unread))
+        XCTAssertEqual(asked, [], "a value read without text")
+        XCTAssertEqual(value("AXTextArea", .visible), "120+5")
+        XCTAssertEqual(asked, [kAXVisibleCharacterRangeAttribute, kAXStringForRangeParameterizedAttribute], "a text area's whole value read")
+        XCTAssertEqual(value("AXTextField", .visible), "the whole document")
+        shown = nil
+        XCTAssertNil(value("AXTextArea", .visible), "a text area without a visible range")
+        XCTAssertEqual(asked, [kAXVisibleCharacterRangeAttribute])
+        XCTAssertEqual(value("AXTextArea", .whole), "the whole document")
     }
 
     func testASecureControlGivesNoValueAndMarksTheTreeSecure() {

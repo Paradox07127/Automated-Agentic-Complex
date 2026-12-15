@@ -382,30 +382,37 @@ enum Browser {
         return ask ? determine() : bounded(appId, seconds: 2, determine) ?? OSStatus(procNotFound)
     }
 
+    /// A read that is out, and its answer once it came.
+    private final class Pending {
+        let done = DispatchGroup()
+        var answer: Any?
+    }
+
     private static let pendingLock = NSLock()
-    private static var pending = Set<String>()
+    private static var pending: [String: Pending] = [:]
 
     /// `read`'s answer, or nil when it does not come within `seconds`. While a read of `key` is still out, none is
-    /// started and the answer is nil at once, so one hung app holds one thread.
+    /// started and the call waits for that one's answer, so one hung app holds one thread. Every read of a key gives one type.
     static func bounded<T>(_ key: String, seconds: Double, _ read: @escaping () -> T) -> T? {
-        pendingLock.lock()
-        let free = pending.insert(key).inserted
-        pendingLock.unlock()
-        guard free else { return nil }
-        let done = DispatchSemaphore(value: 0)
-        var answer: T?
-        DispatchQueue.global().async {
-            let value = read()
-            pendingLock.lock()
-            answer = value
-            pending.remove(key)
-            pendingLock.unlock()
-            done.signal()
+        let (out, first) = pendingLock.withLock { () -> (Pending, Bool) in
+            if let out = pending[key] { return (out, false) }
+            let out = Pending()
+            out.done.enter()
+            pending[key] = out
+            return (out, true)
         }
-        guard done.wait(timeout: .now() + seconds) == .success else { return nil }
-        pendingLock.lock()
-        defer { pendingLock.unlock() }
-        return answer
+        if first {
+            DispatchQueue.global().async {
+                let value = read()
+                pendingLock.withLock {
+                    out.answer = value
+                    pending[key] = nil
+                }
+                out.done.leave()
+            }
+        }
+        guard out.done.wait(timeout: .now() + seconds) == .success else { return nil }
+        return pendingLock.withLock { out.answer as? T }
     }
 
     /// browser.front_tab's error code for a permission reading, nil when granted.
