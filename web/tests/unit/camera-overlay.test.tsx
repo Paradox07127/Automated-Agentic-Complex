@@ -16,7 +16,7 @@ afterEach(() => {
 
 const STATE: CameraOverlayState = { area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 12, pitch: -4, zoom: 1.6 }, editing: true,
   closeup: false, framing: 'full' };
-const BUST: CameraOverlayState = { ...STATE, value: { yaw: 12, pitch: -4, distance: 1, fov: 35 }, framing: 'bust' };
+const BUST: CameraOverlayState = { ...STATE, value: { yaw: 12, pitch: -4, distance: 1, fov: 35, head: 0.62, size: 1, rise: 0 }, framing: 'bust' };
 
 function mount() {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
@@ -172,5 +172,22 @@ describe('the camera overlay page', () => {
     type(box('视场角'), '90');
     fireEvent.blur(box('视场角'));
     expect(calls.set.mock.calls).toEqual([[{ yaw: 12, pitch: -30 }], [{ fov: 52 }], [{ fov: 60 }]]);
+  });
+
+  it('半身 places her in her box and the box on the screen: 头部高低, 半身大小 and 抬高, in percent, sent as shares; 全身 has none', () => {
+    const { calls, show } = mount();
+    show(BUST);
+    const rows = [['头部高低', '40', '75', '62'], ['半身大小', '50', '200', '100'], ['抬高', '0', '70', '0']] as const;
+    for (const [name, min, max, value] of rows) {
+      const slider = screen.getByRole('slider', { name });
+      expect([slider.getAttribute('min'), slider.getAttribute('max'), (slider as HTMLInputElement).value]).toEqual([min, max, value]);
+    }
+    fireEvent.change(screen.getByRole('slider', { name: '头部高低' }), { target: { value: '50' } });
+    fireEvent.change(screen.getByRole('slider', { name: '半身大小' }), { target: { value: '140' } });
+    type(box('抬高'), '25');
+    fireEvent.blur(box('抬高'));
+    expect(calls.set.mock.calls).toEqual([[{ head: 0.5 }], [{ size: 1.4 }], [{ rise: 0.25 }]]);
+    show(STATE);
+    for (const [name] of rows) expect(screen.queryByRole('slider', { name })).toBeNull();
   });
 });

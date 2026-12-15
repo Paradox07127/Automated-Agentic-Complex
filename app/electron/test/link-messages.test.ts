@@ -657,8 +657,9 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
     assert.equal(link.sendCloseup(true), false, 'camera_free');
     b.close();
 
-    // 半身's framing only to an avatar that lists camera_bust, its distance and fov only to one that lists camera_lens.
-    const lens = { distance: 1.5, fov: 40 };
+    // 半身's framing only to an avatar that lists camera_bust; its distance and fov, and its box's head, size, rise and edge, only
+    // to one that lists camera_lens.
+    const lens = { distance: 1.5, fov: 40, head: 0.5, size: 1.4, rise: 0.25 };
     for (const [pid, without, live, set] of [[101, '', lens, { framing: 'bust', ...lens }], [102, 'camera_bust', lens, lens],
       [103, 'camera_lens', {}, { framing: 'bust' }]] as const) {
       const c = await attach(link, { pid, capabilities: ALL_AVATAR.filter((x) => x !== without) });
@@ -667,6 +668,8 @@ test('camera: sendCameraLive merges samples within 1/30 s and a set_render camer
       assert.ok(link.sendSetRender({ camera: { pitch: -30, framing: 'bust', ...lens } }));
       assert.ok(await until(1, () => cameras().length === 2));
       assert.deepEqual(cameras(), [{ yaw: 0, pitch: 25, live: true, ...live }, { pitch: -30, ...set }], String(pid));
+      // A camera group with nothing she takes is not sent.
+      assert.equal(link.sendSetRender({ camera: { rise: 0.1, edge: 'fade' } }), without !== 'camera_lens', String(pid));
       c.close();
     }
   });

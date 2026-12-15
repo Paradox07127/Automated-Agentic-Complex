@@ -90,7 +90,9 @@ CAMERA_TRACKS = ("off", "stage")
 CLOSEUP_STATES = ("off", "active", "deferred")
 CAMERA_FREE_FIELDS = ("zoom", "sway", "closeup", "live")
 CAMERA_FRAMINGS = ("full", "bust")  # camera_bust
-CAMERA_LENS_FIELDS = ("distance", "fov", "face")  # camera_lens; face is reported only
+# camera_lens; face is reported only. head, size, rise and edge: the bust in its box and the box on her screen.
+CAMERA_LENS_FIELDS = ("distance", "fov", "face", "head", "size", "rise", "edge")
+BUST_EDGES = ("auto", "fade", "cut")
 CAMERA_GESTURE_PHASES = ("began", "changed", "ended")
 RIGHT_DRAG_PHASES = ("down", "move", "up")
 CAPTURE_BACKGROUNDS = ("transparent",)
@@ -1042,7 +1044,8 @@ def is_bool(x):
 SET_RENDER_GROUPS = {
     "camera": {"yaw": within(-180, 180), "pitch": within(-30, 30),
                "zoom": within(1, 4), "sway": is_bool, "closeup": is_bool, "live": is_bool, "track": one_of(CAMERA_TRACKS),
-               "framing": one_of(CAMERA_FRAMINGS), "distance": within(0.5, 3), "fov": within(20, 60)},
+               "framing": one_of(CAMERA_FRAMINGS), "distance": within(0.5, 3), "fov": within(20, 60),
+               "head": within(0.4, 0.75), "size": within(0.5, 2), "rise": within(0, 0.7), "edge": one_of(BUST_EDGES)},
     "light": {"yaw": within(-180, 180), "pitch": within(-60, 60), "strength": within(0.25, 2)},
     "outline": one_of(PIPELINE_OUTLINES),
     "facing": one_of(FACING_MODES),
@@ -1055,6 +1058,7 @@ PIPELINE_RENDER_GROUPS = {
     "camera": {"yaw": is_num, "pitch": is_num, "zoom": is_num, "sway": is_bool,
                "closeup": one_of(CLOSEUP_STATES), "closeup_zoom": within(1, 4), "track": one_of(CAMERA_TRACKS),
                "stage": is_bool, "framing": one_of(CAMERA_FRAMINGS), "distance": is_num, "fov": is_num,
+               "head": is_num, "size": is_num, "rise": is_num, "edge": one_of(BUST_EDGES),
                "face": lambda x: isinstance(x, list) and len(x) == 2 and all(is_num(v) for v in x)},
     "light": {"yaw": is_num, "pitch": is_num, "strength": is_num},
     "facing": one_of(FACING_MODES),

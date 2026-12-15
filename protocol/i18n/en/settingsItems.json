@@ -46,6 +46,10 @@
     "bust_camera_pitch": "Vertical Angle",
     "bust_camera_distance": "Camera Distance",
     "bust_camera_fov": "Field of View",
+    "bust_head": "Head Height",
+    "bust_size": "Upper Body Size",
+    "bust_rise": "Height Above Bottom Edge",
+    "bust_edge": "Lower Edge",
     "render_camera_sway": "Breathing Sway",
     "render_camera_auto_closeup": "Auto Close-Up",
     "render_camera_track": "Dance Playback",
@@ -152,6 +156,11 @@
       "60": "60 fps",
       "45": "45 fps",
       "30": "30 fps"
+    },
+    "bust_edge": {
+      "auto": "Auto",
+      "fade": "Fade",
+      "cut": "Cut"
     },
     "render_outline": {
       "original": "Original",

@@ -263,6 +263,10 @@ const RAW: Raw[] = [
   ['rnd.bustPitch', 'render', 'camera', 'settingsItems:items.bust_camera_pitch'],
   ['rnd.bustDistance', 'render', 'camera', 'settingsItems:items.bust_camera_distance'],
   ['rnd.bustFov', 'render', 'camera', 'settingsItems:items.bust_camera_fov'],
+  ['rnd.bustHead', 'render', 'camera', 'settingsItems:items.bust_head'],
+  ['rnd.bustSize', 'render', 'camera', 'settingsItems:items.bust_size'],
+  ['rnd.bustRise', 'render', 'camera', 'settingsItems:items.bust_rise'],
+  ['rnd.bustEdge', 'render', 'camera', 'settingsItems:items.bust_edge'],
   ['about-you', '@memory', 'memoryProfile'],
 ];
 

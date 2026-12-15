@@ -6,15 +6,17 @@ import { current, ROWS, type SettingValue, settingValues } from './settings.ts';
 /** config.json `framing`: each has its own camera. */
 export type Framing = 'full' | 'bust';
 
-/** `zoom` is 全身's only; `distance` in metres and `fov`, vertical degrees, 半身's only. */
-export interface CameraValue { yaw: number; pitch: number; zoom?: number; distance?: number; fov?: number }
+/** `zoom` is 全身's only; 半身's only: `distance` in metres, `fov` in vertical degrees, `head` her head's height in her box as a
+ *  share of it, `size` her box's size over 全身's, `rise` its bottom above her screen's as a share of the screen's height. */
+export interface CameraValue { yaw: number; pitch: number; zoom?: number; distance?: number; fov?: number; head?: number; size?: number; rise?: number }
 
 type Field = keyof CameraValue;
 
 /** Each framing's config.json keys. */
 const KEYS: Record<Framing, Partial<Record<Field, string>>> = {
   full: { yaw: 'render_camera_yaw', pitch: 'render_camera_pitch', zoom: 'render_camera_zoom' },
-  bust: { yaw: 'bust_camera_yaw', pitch: 'bust_camera_pitch', distance: 'bust_camera_distance', fov: 'bust_camera_fov' },
+  bust: { yaw: 'bust_camera_yaw', pitch: 'bust_camera_pitch', distance: 'bust_camera_distance', fov: 'bust_camera_fov', head: 'bust_head',
+    size: 'bust_size', rise: 'bust_rise' },
 };
 
 /** A slider row's [min, max] and default. */
@@ -207,12 +209,18 @@ export function savedCamera(s: Record<string, unknown>): CameraValue {
   return cameraOf(v, framingIn(v));
 }
 
+/** 半身's box as config.json holds it, which no launch argument carries: sent at each hello. */
+export function bustBoxPayload(s: Record<string, unknown>): Record<string, unknown> {
+  const v = resolved(s);
+  return { camera: { head: v.bust_head, size: v.bust_size, rise: v.bust_rise, edge: v.bust_edge } };
+}
+
 /** The `set_render` groups with the values the renderer's launch arguments take from the same settings;
  *  HostLink.sendSetRender drops what the avatar does not list. */
 export function liveRenderPayload(s: Record<string, unknown>): Record<string, unknown> {
   const v = resolved(s), framing = framingIn(v);
   return {
-    camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing },
+    camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing, ...(framing === 'bust' && { edge: v.bust_edge }) },
     light: { yaw: Number(v.render_light_yaw), pitch: Number(v.render_light_pitch), strength: Number(v.render_light_strength) },
     outline: v.render_outline,
     facing: v.render_facing_mode,

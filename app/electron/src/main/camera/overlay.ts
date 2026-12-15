@@ -31,7 +31,7 @@ const ACTIONS = ['fullBody', 'closeup', 'reset', 'commit', 'cancel'] as const;
 /** 半身 has no 全身 or 近景. */
 const BUST_ACTIONS: readonly (typeof ACTIONS)[number][] = ['reset', 'commit', 'cancel'];
 /** What `camera.set` may name. */
-const FIELDS: readonly (keyof CameraValue)[] = ['yaw', 'pitch', 'zoom', 'distance', 'fov'];
+const FIELDS: readonly (keyof CameraValue)[] = ['yaw', 'pitch', 'zoom', 'distance', 'fov', 'head', 'size', 'rise'];
 
 export class CameraOverlayWindow extends InteractiveOverlay<CameraOverlayOptions> implements CameraOverlay {
   /** `camera.onState`: the area, the value and what the buttons may do; the last one replayed to a new page. */

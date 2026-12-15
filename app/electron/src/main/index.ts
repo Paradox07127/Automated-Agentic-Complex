@@ -944,13 +944,16 @@ const webGuard: WebGuardPorts = {
   ...(DEV_WEB !== null && { devLog: (line: string) => log(line) }),
   recordError: (e) => recordError(config?.supportDir ?? supportDir, e),
 };
+/** Saves rows by web id as the settings page does, with the save's live effects. */
+const saveRows = async (changes: Record<string, unknown>) =>
+  (await (ops.get('settings.save') ?? settingsOps(mainCtx ?? opsContext('main'))['settings.save']!)([changes], new PageSession(() => {}))) as { error?: string };
 /** Clicks on her and the desktop actions that act on her (interaction/shell.ts). */
 const interaction = config && agentdClient !== null ? (() => {
   const client = agentdClient;
   return interactionShell({
     request: client.text.bind(client),
     settings: () => readObject(configPath), link: hostLink, desktop: () => desktop,
-    saveSettings: async (changes) => (await (ops.get('settings.save') ?? settingsOps(mainCtx ?? opsContext('main'))['settings.save']!)([changes], new PageSession(() => {}))) as { error?: string },
+    saveSettings: saveRows,
     openSessions: () => openMainAt(sessionsRoute()),
     // The wheel opens with its centre at the click.
     onContextMenu: (at, held) => {
@@ -1528,7 +1531,11 @@ function startDesktop(): void {
       setHidden: (hidden) => { setAvatarHidden(hidden); },
       pauseObservation: async () => { await observation?.pause(60); },
       resumeObservation: async () => { await observation?.resume(); },
-      resetPosition: () => placer?.resetPosition(),
+      // 半身 stands on the bottom of her screen again as well.
+      resetPosition: () => {
+        placer?.resetPosition();
+        if (readObject(configPath).framing === 'bust') void saveRows({ 'rnd.bustRise': 0 }).then((r) => { if (r.error) log(`bust rise not reset: ${r.error}`); });
+      },
       resize: () => { resizeOverlay?.begin(); },
       photo: () => { photoOverlay?.begin(); },
       ...(camera && { adjustCamera: () => { camera.camera.begin(); } }),

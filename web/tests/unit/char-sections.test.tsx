@@ -238,6 +238,7 @@ describe('SettingRows', () => {
     cleanup();
     draw({ ...n, saved: { ...n.saved, 'beh.framing': 'bust' } }, 'render');
     expect(ids()).toContain('rnd.bustYaw');
+    expect(ids()).toEqual(expect.arrayContaining(['rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustEdge']));
     expect(ids().every((id) => id.startsWith('rnd.bust'))).toBe(true);
     expect(screen.getAllByRole('slider', { name: '水平旋转' })).toHaveLength(1);
     expect(shown('呼吸微动')).toBe(false);

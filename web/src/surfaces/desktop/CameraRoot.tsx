@@ -91,6 +91,15 @@ export function CameraRoot() {
     { value: 'closeup', label: t('camera.closeup'), disabled: !closeup },
   ];
   const yawLabel = t('camera.yaw'), pitchLabel = t('camera.pitch'), zoomLabel = t('camera.zoom'), fovLabel = t('camera.fov');
+  // 半身's box: each a share shown in percent.
+  const share = (field: 'head' | 'size' | 'rise', label: string, min: number, max: number, step: number, initial: number) => {
+    const now = Math.round((value[field] ?? initial) * 100);
+    return (
+      <DeskRow label={label} value={<ValueBox label={label} value={now} min={min} max={max} unit="%" onCommit={(p) => set({ [field]: p / 100 })} />}>
+        <Slider label={label} min={min} max={max} step={step} value={now} defaultValue={initial * 100} unit="%" onChange={(p) => set({ [field]: p / 100 })} />
+      </DeskRow>
+    );
+  };
   return (
     <div ref={ref} className={styles.root} data-theme="dark">
       <div
@@ -130,9 +139,14 @@ export function CameraRoot() {
           <Slider label={pitchLabel} min={-pitchMax} max={pitchMax} step={0.5} value={value.pitch} defaultValue={0} unit="°" onChange={(pitch) => set({ pitch })} />
         </DeskRow>
         {bust ? (
-          <DeskRow label={fovLabel} value={<ValueBox label={fovLabel} value={value.fov ?? 35} min={20} max={60} unit="°" onCommit={(fov) => set({ fov })} />}>
-            <Slider label={fovLabel} min={20} max={60} step={1} value={value.fov ?? 35} defaultValue={35} unit="°" onChange={(fov) => set({ fov })} />
-          </DeskRow>
+          <>
+            <DeskRow label={fovLabel} value={<ValueBox label={fovLabel} value={value.fov ?? 35} min={20} max={60} unit="°" onCommit={(fov) => set({ fov })} />}>
+              <Slider label={fovLabel} min={20} max={60} step={1} value={value.fov ?? 35} defaultValue={35} unit="°" onChange={(fov) => set({ fov })} />
+            </DeskRow>
+            {share('head', t('camera.head'), 40, 75, 1, 0.62)}
+            {share('size', t('camera.size'), 50, 200, 5, 1)}
+            {share('rise', t('camera.rise'), 0, 70, 1, 0)}
+          </>
         ) : (
           <DeskRow label={zoomLabel} value={<ValueBox label={zoomLabel} value={zoom} min={100} max={400} unit="%" onCommit={(p) => set({ zoom: p / 100 })} />}>
             <Slider label={zoomLabel} min={100} max={400} step={5} value={zoom} defaultValue={100} unit="%" onChange={(p) => set({ zoom: p / 100 })} />

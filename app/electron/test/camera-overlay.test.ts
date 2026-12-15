@@ -11,6 +11,9 @@ import type { ScreenInfo } from '../src/common/placement.ts';
 import { CameraOverlayWindow, type CameraTarget } from '../src/main/camera/overlay.ts';
 import { shellCamera } from '../src/main/camera/shell.ts';
 
+/** 半身's box as its rows default. */
+const BOX = { head: 0.62, size: 1, rise: 0 };
+
 const K = 0.4;
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -91,7 +94,7 @@ test('camera mode: cancel goes back to the entry values and sends nothing withou
 
 test('半身 camera mode: pitch to ±30, scroll and pinch bring the camera nearer in 0.5…3 m, no close-up, 复位 to the bust rows\' defaults', () => {
   const a = mode({ yaw: 0, pitch: 0, zoom: 2 }, 3.2, 'bust');
-  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, distance: 1, fov: 35 });
+  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, distance: 1, fov: 35, ...BOX });
   assert.equal(a.m.closeupEnabled, false);
   a.m.drag(0, 1e6);
   assert.equal(a.m.value.pitch, 30);
@@ -103,12 +106,12 @@ test('半身 camera mode: pitch to ±30, scroll and pinch bring the camera neare
   a.m.fullBody();
   assert.equal(a.live.length, 4, '全身 moves nothing in bust');
   a.m.reset();
-  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, distance: 1, fov: 35 });
+  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, distance: 1, fov: 35, ...BOX });
   a.m.magnify(1);
   a.m.commit();
-  assert.deepEqual(a.commits, [{ yaw: 0, pitch: 0, distance: 0.5, fov: 35 }]);
+  assert.deepEqual(a.commits, [{ yaw: 0, pitch: 0, distance: 0.5, fov: 35, ...BOX }]);
   const b = mode({ yaw: 0, pitch: 0, distance: 9, fov: 5 }, null, 'bust');
-  assert.deepEqual(b.m.value, { yaw: 0, pitch: 0, distance: 3, fov: 20 });
+  assert.deepEqual(b.m.value, { yaw: 0, pitch: 0, distance: 3, fov: 20, ...BOX });
 });
 
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } },
@@ -217,13 +220,13 @@ test('in 半身 the page gets the framing and the lens, a pinch moves the distan
   const o = overlayWith();
   o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, distance: 1, fov: 40 }, 2, 'bust');
   o.call('camera.onState', 1);
-  assert.deepEqual(o.pushed, [{ area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 0, pitch: 0, distance: 1, fov: 40 }, editing: true,
+  assert.deepEqual(o.pushed, [{ area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 0, pitch: 0, distance: 1, fov: 40, ...BOX }, editing: true,
     closeup: false, framing: 'bust' }]);
   for (const name of ['fullBody', 'closeup']) assert.throws(() => o.call('camera.act', name), /invalid_args/);
   o.call('camera.magnify', 1);
-  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 0.5, fov: 40 });
+  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 0.5, fov: 40, ...BOX });
   o.call('camera.act', 'commit');
-  assert.deepEqual(o.camera, ['live 0,0,0.5,40', 'commit 0,0,0.5,40']);
+  assert.deepEqual(o.camera, ['live 0,0,0.5,40,0.62,1,0', 'commit 0,0,0.5,40,0.62,1,0']);
 });
 
 test('camera.set: each field of the framing goes out live kept in its row and in the pushed value; other fields are ignored', () => {
@@ -231,7 +234,7 @@ test('camera.set: each field of the framing goes out live kept in its row and in
   o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, distance: 1, fov: 40 }, null, 'bust');
   o.call('camera.onState', 1);
   o.call('camera.set', { fov: 99 });
-  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 1, fov: 60 });
+  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 1, fov: 60, ...BOX });
   o.call('camera.set', { yaw: 30, pitch: 80 });
   o.call('camera.set', { distance: 9, zoom: 3 });
   o.call('camera.set', { zoom: 2 });
@@ -239,7 +242,7 @@ test('camera.set: each field of the framing goes out live kept in its row and in
     assert.throws(() => o.call('camera.set', bad), /invalid_args/, JSON.stringify(bad));
   }
   o.call('camera.act', 'commit');
-  assert.deepEqual(o.camera, ['live 0,0,1,60', 'live 30,30,1,60', 'live 30,30,3,60', 'commit 30,30,3,60']);
+  assert.deepEqual(o.camera, ['live 0,0,1,60,0.62,1,0', 'live 30,30,1,60,0.62,1,0', 'live 30,30,3,60,0.62,1,0', 'commit 30,30,3,60,0.62,1,0']);
   const f = overlayWith();
   f.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
   f.call('camera.onState', 1);
@@ -266,10 +269,10 @@ test('半身 视场角 through shellCamera: a set_render with the clamped fov li
       figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
       overlay: (camera) => (o = overlayWith(camera)).overlay,
     });
-    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40 }));
+    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40, bust_head: 0.62, bust_size: 1, bust_rise: 0 }));
     assert.equal(shell.camera.begin(), true);
     o.call('camera.set', { fov: 75 });
-    assert.deepEqual(sent, [{ yaw: 0, pitch: 0, zoom: undefined, distance: 1.5, fov: 60 }]);
+    assert.deepEqual(sent, [{ yaw: 0, pitch: 0, zoom: undefined, distance: 1.5, fov: 60, ...BOX }]);
     o.call('camera.act', 'commit');
     assert.deepEqual(saved, [{ bust_camera_fov: 60 }]);
     assert.equal((sent.at(-1) as { fov: number }).fov, 60);
@@ -297,12 +300,12 @@ test('调整镜头 begun in 半身 saves the bust camera on 完成 though the fr
       figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), log: () => {},
       overlay: (camera) => (o = overlayWith(camera)).overlay,
     });
-    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40 }));
+    writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 40, bust_head: 0.62, bust_size: 1, bust_rise: 0 }));
     assert.equal(shell.camera.begin(), true);
     o.call('camera.set', { fov: 50 });
     writeFileSync(configPath, JSON.stringify({ framing: 'full' }));
     o.call('camera.act', 'commit');
-    assert.deepEqual(saved, [{ bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 50 }]);
+    assert.deepEqual(saved, [{ bust_camera_yaw: 0, bust_camera_pitch: 0, bust_camera_distance: 1.5, bust_camera_fov: 50, bust_head: 0.62, bust_size: 1, bust_rise: 0 }]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -122,12 +122,15 @@ const POSES: NonNullable<DesktopState['poses']> = {
 };
 
 describe('the action table', () => {
-  it('展示\'s level: 半身, on in bust, 调整镜头 and 拍照; 位置与大小\'s: 调整大小, 重置位置, and 自由活动 only in full', () => {
+  it('展示\'s level: 半身, on in bust, 调整镜头 (调整半身 in bust) and 拍照; 位置与大小 is 全身\'s, and 半身 has 重置位置 in its place', () => {
     expect(viewItems(STATE).map((i) => [i.id, i.label, i.on ?? false])).toEqual([['framing', '半身', false], ['adjustCamera', '调整镜头', false], ['photo', '拍照', false]]);
     expect(viewItems({ ...STATE, framing: 'bust' })[0]).toMatchObject({ id: 'framing', on: true });
     expect(placeItems(STATE).map((i) => [i.id, i.label, i.on ?? false])).toEqual([['resize', '调整大小', false], ['home', '重置位置', false], ['roam', '自由活动', false]]);
     expect(placeItems({ ...STATE, framing: 'full', freeRoam: true })[2]).toMatchObject({ id: 'roam', on: true });
-    expect(placeItems({ ...STATE, framing: 'bust' }).map((i) => i.id)).toEqual(['resize', 'home']);
+    expect(viewItems({ ...STATE, framing: 'bust' })[1]).toMatchObject({ id: 'adjustCamera', label: '调整半身', desc: '镜头、头部高低、大小和离底边高度' });
+    expect(wheelItems(STATE)[3]).toMatchObject({ id: 'place', deeper: true });
+    expect(wheelItems({ ...STATE, framing: 'bust' })[3]).toMatchObject({ id: 'home', label: '重置位置' });
+    expect(wheelItems({ ...STATE, framing: 'bust' })[3]).not.toHaveProperty('deeper');
   });
   it('03 is 动作, opening a level, while nothing plays, and 停止 naming the play while she plays', () => {
     const now = 1_800_000_000_000;
@@ -814,7 +817,7 @@ describe('wheel actions', () => {
     expect(action.mock.calls).toEqual([['framing'], ['framing'], ['adjustCamera']]);
   });
 
-  it('2 opens 展示 in place and 4 位置与大小, with 自由活动 only in full', async () => {
+  it('2 opens 展示 in place and 4 位置与大小 in full; in bust 展示 has 调整半身 and 4 is 重置位置 itself', async () => {
     for (const framing of ['full', 'bust'] as const) {
       vi.spyOn(stackBridge().desktop, 'onState').mockImplementation((cb) => (cb({ ...STATE, framing }), () => {}));
       mount('#/cmd?still=1');
@@ -823,12 +826,16 @@ describe('wheel actions', () => {
       const wheel = screen.getByRole('menu', { name: '角色的轮盘' });
       const slots = () => within(wheel).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label'));
       await flush(async () => fireEvent.keyDown(wheel, { key: '2' }));
-      expect(slots()).toEqual(['1 半身', '2 调整镜头', '3 拍照']);
+      expect(slots()).toEqual(['1 半身', framing === 'full' ? '2 调整镜头' : '2 调整半身', '3 拍照']);
       expect(wheel.textContent).toContain('展示');
       await flush(async () => fireEvent.keyDown(wheel, { key: 'Escape' }));
-      await flush(async () => fireEvent.keyDown(wheel, { key: '4' }));
-      expect(slots()).toEqual(framing === 'full' ? ['1 调整大小', '2 重置位置', '3 自由活动'] : ['1 调整大小', '2 重置位置']);
-      expect(wheel.textContent).toContain('位置与大小');
+      if (framing === 'full') {
+        await flush(async () => fireEvent.keyDown(wheel, { key: '4' }));
+        expect(slots()).toEqual(['1 调整大小', '2 重置位置', '3 自由活动']);
+        expect(wheel.textContent).toContain('位置与大小');
+      } else {
+        expect(slots()[3]).toBe('4 重置位置');
+      }
       cleanup();
     }
   });

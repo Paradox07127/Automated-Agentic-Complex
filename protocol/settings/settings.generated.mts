@@ -464,6 +464,47 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
+    "key": "bust_head",
+    "kind": "slider",
+    "min": 0.4,
+    "max": 0.75,
+    "step": 0.01,
+    "format": "percent",
+    "default": 0.62,
+    "restart": "none"
+  },
+  {
+    "key": "bust_size",
+    "kind": "slider",
+    "min": 0.5,
+    "max": 2,
+    "step": 0.05,
+    "format": "percent",
+    "default": 1,
+    "restart": "none"
+  },
+  {
+    "key": "bust_rise",
+    "kind": "slider",
+    "min": 0,
+    "max": 0.7,
+    "step": 0.01,
+    "format": "percent",
+    "default": 0,
+    "restart": "none"
+  },
+  {
+    "key": "bust_edge",
+    "kind": "choice",
+    "options": [
+      "auto",
+      "fade",
+      "cut"
+    ],
+    "default": "auto",
+    "restart": "none"
+  },
+  {
     "key": "render_camera_sway",
     "kind": "toggle",
     "default": false,

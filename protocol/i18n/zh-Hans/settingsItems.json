@@ -46,6 +46,10 @@
     "bust_camera_pitch": "俯仰角度",
     "bust_camera_distance": "镜头距离",
     "bust_camera_fov": "视场角",
+    "bust_head": "头部高低",
+    "bust_size": "半身大小",
+    "bust_rise": "离底边高度",
+    "bust_edge": "下沿",
     "render_camera_sway": "呼吸微动",
     "render_camera_auto_closeup": "自动近景切换",
     "render_camera_track": "舞蹈播放",
@@ -152,6 +156,11 @@
       "60": "60 fps",
       "45": "45 fps",
       "30": "30 fps"
+    },
+    "bust_edge": {
+      "auto": "自动",
+      "fade": "渐隐",
+      "cut": "直切"
     },
     "render_outline": {
       "original": "原作",

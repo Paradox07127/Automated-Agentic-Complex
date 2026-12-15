@@ -14,6 +14,9 @@ import { sendLiveRender } from '../src/main/renderer/saved.ts';
 import { FakeAvatar } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
+/** 半身's box as its rows default. */
+const BOX = { head: 0.62, size: 1, rise: 0 };
+
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
 class FakeWindow extends EventEmitter {
@@ -75,6 +78,26 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
     }
   });
 
+test('shellCamera sends 半身\'s box from config.json at her hello, which no launch argument carries', { skip: UNIX_LINK }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cam-')), configPath = join(dir, 'config.json');
+  writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_head: 0.5, bust_size: 1.4, bust_rise: 0.25, bust_edge: 'fade' }));
+  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: ['render_live', ...CAMERA_OFFERS] });
+  const camera = shellCamera({ link, configPath, avatarPid: () => 99, save: () => {}, restartAvatar: () => {}, figure: () => null, overlay: null, log: () => {} });
+  await link.start();
+  const a = new FakeAvatar(link, { replies: true });
+  try {
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'render_live', 'camera_free', 'camera_bust', 'camera_lens'] });
+    assert.ok(await until(2, () => a.got.some((m) => m.type === 'set_render')), `${a.types()}`);
+    assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera, { head: 0.5, size: 1.4, rise: 0.25, edge: 'fade' });
+  } finally {
+    camera.stop();
+    a.socket.destroy();
+    link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('CAMERA_OFFERS: a 半身 settings save reaches her with the framing, the lens and the dance track', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cam-')), restarts: string[] = [];
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
@@ -89,7 +112,7 @@ test('CAMERA_OFFERS: a 半身 settings save reaches her with the framing, the le
       (l) => restarts.push(l));
     assert.ok(await until(2, () => a.got.some((m) => m.type === 'set_render')), `${a.types()} ${restarts}`);
     assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera,
-      { yaw: 0, pitch: 0, sway: false, track: 'stage', framing: 'bust', distance: 1.5, fov: 40 });
+      { yaw: 0, pitch: 0, sway: false, track: 'stage', framing: 'bust', edge: 'auto', distance: 1.5, fov: 40, ...BOX });
     assert.deepEqual(restarts, []);
   } finally {
     a.socket.destroy();

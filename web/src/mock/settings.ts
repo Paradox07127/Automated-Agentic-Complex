@@ -109,6 +109,10 @@ const ROWS: Row[] = [
   ['rnd.bustYaw', '@character', 'bust_camera_yaw', 0, 'none', DEG(180)], ['rnd.bustPitch', '@character', 'bust_camera_pitch', 0, 'none', DEG(30)],
   ['rnd.bustDistance', '@character', 'bust_camera_distance', 1, 'none', { min: 0.5, max: 3, step: 0.05, format: 'percent' }],
   ['rnd.bustFov', '@character', 'bust_camera_fov', 35, 'none', { min: 20, max: 60, step: 1, format: 'degrees' }],
+  ['rnd.bustHead', '@character', 'bust_head', 0.62, 'none', { min: 0.4, max: 0.75, step: 0.01, format: 'percent' }],
+  ['rnd.bustSize', '@character', 'bust_size', 1, 'none', { min: 0.5, max: 2, step: 0.05, format: 'percent' }],
+  ['rnd.bustRise', '@character', 'bust_rise', 0, 'none', { min: 0, max: 0.7, step: 0.01, format: 'percent' }],
+  ['rnd.bustEdge', '@character', 'bust_edge', 'auto', 'none', ['auto', 'fade', 'cut']],
 ];
 
 const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions']);

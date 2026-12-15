@@ -1,6 +1,7 @@
 // The camera and the poses as index.ts wires them to the host link: `camera_gesture` and 调整镜头 save the camera, the session panel drives
 // the close-up, her lists and `pose_state` feed the poses.
 import type { Box } from '../../common/c3.ts';
+import { bustBoxPayload } from '../../common/camera-model.ts';
 import { readObject } from '../ops/settings.ts';
 import type { HostLink, OfferedCapability } from '../renderer/link.ts';
 import { CameraCloseupDriver, type SessionsWindow, watchSessionsShown } from './closeup.ts';
@@ -8,7 +9,8 @@ import { AvatarCamera, type CameraOverlay, type CameraPorts } from './gesture.ts
 import type { CameraTarget } from './overlay.ts';
 import { type AvatarPoses, linkPoses, poseMenuActions } from './pose.ts';
 
-/** This shell sends `zoom`, `live`, `closeup`, the dance `track`, `framing` and 半身's `distance` and `fov`. */
+/** This shell sends `zoom`, `live`, `closeup`, the dance `track`, `framing`, 半身's `distance` and `fov`, and its box's `head`, `size`,
+ *  `rise` and `edge`. */
 export const CAMERA_OFFERS: readonly OfferedCapability[] = ['camera_free', 'camera_track', 'camera_bust', 'camera_lens'];
 
 export interface ShellCameraOptions {
@@ -53,7 +55,10 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
   const camera = new AvatarCamera(ports);
   ports.overlay = o.overlay?.(camera) ?? null;
   const closeup = new CameraCloseupDriver({ setting: () => settings().render_camera_auto_closeup, link: o.link, avatarPid: o.avatarPid });
-  const unlink = o.link.on((e) => { if (e.kind === 'hello' || e.kind === 'lost') closeup.refresh(); });
+  const unlink = o.link.on((e) => {
+    if (e.kind === 'hello' || e.kind === 'lost') closeup.refresh();
+    if (e.kind === 'hello') o.link.sendSetRender(bustBoxPayload(settings()));
+  });
   const poses = linkPoses({ link: o.link, configPath: o.configPath, log: o.log });
   return {
     camera, closeup, poses, poseActions: poseMenuActions(poses, o.log),

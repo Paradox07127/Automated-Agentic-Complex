@@ -12,6 +12,12 @@ export interface CameraValue {
   distance?: number;
   /** 半身's vertical field of view in degrees, 20 to 60; only in bust. */
   fov?: number;
+  /** 半身: her head's height in her box, 0.4 to 0.75 of it; only in bust. */
+  head?: number;
+  /** 半身: her box's size over 全身's, 0.5 to 2; only in bust. */
+  size?: number;
+  /** 半身: her box's bottom above her screen's, 0 to 0.7 of the screen's height; only in bust. */
+  rise?: number;
 }
 
 export interface CameraOverlayState {

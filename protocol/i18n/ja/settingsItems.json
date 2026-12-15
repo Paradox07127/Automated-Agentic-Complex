@@ -46,6 +46,10 @@
     "bust_camera_pitch": "仰角",
     "bust_camera_distance": "カメラ距離",
     "bust_camera_fov": "視野角",
+    "bust_head": "頭の高さ",
+    "bust_size": "上半身のサイズ",
+    "bust_rise": "下端からの高さ",
+    "bust_edge": "下端",
     "render_camera_sway": "呼吸の揺れ",
     "render_camera_auto_closeup": "自動クローズアップ",
     "render_camera_track": "ダンス再生",
@@ -152,6 +156,11 @@
       "60": "60 fps",
       "45": "45 fps",
       "30": "30 fps"
+    },
+    "bust_edge": {
+      "auto": "自動",
+      "fade": "フェード",
+      "cut": "カット"
     },
     "render_outline": {
       "original": "オリジナル",

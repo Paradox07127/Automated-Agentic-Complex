@@ -63,7 +63,9 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
     s?.playing != null
       ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
       : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },
-    { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },
+    // 半身 has one thing to place: back to the bottom of her screen. Her size is in 调整半身.
+    s?.framing === 'bust' ? { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') }
+      : { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },
     { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
     { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'user', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
     { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
@@ -93,22 +95,23 @@ export function quietItems(s: DesktopState | null, now = Date.now()): CmdItem[] 
   ];
 }
 
-/** 展示's level: 半身 (on in bust), 调整镜头 and 拍照, greyed while her renderer lists no `capture`. */
+/** 展示's level: 半身 (on in bust), 调整镜头 (调整半身 in bust, where it also sizes and places her box) and 拍照, greyed while her renderer lists no `capture`. */
 export function viewItems(s: DesktopState | null): CmdItem[] {
   return [
     { id: 'framing', label: i18next.t('surfaces:ring.framing'), icon: 'user', on: s?.framing === 'bust' },
-    { id: 'adjustCamera', label: i18next.t('surfaces:ring.adjustCamera'), icon: 'grid' },
+    s?.framing === 'bust' ? { id: 'adjustCamera', label: i18next.t('surfaces:ring.adjustBust'), icon: 'grid', desc: i18next.t('surfaces:ring.adjustBustDesc') }
+      : { id: 'adjustCamera', label: i18next.t('surfaces:ring.adjustCamera'), icon: 'grid' },
     { id: 'photo', label: i18next.t('surfaces:photo.title'), icon: 'eye', desc: i18next.t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: i18next.t('surfaces:shared.noCapture') }) },
   ];
 }
 
-/** 位置与大小's level: 调整大小, 重置位置, and 自由活动 in full only. */
+/** 位置与大小's level, 全身's only: 调整大小, 重置位置 and 自由活动. */
 export function placeItems(s: DesktopState | null): CmdItem[] {
   const t = i18next.t;
   return [
     { id: 'resize', label: t('surfaces:ring.resize'), icon: 'tune', desc: t('surfaces:ring.resizeDesc') },
     { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') },
-    ...(s?.framing === 'bust' ? [] : [{ id: 'roam', label: t('surfaces:ring.roam'), icon: 'sync', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true } satisfies CmdItem]),
+    { id: 'roam', label: t('surfaces:ring.roam'), icon: 'sync', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true },
   ];
 }
 
