@@ -1108,7 +1108,8 @@ class Spatial:
     def perform_return(self, decision, played):
         """Return's decision on a user.return, {row, away_s, ended, why}: with why None the row (RETURN_ROWS) plays, a
         face toward the user, then the welcome, then the report gesture, each a clip the chooser picks and admit lets
-        run, the next once the chooser leaves the one before. Returns the record diag() shows, which the later parts
+        run, the next once the chooser leaves the one before; none of it while she points the user to a place (why
+        guide), and no next part once she does (_choose). Returns the record diag() shows, which the later parts
         and their receipts update: the decision with played, the parts the renderer runs, and why the last part refused
         or rejected did not play. played(part) is called under the lock once a part runs."""
         with self._lock:
@@ -1123,7 +1124,9 @@ class Spatial:
             record = self.last_return = {**decision, "played": []}
             self._return_played = played
             s, now = self._seen, self.clock()  # the motion clock's first step observes
-            if decision["why"] is not None or s is None:
+            if decision["why"] is None and self.director.pointing():
+                record["why"] = "guide"
+            if record["why"] is not None or s is None:
                 record["why"] = record["why"] or "no_motion"
                 self._log_return()
                 return record
@@ -1164,9 +1167,13 @@ class Spatial:
 
     def _return_due(self, s, now):
         """Under the lock, at a motion step: a return that waits starts once the chooser is ready, and is over with
-        not_ready RETURN_WAIT after it came."""
+        not_ready RETURN_WAIT after it came, or with guide once she points the user to a place."""
         at, welcome, report = self._return_wait
-        if self.chooser.ready() and not self._seated:
+        if self.director.pointing():
+            self._return_wait = None
+            self.last_return["why"] = "guide"
+            self._log_return()
+        elif self.chooser.ready() and not self._seated:
             self._return_wait = None
             self._return_start(s, now, welcome, report)
         elif now - at >= RETURN_WAIT:
@@ -1498,11 +1505,16 @@ class Spatial:
             return
         ret = self._return
         if ret is not None and ret["clip"] is not None and clip not in self.chooser.pack.chain(ret["clip"]):
-            if self._return_next():
+            pointing = self.director.pointing()
+            if not pointing and self._return_next():
                 self._trace_chosen(chosen, None, None)
                 return  # the chooser left the step's clip: the next step's clips play instead of this one
+            if pointing and ret["steps"]:
+                self.last_return["why"] = "guide"
             self._return_over()
             ret = None
+            if pointing:  # the guide level holds from the next poll, which runs now
+                self.wake()
         elif ret is not None and ret["clip"] is None and not (choice.get("stage") or choice.get("toward")):
             ret["clip"] = clip
         if kind == "clause" and choice.get("stage"):

@@ -478,6 +478,72 @@ class AbsenceTest(ReturnCase):
         self.assertEqual([(m["type"], m["clip"]["id"]) for m in waves], [("perform", "wave")] * 2)
 
 
+PLACE = {"window_id": 101, "rect": {"x": 20, "y": 30, "width": 40, "height": 20},
+         "target": {"pid": 4, "window_id": 101}}  # a place on a window Guide asks her to point the user to
+
+
+class PointingTest(ReturnCase):
+    """A place the user asked her to point to: a return that has not begun does not begin, and one that plays ends at
+    the end of the clip it plays, after which her guide level takes over at once."""
+
+    def returned(self, away_s=1800):
+        """The user comes back away_s after leaving, with a run that ended meanwhile: the welcome, then the report."""
+        self.leave()
+        self.done("r1")
+        self.jump(self.left + away_s)
+        self.stage = "engaged"
+        self.mark = len(self.sent)
+        self.returning.returned({"revision": 1, "ts": self.now, "name": "user.return",
+                                 "data": {"absence_id": "a-1", "away_s": away_s}}, self.greeted)
+        self.flush()
+
+    def performs(self):
+        """The return's performs since it came: the guide level's own are not its."""
+        return [m for m in self.sent[self.mark:] if m["type"] == "perform" and m["trigger"]["source"] == "user"
+                and m["trigger"]["event"] != "guide"]
+
+    def test_a_pointing_before_the_return_keeps_it_from_starting(self):
+        self.spatial.director.guided(dict(PLACE))
+        self.returned()
+        self.run_clock(10)
+        self.assertEqual([m for m in self.sent[self.mark:] if m["trigger"]["event"] != "guide"
+                          and m["trigger"]["source"] == "user"], [])
+        self.assertEqual(self.last(), {"row": "welcome_report", "away_s": 1800, "ended": 1, "played": [],
+                                       "why": "guide"})
+
+    def test_a_pointing_while_the_welcome_plays_ends_the_return_once_it_played_out_and_the_guide_level_follows(self):
+        woken = []
+        self.spatial.wake = lambda: woken.append(self.now)
+        self.returned()
+        self.run_clock(0.5)
+        self.spatial.director.guided(dict(PLACE))
+        self.run_clock(WAVE)
+        [wave] = self.performs()
+        self.assertEqual(wave["clip"]["id"], "wave")
+        self.assertEqual(len(woken), 1, "the return's end wakes her poll")
+        self.assertGreaterEqual(woken[0] - self.at[wave["behavior_id"]], WAVE - CROSSFADE - 0.01)
+        self.step(0)
+        self.assertEqual(self.spatial.director.level, "guide")
+        self.run_clock(10)
+        self.assertEqual([m["clip"]["id"] for m in self.performs()], ["wave"], "no report after the welcome")
+        after = next(m for m in self.sent if m["seq"] > wave["seq"] and m["type"] == "perform")
+        self.assertGreaterEqual(self.at[after["behavior_id"]] - self.at[wave["behavior_id"]], WAVE - CROSSFADE - 0.01)
+        self.assertEqual(self.last(), {"row": "welcome_report", "away_s": 1800, "ended": 1, "played": ["welcome"],
+                                       "why": "guide"})
+        self.assertValid()
+
+    def test_a_return_that_waits_for_the_chooser_does_not_start_once_a_pointing_came(self):
+        ready, self.spatial.chooser.ready = self.spatial.chooser.ready, lambda: False
+        self.returned()
+        self.run_clock(1)
+        self.spatial.director.guided(dict(PLACE))
+        self.spatial.chooser.ready = ready
+        self.run_clock(5)
+        self.assertEqual(self.performs(), [])
+        self.assertEqual((self.last()["played"], self.last()["why"]), ([], "guide"))
+        self.assertFalse(self.spatial.returning())
+
+
 class ServerCase(unittest.TestCase):
     """agentd with the greeting pack's chooser, the user just back."""
 

@@ -388,6 +388,25 @@ test('a window opened behind the others is in pointed once her annotation is on 
   assert.deepEqual(s.scenes.at(-1)?.scene?.pointed.map((w) => w.window_id), [650]);
 });
 
+test('a window her annotations stay on that moved behind the others is where it moved to once her next annotation is on it', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }, { id: 650, x: 1100, y: 100, w: 300, h: 200 }]);
+  playing(s);
+  await s.step(200);
+  await s.step(200);
+  const posted = async () => {
+    const before = s.scenes.length;
+    for (let ms = 0; ms < 300 && s.scenes.length === before; ms += 1000 / 60) await s.step(1000 / 60);
+    return s.scenes.at(-1)?.scene?.pointed[0]?.frame;
+  };
+  s.source.point([650]);
+  assert.deepEqual(await posted(), { x: 1100, y: 600, w: 300, h: 200 });
+  // No workspace event tells of the move: the front app did not change.
+  s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }, { id: 650, x: 900, y: 500, w: 300, h: 200 }]);
+  s.source.point([650, 650]);
+  assert.deepEqual(await posted(), { x: 900, y: 200, w: 300, h: 200 });
+});
+
 test('scenes go out on a change and every 2 s while there is one; stop posts null', async () => {
   const s = setup({ capabilities: ['surfaces', 'window_play'] });
   s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }]);

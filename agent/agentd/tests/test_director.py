@@ -1507,6 +1507,11 @@ CLEAR = 30 + director.GUIDE_GAP  # her middle line beside a window's side: half 
 RIGHT_OF_101, LEFT_OF_101, LEFT_OF_202 = 400 + CLEAR, 100 - CLEAR, 700 - CLEAR  # where she stands beside them
 
 
+def bounds(frame):
+    """A window's scene frame as its observation's bounds give it."""
+    return {"x": frame["x"], "y": frame["y"], "width": frame["w"], "height": frame["h"]}
+
+
 def declared_point_pack(root):
     """The demo pack in root whose intent-motion-map.json declares wave as the clip her point starts with."""
     pack = Path(root) / "declared"
@@ -1528,24 +1533,28 @@ class GuideTest(DirectedCase):
         self.seq = 0
         self.scene(510)
 
-    def scene(self, middle, display_id=1, displays=None, pointed=None, her="free"):
+    def scene(self, middle, display_id=1, displays=None, pointed=None, her="free", frames=None, y_down=True):
         """The shell's window scene: her body 60 points wide around x middle, on display_id; windows 101 and 202 on
-        the displays `displays` names, else on hers; pointed: {window id: frame} of the windows only her annotations
-        bring into it, on her display; her: free, dragging, dropped or attached."""
+        the displays `displays` names, else on hers, at the frames `frames` names, else FRAMES'; pointed: {window id:
+        frame} of the windows only her annotations bring into it, on her display; her: free, dragging, dropped or
+        attached; y_down: its y runs down, else up."""
         self.seq += 1
         box = {"x": middle - 30, "y": 600, "w": 60, "h": 160}
+        listed = {**FRAMES, **(frames or {})}
         windows =[{"window_id": w, "generation": 1, "display_id": (displays or {}).get(w, display_id), "order": i,
-                    "frame": dict(frame), "edges": []} for i, (w, frame) in enumerate(FRAMES.items())]
+                    "frame": dict(frame), "edges": []} for i, (w, frame) in enumerate(listed.items())]
         far = [{"window_id": w, "generation": 1, "display_id": display_id, "order": len(windows) + i,
                 "frame": dict(frame), "edges": []} for i, (w, frame) in enumerate((pointed or {}).items())]
-        self.spatial.window_scene.post(self.seq, {"display_id": display_id, "y_down": True, "play": False, "body": box,
+        self.spatial.window_scene.post(self.seq, {"display_id": display_id, "y_down": y_down, "play": False, "body": box,
                                                   "visual": dict(box), "her": her, "attached_visible": None,
                                                   "window_drag": False, "front": None, "windows": windows,
                                                   "pointed": far}, "shell")
 
-    def point(self, window_id=101, rect=CONTROL):
+    def point(self, window_id=101, rect=CONTROL, bounds=None):
+        """Guide's place on window_id; bounds: the window's {x, y, width, height} its observation gave, else none."""
         self.spatial.director.guided({"window_id": window_id, "rect": dict(rect),
-                                      "target": {"pid": 4, "window_id": window_id}})
+                                      "target": {"pid": 4, "window_id": window_id,
+                                                 **({"bounds": dict(bounds)} if bounds else {})}})
 
     def guided(self):
         return [m for m in self.sent if m["trigger"] == {"source": "user", "event": "guide"}]
@@ -1613,6 +1622,16 @@ class GuideTest(DirectedCase):
         look, walk = self.guided()
         self.assertEqual(look["target"], {"kind": "point", "x": 140, "y": 140, "display_id": 1})
         self.assertEqual((walk["type"], walk["target"]["x"]), ("short_walk", RIGHT_OF_101))
+
+    def test_a_window_the_scene_has_where_it_was_before_it_moved_is_walked_to_once_the_scene_has_it_moved(self):
+        moved = {**FRAMES[101], "y": 520}  # moved down behind the others: the scene has not read it again yet
+        self.point(bounds=bounds(moved))
+        self.step()
+        self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+        self.scene(510, frames={101: moved})
+        self.step()
+        [walk] = [m for m in self.guided() if m["type"] == "short_walk"]
+        self.assertEqual(walk["target"], {"kind": "point", "x": RIGHT_OF_101, "y": 560, "display_id": 1})
 
     def pointing_pack(self):
         """Her pack with a flat point; the places she arrives at, in self.arrivals."""
@@ -2153,6 +2172,31 @@ class UnitTest(DirectedCase):
         self.step()
         [unit] = self.units()
         self.assertEqual(unit["target"], UNIT_RECT)
+
+    def test_a_window_the_scene_has_where_it_was_before_it_moved_gets_its_unit_once_the_scene_has_it_moved(self):
+        moved = {**FRAMES[101], "x": 0}  # moved left behind the others: the scene has not read it again yet
+        self.point(bounds=bounds(moved))
+        self.step()
+        self.step(director.GUIDE_SCENE / 2)
+        self.assertEqual(self.units(), [])
+        self.scene(680, frames={101: moved})
+        self.step(director.GUIDE_SCENE / 4)
+        [unit] = self.units()
+        self.assertEqual(unit["target"], {**UNIT_RECT, "x": 20})
+
+    def test_a_window_the_scene_never_has_where_it_moved_to_gets_no_unit_and_no_walk(self):
+        self.point(bounds=bounds({**FRAMES[101], "x": 0}))
+        for _ in range(4):
+            self.step(director.GUIDE_SCENE / 2)
+        self.assertEqual([m["type"] for m in self.guided() if m["type"] in ("dispatch_unit", "short_walk")], [])
+
+    def test_where_the_scenes_y_runs_up_the_observations_y_down_does_not_hold_a_window_back(self):
+        self.scene(680, y_down=False)
+        # window 101 where it is, its top 700 points down from the top of a main display 1200 points tall
+        self.point(bounds={"x": 100, "y": 700, "width": 300, "height": 400})
+        self.step()
+        self.step()
+        self.assertEqual(len(self.units()), 1)
 
     def sent_at(self, message):
         return self.spatial.records[message["behavior_id"]]["since"]

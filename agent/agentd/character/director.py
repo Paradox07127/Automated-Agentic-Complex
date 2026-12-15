@@ -82,8 +82,8 @@ GUIDE_PRIORITY = 2  # above her routine, the typing glance and any event row tha
 GUIDE_EXITS = ("target_gone", "user_drag")  # her speech, the user's typing and a focus change end none of them
 GUIDE_LOOK = 600.0  # seconds a look at the pointed place lasts; one that ran out goes again while the place holds
 GUIDE_WALK = 60.0  # seconds a walk to the pointed window's side lasts at most
-# seconds a new place's window may stay out of her window scene before she points from where she is: the shell adds it
-# (its `pointed`) only once the annotation reached it
+# seconds a new place's window may stay out of her window scene, or in it where it was before it moved (_moved), before
+# she points from where she is: the shell adds it (its `pointed`) and reads it again only once the annotation reached it
 GUIDE_SCENE = 1.0
 # Her walk to the pointed place's window, in her body widths and in shares of the width she walks on her screen (the
 # body_state's walk ends): none to a place nearer than NEAR, nor to one FAR or farther, nor, within one pointing, to a
@@ -186,6 +186,19 @@ def _spot(scene, place):
     return {"x": round(frame["x"] + rect["x"] + rect["width"] / 2, 1),
             "y": round(frame["y"] + (down if scene["y_down"] else frame["h"] - down), 1),
             "display_id": window["display_id"]}, window
+
+
+def _moved(scene, window, place):
+    """Whether the scene has window where it no longer is: its frame does not hold the place's middle by the window
+    bounds the place's observation gave, if it gave any. Those run y down from the main display's top, so a scene whose y
+    runs up is checked on x alone."""
+    bounds = place["target"].get("bounds")
+    if bounds is None:
+        return False
+    frame, rect = window["frame"], place["rect"]
+    x, y = bounds["x"] + rect["x"] + rect["width"] / 2, bounds["y"] + rect["y"] + rect["height"] / 2
+    return not frame["x"] <= x <= frame["x"] + frame["w"] \
+        or scene["y_down"] and not frame["y"] <= y <= frame["y"] + frame["h"]
 
 
 def _spot_rect(scene, window, rect):
@@ -355,6 +368,10 @@ class Director:
         self._asked = place
         if place is None:
             self.port.end_units()
+
+    def pointing(self):
+        """Whether Guide has a place she points the user to, taken up by a poll or still waiting for one."""
+        return self._asked is not None
 
     def set_interaction(self, interaction_preset):
         """The preset of the random tick, wandering and focus walks from now on; False when it is already the one."""
@@ -898,7 +915,7 @@ class Director:
 
     def _guide(self, s, now):
         """The guide level: her eyes and head on the pointed place, at its window's middle when her window scene does
-        not list that window, and then for GUIDE_SCENE nothing more; a walk to its window's side (_guide_walk); once she
+        not list that window or lists it where it was before it moved, and then for GUIDE_SCENE nothing more; a walk to its window's side (_guide_walk); once she
         stands there looking, her pack's
         point (_point), once for the place, which nothing of this level cuts; as it goes out, or then without one, she has
         arrived. Seated where she would walk she stands up first (_guide_walk); in a seat she stays in she has arrived
@@ -907,6 +924,8 @@ class Director:
         guiding = self._guiding
         scene = self.port.window_scene.last
         found = _spot(scene, guiding["place"])
+        if found is not None and _moved(scene, found[1], guiding["place"]):
+            found = None  # the shell's next read brings it where it is now
         target = {"kind": "point", **found[0]} if found is not None \
             else {"kind": "window", "window_id": guiding["place"]["window_id"], "side": None}
         look = _spec("observe", target, *GUIDE, GUIDE_PRIORITY, EYES, GUIDE_EXITS, 0.3, GUIDE_LOOK)
