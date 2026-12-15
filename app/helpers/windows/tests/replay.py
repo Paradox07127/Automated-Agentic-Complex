@@ -85,7 +85,10 @@ front brings the test window to the front, is confirmed or unverifiable and the 
 the check box checks it, and control.read reads the check box as 0 before and 1 after; select by text and by start and
 length is confirmed and is the edit's selection, of a text the edit lacks or past its end invalid_range, on the button
 unsupported_action; insert_text by element_id and at the focus replaces the edit's selection by its value, confirmed;
-a second helper finds a live snapshot id stale; no line holds the password edit's text. control.observe of the crowd window, its buttons' lines
+a second helper finds a live snapshot id stale; no line holds the password edit's text. set_value on the combo
+window's editable combo box, with the focus on the window's button, is confirmed and reaches the box's owner, which
+takes the text only on CBN_EDITCHANGE; while the box hands the focus on as it takes it, set_value is action_refused
+with the Mac helper's sentence and changes nothing. control.observe of the crowd window, its buttons' lines
 together over max_scalars, with the focus on a button in the middle and the window moved so that the cursor is over
 another there: not truncated, the middle of the run left out as unnumbered … N more lines but for those two, whose
 lines focused and pointer name; with the second window over the cursor pointer is null; without include_text, within
@@ -117,8 +120,10 @@ whichever was raised last and leaves the second one out while it is cloaked (DWM
 needs a real click or key, and no synthetic input is sent to the host. Edge and Chrome windows the replay opens in
 profiles of their own (see browser_tab) give browser.front_tab's private state and host, and a fullscreen Edge
 window on a <video> page ax.video_rect's rect: its display's; the test window, which is not fullscreen, has none.
-attention.sample's screen_mode is windowed with the second test window in front and fullscreen under that Edge window;
-an Edge window playing a local WAV is in video_pids until the media has ended.
+attention.sample's screen_mode is windowed with the second test window in front, also maximized while the taskbar
+shows, and fullscreen under that Edge window once the replay has handed it the foreground;
+an Edge window playing a local WAV is in video_pids until the media has ended (where Edge never plays it, its page's
+title says so: then video_pids must leave it out and the listing goes unchecked).
 console.focus of a process in a Windows Terminal tab behind another tab, and of one in a classic console window, each
 with PUMPING_APP in front, brings that terminal window with its tab selected, and that console window, to the front.
 Events the helper sends between answers go into the session that validate.check reads.
@@ -197,6 +202,12 @@ PANE_ID, CHECK_ID, SEND_ID, SEND_LABEL_ID = 106, 107, 108, 109
 CROWD_TITLE = 'C12 replay crowd window'
 CROWD_RECT = {'x': 160, 'y': 520, 'width': 640, 'height': 260}
 CROWD_FOCUS, CROWD_POINTER = 30, 40
+# The combo window: an editable combo box (CBS_DROPDOWN) whose owner takes its text only from CBN_EDITCHANGE, and a
+# button that holds the focus meanwhile.
+COMBO_TITLE = 'C12 replay combo window'
+COMBO_RECT = {'x': 1060, 'y': 160, 'width': 320, 'height': 140}
+COMBO_TEXT, COMBO_NEW = 'Courier New', 'Arial'
+COMBO_ID, COMBO_BUTTON_ID = 110, 111
 # The second window's label and the plain edit after it, which UIA names after the label.
 NAMED_LABEL = '密码'
 NAMED_TEXT = 'c12-replay-named-4Kp'
@@ -460,15 +471,21 @@ class TestWindow:
     with EDIT_TEXT and SELECTED selected, and password (ES_PASSWORD) with PASSWORD_TEXT; button, whose clicks
     (WM_COMMAND BN_CLICKED) clicks counts; and pane, a child window with no text holding check (an auto check box) and
     send, a button with a SEND_TEXT static text in it. The second holds named, a plain edit with NAMED_TEXT after a
-    NAMED_LABEL label. crowd holds crowd_buttons, one button for each name of CROWD."""
+    NAMED_LABEL label. crowd holds crowd_buttons, one button for each name of CROWD. combo_window, hidden until
+    show_combo, holds combo, an editable combo box with COMBO_TEXT whose text its owner takes (adopted) only on
+    CBN_EDITCHANGE, and combo_button."""
 
     def __init__(self):
         self.hwnd = self.second = self.edit = self.password = self.button = self.named = None
         self.pane = self.check = self.send = self.crowd = None
+        self.combo_window = self.combo = self.combo_button = None
         self.crowd_buttons = []
         self.clicks = 0
         self.slow_change = 0  # seconds the window's thread sleeps on each change of the edit's text
         self.bounce = False  # send hands the keyboard focus on to edit as it takes it
+        self.adopted = COMBO_TEXT  # the combo box's text as its owner last took it
+        self.combo_codes = []  # the combo box's notification codes since reset_combo
+        self.combo_bounce = False  # combo hands the keyboard focus on to combo_button as it takes it
         self.gone = None  # the id of a window created and destroyed at once
         self.text = None  # lines label paints over the first window, black on white
         self.ready = threading.Event()
@@ -524,6 +541,18 @@ class TestWindow:
                 return 0
             if msg == WM_FOCUS_CONTROL and hwnd == self.crowd:  # wParam: the index of a crowd button
                 user32.SetFocus(self.crowd_buttons[wparam])
+                return 0
+            if msg == 0x0111 and hwnd == self.combo_window and wparam & 0xFFFF == COMBO_ID:
+                self.combo_codes.append(wparam >> 16)
+                if wparam >> 16 == 5:  # CBN_EDITCHANGE
+                    buffer = ctypes.create_unicode_buffer(256)
+                    user32.SendMessageW(self.combo, 0x000D, 256, ctypes.addressof(buffer))  # WM_GETTEXT
+                    self.adopted = buffer.value
+                if wparam >> 16 == 3 and self.combo_bounce:  # CBN_SETFOCUS
+                    user32.SetFocus(self.combo_button)
+                    return 0
+            if msg == WM_FOCUS_CONTROL and hwnd == self.combo_window:
+                user32.SetFocus(self.combo_button)
                 return 0
             if msg == WM_FOCUS_CONTROL and hwnd == self.hwnd:
                 # SetFocus works on this thread's windows only. EM_SETSEL: SELECTED in the edit, all of the password.
@@ -607,6 +636,16 @@ class TestWindow:
             self.crowd_buttons.append(user32.CreateWindowExW(0, 'BUTTON', name, 0x40000000 | 0x10000000 | 0x00010000,
                                                              4 + k % 12 * 50, 4 + k // 12 * 18, 48, 16, self.crowd,
                                                              200 + k, instance, None))
+        r = COMBO_RECT
+        self.combo_window = user32.CreateWindowExW(0, 'C12ReplayWindow', COMBO_TITLE, 0x00CF0000, r['x'], r['y'],
+                                                   r['width'], r['height'], None, None, instance, None)
+        # WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL, CBS_DROPDOWN | CBS_AUTOHSCROLL
+        self.combo = user32.CreateWindowExW(0, 'COMBOBOX', None, 0x40000000 | 0x10000000 | 0x00010000 | 0x00200000
+                                            | 0x0002 | 0x0040, 8, 8, 200, 160, self.combo_window, COMBO_ID, instance,
+                                            None)
+        self.combo_button = user32.CreateWindowExW(0, 'BUTTON', 'Other', 0x40000000 | 0x10000000 | 0x00010000, 216, 8,
+                                                   80, 24, self.combo_window, COMBO_BUTTON_ID, instance, None)
+        self.reset_combo()
         self.ready.set()
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
@@ -704,6 +743,36 @@ class TestWindow:
             time.sleep(0.05)
         user.SendMessageW(self.crowd, WM_FOCUS_CONTROL, k, 0)
         return user.GetForegroundWindow() == self.crowd
+
+    def show_combo(self, on):
+        """Shows the combo window at COMBO_RECT, on top and not activated, or hides it."""
+        r = COMBO_RECT
+        user32().SetWindowPos(self.combo_window, None, r['x'], r['y'], 0, 0,
+                              0x0040 | 0x0010 | 0x0001 if on else 0x0080 | 0x0010 | 0x0004 | 0x0001)
+
+    def focus_combo_button(self):
+        """Gives the combo window the foreground and the keyboard focus to combo_button; whether it has the foreground
+        within 2 s."""
+        user = user32()
+        user.SetForegroundWindow(self.combo_window)
+        deadline = time.monotonic() + 2
+        while user.GetForegroundWindow() != self.combo_window and time.monotonic() < deadline:
+            time.sleep(0.05)
+        user.SendMessageW(self.combo_window, WM_FOCUS_CONTROL, 0, 0)
+        return user.GetForegroundWindow() == self.combo_window
+
+    def combo_text(self):
+        """The combo box's text (WM_GETTEXT, answered on the window's thread)."""
+        buffer = ctypes.create_unicode_buffer(256)
+        user32().SendMessageW(self.combo, 0x000D, 256, ctypes.addressof(buffer))
+        return buffer.value
+
+    def reset_combo(self):
+        """COMBO_TEXT in the combo box again (WM_SETTEXT), taken by its owner, and no notification noted."""
+        buffer = ctypes.create_unicode_buffer(COMBO_TEXT)
+        user32().SendMessageW(self.combo, 0x000C, 0, ctypes.addressof(buffer))
+        self.adopted = COMBO_TEXT
+        self.combo_codes.clear()
 
     def checked(self):
         """The check box's state (BM_GETCHECK)."""
@@ -1725,6 +1794,18 @@ def desktop(exe, checks, window, target):
     checks.expect(isinstance(result.get('video_pids'), list) and result.get('screen_mode') == 'windowed',
                   'desktop attention.sample reads the media sessions, and windowed under a window that covers no display',
                   f'video_pids {result.get("video_pids")!r}, screen_mode {result.get("screen_mode")!r}')
+    user32().SendMessageW(window.second, 0x0112, 0xF030, 0)  # WM_SYSCOMMAND SC_MAXIMIZE
+    time.sleep(0.3)
+    try:
+        mode = ask('attention.sample', signals_only=True, include_media=False).get('result', {}).get('screen_mode')
+        docks = [s.get('dock') for s in ask('screens.list').get('result', {}).get('screens', [])]
+    finally:
+        user32().SendMessageW(window.second, 0x0112, 0xF120, 0)  # SC_RESTORE
+    print(f'note: desktop attention.sample with the second test window maximized: screen_mode {mode!r}, '
+          f'taskbars {docks}', flush=True)
+    if all(docks):
+        checks.expect(mode == 'windowed', 'desktop attention.sample is windowed under a maximized window, which leaves '
+                      'the taskbar uncovered', f'screen_mode {mode!r}')
     got = ask('permissions.status')
     print(f'note: desktop permissions.status notifications reads {(got.get("result") or {}).get("notifications")!r}',
           flush=True)
@@ -1782,6 +1863,7 @@ def desktop(exe, checks, window, target):
     # While the replay still has the foreground, which the first window then takes from the second.
     desktop_ax(exe, checks, window, target)
     desktop_control(exe, checks, window, target)
+    desktop_combo(exe, checks, window)
     desktop_crowd(exe, checks, window)
     desktop_input(exe, checks, window, target)
     desktop_named(exe, checks, window)
@@ -2684,6 +2766,64 @@ def cancel_act(helper, checks, ids, window, observe, element):
                   f'cancelled {cancelled}, answer {got!r:.200}, text {text!r}')
 
 
+def desktop_combo(exe, checks, window):
+    """set_value on the combo window's editable combo box with the focus on its button: the box takes the focus, and its
+    owner, which takes the text only on CBN_EDITCHANGE, takes the new text, confirmed. While the box hands the focus on
+    as it takes it: action_refused with the Mac helper's words, and neither text changes."""
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_RECORD='1'))
+    ids = iter(range(2, 1000))
+    swift = (REPO / 'app/helpers/mac/Sources/HelperCore/Control.swift').read_text(encoding='utf-8')
+    words = re.search(r'"(the combo box takes a value only with the keyboard focus[^"]*)"', swift)
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    def set_value(text):
+        """The observed combo box's element and the answer to set_value of text on it."""
+        got = ask('control.observe', pid=os.getpid(), window_id=window.combo_window, include_text=True)
+        result = got.get('result') or {}
+        box = next((e for e in result.get('elements', []) if e.get('role') == 'AXComboBox'), {})
+        return box, ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='set_value',
+                        element_id=box.get('element_id', 'e-missing'), text=text)
+
+    helper.request(HELLO)
+    window.show_combo(True)
+    try:
+        took = window.focus_combo_button()
+        time.sleep(0.2)
+        box, got = set_value(COMBO_NEW)
+        time.sleep(0.2)
+        text, adopted, codes = window.combo_text(), window.adopted, list(window.combo_codes)
+        window.reset_combo()
+        window.focus_combo_button()
+        window.combo_bounce = True
+        try:
+            time.sleep(0.2)
+            _, refused = set_value(COMBO_NEW)
+            time.sleep(0.2)
+            kept, kept_adopted = window.combo_text(), window.adopted
+        finally:
+            window.combo_bounce = False
+    finally:
+        window.reset_combo()
+        window.show_combo(False)
+    print(f'note: desktop control.act set_value on the combo box: {got!a:.200}, text {text!a}, owner took {adopted!a}, '
+          f'notifications {codes}', flush=True)
+    checks.expect(took and box.get('role') == 'AXComboBox' and got.get('result') == {'effect': 'confirmed'}
+                  and text == COMBO_NEW and adopted == COMBO_NEW,
+                  'desktop control.act set_value on an editable combo box reaches its owner, which acts on CBN_EDITCHANGE',
+                  f'took the foreground {took}, box {box}, answer {got!a:.300}, text {text!a}, owner took {adopted!a}, '
+                  f'notifications {codes}')
+    checks.expect(words is not None and refused.get('error', {}).get('code') == 'action_refused'
+                  and refused['error'].get('message') == words[1] and kept == COMBO_TEXT and kept_adopted == COMBO_TEXT,
+                  'desktop control.act set_value on a combo box that does not keep the keyboard focus is action_refused '
+                  'with the Mac helper\'s words, nothing changed',
+                  f'answer {refused!a:.300}, text {kept!a}, owner took {kept_adopted!a}')
+    checks.expect(helper.exit_code() == 0, 'desktop combo session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop combo session validate.check', problem)
+
+
 def desktop_crowd(exe, checks, window):
     """control.observe of the crowd window, over control.observe's budget (see the module docstring)."""
     helper = Helper(exe)
@@ -2891,14 +3031,22 @@ def desktop_surfaces(exe, checks, window):
     checks.expect(bool(screens) and docks == [(s.get('display_id'), None if hides else bottom_bar(s)) for s in screens],
                   'desktop screens.list gives each display its bottom taskbar as dock, none while they auto-hide',
                   f'{docks!r} taskbars {bars!r} auto-hide {hides}')
-    # screens.list's stable_key: each display's monitor device path, which the shell's placement files name it by.
+    # screens.list's stable_key: each display's monitor device path, which the shell's placement files name it by. While
+    # Windows drives no output (the monitor off or unplugged) QueryDisplayConfig lists no path and the desktop stands on
+    # Windows' stand-in display (WinDisc), which has no monitor to name.
     again = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'screens.list', 'params': {}}) or {}
     keys = [(s.get('display_id'), s.get('stable_key')) for s in screens]
-    print(f'note: screens.list stable keys {keys!a}', flush=True)
-    checks.expect(bool(screens) and all(isinstance(k, str) and k for _, k in keys)
-                  and keys == [(s.get('display_id'), s.get('stable_key')) for s in (again.get('result') or {}).get('screens', [])],
-                  'desktop screens.list gives each display a non-empty stable_key, the same on a second call',
-                  f'{keys!a} then {again!a:.600}')
+    paths, modes = ctypes.c_uint32(), ctypes.c_uint32()
+    status = ctypes.WinDLL('user32').GetDisplayConfigBufferSizes(2, ctypes.byref(paths), ctypes.byref(modes))
+    print(f'note: screens.list stable keys {keys!a}; active display paths {paths.value} (status {status})', flush=True)
+    if status == 0 and paths.value == 0:
+        checks.expect(bool(screens) and all(k is None for _, k in keys),
+                      'desktop screens.list gives no stable_key while Windows drives no display output', f'{keys!a}')
+    else:
+        again_keys = [(s.get('display_id'), s.get('stable_key')) for s in (again.get('result') or {}).get('screens', [])]
+        checks.expect(bool(screens) and all(isinstance(k, str) and k for _, k in keys) and keys == again_keys,
+                      'desktop screens.list gives each display a non-empty stable_key, the same on a second call',
+                      f'{keys!a} then {again!a:.600}')
 
     original = physical_rect(window.hwnd)
     before = frame()
@@ -3016,9 +3164,21 @@ def own_browser(ask, checks, apps, exe, flag, url, wants):
                       f'answer {got!a:.300}, wanted one of {wants}')
 
 
-def browser_video(ask, checks, apps):
+def hand_front(window, hwnd):
+    """Gives hwnd the foreground through the replay's test window, which takes it first: a process in front may hand it
+    on. Whether hwnd has it within 2 s."""
+    window.focus_first()
+    user = user32()
+    user.SetForegroundWindow(hwnd)
+    deadline = time.monotonic() + 2
+    while user.GetForegroundWindow() != hwnd and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return user.GetForegroundWindow() == hwnd
+
+
+def browser_video(ask, checks, apps, test_window):
     """ax.video_rect of a fullscreen Edge window (browser_windows, --start-fullscreen) on a page holding a <video>: the
-    rect of the display it covers, as screens.list gives it."""
+    rect of the display it covers, as screens.list gives it; screen_mode once the window is in front."""
     profile = Path(tempfile.mkdtemp(prefix='c12-browser-'))
     page = profile / 'video.html'
     page.write_text(f'<!doctype html><title>{VIDEO_TITLE}</title><body style="margin:0;background:#000">'
@@ -3037,10 +3197,13 @@ def browser_video(ask, checks, apps):
         checks.expect(window is not None and (got.get('result') or {}).get('rect') in [s['frame'] for s in screens],
                       'desktop ax.video_rect of a fullscreen Edge video page is its display\'s rect',
                       f'answer {got!a:.300}, screens {[s["frame"] for s in screens]}')
+        took = window is not None and hand_front(test_window, window['window_id'])
         mode = ask('attention.sample', signals_only=True, include_media=False).get('result', {}).get('screen_mode')
-        print(f'note: attention.sample screen_mode with the fullscreen Edge window in front: {mode!r}', flush=True)
-        checks.expect(mode == 'fullscreen', 'desktop attention.sample screen_mode is fullscreen under a fullscreen Edge window',
-                      f'screen_mode {mode!r}')
+        print(f'note: attention.sample screen_mode with the fullscreen Edge window in front ({took}): {mode!r}',
+              flush=True)
+        checks.expect(took and mode == 'fullscreen',
+                      'desktop attention.sample screen_mode is fullscreen under a fullscreen Edge window',
+                      f'the Edge window took the foreground {took}, screen_mode {mode!r}')
 
 
 def tone(path, seconds):
@@ -3058,28 +3221,41 @@ def tone(path, seconds):
 
 def browser_media(ask, checks, apps):
     """video_pids: an Edge window of its own (browser_windows) playing a local WAV in a <video> lists its pid; once the
-    media has ended, with the window still open, it is no longer listed."""
+    media has ended, with the window still open, it is no longer listed. The page puts 'playing' in its title once the
+    media's time moves: where Edge never plays it, the listing is unchecked and the window must be left out."""
     profile = Path(tempfile.mkdtemp(prefix='c12-browser-'))
     tone(profile / 'tone.wav', MEDIA_SECONDS)
     page = profile / 'media.html'
-    page.write_text(f'<!doctype html><title>{MEDIA_TITLE}</title><video src="tone.wav" autoplay controls></video>',
-                    encoding='utf-8')
+    page.write_text(f'<!doctype html><title>{MEDIA_TITLE}</title><video src="tone.wav" autoplay controls></video>'
+                    "<script>const v = document.querySelector('video');"
+                    f"v.addEventListener('timeupdate', () => {{ if (v.currentTime > 0) document.title = "
+                    f"'{MEDIA_TITLE} playing'; }});</script>", encoding='utf-8')
     with browser_windows(ask, apps, 'msedge.exe', ['--autoplay-policy=no-user-gesture-required', '--new-window',
                                                     page.as_uri()], profile) as windows:
         if windows is None:
             return
         started = time.monotonic()
-        listed = ask('windows.list', include_titles=True).get('result', {}).get('windows', [])
-        pid = next((w['pid'] for w in listed if w.get('app_id') == 'msedge.exe' and MEDIA_TITLE in w.get('title', '')),
-                   None)
-        playing = None
+        pid, title, playing = None, '', None
+        # The page's title, and with it the window's pid, may come a moment after the window.
         while time.monotonic() - started < MEDIA_SECONDS - 5:
+            listed = ask('windows.list', include_titles=True).get('result', {}).get('windows', [])
+            edge = next((w for w in listed if w.get('app_id') == 'msedge.exe' and MEDIA_TITLE in w.get('title', '')),
+                        {})
+            pid, title = edge.get('pid'), edge.get('title', '')
             playing = ask('attention.sample', signals_only=True).get('result', {}).get('video_pids')
-            if pid in (playing or []):
+            if pid is not None and pid in (playing or []):
                 break
             time.sleep(0.5)
-        print(f'note: attention.sample while the Edge page {pid} plays: video_pids {playing!r}', flush=True)
-        checks.expect(pid is not None and pid in (playing or []),
+        plays = f'{MEDIA_TITLE} playing' in title or (pid is not None and pid in (playing or []))
+        print(f'note: attention.sample while the Edge page {pid} {"plays" if plays else "does not play"} '
+              f'({title!a}): video_pids {playing!r}', flush=True)
+        if not plays:
+            print('note: Edge did not play the WAV here; video_pids listing a playing window is unchecked', flush=True)
+            checks.expect(pid is not None and isinstance(playing, list) and pid not in playing,
+                          'desktop attention.sample video_pids leaves out an Edge window whose media does not play',
+                          f'edge window pid {pid}, title {title!a}, video_pids {playing!r}')
+            return
+        checks.expect(pid in (playing or []),
                       'desktop attention.sample video_pids lists the Edge window playing a local WAV',
                       f'edge window pid {pid}, video_pids {playing!r}')
         time.sleep(max(0.0, MEDIA_SECONDS + 3 - (time.monotonic() - started)))
@@ -3090,7 +3266,7 @@ def browser_media(ask, checks, apps):
                       f'edge window pid {pid}, video_pids {ended!r}')
 
 
-def browser_tab(exe, checks, target):
+def browser_tab(exe, checks, target, window):
     """browser.front_tab: the replay's own app id, which is no browser, has null fields; an absent chrome.exe is
     process_gone. With a desktop, Edge and Chrome windows this replay opens in profiles of their own: InPrivate and
     Incognito on about:blank are private with no host (Chrome's Incognito, whose mark is translated, may be null in
@@ -3124,7 +3300,7 @@ def browser_tab(exe, checks, target):
                     [hidden] if english else [hidden, {'url_host': None, 'incognito': None}])
         own_browser(ask, checks, apps, 'chrome.exe', '--new-window', 'about:blank',
                     [{'url_host': None, 'incognito': False}])
-        browser_video(ask, checks, apps)
+        browser_video(ask, checks, apps, window)
         browser_media(ask, checks, apps)
     checks.expect(helper.exit_code() == 0, 'browser session exit', '')
     problem = validate.check(helper.transcript, SPEC)
@@ -3388,7 +3564,7 @@ def main(argv=None):
             desktop(args.exe, checks, window, target)
             console_jump(args.exe, checks)
             voice_download(args.exe, checks, wavs)
-        browser_tab(args.exe, checks, target)
+        browser_tab(args.exe, checks, target, window)
         voice(args.exe, checks)
         voice_model(args.exe, checks)
         voice_typed(args.exe, checks)

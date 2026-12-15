@@ -146,7 +146,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 | 动作 | 参数 | macOS | Windows |
 |---|---|---|---|
 | `press` | `element_id` | AX 的按下类动作，前台（格式栏这类把动作发给键盘焦点的控件，应用不在最前时按了不生效） | UIA Invoke、Toggle、ExpandCollapse 或 SelectionItem，前台 |
-| `set_value`、`type` | `element_id`、`text` | 设 AXValue；带 AXConfirm 的组合框（AXComboBox）设值后再 AXConfirm，此时须前台且它有键盘焦点（AX 给不了焦点时 `action_refused`，先 `click` 它）；文本框不确认，确认可能提交表单，要回车时接着 `key return` | ValuePattern.SetValue |
+| `set_value`、`type` | `element_id`、`text` | 设 AXValue；带 AXConfirm 的组合框（AXComboBox）设值后再 AXConfirm，此时须前台且它有键盘焦点（AX 给不了焦点时 `action_refused`，先 `click` 它）；文本框不确认，确认可能提交表单，要回车时接着 `key return` | ValuePattern.SetValue；Win32 可编辑组合框（`CBS_DROPDOWN`，WinForms 的 ComboBox 也是）的所有者只从它的编辑通知（`CBN_EDITCHANGE`）得知新文字，`SetValue` 不发这个通知，所以同 macOS 须前台且它有键盘焦点（UIA `SetFocus`，200 ms 内焦点没落到它或它里面就 `action_refused`，说明与 macOS 同一句），再对它的编辑框 `EM_SETSEL` 全选、`EM_REPLACESEL` 换成文字，与打字一样发出编辑通知 |
 | `select` | `element_id`，`text`（第一次出现）或 `start`、`length`（按字符） | 设 AXSelectedTextRange；不可设时 `unsupported_action` | TextPattern 的范围 `Select`；无文字模式时 `unsupported_action` |
 | `insert_text` | `text`，可选 `element_id` | 设焦点控件（或该控件）的 AXSelectedText；不可设时逐字输入（键盘事件投给目标进程，前台） | 值与文字模式一致时把选区换成文字后 `SetValue`、光标放到文字后；否则 `KEYEVENTF_UNICODE` 逐字 `SendInput`（须前台、窗口在最前） |
 | `key` | `key`，`modifiers`（`cmd`、`ctrl`、`alt`、`shift`），可选 `element_id`（先聚焦） | 键盘事件投给目标进程，前台；给了 `element_id` 先聚焦它，焦点没落到它（或它里面）就 `action_refused`，不发键；不动指针 | `SendInput`，前台；给了 `element_id` 先 UIA `SetFocus`，200 ms 内焦点没落到它（或它里面）就 `action_refused`，不发键；`cmd` 是 Windows 键 |

@@ -59,6 +59,7 @@ constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window o
 // How long an action waits for its window to come to the front and uncovered, as on macOS, and for the keyboard focus
 // to land on the element it was given to.
 constexpr DWORD kFrontMs = 1000, kFocusMs = 200;
+constexpr UINT kSendMs = 500;  // each message to a combo box's edit, inside act's kActMs
 constexpr int64_t kScrollLimit = 600;  // |delta_y| in pixels, as on macOS
 // Pixels a wheel line scrolls, as Chromium and Edge scroll a page; a notch (120) scrolls the user's wheel-scroll lines.
 constexpr double kLinePixels = 100.0 / 3.0;
@@ -496,9 +497,53 @@ bool in_front(const Target& target) {
     return front && GetAncestor(front, GA_ROOT) == target.hwnd;
 }
 
+bool holds_focus(IUIAutomation* automation, IUIAutomationElement* element, Reads& reads);
+
+// The edit of element when it is a Win32 editable combo box (CBS_DROPDOWN, as a WinForms ComboBox is too), else null.
+HWND combo_edit(IUIAutomationElement* element, const Info& i) {
+    UIA_HWND handle = nullptr;
+    if (i.type != UIA_ComboBoxControlTypeId || FAILED(element->get_CachedNativeWindowHandle(&handle)) || !handle) {
+        return nullptr;
+    }
+    COMBOBOXINFO combo{};
+    combo.cbSize = sizeof combo;
+    wchar_t name[8] = {};
+    if (!GetComboBoxInfo(static_cast<HWND>(handle), &combo) || !combo.hwndItem ||
+        !GetClassNameW(combo.hwndItem, name, 8) || _wcsicmp(name, L"Edit") != 0) {
+        return nullptr;
+    }
+    return combo.hwndItem;
+}
+
+// set_value and type on a Win32 editable combo box: its owner learns of a new text from the box's edit notifications,
+// which a SetValue on the box does not send, so the text replaces the whole of the edit's (EM_SETSEL, EM_REPLACESEL) as
+// typing would. As on macOS the box must hold the keyboard focus, given by SetFocus, in the window in front.
+Outcome combo_on(IUIAutomation* automation, const Snapshot& snapshot, IUIAutomationElement* element, HWND edit,
+                 IUIAutomationValuePattern* pattern, const std::wstring& text, Reads& reads, Request& request) {
+    if (!in_front(snapshot.target)) return not_in_front();
+    if (!reads.ok(element->SetFocus()) || !holds_focus(automation, element, reads)) {
+        // The Mac helper's words: the model reads the same refusal from both.
+        return reads.timed_out ? late(true)
+                               : failure("action_refused", "the combo box takes a value only with the keyboard focus, "
+                                                           "which AX cannot give it; click it first");
+    }
+    if (!commit(request)) return answered_before();
+    action_out();
+    DWORD_PTR ignored = 0;
+    if (!SendMessageTimeoutW(edit, EM_SETSEL, 0, -1, SMTO_ABORTIFHUNG, kSendMs, &ignored) ||
+        !SendMessageTimeoutW(edit, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text.c_str()), SMTO_ABORTIFHUNG,
+                             kSendMs, &ignored)) {
+        return GetLastError() == ERROR_TIMEOUT ? effect("unverifiable")
+                                               : failure("action_refused", "the element did not take the text");
+    }
+    BSTR back = nullptr;
+    bool same = reads.ok(pattern->get_CurrentValue(&back)) && uia::take_wide(back) == text;
+    return effect(same ? "confirmed" : "unverifiable");
+}
+
 // press is the element's tree::press_pattern: Invoke, Toggle, Expand or Collapse (whichever changes its state), or
-// Select; unverifiable. set_value and type are ValuePattern.SetValue, confirmed when the value reads back the same.
-// Once the action is out a UIA timeout leaves it unverifiable.
+// Select; unverifiable. set_value and type are ValuePattern.SetValue (combo_on for a Win32 editable combo box),
+// confirmed when the value reads back the same. Once the action is out a UIA timeout leaves it unverifiable.
 Outcome act_on(IUIAutomation* automation, const Snapshot& snapshot, const std::string& id, bool press,
                const std::wstring& text, Request& request) {
     Reads reads;
@@ -539,9 +584,13 @@ Outcome act_on(IUIAutomation* automation, const Snapshot& snapshot, const std::s
         return effect("unverifiable");
     }
     ComPtr<IUIAutomationValuePattern> pattern;
-    if (!uia::info(element.Get()).editable_value ||
+    Info i = uia::info(element.Get());
+    if (!i.editable_value ||
         !reads.ok(element->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&pattern))) || !pattern) {
         return reads.timed_out ? late(true) : failure("action_refused", "the element's ValuePattern cannot be set");
+    }
+    if (HWND edit = combo_edit(element.Get(), i)) {
+        return combo_on(automation, snapshot, element.Get(), edit, pattern.Get(), text, reads, request);
     }
     BSTR value = SysAllocStringLen(text.data(), static_cast<UINT>(text.size()));
     if (!value) return failure("internal", "out of memory");
@@ -1044,7 +1093,7 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
     if (!commit(request)) return answered_before();
     action_out();
     if (element && (!reads.ok(element->SetFocus()) || !holds_focus(automation, element.Get(), reads))) {
-        return reads.timed_out ? late(false) : failure("action_refused", "the element did not take the focus");
+        return reads.timed_out ? late(false) : failure("action_refused", "the element did not take the keyboard focus");
     }
     if (send_input(records, target.pid) != records.size()) {
         return failure("action_refused", "Windows did not take all of the input");

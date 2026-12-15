@@ -560,8 +560,29 @@ json::Value video_pids() {
     return list;
 }
 
-// screen_mode from SHQueryUserNotificationState; null for a screen saver, a locked session or one off the console
-// (QUNS_NOT_PRESENT). Windows sends no notice when a full-screen program starts or stops, so each sample reads it.
+// The foreground window's root covers the whole of its display (not only the work area), as macOS's screen_mode reads
+// the front window; the desktop's own windows and click-through ones do not count.
+bool front_covers_display() {
+    HWND front = GetForegroundWindow();
+    HWND root = front ? GetAncestor(front, GA_ROOT) : nullptr;
+    if (!root || is_desktop(root)) return false;
+    LONG_PTR ex = GetWindowLongPtrW(root, GWL_EXSTYLE);
+    if ((ex & WS_EX_LAYERED) && (ex & WS_EX_TRANSPARENT)) return false;
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof monitor;
+    RECT r{};
+    if (!GetMonitorInfoW(MonitorFromWindow(root, MONITOR_DEFAULTTONEAREST), &monitor) ||
+        FAILED(DwmGetWindowAttribute(root, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) {
+        return false;
+    }
+    const RECT& m = monitor.rcMonitor;
+    return r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+}
+
+// screen_mode from SHQueryUserNotificationState, and fullscreen too when it reports nothing busy but the foreground
+// window covers its display (it does not report a browser's full-screen window as busy); null for a screen saver, a
+// locked session or one off the console (QUNS_NOT_PRESENT). Windows sends no notice when a full-screen program starts
+// or stops, so each sample reads it.
 json::Value screen_mode() {
     QUERY_USER_NOTIFICATION_STATE state{};
     if (FAILED(SHQueryUserNotificationState(&state))) return json::null();
@@ -575,7 +596,7 @@ json::Value screen_mode() {
         return json::str("presentation");
     case QUNS_ACCEPTS_NOTIFICATIONS:
     case QUNS_QUIET_TIME:
-        return json::str("windowed");
+        return json::str(front_covers_display() ? "fullscreen" : "windowed");
     default:
         return json::null();
     }
