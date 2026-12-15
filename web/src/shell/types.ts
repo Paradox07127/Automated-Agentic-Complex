@@ -43,6 +43,8 @@ export interface PageRoute {
   scene?: SceneMoment;
   /** The page draws the room in its own stage (`useScene().station` to useLivePreview's `room`); the shell lays nothing under it. */
   sceneStage?: true;
+  /** The page's width in px below which it and her no longer fit side by side: narrower, the shell lays no scene under it. */
+  sceneMinWidth?: number;
   /** Lazy for the pages (`lazyRouteComponent`), so each page's code loads on first visit. */
   component: RouteComponent;
 }

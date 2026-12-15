@@ -62,9 +62,35 @@ describe('the shell\'s scene backdrop', () => {
   let show: Mock<(at: PreviewPlacement) => Promise<boolean>>;
   let hide: Mock<() => Promise<void>>;
   let control: Mock<(c: PreviewControl) => Promise<void>>;
+  /** `<main>`'s width, and the ResizeObserver callbacks a resize fires. */
+  let width: number;
+  let observed: Set<ResizeObserverCallback>;
+  const resize = (w: number) =>
+    act(() => {
+      width = w;
+      observed.forEach((cb) => cb([], {} as ResizeObserver));
+    });
 
   beforeEach(() => {
     stubMatchMedia();
+    width = 1385;
+    observed = new Set();
+    vi.stubGlobal('ResizeObserver', class {
+      cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+      }
+      observe() {
+        observed.add(this.cb);
+      }
+      unobserve() {}
+      disconnect() {
+        observed.delete(this.cb);
+      }
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return this.tagName === 'MAIN' ? width : 0;
+    });
     state = INN;
     show = vi.fn(async (at: PreviewPlacement) => {
       state = { ...state, on: !!at.room, station: at.room?.station ?? 'hall', camera: at.room?.camera ?? 'main' };
@@ -89,6 +115,7 @@ describe('the shell\'s scene backdrop', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     delete window.agenticComplex;
   });
 
@@ -140,6 +167,43 @@ describe('the shell\'s scene backdrop', () => {
     expect(backdrop()).toBeNull();
     expect(document.querySelector('main')?.hasAttribute('data-scene')).toBe(false);
     expect(show).not.toHaveBeenCalled();
+  });
+
+  it('lays no scene under home in a window too narrow for the face and her', async () => {
+    width = 900;
+    mount('/home');
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(backdrop()).toBeNull();
+    expect(document.querySelector('main')?.hasAttribute('data-scene')).toBe(false);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('lays the scene under home from its least width up', async () => {
+    width = 1280;
+    mount('/home');
+    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+    expect(backdrop()).not.toBeNull();
+    expect(document.querySelector('main')?.hasAttribute('data-scene')).toBe(true);
+  });
+
+  it('takes the scene away and back as the window narrows and widens', async () => {
+    mount('/home');
+    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+    await resize(1000);
+    await waitFor(() => expect(hide).toHaveBeenCalled());
+    expect(backdrop()).toBeNull();
+    expect(document.querySelector('main')?.hasAttribute('data-scene')).toBe(false);
+    await resize(1385);
+    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+    expect(backdrop()).not.toBeNull();
+  });
+
+  it('keeps the scene under chat in a narrow window', async () => {
+    width = 900;
+    mount('/chat');
+    await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ room: { station: 'chat', camera: 'main' } })));
+    expect(backdrop()?.dataset.side).toBe('left');
+    expect(document.querySelector('main')?.hasAttribute('data-scene')).toBe(true);
   });
 
   it('leaves the character page\'s stage to draw the room itself', async () => {

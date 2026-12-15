@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
@@ -25,6 +25,20 @@ import styles from './Layout.module.css';
 /** Window event a page dispatches to open the ⌘K palette. */
 export const OPEN_PALETTE = 'endfield:open-palette';
 
+/** `el`'s width in px, followed as it resizes; null before it mounts. */
+function useWidth(el: HTMLElement | null): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!el) return;
+    setWidth(el.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return width;
+}
+
 export function Layout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
@@ -43,7 +57,10 @@ export function Layout() {
   const shown = useRef(routes);
   shown.current = routes;
   const room = useRoomScene(pathname);
-  const moment = route?.scene;
+  const [main, setMain] = useState<HTMLElement | null>(null);
+  const mainWidth = useWidth(main);
+  const minWidth = route?.sceneMinWidth;
+  const moment = minWidth && (mainWidth ?? 0) < minWidth ? undefined : route?.scene;
   const scene = useMemo(() => (moment ? pickStation(room, moment) : null), [room, moment]);
   const backdrop = scene && !route?.sceneStage ? scene : null;
 
@@ -165,7 +182,7 @@ export function Layout() {
         {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />}
         {route?.id !== 'home' && !crumbs && <div className={styles.rule} data-shell="rule" aria-hidden="true" />}
         <div className={styles.shell}>
-          <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-scene={backdrop ? '' : undefined}>
+          <main ref={setMain} className={styles.main} data-route-id={route?.id ?? 'not-found'} data-scene={backdrop ? '' : undefined}>
             {backdrop && <SceneBackdrop pick={backdrop} />}
             <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />
             {crumbs && <div ref={setTabs} className={styles.pageTabs} data-page-tabs="" />}
