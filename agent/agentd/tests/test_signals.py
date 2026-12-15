@@ -81,6 +81,27 @@ class SignalsTest(unittest.TestCase):
         self.hook('PostToolUseFailure', sid, tool_name='Bash', tool_input={'command': 'swift test'}, **SWIFT)
         return self.hook('Stop', sid)
 
+    def test_a_claude_code_computer_use_call_names_its_app_for_her_glance(self):
+        looked = []
+        self.signals.look = looked.append
+        self.hook('PreToolUse', tool_name='mcp__computer-use__app_click',
+                  tool_input={'app': 'com.apple.Notes', 'window_id': 5, 'coordinate': [10, 20]})
+        self.hook('PostToolUse', tool_name='mcp__computer-use__app_click', tool_input={'app': 'com.apple.Notes'})
+        self.hook('PreToolUse', tool_name='mcp__computer-use__open_application', tool_input={'app': 'Notes'})
+        self.assertEqual(looked, ['com.apple.Notes', 'Notes'])
+
+    def test_no_glance_for_other_tools_her_own_sessions_or_while_quiet(self):
+        looked = []
+        self.signals.look = looked.append
+        self.hook('PreToolUse', tool_name='Bash', tool_input={'command': 'open -a Notes', 'app': 'Notes'})
+        self.hook('PreToolUse', tool_name='mcp__computer-use__screenshot', tool_input={})
+        self.hook('PreToolUse', tool_name='mcp__computer-use__request_access', tool_input={'apps': ['Notes']})
+        self.hook('PreToolUse', tool_name='mcp__other__app_click', tool_input={'app': 'Notes'})
+        self.hook('PreToolUse', 'owned', tool_name='mcp__computer-use__app_click', tool_input={'app': 'Notes'})
+        self.registry.set_quiet(True)
+        self.hook('PreToolUse', tool_name='mcp__computer-use__app_click', tool_input={'app': 'Notes'})
+        self.assertEqual(looked, [])
+
     def test_failed_check_posts_once_with_template(self):
         self.assertTrue(self.failed())
         self.hook('Stop')

@@ -175,6 +175,18 @@ def tool_target(tool_name, tool_input):
     return None
 
 
+COMPUTER_USE_TOOLS = "mcp__computer-use__"  # Claude Code's built-in computer-use MCP server
+
+
+def computer_use_app(tool_name, tool_input):
+    """The app a Claude Code computer-use call acts on: its `app`, a display name or a bundle id; None for any other
+    call. Codex's computer use names its app only inside the JavaScript it runs, so it has none."""
+    if not tool_name or not tool_name.startswith(COMPUTER_USE_TOOLS) or not isinstance(tool_input, dict):
+        return None
+    app = _text(tool_input, "app")
+    return app.strip() or None if app else None
+
+
 def _text(payload, field):
     value = payload.get(field)
     return value if isinstance(value, str) and value else None

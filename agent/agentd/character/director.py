@@ -65,6 +65,10 @@ REACTION = {"sit": (POSTURE, ("target_gone", "user_drag"), 0.2, 300.0),
             "observe": (EYES, ("focus_change", "target_gone"), 0.3, 20.0),
             "idle": (("full_body",), ("focus_change",), 0.1, 600.0)}
 TYPING_GLANCE = 3.0  # seconds her eyes and head go to the window the user starts typing in
+# seconds her eyes and head go to the window a computer-use call of the user's own session acts on, and seconds before
+# another call on the same app draws that glance again
+COMPUTER_USE_GLANCE = 3.0
+COMPUTER_USE_AGAIN = 10.0
 EDGE = {"kind": "edge", "side": "nearest"}  # where entering the quiet stage walks her
 STRIDES = (0.5, 3.3)  # strides of a short walk's step; the renderer cuts them to the room on its side
 RETURN_EVERY = 3  # every this many short walks, she walks back to where she began
@@ -360,6 +364,7 @@ class Director:
         # {sit: the record of the seat the guide level ended, stood: she stands since} while places are pointed to
         self._rose = None
         self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
+        self._computer_use = {}  # app, casefolded -> clock time of her last glance for a computer-use call on it
 
     def guided(self, place):
         """Guide.on_change, from its thread: the place she points the user to, {window_id, rect (window-local),
@@ -1106,6 +1111,19 @@ class Director:
         target = {"kind": "window", "window_id": s["window_id"], "side": None}
         self._offer(_spec("observe", target, "user", "typing", 1, EYES, ("focus_change", "target_gone"), 0.3,
                           TYPING_GLANCE), s, now)
+
+    def computer_use(self, s, now, app, window_id):
+        """A computer-use call of the user's own session acts on app, whose window window_id is on her screen: one short
+        glance of her eyes and head at it, as typing's; none within COMPUTER_USE_AGAIN of her last one for app, nor
+        while she points the user to a place."""
+        self._computer_use = {a: t for a, t in self._computer_use.items() if now - t < COMPUTER_USE_AGAIN}
+        if app.casefold() in self._computer_use or self.level == "guide":
+            return
+        target = {"kind": "window", "window_id": window_id, "side": None}
+        admitted, _, _ = self._offer(_spec("observe", target, "session", "computer_use", 1, EYES,
+                                           ("focus_change", "target_gone"), 0.3, COMPUTER_USE_GLANCE), s, now)
+        if admitted:
+            self._computer_use[app.casefold()] = now
 
     def _typing_nod(self, s, now):
         """Her routine's level only: a nod over her upper body (the acknowledge intent's clip, BodyPort.gesture) each

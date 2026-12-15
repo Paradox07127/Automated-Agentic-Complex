@@ -15,7 +15,7 @@ from character.thoughts import _thread, _typing
 from character_agent.services.semantic import room
 from personal.rituals import REPORT_TIME
 from sessions.check_result import parse
-from sessions.events import _clip
+from sessions.events import _clip, computer_use_app
 from sessions.registry import APPS, HISTORY, own_app_wait
 from brain.language import localized
 
@@ -99,12 +99,13 @@ class Signals:
     def __init__(self, gate, thoughts, registry, *, sessions=None, presence=lambda: "unknown",
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
                  semantic=None, report_time=REPORT_TIME, egress=None, spawn=_thread,
-                 work_allowed=lambda row: True, absent=lambda: False):
+                 work_allowed=lambda row: True, absent=lambda: False, look=lambda app: None):
         """presence() -> user_now's presence, whose present run a stalled task waits for; absent() -> user_now has an
-        absence open; a signal that comes then waits for returned()."""
+        absence open; a signal that comes then waits for returned(). look(app): her glance at app, which a
+        computer-use call of the user's own session acts on."""
         self.gate, self.thoughts, self.registry = gate, thoughts, registry
         self.sessions, self.presence, self.allowed, self.pending, self.clock = sessions, presence, allowed, pending, clock
-        self.absent = absent
+        self.absent, self.look = absent, look
         self._lock = threading.RLock()
         self._turns = {}
         self._seen = collections.OrderedDict()
@@ -148,6 +149,11 @@ class Signals:
                                                  'work': None, 'ended': False, 'message': '', 'error': ''})
 
     def on_hook(self, event, body):
+        # registry.quiet holds on the quiet and offstage stages and under do-not-disturb
+        if event.kind == 'tool_start' and not self._own(event.session_id) and not self.registry.quiet:
+            app = computer_use_app(event.tool_name, body.get('tool_input'))
+            if app is not None:
+                self.look(app)
         if event.agent_id or self._own(event.session_id):
             return
         with self._lock:

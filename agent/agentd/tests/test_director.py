@@ -1500,6 +1500,66 @@ class TypingNodTest(DirectedCase):
                 self.assertEqual(self.nods(), [])
 
 
+class ComputerUseGlanceTest(DirectedCase):
+    """A computer-use call of the user's own session on an app whose front window is on her screen: one short glance of
+    her eyes and head at it, at most once in COMPUTER_USE_AGAIN per app; no speech, no point, no unit."""
+
+    def setUp(self):
+        super().setUp()
+        support.enable_plugins(self, "screen_reading")
+        frame = {"x": 100, "y": 100, "w": 300, "h": 400}
+        windows = [{"window_id": w, "generation": 1, "display_id": d, "order": i, "frame": dict(frame), "edges": []}
+                   for i, (w, d) in enumerate(((101, 1), (202, 1), (303, 2)))]
+        box = {"x": 380, "y": 600, "w": 60, "h": 160}
+        self.spatial.window_scene.post(1, {"display_id": 1, "y_down": True, "play": False, "body": box,
+                                           "visual": dict(box), "her": "free", "attached_visible": None,
+                                           "window_drag": False, "front": None, "windows": windows, "pointed": []},
+                                       "shell")
+
+    def glances(self):
+        self.flush()
+        return [(m["type"], m["target"], m["channels"], m["trigger"]) for m in self.sent]
+
+    def glance(self, window_id):
+        return ("observe", {"kind": "window", "window_id": window_id, "side": None}, ["eyes", "head"],
+                {"source": "session", "event": "computer_use"})
+
+    def test_a_call_on_an_app_in_front_on_her_screen_takes_her_eyes_and_head_to_its_window(self):
+        self.spatial.computer_use("com.apple.Notes", 202)
+        self.assertEqual(self.glances(), [self.glance(202)])
+        self.assertLessEqual(self.sent[0]["expires_at_ms"] - self.now * 1000, 5000)
+        self.assertValid()
+
+    def test_the_same_app_draws_no_second_glance_within_its_interval(self):
+        self.spatial.computer_use("com.apple.Notes", 202)
+        self.step(director.COMPUTER_USE_AGAIN / 2)
+        self.spatial.computer_use("com.apple.Notes", 202)
+        self.spatial.computer_use("com.apple.TextEdit", 101)
+        self.assertEqual(self.glances(), [self.glance(202), self.glance(101)])
+        self.step(director.COMPUTER_USE_AGAIN / 2)
+        self.spatial.computer_use("com.apple.Notes", 202)
+        self.assertEqual(self.glances()[-1], self.glance(202))
+        self.assertEqual(len(self.sent), 3)
+
+    def test_none_while_hidden_with_screen_reading_off_or_off_her_screen(self):
+        def hidden():
+            self.spatial.avatar_visible = lambda: False
+
+        def reading_off():
+            support.enable_plugins(self, "screen_reading")
+            unittest.mock.patch.dict("infra.plugins.resolved", screen_reading=False).start()
+            self.addCleanup(unittest.mock.patch.stopall)
+
+        for case, arrange, window_id in (("hidden", hidden, 202), ("reading_off", reading_off, 202),
+                                         ("other_display", lambda: None, 303), ("unlisted", lambda: None, 404),
+                                         ("not_in_front", lambda: None, None)):
+            with self.subTest(case=case):
+                self.setUp()
+                arrange()
+                self.spatial.computer_use("com.apple.Notes", window_id)
+                self.assertEqual(self.glances(), [])
+
+
 # a control at window-local (20, 30), 40 x 20 points: its middle at (140, 140) on the screen in window 101's frame
 CONTROL = {"x": 20, "y": 30, "width": 40, "height": 20}
 FRAMES = {101: {"x": 100, "y": 100, "w": 300, "h": 400}, 202: {"x": 700, "y": 100, "w": 250, "h": 400}}

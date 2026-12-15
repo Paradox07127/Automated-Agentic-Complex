@@ -47,6 +47,14 @@ class AttentionTest(unittest.TestCase):
     def items(self, by="app", since=T0 - 1, until=None):
         return {i["key"]: i["seconds"] for i in self.store.summary(since, until or self.now + 1, by)["items"]}
 
+    def test_front_window_names_the_front_apps_window_by_name_or_bundle_id_while_beats_come(self):
+        self.feed(T0, 3, SAFARI)
+        self.assertEqual([self.store.front_window(app) for app in ("Safari", "com.apple.safari", "Code")], [1, 1, None])
+        self.now += 6
+        self.assertIsNone(self.store.front_window("Safari"), "beats stopped")
+        self.feed(self.now, 1, {"app": "<hidden>", "own": True})  # her own window, as the shell sends it
+        self.assertIsNone(self.store.front_window("<hidden>"), "her own window")
+
     def test_same_window_heartbeats_merge_into_one_event(self):
         self.feed(T0, 10, SAFARI)
         [event] = self.store.events("window")

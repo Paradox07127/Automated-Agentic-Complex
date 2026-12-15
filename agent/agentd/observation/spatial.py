@@ -13,6 +13,7 @@ import c1
 from fsutil import atomic_write_json, read_json
 from character.director import SEATED, Director, _key, _spec, _speech
 from character.routine import QUIET
+from infra import plugins
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
@@ -863,6 +864,20 @@ class Spatial:
             self._trace_observed(s, "typing")
             self._trace_input("user.typing", {})
             self.director.typing(s, self.clock())
+
+    def computer_use(self, app, window_id):
+        """A computer-use call of the user's own session acts on app, whose front window the latest heartbeat saw is
+        window_id (None: app is not in front): the Director's glance at it when the last window scene lists it on her
+        display; none while she is hidden or 屏幕识读 is off."""
+        if window_id is None or not self.avatar_visible() or not plugins.on("screen_reading"):
+            return
+        s = self.observe()
+        with self._lock:
+            scene = self.window_scene.last
+            if scene is None or not any(w["window_id"] == window_id and w["display_id"] == scene["display_id"]
+                                        for w in scene["windows"]):
+                return
+            self.director.computer_use(s, self.clock(), app, window_id)
 
     def prepare_motion(self, chooser):
         """Frame a new chooser and build its reaction table before replacing the live chooser."""

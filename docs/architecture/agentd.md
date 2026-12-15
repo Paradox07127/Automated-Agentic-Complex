@@ -139,6 +139,8 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 焦点优先级：awaiting_approval > awaiting_input > error > running_tool > thinking > compacting > subagent > done > background > stale > idle；同优先级保持当前焦点。
 
+用户自己的 Claude Code 会话用自带电脑操作（`mcp__computer-use__*`，输入里的 `app` 是应用名或 bundle id）开始一次调用时，如果这个应用是最新心跳里的前台应用，它的窗口又在她这块屏幕的窗口场景里，她的眼睛和头看一眼那扇窗（`observe`，触发 `session` / `computer_use`，3 s），同一应用 10 s 内只看一次。她隐藏、屏幕识读关闭、勿扰或安静舞台、观察暂停、自有会话时都不看；不说话、不指、不画框、不派单位。Codex 的电脑操作只在它运行的 JavaScript 里写应用，没有可读的目标，不处理。
+
 ## 自有会话
 
 agentd 自己开的 Claude、Codex 会话（`POST /sessions` 和派活）：

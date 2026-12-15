@@ -139,6 +139,8 @@ Optional engines, runtimes and weights can be downloaded from a catalog and remo
 
 Focus priority: awaiting_approval > awaiting_input > error > running_tool > thinking > compacting > subagent > done > background > stale > idle; on a tie the current focus stays.
 
+When the user's own Claude Code session starts a call of its built-in computer use (`mcp__computer-use__*`, whose input `app` is an app name or bundle id), and that app is the front app of the latest heartbeat and its window is in the window scene on her display, her eyes and head glance at that window (`observe`, trigger `session` / `computer_use`, 3 s), at most once in 10 s per app. She does not look while she is hidden, 屏幕识读 (screen reading) is off, do-not-disturb or the quiet stage holds, observation is paused, or the session is one of her own; she does not speak, point, draw a box or send her unit. Codex's computer use names its app only inside the JavaScript it runs, so it has no target to read and is left out.
+
 ## Own sessions
 
 Claude and Codex sessions that agentd opens itself (`POST /sessions` and dispatch):

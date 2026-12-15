@@ -567,6 +567,19 @@ class AttentionStore:
             return data
         return None
 
+    def front_window(self, app):
+        """The window id of the front window the latest heartbeat saw when app, a display name or a bundle id, names
+        its app, case aside; None for another app, a hidden window (her own too, which the shell sends hidden) or once
+        beats stopped."""
+        with self.lock:
+            last = self._last("window")
+        if last is None or self.clock() - (last[1] + last[2]) > PULSE:
+            return None
+        data = last[3]
+        names = {v.casefold() for v in (data.get("app"), data.get("bundle_id")) if isinstance(v, str)}
+        window_id = data.get("window_id")
+        return window_id if app.casefold() in names and type(window_id) is int else None
+
     def focus_snapshot(self):
         """Current focus plus the observed heartbeat time, without inventing freshness."""
         with self.lock:

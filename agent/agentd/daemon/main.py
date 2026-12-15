@@ -709,7 +709,9 @@ def main(secret_store=None):
                                  semantic=server.character_agent.semantic,
                                  report_time=server.rituals.report_time, egress=egress,
                                  work_allowed=lambda row: work_row_allowed(server, row),
-                                 absent=lambda: server.user_now.snapshot()["absence"] is not None)
+                                 absent=lambda: server.user_now.snapshot()["absence"] is not None,
+                                 look=lambda app: server.spatial.computer_use(
+                                     app, server.attention.front_window(app) if server.attention else None))
     server.behavior = Behavior(server.registry.set_activity, routine=server.spatial.director.routine,
                                state=server.state_view)
     server.behavior.on_decision = server._decision
