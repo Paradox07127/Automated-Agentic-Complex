@@ -50,8 +50,9 @@ class SpeechControlMixin:
             if clause is not None:
                 self.spatial.motion_clause_end((clause["utterance_id"], clause["clause_id"]))
             self.spatial.motion({"kind": "voice", "on": self.speech.busy()})
+            if state in ("started", "failed"):
+                self.guide.reached(speech_id)  # heard, or its text, already shown, is all the user gets of it
             if state == "started":
-                self.guide.started(speech_id)  # the lines this clause points at are framed as it is heard
                 self._played_turn = self.speech.turn_of(speech_id)
                 self.spatial.wake()  # its next poll ends the think of the turn whose voice plays now
         utterance_id = self.speech.utterance_of(speech_id)
@@ -381,8 +382,11 @@ class SpeechControlMixin:
                                                        "last": event_id}
             while len(self._speech_traces) > SPEECH_TRACES:
                 self._speech_traces.popitem(last=False)
-            for kind, attrs, at in self._early_speech.pop(speech_id, []):
+            early = self._early_speech.pop(speech_id, [])
+            for kind, attrs, at in early:
                 self._tts_event(speech, kind, speech_id, attrs, at)
+        if any(attrs.get("failed") for _, attrs, _ in early):
+            self.guide.reached(speech_id)  # it failed before its line cued it
         self.spatial.motion({"kind": "voice", "on": self.speech.busy()})
 
     def on_speech_event(self, kind, speech_id, attrs):
@@ -409,8 +413,10 @@ class SpeechControlMixin:
                 self._early_speech.setdefault(speech_id, []).append((kind, attrs, at))
                 while len(self._early_speech) > SPEECH_TRACES:
                     self._early_speech.popitem(last=False)
-                return
-            self._tts_event(speech, kind, speech_id, attrs, at)
+            else:
+                self._tts_event(speech, kind, speech_id, attrs, at)
+        if attrs.get("failed"):  # its text is all the user gets of it; _speech_requested sees an early one
+            self.guide.reached(speech_id)
 
     def _tts_event(self, speech, kind, speech_id, attrs, at):
         trace = speech["trace"]

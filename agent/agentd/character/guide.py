@@ -73,19 +73,29 @@ class Guide:
         return bool(heard)
 
     def observe(self, target):
-        """(snapshot_id, the model's text of it) of target's window with its text and no image; None when the shell
-        gives none, or a tree under MIN_LINES lines."""
+        """(read, about) of target's window with its text and no image. read: (snapshot_id, the model's text of it),
+        None when the shell gives none or a tree under MIN_LINES lines. about: what a trace keeps of it, {"lines"},
+        else {"reason"} of the miss with its "code" or "lines"; never a title or any text of the window."""
         client = self.client
         if client is None:
-            return None
+            LOG.info("guide snapshot none: no control client")
+            return None, {"reason": "no_client"}
         try:
             result = client.call("desktop_observe", {"target": target, "include_text": True}, timeout=READ_WAIT)
         except ComputerUseError as error:
+            if error.code == "bridge_timeout":
+                LOG.info("guide snapshot none: no answer in %.1f s", READ_WAIT)
+                return None, {"reason": "timeout"}
             LOG.info("guide snapshot refused: %s", error.code)
-            return None
-        if not isinstance(result.get("snapshot_id"), str) or (result.get("lines") or 0) < MIN_LINES:
-            return None
-        return result["snapshot_id"], observation_text(result)
+            return None, {"reason": "refused", "code": error.code}
+        lines = result.get("lines") or 0
+        if not isinstance(result.get("snapshot_id"), str):
+            LOG.info("guide snapshot none: no snapshot_id")
+            return None, {"reason": "no_snapshot"}
+        if lines < MIN_LINES:
+            LOG.info("guide snapshot none: %d lines, under %d", lines, MIN_LINES)
+            return None, {"reason": "too_few_lines", "lines": lines}
+        return (result["snapshot_id"], observation_text(result)), {"lines": lines}
 
     def show(self, snapshot_id, element_id, text=None, client=None):
         """Frames one line of a snapshot and moves the pointer to it; False, showing nothing, when the snapshot is
@@ -184,11 +194,13 @@ class Guide:
             self._changed(None)
 
     def cue(self, speech_id, snapshot_id, elements):
-        """Shows elements of snapshot_id, in order, once the clause speech_id starts playing (started)."""
+        """Shows elements of snapshot_id, in order, once the clause speech_id reaches the user (reached)."""
         with self._lock:
             self._cues[speech_id] = (snapshot_id, list(elements))
 
-    def started(self, speech_id):
+    def reached(self, speech_id):
+        """The clause speech_id first reached the user: it started playing, or it will not play and its text, already
+        shown, stands alone."""
         with self._lock:
             cued = self._cues.pop(speech_id, None)
         for element_id in cued[1] if cued else ():

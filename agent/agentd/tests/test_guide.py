@@ -106,19 +106,28 @@ class GuideTest(unittest.TestCase):
         return data["annotations"]
 
     def test_observe_asks_for_the_windows_text_without_an_image_and_gives_the_model_its_numbered_tree(self):
-        snapshot_id, text = self.snapshot
-        self.assertEqual(snapshot_id, "snap-1")
+        (snapshot_id, text), about = self.snapshot
+        self.assertEqual((snapshot_id, about), ("snap-1", {"lines": 5}))
         self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 7, "window_id": 42},
                                                                   "include_text": True}, 2.5)])
         self.assertTrue(text.startswith("app com.example.app | window 42 | snapshot snap-1"))
         self.assertIn("\t3 button 取消", text)
 
-    def test_too_few_lines_a_refusal_or_no_bridge_is_no_snapshot(self):
-        for result in (observed(lines=2), ComputerUseError("permission_required", "no")):
-            self.guide.client = FakeClient(result)
-            self.assertIsNone(self.guide.observe({"pid": 7, "window_id": 42}))
-        self.guide.client = None
-        self.assertIsNone(self.guide.observe({"pid": 7, "window_id": 42}))
+    def test_each_way_to_no_snapshot_logs_one_line_and_names_its_reason(self):
+        nameless = {**observed(), "snapshot_id": None}
+        cases = ((observed(lines=2), {"reason": "too_few_lines", "lines": 2}, "guide snapshot none: 2 lines, under 3"),
+                 (ComputerUseError("permission_required", "no"), {"reason": "refused", "code": "permission_required"},
+                  "guide snapshot refused: permission_required"),
+                 (ComputerUseError("bridge_timeout", "late"), {"reason": "timeout"},
+                  "guide snapshot none: no answer in 2.5 s"),
+                 (nameless, {"reason": "no_snapshot"}, "guide snapshot none: no snapshot_id"),
+                 (None, {"reason": "no_client"}, "guide snapshot none: no control client"))
+        for result, about, line in cases:
+            with self.subTest(about=about):
+                self.guide.client = None if result is None else FakeClient(result)
+                with self.assertLogs("character.guide", "INFO") as logged:
+                    self.assertEqual(self.guide.observe({"pid": 7, "window_id": 42}), (None, about))
+                self.assertEqual(logged.output, [f"INFO:character.guide:{line}"])
 
     def test_a_shown_line_is_a_box_and_the_pointer_on_its_window_in_a_form_the_shell_takes(self):
         self.assertTrue(self.guide.show("snap-1", "3"))
@@ -180,18 +189,18 @@ class GuideTest(unittest.TestCase):
     def test_a_cued_clause_shows_its_lines_in_order_when_it_starts_playing_and_only_once(self):
         self.guide.cue("s2", "snap-1", ["2", "4"])
         self.assertEqual(self.events, [])
-        self.guide.started("s1")
+        self.guide.reached("s1")
         self.assertEqual(self.events, [])
-        self.guide.started("s2")
+        self.guide.reached("s2")
         self.assertEqual([(a["kind"], a["rect"]["y"]) for a in self.shown()], [("box", 60), ("box", 120), ("pointer", 120)])
         count = len(self.events)
-        self.guide.started("s2")
+        self.guide.reached("s2")
         self.assertEqual(len(self.events), count)
 
     def test_clear_drops_the_cues_still_to_play(self):
         self.guide.cue("s2", "snap-1", ["2"])
         self.guide.clear("user_spoke")
-        self.guide.started("s2")
+        self.guide.reached("s2")
         self.assertEqual(self.events, [])
 
     def test_a_press_in_one_of_her_boxes_reaches_whoever_listens_until_they_stop(self):
@@ -332,6 +341,7 @@ REPLY =["[intent:explain]先看左边的列表。", "[point:#3]点这里就能�
 
 class PlayedRelay(test_server.FakeRelay):
     """FakeRelay taking the renderer's playback receipts."""
+    host = "local"
 
     def receipt(self, speech_id, state, sample, rate, reason=None):
         return True, None
@@ -408,6 +418,70 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.assertEqual(self.request("POST", "/say", {"text": "静音"}), (200, {"command": "mute"}))
         self.look()
         self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+
+    def test_a_clause_whose_synthesis_fails_frames_its_lines_at_once_as_its_text_is_already_shown(self):
+        self.look()
+        first, second = self.clause_ids()
+        self.server.on_speech_event("speech.failed", first, {"reason": "engine_failed:sidecar_not_ready"})
+        self.assertEqual(self.annotations(), [])
+        self.server.on_speech_event("speech.failed", second, {"reason": "engine_failed:sidecar_not_ready"})
+        self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+        self.server.playback(second, "started", 0, 32000, None)
+        self.assertEqual(len(self.annotations()), 1, "framed once")
+
+    def test_a_clause_that_fails_before_its_cue_is_set_still_frames_its_lines(self):
+        server = self.server
+
+        class FailingRelay(PlayedRelay):
+            def add_clause(self, utterance_id, text, text_language=None):
+                speech_id = super().add_clause(utterance_id, text, text_language)
+                server.on_speech_event("speech.failed", speech_id, {"reason": "timeout"})
+                return speech_id
+        self.server.speech = FailingRelay()
+        self.look()
+        self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+
+    def test_a_clause_whose_playback_fails_frames_its_lines_and_one_that_started_is_not_framed_again(self):
+        self.look()
+        first, second = self.clause_ids()
+        self.server.playback(second, "failed", 0, 32000, "no_output_device")
+        self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+        self.server.playback(second, "started", 0, 32000, None)
+        self.server.on_speech_event("speech.failed", second, {"reason": "timeout"})
+        self.assertEqual(len(self.annotations()), 1)
+
+    def test_a_cancelled_turn_frames_nothing_when_its_clauses_fail_or_start_after(self):
+        self.look()
+        self.server.cancel_turn("client_cancel")
+        for speech_id in self.clause_ids():
+            self.server.on_speech_event("speech.failed", speech_id, {"reason": "timeout"})
+            self.server.playback(speech_id, "started", 0, 32000, None)
+        self.assertEqual(self.annotations(), [])
+
+    def test_in_a_meeting_or_quiet_the_look_reads_no_controls_and_frames_nothing(self):
+        self.server.set_meeting(True)
+        self.server.capture.vision = None
+        self.look()
+        self.assertEqual(self.client.calls, [])
+        for speech_id in self.clause_ids():
+            self.server.playback(speech_id, "started", 0, 32000, None)
+        self.assertEqual(self.annotations(), [])
+
+    def test_the_turns_context_lists_its_control_snapshot_or_why_it_has_none(self):
+        self.look()
+        trace = self.server.character_agent.seen[0]
+        self.server._context_assembled(trace, [], [])
+        [item] = self.server._assembled[1]
+        self.assertEqual({k: item[k] for k in ("type", "observation_id", "lines")}, {"type": "controls",
+                         "observation_id": "snap-1", "lines": 5})
+        self.server.capture.vision = None
+        self.server.guide.client = FakeClient(observed(lines=2, window_id=2))
+        self.look()
+        trace = self.server.character_agent.seen[0]
+        self.server._context_assembled(trace, [], [])
+        [item] = self.server._assembled[1]
+        self.assertEqual({k: v for k, v in item.items() if k != "at"},
+                         {"type": "controls", "observation_id": None, "reason": "too_few_lines", "lines": 2})
 
     def test_the_point_marker_is_neither_shown_spoken_nor_kept(self):
         rows = []

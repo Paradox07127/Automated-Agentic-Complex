@@ -322,8 +322,11 @@ class TurnsMixin:
                 self.motion.warm(effective(self)["motion"]["driver"])
             looked = time.monotonic()
             if controls is not None and plugins.on("screen_reading"):
-                read = self.guide.observe(controls)
-                if read is not None and not self._stale(cancel, generation):
+                read, trace["controls_read"] = self.guide.observe(controls)
+                if read is not None and self._stale(cancel, generation):
+                    LOG.info("guide snapshot dropped: the turn went stale")
+                    trace["controls_read"] = {"reason": "stale"}
+                elif read is not None:
                     trace["snapshot_id"], trace["controls"] = read
                     wait = refused = None  # the line does not wait for the window's text or image
             if wait is not None:
@@ -452,6 +455,9 @@ class TurnsMixin:
         at = wall()
         items = [{"type": kind, "observation_id": seen_id, "at": at} for kind, seen_id in used]
         items += [{"type": "lore", "observation_id": e["id"], "at": at, "reason": e["reason"]} for e in lore]
+        if "controls_read" in trace:  # the window's control snapshot, or why the line has none
+            items.append({"type": "controls", "observation_id": trace.get("snapshot_id"), "at": at,
+                          **trace["controls_read"]})
         self._assembled = (time.time(), items)
         self._step(trace, "context.assembled", new_span_id(), attrs={"items": items})
 
@@ -561,10 +567,10 @@ class TurnsMixin:
                         trace["utterance_id"] = utterance  # the line's feed events carry it from the next one
                     speech_id = relay.add_clause(utterance, clause)
                     if speech_id is not None:
-                        self._speech_requested(trace, speech_id, line_id, clause)
                         pointed = [element for at, element in markers.elements if start <= at < end]
-                        if pointed and trace.get("snapshot_id"):  # framed once the clause starts playing
+                        if pointed and trace.get("snapshot_id"):  # framed once the clause reaches the user
                             self.guide.cue(speech_id, trace["snapshot_id"], pointed)
+                        self._speech_requested(trace, speech_id, line_id, clause)  # after the cue: see its failure
                         intent, emotion = cue(start, end)
                         last_clause = (speech_id, intent is not None)
                         if intent is not None:
