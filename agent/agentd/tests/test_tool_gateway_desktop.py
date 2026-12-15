@@ -51,6 +51,12 @@ class LeaseTests(unittest.TestCase):
         self.leases = desktop.DesktopLeases(lambda: self.config, lambda: None,
                                             lambda kind, attrs, key: self.reports.append((kind, attrs, key)))
 
+    def test_an_act_the_executor_refuses_tells_the_model_why(self):
+        fake_bridge(self, refuse={'desktop_act': 'action_refused'})
+        key = SessionKey('character', 'run-a', None)
+        error = self.leases.call(key, 'desktop_act', {'snapshot_id': 's', 'action': 'press', 'element_id': 'e1'})['error']
+        self.assertEqual((error['code'], error['message']), ('action_refused', 'synthetic'))
+
     def test_busy_desktop_never_cancels_other_session(self):
         calls = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})
         a, b = SessionKey('character', 'run-a', None), SessionKey('character', 'run-b', None)

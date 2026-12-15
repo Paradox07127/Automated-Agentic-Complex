@@ -205,6 +205,8 @@ class DesktopLeases:
                     return {"error": {**tool_error(error.code)["error"], "effect_may_have_completed": True}}
             if error.code == "unknown_snapshot":
                 return {"error": {**tool_error(error.code)["error"], "message": OBSERVE_AGAIN}}
+            if name == "desktop_act":  # why the executor would not act, e.g. the helper's "click it first"
+                return {"error": {**tool_error(error.code)["error"], "message": error.message}}
             return tool_error(error.code)
         finally:
             if pointing:

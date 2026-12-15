@@ -291,12 +291,13 @@ export class ControlHost {
   }
 
   /** `allowed`, and for an act the user's input watched, so that the user's own input stops it. A session that may act asks
-   *  for the watch at its first read: input before its first act counts against the snapshot it acts on. */
-  private async require(need: 'read' | 'act', session: string, target: ControlTarget): Promise<void> {
+   *  for the watch at its first read: input before its first act counts against the snapshot it acts on. `watch`: a read
+   *  that asks for the watch though its session may not act (agentd waiting for the user's own step). */
+  private async require(need: 'read' | 'act', session: string, target: ControlTarget, watch = false): Promise<void> {
     this.allowed(need, session);
     this.target = { target, session };
     if (need !== 'act') {
-      if (this.ports.enabled().act && !this.watching.has(session)) {
+      if ((watch || this.ports.enabled().act) && !this.watching.has(session)) {
         this.watching.add(session);
         if (!this.inputMonitorAvailable) await this.watchInput(true);
       }
@@ -311,12 +312,15 @@ export class ControlHost {
 
   private async observe(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     const { target } = await this.resolve(asObject(params.target) ?? params);
-    await this.require('read', session, target);
+    await this.require('read', session, target, params.watch_input === true);
     const text = params.include_text === true, image = params.include_image === true;
+    // The user's inputs counted before the read, so that one during it shows at the next.
+    const inputs = this.inputMonitorAvailable ? this.inputRevision : null;
     this.publish('observing', i18n.t('appMain:control.observing'));
-    const result = await this.read(session, target, text, image, this.previousSnapshot(session, target));
+    const previous = params.fresh === true ? undefined : this.previousSnapshot(session, target);
+    const result = await this.read(session, target, text, image, previous);
     this.publish('ready', i18n.t('appMain:control.observed', { count: (result.elements as unknown[]).length }));
-    return result;
+    return { ...result, user_inputs: inputs };
   }
 
   /** One `control.observe` of `target`, a diff against `previous` when the helper still has it; it is the live observation
@@ -389,8 +393,12 @@ export class ControlHost {
       const r = await this.call('control.act', helperParams, acting.abort.signal).catch((e: unknown) => {
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
         if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations();
-        if (e instanceof ControlError && action === 'key' && e.code === 'action_refused') throw new ControlError(e.code, 'keyRefused');
-        if (e instanceof ControlError && action === 'select' && e.code === 'unsupported') throw new ControlError(e.code, 'selectUnsupported');
+        if (e instanceof ControlError && action === 'key' && e.code === 'action_refused') {
+          throw new ControlError(e.code, 'keyRefused', {}, e.helperCode, e.detail);
+        }
+        if (e instanceof ControlError && action === 'select' && e.code === 'unsupported') {
+          throw new ControlError(e.code, 'selectUnsupported', {}, e.helperCode, e.detail);
+        }
         throw e;
       });
       // A desktop mutation invalidates every old target reference; the settled read is the next one.
@@ -523,7 +531,7 @@ export class ControlHost {
     if (signal?.aborted) throw signal.reason instanceof ControlError ? signal.reason : new ControlError('stopped', 'actionStopped');
     if (r.ok) return r.result;
     this.ports.log(`computer control: ${op} failed code=${r.error.code}`);
-    throw helperFailure(r.error.code);
+    throw helperFailure(r.error.code, 'message' in r.error ? r.error.message : undefined);
   }
 
   private async systemPermissions(): Promise<{ ax: boolean; screen: boolean }> {

@@ -167,6 +167,21 @@ class ComputerUseTest(unittest.TestCase):
             self.client.call("desktop_release", {"x": 1})
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_agentds_own_observe_flags_reach_the_shell_and_the_snapshot_keeps_its_count_of_the_users_inputs(self):
+        self.native.reply = lambda request: {"id": request["id"], "result": {"snapshot_id": "snap-1", **OBSERVED, "user_inputs": 4}}
+        self.client.call("desktop_observe", {**OBSERVE, "fresh": True, "watch_input": True})
+        self.assertEqual(self.native.requests[-1]["params"], {**OBSERVE, "fresh": True, "watch_input": True})
+        self.assertEqual(self.client.snapshots["snap-1"]["user_inputs"], 4)
+        self.assertEqual(self.client.snapshots["snap-1"]["flags"], {}, "a read the act's user_acted path repeats asks for neither")
+        self.native.reply = None
+        self.client.call("desktop_observe", OBSERVE)
+        self.assertIsNone(self.client.snapshots["snap-1"]["user_inputs"], "the shell gave no count")
+        for flag in ("fresh", "watch_input"):
+            self.assertNotIn(flag, next(t for t in TOOLS if t["name"] == "desktop_observe")["inputSchema"]["properties"])
+            with self.subTest(flag=flag), self.assertRaises(ComputerUseError):
+                self.client.call("desktop_observe", {**OBSERVE, flag: "yes"})
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_observe_act_verify_loop_pins_session_and_snapshot(self):
         observed = self.client.call("desktop_observe", OBSERVE)
         self.assertEqual(observed["target"], OBSERVED["target"])

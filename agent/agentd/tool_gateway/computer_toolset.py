@@ -214,6 +214,8 @@ class _Window:
             code = result['error'].get('code')
             if code == 'stale_snapshot':
                 raise _ActionError(*self.again)
+            if code == 'action_refused':
+                raise _ActionError(code, result['error'].get('message') or 'The control refused that action.')
             raise _Stop(code if code in USER_CODES else 'bridge_failed')
         return result
 
@@ -233,12 +235,15 @@ class _Window:
         return text
 
     def observe(self):
-        result = self._host('desktop_observe', {'target': self.target, 'include_text': True})
+        # watch_input: a desktop_wait_user on this snapshot has the shell's count of the user's inputs from its start
+        result = self._host('desktop_observe', {'target': self.target, 'include_text': True, 'watch_input': True})
         return {'content': [{'type': 'text', 'text': self.read(result)}]}
 
     def start(self, guide):
-        """The text of the window read before the kernel starts, for its first message; now the latest snapshot."""
-        result = self._host('desktop_observe', {'target': self.target, 'include_text': True})
+        """The text of the window read before the kernel starts, for its first message; now the latest snapshot. A whole
+        tree, though the turn that started the run read the window shortly before."""
+        result = self._host('desktop_observe', {'target': self.target, 'include_text': True, 'fresh': True,
+                                                **({'watch_input': True} if guide else {})})
         return self.read(result) if guide else self.take(result)['content'][0]['text']
 
     def show(self, args):

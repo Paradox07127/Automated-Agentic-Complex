@@ -201,7 +201,7 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual([r[1].get('error', {}).get('code') for r in self.session.results],
                          [None, 'screenshot_required', None, None, None])
         self.assertEqual([c[0] for c in self.bridge.calls], ['desktop_observe', 'desktop_act', 'desktop_observe', 'desktop_act'])
-        self.assertEqual(self.bridge.calls[0][1], {'target': TARGET, 'include_text': True})
+        self.assertEqual(self.bridge.calls[0][1], {'target': TARGET, 'include_text': True, 'fresh': True})
         self.assertEqual(self.bridge.calls[1][1], {'snapshot_id': 's1', 'action': 'press', 'element_id': 'e0'})
         self.assertEqual(self.session.prompt, 'Open the tab\n\n<window>\napp test.app | window 7 | snapshot s1 | focused e1 | '
                                               'pointer none | truncated no | diff no\ne0 button\n\te1 text field\n</window>')
@@ -326,6 +326,18 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual(result['code'], 'completed')
         self.assertEqual(self.session.results[1][1]['error']['code'], 'invalid_action')
         self.assertEqual([c[1].get('element_id') for c in self.bridge.calls if c[0] == 'desktop_act'], ['e0'])
+
+    def test_an_action_the_executor_refuses_goes_back_to_the_model_with_its_reason(self):
+        class Refusing(Bridge):
+            def __call__(self, name, args, **kwargs):
+                if name == 'desktop_act' and not any(c[0] == 'desktop_act' for c in self.calls):
+                    self.calls.append((name, args, kwargs))
+                    return {'error': {'code': 'action_refused', 'retryable': False, 'message': 'click it first'}}
+                return super().__call__(name, args, **kwargs)
+        result = self.run_task(('screenshot', {}), ('click', {'x': 1, 'y': 1}), ('click', {'x': 1, 'y': 1}),
+                               ('done', {'result': 'Clicked.'}), bridge=Refusing())
+        self.assertEqual((result['code'], result['result']), ('completed', 'Clicked.'))
+        self.assertEqual(self.session.results[1][1]['error'], {'code': 'action_refused', 'message': 'click it first'})
 
     def test_stale_snapshot_after_continue_asks_for_a_new_screenshot(self):
         class Paused(Bridge):

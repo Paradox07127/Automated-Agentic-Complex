@@ -62,20 +62,27 @@ class Presses:
 
 class Window:
     """A ComputerControlClient over the window: s0 is the model's snapshot; each read returns the next scripted
-    (tree, mode), or raises it, and an empty diff once the script is done."""
+    (tree, mode), or raises it, and an empty diff once the script is done. inputs: the shell's user_inputs with s0 and
+    with each read in turn, its last one once they are done; without them the shell gives none."""
 
-    def __init__(self, clock, *reads):
-        self.clock, self.reads, self.reads_at = clock, list(reads), []
-        self.snapshots = {"s0": {"target": observed("s0")["target"], "elements": snapshot_elements(observed("s0")["elements"])}}
+    def __init__(self, clock, *reads, inputs=()):
+        self.clock, self.reads, self.reads_at, self.inputs = clock, list(reads), [], list(inputs)
+        self.snapshots = {"s0": {"target": observed("s0")["target"], "elements": snapshot_elements(observed("s0")["elements"]),
+                                 "user_inputs": self.count(0)}}
+
+    def count(self, n):
+        return self.inputs[min(n, len(self.inputs) - 1)] if self.inputs else None
 
     def call(self, method, params, *, timeout=None):
-        assert (method, params) == ("desktop_observe", {"target": {"pid": 7, "window_id": 42}, "include_text": True})
+        assert (method, params) == ("desktop_observe", {"target": {"pid": 7, "window_id": 42}, "include_text": True,
+                                                        "watch_input": True})
         self.reads_at.append(self.clock.since())
         read = self.reads.pop(0) if self.reads else ("", "diff")
         if isinstance(read, Exception):
             raise read
-        result = observed(f"s{len(self.reads_at)}", *read)
-        self.snapshots[result["snapshot_id"]] = {"target": result["target"], "elements": snapshot_elements(result["elements"])}
+        result = {**observed(f"s{len(self.reads_at)}", *read), "user_inputs": self.count(len(self.reads_at))}
+        self.snapshots[result["snapshot_id"]] = {"target": result["target"], "elements": snapshot_elements(result["elements"]),
+                                                 "user_inputs": result["user_inputs"]}
         return result
 
 
@@ -84,9 +91,9 @@ def press(element_id, snapshot_id="s0", window_id=42):
 
 
 class WaitUserTest(unittest.TestCase):
-    def wait(self, *reads, presses=(), current=lambda: True, active=lambda: None, **params):
+    def wait(self, *reads, presses=(), current=lambda: True, active=lambda: None, inputs=(), **params):
         self.clock = Clock()
-        self.window = Window(self.clock, *reads)
+        self.window = Window(self.clock, *reads, inputs=inputs)
         return wait_user(self.window, {"snapshot_id": "s0", "element_id": "3", **params},
                          Presses(self.clock, *presses), is_current=current, clock=self.clock, active=active)
 
@@ -122,6 +129,33 @@ class WaitUserTest(unittest.TestCase):
         self.assertEqual((result["outcome"], result["tree"]), ("target", title[0]))
         result = self.wait(("~\t3 button Export, Expanded", "diff"), active=lambda: True)
         self.assertEqual(result["outcome"], "target")
+
+    def test_with_the_shells_count_of_the_users_inputs_a_change_the_window_makes_itself_is_not_a_step(self):
+        title = ("~\t0 window Untitled 2", "diff")
+        result = self.wait(title, timeout_s=2, inputs=[5], active=lambda: True)  # the mouse only moves
+        self.assertEqual((result["outcome"], result["element_id"], self.window.reads_at), ("timeout", "3", [0.7, 1.4]))
+        result = self.wait(("-\t3 button Export\n+\t3 sheet Export as PDF", "diff"), inputs=[5])
+        self.assertEqual((result["outcome"], result["element_id"]), ("target", None), "a line gone leaves nothing to wait on")
+
+    def test_a_count_that_grew_reads_the_window_settle_after_not_at_the_next_poll(self):
+        result = self.wait(("", "diff"), ("~\t3 button Export, Expanded", "diff"), inputs=[5, 6], active=lambda: False)
+        self.assertEqual((result["outcome"], result["element_id"], result["snapshot_id"]), ("target", "3", "s2"))
+        self.assertEqual(self.window.reads_at, [0.7, 1.1])
+        result = self.wait(("+\t1 sheet Print", "diff"), inputs=[5, 6])
+        self.assertEqual((result["outcome"], result["element_id"], self.window.reads_at), ("elsewhere", "4", [0.7, 1.1]))
+        result = self.wait(("-\t3 button Export", "diff"), inputs=[5, 6])
+        self.assertEqual((result["outcome"], result["element_id"], self.window.reads_at), ("target", None, [0.7, 1.1]))
+        result = self.wait(timeout_s=2, inputs=[5, 6])
+        self.assertEqual((result["outcome"], self.window.reads_at), ("timeout", [0.7, 1.1, 1.8]), "an input that changed nothing")
+
+    def test_without_the_shells_count_the_wait_goes_by_active(self):
+        title = ("~\t0 window Untitled 2", "diff")
+        result = self.wait(title, timeout_s=3, inputs=[None], active=lambda: False)
+        self.assertEqual((result["outcome"], self.window.reads_at), ("timeout", [3.0]))
+        result = self.wait(title, inputs=[None], active=lambda: True)
+        self.assertEqual((result["outcome"], self.window.reads_at), ("elsewhere", [0.7]))
+        result = self.wait(title, inputs=[None, 5], active=lambda: True)
+        self.assertEqual((result["outcome"], self.window.reads_at), ("elsewhere", [0.7]), "no count yet to compare with")
 
     def test_a_press_on_her_box_on_another_window_is_not_this_step(self):
         result = self.wait(presses=[(100.5, press("3", window_id=9))], timeout_s=1)
@@ -539,8 +573,8 @@ class GuideRunTest(unittest.TestCase):
         self.assertEqual([c[0] for c in self.bridge.calls],
                          ["desktop_observe", "desktop_observe", "desktop_show", "desktop_wait_user", "desktop_show", "desktop_wait_user"])
         first, observe, show, _, show_next, wait = (c[1] for c in self.bridge.calls)
-        self.assertEqual(first, observe)
-        self.assertEqual(observe, {"target": {"pid": 7, "window_id": 42}, "include_text": True})
+        self.assertEqual(first, {**observe, "fresh": True}, "the run's first read is the whole tree")
+        self.assertEqual(observe, {"target": {"pid": 7, "window_id": 42}, "include_text": True, "watch_input": True})
         self.assertEqual(show, {"snapshot_id": "o1", "element_id": "2", "text": "先点「文件」"})
         self.assertEqual(show_next["snapshot_id"], "w4", "the wait's new snapshot is the latest")
         self.assertEqual(wait, {"snapshot_id": "w4", "element_id": "3", "timeout_s": 60})

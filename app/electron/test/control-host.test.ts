@@ -321,10 +321,56 @@ test('observe passes the last live snapshot as previous and returns the helper\'
       process_generation: 1000, bounds: WINDOWS[0].bounds }, tree: '', mode: 'diff', lines: 2, truncated: false,
     elements: [{ element_id: 'e0', role: 'AXWindow', enabled: true, actions: [] },
       { element_id: 'e1', role: 'AXTextField', enabled: true, bounds: { x: 10, y: 10, width: 100, height: 20 }, actions: ['AXPress'] }],
-    focused: 'e1', selected_text: null, pointer: null, expires_in_s: 60 });
+    focused: 'e1', selected_text: null, pointer: null, expires_in_s: 60, user_inputs: 0 });
     await h.advance(60_000);
     await h.ask('desktop_observe', TARGET);
     assert.equal('previous' in h.sent('control.observe')[2][1], false, 'an expired snapshot is not a base for a diff');
+  } finally { h.cleanup(); }
+});
+
+test('observe with fresh: the whole tree, not a diff against the session\'s last read, and a base for the next', async () => {
+  const h = await setup();
+  try {
+    await h.observe();
+    const r = await h.ask('desktop_observe', { ...TARGET, include_text: true, fresh: true });
+    assert.deepEqual(h.sent('control.observe')[1][1], { pid: 702, window_id: 640, include_text: true, include_image: false });
+    assert.deepEqual([r.result?.mode, r.result?.tree], ['full', 'e0 window notes.txt\n\te1 text field To = write to [邮箱已遮蔽]']);
+    await h.ask('desktop_observe', TARGET);
+    assert.equal(h.sent('control.observe')[2][1].previous, r.result?.snapshot_id);
+  } finally { h.cleanup(); }
+});
+
+test('observe: user_inputs counts the user\'s keys, clicks and scrolls while the input watch is on, and is null while it is off', async () => {
+  const h = await setup();
+  try {
+    assert.equal((await h.ask('desktop_observe', TARGET)).result?.user_inputs, 0);
+    for (const kind of ['mouse_down', 'mouse_up', 'key_down']) h.host.event('input.activity', { kind });
+    await h.advance(0);
+    assert.equal((await h.ask('desktop_observe', TARGET)).result?.user_inputs, 2, 'a mouse_up is no input of its own');
+  } finally { h.cleanup(); }
+  const reading = await setup({ plugins: { read: true, act: false } });
+  try {
+    assert.equal((await reading.ask('desktop_observe', TARGET)).result?.user_inputs, null);
+    assert.deepEqual(reading.sent('input.watch'), []);
+  } finally { reading.cleanup(); }
+  const denied = await setup({ helper: { 'input.watch': () => err('permission_denied') } });
+  try {
+    const r = await denied.ask('desktop_observe', { ...TARGET, watch_input: true });
+    assert.deepEqual([r.result?.snapshot_id, r.result?.user_inputs], ['o-t-1', null]);
+  } finally { denied.cleanup(); }
+});
+
+test('observe with watch_input: a session that only reads watches the user\'s input until agentd releases it', async () => {
+  const h = await setup({ plugins: { read: true, act: false } });
+  try {
+    assert.equal((await h.ask('desktop_observe', { ...TARGET, watch_input: true })).result?.user_inputs, 0);
+    assert.deepEqual(h.sent('input.watch').map(([, p]) => p), [{ enabled: true }]);
+    h.host.event('input.activity', { kind: 'scroll' });
+    await h.advance(0);
+    assert.equal((await h.ask('desktop_observe', { ...TARGET, watch_input: true })).result?.user_inputs, 1);
+    assert.equal(h.sent('input.watch').length, 1);
+    assert.deepEqual((await h.ask('desktop_release')).result, { released: true });
+    assert.deepEqual(h.sent('input.watch').map(([, p]) => p), [{ enabled: true }, { enabled: false }]);
   } finally { h.cleanup(); }
 });
 
@@ -721,6 +767,26 @@ test('a refused key combination and a select the control cannot take say so; a p
     }
     assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'key', key: 'enter' })).error?.code, 'invalid_key');
     assert.equal(h.sent('control.act').length, 5);
+  } finally { h.cleanup(); }
+});
+
+test('a helper refusal that says why: agentd reads the reason after the fixed words, the card shows the fixed words alone', async () => {
+  const h = await setup();
+  const refused = (message: string) => ({ ok: false, error: { code: 'action_refused', message } }) as HelperAnswer;
+  try {
+    const why = 'the combo box takes a value only with the keyboard focus, which AX cannot give it; click it first';
+    h.helper['control.act'] = refused(why);
+    const r = await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'set_value', element_id: 'e1', text: 'x' });
+    assert.deepEqual(r.error, { code: 'action_refused', message: `控件未响应此操作，请重新观察结果后再决定下一步（helper: ${why}）`,
+      retryable: false });
+    assert.deepEqual([h.host.state.phase, h.host.state.action], ['failed', i18n.t('appMain:controlError.actionRefused')]);
+    h.helper['control.act'] = refused('cmd+q is refused as quit: it acts outside the target window');
+    const key = await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'key', key: 'q', modifiers: ['cmd'] });
+    assert.equal(key.error?.message, `${i18n.t('appMain:controlError.keyRefused', { lng: 'zh-Hans' })}`
+      + '（helper: cmd+q is refused as quit: it acts outside the target window）');
+    h.helper['control.act'] = refused('x'.repeat(300));
+    const long = await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS });
+    assert.equal(long.error?.message, `控件未响应此操作，请重新观察结果后再决定下一步（helper: ${'x'.repeat(200)}）`);
   } finally { h.cleanup(); }
 });
 

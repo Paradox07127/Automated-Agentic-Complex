@@ -29,17 +29,22 @@ export function sameFrame(a: ControlTarget | null | undefined, b: ControlTarget 
   return a.frame.x === b.frame.x && a.frame.y === b.frame.y && a.frame.width === b.frame.width && a.frame.height === b.frame.height;
 }
 
-/** A desktop tool's refusal: `message` is the Chinese text the agent reads, `shown()` the same in the display language. */
+/** A desktop tool's refusal: `message` is the Chinese text the agent reads, with the helper's own reason after it when it
+ *  gave one; `shown()` the Chinese text alone in the display language. */
 export class ControlError extends Error {
   readonly code: string;
   /** The helper's own code, when the helper refused (`helperFailure`). */
   readonly helperCode: string | null;
+  /** The helper's own English reason, at most `HELPER_DETAIL` characters. */
+  readonly detail: string | null;
   private readonly key: string;
   private readonly params: Record<string, string>;
-  constructor(code: string, key: string, params: Record<string, string> = {}, helperCode: string | null = null) {
-    super(tKey(`appMain:controlError.${key}`, { ...params, lng: 'zh-Hans' }));
+  constructor(code: string, key: string, params: Record<string, string> = {}, helperCode: string | null = null, detail: string | null = null) {
+    const text = tKey(`appMain:controlError.${key}`, { ...params, lng: 'zh-Hans' });
+    super(detail === null ? text : `${text}（helper: ${detail}）`);
     this.code = code;
     this.helperCode = helperCode;
+    this.detail = detail;
     this.key = key;
     this.params = params;
   }
@@ -304,9 +309,14 @@ const HELPER_CODES: Record<string, [string, string]> = {
   invalid_range: ['invalid_range', 'rangeInvalid'],
 };
 
-export function helperFailure(code: string): ControlError {
+/** Characters of the helper's reason the agent is given. */
+export const HELPER_DETAIL = 200;
+
+/** `message`: the helper's error message, its own fixed English words that never hold what it read. */
+export function helperFailure(code: string, message?: unknown): ControlError {
   const known = HELPER_CODES[code];
-  return known ? new ControlError(known[0], known[1], {}, code) : new ControlError('native_error', 'nativeFailed', {}, code);
+  const detail = typeof message === 'string' && message.trim() !== '' ? [...message.trim()].slice(0, HELPER_DETAIL).join('') : null;
+  return known ? new ControlError(known[0], known[1], {}, code, detail) : new ControlError('native_error', 'nativeFailed', {}, code, detail);
 }
 
 export function targetJSON(t: ControlTarget): Record<string, unknown> {

@@ -51,6 +51,9 @@ KEY_HELP = ("Modifiers held with key. Shortcuts use cmd on a Mac and ctrl on Win
 TOOL_NAMES = ("desktop_status", "desktop_observe", "desktop_act", "desktop_verify", "desktop_cancel")
 ACT_TOOLS = ("desktop_act", "desktop_verify")  # offered only while computer use is on
 GUIDE_TOOL_NAMES = ("desktop_show", "desktop_wait_user")  # agentd's own, on the guide; never sent to the shell
+# agentd's own desktop_observe flags, not in the model's schema: fresh, a whole tree rather than a diff against the last
+# read; watch_input, the shell counts the user's inputs (user_inputs) though the session may only read
+OWN_OBSERVE_FLAGS = ("fresh", "watch_input")
 # The shell's refusals of an observation once the window is gone, or its process is another
 WINDOW_GONE = frozenset({"target_ambiguous", "target_changed"})
 USER_ACTED = ("The user just used their own mouse or keyboard, so your action may not have run; the tree is the window now. "
@@ -174,7 +177,8 @@ def validate(method, params):
     if method not in TOOL_NAMES + GUIDE_TOOL_NAMES or not isinstance(params, dict):
         raise ComputerUseError("invalid_arguments", "Unknown desktop tool or non-object arguments")
     spec = next(t["inputSchema"] for t in TOOLS + GUIDE_TOOLS if t["name"] == method)
-    if set(params) - set(spec["properties"]) or set(spec["required"]) - set(params):
+    own = OWN_OBSERVE_FLAGS if method == "desktop_observe" else ()
+    if set(params) - set(spec["properties"]) - set(own) or set(spec["required"]) - set(params):
         raise ComputerUseError("invalid_arguments", "Missing required or unsupported desktop arguments")
     for key, value in params.items():
         if key in ("snapshot_id", "element_id") and (not isinstance(value, str) or not 0 < len(value) <= MAX_ID):
@@ -182,7 +186,7 @@ def validate(method, params):
         if key in ("text", "expected_value", "expected_title") and (not isinstance(value, str) or len(value) > MAX_TEXT
                 or len(value.encode("utf-8")) > MAX_TEXT_BYTES):
             raise ComputerUseError("invalid_arguments", "Text exceeds the bounded action limit")
-        if key in ("include_text", "include_image") and not isinstance(value, bool):
+        if key in ("include_text", "include_image", *own) and not isinstance(value, bool):
             raise ComputerUseError("invalid_arguments", "Observation flags must be booleans")
         if key == "delta_y" and type(value) is not int:
             raise ComputerUseError("invalid_arguments", "Scroll distance must be an integer")
@@ -244,6 +248,13 @@ class ComputerControlConfig:
                 "--mode", mode]}
 
 
+def user_inputs(result):
+    """An observation's count of the user's keys, clicks and scrolls since the shell started; None while the shell's input
+    watch is off."""
+    value = result.get("user_inputs")
+    return value if type(value) is int else None
+
+
 def snapshot_elements(elements):
     """An observation's element table, element_id -> {bounds (window-local, only when finite), actions, role, enabled}."""
     table = {}
@@ -278,8 +289,9 @@ def observation_text(result):
 class ComputerControlClient:
     def __init__(self, config, session_id, allow_control=False, timeout=TIMEOUT):
         self.config, self.session_id, self.allow_control, self.timeout = config, session_id, allow_control, timeout
-        # snapshot_id -> {"target", "elements": snapshot_elements(...), "flags": the observe's include_text/include_image}, the
-        # newest 16; an act's settled window is one too, with the flags of the snapshot acted on
+        # snapshot_id -> {"target", "elements": snapshot_elements(...), "flags": the observe's include_text/include_image,
+        # "user_inputs": user_inputs(...)}, the newest 16; an act's settled window is one too, with the flags of the
+        # snapshot acted on
         self.snapshots = OrderedDict()
 
     def element_rect(self, snapshot_id: str, element_id: str) -> tuple[dict, dict] | None:
@@ -328,7 +340,7 @@ class ComputerControlClient:
                 raise ComputerUseError("target_changed", "Observed target differs from the explicitly requested app/window")
             flags = {k: params[k] for k in ("include_text", "include_image") if k in params} if acted_on is None else acted_on["flags"]
             self.snapshots[result["snapshot_id"]] = {"target": target, "elements": snapshot_elements(result.get("elements")),
-                                                     "flags": flags}
+                                                     "flags": flags, "user_inputs": user_inputs(result)}
             while len(self.snapshots) > 16:
                 self.snapshots.popitem(last=False)
         if method in ("desktop_cancel", "desktop_release"):
@@ -421,9 +433,11 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
     queue.Queue the guide puts each press of one of her boxes on ({"window_id", "snapshot_id", "element_id"}). The window
     is read every POLL seconds and SETTLE seconds after a press on it, whichever tells first; it never waits past deadline
     (monotonic). Each read is a diff against the one before (the shell's `previous`).
-    active(): whether the user used the keyboard or mouse lately, None when nothing tells. While it is False the polls
-    do not read, so what the window changes by itself (a new document's title) is no step of the user's; a read when
-    the wait times out shows it."""
+    What the window changes by itself (a new document's title) is no step of the user's. Each read asks the shell to count
+    the user's keys, clicks and scrolls (user_inputs): a change between two reads the count did not grow between is the
+    window's own, and a read that finds the count grown is read again SETTLE seconds later and the step told from both.
+    Without a count, active() tells: whether the user used the keyboard or mouse lately, None when nothing tells; while it
+    is False the polls do not read, and a read when the wait times out shows the change. A line gone always ends the wait."""
     validate("desktop_wait_user", params)
     snapshot = client.snapshots.get(params["snapshot_id"])
     if snapshot is None or params["element_id"] not in snapshot["elements"]:
@@ -431,6 +445,8 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
     target = {k: snapshot["target"][k] for k in ("pid", "window_id")}
     element, whole, latest = params["element_id"], None, None  # whole: the last whole tree's lines, to compare the next with
     skipped = False  # a poll went unread since the last read
+    inputs = snapshot.get("user_inputs")  # the shell's count at the last read
+    settling, found = False, None  # the last read found the count grown, and what changed in it
     end = clock() + params.get("timeout_s", WAIT_DEFAULT)
     end = end if deadline is None else min(end, deadline)
     next_read = clock() + POLL
@@ -444,7 +460,8 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
     def read():
         """(the window's new snapshot, None) or (None, window_gone or stopped)."""
         try:
-            return client.call("desktop_observe", {"target": target, "include_text": True}, timeout=TIMEOUT), None
+            return client.call("desktop_observe", {"target": target, "include_text": True, "watch_input": True},
+                               timeout=TIMEOUT), None
         except ComputerUseError as error:
             if error.code in WINDOW_GONE:
                 return None, "window_gone"
@@ -496,15 +513,22 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
                 return outcome(ended)
             take(result)
             return outcome("target" if hit else "elsewhere", result)
-        if clock() >= next_read and active() is False:
+        if clock() >= next_read and inputs is None and active() is False:
             skipped, next_read = True, clock() + TICK
         elif clock() >= next_read:
             result, ended = read()
             if ended:
                 return outcome(ended)
-            change, latest, next_read, skipped = take(result), result, clock() + POLL, False
-            if change:
-                return outcome(change, result)
+            before, inputs = inputs, user_inputs(result)
+            grew = before is not None and inputs is not None and inputs > before
+            change = "target" if element is None else take(result)  # None: its line went at the read before
+            latest, skipped = result, False
+            if settling or before is None or inputs is None or element is None and not grew:
+                change = "target" if "target" in (found, change) else found or change
+                if change:
+                    return outcome(change, result)
+            settling, found = grew, change if grew else None
+            next_read = clock() + (SETTLE if grew else POLL)
 
 
 def mcp_result(result):
