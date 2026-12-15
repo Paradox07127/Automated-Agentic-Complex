@@ -2,6 +2,7 @@
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -26,6 +27,7 @@ class CharacterPathsTest(unittest.TestCase):
     def test_desktop_reports_native_panel(self):
         controller = object.__new__(CharacterAgentController)
         controller.tools = self.tools
+        controller.server = SimpleNamespace(guide=None)
         controller._native('desktop_observe', {}, run_id='r1', is_current=lambda: True)
         self.assertEqual(self.verdicts(), [({'tool': 'desktop_observe', 'method': 'native_panel', 'dangerous': False,
                                              'rule': None, 'reason': 'companion_checks'}, 'r1')])
