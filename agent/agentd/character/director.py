@@ -894,7 +894,8 @@ class Director:
             self.port.trace_refused(spec, why)
 
     def _follow_guide(self, now):
-        """The pointing as Guide last told it: a new place gets its own look, walk and point; once there is none, the
+        """The pointing as Guide last told it: a new place gets its own look, walk and point, and her walk to the last
+        one ends; once there is none, the
         guide level's look and walk end, a point that plays plays to its end, and after one she stood up for she stays
         standing GUIDE_STAND. Her unit out for the last place is called back; an act on the same place may send it out
         again, to press."""
@@ -908,6 +909,9 @@ class Director:
             if guiding is not None and _same_place(place, guiding["place"]):
                 guiding.update(place=place, unit=guiding["unit"] and None)
                 return
+            for record in list(self.port.active.values()):
+                if _guided(record) and record["behavior"]["type"] == "short_walk" and not record.get("exiting"):
+                    self.port.cancel(record, "expired", "_follow_guide")
             self._guiding = {"place": place, "since": now, "first": guiding is None, "walked": False,
                              "pointed": False, "beyond": False, "unit": None}
             return
@@ -940,7 +944,7 @@ class Director:
         if found is None and now - guiding["since"] < GUIDE_SCENE:
             return
         stands = found is None or self._guide_walk(s, now, scene, *found)
-        if guiding["beyond"] and guiding["unit"] is None:
+        if found is not None and guiding["beyond"] and guiding["unit"] is None:
             guiding["unit"] = self._send_unit(s, now, scene, found[1])
         self._renew_unit(s, now)
         if guiding["unit"] or guiding["pointed"] or not self.port.running_key(_key(look)):
@@ -961,7 +965,7 @@ class Director:
         seat or her walk goes. A place FAR or farther is beyond her; so is one she would walk to but cannot, as she
         stands: on a window, kept in place, with no room to walk, beside the window past the ends of her walk, or in a
         seat she stays in. Her own walk of another level gives way: what this level sends replaces it. Whether she
-        stands where she stays; None in a seat she stays in."""
+        stands where she stays; None in a seat or at a window edge she holds, where she stays."""
         guiding, active, rose = self._guiding, self.port.active.values(), self._rose
         seated = self.port.posture() in SEATED_POSTURES
         if rose is not None and not rose["stood"]:
@@ -980,12 +984,13 @@ class Director:
         # out of her reach from where she is: she would have to walk to point there
         away = abs(spot["x"] - here) > body["w"] * NEAR and abs(stand - here) > body["w"] * NEAR \
             or bool(span) and abs(spot["x"] - here) >= span * FAR
-        if not seated and any(r["behavior"]["type"] in PARKED + SEATED
-                              and (_guided(r) or r["behavior"]["type"] != "short_walk") for r in active):
+        kept = [r["behavior"]["type"] for r in active if r["behavior"]["type"] in PARKED + SEATED
+                and (_guided(r) or r["behavior"]["type"] != "short_walk")]
+        if not seated and kept:
             if mine and away and any(r["behavior"]["type"] in ("hold_window_edge", "climb_window_top")
                                      for r in active):
                 guiding["beyond"] = True
-            return False
+            return None if set(kept) == {"hold_window_edge"} else False
         if not mine or scene["her"] not in ("free", "attached"):
             return stays
         target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": scene["display_id"]}

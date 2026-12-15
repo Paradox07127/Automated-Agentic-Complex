@@ -158,7 +158,8 @@ class Stations:
             if camera is not None and camera not in row["cameras"]:
                 return 404, {"error": "unknown_camera"}
             now = self.clock()
-            self._hold_until, self._since, self._served = now + NAMED_HOLD, now, self.situation
+            self._hold_until, self._since = now + NAMED_HOLD, now
+            self._served = self.situation if self.situation in row["when"] else None
             request_id = self._send(station, camera, "named")
             return 200, {"request_id": request_id, "station": station, "camera": camera}
 

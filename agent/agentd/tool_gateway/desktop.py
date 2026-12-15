@@ -17,7 +17,7 @@ IDLE_RELEASE = 120.0  # seconds a conversation's lease outlives its last run
 OBSERVE_AGAIN = "That snapshot is gone: an act, or a desktop_task run, used it up. Call desktop_observe and use its snapshot_id."
 
 
-def _revoke(config, session_id, reason, timeout):
+def revoke_session(config, session_id, reason, timeout):
     method = "desktop_release" if reason in RELEASE_REASONS else "desktop_cancel"
     try:
         ComputerControlClient(config, session_id, timeout=timeout).call(method, {})
@@ -27,7 +27,7 @@ def _revoke(config, session_id, reason, timeout):
 
 def release_session(config, session_id, reason, timeout=2):
     """Revoke an own session's grant on its own socket, without delaying the caller."""
-    threading.Thread(target=_revoke, args=(config, session_id, reason, timeout), daemon=True).start()
+    threading.Thread(target=revoke_session, args=(config, session_id, reason, timeout), daemon=True).start()
 
 
 def status(config, session_id):
@@ -329,7 +329,7 @@ class DesktopLeases:
     def _revoke(self, run_id, client, reason, done):
         def revoke():
             try:
-                _revoke(client.config, client.session_id, reason, 3)
+                revoke_session(client.config, client.session_id, reason, 3)
             finally:
                 with self._lock:
                     self._releasing.discard(done)

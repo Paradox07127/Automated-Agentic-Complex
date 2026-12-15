@@ -1406,6 +1406,14 @@ class WorkResultTest(unittest.TestCase):
         self.gate.typing = False
         self.assertEqual((self.lines, self.materials), ([], []))
 
+    def test_a_reset_while_the_judge_weighs_a_result_says_nothing_of_it(self):
+        self.backend.on_ask = self.p.reset
+        self.p.interpreted(analysis(self.now, tasks=[("render", "waiting")]))
+        self.p.interpreted(analysis(self.now, [work_event("render", "result_observed", "T", "secret summary")],
+                                    [("render", "result_observed")]))
+        self.assertEqual(len(self.backend.states), 1)
+        self.assertEqual((self.lines, self.materials, self.nudges("comment")), ([], [], []))
+
     def test_a_result_refused_by_a_turn_between_two_beats_comes_back_when_it_ends(self):
         ProactiveTest.run_for(self, 1, CODE)  # a beat sees her idle
         self.busy, self.p.claim = True, lambda *args, **kwargs: False  # a short turn starts after it

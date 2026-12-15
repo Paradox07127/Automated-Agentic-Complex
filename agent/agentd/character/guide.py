@@ -6,11 +6,12 @@ import threading
 import time
 
 from tool_gateway.computer_use import ComputerUseError, observation_text
-from tool_gateway.desktop import release_session
+from tool_gateway.desktop import revoke_session
 
 LOG = logging.getLogger(__name__)
 SESSION = "guide"  # agentd's own session on the shell's desktop endpoint
 READ_WAIT = 2.5  # seconds a turn waits for its window's snapshot; a first read of some apps takes 2.2
+RELEASE_WAIT = 2.0  # seconds a release of the session may take, and a read waits for one still on its way
 MIN_LINES = 3  # a tree with fewer lines gives nothing to point at
 PLACES = 6  # boxes up at once; past it the oldest goes
 DRAW_MS = 350
@@ -45,10 +46,15 @@ class Guide:
         self._places = []  # {"n", "window_id", "rect", "target", "text", "pointer"}, oldest first
         self._owner = None  # own's: the turn whose cues, settle and clear take effect
         self._read = False  # the guide's session read a window since it was last released
+        self._releasing = None  # Event of the last release of the session, set once it is done
         self._cues = {}  # speech_id -> (snapshot_id, element ids, owner) of a clause not yet playing
-        self._settled = False  # the turn ended: LINGER runs from its end or the last place shown since
+        self._generation = 0  # clear and own advance it: a clause's lines shown from before either go up no more
+        self._settled = False  # the turn ended: LINGER runs from its end, its last cue played or the last place shown
         self._timer = None
         self._listeners = []
+        self._target, self._changes = None, 0  # the pointed place on_change tells, and how often it changed
+        self._told = 0  # the change the listeners were last told
+        self._telling = threading.Lock()  # one teller at a time, so no older place is told after a newer one
         self._pressed = []  # callbacks of the desktop_wait_user calls waiting now
 
     def on_change(self, callback):
@@ -92,6 +98,10 @@ class Guide:
             LOG.info("guide snapshot none: no control client")
             return None, {"reason": "no_client"}
         with self._lock:
+            releasing = self._releasing
+        if releasing is not None:  # a release that lands after this read would drop its snapshot
+            releasing.wait(RELEASE_WAIT)
+        with self._lock:
             self._read = True
         try:
             # fresh: the whole tree, never a diff against an earlier turn's read of the window
@@ -117,11 +127,19 @@ class Guide:
 
     def _release(self):
         """The guide's session goes back to the shell, which ends a stop the user gave it and its input watch."""
+        client = self.client
         with self._lock:
             read, self._read = self._read, False
-        client = self.client
-        if read and client is not None:
-            release_session(client.config, client.session_id, "own_turn_end")
+            if not read or client is None:
+                return
+            done = self._releasing = threading.Event()
+
+        def release():
+            try:
+                revoke_session(client.config, client.session_id, "own_turn_end", RELEASE_WAIT)
+            finally:
+                done.set()
+        threading.Thread(target=release, daemon=True).start()
 
     def show(self, snapshot_id, element_id, text=None, client=None):
         """Frames one line of a snapshot and moves the pointer to it; False, showing nothing, when the snapshot is
@@ -208,17 +226,20 @@ class Guide:
         its press plays out."""
         with self._lock:
             n, self._acting = self._acting, None
+            if n is not None and not ran:
+                self._change(None)
         if n is None:
             return
         if not ran:
-            self._changed(None)
+            self._tell()
         timer = self._timer_factory(ACT_LINGER, lambda: self._unframe(n))
         timer.daemon = True
         timer.start()
 
-    def _frame(self, found, text, snapshot_id, element_id, arrival=None):
+    def _frame(self, found, text, snapshot_id, element_id, arrival=None, generation=None):
         """Frames found, (window-local rect, target) or None, and moves the pointer to it; the place, or None when it has
-        no place. arrival: an act's, which waits at this place."""
+        no place. arrival: an act's, which waits at this place. generation: a cue's, as reached took it; once a clear
+        or own advanced it, nothing is framed."""
         if found is None or not (found[0]["width"] > 0 and found[0]["height"] > 0):
             return None
         rect, target = found
@@ -227,6 +248,8 @@ class Guide:
                  "element_id": element_id}
         present = arrival is not None and self._present is not None and self._present()
         with self._lock:
+            if generation is not None and generation != self._generation:
+                return None
             if arrival is not None:
                 self._acting = place["n"]
                 arrival.update(window_id=place["window_id"], rect=dict(rect), seconds=DRAW_MS / 1000)
@@ -236,11 +259,12 @@ class Guide:
             for older in self._places:
                 older["pointer"] = False
             self._places = (self._places + [place])[-PLACES:]
-            if self._settled:
+            if self._settled and not self._cues:
                 self._arm()
             self._send()
-        self._changed({"window_id": place["window_id"], "rect": dict(rect), "target": target,
-                       **({"act": True} if arrival is not None else {})})
+            self._change({"window_id": place["window_id"], "rect": dict(rect), "target": target,
+                          **({"act": True} if arrival is not None else {})})
+        self._tell()
         return place
 
     def _unframe(self, n):
@@ -250,13 +274,16 @@ class Guide:
                 return
             self._places.remove(place)
             self._send()
-        if place["pointer"]:
-            self._changed(None)
+            if place["pointer"]:
+                self._change(None)
+        self._tell()
 
     def own(self, owner):
         """owner: the turn whose cue, settle and clear take effect from now on; those of a turn before it do nothing."""
         with self._lock:
             self._owner = owner
+            self._generation += 1
+            self._cues = {k: c for k, c in self._cues.items() if c[2] is None or c[2] is owner}
 
     def cue(self, speech_id, snapshot_id, elements, owner=None):
         """Shows elements of snapshot_id, in order, once the clause speech_id reaches the user (reached), while owner
@@ -272,17 +299,26 @@ class Guide:
             cued = self._cues.pop(speech_id, None)
             if cued and cued[2] is not None and cued[2] is not self._owner:
                 cued = None
-        for element_id in cued[1] if cued else ():
-            self.show(cued[0], element_id)
+            generation = self._generation
+        if cued is None:
+            return
+        client = self.client
+        for element_id in cued[1]:
+            found = client.element_rect(cued[0], element_id) if client is not None else None
+            self._frame(found, None, cued[0], element_id, generation=generation)
+        with self._lock:
+            if self._settled and not self._cues and generation == self._generation:
+                self._arm()
 
     def settle(self, owner=None):
-        """The turn ended well: all goes LINGER seconds from now, or from the last place shown after now.
-        owner: the turn that ended; None, whichever."""
+        """The turn ended well: all goes LINGER seconds from now, or from the last of its cues reaching the user or
+        the last place shown after now. owner: the turn that ended; None, whichever."""
         with self._lock:
             if owner is not None and owner is not self._owner:
                 return
             self._settled = True
-            self._arm()
+            if not self._cues:
+                self._arm()
 
     def clear(self, reason, owner=None):
         """Everything goes now, the cues still to play too, and the guide's session goes back to the shell.
@@ -291,6 +327,7 @@ class Guide:
             if owner is not None and owner is not self._owner:
                 return
             self._cues.clear()
+            self._generation += 1
             self._settled = False
             self._here = self._on_way = self._held = None
             if self._timer is not None:
@@ -300,12 +337,14 @@ class Guide:
             places, self._places = self._places, []
             if places:
                 self._send()
+            if pointed:
+                self._change(None)
         self._release()
         if not places:
             return
         LOG.info("guide cleared: %s", reason)
         if pointed:
-            self._changed(None)
+            self._tell()
 
     def gone(self, annotation_id, reason):
         """The shell took annotation_id down (user, window_gone, overlay_lost); False when it is none of hers."""
@@ -321,9 +360,11 @@ class Guide:
                 break
             else:
                 return False
+            if ended:
+                self._change(None)
         LOG.info("guide annotation gone: %s", reason)
         if ended:
-            self._changed(None)
+            self._tell()
         return True
 
     def _arm(self, seconds=LINGER):
@@ -335,9 +376,10 @@ class Guide:
         timer.start()
 
     def _expire(self, timer):
-        """All goes, unless the pointed place is one she is on her way to: then it waits for her, up to ON_WAY_HOLD."""
+        """All goes, unless the pointed place is one she is on her way to: then it waits for her, up to ON_WAY_HOLD; or
+        a cue still waits to play: the last of them to reach the user starts LINGER again."""
         with self._lock:
-            if self._timer is not timer:
+            if self._timer is not timer or self._cues:
                 return
             held = self._held
             pointed = next(((p["window_id"], p["rect"]) for p in self._places if p["pointer"]), None)
@@ -359,6 +401,17 @@ class Guide:
         style = self._style()
         self._publish("annotations", {"annotations": listed, **({"style": style} if style else {})})
 
-    def _changed(self, target):
-        for callback in self._listeners:
-            callback(target)
+    def _change(self, target):
+        """Under _lock: the pointed place is target from now on; _tell, once _lock is let go, tells it."""
+        self._target, self._changes = target, self._changes + 1
+
+    def _tell(self):
+        """Tells the listeners the pointed place as it is now, unless they were told it since its last change."""
+        with self._telling:
+            with self._lock:
+                target, changes = self._target, self._changes
+            if changes == self._told:
+                return
+            self._told = changes
+            for callback in self._listeners:
+                callback(target)

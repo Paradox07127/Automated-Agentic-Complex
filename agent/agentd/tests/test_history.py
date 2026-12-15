@@ -150,6 +150,27 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(left, {"personal_jobs": {running, loose}, "personal_job_events": {running, loose},
                                 "personal_job_leases": {running}, "personal_job_runs": {running, loose}})
 
+    def test_clear_keeps_the_character_tasks_of_the_jobs_left_to_their_worker(self):
+        from character_agent.services.jobs import JobStore
+        from personal.memory import Memory
+        from sessions.tasks import TaskLedger
+        jobs, tasks = JobStore(Memory(self.db)), TaskLedger(self.db)
+        done = jobs.submit("对话里做完的工作", {}, conversation_id=self.history.conversations.active)
+        jobs.claim()
+        jobs.settle(done["job_id"], "succeeded", {})
+        running = jobs.submit("对话里还在做的工作", {}, conversation_id=self.history.conversations.active)
+        jobs.claim()
+        for job in (done, running):
+            task_id = "character-" + job["run_id"]
+            tasks.create(task_id, "character", "/tmp", job["title"], "workspace_write")
+            tasks.transition(task_id, "approved")
+        tasks.transition("character-" + running["run_id"], "running")
+        self.history.clear()
+        self.assertEqual([r[0] for r in self.db.execute("SELECT task_id FROM tasks")], ["character-" + running["run_id"]])
+        self.assertEqual({r[0] for r in self.db.execute("SELECT task_id FROM task_events")},
+                         {"character-" + running["run_id"]})
+        tasks.transition("character-" + running["run_id"], "returned")  # its worker settles it
+
     def test_retract_leaves_the_window_and_blank_empties_the_words(self):
         self.add("我养了一只猫", "你养了一只猫啊")
         self.add("你好", "你好呀")

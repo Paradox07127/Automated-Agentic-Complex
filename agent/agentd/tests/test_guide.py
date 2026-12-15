@@ -289,6 +289,75 @@ class GuideTest(unittest.TestCase):
             self.assertEqual(self.guide.observe({"pid": 7, "window_id": 42})[0], None)
             self.assertTrue(wait_for(lambda: released == ["desktop_release"] * 2), "a stopped session is released at once")
 
+    def test_a_clear_while_a_shown_place_is_still_being_told_leaves_its_listeners_on_no_place(self):
+        told, entered, go = [], threading.Event(), threading.Event()
+
+        def slow(target):  # the first place it hears holds its teller up
+            if target is not None and not entered.is_set():
+                entered.set()
+                go.wait(5)
+            told.append(target)
+        self.guide.on_change(slow)
+        show = threading.Thread(target=self.guide.show, args=("snap-1", "2"))
+        show.start()
+        self.assertTrue(entered.wait(5))
+        clear = threading.Thread(target=self.guide.clear, args=("user_spoke",))
+        clear.start()
+        self.assertTrue(wait_for(lambda: self.events[-1] == ("annotations", {"annotations": []})))
+        clear.join(0.2)
+        go.set()
+        show.join(5)
+        clear.join(5)
+        self.assertEqual(told[-1], None)
+
+    def test_a_clear_between_two_lines_of_a_playing_clause_takes_the_rest_down_too(self):
+        rect = self.client.element_rect
+
+        def element_rect(snapshot_id, element_id):
+            if element_id == "4":
+                self.guide.clear("user_spoke")  # the user spoke while the clause's first line went up
+            return rect(snapshot_id, element_id)
+        self.client.element_rect = element_rect
+        self.guide.cue("s1", "snap-1", ["2", "4"])
+        self.guide.reached("s1")
+        self.assertEqual((self.shown(), self.changes[-1]), ([], None))
+
+    def test_a_read_waits_for_the_release_of_the_last_one_still_on_its_way(self):
+        from unittest.mock import patch
+        order, gate = [], threading.Event()
+
+        def release(method, params):
+            gate.wait(5)
+            order.append(method)
+        client = FakeClient(observed(snapshot_id="snap-2"))
+        observe = client.call
+        client.call = lambda method, params, **kwargs: order.append(method) or observe(method, params, **kwargs)
+        with patch("tool_gateway.desktop.ComputerControlClient") as made:
+            made.return_value.call.side_effect = release
+            self.guide.clear("user_spoke")  # the last turn's read goes back to the shell
+            self.guide.client = client
+            reading = threading.Thread(target=self.guide.observe, args=({"pid": 7, "window_id": 42},))
+            reading.start()
+            reading.join(0.3)
+            gate.set()
+            reading.join(5)
+            self.assertTrue(wait_for(lambda: len(order) == 2))
+        self.assertEqual(order, ["desktop_release", "desktop_observe"])
+
+    def test_after_the_turn_ends_the_clauses_still_to_play_show_and_all_goes_six_seconds_after_the_last(self):
+        self.guide.cue("s1", "snap-1", ["2"])
+        self.guide.cue("s2", "snap-1", ["4"])
+        self.guide.reached("s1")
+        self.guide.settle()  # the reply's text ended while its first clause plays
+        for timer in [t for t in FakeTimer.made if not t.cancelled]:
+            timer.fn()
+        self.guide.reached("s2")
+        self.assertEqual([(a["kind"], a["rect"]["y"]) for a in self.shown()], [("box", 60), ("box", 120), ("pointer", 120)])
+        live = [t for t in FakeTimer.made if not t.cancelled]
+        self.assertEqual([t.seconds for t in live], [6.0])
+        live[0].fn()
+        self.assertEqual(self.shown(), [])
+
 
 class OnWayTest(unittest.TestCase):
     """A place she set out for and has not got to outlasts LINGER: it lingers from her arrival, or goes ON_WAY_HOLD

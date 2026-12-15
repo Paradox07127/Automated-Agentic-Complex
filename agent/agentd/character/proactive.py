@@ -556,7 +556,7 @@ class Proactive:
                  "activity": scene and scene["activity"]}
         judged = self.judge.ask(state, self._questions(WANT_RESULT), key=key,
                                 valid=self._judge_valid)
-        if judged is None:
+        if judged is None or self._resets != resets:
             return
         if self.gate.check("comment", datetime.datetime.fromtimestamp(self.clock())) == "companion_off":
             return

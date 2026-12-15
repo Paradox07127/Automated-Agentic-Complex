@@ -156,14 +156,15 @@ class History:
 
     def clear(self):
         """Every conversation goes with the shared-store copies deleting it removes (Conversations.begin_delete), except
-        a queued or running job's run ids; the run ledger in runs.sqlite is the caller's."""
+        a queued or running job's run ids and character tasks; the run ledger in runs.sqlite is the caller's."""
         with self.lock:
             live = "SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))"
             run_ids = [row[0] for row in self.db.execute(
                 "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"
                 f" UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL EXCEPT {live}")]
-            self.db.execute("DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE target='character')")
-            self.db.execute("DELETE FROM tasks WHERE target='character'")
+            settled = f"target='character' AND task_id NOT IN (SELECT 'character-' || run_id FROM ({live}))"
+            self.db.execute(f"DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE {settled})")
+            self.db.execute(f"DELETE FROM tasks WHERE {settled}")
             forget_index(self.db, run_ids)
             deleted = self.db.execute("DELETE FROM history_turns").rowcount
             self.db.execute("DELETE FROM history_fts")

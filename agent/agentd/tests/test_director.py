@@ -1802,6 +1802,17 @@ class GuideTest(DirectedCase):
         self.assertEqual([(m["type"], m["target"]["x"]) for m in self.guided()[3:]],
                          [("observe", 740), ("short_walk", LEFT_OF_202)])
 
+    def test_a_next_place_while_she_still_walks_to_the_last_ends_that_walk_and_she_walks_to_the_new_one(self):
+        self.point()
+        self.step()
+        walk = self.guided()[1]
+        self.point(window_id=202, rect={**CONTROL, "x": 200})  # its middle 410 points from her
+        self.step()
+        self.assertIn((walk["behavior_id"], "expired", None), self.cancels())
+        self.assertNotIn(walk["behavior_id"], self.spatial.active)
+        self.assertEqual([(m["type"], m["target"]["x"]) for m in self.guided()[2:] if m["type"] == "short_walk"],
+                         [("short_walk", LEFT_OF_202)])
+
     def test_once_she_stands_and_looks_her_packs_flat_point_plays_once(self):
         self.spatial.use_motion(MotionChooser(PACK))
         self.spatial._enter = False
@@ -1878,6 +1889,18 @@ class ArrivedTest(DirectedCase):
         self.point()
         self.step()
         self.step()
+        self.assertEqual(self.arrivals, [self.place()])
+
+    def test_holding_a_window_edge_near_the_place_she_arrives_once_she_looks_from_there(self):
+        self.use(Prefer("window", "right"))
+        self.spatial.body_state.update(body(edges=[(101, "right", True)], rev=2))
+        self.do("window_edge", 20)
+        [hold] = [m for m in self.sent if m["type"] == "hold_window_edge"]
+        self.scene(150)
+        self.point()
+        self.step()
+        self.step()
+        self.assertIn(hold["behavior_id"], self.spatial.active)
         self.assertEqual(self.arrivals, [self.place()])
 
     def test_with_a_walk_she_arrives_once_it_ends(self):
@@ -2336,6 +2359,19 @@ class UnitTest(DirectedCase):
         self.step()
         self.assertEqual((len(self.units()), self.cancels()[-1]), (2, (second["behavior_id"], "replaced", None)))
         self.assertEqual([r for r in self.spatial.active.values() if r["behavior"]["type"] == "dispatch_unit"], [])
+
+    def test_an_act_on_its_place_once_its_window_moved_off_where_it_was_sends_no_unit_and_the_poll_goes_on(self):
+        where = bounds(FRAMES[101])
+        self.point(bounds=where)
+        self.step()
+        [unit] = self.units()
+        self.step(director.GUIDE_SCENE)
+        self.scene(680, frames={101: {**FRAMES[101], "x": 600}})  # the scene has it where it went, the place where it was
+        self.spatial.director.guided({"window_id": 101, "rect": dict(CONTROL),
+                                      "target": {"pid": 4, "window_id": 101, "bounds": where}, "act": True})
+        self.step()
+        self.assertEqual(self.units(), [unit])
+        self.assertNotIn(unit["behavior_id"], self.spatial.active)
 
     def test_while_the_place_holds_it_is_renewed_before_it_runs_out(self):
         self.point()

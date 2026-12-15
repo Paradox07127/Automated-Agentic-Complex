@@ -213,6 +213,15 @@ class NamedTest(unittest.TestCase):
         h.tick("quiet", after=1)
         self.assertEqual(h.sent[-1]["station"], "sofa")
 
+    def test_a_named_station_that_does_not_fit_her_situation_gives_way_to_one_that_does_after_its_hold(self):
+        h = self.h
+        h.tick("speech")
+        h.receipt()
+        self.assertEqual(h.stations.name("shelf")[0], 200)  # no talk station
+        h.receipt()
+        h.tick("speech", after=NAMED_HOLD)
+        self.assertEqual([d["station"] for d in h.sent], ["desk", "shelf", "desk"])
+
     def test_unknown_ids_and_no_scene_are_refused(self):
         h = self.h
         self.assertEqual(h.stations.name("attic"), (404, {"error": "unknown_station"}))
