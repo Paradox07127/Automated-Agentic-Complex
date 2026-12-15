@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import stat
@@ -37,6 +38,15 @@ if sys.platform == "win32":
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6JXcAAAAASUVORK5CYII="
 TARGET = {"bundle_id": "com.example.Editor", "pid": 1234, "window_id": 7, "generation": 2}
 OBSERVE = {"target": {"bundle_id": TARGET["bundle_id"], "window_id": 7}}
+# The shell's desktop_observe result after control.observe (design 2026-12-15-read-layer), without snapshot_id.
+OBSERVED = {"target": {**TARGET, "bounds": {"x": 40, "y": 60, "width": 640, "height": 480}},
+            "tree": "1 window Draft\n\t2 text field To = ann\n\t3 button Send", "mode": "full", "lines": 3, "truncated": False,
+            "elements": [{"element_id": "1", "role": "AXWindow", "native_role": "AXWindow", "enabled": True, "actions": [],
+                          "bounds": {"x": 0, "y": 0, "width": 640, "height": 480}},
+                         {"element_id": "2", "role": "AXTextField", "native_role": "AXTextField", "enabled": True, "actions": [],
+                          "bounds": {"x": 120, "y": 40, "width": 300, "height": 24}},
+                         {"element_id": "3", "role": "AXButton", "native_role": "AXButton", "enabled": True, "actions": ["AXPress"]}],
+            "focused": "2", "selected_text": "ann", "pointer": "3", "expires_in_s": 60}
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "computer_use_mcp.py"
 
 
@@ -68,7 +78,7 @@ class Native:
                     reply = self.reply(request)
                 elif request["method"] == "desktop_observe":
                     self.observations += 1
-                    result = {"snapshot_id": f"snap-{self.observations}", "target": TARGET, "elements": [{"element_id": "e1", "role": "AXTextField"}]}
+                    result = {"snapshot_id": f"snap-{self.observations}", **OBSERVED}
                     if request["params"].get("include_image"):
                         result["image"] = {"mime_type": "image/png", "data": PNG}
                     reply = {"id": request["id"], "result": result}
@@ -141,7 +151,7 @@ class ComputerControlGrantTest(unittest.TestCase):
         self.client.call("desktop_observe", OBSERVE)
         self.code = "grant_expired"
         with self.assertRaises(ComputerUseError) as error:
-            self.client.call("desktop_act", {"snapshot_id": "s", "action": "press", "element_id": "e1"})
+            self.client.call("desktop_act", {"snapshot_id": "s", "action": "press", "element_id": "2"})
         self.assertEqual(error.exception.code, "approval_required")
         self.assertEqual(len(self.requests), 2)
 
@@ -169,16 +179,70 @@ class ComputerUseTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_observe_act_verify_loop_pins_session_and_snapshot(self):
         observed = self.client.call("desktop_observe", OBSERVE)
-        self.assertEqual(observed["target"], TARGET)
-        action = self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "e1", "text": "draft"})
+        self.assertEqual(observed["target"], OBSERVED["target"])
+        action = self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "2", "text": "draft"})
         self.assertEqual(action["effect"], "unverifiable", "accepted action is not proof of effect")
         self.assertEqual(self.client.snapshots, {}, "actions consume prior observations")
         self.client.call("desktop_observe", OBSERVE)
-        verified = self.client.call("desktop_verify", {"snapshot_id": "snap-2", "element_id": "e1", "expected_value": "draft"})
+        verified = self.client.call("desktop_verify", {"snapshot_id": "snap-2", "element_id": "2", "expected_value": "draft"})
         self.assertEqual(verified["effect"], "confirmed")
         self.assertTrue(all(r["session_id"] == "own:test" and "token" not in r for r in self.native.requests))
         self.client.call("desktop_cancel", {})
         self.assertEqual(self.client.snapshots, {})
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_model_reads_the_tree_without_places_or_the_element_table(self):
+        expected = ("app com.example.Editor | window 7 | snapshot snap-1 | focused 2 | pointer 3 | truncated no | diff no\n"
+                    "1 window Draft\n\t2 text field To = ann\n\t3 button Send\nselected text: \"ann\"")
+        reply = mcp_result(self.client.call("desktop_observe", OBSERVE))
+        self.assertEqual(reply, {"content": [{"type": "text", "text": expected}], "isError": False})
+        from tool_gateway.desktop import DesktopLeases
+        from tool_gateway.gateway import SessionKey
+        leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        with patch("tool_gateway.desktop.ComputerControlClient") as client:
+            client.return_value.call.return_value = {"snapshot_id": "snap-1", **OBSERVED}
+            character = leases.call(SessionKey("character", "run", None), "desktop_observe", OBSERVE)
+        self.assertEqual(character, {"content": [{"type": "text", "text": expected}]})
+        for shown in (json.dumps(reply), json.dumps(character)):
+            self.assertNotIn("elements", shown)
+            self.assertNotIn("bounds", shown)
+            self.assertLessEqual(set(re.findall(r"\d+", shown)), {"1", "2", "3", "7"}, "no place reaches the model")
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_click_and_scroll_at_an_element_send_its_center(self):
+        self.client.call("desktop_observe", OBSERVE)
+        self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "click", "element_id": "2"})
+        self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": "snap-1", "action": "click", "x": 270, "y": 52})
+        self.client.call("desktop_observe", OBSERVE)
+        self.client.call("desktop_act", {"snapshot_id": "snap-2", "action": "scroll", "element_id": "1", "delta_y": -40})
+        self.assertEqual(self.native.requests[-1]["params"],
+                         {"snapshot_id": "snap-2", "action": "scroll", "x": 320, "y": 240, "delta_y": -40})
+        self.client.call("desktop_observe", OBSERVE)
+        self.client.call("desktop_act", {"snapshot_id": "snap-3", "action": "click", "x": 5, "y": 6})
+        self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": "snap-3", "action": "click", "x": 5, "y": 6})
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_click_needs_a_point_or_an_element_with_a_place_in_the_snapshot(self):
+        self.client.call("desktop_observe", OBSERVE)
+        for params in ({"element_id": "9"}, {"element_id": "3"}, {}, {"x": 1}):
+            with self.subTest(params=params), self.assertRaises(ComputerUseError) as error:
+                self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "click", **params})
+            self.assertEqual(error.exception.code, "invalid_arguments")
+        self.assertEqual([r["method"] for r in self.native.requests], ["desktop_observe"])
+        self.assertIn("snap-1", self.client.snapshots, "a refused act consumes nothing")
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_snapshot_table_keeps_the_newest_16_with_places_for_agentd(self):
+        for _ in range(17):
+            self.client.call("desktop_observe", OBSERVE)
+        self.assertEqual(list(self.client.snapshots), [f"snap-{n}" for n in range(2, 18)])
+        self.assertIsNone(self.client.element_rect("snap-1", "2"))
+        self.assertEqual(self.client.element_rect("snap-17", "2"),
+                         ({"x": 120, "y": 40, "width": 300, "height": 24}, OBSERVED["target"]))
+        self.assertIsNone(self.client.element_rect("snap-17", "3"), "a control without a place")
+        self.assertIsNone(self.client.element_rect("snap-17", "9"))
+        self.assertEqual(self.client.snapshots["snap-17"]["elements"]["3"],
+                         {"bounds": None, "actions": ["AXPress"], "role": "AXButton", "enabled": True})
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_status_discovery_is_scoped_to_one_explicit_app(self):
@@ -195,7 +259,7 @@ class ComputerUseTest(unittest.TestCase):
         self.assertTrue(self.native.requests[-1]["wait_for_permission"])
         client.call("desktop_status", {})
         self.assertNotIn("wait_for_permission", self.native.requests[-1])
-        client.call("desktop_act", {"snapshot_id": "snap-1", "action": "press", "element_id": "e1"})
+        client.call("desktop_act", {"snapshot_id": "snap-1", "action": "press", "element_id": "2"})
         self.assertNotIn("wait_for_permission", self.native.requests[-1])
         self.assertTrue(self.native.requests[-1]["wait_for_resume"])
 
@@ -240,7 +304,7 @@ class ComputerUseTest(unittest.TestCase):
         readonly = ComputerControlClient(self.native.config, "own:read")
         for client, code in ((readonly, "task_read_only"), (self.client, "unknown_snapshot")):
             with self.assertRaises(ComputerUseError) as error:
-                client.call("desktop_act", {"snapshot_id": "guessed", "action": "press", "element_id": "e1"})
+                client.call("desktop_act", {"snapshot_id": "guessed", "action": "press", "element_id": "2"})
             self.assertEqual(error.exception.code, code)
         self.assertEqual(self.native.requests, [])
 
@@ -288,9 +352,9 @@ class ComputerUseTest(unittest.TestCase):
                     {"jsonrpc": "2.0", "method": "notifications/initialized"},
                     {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
                     {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "desktop_observe", "arguments": {**OBSERVE, "include_image": True}}},
-                    {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "desktop_act", "arguments": {"snapshot_id": "snap-1", "action": "press", "element_id": "e1"}}},
+                    {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "desktop_act", "arguments": {"snapshot_id": "snap-1", "action": "press", "element_id": "2"}}},
                     {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "desktop_observe", "arguments": OBSERVE}},
-                    {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "desktop_verify", "arguments": {"snapshot_id": "snap-2", "element_id": "e1", "expected_value": "draft"}}}]
+                    {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "desktop_verify", "arguments": {"snapshot_id": "snap-2", "element_id": "2", "expected_value": "draft"}}}]
         process = subprocess.run([server["command"], *server["args"]], input="".join(json.dumps(r) + "\n" for r in requests),
                                  capture_output=True, text=True, timeout=5, encoding="utf-8")
         self.assertEqual(process.returncode, 0, process.stderr)
@@ -575,9 +639,9 @@ for line in sys.stdin:
         assert approval["id"] == 100 and approval["result"]["action"] == "accept", approval
         calls = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}]
         for name, arguments in [("desktop_status", {}), ("desktop_observe", {"target": {"pid": 1234, "window_id": 7}}),
-                                ("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "e1", "text": "done"}),
+                                ("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "2", "text": "done"}),
                                 ("desktop_observe", {"target": {"pid": 1234, "window_id": 7}}),
-                                ("desktop_verify", {"snapshot_id": "snap-2", "element_id": "e1", "expected_value": "done"})]:
+                                ("desktop_verify", {"snapshot_id": "snap-2", "element_id": "2", "expected_value": "done"})]:
             calls.append({"jsonrpc": "2.0", "id": len(calls) + 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
         tool = subprocess.run([config["command"], *config["args"]], input="".join(json.dumps(c) + "\n" for c in calls),
                               capture_output=True, text=True, timeout=5)

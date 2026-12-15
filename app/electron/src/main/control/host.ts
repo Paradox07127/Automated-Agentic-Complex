@@ -7,7 +7,7 @@ import {
   ACTION_GAP_SECONDS, ACTIONS, actParams, appRefusal, canRequest, chooseApp, type ComputerUsePanelState, type ComputerUsePhase,
   computerUseState, CONSENT, ControlConsent, ControlError, ControlInterruption, type ControlPermission, type ControlRequest,
   type ControlResponse, type ControlTarget, decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, grantState,
-  helperFailure, initialPanelState, MESSAGES, observedElements, okResponse, PERMISSION_TITLES, PERMISSIONS, PID_MAX, requestedInteger,
+  helperFailure, initialPanelState, MESSAGES, observedElements, observedTree, okResponse, PERMISSION_TITLES, PERMISSIONS, PID_MAX, requestedInteger,
   sameFrame, sameTarget, targetJSON, titleRefusal, validSession, WAIT_SECONDS, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
 import { asObject } from '../../common/json.ts';
@@ -459,24 +459,40 @@ export class ControlHost {
     if (text) await this.require('text', session, target);
     if (image) await this.require('image', session, target);
     this.publish('observing', i18n.t('appMain:control.observing'));
-    const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, include_text: text, include_image: image });
+    const previous = this.previousSnapshot(session, target);
+    const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, include_text: text, include_image: image,
+      ...(previous !== undefined && { previous }) });
     await this.current(target);
     await this.require('observation', session, target);
     if (image) await this.require('image', session, target);
     const snapshotId = typeof r.snapshot_id === 'string' ? r.snapshot_id : '';
     if (snapshotId === '') throw new ControlError('native_error', 'toolFailed');
     this.consent.snapshot(session, target, this.now(), snapshotId);
-    const elements = observedElements(r.elements, text);
+    const elements = observedElements(r.elements);
     this.snapshots = new Map([[snapshotId, { target, elements: new Set(elements.map((e) => e.element_id as string)) }]]);
     this.active = true;
-    const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), elements, truncated: r.truncated === true,
-      text_truncated: r.text_truncated === true, expires_in_s: CONSENT.snapshotSeconds };
+    const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
+    const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
+      focused, selected_text, pointer, expires_in_s: CONSENT.snapshotSeconds };
     const picture = asObject(r.image);
     if (image && picture && typeof picture.data === 'string') {
       result.image = { mime_type: picture.format === 'jpeg' ? 'image/jpeg' : 'image/png', data: picture.data };
     }
     this.publish('ready', i18n.t('appMain:control.observed', { count: elements.length }));
     return result;
+  }
+
+  /** This session's last snapshot of `target` while it is still valid, for the helper to answer with a diff. */
+  private previousSnapshot(session: string, target: ControlTarget): string | undefined {
+    for (const id of this.snapshots.keys()) {
+      try {
+        this.consent.validate(id, session, target, 'observation', this.now());
+        return id;
+      } catch {
+        // Expired, another window or a newer grant: a full tree.
+      }
+    }
+    return undefined;
   }
 
   private async valid(session: string, params: Record<string, unknown>, permission: ControlPermission) {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import {
   actParams, appRefusal, canRequest, chooseApp, computerUseState, CONSENT, ControlConsent, ControlError, ControlInterruption,
-  type ControlTarget, decodeApps, decodeRequest, errorResponse, helperFailure, initialPanelState, observedElements, okResponse,
+  type ControlTarget, decodeApps, decodeRequest, errorResponse, helperFailure, initialPanelState, observedElements, observedTree, okResponse,
   requestedInteger, type RunningApp, sameFrame, sameTarget, scrollDelta, titleRefusal, validSession,
 } from '../src/common/computer-control.ts';
 
@@ -262,14 +262,23 @@ test('appRefusal and titleRefusal in allow mode: an app allowed by its name is c
   assert.equal(appRefusal(app(702), EMPTY_BLACKLIST, [])?.code, 'blacklisted');
 });
 
-test('observedElements: text only when asked, redacted and at most 512 characters; only AXPress', () => {
-  const raw = [{ element_id: 'e0', role: 'AXTextField', native_role: 'AXTextField', enabled: true, title: 'To', value: 'mail a@b.com',
-    bounds: { x: 1, y: 2, width: 3, height: 4 }, actions: ['AXPress', 'AXShowMenu'] }, { role: 'AXGroup' }];
-  assert.deepEqual(observedElements(raw, false), [{ element_id: 'e0', role: 'AXTextField', enabled: true,
-    bounds: { x: 1, y: 2, width: 3, height: 4 }, actions: ['AXPress'] }]);
-  const [withText] = observedElements([{ ...raw[0], title: 'x'.repeat(600) }], true);
-  assert.equal(withText.value, 'mail [邮箱已遮蔽]');
-  assert.equal([...(withText.title as string)].length, 512);
+test('observedElements: id, role, state, place and only AXPress', () => {
+  const raw = [{ element_id: '3', role: 'AXTextField', native_role: 'AXTextField', enabled: true,
+    bounds: { x: 1, y: 2, width: 3, height: 4 }, actions: ['AXPress', 'AXShowMenu'] }, { role: 'AXGroup' }, { element_id: '4', role: 'AXRow' }];
+  assert.deepEqual(observedElements(raw), [{ element_id: '3', role: 'AXTextField', enabled: true,
+    bounds: { x: 1, y: 2, width: 3, height: 4 }, actions: ['AXPress'] }, { element_id: '4', role: 'AXRow', enabled: true, actions: [] }]);
+});
+
+test('observedTree: the tree redacted but whole, selected text only when asked and at most 512 characters, typed fields', () => {
+  const tree = Array.from({ length: 40 }, (_, i) => `\t${i + 1} row ${'x'.repeat(20)}`).join('\n') + '\n41 mail a@b.com';
+  const r = { tree, mode: 'diff', lines: 41, truncated: true, focused: '41', selected_text: 'y'.repeat(600), pointer: '2' };
+  const seen = observedTree(r, true);
+  assert.equal(seen.tree, tree.replace('a@b.com', '[邮箱已遮蔽]'));
+  assert.deepEqual({ ...seen, tree: null, selected_text: [...(seen.selected_text as string)].length },
+    { tree: null, mode: 'diff', lines: 41, truncated: true, focused: '41', selected_text: 512, pointer: '2' });
+  assert.equal(observedTree(r, false).selected_text, null);
+  assert.deepEqual(observedTree({ tree: 3, mode: 'other', lines: -1, truncated: 'yes', focused: 5, pointer: null }, true),
+    { tree: '', mode: 'full', lines: 0, truncated: false, focused: null, selected_text: null, pointer: null });
 });
 
 test('computerUseState: the allowed scopes and whether a session is at work', () => {

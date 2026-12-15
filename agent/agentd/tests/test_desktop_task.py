@@ -36,9 +36,10 @@ class Bridge:
         if self.error:
             return {'error': {'code': self.error, 'message': self.image}}
         if name == 'desktop_observe':
-            return {'snapshot_id': 's' + str(len(self.calls)), 'elements': ELEMENTS,
-                    'target': {**TARGET, 'bundle_id': 'test.app',
-                               'bounds': {'x': 20, 'y': 30, 'width': 400, 'height': 300}},
+            return {'snapshot_id': 's' + str(len(self.calls)), 'tree': 'e0 button\n\te1 text field', 'mode': 'full',
+                    'lines': 2, 'truncated': False, 'elements': ELEMENTS, 'focused': 'e1', 'selected_text': None,
+                    'pointer': None, 'target': {**TARGET, 'bundle_id': 'test.app',
+                                                'bounds': {'x': 20, 'y': 30, 'width': 400, 'height': 300}},
                     'image': {'mime_type': 'image/png', 'data': self.image}}
         return {'effect': 'unverifiable', 'requires_fresh_observation': True}
 
@@ -120,10 +121,8 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertTrue(all(0 < c[2]['timeout'] <= self.module().MAX_SECONDS for c in calls))
         shot = self.session.results[0][1]['content']
         self.assertEqual(shot[1], {'type': 'image', 'mimeType': 'image/png', 'data': self.bridge.image})
-        described = json.loads(shot[0]['text'])
-        self.assertEqual(described['image_size'], [800, 600])
-        self.assertEqual(described['controls'][1], {'element_id': 'e1', 'role': 'AXTextField', 'enabled': True, 'actions': [],
-                                                    'bounds': {'x': 100, 'y': 120, 'width': 400, 'height': 40}})
+        self.assertEqual(shot[0]['text'], 'screenshot 800x600 pixels\napp test.app | window 7 | snapshot s1 | focused e1 | '
+                                          'pointer none | truncated no | diff no\ne0 button\n\te1 text field')
         self.assertTrue(self.session.closed)
         self.assertTrue(self.session.cancelled_seen, 'done must end the kernel turn')
         self.assertEqual(self.trace, [{'member': 'screenshot', 'count': 1, 'code': 'ok'},
@@ -138,6 +137,13 @@ class DesktopTaskTests(unittest.TestCase):
         acts = [c[1] for c in self.bridge.calls if c[0] == 'desktop_act']
         self.assertEqual(acts, [{'snapshot_id': 's1', 'action': 'type', 'element_id': 'e1', 'text': 'hello'},
                                 {'snapshot_id': 's3', 'action': 'scroll', 'x': 100, 'y': 150, 'delta_y': -80}])
+
+    def test_click_and_scroll_at_a_control_act_at_its_center_from_the_snapshot_table(self):
+        self.run_task(('screenshot', {}), ('click', {'element_id': 'e1'}), ('screenshot', {}),
+                      ('scroll', {'element_id': 'e0', 'direction': 'up', 'amount': 1}), ('done', {'result': 'ok'}))
+        acts = [c[1] for c in self.bridge.calls if c[0] == 'desktop_act']
+        self.assertEqual(acts, [{'snapshot_id': 's1', 'action': 'click', 'x': 150, 'y': 70},
+                                {'snapshot_id': 's3', 'action': 'scroll', 'x': 60, 'y': 35, 'delta_y': 40}])
 
     def test_each_action_needs_a_screenshot_after_the_last_one(self):
         result = self.run_task(('click', {'x': 1, 'y': 1}), ('screenshot', {}), ('click', {'x': 1, 'y': 1}),
@@ -181,7 +187,8 @@ class DesktopTaskTests(unittest.TestCase):
     def test_invalid_or_unsupported_input_returns_recoverable_error_and_continues(self):
         for name, args in (('click', {'x': 800, 'y': 0}), ('click', {'x': True, 'y': 1}),
                            ('scroll', {'x': 1, 'y': 1, 'direction': 'left', 'amount': 2}),
-                           ('type', {'element_id': 'e9', 'text': 'x'}), ('key', {'key': 'return'})):
+                           ('type', {'element_id': 'e9', 'text': 'x'}), ('key', {'key': 'return'}),
+                           ('click', {'element_id': 'e9'}), ('click', {'element_id': 'e1', 'x': 1, 'y': 1}), ('click', {})):
             with self.subTest(name=name, args=args):
                 result = self.run_task(('screenshot', {}), (name, args), ('click', {'x': 1, 'y': 1}),
                                        ('done', {'result': 'ok'}))

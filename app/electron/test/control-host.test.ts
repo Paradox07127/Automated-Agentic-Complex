@@ -84,13 +84,17 @@ async function setup(o: { helper?: Record<string, Answer>; enabled?: boolean; bl
     'input.watch': (p) => ok({ watching: p.enabled === true }),
     'control.observe': (p) => {
       observed += 1;
+      const text = p.include_text === true;
       return ok({ snapshot_id: `o-t-${observed}`, target: { pid: p.pid, app_id: 'com.apple.TextEdit', window_id: p.window_id,
-        bounds: WINDOWS[0].bounds, launched_at: 1000 }, truncated: false, text_truncated: false,
+        bounds: WINDOWS[0].bounds, launched_at: 1000 },
+      tree: text ? 'e0 window notes.txt\n\te1 text field To = write to a@b.com' : 'e0 window\n\te1 text field',
+      mode: typeof p.previous === 'string' ? 'diff' : 'full', lines: 2, truncated: false,
       elements: [
-        { element_id: 'e0', role: 'AXWindow', native_role: 'AXWindow', enabled: true, actions: [], ...(p.include_text === true && { title: 'notes.txt' }) },
+        { element_id: 'e0', role: 'AXWindow', native_role: 'AXWindow', enabled: true, actions: [] },
         { element_id: 'e1', role: 'AXTextField', native_role: 'AXTextField', enabled: true, actions: ['AXPress'],
-          ...(p.include_text === true && { title: 'To', value: 'write to a@b.com' }), bounds: { x: 10, y: 10, width: 100, height: 20 } },
+          bounds: { x: 10, y: 10, width: 100, height: 20 } },
       ],
+      focused: 'e1', selected_text: text ? 'a@b.com' : null, pointer: null,
       ...(p.include_image === true && { image: { format: 'png', width: 1, height: 1, data: 'iVBORw0=' } }) });
     },
     'control.act': (p) => ok({ effect: p.action === 'set_value' ? 'confirmed' : 'unverifiable' }),
@@ -280,8 +284,8 @@ test('observe after the grant: the helper reads, text only when granted, redacte
     assert.equal(h.sent('control.observe').length, 1);
     await h.grant('text');
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true });
-    const elements = r.result?.elements as Record<string, unknown>[];
-    assert.equal(elements[1].value, 'write to [邮箱已遮蔽]');
+    assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to [邮箱已遮蔽]');
+    assert.equal(r.result?.selected_text, '[邮箱已遮蔽]');
     assert.equal(r.result?.expires_in_s, 60);
     assert.deepEqual(r.result?.target, { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000,
       bounds: WINDOWS[0].bounds });
@@ -299,10 +303,27 @@ test('an image needs its own grant and forwards PNG or JPEG mime_type from helpe
     const r = await h.ask('desktop_observe', { ...TARGET, include_image: true });
     assert.deepEqual(r.result?.image, { mime_type: 'image/png', data: 'iVBORw0=' });
     h.helper['control.observe'] = (p) => ok({ snapshot_id: 'o-t-jpeg', target: { pid: p.pid, app_id: 'com.apple.TextEdit',
-      window_id: p.window_id, bounds: WINDOWS[0].bounds, launched_at: 1000 }, truncated: false, text_truncated: false, elements: [],
+      window_id: p.window_id, bounds: WINDOWS[0].bounds, launched_at: 1000 }, tree: '', mode: 'full', lines: 0, truncated: false, elements: [],
       ...(p.include_image === true && { image: { format: 'jpeg', width: 1, height: 1, data: '/9j/4AAQ' } }) });
     const jpg = await h.ask('desktop_observe', { ...TARGET, include_image: true });
     assert.deepEqual(jpg.result?.image, { mime_type: 'image/jpeg', data: '/9j/4AAQ' });
+  } finally { h.cleanup(); }
+});
+
+test('observe passes the last live snapshot as previous and returns the helper\'s tree fields as they came', async () => {
+  const h = await setup();
+  try {
+    const first = await h.granted(['observation']);
+    const r = await h.ask('desktop_observe', TARGET);
+    assert.deepEqual(h.sent('control.observe')[1][1], { pid: 702, window_id: 640, include_text: false, include_image: false, previous: first });
+    assert.deepEqual(r.result, { snapshot_id: 'o-t-2', target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640,
+      process_generation: 1000, bounds: WINDOWS[0].bounds }, tree: 'e0 window\n\te1 text field', mode: 'diff', lines: 2, truncated: false,
+    elements: [{ element_id: 'e0', role: 'AXWindow', enabled: true, actions: [] },
+      { element_id: 'e1', role: 'AXTextField', enabled: true, bounds: { x: 10, y: 10, width: 100, height: 20 }, actions: ['AXPress'] }],
+    focused: 'e1', selected_text: null, pointer: null, expires_in_s: 60 });
+    await h.advance(60_000);
+    await h.ask('desktop_observe', TARGET);
+    assert.equal('previous' in h.sent('control.observe')[2][1], false, 'an expired snapshot is not a base for a diff');
   } finally { h.cleanup(); }
 });
 

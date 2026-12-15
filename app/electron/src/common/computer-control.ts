@@ -445,16 +445,31 @@ export function targetJSON(t: ControlTarget): Record<string, unknown> {
 /** Redacted, at most 512 characters. */
 export const safeText = (s: string): string => [...redactText(s)].slice(0, 512).join('');
 
-/** `control.observe`'s elements as `desktop_observe` gives them: text redacted and only when asked. */
-export function observedElements(raw: unknown, text: boolean): Record<string, unknown>[] {
+/** `control.observe`'s elements as `desktop_observe` gives them: the line's id, role, state and place, no text. */
+export function observedElements(raw: unknown): Record<string, unknown>[] {
   if (!Array.isArray(raw)) return [];
   return raw.map(asObject).filter((e): e is Record<string, unknown> => e !== null && typeof e.element_id === 'string').map((e) => ({
     element_id: e.element_id, role: e.role, enabled: e.enabled ?? true,
-    ...(text && { title: safeText(typeof e.title === 'string' ? e.title : '') }),
-    ...(text && 'value' in e && { value: safeText(typeof e.value === 'string' ? e.value : '') }),
     ...(asObject(e.bounds) && { bounds: e.bounds }),
     actions: Array.isArray(e.actions) ? e.actions.filter((a) => a === 'AXPress') : [],
   }));
+}
+
+const nullableText = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+/** `control.observe`'s text tree and what the user points at, as `desktop_observe` gives them; text redacted and only when asked. */
+export function observedTree(r: Record<string, unknown>, text: boolean): Record<string, unknown> {
+  const selected = text ? nullableText(r.selected_text) : null;
+  return {
+    // The whole tree is redacted but not cut: safeText's 512 characters would drop most lines.
+    tree: typeof r.tree === 'string' ? redactText(r.tree) : '',
+    mode: r.mode === 'diff' ? 'diff' : 'full',
+    lines: Number.isInteger(r.lines) && (r.lines as number) >= 0 ? r.lines : 0,
+    truncated: r.truncated === true,
+    focused: nullableText(r.focused),
+    selected_text: selected === null ? null : safeText(selected),
+    pointer: nullableText(r.pointer),
+  };
 }
 
 /** One running app as `apps.running` gives it. */

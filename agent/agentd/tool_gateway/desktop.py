@@ -120,9 +120,9 @@ class DesktopLeases:
             if "image" in result:
                 cleaned["image"] = result["image"]
             return cleaned
-        if "image" in result and result["image"] is not None:
+        if "tree" in result or result.get("image") is not None:
             try:
-                return {"content": mcp_result({**cleaned, "image": result["image"]})["content"]}
+                return {"content": mcp_result({**cleaned, "image": result.get("image")})["content"]}
             except ComputerUseError as error:
                 return tool_error(error.code)
         return cleaned

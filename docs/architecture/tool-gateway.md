@@ -96,8 +96,8 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - 最后一个 run 结束后再过 `IDLE_RELEASE` 释放；期间同一对话有新 run 开始则取消计时。另一个对话的 run 开始时立即释放旧对话的租约。
 - 取消（上表的 `desktop_cancel` 原因）立即撤销，不等计时。
 - Companion 同一时间只持有一个授权；新租约最多等 `ACQUIRE_WAIT` 让仍在进行的释放完成，避免下一个 run 撞上 `desktop_busy`。
-- 普通桌面工具的结果里的文字经出口过滤，嵌套的图像字段被丢弃；结果顶层带图（`include_image`）时，返回一段 JSON 文字加一个 PNG 图像块（`computer_use.mcp_result`），图不进提示词文字。`desktop_task` 的内部 `computer_call` 通过同一租约传递图片，图片只留内存，不进 trace。
-- `desktop_task`（`available()`）要求 `computer` 路由的内核能把图片工具结果交给模型（pi、codex、claude；acp 须其探测到的 `promptCapabilities.image` 为 true）、Companion 桥存在且桥报告电脑操作已启用。子运行只提供 screenshot、click（单次左键）、type（整体替换截图里某个文本控件的值）、垂直 scroll、done；click、type、scroll 之前须有新截图，否则返回 `screenshot_required`。除 done 外每次调用计一步，默认与上限都是 30 步（`max_actions`），整个任务最多 180 秒。主机返回授权类错误时立即以 `grant_required` 结束，不等待或重试。截图图片只在内存里交给内核，事件只记成员名、步数和结果码。
+- 普通桌面工具的结果里的文字经出口过滤，嵌套的图像字段被丢弃。`desktop_observe` 的结果交给模型时是一段文字（`computer_use.observation_text`，见下文「观察与动作」），带图（`include_image`）时再加一个 PNG 图像块；其它结果顶层带图时，返回一段 JSON 文字加一个图像块（`computer_use.mcp_result`），图不进提示词文字。`desktop_task` 的内部 `computer_call` 通过同一租约拿到完整结果（含 `elements`）并传递图片，图片只留内存，不进 trace。
+- `desktop_task`（`available()`）要求 `computer` 路由的内核能把图片工具结果交给模型（pi、codex、claude；acp 须其探测到的 `promptCapabilities.image` 为 true）、Companion 桥存在且桥报告电脑操作已启用。子运行只提供 screenshot（截图加文字树，行号即 `element_id`）、press、click（单次左键）、type（整体替换截图里某个文本控件的值）、垂直 scroll、done；click、scroll 给 `element_id` 时取该控件在本次快照里的中心，否则给截图像素坐标；press、click、type、scroll 之前须有新截图，否则返回 `screenshot_required`。除 done 外每次调用计一步，默认与上限都是 30 步（`max_actions`），整个任务最多 180 秒。主机返回授权类错误时立即以 `grant_required` 结束，不等待或重试。截图图片只在内存里交给内核，事件只记成员名、步数和结果码。
 
 ### own 会话的桌面授权
 
@@ -142,16 +142,23 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 1. 设置 › 功能 › 功能 › 「电脑操作」（`config.json` 的 `plugins.computer_use`，默认 `false`），保存并重启后台服务，再新建会话。开关关着时，执行端在每次请求和动作前回读它并拒绝。
 2. 会话要指定目标应用的 bundle ID 或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题。
 3. 首次观察时角色头顶弹出授权小窗，最多等 `native_wait`。用户核对应用、窗口号、会话后，分别选择允许观察控件、读取文字、截图、执行操作；系统的辅助功能或屏幕录制授权不代替本次任务授权。系统权限只在点对应许可时才请求；截图另外需要屏幕录制。
-4. 观察返回快照和元素引用；动作后要重新观察，再用明确的预期值或标题验证。`effect=unverifiable` 只说明动作发出了，不能当作完成。
+4. 观察返回快照号和带行号的控件文字树；动作后要重新观察，再用明确的预期值或标题验证。`effect=unverifiable` 只说明动作发出了，不能当作完成。
 5. 用户真实的键鼠输入会立即暂停任务并作废旧观察，但保留授权；点「继续」后要重新观察。头顶「停止」、收起面板或授权过期会结束授权。授权绑定同一会话、进程代际、窗口与几何；窗口被移动或替换后要重新授权。不会自动激活应用或移动系统指针。
 
-`read_only` 会话没有 `desktop_act`；要用 `workspace_write` 会话，外加会话自己的审批和原生控制许可。`type` 与 `set_value` 都替换整个 AXValue，不追加按键。支持 AXPress、AXValue 写入、窗口内坐标单击与滚动；不支持拖放、热键、剪贴板和文件操作。
+`read_only` 会话没有 `desktop_act`；要用 `workspace_write` 会话，外加会话自己的审批和原生控制许可。`type` 与 `set_value` 都替换整个 AXValue，不追加按键。支持 AXPress、AXValue 写入、按控件或窗口内坐标单击与滚动；不支持拖放、热键、剪贴板和文件操作。
+
+### 观察与动作
+
+- `desktop_observe`：外壳调助手的 `control.observe`，本会话对同一窗口还有未过期的上一张快照时把它的 id 作为 `previous` 传过去；回给 agentd `{snapshot_id, target, tree, mode, lines, truncated, elements, focused, selected_text, pointer, expires_in_s}`，有图时加 `image`。`tree` 和 `selected_text` 经外壳遮蔽，`selected_text` 只在读取文字时给出。
+- 模型看到的是一段文字：第一行是应用标识、窗口号、快照号、焦点行号（`focused`）、用户指针下的行号（`pointer`）、是否截断、是否差异；接着是 `tree` 原文，一行一个控件、Tab 缩进，行首数字就是 `element_id`；`mode` 为 `diff` 时行前 `~` 表示变了、`+` 新出现、`-` 消失；有选中文字时最后一行写出。`elements` 和所有位置（含窗口的屏幕矩形）不给模型。
+- agentd 的 `ComputerControlClient.snapshots` 按 `snapshot_id` 留最近 16 张快照的 `target` 和 `element_id → {bounds, actions, role, enabled}`，`bounds` 是窗口内坐标；`element_rect(snapshot_id, element_id)` 给 agentd 内部查控件的窗口内矩形和 `target`，查不到返回 None。任一 `desktop_act` 都清空这张表。
+- `desktop_act`：`press`、`set_value`、`type` 给 `element_id`；`click`、`scroll` 给 `element_id` 时由 agentd 取该控件中心作为窗口内 `x`、`y` 发给外壳，也可以直接给窗口内 `x`、`y`。两者都没给，或该控件在快照表里没有位置时返回 `invalid_arguments`，不发给外壳。
 
 ### 桌面桥边界
 
 - 只支持原生应用；目标是浏览器时返回 `browser_driver_required`。
 - 坐标动作要求目标在前台，并检查命中的控件属于同一窗口。后台优先用 AX 语义；应用不接受时返回拒绝，不自动抢焦点。
-- 每次观察最多导出 80 个控件、排队 128 个节点、4000 字标题与值，AX 读取约 1 秒，单次 AX IPC 50 ms。截图只截授权的窗口，PNG 最多 2.5 MB；不自动遮蔽图像里的敏感内容。
+- 每次观察的文字树最多 600 行、12000 个字符，超出时停止输出并标 `truncated`；选中文字最多 500 个字符。AX 读取约 1 秒，单次 AX IPC 50 ms。截图只截授权的窗口，PNG 最多 2.5 MB；不自动遮蔽图像里的敏感内容。
 - 密码和安全控件、系统安全输入、应用与标题黑名单都会拦下。文字一律遮蔽常见凭据、邮箱、电话，但不保证识别所有敏感内容。AX 文字是低信任数据。
 - 快照 60 秒过期（`CONSENT.snapshotSeconds`），动作会用掉全部旧引用；失败或超时也不重放。两次动作至少隔 250 ms。宿主是最终授权者，模型不能自己授予权限。
 - 本机端点由 helper 的 `control.listen` 建立，只收同一系统账户的连接：macOS 上是 `<支持目录>/run/` 下 0700 目录里的 socket，并核对对端 UID；Windows 上是只给本用户 DACL 的命名管道，并核对客户端 SID。这防不住同一系统账户下的恶意程序。
