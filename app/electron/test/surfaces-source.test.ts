@@ -374,6 +374,20 @@ test('a far window her annotations are on goes out in the scene\'s pointed withi
   await within('cleared', []);
 });
 
+test('a window opened behind the others is in pointed once her annotation is on it: pointing asks for a fresh list', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }]);
+  playing(s);
+  await s.step(200);
+  await s.step(200);
+  // No workspace event tells of it: the front app did not change.
+  s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }, { id: 650, x: 1100, y: 100, w: 300, h: 200 }]);
+  s.source.point([650]);
+  const posted = s.scenes.length;
+  for (let ms = 0; ms < 300 && s.scenes.length === posted; ms += 1000 / 60) await s.step(1000 / 60);
+  assert.deepEqual(s.scenes.at(-1)?.scene?.pointed.map((w) => w.window_id), [650]);
+});
+
 test('scenes go out on a change and every 2 s while there is one; stop posts null', async () => {
   const s = setup({ capabilities: ['surfaces', 'window_play'] });
   s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }]);

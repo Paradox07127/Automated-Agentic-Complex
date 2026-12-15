@@ -185,9 +185,12 @@ export class SurfaceSource {
   }
 
   /** The windows her annotations are on, newest first, each time agentd replaces them; [] once there are none. The scene,
-   *  built each tick, names them in `pointed` and goes out within SCENE.walkGap and a tick. */
+   *  built each tick, names them in `pointed` and goes out within SCENE.walkGap and a tick. A window new to them asks for
+   *  a fresh list: one opened or moved behind the others changed no workspace. */
   point(windowIds: readonly number[]): void {
+    const fresh = windowIds.some((id) => !this.pointedIds.includes(id));
     this.pointedIds = [...windowIds];
+    if (fresh) this.changed();
   }
 
   /** The helper said hello (true) or went (false). */
