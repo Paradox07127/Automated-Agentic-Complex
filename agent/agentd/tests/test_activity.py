@@ -637,7 +637,7 @@ class CategoryTest(unittest.TestCase):
     def test_a_front_app_with_a_category_names_its_activity_at_once(self):
         cases = [("Terminal", "com.apple.Terminal", "terminal"), ("Claude", "com.anthropic.claudefordesktop", "using_assistant"),
                  ("WeChat", "com.tencent.xinWeChat", "chatting"), ("Slack", "slack.exe", "chatting"),
-                 ("Zoom", "us.zoom.xos", "chatting"), ("Notes", "com.apple.Notes", "writing"),
+                 ("Notes", "com.apple.Notes", "writing"),
                  ("Excel", "excel.exe", "spreadsheet"), ("Figma", "com.figma.Desktop", "designing"),
                  ("Finder", "com.apple.finder", "managing_files"),
                  ("System Settings", "com.apple.systempreferences", "managing_files"),
@@ -649,6 +649,16 @@ class CategoryTest(unittest.TestCase):
                                  (expected, CONFIDENCE["category"], "ok"))
         player = assemble(scene_inputs({"app": "VLC", "bundle_id": "vlc.exe"}))
         self.assertEqual((player["activity"], player["confidence"]), ("watching_video", CONFIDENCE["player"]))
+
+    def test_a_meeting_app_in_front_is_no_chat_and_its_call_is_user_nows_meeting(self):
+        for app, bundle in (("Zoom", "us.zoom.xos"), ("Teams", "ms-teams.exe"), ("FaceTime", "com.apple.FaceTime")):
+            with self.subTest(app=app):
+                result = assemble(scene_inputs({"app": app, "bundle_id": bundle}, user={}))
+                self.assertEqual((result["activity"], MODE[result["activity"]]), ("unknown", "other"))
+                self.assertEqual(assemble(scene_inputs({"app": app, "bundle_id": bundle},
+                                                       user={"doing": "meeting"}))["activity"], "meeting")
+                self.assertEqual(assemble(scene_inputs({"app": app, "bundle_id": bundle},
+                                                       user={"typing": True}))["activity"], "typing")
 
     def test_typing_in_an_app_with_a_category_keeps_its_activity_and_holds_her(self):
         result = assemble(scene_inputs({"app": "WeChat", "bundle_id": "com.tencent.xinWeChat"}, user={"typing": True}))

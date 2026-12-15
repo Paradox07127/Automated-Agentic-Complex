@@ -15,6 +15,8 @@ from observation.spatial import Spatial  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
 from test_spatial import Quiet  # noqa: E402
+from test_trace_format import sample  # noqa: E402
+from traces.trace_format import validate_event  # noqa: E402
 
 BODY = {"x": 150, "y": 350, "w": 100, "h": 300}  # y up: her feet at 350
 DAY = 86400.0
@@ -562,6 +564,22 @@ class PlayTest(WindowSceneCase):
         decided = [a for k, a in written if k == "window.decided"]
         self.assertEqual([a["why"] for a in decided], ["rest", "behind", "peek"])
         self.assertEqual(decided[-1], {"why": "peek", "peek": 0.65, "push": 0, "covered": None, "mask": [640]})
+
+    def test_a_traced_brace_pushes_toward_either_side_as_a_valid_event(self):
+        base = {k: v for k, v in sample()[16].items() if k != "text"}
+        for x, direction in ((0, -1), (220, 1)):  # a window on her left, then one on her right
+            with self.subTest(direction=direction):
+                self.setUp()
+                written = []
+                self.sp.lane.emit = lambda kind, trace_id, causation_id=None, attrs=None: written.append((kind, attrs)) or "e"
+                self.switches(window_push=True)
+                w = window(640, x, 0, 180, 800)
+                self.post(-1, scene([w]))
+                self.post(0.0, scene([w], her="dropped"))
+                self.post(0.2, scene([w]))
+                [brace] = [a for k, a in written if k == "window.decided" and a["why"] == "brace"]
+                self.assertEqual(brace["push"], direction)
+                self.assertEqual(validate_event({**base, "kind": "window.decided", "attrs": brace}), [])
 
     def test_a_drop_beside_a_window_short_of_her_middle_line_still_braces(self):
         self.switches(window_push=True)

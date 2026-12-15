@@ -2452,6 +2452,31 @@ class UnitTest(DirectedCase):
         self.assertEqual(press["act"], "press")
         self.assertAlmostEqual(self.now - start, 1.0 + FLIGHT_S, places=3)
 
+    def test_a_unit_that_got_to_a_shown_place_is_logged_as_called_back_once_the_pointing_ends(self):
+        for end in ("cleared", "gone"):
+            with self.subTest(end=end):
+                self.setUp()
+                FakeTimer.made = []
+                guide = Guide(lambda event, data: None, timer=FakeTimer, clock=lambda: self.now, wait=self.wait)
+                guide.client = FakeClient(observed(window_id=101))
+                guide.observe({"pid": 4, "window_id": 101})
+                guide.on_change(self.spatial.director.guided)
+                self.spatial.director.arrived = guide.arrived
+                self.assertTrue(guide.show("snap-1", "3"))
+                self.step()
+                self.step()
+                [unit] = self.units()
+                self.assertEqual(self.unit_state(unit["behavior_id"]), (True, None))
+                with self.assertLogs("character.guide", "INFO") as logged:
+                    if end == "cleared":
+                        guide.clear("hidden")
+                    else:
+                        guide.gone("g1-pointer", "user")
+                    self.flush()
+                    self.receipt(unit["behavior_id"], "interrupted")
+                said = [line for line in logged.output if "her unit" in line]
+                self.assertEqual(said, ["INFO:character.guide:guide act: her unit is called back from there: interrupted"])
+
     def test_an_act_that_did_not_run_calls_its_unit_back_at_once(self):
         for ran in (True, False):
             with self.subTest(ran=ran):

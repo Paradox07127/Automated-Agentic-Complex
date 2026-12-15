@@ -198,7 +198,7 @@ KINDS = {
                      "look": _opt_str, "why": _opt_str},
     "user.typing": {},  # the user started typing: the Director's glance at the window typed in
     "motion.returned": {"row": _opt_str, "played": lambda v: _list(v) and all(map(_str, v)), "why": _opt_str},
-    "window.decided": {"why": _str, "peek": lambda v: _number(v) and -1 <= v <= 1, "push": _int,
+    "window.decided": {"why": _str, "peek": lambda v: _number(v) and -1 <= v <= 1, "push": _enum(-1, 0, 1),
                        "covered": lambda v: v is None or _int(v), "mask": lambda v: _list(v) and all(map(_int, v))},
     "behavior.switches": {"switches": _table(_bool)},
     "behavior.capabilities": {"character": _opt_str, "capabilities": _table(_opt_str)},

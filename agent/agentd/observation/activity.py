@@ -55,9 +55,10 @@ CONFIDENCE = {
 JUDGE_MAX = 0.6  # a judge's inference never outranks a deterministic association
 JUDGE_ACTIVITIES = {"editing_code", "build_failed", "comparing_sources", "watching_video", "typing", "reading"}
 
-# Focus app category -> the activity it names at once; a browser's "browsing" turns "reading" after READ_DWELL.
+# Focus app category -> the activity it names at once; a browser's "browsing" turns "reading" after READ_DWELL. A
+# meeting app names none: its call is user_now's meeting, by the microphone or camera.
 CATEGORY_ACTIVITY = {"coding": "editing_code", "terminal": "terminal", "assistant": "using_assistant",
-                     "writing": "writing", "chat": "chatting", "meeting": "chatting", "browsing": "browsing",
+                     "writing": "writing", "chat": "chatting", "browsing": "browsing",
                      "reading": "reading", "canvas": "designing", "spreadsheet": "spreadsheet", "files": "managing_files",
                      "system": "managing_files"}
 READ_DWELL = 20.0  # seconds on one browser window, titles changing or not, without a key before it counts as reading
