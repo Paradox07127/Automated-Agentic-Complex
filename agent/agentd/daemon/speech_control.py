@@ -318,6 +318,9 @@ class SpeechControlMixin:
             if generation is not None and generation != self.turn_generation:
                 return "stale", self.turn_generation
             self.guide.clear(kind)
+            if kind in KEEPS.values():
+                # The spared run goes on off the user's desktop; a cut line's run ends with its leases (cancel below).
+                self.character_agent.tools.desktop.stop(kind)
             sides = row["line"] or kind in KEEPS.values()
             if row["by"] is not None:
                 self._cancel_requested(row["by"], ([self._line_cancel] if row["line"] else []) +

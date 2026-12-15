@@ -410,6 +410,24 @@ class TurnTest(test_server.FeedServerCase):
                          (202, {"generation": 1, "cancelled": {"line": False, "speech": False,
                                                                "observation": False}}))
 
+    def test_a_cancel_while_her_run_works_takes_that_run_off_the_users_desktop(self):
+        from tool_gateway.desktop import DesktopLeases
+        from tool_gateway.gateway import SessionKey
+        import test_tool_gateway_desktop
+        calls = test_tool_gateway_desktop.fake_bridge(self)
+        leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        self.server.character_agent.busy = lambda: True  # the run goes on: only her speech and her desktop work stop
+        self.server.character_agent.tools = SimpleNamespace(desktop=leases)
+        key = SessionKey("character", "run-1", "conv-1")
+        leases.enter(key)
+        self.assertEqual(leases.call(key, "desktop_status", {}), {"ready": True})
+        status, cut = self.request("POST", "/turn/cancel", {"reason": "client_cancel"})
+        self.assertEqual((status, cut["cancelled"]), (202, {"line": False, "speech": False, "observation": False}))
+        self.assertTrue(wait_for(lambda: ("character:conv-1", "desktop_cancel") in calls))
+        act = {"snapshot_id": "s1", "action": "press", "element_id": "3"}
+        self.assertEqual(leases.call(key, "desktop_act", act)["error"]["code"], "stopped")
+        self.assertNotIn(("character:conv-1", "desktop_act"), calls)
+
     def test_a_cancel_naming_a_line_cuts_only_while_that_line_streams_or_speaks(self):
         self.assertEqual(self.cancel(line_id="")[0], 400)
         self.assertEqual(self.cancel(line_id=7)[0], 400)

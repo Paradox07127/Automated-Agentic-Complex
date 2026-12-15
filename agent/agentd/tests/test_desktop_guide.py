@@ -208,6 +208,53 @@ class LeaseTest(unittest.TestCase):
         self.assertFalse(self.guide.pressed(box), "the wait stopped listening")
 
 
+class Logged(Leased):
+    """Leased, each method sent to the shell in the shared log."""
+
+    log = []
+
+    def call(self, method, params, *, timeout=None):
+        Logged.log.append(method)
+        return super().call(method, params, timeout=timeout)
+
+
+class StopTest(unittest.TestCase):
+    """A stop of the turn while her run goes on (DesktopLeases.stop), as Companion's stop key leaves a session."""
+
+    def setUp(self):
+        Logged.log = []
+        self.guide = Guide(lambda event, data: None)
+        self.leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        patcher = patch("tool_gateway.desktop.ComputerControlClient", side_effect=Logged)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.key = SessionKey("character", "run-1", "conv-1")
+        self.leases.enter(self.key)
+
+    def test_a_stop_ends_the_wait_at_once_cancels_the_shells_act_and_refuses_every_later_call_until_the_run_ends(self):
+        done = []
+        waiting = threading.Thread(target=lambda: done.append(self.leases.call(
+            self.key, "desktop_wait_user", {"snapshot_id": "s0", "element_id": "3", "timeout_s": 60}, guide=self.guide)))
+        waiting.start()
+        support.until(self, lambda: self.guide._pressed, timeout=3)
+        self.leases.stop("stop_keep")
+        waiting.join(1)
+        self.assertEqual(done, [{"outcome": "stopped"}])
+        support.until(self, lambda: "desktop_cancel" in Logged.log, timeout=3)
+        Logged.log = []
+        for name, args in (("desktop_act", {"snapshot_id": "s0", "action": "press", "element_id": "3"}),
+                           ("desktop_show", {"snapshot_id": "s0", "element_id": "3", "text": "点这里"}),
+                           ("desktop_observe", {"target": {"pid": 7}})):
+            with self.subTest(name):
+                self.assertEqual(self.leases.call(self.key, name, args, guide=self.guide)["error"]["code"], "stopped")
+        self.assertEqual(Logged.log, [])
+        self.assertTrue(self.leases.release("run-1", "run_end"))
+        support.until(self, lambda: "desktop_release" in Logged.log, timeout=3)
+        following = SessionKey("character", "run-2", "conv-1")
+        self.leases.enter(following)
+        self.assertNotIn("error", self.leases.call(following, "desktop_observe", {"target": {"pid": 7}}))
+
+
 class Acting(Leased):
     """The lease's client for desktop_act: each call goes in the shared log; refuse: the code the shell answers with."""
 
@@ -283,6 +330,31 @@ class ActLeaseTest(unittest.TestCase):
         result = self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, Pointing(current=False))
         self.assertEqual(result["error"]["code"], "run_cancelled")
         self.assertEqual([entry[0] for entry in Acting.log], ["before_act", "after_act"])
+
+    def test_a_stop_while_she_goes_to_the_place_sends_no_act(self):
+        leases = self.leases
+        leases.enter(self.key)
+
+        class Stopping(Pointing):
+            def before_act(self, *args, **kwargs):
+                leases.stop("stop_keep")
+                return super().before_act(*args, **kwargs)
+        result = self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, Stopping())
+        self.assertEqual(result["error"]["code"], "stopped")
+        self.assertEqual([entry[0] for entry in Acting.log if entry[:2] != ("shell", "desktop_cancel")], ["before_act", "after_act"])
+
+    def test_an_act_the_shell_cut_short_for_a_stop_says_it_may_have_run(self):
+        leases = self.leases
+        leases.enter(self.key)
+
+        def cut(client, method, params, *, timeout=None):
+            if method != "desktop_act":
+                return {}
+            leases.stop("stop_keep")
+            raise ComputerUseError("stopped", "no")
+        with patch.object(Acting, "call", cut):
+            result = self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, Pointing())
+        self.assertEqual(result, {"error": {"code": "stopped", "retryable": False, "effect_may_have_completed": True}})
 
     def test_without_a_guide_the_act_goes_as_before(self):
         args = {"snapshot_id": "s0", "action": "press", "element_id": "3"}
@@ -426,6 +498,21 @@ class GuideRunTest(unittest.TestCase):
         self.assertEqual(result["code"], "completed")
         self.assertEqual([r[1].get("error", {}).get("code") for r in self.session.results[:3]],
                          ["observe_required", None, "invalid_action"])
+        self.assertEqual(self.cleared, [True])
+
+    def test_a_wait_the_user_stopped_ends_the_run_at_once_and_takes_her_boxes_down(self):
+        class Stopped(GuideBridge):
+            def __call__(self, name, args, **options):
+                if name != "desktop_wait_user":
+                    return super().__call__(name, args, **options)
+                self.calls.append((name, args, options))
+                return {"outcome": "stopped"}
+        result = self.run_guide(("desktop_observe", {}), ("desktop_show", {"element_id": "2", "text": "先点「文件」"}),
+                                ("desktop_wait_user", {"element_id": "2"}), ("desktop_show", {"element_id": "2", "text": "再点一次"}),
+                                ("done", {"result": "停了。"}), bridge=Stopped())
+        self.assertEqual((result["code"], result["actions"]), ("stopped", 3))
+        self.assertEqual([c[0] for c in self.bridge.calls], ["desktop_observe", "desktop_show", "desktop_wait_user"])
+        self.assertTrue(self.session.cancelled_seen)
         self.assertEqual(self.cleared, [True])
 
     def test_guide_needs_reading_only_and_act_a_kernel_that_sees_images_and_computer_use(self):

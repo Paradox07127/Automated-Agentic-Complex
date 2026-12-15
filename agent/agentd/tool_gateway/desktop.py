@@ -12,6 +12,7 @@ RELEASE_REASONS = frozenset({"run_end", "shutdown", "own_idle", "own_turn_end", 
                              "conversation_switch"})
 ACQUIRE_WAIT = 3.0  # seconds a new lease waits for releases still in flight
 IDLE_RELEASE = 120.0  # seconds a conversation's lease outlives its last run
+OBSERVE_AGAIN = "That snapshot is gone: an act, or a desktop_task run, used it up. Call desktop_observe and use its snapshot_id."
 
 
 def _revoke(config, session_id, reason, timeout):
@@ -65,6 +66,7 @@ class DesktopLeases:
         self._releasing = set()  # an Event per release still in flight
         self._task_runs = set()  # Messages tasks must release even a conversation lease at run_end
         self._stopped = set()  # leases the user stopped in Companion: released at run_end, so the next run is not refused
+        self._halted = set()  # run ids stop() took off the desktop, until their run_end
 
     def enter(self, key):
         """Binds the run's calls to its conversation's lease; leases of other conversations are released."""
@@ -86,16 +88,29 @@ class DesktopLeases:
             self._task_runs.add(key.run_id)
         return self.call(key, name, args, computer_task=True, timeout=timeout, **guided)
 
+    def stop(self, reason):
+        """The user stopped her turn while its run goes on, as Companion's stop key leaves a session: each run open now is
+        refused every desktop call with stopped until it ends, its desktop_wait_user returns stopped, and the shell
+        cancels the act at hand (one the helper already performs still completes)."""
+        with self._lock:
+            self._halted.update(self._runs)
+            leases = {_lease(key) for key in self._runs.values()}
+            clients = [client for lease, client in self._held.items() if lease in leases]
+        for client in clients:
+            release_session(client.config, client.session_id, reason)
+
     def call(self, key, name, args, *, computer_task=False, timeout=None, guide=None, is_current=lambda: True):
         """guide (character.guide.Guide) shows and hears the presses of desktop_show and desktop_wait_user, which wait_user
-        ends early once is_current() is False, and frames each desktop_act's place before it goes to the shell; an act
-        whose turn ended while it waited for her is not sent."""
+        ends early once is_current() is False or the run is stopped, and frames each desktop_act's place before it goes
+        to the shell; an act whose turn ended or was stopped while it waited for her is not sent."""
         task_deadline = time.monotonic() + timeout if computer_task else None
         config = self._config()
         if config is None:
             return {"error": {"code": "desktop_unavailable"}}
         with self._lock:
             key = self._runs.get(key.run_id, key)
+            if key.run_id in self._halted:
+                return tool_error("stopped")
             client = self._held.get(_lease(key))
             pending = None
             if client is None:
@@ -110,6 +125,9 @@ class DesktopLeases:
             for done in pending:
                 done.wait(max(0.0, deadline - time.monotonic()))
             self._report("desktop.lease_opened", {"run_id": key.run_id, "session_id": key.native_session}, key.run_id)
+
+        def live():
+            return key.run_id not in self._halted and is_current()
         pointing = False
         try:
             if name == "desktop_show":
@@ -118,14 +136,14 @@ class DesktopLeases:
                 return {"shown": True} if shown else tool_error("stale_snapshot")
             if name == "desktop_act" and guide is not None:
                 validate(name, args)
-                pointing = _point_at(guide, client, args, is_current)
-                if pointing and not is_current():
-                    return tool_error("run_cancelled")
+                pointing = _point_at(guide, client, args, live)
+            if name == "desktop_act" and not live():
+                return tool_error("stopped" if is_current() else "run_cancelled")
             if name == "desktop_wait_user":
                 presses = queue.Queue()
                 unlisten = guide.listen(presses.put)
                 try:
-                    result = wait_user(client, args, presses, is_current=is_current, deadline=task_deadline)
+                    result = wait_user(client, args, presses, is_current=live, deadline=task_deadline)
                 finally:
                     unlisten()
             elif computer_task:
@@ -142,6 +160,11 @@ class DesktopLeases:
             if error.code == "stopped":
                 with self._lock:
                     self._stopped.add(_lease(key))
+                if name == "desktop_act" and key.run_id in self._halted:
+                    # stop() came while the act was out: the shell stopped waiting for it, not the helper doing it.
+                    return {"error": {**tool_error(error.code)["error"], "effect_may_have_completed": True}}
+            if error.code == "unknown_snapshot":
+                return {"error": {**tool_error(error.code)["error"], "message": OBSERVE_AGAIN}}
             return tool_error(error.code)
         finally:
             if pointing:
@@ -174,11 +197,14 @@ class DesktopLeases:
         with self._lock:
             task_run = run_id in self._task_runs
             self._task_runs.discard(run_id)
+            halted = run_id in self._halted
+            if reason == "run_end":
+                self._halted.discard(run_id)
             key = self._runs.pop(run_id, None) if reason == "run_end" else self._runs.get(run_id)
             lease = _lease(key) if key else run_id
             if lease not in self._held:
                 return False
-            if reason == "run_end" and lease in self._owner and not task_run and lease not in self._stopped:
+            if reason == "run_end" and lease in self._owner and not task_run and lease not in self._stopped and not halted:
                 if lease not in {_lease(other) for other in self._runs.values()}:
                     self._idle_release(lease, run_id)
                 return True

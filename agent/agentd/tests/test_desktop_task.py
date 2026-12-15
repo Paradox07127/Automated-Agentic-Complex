@@ -81,13 +81,23 @@ class Session:
         self.closed = True
 
 
+class Transport(Session):
+    """Answers each tool as the harness transport does: a run already cancelled when the tool returns gets run_cancelled."""
+    def stream(self, prompt, *, system_prompt, history, cancelled, tool_handler, run_id=None):
+        def answered(name, args):
+            result = tool_handler(name, args)
+            return {'error': 'run_cancelled'} if cancelled() else result
+        return super().stream(prompt, system_prompt=system_prompt, history=history, cancelled=cancelled,
+                              tool_handler=answered)
+
+
 class DesktopTaskTests(unittest.TestCase):
     def module(self):
         return importlib.import_module('tool_gateway.computer_toolset')
 
-    def run_task(self, *script, args=None, bridge=None, current=lambda: True, text='', loop=False, after=None):
+    def run_task(self, *script, args=None, bridge=None, current=lambda: True, text='', loop=False, after=None, kernel=Session):
         self.bridge = bridge or Bridge()
-        self.session = Session(script, text, loop, after)
+        self.session = kernel(script, text, loop, after)
         self.trace, self.factory_calls = [], []
         def factory(definitions, config):
             self.factory_calls.append((definitions, config))
@@ -130,11 +140,24 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual(shot[0]['text'], 'screenshot 800x600 pixels\napp test.app | window 7 | snapshot s1 | focused e1 | '
                                           'pointer none | truncated no | diff no\ne0 button\n\te1 text field')
         self.assertTrue(self.session.closed)
-        self.assertTrue(self.session.cancelled_seen, 'done must end the kernel turn')
+        self.assertEqual(self.session.results[-1], ('done', {'ok': True}))
         self.assertEqual(self.trace, [{'member': 'screenshot', 'count': 1, 'code': 'ok'},
                                       {'member': 'click', 'count': 2, 'code': 'ok'},
                                       {'member': 'screenshot', 'count': 3, 'code': 'ok'}])
         self.assertNotIn(self.bridge.image, json.dumps([result, self.trace]))
+
+    def test_done_answers_the_model_with_the_tasks_end_not_a_cancelled_run(self):
+        result = self.run_task(('screenshot', {}), ('done', {'result': 'The tab is open.'}), kernel=Transport)
+        self.assertEqual((result['code'], result['result']), ('completed', 'The tab is open.'))
+        self.assertEqual(self.session.results[-1], ('done', {'ok': True}))
+
+    def test_a_kernel_that_goes_on_after_done_is_cut_shortly_after(self):
+        with patch.object(self.module(), 'DONE_LINGER', 0.05):
+            result = self.run_task(('screenshot', {}), ('done', {'result': 'The tab is open.'}), loop=True, kernel=Transport)
+        self.assertEqual((result['code'], result['result']), ('completed', 'The tab is open.'))
+        self.assertTrue(self.session.cancelled_seen, 'done must end the kernel turn')
+        self.assertEqual(self.session.results[1], ('done', {'ok': True}))
+        self.assertEqual([c[0] for c in self.bridge.calls], ['desktop_observe'])
 
     def test_type_and_scroll_map_to_bridge_actions(self):
         result = self.run_task(('screenshot', {}), ('type', {'element_id': 'e1', 'text': 'hello'}), ('screenshot', {}),

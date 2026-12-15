@@ -256,6 +256,35 @@ class TurnContextTests(unittest.TestCase):
         self.prepare('好')
         self.assertNotIn('just read as its controls', self.sessions[-1].calls[-1]['prompt'])
 
+    def test_a_control_tree_brings_the_ways_to_help_as_a_directive_naming_only_the_ways_offered(self):
+        from infra import plugins
+        controls = 'app com.example.notes | window 4 | snapshot s1\n1 window 笔记\n\t2 checkbox 粗体'
+
+        def turn(reading, acting, **trace):
+            self.server.computer_control = object() if reading or acting else None
+            status = {'enabled': acting, 'reading': reading or acting}
+            with patch.dict(plugins.resolved, screen_reading=reading, computer_use=acting), \
+                    patch('tool_gateway.desktop.status', return_value=status):
+                self.prepare('带我把这段加粗', **trace)
+            call = self.sessions[-1].calls[-1]
+            return call['prompt'].split('</observed_context>'), call['system_prompt']
+
+        (material, directives), system = turn(True, True, controls=controls)
+        for way in ('- Explain,', '[point:#n]', '- Guide,', 'desktop_task with mode guide', '- Act,', 'mode act.',
+                    '「带我把字号改成 24」', 'Walk me through'):
+            self.assertIn(way, directives)
+            self.assertNotIn(way, material)
+        for way in ('- Explain,', '「带我把字号改成 24」'):
+            self.assertNotIn(way, system)
+        (_, directives), _ = turn(True, False, controls=controls)
+        self.assertIn('- Guide,', directives)
+        self.assertNotIn('mode act', directives)
+        self.assertIn('show the way while computer use is off', directives)
+        (_, directives), _ = turn(True, True)
+        self.assertNotIn('- Explain,', directives)
+        (_, directives), _ = turn(False, False, controls=controls)
+        self.assertNotIn('- Explain,', directives)
+
     def test_guide_examples_follow_a_control_tree_and_stay_out_of_the_system_prompt(self):
         card = self.server.characters.load_card('aster')
         guide = [{'scene': 'guide', 'live': f'窗口 {n}\n1 window 设置\n\t2 button 保存', 'user': f'怎么保存 {n}',

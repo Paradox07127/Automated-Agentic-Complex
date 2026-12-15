@@ -215,6 +215,28 @@ class ConversationLeaseTests(unittest.TestCase):
         self.leases.release_all('shutdown')
 
 
+class SnapshotTests(unittest.TestCase):
+    def test_verify_on_a_snapshot_a_desktop_task_used_up_asks_for_a_new_observe(self):
+        from tool_gateway.computer_use import ComputerControlClient
+        sent = []
+
+        def exchange(client, method, params, timeout):
+            sent.append(method)
+            return {'snapshot_id': f's{len(sent)}', 'target': {'pid': 7, 'window_id': 42}, 'tree': '1 checkbox 粗体',
+                    'mode': 'full', 'lines': 1, 'truncated': False, 'elements': [{'element_id': '1', 'actions': ['AXPress']}],
+                    **({'effect': 'unverifiable'} if method == 'desktop_act' else {})}
+        leases = desktop.DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        key = SessionKey('character', 'run-1', None)
+        with patch.object(ComputerControlClient, '_exchange', exchange):
+            self.assertIn('snapshot s1', leases.call(key, 'desktop_observe', {'target': {'pid': 7}, 'include_text': True})
+                          ['content'][0]['text'])
+            leases.computer_call(key, 'desktop_act', {'snapshot_id': 's1', 'action': 'press', 'element_id': '1'}, timeout=30)
+            result = leases.call(key, 'desktop_verify', {'snapshot_id': 's1', 'element_id': '1'})
+        self.assertEqual(sent, ['desktop_observe', 'desktop_act'])
+        self.assertEqual(result['error']['code'], 'unknown_snapshot')
+        self.assertIn('desktop_observe', result['error'].get('message', ''))
+
+
 class CharacterDesktopTests(test_server.FeedServerCase):
     request = test_server.SayTest.request
     lines_until_final = test_server.SayTest.lines_until_final

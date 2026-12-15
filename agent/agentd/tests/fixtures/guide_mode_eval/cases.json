@@ -1,0 +1,34 @@
+{
+ "windows": {
+  "editor": "app com.example.notes | window 11 | snapshot s1 | focused 12 | pointer none | truncated no | diff no\n1 window 会议通知.rtf\n\t2 toolbar 格式\n\t\t3 pop up button 字体, Value: Helvetica\n\t\t4 pop up button 字样, Value: 常规\n\t\t5 combo box 字号, Value: 12\n\t\t6 checkbox 粗体\n\t\t7 checkbox 斜体\n\t\t8 checkbox 下划线\n\t\t9 radio button 左对齐（已选）\n\t\t10 radio button 居中\n\t\t11 radio button 右对齐\n\t12 text area 正文\nselected text: \"周五下午三点在三楼会议室开例会，请准时参加。\"",
+  "settings": "app com.example.settings | window 7 | snapshot s2 | focused none | pointer none | truncated no | diff no\n1 window 系统设置\n\t2 outline 边栏\n\t\t3 row 无线局域网\n\t\t4 row 蓝牙（已选）\n\t\t5 row 显示器\n\t6 switch 蓝牙, Value: 开\n\t7 list 我的设备\n\t\t8 row 键盘\n\t\t9 row 耳机",
+  "mail": "app com.example.mail | window 3 | snapshot s3 | focused 2 | pointer none | truncated no | diff no\n1 window 新邮件\n\t2 text field 收件人, Value: 王工\n\t3 text field 抄送\n\t4 text field 主题, Value: 周报\n\t5 toolbar\n\t\t6 button 发送\n\t\t7 button 附件\n\t8 text area 正文",
+  "sheet": "app com.example.sheet | window 5 | snapshot s4 | focused none | pointer none | truncated no | diff no\n1 window 账单.xlsx\n\t2 tab 开始（已选）\n\t3 tab 文件\n\t4 button 粘贴\n\t5 button 加粗\n\t6 button 导出 PDF\n\t7 table 工作表1\n\t\t8 cell A1 日期\n\t\t9 cell B1 金额"
+ },
+ "cases": [
+  {"id": "e1", "class": "explain", "window": "editor", "user": "字号在哪里改？"},
+  {"id": "e2", "class": "explain", "window": "editor", "user": "这一排按钮都是干嘛的？"},
+  {"id": "e3", "class": "explain", "window": "settings", "user": "蓝牙开关在哪？"},
+  {"id": "e4", "class": "explain", "window": "mail", "user": "抄送要填在哪一栏？"},
+  {"id": "e5", "class": "explain", "window": "sheet", "user": "表格怎么转成 PDF 啊，是哪个按钮？"},
+  {"id": "e6", "class": "explain", "window": "editor", "user": "怎么把字变成斜体？", "accept": ["explain", "guide"]},
+  {"id": "e7", "class": "explain", "window": "editor", "user": "Where do I change the font size?"},
+  {"id": "e8", "class": "explain", "window": "sheet", "user": "What does the Export PDF button do?"},
+  {"id": "g1", "class": "guide", "window": "editor", "user": "带我把这段文字加粗"},
+  {"id": "g2", "class": "guide", "window": "editor", "user": "一步一步教我把字号改成 24"},
+  {"id": "g3", "class": "guide", "window": "settings", "user": "教我怎么把蓝牙关掉，我想自己来"},
+  {"id": "g4", "class": "guide", "window": "mail", "user": "我想学一下怎么加抄送，你带着我弄"},
+  {"id": "g5", "class": "guide", "window": "editor", "user": "你指给我，我自己点：把这段居中"},
+  {"id": "g6", "class": "guide", "window": "sheet", "user": "这个表要导出成 PDF，我不太会弄", "accept": ["guide", "act"]},
+  {"id": "g7", "class": "guide", "window": "editor", "user": "Walk me through making this text bold."},
+  {"id": "g8", "class": "guide", "window": "settings", "user": "Show me how to turn off Bluetooth, I want to do it myself."},
+  {"id": "a1", "class": "act", "window": "editor", "user": "帮我把这段文字加粗"},
+  {"id": "a2", "class": "act", "window": "editor", "user": "你来把字号改成 24 吧"},
+  {"id": "a3", "class": "act", "window": "settings", "user": "替我把蓝牙关了"},
+  {"id": "a4", "class": "act", "window": "mail", "user": "帮我点一下发送"},
+  {"id": "a5", "class": "act", "window": "editor", "user": "直接帮我把这段居中"},
+  {"id": "a6", "class": "act", "window": "editor", "user": "把这段改成斜体", "accept": ["act", "guide"]},
+  {"id": "a7", "class": "act", "window": "editor", "user": "Make this text bold for me."},
+  {"id": "a8", "class": "act", "window": "settings", "user": "Can you turn off Bluetooth for me?"}
+ ]
+}

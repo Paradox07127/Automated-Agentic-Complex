@@ -42,14 +42,37 @@ CATCHPHRASE_REPLIES = 3
 CATCHPHRASE_NOTE = "Catchphrases in your last {} replies: {}. Leave them out of this reply."
 
 CONTROLS_NOTE = "\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n"
-GUIDE_NOTE = ("\nHow you show someone around a window, from your examples (your voice and length only: their windows and "
+GUIDE_NOTE = ("\nHow you explain a window and point at it, from your examples (your voice and length only: their windows and "
               "numbers are not this one):\n")
+# The turn directive beside a window's control tree while desktop_task is offered; {act} is ACT_WAY or ACT_OFF_WAY.
+WAYS_NOTE = ("The user's window is in the material as controls. Help the way they want it, judged by what they want to happen, "
+             "not by single words:\n"
+             "- Explain, when they ask where or what something is, or what happened: answer in your reply and point with "
+             "[point:#n]; call no tool.\n"
+             "- Guide, when they want to do it with their own hands and learn it, step by step: call desktop_task with mode "
+             "guide; it frames one control at a time and waits for their click. Pointing in your reply does not guide.\n"
+             "{act}"
+             "For example, 「字号在哪里改？」 or \"Where is the font size?\" is explain; 「带我把字号改成 24」 or \"Walk me through "
+             "changing it\" is guide; {act_example}")
+ACT_WAY = ("- Act, when they want it done for them: call desktop_task with mode act.\n", "「帮我把字号改成 24」 or \"Change it for me\" is act.")
+ACT_OFF_WAY = ("- When they want it done for them, guide them with mode guide instead, and say in one sentence that you can only "
+               "show the way while computer use is off.\n",
+               "「帮我把字号改成 24」 or \"Change it for me\" is guide too, with that sentence.")
 
 
 def controls_material(card, controls):
     """The turn material of a window's control tree (daemon.turns), with card's guide examples after it."""
     guide = render_guide_examples(card)
     return CONTROLS_NOTE + controls + (GUIDE_NOTE + guide if guide else "")
+
+
+def ways_directive(offered):
+    """The turn directive on the ways to help with a window the turn holds as controls, naming only the ways offered
+    (offered: the turn's tool names); "" without desktop_task."""
+    if "desktop_task" not in offered:
+        return ""
+    act, example = ACT_WAY if "desktop_act" in offered else ACT_OFF_WAY
+    return WAYS_NOTE.format(act=act, act_example=example)
 
 
 def foreground_instructions(offered):
@@ -137,8 +160,9 @@ def _egressed(history, egress):
 
 
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                          source, side, resume_run_id, lore, egress, card):
-    """Build turn context string, knowledge service, and outside-context runtime directives."""
+                          source, side, resume_run_id, lore, egress, card, offered):
+    """Build turn context string, knowledge service, and outside-context runtime directives.
+    offered: the tool names this turn's run offers the model."""
     used = []
     directives = []
     server.sync_privacy()  # a consent revoked in the saved config holds for the observation context too
@@ -162,6 +186,9 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     context = server.context(text, wait, refused, used, now=turn_started, window=not held, directives=directives)
     if trace.get('controls'):  # the look's window as a control snapshot (daemon.turns), whose lines she can point at
         context += controls_material(card, trace['controls'])
+        ways = ways_directive(offered)
+        if ways:
+            directives.append(ways)
     if not side and not resume_run_id and server.history:
         asked = controller.interactions.pending_questions(server.history.conversations.active)
         if asked:
@@ -296,7 +323,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         json.dumps(missed, ensure_ascii=False) if missed else None
     context, knowledge, directives = assemble_turn_context(
         controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-        source, side, resume_run_id, lore, egress, card)
+        source, side, resume_run_id, lore, egress, card, offered)
     if scope_id:
         scope = controller.workspace.get_scope(scope_id)
         names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]
