@@ -3,6 +3,8 @@
 each from a chosen worktree, with the shell's pages from vite. Open http://127.0.0.1:48780/; see docs/development.md.
 Arguments are passed on to the shell after the default ones (SHELL_ARGS), except the console's own:
   --release-renderer  the release renderer build (macOS; Windows has one build, so it changes nothing there)
+  --attention         leaves --no-attention out of the default arguments: the shell then reads the user's windows and
+                      input as the app does, which her giving way, window scene and press reports need
   --python PATH       the Python agentd runs with (default: on macOS the main checkout's agent/.venv; on Windows
                       $AGENTD_PYTHON, else the main checkout's agent\\.venv\\Scripts\\python.exe)
   --catalog PATH      the character library (default: the console's own copy of the release profile's library, or an
@@ -766,7 +768,11 @@ def main(argv=None):
         CONFIG = SUPPORT_DIR / 'config.json'
         for name, component in COMPONENTS.items():
             component.log = tmp / f'{name}.log'
-    args = SHELL_ARGS + own
+    defaults = list(SHELL_ARGS)
+    if '--attention' in own:
+        own.remove('--attention')
+        defaults.remove('--no-attention')
+    args = defaults + own
     try:
         check_isolated(SUPPORT_DIR, STATE_DIR, AGENTD_PORT, args)
     except Refused as e:

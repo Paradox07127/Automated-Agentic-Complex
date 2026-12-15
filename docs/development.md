@@ -59,7 +59,7 @@ config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支�
 
 日志在主检出的 `.local/cache/dev-console/`：`web.log`、`shell.log`（构建步骤和 Electron 的输出），以及外壳支持目录下的 `support/logs/companion.log`（页面来源记作 `DEV_WEB …`）、`agentd.log`、`avatar.log`（渲染器）和 `helper.log`。开发控制台里都能看。
 
-开发控制台自己的参数（不传给外壳）：`--help`；`--release-renderer`；`--python <路径>`，agentd 用的 Python；`--catalog <current.json>`，角色库（默认是发行配置所指角色库在主检出 `.local/dev-library/` 里的副本，公开配置不指角色库时是那里的一个空角色库：开发控制台里导入的角色、动作和服装只写进这里）；`--check`，见下。外壳或 agentd 起不来时，开发控制台在终端打一行 `dev console: …` 说明原因，然后以 1 退出。
+开发控制台自己的参数（不传给外壳）：`--help`；`--release-renderer`；`--attention`，默认参数里不带 `--no-attention`，外壳像 app 一样读用户的窗口和输入（让路、窗口场景和按下回报要它）；`--python <路径>`，agentd 用的 Python；`--catalog <current.json>`，角色库（默认是发行配置所指角色库在主检出 `.local/dev-library/` 里的副本，公开配置不指角色库时是那里的一个空角色库：开发控制台里导入的角色、动作和服装只写进这里）；`--check`，见下。外壳或 agentd 起不来时，开发控制台在终端打一行 `dev console: …` 说明原因，然后以 1 退出。
 
 ```sh
 python3 -I tools/dev/dev_console.py --check [--catalog <current.json>] [外壳参数…]
