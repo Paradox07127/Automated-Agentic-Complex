@@ -287,6 +287,31 @@ class ActTest(unittest.TestCase):
         self.assertTrue(self.guide.before_act("snap-1", "3"))
         self.assertAlmostEqual(self.now[0], 1.5)
 
+    def test_once_she_sets_out_for_its_place_the_act_waits_up_to_six_seconds(self):
+        self.guide.attend(lambda: True)
+        self.hooks.append(lambda: self.guide.arrived(self.changes[-1], on_way=True))
+        self.assertTrue(self.guide.before_act("snap-1", "3"))
+        self.assertAlmostEqual(self.now[0], 6.0)
+
+    def test_her_arrival_after_she_set_out_ends_the_wait_then(self):
+        self.guide.attend(lambda: True)
+        self.hooks += [lambda: self.guide.arrived(self.changes[-1], on_way=True)] + [lambda: None] * 59 \
+            + [lambda: self.guide.arrived(self.changes[-1])]
+        self.assertTrue(self.guide.before_act("snap-1", "3"))
+        self.assertAlmostEqual(self.now[0], 3.0)
+
+    def test_an_act_on_a_place_she_set_out_for_before_it_waits_up_to_six_seconds_too(self):
+        self.guide.attend(lambda: True)
+        self.guide.show("snap-1", "3")
+        self.guide.arrived(self.changes[-1], on_way=True)
+        self.guide.before_act("snap-1", "3")
+        self.assertAlmostEqual(self.now[0], 6.0)
+        self.guide.after_act()
+        self.guide.clear("guide_end")
+        self.now[0] = 0.0
+        self.guide.before_act("snap-1", "3")
+        self.assertAlmostEqual(self.now[0], 1.5, msg="a new pointing waits as long as before she set out")
+
     def test_with_no_one_to_arrive_or_her_hidden_it_waits_for_the_pointers_flight_alone(self):
         self.assertTrue(self.guide.before_act("snap-1", "3"))
         self.assertAlmostEqual(self.now[0], 0.35)

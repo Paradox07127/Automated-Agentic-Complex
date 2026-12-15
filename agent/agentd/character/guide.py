@@ -16,6 +16,7 @@ DRAW_MS = 350
 LINGER = 6.0  # seconds all stays up after the turn ends, or after the last place shown since
 MAX_TEXT = 80  # characters of a box's text the shell takes
 ACT_WAIT = 1.5  # seconds an act waits for her to get to its place
+ACT_ON_WAY = 6.0  # once she set out for its place (stands up, walks), an act waits this long, then goes as if she were there
 ACT_POLL = 0.05  # seconds between looks at whether the turn still runs while an act waits
 ACT_LINGER = 0.6  # seconds an act's place stays up after the act
 ACT_SPOT = 24  # points of the box around an act's x, y
@@ -32,6 +33,7 @@ class Guide:
         self._present = None  # attend's; None: no one tells her arrival
         self._arrival = None  # {"window_id", "rect", "event"} of the place an act waits for her at
         self._here = None  # window id she last got to in this pointing
+        self._on_way = None  # (window id, rect) of the place she last set out for and has not got to
         self._acting = None  # n of the place of the act running now
         self._lock = threading.Lock()
         self._ids = itertools.count(1)
@@ -108,17 +110,24 @@ class Guide:
         """present() -> whether she is on stage to go to a place; from then on an act waits for her arrival there."""
         self._present = present
 
-    def arrived(self, place):
-        """The Director's: she stands looking at place, as on_change gave it."""
+    def arrived(self, place, on_way=False):
+        """The Director's: she stands looking at place, as on_change gave it; on_way: she only set out for it."""
         with self._lock:
-            self._here = place["window_id"]
             arrival = self._arrival
-            if arrival is not None and (arrival["window_id"], arrival["rect"]) == (place["window_id"], place["rect"]):
+            there = arrival is not None and (arrival["window_id"], arrival["rect"]) == (place["window_id"], place["rect"])
+            if on_way:
+                self._on_way = (place["window_id"], place["rect"])
+                if there:
+                    arrival["seconds"] = ACT_ON_WAY
+                return
+            self._here, self._on_way = place["window_id"], None
+            if there:
                 arrival["event"].set()
 
     def before_act(self, snapshot_id, element_id=None, client=None, point=None, is_current=lambda: True):
         """Frames an act's place, element_id's control or the ACT_SPOT box around point (window-local x, y), and moves
-        the pointer to it; returns once she got there, after ACT_WAIT, or once is_current() is False. It waits DRAW_MS
+        the pointer to it; returns once she got there, after ACT_WAIT (ACT_ON_WAY once she set out), or once is_current()
+        is False. It waits DRAW_MS
         alone when no one tells her arrival, she is hidden or she got to this window before in this pointing. False,
         framing nothing and at once, when the snapshot is gone or the line has no place."""
         client = client or self.client
@@ -135,9 +144,9 @@ class Guide:
         if place is None:
             return False
         try:
-            deadline = self._clock() + arrival["seconds"]
+            start = self._clock()
             while not arrival["event"].is_set() and is_current():
-                left = deadline - self._clock()
+                left = start + arrival["seconds"] - self._clock()
                 if left <= 0:
                     break
                 self._wait(arrival["event"], min(left, ACT_POLL))
@@ -172,7 +181,7 @@ class Guide:
                 self._acting = place["n"]
                 arrival.update(window_id=place["window_id"], rect=dict(rect), seconds=DRAW_MS / 1000)
                 if present and self._here != place["window_id"]:
-                    arrival["seconds"] = ACT_WAIT
+                    arrival["seconds"] = ACT_ON_WAY if self._on_way == (place["window_id"], rect) else ACT_WAIT
                     self._arrival = arrival
             for older in self._places:
                 older["pointer"] = False
@@ -217,7 +226,7 @@ class Guide:
         with self._lock:
             self._cues.clear()
             self._settled = False
-            self._here = None
+            self._here = self._on_way = None
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None

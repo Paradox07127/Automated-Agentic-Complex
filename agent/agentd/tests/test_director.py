@@ -14,10 +14,12 @@ import support  # noqa: F401
 
 from character import director, routine  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
+from character.guide import Guide  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.body_state import BodyState  # noqa: E402
+from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
 from test_motion_chooser import transitions_pack  # noqa: E402
 from test_spatial import PACK, T0, Prefer, Quiet, SpatialCase, local_pack, situation, traced  # noqa: E402
 from test_trace_format import sample  # noqa: E402
@@ -1679,7 +1681,7 @@ class ArrivedTest(DirectedCase):
         self.seq = 0
         self.scene(510)
         self.arrivals = []
-        self.spatial.director.arrived = self.arrivals.append
+        self.spatial.director.arrived = lambda place, on_way=False: None if on_way else self.arrivals.append(place)
 
     def place(self, window_id=101, rect=CONTROL):
         return {"window_id": window_id, "rect": dict(rect), "target": {"pid": 4, "window_id": window_id}}
@@ -1741,6 +1743,239 @@ class ArrivedTest(DirectedCase):
                 self.step(**over)
                 self.step(**over)
                 self.assertEqual(self.arrivals, [])
+
+
+SIT_EXIT = 1.5  # seconds of rising_pack's seat exit
+
+
+def rising_pack(root):
+    """The demo pack in root with an exit on its seat use: sit_exit, which starts seated and ends standing."""
+    pack = Path(root) / "rising"
+    shutil.copytree(PACK, pack)
+
+    def edit(name, change):
+        path = pack / name
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        change(doc)
+        path.write_text(json.dumps(doc), encoding="utf-8")
+    edit("actor/manifest.json", lambda d: d["clips"].append({"name": "sit_exit", "length": SIT_EXIT, "loop": False}))
+    edit("animation/palette-contract.json", lambda d: d["clips"].append({"name": "sit_exit", "loop": False}))
+    edit("interaction/motion-metadata.json",
+         lambda d: d["clips"].update(sit_exit={"stance_start": "sit", "stance_end": "stand"}))
+    edit("interaction/affordance-uses.json", lambda d: d["uses"][0].update(exit="sit_exit"))
+    return pack
+
+
+class GuideRiseTest(DirectedCase):
+    """Seated on the floor, a place she would walk to stands her up through her seat's exit first; she walks once she
+    stands and points once she is there, and stays standing through the places that follow. Near the place, or where she
+    cannot stand up, she looks from her seat and has arrived."""
+
+    scene, point, guided = GuideTest.scene, GuideTest.point, GuideTest.guided
+    place = ArrivedTest.place
+    run_clock = SeatedThinkTest.run_clock
+
+    def setUp(self):
+        super().setUp()
+        self.spatial.body_state.update(body())
+        self.seq = 0
+        self.scene(510)
+        self.directed()
+        self.arrivals, self.on_way = [], []
+        self.spatial.director.arrived = lambda place, on_way=False: (self.on_way if on_way else self.arrivals).append(
+            place)
+
+    def seat(self, pack=None, target=None):
+        """Her routine sits her down, on the floor or on target, with pack's chooser (rising_pack's by default), and her
+        seat's enter plays."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.use_motion(MotionChooser(pack or rising_pack(root)))
+        self.spatial._enter = False  # no entrance
+        self.flush()
+        self.use(Prefer(*([target] if target else [])))
+        self.do("quiet_sit")
+        [sit] = [m for m in self.sent if m["type"] == "sit"]
+        self.assertEqual(sit["target"], target)
+        self.run_clock(2)
+        self.step(0)
+        self.assertEqual(self.spatial.posture(), "sit")
+        return sit["behavior_id"]
+
+    def rises(self, sit):
+        return [c[1] for c in self.cancels() if c[0] == sit]
+
+    def test_seated_a_place_she_would_walk_to_stands_her_up_then_she_walks_and_points(self):
+        sit = self.seat()
+        del self.unity[sit]  # the renderer answers her sit's end once it has stood her up through the seat's exit
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            self.point()
+            self.step()
+            self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+            self.assertEqual(self.rises(sit), ["expired"], "her sit ends: the renderer stands her up")
+            self.assertEqual((self.on_way, self.arrivals), ([self.place()], []))
+            self.step(0)
+            self.assertEqual(len(self.guided()), 1, "no walk while she is still seated")
+            self.run_clock(0.5)
+            self.step(0)
+            self.assertEqual(len(self.guided()), 1, "no walk before the renderer stood her up")
+            self.receipt(sit, "cancelled")
+            self.step(0)
+            walk = self.guided()[1]
+            self.assertEqual((walk["type"], walk["target"]["x"]), ("short_walk", 400))
+            self.assertEqual(self.arrivals, [], "not while she walks")
+            self.receipt(walk["behavior_id"], "completed")
+            self.step()
+            point = self.guided()[2]
+            self.assertEqual((point["type"], point["clip"]), ("perform", {"id": "point"}))
+            self.assertEqual((self.on_way, self.arrivals), ([self.place()] * 2, [self.place()]))
+        self.assertValid()
+
+    def test_seated_near_the_place_or_half_her_screen_from_it_she_looks_from_her_seat(self):
+        for middle in (150, 680):
+            with self.subTest(middle=middle):
+                self.setUp()
+                sit = self.seat()
+                self.scene(middle)
+                self.point()
+                self.step()
+                self.step()
+                self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+                self.assertEqual((self.rises(sit), self.spatial.posture()), ([], "sit"))
+                self.assertEqual((self.on_way, self.arrivals), ([], [self.place()]))
+
+    def test_where_she_cannot_stand_up_she_looks_from_her_seat_and_has_arrived(self):
+        def no_exit():
+            return self.seat(PACK)
+
+        def on_a_window():
+            self.spatial.body_state.update(body(tops=[(101, True, True)], rev=2))
+            return self.seat(target={"kind": "window", "window_id": 101, "side": None})
+
+        def seated_by_the_renderer():
+            self.seat()
+            sit = next(r for r in self.spatial.active.values() if r["behavior"]["type"] == "sit")
+            self.spatial.cancel(sit, "expired", "test")
+            self.flush()
+            self.spatial.body_state.update(body("seat", rev=2))
+            self.step(0)
+            return sit["behavior"]["behavior_id"]
+
+        def entering():
+            sit = self.seat()
+            self.spatial.active[sit]["phase"] = "prepared"  # her seat's enter still plays
+            return sit
+
+        def one_shot_over_it():
+            sit = self.seat()
+            self.spatial.performing = lambda: True
+            return sit
+
+        cases = (no_exit, on_a_window, seated_by_the_renderer, entering, one_shot_over_it)
+        for arrange in cases:
+            with self.subTest(case=arrange.__name__):
+                self.setUp()
+                sit = arrange()
+                before = self.rises(sit)
+                self.point()
+                self.step()
+                self.step()
+                self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+                self.assertEqual((self.rises(sit), self.spatial.posture()), (before, "sit"))
+                self.assertEqual((self.on_way, self.arrivals), ([], [self.place()]))
+
+    def test_through_the_places_of_one_task_she_stands_up_once_and_stays_standing(self):
+        sit = self.seat()
+        self.point()
+        self.step()
+        self.run_clock(0.5)
+        self.step(0)
+        self.receipt(self.guided()[1]["behavior_id"], "completed")
+        self.step()
+        self.point(window_id=202)
+        self.step()
+        self.spatial.director.guided(None)  # a gap between two acts of one task
+        self.step()
+        self.assertEqual(self.spatial.director.level, "idle")
+        self.do("quiet_sit")
+        self.do("quiet_sit", 5)
+        self.point(rect={**CONTROL, "y": 90})
+        self.step()
+        self.spatial.director.guided(None)
+        self.step()
+        self.assertEqual(self.rises(sit), ["expired"])
+        self.assertEqual([m["type"] for m in self.sent if m["type"] in director.SEATED], ["sit"], "no sit between them")
+        self.assertEqual(self.spatial.posture(), "stand")
+        self.step(director.GUIDE_STAND)
+        self.do("quiet_sit")
+        self.assertEqual([m["type"] for m in self.sent if m["type"] in director.SEATED], ["sit"] * 2,
+                         "her routine sits her down again once the task is a while over")
+        self.assertValid()
+
+    def test_once_the_pointing_ends_she_does_not_walk_back(self):
+        self.seat()
+        self.point()
+        self.step()
+        self.run_clock(0.5)
+        self.step(0)
+        walk = self.guided()[1]
+        self.receipt(walk["behavior_id"], "completed")
+        self.step()
+        count = len(self.sent)
+        self.spatial.director.guided(None)
+        for _ in range(5):
+            self.run_clock(1)
+            self.step(0)
+        self.assertEqual([m["type"] for m in self.sent[count:]
+                          if m["type"] in ("short_walk", "hold_window_edge") + director.SEATED], [])
+
+    # an act's wait (Guide.before_act) on her polls
+
+    def wait(self, event, seconds):
+        """Guide's wait on the test clock: the motion clock's wakes and a poll each second run meanwhile, and the renderer
+        ends her guide walk once it walked WALK_S."""
+        if event.is_set():
+            return True
+        self.now = round(self.now + seconds, 3)
+        self.spatial.motion_step()
+        self.flush()
+        if self.now - self.polled >= 1.0 - 1e-9:
+            self.polled = self.now
+            self.step(0)
+        walk = next((m for m in self.guided() if m["type"] == "short_walk"), None)
+        if walk is not None and walk["behavior_id"] in self.unity:
+            self.walked = self.walked if self.walked is not None else self.now
+            if self.now - self.walked >= WALK_S:
+                self.receipt(walk["behavior_id"], "completed")
+        return event.is_set()
+
+    def act(self):
+        """Guide's act on window 101's control 3, wired to her Director as agentd wires it: seconds it waited."""
+        FakeTimer.made = []
+        guide = Guide(lambda event, data: None, timer=FakeTimer, clock=lambda: self.now, wait=self.wait)
+        guide.client = FakeClient(observed(window_id=101))
+        guide.observe({"pid": 4, "window_id": 101})
+        guide.on_change(self.spatial.director.guided)
+        self.spatial.director.arrived = guide.arrived
+        guide.attend(lambda: True)
+        self.polled, self.walked, start = self.now, None, self.now
+        self.assertTrue(guide.before_act("snap-1", "3"))
+        return self.now - start
+
+    def test_an_act_waits_while_she_stands_up_and_walks_but_no_longer_than_its_longer_wait(self):
+        self.seat()
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            waited = self.act()
+            self.assertEqual([m["type"] for m in self.guided()], ["observe", "short_walk", "perform"])
+        self.assertTrue(1.5 < waited < 6.0, waited)
+        self.setUp()
+        self.seat()
+        self.spatial.body_state.update(body("seat", rev=2))  # the renderer never stands her up
+        self.assertAlmostEqual(self.act(), 6.0, places=3)
+        self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+
+
+WALK_S = 2.0  # seconds her guide walk takes in GuideRiseTest's act
 
 
 if __name__ == "__main__":

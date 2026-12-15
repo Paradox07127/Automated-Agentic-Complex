@@ -5,7 +5,10 @@ answers every behavior. Each outside condition but the cover changes at most twi
 levels that switches more often does so of agentd's own accord; the cover comes and goes within seconds, as windows do,
 and a pointing moves from place to place within seconds."""
 import datetime
+import math
 import random
+import shutil
+import tempfile
 import unittest
 
 import support  # noqa: F401
@@ -18,12 +21,14 @@ from character.returning import Return  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
-from test_spatial import PACK, SpatialCase, role  # noqa: E402
+from test_director import rising_pack  # noqa: E402
+from test_spatial import SpatialCase, role  # noqa: E402
 
 SEEDS = range(10)
 LENGTH = 600  # seconds of each sequence before every outside condition clears
 WINDOW = 10.0  # seconds in which one pair of levels switches at most SWITCHES times
 SWITCHES = 2
+TALK_GAP = 10.0  # seconds without a pointed place that end the talk of the places before them
 # seconds after every outside condition cleared by which she is on her own schedule again: the longest a level outlasts
 # what made it hold (a hold on her body nothing of the renderer's backs, LOCAL_BUSY_MAX), and two polls
 SETTLE = max(spatial.LOCAL_BUSY_MAX, spatial.GIVE_WAY_CLEAR, spatial.RETURN_WAIT) + 2 * spatial.POLL
@@ -36,12 +41,18 @@ PLACES = {"floor_seat": True, "window_tops": [], "edges": [],
 HER = {"x": 480, "y": 600, "w": 60, "h": 160}  # her body in the shell's window scene
 # the focus windows in that scene; 303, which the scene does not list, is out of her reach
 FRAMES = {101: {"x": 100, "y": 100, "w": 300, "h": 400}, 202: {"x": 700, "y": 100, "w": 250, "h": 400}}
+ROOT = tempfile.mkdtemp()  # the pack the worlds share
+PACK = rising_pack(ROOT)
+
+
+def tearDownModule():
+    shutil.rmtree(ROOT)
 
 
 class World(SpatialCase):
-    """Spatial with the demo pack's chooser, her real routine, the Director's facts, her return and the proactive gate,
-    driven one second at a time by the outside conditions of a seed, with what each poll and each behavior saw kept for
-    the properties."""
+    """Spatial with the demo pack's chooser, whose seat has an exit, her real routine, the Director's facts, her return
+    and the proactive gate, driven one second at a time by the outside conditions of a seed, with what each poll and each
+    behavior saw kept for the properties."""
 
     def setUp(self):
         super().setUp()
@@ -73,6 +84,7 @@ class World(SpatialCase):
         # (clock time, how, her level, whether the pointing held, whether the user held her body) of each guide
         # behavior cut short
         self.cuts = []
+        self.rises = []  # clock time of each end of her seat the guide level sent
         self.rev = 0
         self.body(None)
         self.polls = []  # one entry per poll of the sequence
@@ -116,6 +128,10 @@ class World(SpatialCase):
             elif message["event"] == "behavior" and not _guide(message) \
                     and (self.notes.get(message["replaces"]) or {}).get("guide"):
                 self.cuts.append((self.now, "replaced by " + message["type"], level, self.pointing, held))
+            if message["event"] == "behavior_cancel" and message["reason"] == "expired" and level == "guide" \
+                    and message["behavior_id"] in self.notes \
+                    and self.notes[message["behavior_id"]]["message"]["type"] in director.SEATED:
+                self.rises.append(self.now)  # the guide level ended her seat: she stands up
             if message["event"] == "behavior_cancel":
                 self.cancelled.add(message["behavior_id"])
             elif message["event"] == "behavior" and message["behavior_id"] not in self.notes:
@@ -526,6 +542,24 @@ class BehaviorPropertyTest(unittest.TestCase):
         self.assertGreater(cleared, 0, "no pointing ever cleared")
         self.assertGreater(sum(1 for _, w in worlds() for n in w.notes.values()
                                if n["guide"] and n["message"]["type"] == "short_walk"), 0, "no guide walk went out")
+
+    def test_through_one_talk_she_stands_up_at_most_once_and_does_not_sit_down_again(self):
+        """Seated where she would walk to a pointed place she stands up; from then until the end of the talk, the first
+        TALK_GAP without a pointed place, no seated behavior of hers starts and she stands up no more: the places of one
+        talk never sit her down and stand her up again."""
+        rises = 0
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                sits = [n["at"] for n in w.notes.values()
+                        if n["message"]["type"] in director.SEATED and not n["renewal"]]
+                pointed = [p["at"] for p in w.polls if p["pointing"]]
+                for at in w.rises:
+                    end = next((p["at"] for p in w.polls if p["at"] > at and not p["pointing"]
+                                and not any(p["at"] < t < p["at"] + TALK_GAP for t in pointed)), math.inf)
+                    self.assertEqual(([t for t in sits if at < t < end], [t for t in w.rises if at < t < end]),
+                                     ([], []), at)
+                rises += len(w.rises)
+        self.assertGreater(rises, 0, "she never stood up for a pointed place")
 
 
 if __name__ == "__main__":

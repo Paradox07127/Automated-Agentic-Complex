@@ -89,6 +89,9 @@ NEAR = 1.0
 FAR = 0.5
 STAY = 0.25
 POINT_WAIT = 6.0  # seconds past its clips' length her point still counts as playing, as Spatial's ONE_SHOT_WAIT
+# seconds after a pointing she stood up for ends in which no seated behavior starts: the next place of the same task, a
+# model's step later, finds her standing
+GUIDE_STAND = 30.0
 
 
 def _spec(kind, target, source, event, priority, channels, exits, intensity, lifetime, display_session=None,
@@ -262,7 +265,8 @@ class Director:
         self.interaction = preset(interaction_preset)
         self.state = state
         self.parked = lambda on: None  # told True when she becomes parked at an edge, False when that ends
-        self.arrived = lambda place: None  # told once per pointed place (guided's) when she stands looking at it
+        # told once per pointed place (guided's) when she stands looking at it, and with on_way as she sets out for it
+        self.arrived = lambda place, on_way=False: None
         self._rows = set()  # behavior ids the event rows sent and that still run
         # {name, ids, end}: the routine activity she plays, the behaviors it sent for it and, once its time is up, the
         # clock time of the loop boundary it ends at
@@ -305,6 +309,9 @@ class Director:
         # while she points: {place, first: no place came before it in this pointing, walked, pointed: her walk and her
         # point went out for it}
         self._guiding = None
+        # {sit: the record of the seat the guide level ended, stood: she stands since} while places are pointed to
+        self._rose = None
+        self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
 
     def guided(self, place):
         """Guide.on_change, from its thread: the place she points the user to, {window_id, rect (window-local),
@@ -457,7 +464,7 @@ class Director:
         since the last poll as she spent it."""
         self._loop_end = None
         self._track(s, now)
-        self._follow_guide()
+        self._follow_guide(now)
         sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
         self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
                              rate=self.interaction.need_rate, typing=s["typing"])
@@ -614,6 +621,8 @@ class Director:
             return "busy"
         if kind in SEATED and now - self._dropped_at < AFTER_DROP_STAND:
             return "dropped"
+        if kind in SEATED and now < self._stand_until:
+            return "stood"
         scopes = [("sent", slot)] if slot is not None else []
         scopes += [("intent", _identity(spec)), ("unsupported", kind, target and target["kind"], variant),
                    ("target", _target_key(kind, target))]
@@ -795,9 +804,10 @@ class Director:
             edge["told"].add(why)
             self.port.trace_refused(spec, why)
 
-    def _follow_guide(self):
+    def _follow_guide(self, now):
         """The pointing as Guide last told it: a new place gets its own look, walk and point; once there is none, the
-        guide level's look and walk end, and a point that plays plays to its end."""
+        guide level's look and walk end, a point that plays plays to its end, and after one she stood up for she stays
+        standing GUIDE_STAND."""
         place, guiding = self._asked, self._guiding
         if place == (guiding and guiding["place"]):
             return
@@ -805,6 +815,8 @@ class Director:
             self._guiding = {"place": place, "first": guiding is None, "walked": False, "pointed": False}
             return
         self._guiding = None
+        if self._rose is not None:
+            self._rose, self._stand_until = None, now + GUIDE_STAND
         for record in list(self.port.active.values()):
             if _guided(record) and record["behavior"]["type"] != "perform" and not record.get("exiting"):
                 self.port.cancel(record, "expired", "_follow_guide")
@@ -813,7 +825,8 @@ class Director:
         """The guide level: her eyes and head on the pointed place, at its window's middle when her window scene does
         not list that window; a walk to its window's side (_guide_walk); once she stands there looking, her pack's
         flat point, once for the place, which nothing of this level cuts; as it goes out, or then without one, she has
-        arrived. In a seat she stays there and has arrived once she looks."""
+        arrived. Seated where she would walk she stands up first (_guide_walk); in a seat she stays in she has arrived
+        once she looks."""
         guiding = self._guiding
         scene = self.port.window_scene.last
         found = _spot(scene, guiding["place"])
@@ -836,32 +849,62 @@ class Director:
     def _guide_walk(self, s, now, scene, spot, window):
         """Sends her walk to the side of the pointed place's window when it is on her screen, in her reach (NEAR, FAR,
         STAY) and none of hers went for this place yet: the side she stands on, else, in front of the window, the side
-        nearer the place, so that she crosses no side of it. Whether she stands where she stays; None in a seat."""
-        guiding, active = self._guiding, self.port.active.values()
-        if self.port.posture() in SEATED_POSTURES:
-            return None
-        if any(r["behavior"]["type"] in PARKED + SEATED for r in active):
+        nearer the place, so that she crosses no side of it. Seated where she would walk, she first stands up from a seat
+        she can leave (_leavable), once per pointing, and walks once the renderer's receipt ended that seat, which it
+        sends once she stood, and her posture stands. Guide hears she set out as her seat or her walk goes. Whether she
+        stands where she stays; None in a seat she stays in."""
+        guiding, active, rose = self._guiding, self.port.active.values(), self._rose
+        seated = self.port.posture() in SEATED_POSTURES
+        if rose is not None and not rose["stood"]:
+            if seated or rose["sit"]["phase"] not in c1.ENDED:
+                return False
+            rose["stood"] = True
+        stays = None if seated else True
+        if not seated and any(r["behavior"]["type"] in PARKED + SEATED for r in active):
             return False
         places = self.port.body_state.places
         span = places and places["walk"]["right_pt"] - places["walk"]["left_pt"]
         if guiding["walked"] or not span or window["display_id"] != scene["display_id"] or scene["her"] != "free":
-            return True
+            return stays
         body, frame = scene["body"], window["frame"]
         here, left, right = body["x"] + body["w"] / 2, frame["x"], frame["x"] + frame["w"]
         stand = left if here < left else right if here > right else left if spot["x"] - left < right - spot["x"] \
             else right
         least = body["w"] * NEAR if guiding["first"] else span * STAY
         if not least < abs(spot["x"] - here) < span * FAR or abs(stand - here) <= body["w"] * NEAR:
-            return True
+            return stays
         target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": scene["display_id"]}
         if not self.port.capable("short_walk", target) or self.port.forbidden("short_walk", target, False):
-            return True
+            return stays
+        seat = self._leavable() if seated else None
+        if seated and seat is None:
+            return None
         if s["typing"]:  # no walk starts while the user types: she waits for it to point from where she will stand
+            return False
+        if seat is not None:  # the renderer stands her up through her seat's exit as the sit ends
+            self.port.cancel(seat, "expired", "_guide_walk")
+            self._rose = {"sit": seat, "stood": False}
+            self.arrived(guiding["place"], on_way=True)
             return False
         admitted, reason, _ = self._offer(_spec("short_walk", target, *GUIDE, GUIDE_PRIORITY, ("full_body",),
                                                 GUIDE_EXITS, 0.5, GUIDE_WALK), s, now)
         guiding["walked"] = admitted
+        if admitted:
+            self.arrived(guiding["place"], on_way=True)
         return reason == "unsupported"
+
+    def _leavable(self):
+        """Her floor sit when she can stand up from it now, else None: none yet in this pointing, its enter played, no
+        one-shot plays over it, and her pack's seat use has an exit clip that ends standing. None on a window either, nor
+        in a seat the renderer gave her without a sit or a seated posture of her chooser's own."""
+        pack = self.port.chooser.pack if self.port.chooser is not None else None
+        end = (pack.seat_use or {}).get("exit") if pack is not None else None
+        sit = next((r for r in self.port.active.values() if r["behavior"]["type"] in SEATED), None)
+        if self._rose is not None or end not in (pack.lengths if pack is not None else ()) \
+                or pack.posture(end) != "stand" or sit is None or sit["behavior"]["target"] is not None \
+                or sit["phase"] != "running" or sit.get("exiting") or self.port.performing():
+            return None
+        return sit
 
     def _point(self, s, now):
         """Her pack's flat point (POINTS) on her base layer, its chain as the pack runs it; the place counts as pointed
@@ -1021,6 +1064,7 @@ class Director:
                 or self.port.switches.get("hold_free_walks", False) and _relocates(kind, target) \
                 or self.port.busy_on(kind, target, now) \
                 or kind in SEATED and now - self._dropped_at < AFTER_DROP_STAND \
+                or kind in SEATED and now < self._stand_until \
                 or not self._reachable(kind, target):  # busy whatever its trigger, which is not known yet here
             return False
         channels = set(TICKED[kind][0])
