@@ -12,6 +12,8 @@
   gap: 14px;
   min-width: 300px;
   padding: 14px 22px 14px 14px;
+  /* Solid: it may stand over the list's rows. */
+  background: var(--ef-hud-band);
   transform-origin: 50% 50%;
   transition: left 150ms linear, top 150ms linear, opacity 150ms var(--ef-ease-g-fade), visibility 0s linear 0s;
 }

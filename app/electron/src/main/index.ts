@@ -109,7 +109,7 @@ import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
-  c3Dip, c3Space, c3Transport, displayKeys, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
+  c3Dip, c3Space, c3Transport, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   chromiumSwitches, cpuSecondsReader, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
   pageWindowOptions, qualityGpus, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
 } from './platform/index.ts';
@@ -1866,7 +1866,8 @@ void app.whenReady().then(async () => {
   });
   // The panels' pages load from the scheme, and their ops are the main window's test cards' target.
   startDesktop();
-  if (helper && serve && shellPlatform() === 'mac') {
+  // Only macOS has privacy lists to drop the app into (platform/index.ts grantPrompts).
+  if (helper && serve && grantPrompts()) {
     const ask = async (op: string, params: Record<string, unknown> = {}) => {
       const r = await helper.request(op, params);
       return r.ok ? r.result : null;
