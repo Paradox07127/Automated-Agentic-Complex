@@ -1,7 +1,7 @@
 // `onboarding` ops of the bridge, re-exported by protocol.ts.
 
-/** 1 欢迎, 2 角色, 3 对话, 4 声音, 5 完成. */
-export type OnboardingStep = 1 | 2 | 3 | 4 | 5;
+/** 1 角色, 2 对话, 3 声音, 4 完成. */
+export type OnboardingStep = 1 | 2 | 3 | 4;
 /** A step passed with 下一步 is done, with 稍后再连 / 先不导入 skipped; one not passed that way is todo. */
 export type OnboardingResult = 'done' | 'skipped' | 'todo';
 /** home: the main window at 主页 (打开主窗口); talk: the desktop's 快速输入 beside her (和她聊几句). */
@@ -11,7 +11,7 @@ export interface OnboardingState {
   steps: Array<{ id: OnboardingStep; number: string; title: string; result: OnboardingResult }>;
   step: OnboardingStep;
   done: boolean;
-  /** Every step but 完成 goes on; 完成 only completes. */
+  /** Steps 1–3 go on; 完成 only completes. */
   canAdvance: boolean;
   characterName: string;
   completionError: string | null;

@@ -1,4 +1,4 @@
-// First-run step 角色: the roster switches her, 导入 adds packages through the character page's check and install, and an empty
+// First-run step 01: the roster switches her, 导入 adds packages through the character page's check and install, and an empty
 // library is skipped rather than finished.
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -17,12 +17,10 @@ function install() {
   return { list, switchTo, importPackage };
 }
 
-/** The guide on 角色. */
-async function mount() {
+function mount() {
   const root = createRootRoute({ component: OnboardingPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
   render(<><ToastHost /><RouterProvider router={router} /></>);
-  fireEvent.click(await screen.findByRole('tab', { name: '02 角色' }));
 }
 
 const guide = () => document.querySelector('[data-page="onboarding"]') as HTMLElement;
@@ -33,10 +31,10 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-describe('首次设置 · 角色', () => {
+describe('首次设置 · 01 角色', () => {
   it('shows a cell per installed character with the current one checked, and whether she is on the desktop', async () => {
     install();
-    await mount();
+    mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     const cells = within(roster).getAllByRole('radio');
@@ -49,7 +47,7 @@ describe('首次设置 · 角色', () => {
 
   it('a cell switches her through the bridge', async () => {
     const { switchTo } = install();
-    await mount();
+    mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     fireEvent.click(within(roster).getAllByRole('radio')[1] as HTMLElement);
@@ -59,7 +57,7 @@ describe('首次设置 · 角色', () => {
 
   it('导入 checks the picked packages, asks in the relation dialog and reads the roster again after the install', async () => {
     const { list, importPackage } = install();
-    await mount();
+    mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     const reads = list.mock.calls.length;
@@ -84,7 +82,7 @@ describe('首次设置 · 导入进度', () => {
       ...fake,
       character: { ...fake.character, importState: async () => running('validate', 0.35), onImport: (cb) => { push = cb; return () => {}; } },
     };
-    await mount();
+    mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     const progress = await screen.findByRole('status', { name: '导入进度' });
     expect(progress.textContent).toContain('jsspsi');
@@ -101,7 +99,7 @@ describe('首次设置 · 导入进度', () => {
   it('shows nothing for a motion import', async () => {
     const fake = createFakeBridge({ surface: 'onboarding', still: true });
     window.agenticComplex = { ...fake, character: { ...fake.character, importState: async () => ({ ...running('read', 0.2), kind: 'motion' }) } };
-    await mount();
+    mount();
     await screen.findByRole('radiogroup', { name: '角色名册' });
     expect(screen.queryByRole('status', { name: '导入进度' })).toBeNull();
   });
@@ -115,19 +113,19 @@ describe('首次设置 · 角色库为空', () => {
 
   it('says there is no character yet, and the one 下一步 goes on without one', async () => {
     installEmpty();
-    await mount();
+    mount();
     await within(document.body).findByText('还没有角色。导入一个角色包，角色就会出现在桌面上。');
-    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: /上一步/ }), bar().getByRole('button', { name: '下一步' })]);
+    expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '下一步' })]);
     fireEvent.click(bar().getByRole('button', { name: '下一步' }));
-    await waitFor(() => expect(guide().getAttribute('data-step')).toBe('3'));
+    await waitFor(() => expect(guide().getAttribute('data-step')).toBe('2'));
   });
 
   it('完成 says no character is chosen', async () => {
     installEmpty();
-    await mount();
+    mount();
     await within(document.body).findByText(/还没有角色。/);
-    fireEvent.click(screen.getByRole('tab', { name: '05 完成' }));
-    await waitFor(() => expect(guide().getAttribute('data-step')).toBe('5'));
+    fireEvent.click(screen.getByRole('tab', { name: '04 完成' }));
+    await waitFor(() => expect(guide().getAttribute('data-step')).toBe('4'));
     expect(guide().textContent).toContain('配置完成');
     expect(guide().textContent).toContain('未选择角色');
   });

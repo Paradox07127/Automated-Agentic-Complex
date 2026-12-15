@@ -8,10 +8,9 @@ import type { LocalKernel } from './useGuideSettings';
 
 /** The step each view opens on; the steps before it count as passed. */
 const STEP: Record<string, number> = {
-  char: 2, 'char-empty': 2,
-  chat: 3, 'chat-ok': 3, 'chat-off': 3, 'chat-key': 3, 'chat-local': 3, 'chat-login': 3, 'agentd-off': 3,
-  voice: 4, 'voice-loading': 4, 'voice-nochar': 4, 'voice-novoice': 4, 'voice-granted': 4,
-  done: 5, 'done-todo': 5,
+  chat: 2, 'chat-ok': 2, 'chat-off': 2, 'chat-key': 2, 'chat-local': 2, 'chat-login': 2, 'agentd-off': 2,
+  voice: 3, 'voice-loading': 3, 'voice-nochar': 3, 'voice-novoice': 3, 'voice-granted': 3,
+  done: 4, 'done-todo': 4,
 };
 
 const CONNECTED = new Set(['chat-ok', 'voice', 'voice-loading', 'voice-nochar', 'voice-novoice', 'voice-granted', 'done']);

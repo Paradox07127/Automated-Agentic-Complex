@@ -107,21 +107,6 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
-.choices[data-large] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: var(--ef-sp-4) 0 0;
-}
-
-.choices[data-large] .choice {
-  min-height: 104px;
-  padding: var(--ef-sp-16) var(--ef-sp-24);
-}
-
-.choices[data-large] b {
-  font-size: var(--ef-fs-title-1);
-  line-height: 26px;
-}
-
 /* The running download: the bar takes the column, the percentage its end. */
 .load {
   display: flex;
@@ -501,10 +486,6 @@
 
   .pair > :only-child {
     grid-column: 1 / -1;
-  }
-
-  .choices[data-large] .choice {
-    min-height: 88px;
   }
 
   .rc {

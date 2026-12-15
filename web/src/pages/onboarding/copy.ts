@@ -21,19 +21,18 @@ export const backendIndicator = (status: GuideBackendStatus): { tone: VisualStat
 
 interface StepCopy {
   /** The step's key in the onboarding table: its cell's name, title and lead. */
-  id: 'welcome' | 'char' | 'chat' | 'voice' | 'done';
+  id: 'char' | 'chat' | 'voice' | 'done';
   icon: IconName;
 }
 
 export const STEPS: Record<OnboardingStep, StepCopy> = {
-  1: { id: 'welcome', icon: 'star' },
-  2: { id: 'char', icon: 'user' },
-  3: { id: 'chat', icon: 'g-chat' },
-  4: { id: 'voice', icon: 'voice' },
-  5: { id: 'done', icon: 'check' },
+  1: { id: 'char', icon: 'user' },
+  2: { id: 'chat', icon: 'g-chat' },
+  3: { id: 'voice', icon: 'voice' },
+  4: { id: 'done', icon: 'check' },
 };
 
-export const STEP_IDS: OnboardingStep[] = [1, 2, 3, 4, 5];
+export const STEP_IDS: OnboardingStep[] = [1, 2, 3, 4];
 
 /** The closing screen's title and line: whether she is on the desktop and can talk. */
 export function doneCopy(name: string | null, talks: boolean): { title: string; lead: string } {

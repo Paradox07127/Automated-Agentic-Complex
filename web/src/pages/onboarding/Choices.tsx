@@ -10,10 +10,10 @@ export interface Choice {
   disabled?: boolean;
 }
 
-/** A pick among equal cells, all in view: the language, the kernel. */
-export function Choices({ label, value, options, disabled, large, onChange }: { label: string; value: string; options: Choice[]; disabled?: boolean; large?: boolean; onChange: (value: string) => void }) {
+/** A pick among equal cells, all in view: the kernel. */
+export function Choices({ label, value, options, disabled, onChange }: { label: string; value: string; options: Choice[]; disabled?: boolean; onChange: (value: string) => void }) {
   return (
-    <div className={styles.choices} role="radiogroup" aria-label={label} data-large={large || undefined}>
+    <div className={styles.choices} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} disabled={disabled || o.disabled} className={styles.choice} onClick={() => o.value !== value && onChange(o.value)}>
           <b>{o.label}</b>

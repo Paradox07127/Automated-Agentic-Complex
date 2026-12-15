@@ -1,18 +1,17 @@
-// The first-run guide's flow and its `onboarding.*` value: 01 欢迎 → 02 角色 → 03 对话 → 04 声音 → 完成, each step done, skipped or not
+// The first-run guide's flow and its `onboarding.*` value: 01 角色 → 02 对话 → 03 声音 → 完成, each step done, skipped or not
 // reached; and the session hook commands and `<support>/bin` scripts the shell gives the settings.
 import type { ShellPlatform } from './config.ts';
 import { i18n } from './i18n.ts';
 
-const STEPS = [{ id: 1, number: '01', title: 'welcome' }, { id: 2, number: '02', title: 'operator' }, { id: 3, number: '03', title: 'chat' },
-  { id: 4, number: '04', title: 'voice' }, { id: 5, number: '05', title: 'finish' }] as const;
+const STEPS = [{ id: 1, number: '01', title: 'operator' }, { id: 2, number: '02', title: 'chat' }, { id: 3, number: '03', title: 'voice' },
+  { id: 4, number: '04', title: 'finish' }] as const;
 
-export const LAST = STEPS.length;
+const LAST = STEPS.length;
 
 export type StepResult = 'done' | 'skipped' | 'todo';
 
 /** The setting ids the guide's rows save through `settings.save`; it refuses the others. */
-export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['uiLang', 'rnd.quality', 'plugins.light_ai', 'plugins.harness_bridge', 'mute',
-  'hk_ptt']);
+export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['rnd.quality', 'plugins.light_ai', 'plugins.harness_bridge', 'mute', 'hk_ptt']);
 
 const WINDOWS_HOOK = 'agentic-complex-hook.cmd';
 
@@ -86,7 +85,7 @@ export class OnboardingModel {
   /** The results of the steps passed with 下一步, by step id. */
   private results = new Map<number, StepResult>();
 
-  /** Every step but 完成 goes on; 完成 only completes. */
+  /** Steps 1–3 go on; 完成 only completes. */
   get canAdvance(): boolean {
     return !this.completed && this.step < LAST;
   }

@@ -109,7 +109,6 @@ export interface Resources {
     },
     "onboarding": {
       "steps": {
-        "welcome": "欢迎",
         "operator": "角色",
         "chat": "对话",
         "voice": "声音",
@@ -5247,11 +5246,6 @@ export interface Resources {
       "notRestarted": "后台服务尚未重启完成，账号配置暂为只读，可稍后点击「重新连接」"
     },
     "steps": {
-      "welcome": {
-        "label": "欢迎",
-        "title": "欢迎使用 Agentic Complex",
-        "lead": "先选界面语言，再依次设置角色、对话和声音。每一步都可以跳过，以后在「设置」里补上。"
-      },
       "char": {
         "label": "角色",
         "title": "选择角色",

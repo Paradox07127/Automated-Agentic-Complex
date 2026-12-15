@@ -37,11 +37,6 @@
     "notRestarted": "The background service hasn’t finished restarting. Account settings are read-only for now; click “Reconnect” later."
   },
   "steps": {
-    "welcome": {
-      "label": "Welcome",
-      "title": "Welcome to Agentic Complex",
-      "lead": "Pick a display language, then set up your Operator, chat and voice. You can skip any step and finish it later in Settings."
-    },
     "char": {
       "label": "Operator",
       "title": "Choose an Operator",

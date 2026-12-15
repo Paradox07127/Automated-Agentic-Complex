@@ -1,8 +1,7 @@
 import type { Demo } from '../../shell/types';
 
 export const demos: Demo[] = [
-  { name: 'default', params: {} }, // 欢迎：界面语言
-  { name: 'char', params: { demo: 'char' } }, // 角色：名册、在桌面上、画质
+  { name: 'default', params: {} }, // 角色：名册、在桌面上、画质
   { name: 'char-empty', params: { demo: 'char-empty' } }, // 名册空：先不导入
   { name: 'chat', params: { demo: 'chat' } }, // 对话：Pi，还没有连接
   { name: 'chat-ok', params: { demo: 'chat-ok' } }, // 已连上

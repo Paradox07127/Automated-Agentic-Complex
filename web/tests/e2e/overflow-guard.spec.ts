@@ -27,7 +27,6 @@ const PAGES = [
   'character?pane=voice',
   'character?pane=mmd',
   'onboarding',
-  'onboarding?demo=char',
   'onboarding?demo=chat-ok',
   'onboarding?demo=voice',
   ...['general', 'behavior', 'render', 'perm', 'kernel', 'privacy', 'keys', 'about'].map((g) => `settings?plugins=all&group=${g}`),

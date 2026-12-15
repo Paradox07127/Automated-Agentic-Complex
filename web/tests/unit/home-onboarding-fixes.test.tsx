@@ -44,7 +44,7 @@ describe('主页 · 圆盘', () => {
   });
 });
 
-describe('首次设置 · 角色', () => {
+describe('首次设置 · 01 角色', () => {
   it('shows a failed roster read with 重试, not 还没有角色, and reads again on 重试', async () => {
     const fake = createFakeBridge({ surface: 'onboarding', still: true });
     let fail = true;
@@ -56,7 +56,6 @@ describe('首次设置 · 角色', () => {
     const root = createRootRoute({ component: OnboardingPage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
     render(<RouterProvider router={router} />);
-    fireEvent.click(await screen.findByRole('tab', { name: '02 角色' }));
     const bar = await screen.findByText(/读取名册失败/);
     const alert = bar.closest('[role="alert"]') as HTMLElement;
     expect(screen.queryByText(/还没有角色/)).toBeNull();

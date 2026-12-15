@@ -239,7 +239,7 @@ export function StepVoice({ g, v, her }: { g: GuideSettings; v: GuideVoice; her:
   const { t } = useTranslation('onboarding');
   const voice = usePlugins().voice;
   return (
-    <Frame n={4}>
+    <Frame n={3}>
       {g.talks && voice ? (
         <>
           <SetSection title={t('voice.hers')}>

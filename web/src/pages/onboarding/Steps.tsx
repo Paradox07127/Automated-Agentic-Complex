@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type OnboardingStep } from '../../bridge';
-import { tKey, UI_LANGUAGES } from '../../i18n';
+import { tKey } from '../../i18n';
 import { hotkeyText } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import type { VisualStateKey } from '../../domain/states';
@@ -29,7 +29,6 @@ import { SetSection } from '../settings/SetSection';
 import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
 import { backendIndicator, doneCopy } from './copy';
-import { Choices } from './Choices';
 import { KernelRow } from './KernelRow';
 import { blockerText, type GuideSettings } from './useGuideSettings';
 import { backendReachable } from './useGuideBackend';
@@ -76,26 +75,6 @@ function DrawnHead({ id }: { id: string }) {
       <ellipse cx="60" cy="86" rx="17" ry="20" fill={`hsl(${h} 20% 86%)`} fillOpacity=".85" />
       <path d="M42 76c6-15 28-17 36-2-9-4-24-6-36 2z" fill={`hsl(${h} 35% 60%)`} />
     </svg>
-  );
-}
-
-/** 欢迎: the display language, taken at once by every window. */
-export function StepWelcome() {
-  const { model, native } = useSettings();
-  const value = String(model.value('uiLang') ?? 'system');
-  return (
-    <Frame n={1}>
-      <SetSection title={labelOf('uiLang')}>
-        <Choices
-          large
-          label={labelOf('uiLang')}
-          value={value}
-          disabled={!native}
-          options={['system', ...UI_LANGUAGES].map((v) => ({ value: v, label: tKey(`settingsItems:options.ui_language.${v}`) }))}
-          onChange={(v) => model.set('uiLang', v)}
-        />
-      </SetSection>
-    </Frame>
   );
 }
 
@@ -329,7 +308,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
   const testTone: VisualStateKey = test.state === 'ok' ? 'ok' : test.state === 'testing' ? 'waiting' : 'idle';
   const testText = test.state === 'testing' ? t('chat.testing') : test.state === 'ok' ? test.text : connected ? t('chat.untested') : t('chat.notConnected');
   return (
-    <Frame n={3}>
+    <Frame n={2}>
       <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')} restartable={false}>
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason }}>
           <KernelRow g={g} />
@@ -393,11 +372,11 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       : g.blocker === 'missing_model' ? ['waiting', blockerText('missing_model')]
       : ['waiting', t('done.noAccount')];
   const lines: Array<[string, ReactNode, ReactNode]> = [
-    [t('common:nav.operator'), her ? <StatusLamp size="sm" state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={() => goto(2)}>{t('common:actions.import')}</Btn>],
+    [t('common:nav.operator'), her ? <StatusLamp size="sm" state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={() => goto(1)}>{t('common:actions.import')}</Btn>],
     [
       t('common:nav.chat'),
       !g.talks ? <StatusLamp size="sm" state="stopped" label={t('done.chatOff')} /> : g.test.state === 'ok' ? <StatusLamp size="sm" state="ok" label={t('done.connected', { service: g.service ?? '' })} /> : ready ? <StatusLamp size="sm" state="ok" label={t('done.configured', { service: g.service ?? '' })} /> : <StatusLamp size="sm" state={chatTone} label={chatLabel} />,
-      g.talks && !ready && <Btn size="sm" onClick={() => goto(3)}>{t('done.setUp')}</Btn>,
+      g.talks && !ready && <Btn size="sm" onClick={() => goto(2)}>{t('done.setUp')}</Btn>,
     ],
     [
       labelOf('mute'),
@@ -405,14 +384,14 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
         : !g.talks || model.value('mute') === true ? <StatusLamp size="sm" state="idle" label={t('done.textOnly')} />
         : !voicePlugin ? <StatusLamp size="sm" state="stopped" label={t('done.voiceOff')} />
         : <StatusLamp size="sm" state={voiceTone} label={voiceTone === 'ok' ? t('done.voiceReady', { name: voiceSource(source?.provider ?? 'none') ?? labelOf('tts') }) : voiceLabel} />,
-      g.talks && voicePlugin && her?.voice !== false && model.value('mute') !== true && (voiceTone === 'broken' || v.base?.state === 'absent') && <Btn size="sm" onClick={() => goto(4)}>{t('done.goConfigure')}</Btn>,
+      g.talks && voicePlugin && her?.voice !== false && model.value('mute') !== true && (voiceTone === 'broken' || v.base?.state === 'absent') && <Btn size="sm" onClick={() => goto(3)}>{t('done.goConfigure')}</Btn>,
     ],
     [
       t('done.ptt'),
       !g.talks ? <StatusLamp size="sm" state="stopped" label={t('done.chatDisabled')} />
         : !voicePlugin ? <StatusLamp size="sm" state="stopped" label={t('done.voiceOff')} />
         : missing.length ? <StatusLamp size="sm" state="waiting" label={t('done.missingPerms', { list: missing.map((p) => p.label).join(t('listSep')) })} /> : <StatusLamp size="sm" state="ok" label={t('done.ready')} />,
-      g.talks && voicePlugin && missing.length > 0 && <Btn size="sm" onClick={() => goto(4)}>{t('done.grant')}</Btn>,
+      g.talks && voicePlugin && missing.length > 0 && <Btn size="sm" onClick={() => goto(3)}>{t('done.grant')}</Btn>,
     ],
   ];
   return (

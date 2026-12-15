@@ -144,7 +144,7 @@ describe('onboarding', () => {
   it('keeps its English micro labels out of the screen reader', async () => {
     window.agenticComplex = createFakeBridge({ surface: 'onboarding', still: true });
     mount(OnboardingPage, '');
-    await screen.findByRole('radiogroup', { name: '界面语言' });
+    await screen.findByRole('radiogroup', { name: '角色名册' });
     for (const el of document.querySelectorAll('[data-stub="MicroLabel"]')) expect(el.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
