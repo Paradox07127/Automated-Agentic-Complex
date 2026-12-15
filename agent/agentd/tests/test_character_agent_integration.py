@@ -99,7 +99,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(language.current('auto'), 'en', 'she has no voice of her own')
 
     def test_a_look_on_the_role_runtime_is_accepted(self):
-        self.server.capture = SimpleNamespace(share_text=False, vision=None, clear=lambda: None,
+        self.server.capture = SimpleNamespace(share_text=False, vision=None, clear=lambda: None, focus=lambda: None,
                                               look=lambda **_: (409, {"error": "vision_off", "status": "unavailable"}))
         status, body = self.request("POST", "/say", {"text": "这是什么", "look": True})
         self.assertEqual((status, body.get("command"), body.get("runtime")), (202, "look", "pi"))
