@@ -64,6 +64,42 @@
   background: color-mix(in srgb, var(--ef-base) var(--ef-glass-alpha), transparent);
 }
 
+/* The room scene (SceneBackdrop) lies under the page's content, over the main ground. */
+.main[data-scene] {
+  isolation: isolate;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The shell's 16:9 frame fills the page, cut on the side away from her so a narrow window keeps her in it. */
+.backdrop > :global(#agentic-complex-preview) {
+  object-fit: cover !important;
+  object-position: right center !important;
+}
+
+.backdrop[data-side='left'] > :global(#agentic-complex-preview) {
+  object-position: left center !important;
+}
+
+/* The demo room outside the shell: a warm ground where the room would be. */
+.backdrop[data-placeholder] {
+  background:
+    radial-gradient(ellipse 22% 60% at 72% 58%, color-mix(in srgb, var(--ef-g-yellow) 22%, transparent), transparent),
+    linear-gradient(170deg, var(--ef-surface-3), var(--ef-canvas));
+}
+
+.backdrop[data-placeholder][data-side='left'] {
+  background:
+    radial-gradient(ellipse 22% 60% at 28% 58%, color-mix(in srgb, var(--ef-g-yellow) 22%, transparent), transparent),
+    linear-gradient(190deg, var(--ef-surface-3), var(--ef-canvas));
+}
+
 /* Container `page` for the pages' @container queries; the whole window wide, never scrolling sideways. */
 .content {
   flex: 1;

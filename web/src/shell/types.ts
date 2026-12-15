@@ -8,6 +8,9 @@ export interface Demo {
   params: Record<string, string>;
 }
 
+/** A room station's `when` word: the moments of her day a station suits. */
+export type SceneMoment = 'default' | 'greet' | 'talk' | 'rest' | 'play';
+
 /** What every `src/pages/<id>/route.ts` exports as `route`. */
 export interface PageRoute {
   /** Equals the directory name. */
@@ -35,6 +38,11 @@ export interface PageRoute {
    *  page's own tabs are not in it: the page draws them under an element with `data-page-tabs` (the shell's, at the top of
    *  the content, holds PageHeaderSlot's `tabs`), where Q / E step through them. */
   bar?: 'crumbs';
+  /** The moment of the selected room scene the page stands in (a station's `when`); while there is a room scene the shell
+   *  draws it under the page (SceneBackdrop). Absent: no scene behind the page. */
+  scene?: SceneMoment;
+  /** The page draws the room in its own stage (`useScene().station` to useLivePreview's `room`); the shell lays nothing under it. */
+  sceneStage?: true;
   /** Lazy for the pages (`lazyRouteComponent`), so each page's code loads on first visit. */
   component: RouteComponent;
 }

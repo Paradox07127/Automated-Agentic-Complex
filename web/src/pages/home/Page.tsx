@@ -20,6 +20,7 @@ import { usePlugins } from '../../shell/plugins';
 import { useVisibleRoutes } from '../../shell/registry';
 import { offReason, routeOff, switchRoute } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
+import { useScene } from '../../shell/scene';
 import { Btn, Dialog, fxCalm, Stage3D, useGameClip } from '../../ui';
 import { CharCard, CloseKey, NewsBanner, TopIcon, WatchKey, type NewsItem } from '../../ui/game';
 import { nextReminder, reminderTime } from '../overview/briefModel';
@@ -60,6 +61,9 @@ const z = (px: number): CSSProperties => ({ transform: `translateZ(${px}px)` });
 /** The fit's lower bound: at this scale the keys' 12px names, the stage's smallest text, render about 11px on the tipped face. */
 const K_MIN = 0.925;
 
+/** Share of the page width the face may take over a room scene; the fit's lower bound wins where the window is too narrow. */
+const SCENE_SHARE = 0.46;
+
 /** `/health`, which no plug-in owns, and the connection it was read at. */
 async function readHealth(): Promise<AgentdConnection> {
   const connection = await getBridge().agentd.connection();
@@ -88,7 +92,8 @@ export function HomePage() {
   };
   // The disc's items and the bottom card.
   const today = routeOf('overview');
-  const [fit, k] = useFit<HTMLDivElement>(STAGE.w, STAGE.h, FIT_PAD, K_MIN);
+  const scene = useScene();
+  const [fit, k] = useFit<HTMLDivElement>(scene ? STAGE.w / SCENE_SHARE : STAGE.w, STAGE.h, FIT_PAD, K_MIN);
   const hud = useRef<HTMLDivElement>(null);
   const watchIn = useGameClip(gameClips.watchIn, hud, { autoplay: !still });
   const [entered, setEntered] = useState(false);
@@ -205,7 +210,7 @@ export function HomePage() {
   const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff, onClick: () => go(chatOff ? switchRoute((chat.plugin ?? chat.pluginsAny?.[0])!) : { page: 'chat' }) } as const;
 
   return (
-    <div ref={fit} className={styles.page} data-page="home" onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>
+    <div ref={fit} className={styles.page} data-page="home" data-scene={scene?.side} onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>
       <div className={styles.stage} style={{ '--k': k, width: STAGE.w, height: STAGE.h } as CSSProperties}>
         <Stage3D w={STAGE.w} h={STAGE.h} perspective={PERSPECTIVE}>
           <div ref={tilt} className={styles.tilt} data-tilt="">

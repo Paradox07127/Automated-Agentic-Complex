@@ -10,5 +10,6 @@ export const route: PageRoute = {
   order: 5,
   group: 'primary',
   hotkey: '⌘0',
+  scene: 'default',
   component: lazyRouteComponent(() => import('./Page'), 'HomePage'),
 };

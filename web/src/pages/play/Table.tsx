@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useScene } from '../../shell/scene';
 import { Btn, Spinner } from '../../ui';
 import type { WireGame, Who } from './api';
 import { CardBack, CardFace, rankText } from './Card';
@@ -19,12 +20,13 @@ export interface TableProps {
 }
 
 /** The character's hand at the top, the user's at the bottom, the round, what happened and the keys between; the right part is
- *  the character's seat, left empty for the scene behind the page. */
+ *  the character's seat, left empty for the scene behind the page. Over a room scene the seat is on her side of the picture. */
 export function Table({ game, busy = null, pending, bar, onPress, onLeave }: TableProps) {
   const { t } = useTranslation('play');
   const v = tableView(game);
+  const scene = useScene();
   return (
-    <div className={styles.page} data-page="play" data-phase={v.phase}>
+    <div className={styles.page} data-page="play" data-phase={v.phase} data-scene={scene?.side}>
       <div className={styles.stage} data-stage="" aria-hidden="true" />
       <section className={styles.table} aria-label={t('aria.table')}>
         {bar}

@@ -10,6 +10,7 @@ import { Diamond, LoadBar, PowerState, WhiteCapsule } from '../../ui/game';
 import { NameBlock, OfflineRow, SwitchRow, type NameFacts, type VoiceBinding } from './NameBlock';
 import { useInspect } from './useInspect';
 import { useLivePreview } from '../../features/character/usePreview';
+import { useScene } from '../../shell/scene';
 import { ViewCube } from '../../features/character/ViewCube';
 import type { SwitchState } from './useSwitch';
 import styles from './Stage.module.css';
@@ -85,6 +86,8 @@ export function Stage(p: StageProps) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [grip, setGrip] = useState<HTMLDivElement | null>(null);
   const blocked = p.offline || p.sw.phase !== 'idle' || p.switching === true;
+  // With a room scene she stands in the room on the stage, at this page's station.
+  const scene = useScene();
   const preview = useLivePreview(p.characterId ? el : null, {
     character: p.characterId ?? '',
     action: p.previewAction,
@@ -92,6 +95,7 @@ export function Stage(p: StageProps) {
     request: p.previewRequest,
     loop: p.loop,
     blocked,
+    room: scene ? { station: scene.station, camera: scene.camera } : undefined,
   });
   const inspect = useInspect(p.characterId ? grip : null, el, p.characterId ?? '');
   const reset = inspect.reset;

@@ -16,6 +16,8 @@ import { GuideLayer } from '../guide/GuideLayer';
 import { isDevMode } from './devMode';
 import { getPlugins, setRunningPlugins } from './plugins';
 import { findRoute, useVisibleRoutes } from './registry';
+import { SceneBackdrop, useRoomScene } from './SceneBackdrop';
+import { pickStation, SceneContext } from './scene';
 import { ToastHost } from './toast';
 import { useSystemTheme } from './useSystemTheme';
 import styles from './Layout.module.css';
@@ -40,6 +42,10 @@ export function Layout() {
   const routes = useVisibleRoutes();
   const shown = useRef(routes);
   shown.current = routes;
+  const room = useRoomScene(pathname);
+  const moment = route?.scene;
+  const scene = useMemo(() => (moment ? pickStation(room, moment) : null), [room, moment]);
+  const backdrop = scene && !route?.sceneStage ? scene : null;
 
   // Running plug-in switches from agentd `/capabilities`, refreshed on startup, reconnect, or restart.
   useEffect(() => {
@@ -153,12 +159,14 @@ export function Layout() {
   const crumbs = route?.bar === 'crumbs';
   return (
     <HeaderSlotContext.Provider value={slot}>
+      <SceneContext.Provider value={scene}>
       <div className={styles.window} data-bare={route?.id === 'home' || undefined} data-bar={crumbs ? 'crumbs' : undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
         {route?.id !== 'home' && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} />}
         {route?.id !== 'home' && !crumbs && <div className={styles.rule} data-shell="rule" aria-hidden="true" />}
         <div className={styles.shell}>
-          <main className={styles.main} data-route-id={route?.id ?? 'not-found'}>
+          <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-scene={backdrop ? '' : undefined}>
+            {backdrop && <SceneBackdrop pick={backdrop} />}
             <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />
             {crumbs && <div ref={setTabs} className={styles.pageTabs} data-page-tabs="" />}
             <div ref={content} className={styles.content} data-shell="content">
@@ -175,6 +183,7 @@ export function Layout() {
       <HelpPanel page={route?.id} />
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />
       <ToastHost />
+      </SceneContext.Provider>
     </HeaderSlotContext.Provider>
   );
 }

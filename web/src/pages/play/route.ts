@@ -10,5 +10,6 @@ export const route: PageRoute = {
   order: 45,
   group: 'secondary',
   plugin: 'card_game',
+  scene: 'play',
   component: lazyRouteComponent(() => import('./Gate'), 'PlayGate'),
 };

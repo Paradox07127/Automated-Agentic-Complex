@@ -9,5 +9,6 @@ export const demos: Demo[] = [
   { name: 'round', params: { plugins: 'card_game', demo: 'round' } },
   { name: 'over', params: { plugins: 'card_game', demo: 'over' } },
   { name: 'light', params: { plugins: 'card_game', demo: 'turn', theme: 'light' } },
+  { name: 'scene', params: { plugins: 'card_game', demo: 'turn', scene: 'inn' } }, // 客栈场景做底：她坐在左边牌桌前，牌桌面板在右
   { name: 'off', params: {} },
 ];

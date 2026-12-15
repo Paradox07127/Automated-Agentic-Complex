@@ -184,3 +184,49 @@
     grid-template-columns: var(--list-width) minmax(0, 1fr) 440px;
   }
 }
+
+/* Over a room scene (data-scene: her side) the topics and the dialog stand on the other side, under half the page wide, on
+   see-through plates that keep their text readable over a bright or dark room. */
+.root[data-scene] {
+  --scene-panel: 46%;
+  /* A narrow window keeps the dialog this wide (its margins included), a little past half the page. */
+  --scene-thread-min: 460px;
+}
+
+.root[data-scene='left'] {
+  grid-template-columns: minmax(0, 1fr) var(--list-width) minmax(0, max(calc(var(--scene-panel) - var(--list-width)), var(--scene-thread-min)));
+}
+
+.root[data-scene='left'] > .list {
+  grid-column: 2;
+}
+
+.root[data-scene='left'] > .thread {
+  grid-column: 3;
+}
+
+.root[data-scene='right'] {
+  grid-template-columns: var(--list-width) minmax(0, max(calc(var(--scene-panel) - var(--list-width)), var(--scene-thread-min))) minmax(0, 1fr);
+}
+
+.root[data-scene][data-rp] {
+  --scene-panel: 72%;
+}
+
+.root[data-scene='left'][data-rp] {
+  grid-template-columns: minmax(0, 1fr) var(--list-width) minmax(0, calc(var(--scene-panel) - var(--list-width) - 400px)) 400px;
+}
+
+.root[data-scene] > .list {
+  margin-block: 1px var(--ef-sp-12);
+  border-radius: 10px 10px 0 0;
+  background: color-mix(in srgb, var(--ef-base) 84%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.root[data-scene] > .thread {
+  background: color-mix(in srgb, var(--ef-raised) 88%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}

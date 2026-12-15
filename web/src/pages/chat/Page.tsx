@@ -35,6 +35,7 @@ import { useChatReceipts, useChatTaskView } from './useChatTaskView';
 import { demoSource, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
 import { useFold, useSwapAsk } from './useFrame';
+import { useScene } from '../../shell/scene';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
 import { useTopicOpen } from './useTopicOpen';
@@ -92,7 +93,8 @@ export function ChatPage() {
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
   const [deleting, setDeleting] = useState<Conversation | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const { folded, toggle, open } = useFold();
+  const scene = useScene();
+  const { folded, toggle, open } = useFold(scene != null);
   const { swapAsk, ask, answer } = useSwapAsk(charList, present);
   const push = useToast();
   const scroller = useRef<HTMLDivElement>(null);
@@ -321,7 +323,7 @@ export function ChatPage() {
     ) : null;
 
   return (
-    <div ref={motion.ref} className={styles.root} data-page="chat" data-state={state ?? 'ok'} data-demo={demo ?? undefined} data-rp={right ? '' : undefined} data-fold={folded || undefined}>
+    <div ref={motion.ref} className={styles.root} data-page="chat" data-state={state ?? 'ok'} data-demo={demo ?? undefined} data-rp={right ? '' : undefined} data-fold={folded || undefined} data-scene={scene?.side}>
       <ChatBar
         tabs={<CharTabs chars={charList} selected={character} present={present} onPick={pickChar} menuFor={tabMenuFor} />}
         status={current != null && !empty && state == null}
