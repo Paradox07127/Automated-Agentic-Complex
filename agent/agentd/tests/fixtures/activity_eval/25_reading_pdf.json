@@ -1,0 +1,13 @@
+{
+  "name": "25_reading_pdf",
+  "platform": "macos",
+  "why": "在预览里看 PDF，只有滚动：够久后是阅读",
+  "events": [
+    {"t": 0, "every": 2, "until": 98, "kind": "coarse", "ramp": {"input.key_idle_s": 1.0}, "body": {"idle_s": 0.4, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "keys_10s": 0, "keys_60s": 0, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 98, "kind": "attention", "ramp": {"input.key_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Preview", "bundle_id": "com.apple.Preview", "pid": 510, "window_id": 110, "title": "document-a.pdf", "url_host": null}, "mouse": null, "idle_s": 0.4, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "scroll_idle_s": 0.5, "click_idle_s": 1.0, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 75, "moves_10s": 15, "switches_60s": 0}, "front_video": false, "screen_captured": false}}
+  ],
+  "checks": [
+    {"t": 60, "activity": "reading", "doing": "reading", "mode": "reading"},
+    {"t": 98, "activity": "reading", "doing": "reading", "mode": "reading"}
+  ]
+}

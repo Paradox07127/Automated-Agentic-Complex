@@ -1,0 +1,17 @@
+{
+  "name": "11_meeting_app_without_mic",
+  "platform": "macos",
+  "why": "Zoom 在前台但麦克风和摄像头都没开，不算开会；开麦后才算",
+  "events": [
+    {"t": 0, "every": 2, "until": 58, "kind": "coarse", "ramp": {"input.key_idle_s": 1.0}, "body": {"idle_s": 0.4, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "keys_10s": 0, "keys_60s": 0, "switches_60s": 0}}},
+    {"t": 60, "every": 2, "until": 118, "kind": "coarse", "ramp": {"idle_s": 1.0, "input.key_idle_s": 1.0, "input.pointer_idle_s": 1.0}, "body": {"idle_s": 2.4, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": true, "mic_active": true, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 61.0, "pointer_idle_s": 2.4, "keys_10s": 0, "keys_60s": 0, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 58, "kind": "attention", "ramp": {"input.key_idle_s": 1.0, "input.scroll_idle_s": 1.0}, "body": {"front": {"app": "zoom.us", "bundle_id": "us.zoom.xos", "pid": 513, "window_id": 113, "title": "Zoom Meeting", "url_host": null}, "mouse": null, "idle_s": 0.4, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 1.0, "pointer_idle_s": 0.4, "scroll_idle_s": 1.0, "click_idle_s": 0.8, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 10, "scrolls_30s": 0, "moves_10s": 100, "switches_60s": 0}, "front_video": false, "screen_captured": false}},
+    {"t": 60, "every": 2, "until": 118, "kind": "attention", "ramp": {"idle_s": 1.0, "input.key_idle_s": 1.0, "input.pointer_idle_s": 1.0, "input.scroll_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "zoom.us", "bundle_id": "us.zoom.xos", "pid": 513, "window_id": 113, "title": "Zoom Meeting", "url_host": null}, "mouse": null, "idle_s": 2.4, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": true, "mic_active": true, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 61.0, "pointer_idle_s": 2.4, "scroll_idle_s": 61.0, "click_idle_s": 2.8, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 0, "switches_60s": 0}, "front_video": false, "screen_captured": false}}
+  ],
+  "checks": [
+    {"t": 40, "mode": "other"},
+    {"t": 58, "mode": "other"},
+    {"t": 80, "activity": "meeting", "doing": "meeting", "mode": "meeting"},
+    {"t": 118, "activity": "meeting", "doing": "meeting", "mode": "meeting"}
+  ]
+}

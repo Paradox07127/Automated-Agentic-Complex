@@ -1,0 +1,17 @@
+{
+  "name": "03_assistant_waiting_reply",
+  "platform": "macos",
+  "why": "在 ChatGPT 里发完提示词后不动键鼠等回复：仍是在用助手",
+  "events": [
+    {"t": 0, "every": 2, "until": 8, "kind": "coarse", "body": {"idle_s": 0.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "keys_10s": 60, "keys_60s": 360, "switches_60s": 0}}},
+    {"t": 10, "every": 2, "until": 78, "kind": "coarse", "ramp": {"idle_s": 1.0, "input.key_idle_s": 1.0, "input.pointer_idle_s": 1.0}, "body": {"idle_s": 2.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 2.3, "pointer_idle_s": 2.4, "keys_10s": 0, "keys_60s": 0, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 8, "kind": "attention", "ramp": {"input.scroll_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "ChatGPT", "bundle_id": "com.openai.chat", "pid": 506, "window_id": 106, "title": "ChatGPT", "url_host": null}, "mouse": null, "idle_s": 0.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "scroll_idle_s": 1.0, "click_idle_s": 1.0, "keys_10s": 60, "keys_60s": 360, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 10, "switches_60s": 0}, "front_video": false, "screen_captured": false}},
+    {"t": 10, "every": 2, "until": 78, "kind": "attention", "ramp": {"idle_s": 1.0, "input.key_idle_s": 1.0, "input.pointer_idle_s": 1.0, "input.scroll_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "ChatGPT", "bundle_id": "com.openai.chat", "pid": 506, "window_id": 106, "title": "ChatGPT", "url_host": null}, "mouse": null, "idle_s": 2.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 2.3, "pointer_idle_s": 2.4, "scroll_idle_s": 11.0, "click_idle_s": 11.0, "keys_10s": 0, "keys_60s": 0, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 0, "switches_60s": 0}, "front_video": false, "screen_captured": false}},
+    {"t": 0.5, "every": 4, "until": 8.5, "kind": "events", "ramp": {"events.0.value_len": 6.0}, "body": {"events": [{"kind": "value", "app": "ChatGPT", "bundle_id": "com.openai.chat", "window": "ChatGPT", "role": "AXTextArea", "value": "lorem ipsum dolor sit am", "value_len": 24}]}}
+  ],
+  "checks": [
+    {"t": 30, "activity": "using_assistant"},
+    {"t": 50, "activity": "using_assistant"},
+    {"t": 78, "activity": "using_assistant"}
+  ]
+}

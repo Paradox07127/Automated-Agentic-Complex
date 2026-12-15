@@ -1,0 +1,15 @@
+{
+  "name": "02_assistant_typing",
+  "platform": "macos",
+  "why": "在 Claude 桌面版里打提示词：是在用助手，不是阅读",
+  "events": [
+    {"t": 0, "every": 2, "until": 58, "kind": "coarse", "body": {"idle_s": 0.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "keys_10s": 60, "keys_60s": 360, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 58, "kind": "attention", "ramp": {"input.scroll_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Claude", "bundle_id": "com.anthropic.claudefordesktop", "pid": 505, "window_id": 105, "title": "Claude", "url_host": null}, "mouse": null, "idle_s": 0.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "scroll_idle_s": 1.0, "click_idle_s": 1.0, "keys_10s": 60, "keys_60s": 360, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 10, "switches_60s": 0}, "front_video": false, "screen_captured": false}},
+    {"t": 0.5, "every": 4, "until": 56.5, "kind": "events", "ramp": {"events.0.value_len": 6.0}, "body": {"events": [{"kind": "value", "app": "Claude", "bundle_id": "com.anthropic.claudefordesktop", "window": "Claude", "role": "AXTextArea", "value": "lorem ipsum dolor sit am", "value_len": 24}]}}
+  ],
+  "checks": [
+    {"t": 10, "activity": "using_assistant"},
+    {"t": 30, "activity": "using_assistant"},
+    {"t": 58, "activity": "using_assistant"}
+  ]
+}

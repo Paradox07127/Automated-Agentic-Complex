@@ -1,0 +1,16 @@
+{
+  "name": "20_character_hidden",
+  "platform": "macos",
+  "why": "角色隐藏后外壳只发粗采样：麦克风这类信号不再改结论，只有离开照常判断",
+  "events": [
+    {"t": 0, "every": 2, "until": 38, "kind": "coarse", "body": {"idle_s": 0.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "keys_10s": 60, "keys_60s": 360, "switches_60s": 0}}},
+    {"t": 40, "every": 2, "until": 98, "kind": "coarse", "body": {"idle_s": 0.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": true, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "keys_10s": 60, "keys_60s": 360, "switches_60s": 0}}},
+    {"t": 100, "every": 2, "until": 298, "kind": "coarse", "ramp": {"idle_s": 1.0, "input.key_idle_s": 1.0, "input.pointer_idle_s": 1.0}, "body": {"idle_s": 2.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": true, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 2.3, "pointer_idle_s": 2.4, "keys_10s": 0, "keys_60s": 0, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 38, "kind": "attention", "ramp": {"input.scroll_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 503, "window_id": 103, "title": "module_a.py — project-a", "url_host": null}, "mouse": null, "idle_s": 0.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "scroll_idle_s": 1.0, "click_idle_s": 1.0, "keys_10s": 60, "keys_60s": 360, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 10, "switches_60s": 0}, "front_video": false, "screen_captured": false}}
+  ],
+  "checks": [
+    {"t": 30, "activity": "editing_code", "mode": "coding"},
+    {"t": 80, "activity": "editing_code", "mode": "coding"},
+    {"t": 298, "activity": "away", "mode": "away"}
+  ]
+}

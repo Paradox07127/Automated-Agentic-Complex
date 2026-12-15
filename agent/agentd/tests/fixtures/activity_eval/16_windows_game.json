@@ -1,0 +1,14 @@
+{
+  "name": "16_windows_game",
+  "platform": "windows",
+  "why": "Windows：全屏游戏，GPU 忙，键鼠一直在动，没有应用类别：打游戏",
+  "events": [
+    {"t": 0, "every": 2, "until": 88, "kind": "coarse", "body": {"idle_s": 0.3, "locked": false, "asleep": false, "edge": null, "fullscreen": true, "front_video": null, "front_audio_out": true, "front_gpu": 0.7, "camera_active": false, "mic_active": false, "screen_captured": null, "user_speaking": false, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "keys_10s": 70, "keys_60s": 420, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 88, "kind": "attention", "ramp": {"input.scroll_idle_s": 1.0}, "body": {"front": {"app": "Genshin Impact", "bundle_id": "genshinimpact.exe", "pid": 5228, "window_id": 393228, "title": "Genshin Impact", "url_host": null}, "mouse": null, "idle_s": 0.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": true, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": true, "front_gpu": 0.7, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "scroll_idle_s": 1.0, "click_idle_s": 0.8, "keys_10s": 70, "keys_60s": 420, "clicks_10s": 30, "scrolls_30s": 0, "moves_10s": 200, "switches_60s": 0}}}
+  ],
+  "checks": [
+    {"t": 20, "activity": "gaming", "doing": "gaming"},
+    {"t": 60, "activity": "gaming", "doing": "gaming", "mode": "relaxing"},
+    {"t": 88, "activity": "gaming", "doing": "gaming", "mode": "relaxing"}
+  ]
+}

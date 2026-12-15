@@ -1,0 +1,14 @@
+{
+  "name": "12_talking_to_her",
+  "platform": "macos",
+  "why": "前台是她自己的对话窗口，用户在打字：和她对话",
+  "events": [
+    {"t": 0, "every": 2, "until": 58, "kind": "coarse", "body": {"idle_s": 0.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": false, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "user_speaking": false, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "keys_10s": 60, "keys_60s": 360, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 58, "kind": "attention", "ramp": {"input.scroll_idle_s": 1.0, "input.click_idle_s": 1.0}, "body": {"front": {"app": "Agentic Complex", "bundle_id": "local.agenticcomplex.companion", "pid": 516, "window_id": 116, "title": "Agentic Complex", "url_host": null}, "mouse": null, "idle_s": 0.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "scroll_idle_s": 1.0, "click_idle_s": 1.0, "keys_10s": 60, "keys_60s": 360, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 10, "switches_60s": 0}, "front_video": false, "screen_captured": false}}
+  ],
+  "checks": [
+    {"t": 10, "activity": "with_character"},
+    {"t": 30, "activity": "with_character", "mode": "other"},
+    {"t": 58, "activity": "with_character", "mode": "other"}
+  ]
+}
