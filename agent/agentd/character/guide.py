@@ -6,6 +6,7 @@ import threading
 import time
 
 from tool_gateway.computer_use import ComputerUseError, observation_text
+from tool_gateway.desktop import release_session
 
 LOG = logging.getLogger(__name__)
 SESSION = "guide"  # agentd's own session on the shell's desktop endpoint
@@ -42,7 +43,9 @@ class Guide:
         self._lock = threading.Lock()
         self._ids = itertools.count(1)
         self._places = []  # {"n", "window_id", "rect", "target", "text", "pointer"}, oldest first
-        self._cues = {}  # speech_id -> (snapshot_id, element ids) of a clause not yet playing
+        self._owner = None  # own's: the turn whose cues, settle and clear take effect
+        self._read = False  # the guide's session read a window since it was last released
+        self._cues = {}  # speech_id -> (snapshot_id, element ids, owner) of a clause not yet playing
         self._settled = False  # the turn ended: LINGER runs from its end or the last place shown since
         self._timer = None
         self._listeners = []
@@ -82,14 +85,20 @@ class Guide:
     def observe(self, target):
         """(read, about) of target's window with its text and no image. read: (snapshot_id, the model's text of it),
         None when the shell gives none or a tree under MIN_LINES lines. about: what a trace keeps of it, {"lines"},
-        else {"reason"} of the miss with its "code" or "lines"; never a title or any text of the window."""
+        else {"reason"} of the miss with its "code" or "lines"; never a title or any text of the window. A miss gives the
+        session back at once; a snapshot, once clear takes its places down."""
         client = self.client
         if client is None:
             LOG.info("guide snapshot none: no control client")
             return None, {"reason": "no_client"}
+        with self._lock:
+            self._read = True
         try:
-            result = client.call("desktop_observe", {"target": target, "include_text": True}, timeout=READ_WAIT)
+            # fresh: the whole tree, never a diff against an earlier turn's read of the window
+            result = client.call("desktop_observe", {"target": target, "include_text": True, "fresh": True},
+                                 timeout=READ_WAIT)
         except ComputerUseError as error:
+            self._release()
             if error.code == "bridge_timeout":
                 LOG.info("guide snapshot none: no answer in %.1f s", READ_WAIT)
                 return None, {"reason": "timeout"}
@@ -97,12 +106,22 @@ class Guide:
             return None, {"reason": "refused", "code": error.code}
         lines = result.get("lines") or 0
         if not isinstance(result.get("snapshot_id"), str):
+            self._release()
             LOG.info("guide snapshot none: no snapshot_id")
             return None, {"reason": "no_snapshot"}
         if lines < MIN_LINES:
+            self._release()
             LOG.info("guide snapshot none: %d lines, under %d", lines, MIN_LINES)
             return None, {"reason": "too_few_lines", "lines": lines}
         return (result["snapshot_id"], observation_text(result)), {"lines": lines}
+
+    def _release(self):
+        """The guide's session goes back to the shell, which ends a stop the user gave it and its input watch."""
+        with self._lock:
+            read, self._read = self._read, False
+        client = self.client
+        if read and client is not None:
+            release_session(client.config, client.session_id, "own_turn_end")
 
     def show(self, snapshot_id, element_id, text=None, client=None):
         """Frames one line of a snapshot and moves the pointer to it; False, showing nothing, when the snapshot is
@@ -234,28 +253,43 @@ class Guide:
         if place["pointer"]:
             self._changed(None)
 
-    def cue(self, speech_id, snapshot_id, elements):
-        """Shows elements of snapshot_id, in order, once the clause speech_id reaches the user (reached)."""
+    def own(self, owner):
+        """owner: the turn whose cue, settle and clear take effect from now on; those of a turn before it do nothing."""
         with self._lock:
-            self._cues[speech_id] = (snapshot_id, list(elements))
+            self._owner = owner
+
+    def cue(self, speech_id, snapshot_id, elements, owner=None):
+        """Shows elements of snapshot_id, in order, once the clause speech_id reaches the user (reached), while owner
+        (None: whichever) still owns the guide."""
+        with self._lock:
+            if owner is None or owner is self._owner:
+                self._cues[speech_id] = (snapshot_id, list(elements), owner)
 
     def reached(self, speech_id):
         """The clause speech_id first reached the user: it started playing, or it will not play and its text, already
         shown, stands alone."""
         with self._lock:
             cued = self._cues.pop(speech_id, None)
+            if cued and cued[2] is not None and cued[2] is not self._owner:
+                cued = None
         for element_id in cued[1] if cued else ():
             self.show(cued[0], element_id)
 
-    def settle(self):
-        """The turn ended well: all goes LINGER seconds from now, or from the last place shown after now."""
+    def settle(self, owner=None):
+        """The turn ended well: all goes LINGER seconds from now, or from the last place shown after now.
+        owner: the turn that ended; None, whichever."""
         with self._lock:
+            if owner is not None and owner is not self._owner:
+                return
             self._settled = True
             self._arm()
 
-    def clear(self, reason):
-        """Everything goes now, the cues still to play too."""
+    def clear(self, reason, owner=None):
+        """Everything goes now, the cues still to play too, and the guide's session goes back to the shell.
+        owner: the turn that ended; None, whichever (the user spoke, she hid, a cut)."""
         with self._lock:
+            if owner is not None and owner is not self._owner:
+                return
             self._cues.clear()
             self._settled = False
             self._here = self._on_way = self._held = None
@@ -263,10 +297,12 @@ class Guide:
                 self._timer.cancel()
                 self._timer = None
             pointed = any(p["pointer"] for p in self._places)
-            if not self._places:
-                return
-            self._places = []
-            self._send()
+            places, self._places = self._places, []
+            if places:
+                self._send()
+        self._release()
+        if not places:
+            return
         LOG.info("guide cleared: %s", reason)
         if pointed:
             self._changed(None)

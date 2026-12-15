@@ -2,6 +2,7 @@
 import math
 from pathlib import Path
 import sys
+import threading
 from types import SimpleNamespace
 import unittest
 
@@ -32,6 +33,7 @@ def observed(lines=5, snapshot_id="snap-1", window_id=42):
 
 class FakeClient:
     """ComputerControlClient's calls and snapshot table, from canned observe results."""
+    config, session_id = None, "guide"  # no endpoint: a release of its session goes nowhere
 
     def __init__(self, *results):
         from tool_gateway.computer_use import snapshot_elements
@@ -109,7 +111,7 @@ class GuideTest(unittest.TestCase):
         (snapshot_id, text), about = self.snapshot
         self.assertEqual((snapshot_id, about), ("snap-1", {"lines": 5}))
         self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 7, "window_id": 42},
-                                                                  "include_text": True}, 2.5)])
+                                                                  "include_text": True, "fresh": True}, 2.5)])
         self.assertTrue(text.startswith("app com.example.app | window 42 | snapshot snap-1"))
         self.assertIn("\t3 button 取消", text)
 
@@ -249,6 +251,39 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(len(self.shown()), 3)
         FakeTimer.made[-1].fn()
         self.assertEqual(self.shown(), [])
+
+    def test_a_turn_that_no_longer_owns_the_guide_neither_cues_settles_nor_clears(self):
+        old, new = object(), object()
+        self.guide.own(old)
+        self.guide.cue("s1", "snap-1", ["2"], old)
+        self.guide.own(new)
+        self.guide.reached("s1")
+        self.assertEqual(self.events, [], "the old turn's cue is not shown")
+        self.guide.show("snap-1", "3")
+        self.guide.cue("s2", "snap-1", ["4"], old)
+        self.guide.settle(old)
+        self.guide.clear("cancelled", old)
+        self.guide.reached("s2")
+        self.assertEqual(([a["rect"]["y"] for a in self.shown()], FakeTimer.made), ([90, 90], []))
+        self.guide.settle(new)
+        self.assertEqual(FakeTimer.made[-1].seconds, 6.0)
+        self.guide.clear("cancelled", new)
+        self.assertEqual(self.shown(), [])
+
+    def test_the_guide_gives_its_session_back_once_its_places_go_or_its_read_found_nothing(self):
+        from unittest.mock import patch
+        released = []
+        with patch("tool_gateway.desktop.ComputerControlClient") as made:
+            made.return_value.call.side_effect = lambda method, params: released.append(method)
+            self.guide.show("snap-1", "2")
+            self.guide.settle()
+            FakeTimer.made[-1].fn()  # its linger ends
+            self.assertTrue(wait_for(lambda: released == ["desktop_release"]))
+            self.assertEqual(made.call_args.args[:2], (None, "guide"))
+            self.guide.clear("user_spoke")
+            self.guide.client = FakeClient(ComputerUseError("stopped", "the user stopped computer control"))
+            self.assertEqual(self.guide.observe({"pid": 7, "window_id": 42})[0], None)
+            self.assertTrue(wait_for(lambda: released == ["desktop_release"] * 2), "a stopped session is released at once")
 
 
 class OnWayTest(unittest.TestCase):
@@ -517,9 +552,9 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.server.guide = Guide(self.server.feed.publish, timer=FakeTimer)
         self.client = self.server.guide.client = FakeClient(observed(window_id=2))
 
-    def look(self, text="这个怎么弄"):
+    def look(self, text="这个怎么弄", **body):
         conn, response = self.open_feed()
-        status, said = self.request("POST", "/say", {"text": text, "look": True})
+        status, said = self.request("POST", "/say", {"text": text, **(body or {"look": True})})
         self.assertEqual(status, 202)
         events = self.lines_until_final(response)
         conn.close()
@@ -536,8 +571,8 @@ class GuideTurnTest(test_server.FeedServerCase):
         said, _ = self.look()
         trace, wait, refused = self.server.character_agent.seen
         self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 7, "window_id": 2},
-                                                                  "include_text": True}, 2.5)])
-        self.assertEqual((trace["snapshot_id"], wait, refused), ("snap-1", None, None))
+                                                                  "include_text": True, "fresh": True}, 2.5)])
+        self.assertEqual((trace["snapshot_id"], refused), ("snap-1", None))
         self.assertIn("\t3 button 取消", trace["controls"])
         first, second = self.clause_ids()
         self.assertEqual(self.annotations(), [])
@@ -653,7 +688,7 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.server.attention = SimpleNamespace(dwell=lambda: (100.0, 0.4, {"app": "Mail", "pid": 9, "window_id": 2}))
         self.look()
         self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 9, "window_id": 2},
-                                                                  "include_text": True}, 2.5)])
+                                                                  "include_text": True, "fresh": True}, 2.5)])
         self.assertIn("\t3 button 取消", self.server.character_agent.seen[0]["controls"])
 
     def test_a_look_with_no_focus_and_no_attention_beat_reads_no_controls(self):
@@ -678,6 +713,99 @@ class GuideTurnTest(test_server.FeedServerCase):
         trace, wait, refused = self.server.character_agent.seen
         self.assertEqual((trace.get("snapshot_id"), wait, refused), (None, None, "secure_input"))
         self.assertEqual(self.server.mouth.calls[-1][0], "这个怎么弄")
+
+    def test_a_look_capture_refuses_for_privacy_reads_no_controls_and_one_over_its_image_budget_still_does(self):
+        capture = self.server.capture
+        capture.budget.per_day = 0  # the look's image is over the daily cap
+        self.look()
+        self.assertEqual((self.server.character_agent.seen[0]["snapshot_id"], len(self.client.calls)), ("snap-1", 1))
+        capture.budget.per_day = 1500
+        self.client = self.server.guide.client = FakeClient(observed(window_id=5))
+        self.look(look_window={"window_id": 5, "pid": 7})  # window text sharing is off: capture refuses its text
+        trace, _, refused = self.server.character_agent.seen
+        self.assertEqual((refused, trace.get("snapshot_id"), self.client.calls), ("permission_unavailable", None, []))
+        capture.text(test_capture.text(test_capture.CODE, "x", incognito=True))
+        self.client = self.server.guide.client = FakeClient(observed(window_id=2))
+        self.look()
+        trace, _, refused = self.server.character_agent.seen
+        self.assertEqual((refused, trace.get("snapshot_id"), self.client.calls), ("incognito", None, []))
+
+    def test_hiding_her_or_pausing_observation_while_the_window_is_read_drops_its_snapshot(self):
+        server = self.server
+        server.capture.vision = None  # its look is refused at once: the line waits for no image
+
+        class Interrupted(FakeClient):
+            def call(self, method, params, **options):
+                self.interrupt()
+                return super().call(method, params, **options)
+        for name, interrupt, undo in (
+                ("hidden", lambda: server.set_avatar(False, "user"), lambda: server.set_avatar(True, "user")),
+                ("paused", lambda: server.set_paused_until(server.clock() + 600), lambda: server.set_paused_until(None))):
+            with self.subTest(name):
+                self.client = server.guide.client = Interrupted(observed(window_id=2))
+                self.client.interrupt = interrupt
+                self.look()
+                undo()
+                self.assertIsNone(server.character_agent.seen[0].get("snapshot_id"))
+                for speech_id in self.clause_ids():
+                    server.playback(speech_id, "started", 0, 32000, None)
+                self.assertEqual([shown for shown in self.annotations() if shown], [])
+
+    def test_pausing_observation_once_the_window_is_read_frames_none_of_its_lines(self):
+        server, prepare = self.server, self.server.character_agent.prepare
+
+        def pausing(*args, **kwargs):
+            server.set_paused_until(server.clock() + 600)
+            return prepare(*args, **kwargs)
+        server.character_agent.prepare = pausing
+        self.look()
+        self.assertEqual(server.character_agent.seen[0]["snapshot_id"], "snap-1")
+        for speech_id in self.clause_ids():
+            server.playback(speech_id, "started", 0, 32000, None)
+        self.assertEqual(self.annotations(), [])
+
+    def test_an_older_turn_ending_takes_none_of_the_newer_turns_places_down(self):
+        server = self.server
+
+        class HeldMouth(test_server.FakeMouth):
+            def stream(self, text, context):
+                self.started.set()
+                self.release.wait(5)
+                yield from super().stream(text, context)
+        held = server.mouth = HeldMouth(["[intent:explain]先看这里。"])
+        held.started, held.release = threading.Event(), threading.Event()
+        self.client.results.append(observed(snapshot_id="snap-2", window_id=2))
+        prepare = server.character_agent.prepare
+
+        def framing(line_id, text, cancel, generation, source, trace, *args, **kwargs):
+            if text == "那这个呢":
+                server.guide.show(trace["snapshot_id"], "4")  # as her desktop_show in this turn's run
+            return prepare(line_id, text, cancel, generation, source, trace, *args, **kwargs)
+        server.character_agent.prepare = framing
+        self.assertEqual(self.request("POST", "/say", {"text": "这个怎么弄", "look": True})[0], 202)
+        self.assertTrue(held.started.wait(5))
+        server.mouth = test_server.FakeMouth(REPLY)
+        self.assertEqual(self.request("POST", "/say", {"text": "那这个呢", "look": True})[0], 202)
+        self.assertTrue(wait_for(lambda: self.annotations() and self.annotations()[-1]))
+        held.release.set()  # the first turn, cancelled, ends now
+        self.assertTrue(wait_for(lambda: not server._live_lines))
+        self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+
+    def test_a_read_window_withdraws_the_looks_image_request_and_no_older_view_stands_beside_it(self):
+        capture = self.server.capture
+        capture._view = {"window_id": 2, "request_id": "old", "text": "旧页面的描述", "ts": capture.clock(),
+                         "policy_epoch": capture.policy_epoch}
+        self.assertIsNotNone(capture.view())
+        steps, step = [], self.server._step
+        self.server._step = lambda trace, kind, span, **fields: (
+            steps.append((kind, fields.get("attrs"), fields.get("status"))), step(trace, kind, span, **fields))[1]
+        self.look()
+        [request_id] = list(capture.observations)
+        self.assertEqual((capture.result(request_id), request_id in capture.open), ("cancelled", False))
+        self.assertEqual([(attrs["request_id"], status) for kind, attrs, status in steps if kind == "observation.settled"],
+                         [(request_id, "cancelled")])
+        self.assertIn("\t3 button 取消", self.server.character_agent.seen[0]["controls"])
+        self.assertNotIn("旧页面的描述", self.server.mouth.calls[-1][1])
 
 
 class AnnotationGoneRouteTest(test_server.FeedServerCase):

@@ -704,6 +704,33 @@ class TurnTest(test_server.FeedServerCase):
                                  (not holds, line_id, "completed" if holds else "cancelled"))
                 self.assertEqual([b["text"] for _, b in tts.bodies[sent:]], ["好久没动了。"] if holds else [])
 
+    def test_a_line_shown_only_as_text_that_fails_its_delivery_check_shows_none_of_its_text(self):
+        self.server.speech = None
+        self.server.mouth = test_server.FakeMouth(["好久", "没动了。"])
+        checked = []
+        # It holds before the kernel runs, and no longer at the line's delivery.
+        recheck = lambda: checked.append(1) or len(checked) == 1  # noqa: E731
+        self.assertTrue(self.server.claim_line("p-1", "（主动搭话）", recheck))
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        lines = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line" and i["data"]["line_id"] == "p-1"]
+        self.assertEqual(([line["text_delta"] for line in lines if line["text_delta"]], lines[-1]["cancelled"], len(checked)),
+                         ([], True, 2))
+
+    def test_user_now_hears_of_a_turn_after_the_switch_lock_is_let_go(self):
+        """user_now's subscribers claim lines (_slot_lock, then _switch_lock), as another thread's claim may meanwhile:
+        the turn holding _switch_lock while it tells user_now deadlocks the two."""
+        from unittest.mock import patch
+        blocked = []
+
+        def user_turn(live):
+            claim = threading.Thread(target=self.server.claim_line, args=("back-1", "（回来了）"), daemon=True)
+            claim.start()
+            claim.join(1)
+            blocked.append(claim.is_alive())
+        with patch.object(self.server.user_now, "user_turn", user_turn):
+            self.assertEqual(self.say("你好")[0], 202)
+        self.assertEqual(blocked, [False])
+
     def test_a_line_cancelled_by_its_delivery_check_leaves_the_mouth_window(self):
         _, relay = relay_for(self)
         self.server.speech = relay

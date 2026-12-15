@@ -30,6 +30,8 @@ SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech befor
 TEXT_HOLD_MS, TEXT_HOLD_MAX_MS = 60, 3000
 # observation state -> event status; declined and unavailable are policy outcomes, not faults; failed stays failed
 OBSERVED = {"ready": "ok", "declined": "ok", "unavailable": "ok", "cancelled": "cancelled", "expired": "expired"}
+# capture.look refusals that still let the window's controls be read: no image (off, over budget) or no focus window
+UNREAD_IMAGE = ("vision_off", "daily_cap", "min_interval", "hourly_cap", "no_focus")
 
 
 def _kept(source, text):
@@ -123,6 +125,7 @@ class TurnsMixin:
                     else:
                         generation = self._cut("supersede")[1]
                         cancel = self._line_cancel = threading.Event()
+                    self.guide.own(cancel)
                 line_id, body, wait, refused = secrets.token_hex(6), {}, None, None
                 if scope_warning:
                     body["scope_warning"] = scope_warning
@@ -151,6 +154,8 @@ class TurnsMixin:
                                               "window_id": asked["window_id"]})
                         else:
                             refused = looked.get("reason") or looked["error"]
+                            if refused not in UNREAD_IMAGE:
+                                controls = None
                             # Capture gives a refused look no request_id; this one names it in the trace only.
                             self._step(trace, "observation.settled", trace["observation"],
                                        status=OBSERVED.get(looked["status"], "failed"), duration_ms=0,
@@ -167,7 +172,6 @@ class TurnsMixin:
                 except sqlite3.Error:
                     trace["conversation_id"] = None  # a store error must not refuse the input
                 self._live_lines.add(cancel)
-                self.user_now.user_turn(lambda: cancel in self._live_lines)
                 self.feed.publish("turn_accepted", {"line_id": line_id, "conversation_id": trace["conversation_id"],
                                                     "source": source, "trace_id": trace["trace_id"], "side": side})
                 self.spatial.wake()  # its next poll sends the think of a speaking line now
@@ -176,7 +180,9 @@ class TurnsMixin:
                 threading.Thread(target=self._run_character_line,
                                  args=(line_id, text, cancel, generation, wait, refused, source, trace),
                                  kwargs=options, daemon=True).start()
-                return 202, {"line_id": line_id, "generation": generation, "trace_id": trace["trace_id"], **body}
+            # Outside _switch_lock: user_now's subscribers claim lines, which take _slot_lock before it.
+            self.user_now.user_turn(lambda: cancel in self._live_lines)
+            return 202, {"line_id": line_id, "generation": generation, "trace_id": trace["trace_id"], **body}
         with self._switch_lock:
             if self.switch is not None:
                 return 409, {"error": "switching"}
@@ -329,10 +335,19 @@ class TurnsMixin:
                 if read is not None and self._stale(cancel, generation):
                     LOG.info("guide snapshot dropped: the turn went stale")
                     trace["controls_read"] = {"reason": "stale"}
+                elif read is not None and self.screen_paused():
+                    LOG.info("guide snapshot dropped: she is hidden or observation is paused")
+                    trace["controls_read"] = {"reason": "paused"}
                 elif read is not None:
                     trace["snapshot_id"], trace["controls"] = read
-                    wait = refused = None  # the line does not wait for the window's text or image
-            if wait is not None:
+                    refused = None
+                    if wait is not None:
+                        # The line waits for neither the window's text nor its image; as their withdrawn request, the
+                        # context lets no older view stand in.
+                        self.capture.cancel(wait, "controls_read")
+                        self._step(trace, "observation.settled", trace["observation"], status="cancelled",
+                                   attrs={"request_id": wait, "state": "cancelled"}, duration_ms=ms_since(looked))
+            if wait is not None and "controls" not in trace:
                 wait = self._await_look(wait, cancel, generation, cancel.wait)
                 seen = self.capture.result(wait)
                 if seen == "pending":
@@ -505,6 +520,7 @@ class TurnsMixin:
             last_clause = None  # (speech_id, whether it got a clause_intent) of the latest clause voiced
             changed = False  # a fact this line was made from changed before one of its clauses was voiced
             shown_intent = False  # this line's one shown-only clause_intent went out
+            asked = False  # a line shown only as text asked its delivery check
             framed = 0  # count of element markers a text-only line already framed
             performed = 0  # count of motion markers already dispatched
             policy = "clause_end" if source == "proactive" else "immediate"
@@ -571,8 +587,9 @@ class TurnsMixin:
                     speech_id = relay.add_clause(utterance, clause)
                     if speech_id is not None:
                         pointed = [element for at, element in markers.elements if start <= at < end]
-                        if pointed and trace.get("snapshot_id"):  # framed once the clause reaches the user
-                            self.guide.cue(speech_id, trace["snapshot_id"], pointed)
+                        # framed once the clause reaches the user
+                        if pointed and trace.get("snapshot_id") and not self.screen_paused():
+                            self.guide.cue(speech_id, trace["snapshot_id"], pointed, cancel)
                         self._speech_requested(trace, speech_id, line_id, clause)  # after the cue: see its failure
                         intent, emotion = cue(start, end)
                         last_clause = (speech_id, intent is not None)
@@ -587,22 +604,33 @@ class TurnsMixin:
                 end = next((clause.end for clause in said if clause.end > at), float("inf") if last else None)
                 return None if end is None else (intent, next((emotion for o, emotion in reversed(felt) if o < end), None))
 
+            def delivered(text):
+                """False once a line shown only as text fails its delivery check, asked once before its first visible
+                text goes out; the line is stale from then: nothing shown, the row and /feed end cancelled."""
+                nonlocal asked
+                if asked or recheck is None or not text.strip() or utterance is not None \
+                        or not (self.speech is None or trace.get("held") or self._text_only(source)):
+                    return True
+                asked = True
+                if recheck():
+                    return True
+                cancel.set()
+                return False
+
             def show(text):
                 """A line shown only as text: text_line started at its first visible text, then its shown_cue as its
                 clause_intent, so the host's body talks with the words; each line it points at framed as it shows."""
                 nonlocal shown, shown_intent, framed
                 if utterance is not None or not (self.speech is None or trace.get("held") or self._text_only(source)) \
-                        or self._stale(cancel, generation):
-                    return
-                if shown is None and text.strip() and recheck is not None and not recheck():
-                    cancel.set()  # stale from here: nothing shown, the row and /feed end cancelled
+                        or self._stale(cancel, generation) or not delivered(text):
                     return
                 if shown is None and text.strip():
                     shown = 0
                     self._text_line(line_id, generation, trace["trace_id"])
                 if shown is not None and trace.get("snapshot_id"):
-                    for _, element in markers.elements[framed:]:
-                        self.guide.show(trace["snapshot_id"], element)
+                    if not self.screen_paused():
+                        for _, element in markers.elements[framed:]:
+                            self.guide.show(trace["snapshot_id"], element)
                     framed = len(markers.elements)
                 cued = shown_cue(False) if shown is not None and intents and not shown_intent else None
                 if cued is not None:
@@ -646,6 +674,8 @@ class TurnsMixin:
                         break
                     raw.append(delta)
                     piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], [], []), [], [])
+                    if not delivered(piece[0]):
+                        break
                     if len(markers.motions) > performed:
                         motion = self.motion  # None: no performer, the marker is dropped
                         driver = None if motion is None else effective(self)["motion"]["driver"]
@@ -733,9 +763,9 @@ class TurnsMixin:
             self._line(trace, *tail[:3], cancel, generation, source, final=True, error=error, reason=reason)
             if trace.get("snapshot_id"):
                 if state == "completed":
-                    self.guide.settle()
+                    self.guide.settle(cancel)
                 else:
-                    self.guide.clear(state)
+                    self.guide.clear(state, cancel)
             if shown is not None and state == "completed":
                 shown = min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(words))
             if utterance is None and words and not error and not self._stale(cancel, generation):
