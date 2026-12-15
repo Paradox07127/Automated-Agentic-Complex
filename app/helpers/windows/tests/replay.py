@@ -69,13 +69,23 @@ focus moves to the password edit (no value, label or selection) and back; ax.win
 edits, secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
 the test window's thread asleep ax.overlays leaves it out and answers at once and ax.focused answers ax_timeout at
 once, and once it wakes ax.focused reads the edit again; no
-line of that session holds the password edit's text. control.observe pins the test window and lists the edit with its
-text and the button with AXPress inside the window, not the password edit, with a whole PNG for include_image;
-control.read reads the edit; a click outside the window is invalid_point and voids nothing; with the edit made a
+line of that session holds the password edit's text. control.observe pins the test window and answers its tree of
+numbered lines from the window's: the edit's line with its text and the button's, both with elements (line numbers,
+no title or value) inside the window, the button's and the check box's with AXPress, no line for the password edit
+or the empty pane (its check box and button go under the window's line) or for the static text of the button's own
+name in that button, which ax.window_tree lists; the focused edit with its selection, the pointer a line only while
+the cursor is over the window, and a whole PNG for include_image; against its own snapshot an empty diff; without
+include_text the same lines without names, values or selection; with the password edit focused the window's line as
+focused and no selection. control.read reads the edit; a click outside the window is invalid_point and voids nothing; with the edit made a
 password edit (ES_PASSWORD) after the snapshot set_value and read are secure_element; set_value is confirmed, a second
-act right after it waits out the 250 ms and finds its snapshot stale, as does a read, and a new snapshot reads the new
-text back; press on the button is confirmed or unverifiable and the window gets its WM_COMMAND; a second helper finds a
-live snapshot id stale; no line holds the password edit's text. Every helper that is asked for a click or scroll there
+act right after it waits out the 250 ms and finds its snapshot stale, as does a read, a new snapshot reads the new
+text back and, against the snapshot the action ended, is one ~ line with it; press on the button is confirmed or
+unverifiable and the window gets its WM_COMMAND, press on the check box checks it; a second helper finds a live
+snapshot id stale; no line holds the password edit's text. control.observe of the crowd window, its buttons' lines
+together over max_scalars, with the focus on a button in the middle and the window moved so that the cursor is over
+another there: not truncated, the middle of the run left out as unnumbered … N more lines but for those two, whose
+lines focused and pointer name; with the second window over the cursor pointer is null; without include_text, within
+the budget, nothing left out. Every helper that is asked for a click or scroll there
 runs with AC_HELPER_INPUT_RECORD, under which it writes the SendInput records it would send to stderr and sends none:
 a click or scroll without x and y, a scroll without delta_y, a point outside the window and a stale snapshot are
 refused; one on the password edit, under the second window moved over the first, or with a window of another process
@@ -159,7 +169,16 @@ EDIT_TEXT = 'C12 replay edit: milk and eggs'
 SELECTED = 'milk'
 PASSWORD_TEXT = 'c12-replay-secret-7Qx'
 BUTTON_TEXT = 'Press'
+# In an empty pane along the first window's bottom edge: a check box, and a button with a static text of its own name
+# inside it.
+CHECK_TEXT, SEND_TEXT = 'Remember', 'Send'
 EDIT_ID, PASSWORD_ID, BUTTON_ID = 101, 102, 103
+PANE_ID, CHECK_ID, SEND_ID, SEND_LABEL_ID = 106, 107, 108, 109
+# The crowd window, whose buttons (CROWD, after SPEC) are one run of siblings over control.observe's max_scalars; the
+# focus and the pointer go to two in the middle of the run.
+CROWD_TITLE = 'C12 replay crowd window'
+CROWD_RECT = {'x': 160, 'y': 520, 'width': 640, 'height': 260}
+CROWD_FOCUS, CROWD_POINTER = 30, 40
 # The second window's label and the plain edit after it, which UIA names after the label.
 NAMED_LABEL = '密码'
 NAMED_TEXT = 'c12-replay-named-4Kp'
@@ -208,6 +227,11 @@ IMPLEMENTED = {name for name, op in SPEC['ops'].items() if 'windows' in op['plat
 EVENTS = {name for name, event in SPEC['events'].items() if 'windows' in event['platforms']}
 PROTOCOL = SPEC['protocol']
 HELLO = {'v': PROTOCOL, 'id': 1, 'op': 'hello', 'params': {'protocol': PROTOCOL, 'client': 'replay'}}
+OBSERVE_LIMITS = SPEC['ops']['control.observe']['limits']
+TITLE_SCALARS = OBSERVE_LIMITS['title_scalars']
+# Each line about TITLE_SCALARS + 10 scalars: together well over max_scalars, the run's first 20, last 5 and two more
+# well under it.
+CROWD = [f'Crowd {k:03d} ' + 'w' * TITLE_SCALARS for k in range(OBSERVE_LIMITS['max_scalars'] // TITLE_SCALARS + 20)]
 
 
 class Checks:
@@ -349,6 +373,35 @@ def physical_rect(hwnd):
     return {'x': r.left, 'y': r.top, 'width': r.right - r.left, 'height': r.bottom - r.top}
 
 
+def under_cursor():
+    """The cursor's point and the top-level window under it (GA_ROOT of WindowFromPoint), in physical pixels as the helper
+    reads them; (None, None) where there is no cursor."""
+    from ctypes import wintypes
+    user, point = user32(), wintypes.POINT()
+    user.WindowFromPoint.argtypes = [wintypes.POINT]
+    user.WindowFromPoint.restype = wintypes.HWND
+    user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    user.GetAncestor.restype = wintypes.HWND
+    old = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    try:
+        if not user.GetCursorPos(ctypes.byref(point)):
+            return None, None
+        under = user.WindowFromPoint(point)
+        return (point.x, point.y), (user.GetAncestor(under, 2) if under else None)
+    finally:
+        user.SetThreadDpiAwarenessContext(old)
+
+
+def place(hwnd, x, y):
+    """Moves hwnd's top left to (x, y) in physical pixels, shown, on top and not activated."""
+    user = user32()
+    old = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    try:
+        user.SetWindowPos(hwnd, None, x, y, 0, 0, 0x0040 | 0x0010 | 0x0001)  # SWP_SHOWWINDOW | NOACTIVATE | NOSIZE
+    finally:
+        user.SetThreadDpiAwarenessContext(old)
+
+
 def foreground_pid():
     from ctypes import wintypes
     user, pid = user32(), wintypes.DWORD()
@@ -360,12 +413,16 @@ def foreground_pid():
 
 class TestWindow:
     """Plain top-level windows of this process, painted COLOUR: the only windows the replay lets the helper read,
-    capture or activate. second stays hidden until focus_second. The first holds two edits: edit with EDIT_TEXT and
-    SELECTED selected, and password (ES_PASSWORD) with PASSWORD_TEXT; and button, whose clicks (WM_COMMAND BN_CLICKED)
-    clicks counts. The second holds named, a plain edit with NAMED_TEXT after a NAMED_LABEL label."""
+    capture or activate. second stays hidden until focus_second, crowd until show_crowd. The first holds two edits: edit
+    with EDIT_TEXT and SELECTED selected, and password (ES_PASSWORD) with PASSWORD_TEXT; button, whose clicks
+    (WM_COMMAND BN_CLICKED) clicks counts; and pane, a child window with no text holding check (an auto check box) and
+    send, a button with a SEND_TEXT static text in it. The second holds named, a plain edit with NAMED_TEXT after a
+    NAMED_LABEL label. crowd holds crowd_buttons, one button for each name of CROWD."""
 
     def __init__(self):
         self.hwnd = self.second = self.edit = self.password = self.button = self.named = None
+        self.pane = self.check = self.send = self.crowd = None
+        self.crowd_buttons = []
         self.clicks = 0
         self.slow_change = 0  # seconds the window's thread sleeps on each change of the edit's text
         self.gone = None  # the id of a window created and destroyed at once
@@ -417,6 +474,9 @@ class TestWindow:
                 time.sleep(self.slow_change)  # EN_CHANGE: the edit's WM_SETTEXT returns after this
             if msg == WM_HANG and hwnd == self.hwnd:
                 time.sleep(wparam / 1000)
+                return 0
+            if msg == WM_FOCUS_CONTROL and hwnd == self.crowd:  # wParam: the index of a crowd button
+                user32.SetFocus(self.crowd_buttons[wparam])
                 return 0
             if msg == WM_FOCUS_CONTROL and hwnd == self.hwnd:
                 # SetFocus works on this thread's windows only. EM_SETSEL: SELECTED in the edit, all of the password.
@@ -472,6 +532,15 @@ class TestWindow:
         # WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON
         self.button = user32.CreateWindowExW(0, 'BUTTON', BUTTON_TEXT, 0x40000000 | 0x10000000 | 0x00010000, 400, 8,
                                              56, 24, self.hwnd, BUTTON_ID, instance, None)
+        # Along the bottom edge, clear of the lines label paints. WS_CHILD | WS_VISIBLE, and BS_AUTOCHECKBOX.
+        self.pane = user32.CreateWindowExW(0, 'C12ReplayWindow', None, 0x40000000 | 0x10000000, 8, 216, 240, 32,
+                                           self.hwnd, PANE_ID, instance, None)
+        self.check = user32.CreateWindowExW(0, 'BUTTON', CHECK_TEXT, 0x40000000 | 0x10000000 | 0x00010000 | 0x0003, 4,
+                                            4, 120, 24, self.pane, CHECK_ID, instance, None)
+        self.send = user32.CreateWindowExW(0, 'BUTTON', SEND_TEXT, 0x40000000 | 0x10000000 | 0x00010000, 132, 4, 96,
+                                           24, self.pane, SEND_ID, instance, None)
+        user32.CreateWindowExW(0, 'STATIC', SEND_TEXT, 0x40000000 | 0x10000000, 8, 4, 48, 16, self.send,
+                               SEND_LABEL_ID, instance, None)
         # Not ShowWindow: its first call in a process takes the launcher's STARTUPINFO, which ssh sets to hidden.
         # SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE: shown, foreground untouched.
         user32.SetWindowPos(self.hwnd, None, 0, 0, 0, 0, 0x0040 | 0x0010 | 0x0004 | 0x0001 | 0x0002)
@@ -483,6 +552,13 @@ class TestWindow:
                                NAMED_LABEL_ID, instance, None)
         self.named = user32.CreateWindowExW(0, 'EDIT', NAMED_TEXT, style, 60, 8, 200, 24, self.second, NAMED_ID,
                                             instance, None)
+        r = CROWD_RECT
+        self.crowd = user32.CreateWindowExW(0, 'C12ReplayWindow', CROWD_TITLE, 0x00CF0000, r['x'], r['y'], r['width'],
+                                            r['height'], None, None, instance, None)
+        for k, name in enumerate(CROWD):  # 12 a row, 48 x 16 each
+            self.crowd_buttons.append(user32.CreateWindowExW(0, 'BUTTON', name, 0x40000000 | 0x10000000 | 0x00010000,
+                                                             4 + k % 12 * 50, 4 + k // 12 * 18, 48, 16, self.crowd,
+                                                             200 + k, instance, None))
         self.ready.set()
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
@@ -560,6 +636,31 @@ class TestWindow:
         # HWND_TOP and SWP_SHOWWINDOW | SWP_NOACTIVATE, or SWP_NOACTIVATE | SWP_NOZORDER
         user32().SetWindowPos(self.second, None, x, y, 120 if on else r['width'], 80 if on else r['height'],
                               0x0040 | 0x0010 if on else 0x0010 | 0x0004)
+
+    def show_crowd(self, on):
+        """Shows the crowd window at CROWD_RECT, on top and not activated, or hides it."""
+        r = CROWD_RECT
+        # SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOSIZE, or SWP_HIDEWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE
+        user32().SetWindowPos(self.crowd, None, r['x'], r['y'], 0, 0,
+                              0x0040 | 0x0010 | 0x0001 if on else 0x0080 | 0x0010 | 0x0004 | 0x0001)
+
+    def focus_crowd(self, k):
+        """Gives the crowd window the foreground and the keyboard focus to its button k; whether it has the foreground
+        within 2 s."""
+        user = user32()
+        user.SetForegroundWindow(self.crowd)
+        deadline = time.monotonic() + 2
+        while user.GetForegroundWindow() != self.crowd and time.monotonic() < deadline:
+            time.sleep(0.05)
+        user.SendMessageW(self.crowd, WM_FOCUS_CONTROL, k, 0)
+        return user.GetForegroundWindow() == self.crowd
+
+    def checked(self):
+        """The check box's state (BM_GETCHECK)."""
+        return user32().SendMessageW(self.check, 0x00F0, 0, 0)
+
+    def uncheck(self):
+        user32().SendMessageW(self.check, 0x00F1, 0, 0)  # BM_SETCHECK BST_UNCHECKED
 
     def close(self):
         if self.second:
@@ -1567,6 +1668,7 @@ def desktop(exe, checks, window, target):
     # While the replay still has the foreground, which the first window then takes from the second.
     desktop_ax(exe, checks, window, target)
     desktop_control(exe, checks, window, target)
+    desktop_crowd(exe, checks, window)
     desktop_input(exe, checks, window, target)
     desktop_named(exe, checks, window)
     desktop_surfaces(exe, checks, window)
@@ -1810,7 +1912,7 @@ def desktop_control(exe, checks, window, target):
         return got.get('error', {}).get('code')
 
     def observe(**params):
-        got = ask('control.observe', pid=me, window_id=window.hwnd, include_text=True, **params)
+        got = ask('control.observe', **dict({'pid': me, 'window_id': window.hwnd, 'include_text': True}, **params))
         return got, got.get('result') or {}
 
     def element(result, hwnd):
@@ -1819,27 +1921,93 @@ def desktop_control(exe, checks, window, target):
         want = dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])
         return next((e for e in result.get('elements', []) if e.get('bounds') == want), {})
 
+    def line(result, element_id):
+        """The full tree's line numbered element_id, or ''."""
+        return next((l for l in result.get('tree', '').split('\n') if re.fullmatch(rf'\t*{element_id} .*', l)), '')
+
     helper.request(HELLO)
     window.focus_first()
+    window.focus_control(EDIT_ID)
+    time.sleep(0.3)
+    _, over = under_cursor()
     got, result = observe(include_image=True)
     pinned = result.get('target') or {}
     checks.expect(got.get('ok') is True and (pinned.get('pid'), pinned.get('window_id'), pinned.get('bounds'))
                   == (me, window.hwnd, bounds), 'desktop control.observe pins the test window', f'answer {got!a:.400}')
-    edit, button = element(result, window.edit), element(result, window.button)
-    print(f'note: desktop control.observe of the test window: {result.get("elements")!a:.1200}', flush=True)
+    lines = result.get('tree', '').split('\n')
+    print(f'note: desktop control.observe of the test window: tree {lines!a:.1600}', flush=True)
+    print(f'note: desktop control.observe of the test window: elements {result.get("elements")!a:.1200}', flush=True)
+    edit, button, check = (element(result, w) for w in (window.edit, window.button, window.check))
+    elements = result.get('elements', [])
+    checks.expect(result.get('mode') == 'full' and result.get('lines') == len(lines)
+                  and lines[0] == f'0 window {WINDOW_TITLE}' and result.get('truncated') is False
+                  and all(re.fullmatch(rf'\t*{n} \S.*', l) for n, l in enumerate(lines)),
+                  'desktop control.observe is a full tree of numbered lines from the window\'s',
+                  f'result {result!a:.600}')
     checks.expect(edit.get('role') == 'AXTextField' and edit.get('native_role') == 'Edit'
-                  and edit.get('value') == EDIT_TEXT and inside(edit.get('bounds'), box)
-                  and button.get('role') == 'AXButton' and button.get('title') == BUTTON_TEXT
-                  and button.get('actions') == ['AXPress'] and inside(button.get('bounds'), box),
-                  'desktop control.observe lists the edit with its text and the button with AXPress, inside the window',
+                  and inside(edit.get('bounds'), box)
+                  and re.fullmatch(rf'\t+\S+ text field.*, Value: {re.escape(EDIT_TEXT)}', line(result, edit.get('element_id')))
+                  and button.get('role') == 'AXButton' and button.get('actions') == ['AXPress']
+                  and inside(button.get('bounds'), box)
+                  and re.fullmatch(rf'\t+\S+ button {BUTTON_TEXT}', line(result, button.get('element_id'))),
+                  'desktop control.observe gives the edit\'s line its text and the button AXPress, inside the window',
                   f'edit {edit}, button {button}')
-    checks.expect(not element(result, window.password), 'desktop control.observe leaves out the password edit',
-                  f'elements {result.get("elements")!a:.600}')
+    checks.expect(elements and all(set(e) <= {'element_id', 'role', 'native_role', 'enabled', 'actions', 'bounds'}
+                                   and e['element_id'].isdigit() for e in elements),
+                  'desktop control.observe elements are line numbers with no title or value',
+                  f'elements {elements!a:.600}')
+    checks.expect(not element(result, window.password) and not any(PASSWORD_TEXT in l for l in lines),
+                  'desktop control.observe leaves out the password edit', f'elements {elements!a:.600}')
+    # The pane has no text: its check box and button go under the window's line, and the button's static text of the
+    # same name, which ax.window_tree lists under it, is left out.
+    send = element(result, window.send)
+    send_line = line(result, send.get('element_id'))
+    send_at = lines.index(send_line) if send_line in lines else -1
+    tree = ask('ax.window_tree', pid=me, window_bounds=bounds).get('result') or {}
+    checks.expect(check.get('role') == 'AXCheckBox' and check.get('actions') == ['AXPress']
+                  and re.fullmatch(rf'\t\S+ check box {CHECK_TEXT}, Value: 0', line(result, check.get('element_id')))
+                  and re.fullmatch(rf'\t\S+ button {SEND_TEXT}', send_line)
+                  and not any(re.fullmatch(r'\t*\d+ group\b.*', l) for l in lines),
+                  'desktop control.observe gives the empty pane no line and the check box AXPress',
+                  f'check {check}, lines {lines!a:.800}')
+    checks.expect(send_at >= 0 and not (send_at + 1 < len(lines) and lines[send_at + 1].startswith('\t\t'))
+                  and re.search(rf'\n\t+\d+ button {SEND_TEXT}\n\t+\d+ static text, Value: {SEND_TEXT}(\n|$)',
+                                tree.get('text', '')),
+                  'desktop control.observe leaves out the button\'s static text of its name, which ax.window_tree has',
+                  f'tree {tree.get("text", "")!a:.800}')
+    checks.expect(result.get('focused') == edit.get('element_id') and result.get('selected_text') == SELECTED,
+                  'desktop control.observe has the focused edit and its selection',
+                  f'focused {result.get("focused")!r}, selected_text {result.get("selected_text")!a}')
+    want = 'a line' if over == window.hwnd else None
+    pointer = result.get('pointer', 'absent')
+    print(f'note: the cursor is {"over" if want else "not over"} the test window', flush=True)
+    checks.expect(pointer is None if want is None else isinstance(pointer, str) and pointer.isdigit(),
+                  'desktop control.observe pointer is a line when the cursor is over the window, else null',
+                  f'pointer {pointer!r}')
     image = result.get('image') or {}
     size = image_size(base64.b64decode(image.get('data', '')), 'png') if image.get('format') == 'png' else None
     checks.expect(size is not None and size == (image.get('width'), image.get('height')),
                   'desktop control.observe include_image is a whole PNG', f'image {image!r:.200}')
     snap, edit_id = result.get('snapshot_id', 'o-missing'), edit.get('element_id', 'e-missing')
+    got, same = observe(previous=snap)
+    checks.expect(same.get('mode') == 'diff' and same.get('tree') == '' and same.get('lines') == len(lines),
+                  'desktop control.observe against its previous snapshot, unchanged, is an empty diff',
+                  f'answer {got!a:.300}')
+    got, bare = observe(include_text=False)
+    bare_lines = bare.get('tree', '').split('\n')
+    checks.expect(bare.get('lines') == len(lines) and bare.get('selected_text', 'absent') is None
+                  and bare.get('focused') == result.get('focused')
+                  and not any(text in bare.get('tree', '') for text in (EDIT_TEXT, BUTTON_TEXT, WINDOW_TITLE))
+                  and bare_lines[0] == '0 window',
+                  'desktop control.observe without include_text has the same lines without names, values or selection',
+                  f'answer {got!a:.400}')
+    window.focus_control(PASSWORD_ID)
+    time.sleep(0.2)
+    got, secret = observe()
+    window.focus_control(EDIT_ID)
+    checks.expect(secret.get('focused') == '0' and secret.get('selected_text', 'absent') is None,
+                  'desktop control.observe with the password edit focused names the window\'s line and no selection',
+                  f'answer {got!a:.300}')
     got = ask('control.read', snapshot_id=snap, element_id=edit_id)
     checks.expect((got.get('result') or {}).get('value') == EDIT_TEXT, 'desktop control.read reads the edit',
                   f'answer {got!a:.300}')
@@ -1862,6 +2030,7 @@ def desktop_control(exe, checks, window, target):
         second = ask('control.act', snapshot_id=snap, action='set_value', element_id=edit_id, text=EDIT_TEXT)
         waited = time.monotonic() - sent
         read = ask('control.read', snapshot_id=snap, element_id=edit_id)
+        _, diffed = observe(previous=snap)
         _, result = observe()
         again = element(result, window.edit)
         reread = ask('control.read', snapshot_id=result.get('snapshot_id', 'o-missing'),
@@ -1878,6 +2047,11 @@ def desktop_control(exe, checks, window, target):
                   'desktop control.read of a snapshot an action voided is stale_snapshot', f'answer {read!r:.200}')
     checks.expect((reread.get('result') or {}).get('value') == changed,
                   'desktop control.read of a new snapshot reads the text set_value wrote', f'answer {reread!a:.300}')
+    changes = diffed.get('tree', '').split('\n')
+    checks.expect(diffed.get('mode') == 'diff' and len(changes) == 1
+                  and re.fullmatch(rf'~\t+{edit_id} text field.*, Value: {re.escape(changed)}', changes[0]),
+                  'desktop control.observe against the snapshot the action ended is one ~ line with the new text',
+                  f'result {diffed!a:.400}')
     _, result = observe()
     button = element(result, window.button)
     before = window.clicks
@@ -1889,12 +2063,23 @@ def desktop_control(exe, checks, window, target):
     checks.expect((got.get('result') or {}).get('effect') in ('confirmed', 'unverifiable') and window.clicks > before,
                   'desktop control.act press on the button reaches the window as WM_COMMAND',
                   f'answer {got!r:.300}, clicks {before} -> {window.clicks}')
+    _, result = observe()
+    check = element(result, window.check)
+    try:
+        got = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='press',
+                  element_id=check.get('element_id', 'e-missing'))
+        time.sleep(0.3)
+        state = window.checked()
+    finally:
+        window.uncheck()
+    checks.expect((got.get('result') or {}).get('effect') == 'unverifiable' and state == 1,
+                  'desktop control.act press on the check box checks it', f'answer {got!r:.300}, state {state}')
     cancel_act(helper, checks, ids, window, observe, element)
     _, result = observe()
     other = Helper(exe)
     other.request(HELLO)
     got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.read',
-                         'params': {'snapshot_id': result.get('snapshot_id', 'o-missing'), 'element_id': 'e0'}}) or {}
+                         'params': {'snapshot_id': result.get('snapshot_id', 'o-missing'), 'element_id': '0'}}) or {}
     other.exit_code()
     checks.expect(code(got) == 'stale_snapshot', 'desktop control.read in another helper of a live snapshot id is stale',
                   f'answer {got!r:.300}')
@@ -2183,6 +2368,96 @@ def cancel_act(helper, checks, ids, window, observe, element):
                   and text == later,
                   'desktop control.act cancelled after its commit point: cancel is false, the act answers its effect',
                   f'cancelled {cancelled}, answer {got!r:.200}, text {text!r}')
+
+
+def desktop_crowd(exe, checks, window):
+    """control.observe of the crowd window, over control.observe's budget (see the module docstring)."""
+    helper = Helper(exe)
+    ids = iter(range(2, 1000))
+    me = os.getpid()
+
+    def observe(text=True):
+        got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'control.observe',
+                              'params': {'pid': me, 'window_id': window.crowd, 'include_text': text}}) or {}
+        return got, got.get('result') or {}
+
+    def shown(result):
+        """Each crowd button's line number by its index, the counts of the … N more lines, and whether every line
+        is a numbered one in order or such a line."""
+        buttons, gaps, numbered, plain = {}, [], 0, True
+        for line in result.get('tree', '').split('\n'):
+            more = re.fullmatch(r'\t+… (\d+) more', line)
+            if more:
+                gaps.append(int(more[1]))
+                continue
+            found = re.fullmatch(r'\t*(\d+) (.*)', line)
+            plain = plain and found is not None and int(found[1]) == numbered
+            numbered += 1
+            button = re.fullmatch(rf'\t(\d+) button Crowd (\d{{3}}) (w*)', line)
+            if button and len(button[3]) == TITLE_SCALARS - len('Crowd 000 '):
+                buttons[int(button[2])] = button[1]
+        return buttons, gaps, plain
+
+    helper.request(HELLO)
+    point, _ = under_cursor()
+    window.show_crowd(True)
+    try:
+        if point:
+            # The crowd window moved so that the cursor is over its button CROWD_POINTER, unless that puts part of it
+            # off the screen, where its buttons would be off-screen ones.
+            r, b = physical_rect(window.crowd), physical_rect(window.crowd_buttons[CROWD_POINTER])
+            x, y = r['x'] + point[0] - b['x'] - b['width'] // 2, r['y'] + point[1] - b['y'] - b['height'] // 2
+            vx, vy, vw, vh = virtual_screen()
+            if vx <= x and vy <= y and x + r['width'] <= vx + vw and y + r['height'] <= vy + vh:
+                place(window.crowd, x, y)
+            else:
+                print(f'note: the cursor at {point} is too near the screen\'s edge to put the crowd window under it',
+                      flush=True)
+        took = window.focus_crowd(CROWD_FOCUS)
+        time.sleep(0.3)
+        _, under = under_cursor()
+        over = under == window.crowd
+        got, result = observe()
+        print(f'note: desktop control.observe of the crowd window, the cursor {"over" if over else "not over"} its '
+              f'button {CROWD_POINTER}: {result.get("tree", "")!a:.1500}', flush=True)
+        buttons, gaps, plain = shown(result)
+        middle = set(buttons) & set(range(20, len(CROWD) - 5))
+        checks.expect(got.get('ok') is True and result.get('truncated') is False and plain and gaps
+                      and sum(gaps) == len(CROWD) - len(buttons) and set(range(18)) <= set(buttons)
+                      and set(range(len(CROWD) - 3, len(CROWD))) <= set(buttons)
+                      and middle <= {CROWD_FOCUS, CROWD_POINTER}
+                      and len(result.get('tree', '')) <= OBSERVE_LIMITS['max_scalars'],
+                      'desktop control.observe over its budget leaves out the middle of the long run as … N more lines, '
+                      'not truncated', f'shown {sorted(buttons)}, gaps {gaps}, answer {got!a:.300}')
+        checks.expect(took and CROWD_FOCUS in buttons and result.get('focused') == buttons[CROWD_FOCUS],
+                      'desktop control.observe keeps the focused button in the run and names its line',
+                      f'took the foreground {took}, focused {result.get("focused")!r}, shown {sorted(buttons)}')
+        checks.expect(result.get('pointer', 'absent') == buttons.get(CROWD_POINTER) if over
+                      else result.get('pointer', 'absent') is None,
+                      'desktop control.observe keeps the button under the cursor in the run and names its line',
+                      f'cursor over it {over}, pointer {result.get("pointer", "absent")!r}, shown {sorted(buttons)}')
+        if point:
+            place(window.second, point[0] - 20, point[1] - 20)
+            time.sleep(0.2)
+            _, under = under_cursor()
+            got, covered = observe()
+            window.cover(False)
+            print(f'note: with the second window over the cursor, the window under it is the second: '
+                  f'{under == window.second}', flush=True)
+            checks.expect(got.get('ok') is True and covered.get('pointer', 'absent') is None,
+                          'desktop control.observe pointer is null with another window over the cursor',
+                          f'answer {got!a:.300}')
+        got, bare = observe(text=False)
+        lines = bare.get('tree', '').split('\n')
+        checks.expect(bare.get('truncated') is False and '…' not in bare.get('tree', '')
+                      and sum(1 for line in lines if re.fullmatch(r'\t\d+ button', line)) == len(CROWD),
+                      'desktop control.observe without include_text is within its budget and leaves out nothing',
+                      f'answer {got!a:.300}')
+    finally:
+        window.show_crowd(False)
+    checks.expect(helper.exit_code() == 0, 'desktop crowd session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop crowd session validate.check', problem)
 
 
 def desktop_named(exe, checks, window):

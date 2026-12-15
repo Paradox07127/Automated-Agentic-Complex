@@ -1,0 +1,536 @@
+// The window tree ax.window_tree and control.observe share (tree.h).
+#include "tree.h"
+
+#include <algorithm>
+#include <set>
+#include <utility>
+
+namespace tree {
+namespace {
+
+using uia::elements;
+
+// Above this many old-by-new line pairs the changed middle is all - lines, then all + lines.
+constexpr size_t kDiffCells = 4000000;
+
+// AXStaticText -> static text.
+std::string role_words(const std::string& role) {
+    std::string name;
+    char previous = 0;
+    for (char c : role.compare(0, 2, "AX") == 0 ? role.substr(2) : role) {
+        bool upper = c >= 'A' && c <= 'Z';
+        if (upper && ((previous >= 'a' && previous <= 'z') || (previous >= '0' && previous <= '9'))) name += ' ';
+        name += upper ? static_cast<char>(c - 'A' + 'a') : c;
+        previous = c;
+    }
+    return name;
+}
+
+// One line per element: line breaks are written as \n, tabs as spaces.
+std::string flat(const std::string& text) {
+    std::string out;
+    for (size_t k = 0; k < text.size(); ++k) {
+        if (text[k] == '\r' || text[k] == '\n') {
+            out += "\\n";
+            if (text[k] == '\r' && k + 1 < text.size() && text[k + 1] == '\n') ++k;
+        } else {
+            out += text[k] == '\t' ? ' ' : text[k];
+        }
+    }
+    return out;
+}
+
+bool value_role(const std::string& role) {
+    static const std::set<std::string> roles = {"AXStaticText", "AXTextField", "AXTextArea", "AXComboBox",
+                                                "AXCheckBox", "AXRadioButton", "AXPopUpButton"};
+    return roles.count(role) > 0;
+}
+
+std::pair<std::string, std::string> describe(const Node& node, const Text& text) {
+    const std::string none;
+    const std::string& title = text.names ? node.title : none;
+    const std::string& description = text.names ? node.description : none;
+    std::string head = role_words(node.role);
+    const std::string& label = !title.empty() ? title : description;
+    if (!label.empty()) head += " " + flat(uia::first_scalars(label, text.title_scalars));
+    std::string tail;
+    if (text.names && !node.secure && value_role(node.role) && !node.value.empty()) {
+        tail += ", Value: " + flat(uia::first_scalars(node.value, text.value_scalars));
+    }
+    if (!title.empty() && !description.empty() && description != title) {
+        tail += ", Description: " + flat(uia::first_scalars(description, text.title_scalars));
+    }
+    if (node.selected) tail += " (selected)";
+    if (node.disabled) tail += " (disabled)";
+    if (node.expanded >= 0) tail += node.expanded ? " (expanded)" : " (collapsed)";
+    if (node.total) {
+        tail += " (showing " + std::to_string(node.first) + "-" + std::to_string(node.last) + " of " +
+                std::to_string(node.total) + " items)";
+    }
+    return {head, tail};
+}
+
+// A container with nothing of its own and one child gives no line; the child takes its place.
+bool folds(const Node& node, size_t children) {
+    static const std::set<std::string> roles = {"AXGroup", "AXUnknown", "AXLayoutArea", "AXLayoutItem",
+                                                "AXSplitGroup"};
+    return children == 1 && roles.count(node.role) && node.title.empty() && node.description.empty() &&
+           node.value.empty() && !node.selected && !node.disabled && node.expanded < 0 && !node.total;
+}
+
+// The types control.observe gives no line when they have nothing of their own (Rules).
+bool structural(CONTROLTYPEID type) {
+    return type == UIA_PaneControlTypeId || type == UIA_GroupControlTypeId || type == UIA_CustomControlTypeId ||
+           type == UIA_ImageControlTypeId || type == UIA_DataItemControlTypeId ||
+           type == UIA_SeparatorControlTypeId || type == UIA_ThumbControlTypeId;
+}
+
+std::string trimmed(const std::string& text) {
+    size_t start = text.find_first_not_of(" \t\r\n"), end = text.find_last_not_of(" \t\r\n");
+    return start == std::string::npos ? std::string() : text.substr(start, end - start + 1);
+}
+
+// A Text or Image control without children whose every name, description and value is in the name of the line it goes
+// under, when that line can be pressed (a web button "Send" over a text "Send"). Under a line that cannot, such as the
+// window's, a short text would vanish into any longer name.
+bool repeats_parent(const Item& item, bool childless, size_t parent, const Items& items) {
+    if (!childless || parent == kNone || !items.items[parent].press ||
+        (item.type != UIA_TextControlTypeId && item.type != UIA_ImageControlTypeId)) {
+        return false;
+    }
+    const Item& above = items.items[parent];
+    std::string name = above.type == UIA_TextControlTypeId ? above.node.value : above.node.title;
+    if (name.empty()) name = above.node.description;
+    bool any = false;
+    for (const std::string* own : {&item.node.title, &item.node.description, &item.node.value}) {
+        std::string text = trimmed(*own);
+        if (text.empty()) continue;
+        if (name.find(text) == std::string::npos) return false;
+        any = true;
+    }
+    return any;
+}
+
+bool cached_int(IUIAutomationElement* element, PROPERTYID property, int& out) {
+    VARIANT value;
+    VariantInit(&value);
+    bool found = SUCCEEDED(element->GetCachedPropertyValue(property, &value)) && value.vt == VT_I4;
+    if (found) out = value.lVal;
+    VariantClear(&value);
+    return found;
+}
+
+// False when the element does not support the property's pattern.
+bool cached_bool(IUIAutomationElement* element, PROPERTYID property, bool& out) {
+    VARIANT value;
+    VariantInit(&value);
+    bool found = SUCCEEDED(element->GetCachedPropertyValue(property, &value)) && value.vt == VT_BOOL;
+    if (found) out = value.boolVal != VARIANT_FALSE;
+    VariantClear(&value);
+    return found;
+}
+
+std::wstring cached_wide(IUIAutomationElement* element, PROPERTYID property) {
+    VARIANT value;
+    VariantInit(&value);
+    std::wstring text;
+    if (SUCCEEDED(element->GetCachedPropertyValue(property, &value)) && value.vt == VT_BSTR && value.bstrVal) {
+        text.assign(value.bstrVal, SysStringLen(value.bstrVal));
+    }
+    VariantClear(&value);
+    return text;
+}
+
+std::string cached_text(IUIAutomationElement* element, PROPERTYID property) {
+    return uia::utf8(cached_wide(element, property));
+}
+
+// uia::secure of an element of the tree's cache request.
+bool cached_secure(IUIAutomationElement* element, CONTROLTYPEID type) {
+    BOOL password = FALSE;
+    return uia::secure(SUCCEEDED(element->get_CachedIsPassword(&password)) && password != FALSE, type,
+                       cached_wide(element, UIA_ClassNamePropertyId), cached_wide(element, UIA_NamePropertyId),
+                       cached_wide(element, UIA_HelpTextPropertyId));
+}
+
+bool text_control(CONTROLTYPEID type) {
+    return type == UIA_EditControlTypeId || type == UIA_DocumentControlTypeId || type == UIA_ComboBoxControlTypeId;
+}
+
+// The element's line and the children to walk: a list's on-screen items only, when some are off screen. A Text
+// control's name is its value, as AXStaticText's value is its text.
+Node tree_node(IUIAutomationElement* element, const std::map<std::string, std::string>& values,
+               std::vector<ComPtr<IUIAutomationElement>>& kids) {
+    Node node;
+    CONTROLTYPEID type = 0;
+    element->get_CachedControlType(&type);
+    node.role = uia::role(type);
+    node.secure = cached_secure(element, type);
+    BOOL on = TRUE;
+    node.disabled = SUCCEEDED(element->get_CachedIsEnabled(&on)) && on == FALSE;
+    std::string name = cached_text(element, UIA_NamePropertyId);
+    node.description = cached_text(element, UIA_HelpTextPropertyId);
+    (type == UIA_TextControlTypeId ? node.value : node.title) = name;
+    if (text_control(type) && !node.secure) {
+        auto found = values.find(key(element));
+        if (found != values.end()) node.value = found->second;
+    }
+    int state = 0;
+    bool selected = false;
+    if (type == UIA_CheckBoxControlTypeId && cached_int(element, UIA_ToggleToggleStatePropertyId, state)) {
+        node.value = std::to_string(state);
+    }
+    if (cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, selected)) {
+        // A radio button's or tab's selection is its value, as AppKit's.
+        if (type == UIA_RadioButtonControlTypeId || type == UIA_TabItemControlTypeId) node.value = selected ? "1" : "0";
+        else node.selected = selected;
+    }
+    if (cached_int(element, UIA_ExpandCollapseExpandCollapseStatePropertyId, state) &&
+        state != ExpandCollapseState_LeafNode) {
+        node.expanded = state == ExpandCollapseState_Collapsed ? 0 : 1;
+    }
+    kids = children(element);
+    if (type == UIA_ListControlTypeId || type == UIA_TreeControlTypeId || type == UIA_DataGridControlTypeId ||
+        type == UIA_TableControlTypeId) {
+        std::vector<ComPtr<IUIAutomationElement>> shown;
+        size_t first = 0;
+        for (size_t k = 0; k < kids.size(); ++k) {
+            BOOL off = FALSE;
+            if (SUCCEEDED(kids[k]->get_CachedIsOffscreen(&off)) && off != FALSE) continue;
+            if (shown.empty()) first = k;
+            shown.push_back(kids[k]);
+        }
+        if (!shown.empty() && shown.size() < kids.size()) {
+            node.first = first + 1;
+            node.last = std::min(first + shown.size(), kids.size());
+            node.total = kids.size();
+            kids = std::move(shown);
+        }
+    }
+    return node;
+}
+
+// An element whose class name, Name and HelpText hold no secure keyword of uia::secure (case-blind substrings); null
+// when UIA cannot make the condition.
+ComPtr<IUIAutomationCondition> no_secure_keyword(IUIAutomation* automation) {
+    std::vector<ComPtr<IUIAutomationCondition>> made;
+    std::vector<IUIAutomationCondition*> any;
+    auto flags =
+        static_cast<PropertyConditionFlags>(PropertyConditionFlags_IgnoreCase | PropertyConditionFlags_MatchSubstring);
+    for (PROPERTYID property : {UIA_ClassNamePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId}) {
+        for (const wchar_t* keyword : c12_generated::secure_keywords()) {
+            VARIANT value;
+            VariantInit(&value);
+            value.vt = VT_BSTR;
+            value.bstrVal = SysAllocString(keyword);
+            ComPtr<IUIAutomationCondition> holds;
+            HRESULT hr =
+                value.bstrVal ? automation->CreatePropertyConditionEx(property, value, flags, &holds) : E_OUTOFMEMORY;
+            VariantClear(&value);
+            if (FAILED(hr) || !holds) return nullptr;
+            made.push_back(holds);
+            any.push_back(holds.Get());
+        }
+    }
+    ComPtr<IUIAutomationCondition> either, none;
+    if (FAILED(automation->CreateOrConditionFromNativeArray(any.data(), static_cast<int>(any.size()), &either)) ||
+        FAILED(automation->CreateNotCondition(either.Get(), &none))) {
+        return nullptr;
+    }
+    return none;
+}
+
+// The index pairs of a longest common subsequence of a and b.
+std::vector<std::pair<size_t, size_t>> common_lines(const std::vector<std::string>& a,
+                                                    const std::vector<std::string>& b) {
+    if (a.empty() || b.empty() || a.size() * b.size() > kDiffCells) return {};
+    std::map<std::string, int> codes;
+    std::vector<int> x, y;
+    for (const std::string& line : a) x.push_back(codes.emplace(line, static_cast<int>(codes.size())).first->second);
+    for (const std::string& line : b) {
+        auto found = codes.find(line);
+        y.push_back(found == codes.end() ? -1 : found->second);
+    }
+    size_t width = y.size() + 1;
+    std::vector<int32_t> lengths((x.size() + 1) * width, 0);
+    for (size_t i = x.size(); i-- > 0;) {
+        for (size_t j = y.size(); j-- > 0;) {
+            lengths[i * width + j] = x[i] == y[j] ? lengths[(i + 1) * width + j + 1] + 1
+                                                  : std::max(lengths[(i + 1) * width + j], lengths[i * width + j + 1]);
+        }
+    }
+    std::vector<std::pair<size_t, size_t>> pairs;
+    for (size_t i = 0, j = 0; i < x.size() && j < y.size();) {
+        if (x[i] == y[j]) {
+            pairs.emplace_back(i++, j++);
+        } else if (lengths[(i + 1) * width + j] >= lengths[i * width + j + 1]) {
+            ++i;
+        } else {
+            ++j;
+        }
+    }
+    return pairs;
+}
+
+}  // namespace
+
+ComPtr<IUIAutomationCacheRequest> cache_request(IUIAutomation* automation, bool observe, TreeScope scope) {
+    ComPtr<IUIAutomationCacheRequest> cache;
+    if (FAILED(automation->CreateCacheRequest(&cache))) return nullptr;
+    cache->put_TreeScope(scope);
+    for (PROPERTYID id : {UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId,
+                          UIA_ClassNamePropertyId, UIA_IsPasswordPropertyId, UIA_IsEnabledPropertyId,
+                          UIA_IsOffscreenPropertyId, UIA_RuntimeIdPropertyId, UIA_ToggleToggleStatePropertyId,
+                          UIA_SelectionItemIsSelectedPropertyId, UIA_ExpandCollapseExpandCollapseStatePropertyId}) {
+        cache->AddProperty(id);
+    }
+    if (observe) {
+        for (PROPERTYID id : {UIA_BoundingRectanglePropertyId, UIA_IsInvokePatternAvailablePropertyId,
+                              UIA_IsTogglePatternAvailablePropertyId, UIA_IsExpandCollapsePatternAvailablePropertyId,
+                              UIA_IsSelectionItemPatternAvailablePropertyId}) {
+            cache->AddProperty(id);
+        }
+    }
+    return cache;
+}
+
+std::vector<ComPtr<IUIAutomationElement>> children(IUIAutomationElement* element) {
+    ComPtr<IUIAutomationElementArray> found;
+    if (FAILED(element->GetCachedChildren(&found))) return {};
+    return elements(found.Get());
+}
+
+std::string key(IUIAutomationElement* element) {
+    VARIANT value;
+    VariantInit(&value);
+    std::string made;
+    if (SUCCEEDED(element->GetCachedPropertyValue(UIA_RuntimeIdPropertyId, &value)) &&
+        value.vt == (VT_ARRAY | VT_I4)) {
+        made = uia::runtime_key(value.parray);  // takes the array
+        value.vt = VT_EMPTY;
+    }
+    VariantClear(&value);
+    return made;
+}
+
+PATTERNID press_pattern(IUIAutomationElement* element) {
+    int state = 0;
+    if (uia::cached_flag(element, UIA_IsInvokePatternAvailablePropertyId)) return UIA_InvokePatternId;
+    if (uia::cached_flag(element, UIA_IsTogglePatternAvailablePropertyId)) return UIA_TogglePatternId;
+    if (uia::cached_flag(element, UIA_IsExpandCollapsePatternAvailablePropertyId) &&
+        !(cached_int(element, UIA_ExpandCollapseExpandCollapseStatePropertyId, state) &&
+          state == ExpandCollapseState_LeafNode)) {
+        return UIA_ExpandCollapsePatternId;
+    }
+    if (uia::cached_flag(element, UIA_IsSelectionItemPatternAvailablePropertyId)) return UIA_SelectionItemPatternId;
+    return 0;
+}
+
+bool has_text_controls(IUIAutomationElement* root) {
+    std::vector<ComPtr<IUIAutomationElement>> stack = {ComPtr<IUIAutomationElement>(root)};
+    while (!stack.empty()) {
+        ComPtr<IUIAutomationElement> element = stack.back();
+        stack.pop_back();
+        CONTROLTYPEID type = 0;
+        element->get_CachedControlType(&type);
+        if (text_control(type) && !cached_secure(element.Get(), type)) return true;
+        for (const auto& child : children(element.Get())) stack.push_back(child);
+    }
+    return false;
+}
+
+bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Reads& reads,
+                 std::map<std::string, std::string>& values) {
+    ComPtr<IUIAutomationCacheRequest> cache;
+    if (FAILED(automation->CreateCacheRequest(&cache))) return false;
+    cache->AddProperty(UIA_RuntimeIdPropertyId);
+    cache->AddProperty(UIA_ValueValuePropertyId);
+    cache->put_AutomationElementMode(AutomationElementMode_None);
+    VARIANT no, yes;
+    VariantInit(&no);
+    VariantInit(&yes);
+    no.vt = yes.vt = VT_BOOL;
+    no.boolVal = VARIANT_FALSE;
+    yes.boolVal = VARIANT_TRUE;
+    ComPtr<IUIAutomationCondition> plain = uia::condition(automation, UIA_IsPasswordPropertyId, no);
+    ComPtr<IUIAutomationCondition> valued = uia::condition(automation, UIA_IsValuePatternAvailablePropertyId, yes);
+    ComPtr<IUIAutomationCondition> edit = uia::condition(automation, UIA_ControlTypePropertyId, UIA_EditControlTypeId);
+    ComPtr<IUIAutomationCondition> document =
+        uia::condition(automation, UIA_ControlTypePropertyId, UIA_DocumentControlTypeId);
+    ComPtr<IUIAutomationCondition> combo =
+        uia::condition(automation, UIA_ControlTypePropertyId, UIA_ComboBoxControlTypeId);
+    ComPtr<IUIAutomationCondition> unnamed = no_secure_keyword(automation);
+    ComPtr<IUIAutomationCondition> either, all;
+    if (!plain || !unnamed || !valued || !edit || !document || !combo) return false;
+    IUIAutomationCondition* types[] = {edit.Get(), document.Get(), combo.Get()};
+    if (FAILED(automation->CreateOrConditionFromNativeArray(types, 3, &either))) return false;
+    IUIAutomationCondition* parts[] = {plain.Get(), unnamed.Get(), valued.Get(), either.Get()};
+    ComPtr<IUIAutomationElementArray> found;
+    if (FAILED(automation->CreateAndConditionFromNativeArray(parts, 4, &all)) ||
+        !reads.ok(root->FindAllBuildCache(TreeScope_Subtree, all.Get(), cache.Get(), &found))) {
+        return false;
+    }
+    for (const auto& element : elements(found.Get())) {
+        std::string at = key(element.Get());
+        if (!at.empty()) values[at] = cached_text(element.Get(), UIA_ValueValuePropertyId);
+    }
+    return true;
+}
+
+Items gather(IUIAutomationElement* root, const std::map<std::string, std::string>& values, const Rules& rules,
+             const std::vector<ComPtr<IUIAutomationElement>>* root_children) {
+    Items out;
+    struct Entry {
+        ComPtr<IUIAutomationElement> element;
+        size_t parent;  // the item its line goes under
+    };
+    std::vector<Entry> stack = {{ComPtr<IUIAutomationElement>(root), kNone}};
+    while (!stack.empty()) {
+        Entry entry = std::move(stack.back());
+        stack.pop_back();
+        IUIAutomationElement* element = entry.element.Get();
+        std::vector<ComPtr<IUIAutomationElement>> kids;
+        Item item;
+        item.node = tree_node(element, values, kids);
+        if (element == root && root_children) kids = *root_children;
+        element->get_CachedControlType(&item.type);
+        RECT r{};
+        if (SUCCEEDED(element->get_CachedBoundingRectangle(&r)) && r.right > r.left && r.bottom > r.top) {
+            item.bounds = r;
+            item.has_bounds = true;
+        }
+        std::string at = key(element);
+        bool gives_place = false;
+        if (rules.observe) {
+            BOOL off = FALSE;
+            if (item.node.secure || (SUCCEEDED(element->get_CachedIsOffscreen(&off)) && off != FALSE) ||
+                (item.has_bounds && !uia::intersects(rules.window, item.bounds))) {
+                continue;
+            }
+            item.press = press_pattern(element);
+            cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, item.chosen);
+            const Node& n = item.node;
+            bool kept = n.selected || item.chosen || (!at.empty() && at == rules.focused);
+            gives_place = !kept && ((structural(item.type) && n.title.empty() && n.description.empty() &&
+                                     n.value.empty() && !item.press) ||
+                                    repeats_parent(item, kids.empty(), entry.parent, out));
+        } else {
+            gives_place = folds(item.node, kids.size());
+        }
+        if (gives_place) {
+            if (!at.empty()) out.keys[at] = entry.parent;
+            for (auto kid = kids.rbegin(); kid != kids.rend(); ++kid) stack.push_back({*kid, entry.parent});
+            continue;
+        }
+        size_t index = out.items.size();
+        item.element = entry.element;
+        item.parent = entry.parent;
+        (entry.parent == kNone ? out.roots : out.items[entry.parent].children).push_back(index);
+        if (!at.empty()) out.keys[at] = index;
+        out.items.push_back(std::move(item));
+        for (auto kid = kids.rbegin(); kid != kids.rend(); ++kid) stack.push_back({*kid, index});
+    }
+    return out;
+}
+
+Walked render(const Items& items, const Text& text, size_t max_lines, size_t max_scalars, const Cut& cut,
+              const std::vector<bool>& pinned) {
+    Walked out;
+    out.line_of.assign(items.items.size(), kNone);
+    struct Entry {
+        size_t item, depth, more;  // more > 0: the line of that many left-out siblings
+    };
+    std::vector<Entry> stack;
+    auto push = [&](const std::vector<size_t>& row, size_t depth) {
+        std::vector<Entry> shown;
+        size_t gap = 0;
+        for (size_t k = 0; k < row.size(); ++k) {
+            if (row.size() <= cut.over || k < cut.head || k + cut.tail >= row.size() ||
+                (row[k] < pinned.size() && pinned[row[k]])) {
+                if (gap) shown.push_back({kNone, depth, gap});
+                gap = 0;
+                shown.push_back({row[k], depth, 0});
+            } else {
+                ++gap;
+            }
+        }
+        if (gap) shown.push_back({kNone, depth, gap});
+        stack.insert(stack.end(), shown.rbegin(), shown.rend());
+    };
+    push(items.roots, 0);
+    size_t used = 0;
+    while (!stack.empty()) {
+        if (out.lines.size() >= max_lines) {
+            out.truncated = true;
+            break;
+        }
+        Entry entry = stack.back();
+        stack.pop_back();
+        Line line;
+        line.depth = entry.depth;
+        if (entry.more) {
+            line.numbered = false;
+            line.head = "… " + std::to_string(entry.more) + " more";
+        } else {
+            std::pair<std::string, std::string> parts = describe(items.items[entry.item].node, text);
+            line.id = out.items.size();
+            line.head = std::move(parts.first);
+            line.tail = std::move(parts.second);
+        }
+        size_t cost = uia::scalars(line.text()) + 1;
+        if (used + cost > max_scalars) {
+            out.truncated = true;
+            break;
+        }
+        used += cost;
+        out.lines.push_back(std::move(line));
+        if (entry.more) continue;
+        const Item& item = items.items[entry.item];
+        out.line_of[entry.item] = out.items.size();
+        out.items.push_back(entry.item);
+        out.secure = out.secure || item.node.secure;
+        push(item.children, entry.depth + 1);
+    }
+    return out;
+}
+
+std::vector<std::string> diff(const std::vector<Line>& old, const std::vector<Line>& now) {
+    size_t prefix = 0, suffix = 0;
+    while (prefix < old.size() && prefix < now.size() && old[prefix].key() == now[prefix].key()) ++prefix;
+    while (suffix < old.size() - prefix && suffix < now.size() - prefix &&
+           old[old.size() - 1 - suffix].key() == now[now.size() - 1 - suffix].key()) {
+        ++suffix;
+    }
+    std::vector<const Line*> a, b;
+    std::vector<std::string> a_keys, b_keys;
+    for (size_t k = prefix; k < old.size() - suffix; ++k) {
+        a.push_back(&old[k]);
+        a_keys.push_back(old[k].key());
+    }
+    for (size_t k = prefix; k < now.size() - suffix; ++k) {
+        b.push_back(&now[k]);
+        b_keys.push_back(now[k].key());
+    }
+    std::vector<std::pair<size_t, size_t>> pairs = common_lines(a_keys, b_keys);
+    pairs.emplace_back(a.size(), b.size());
+    std::vector<std::string> out;
+    size_t i = 0, j = 0;
+    for (const auto& pair : pairs) {
+        size_t gone = pair.first - i, came = pair.second - j;
+        for (size_t k = 0; k < std::max(gone, came); ++k) {
+            const Line* was = k < gone ? a[i + k] : nullptr;
+            const Line* is = k < came ? b[j + k] : nullptr;
+            if (was && is && was->place() == is->place()) {
+                out.push_back("~" + is->text());
+                continue;
+            }
+            if (was) out.push_back("-" + was->text());
+            if (is) out.push_back("+" + is->text());
+        }
+        i = pair.first + 1;
+        j = pair.second + 1;
+    }
+    return out;
+}
+
+}  // namespace tree

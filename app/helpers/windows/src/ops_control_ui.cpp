@@ -1,12 +1,14 @@
 // control.observe, control.act and control.read: observe, act on and read back one window of another
 // app through UI Automation, as the Mac helper's Control.swift does, without the grants, the blacklist and the
-// redaction, which the main process does. Snapshots live in this process only. Every UIA call runs on uia.cpp's
+// redaction, which the main process does. An observation is the window's tree (tree.h) with a line number for each
+// element; act and read name the element by it. Snapshots live in this process only. Every UIA call runs on uia.cpp's
 // thread; no password control is listed, read or written. click and scroll are SendInput at a point of the window,
 // which must be in front and uncovered there.
 #define _CRT_RAND_S
 #include <stdlib.h>
 
 #include "uia.h"
+#include "tree.h"
 
 #include <algorithm>
 #include <atomic>
@@ -14,10 +16,12 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cwchar>
 #include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -31,22 +35,26 @@ using uia::Reads;
 
 namespace limits = c12_generated::limits;
 
-constexpr size_t kMaxElements = limits::control_observe_max_elements,
-                 kMaxTextScalars = limits::control_observe_max_text_scalars,
+constexpr size_t kMaxLines = limits::control_observe_max_lines, kMaxScalars = limits::control_observe_max_scalars,
+                 kSelectedScalars = limits::control_observe_selected_text_scalars,
                  kTitleScalars = limits::control_observe_title_scalars,
                  kValueScalars = limits::control_observe_value_scalars;
-constexpr size_t kExtraWork = 48, kChildrenEach = 80;  // the walk's queue: max_elements and 48 more, 80 per element
-constexpr int kValueUnits = 2 * static_cast<int>(kValueScalars);  // enough UTF-16 units for kValueScalars scalars
+// The window's lines whole, then with the middle of runs of over 30 siblings left out, then of over 12.
+constexpr tree::Cut kCuts[] = {tree::Cut(), {30, 20, 5}, {12, 8, 2}};
 constexpr size_t kMaxTextBytes = limits::control_act_text_bytes;
 constexpr int64_t kImageBytes = limits::control_observe_image_bytes;
 constexpr ULONGLONG kLifetimeMs = limits::control_observe_snapshot_lifetime_ms;
 constexpr size_t kKept = limits::control_observe_snapshots_kept;
-constexpr ULONGLONG kWalkMs = limits::control_observe_walk_ms;  // the walk's own limit
+constexpr ULONGLONG kWalkMs = limits::control_observe_walk_ms;  // after it the values are not asked for
+// After it no more of a window's subtrees read one at a time (look) are asked for.
+constexpr ULONGLONG kSplitMs = 1500;
 // The waits for the UIA thread: the walk leaves control.observe's 5000 ms room for the image; act and read stay inside
 // their 3000 ms (after the 250 ms gap) and 2000 ms.
 constexpr DWORD kObserveMs = 2500, kActMs = 1500, kReadMs = 1500;
+// Between a Chromium process's first read and the one observe answers.
+constexpr DWORD kSettleMs = 1000;
 constexpr auto kActionGap = std::chrono::milliseconds(limits::control_act_gap_ms);
-constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window
+constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window or line
 constexpr int64_t kScrollLimit = 600;  // |delta_y| in pixels, as on macOS
 // Pixels a wheel line scrolls, as Chromium and Edge scroll a page; a notch (120) scrolls the user's wheel-scroll lines.
 constexpr double kLinePixels = 100.0 / 3.0;
@@ -109,8 +117,10 @@ json::Value target_json(const Target& t) {
 
 struct Snapshot {
     Target target;
-    std::map<std::string, ComPtr<IUIAutomationElement>> elements;
+    std::map<std::string, ComPtr<IUIAutomationElement>> elements;  // by element_id
+    std::vector<tree::Line> lines;
     ULONGLONG at = 0;
+    bool ended = false;  // an action ended it: it has no elements, its lines stay for a diff
 };
 
 // The observations act and read name: each lives 15 s, at most 16 are kept, and any action ends all of them. Ids carry
@@ -144,13 +154,34 @@ public:
     std::shared_ptr<Snapshot> find(const std::string& id) {
         std::lock_guard<std::mutex> hold(lock_);
         auto found = kept_.find(id);
-        if (found == kept_.end() || GetTickCount64() - found->second->at >= kLifetimeMs) return nullptr;
+        if (found == kept_.end() || found->second->ended || GetTickCount64() - found->second->at >= kLifetimeMs) {
+            return nullptr;
+        }
         return found->second;
     }
 
+    // The lines of snapshot id when it is of target's window, ended or not.
+    std::optional<std::vector<tree::Line>> lines(const std::string& id, const Target& target) {
+        std::lock_guard<std::mutex> hold(lock_);
+        auto found = kept_.find(id);
+        if (found == kept_.end() || GetTickCount64() - found->second->at >= kLifetimeMs ||
+            found->second->target.pid != target.pid || found->second->target.hwnd != target.hwnd) {
+            return std::nullopt;
+        }
+        return found->second->lines;
+    }
+
+    // Each snapshot is replaced, so that an act or read that holds one is not changed under it.
     void invalidate() {
         std::lock_guard<std::mutex> hold(lock_);
-        kept_.clear();
+        for (auto& k : kept_) {
+            auto ended = std::make_shared<Snapshot>();
+            ended->target = k.second->target;
+            ended->lines = k.second->lines;
+            ended->at = k.second->at;
+            ended->ended = true;
+            k.second = std::move(ended);
+        }
     }
 
 private:
@@ -180,126 +211,200 @@ void action_out() {
     g_last_action = steady_now();
 }
 
-// UIA thread only: uia.cpp's properties, and those act and observe add.
+// UIA thread only: uia.cpp's properties, and those act adds.
 IUIAutomationCacheRequest* g_cache = nullptr;
 
 IUIAutomationCacheRequest* control_cache(IUIAutomation* automation) {
     if (g_cache || FAILED(automation->CreateCacheRequest(&g_cache))) return g_cache;
-    for (PROPERTYID id : {UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsPasswordPropertyId,
-                          UIA_IsOffscreenPropertyId, UIA_ProcessIdPropertyId, UIA_NamePropertyId,
-                          UIA_HelpTextPropertyId, UIA_ClassNamePropertyId, UIA_IsValuePatternAvailablePropertyId,
-                          UIA_ValueIsReadOnlyPropertyId, UIA_WindowIsModalPropertyId, UIA_IsEnabledPropertyId,
-                          UIA_IsInvokePatternAvailablePropertyId, UIA_NativeWindowHandlePropertyId}) {
+    for (PROPERTYID id :
+         {UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsPasswordPropertyId,
+          UIA_IsOffscreenPropertyId, UIA_ProcessIdPropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId,
+          UIA_ClassNamePropertyId, UIA_IsValuePatternAvailablePropertyId, UIA_ValueIsReadOnlyPropertyId,
+          UIA_WindowIsModalPropertyId, UIA_IsEnabledPropertyId, UIA_IsInvokePatternAvailablePropertyId,
+          UIA_IsTogglePatternAvailablePropertyId, UIA_IsExpandCollapsePatternAvailablePropertyId,
+          UIA_ExpandCollapseExpandCollapseStatePropertyId, UIA_IsSelectionItemPatternAvailablePropertyId,
+          UIA_NativeWindowHandlePropertyId}) {
         g_cache->AddProperty(id);
     }
     return g_cache;
 }
 
-// max_text_scalars across one observation, with caps per field.
-class Budget {
-public:
-    explicit Budget(size_t scalars) : left_(scalars) {}
-
-    // cut: text is already the start of a longer one.
-    std::string take(const std::string& text, size_t most, bool cut = false) {
-        size_t room = std::min(most, left_), count = uia::scalars(text);
-        if (count <= room) {
-            left_ -= count;
-            clipped_ = clipped_ || cut;
-            return text;
-        }
-        clipped_ = true;
-        left_ -= room;
-        return uia::first_scalars(text, room);
-    }
-
-    bool clipped() const { return clipped_; }
-
-private:
-    size_t left_;
-    bool clipped_ = false;
-};
-
+// What one observation read of the window.
 struct Observed {
+    std::vector<tree::Line> lines;
     json::Value elements = json::array();
-    std::map<std::string, ComPtr<IUIAutomationElement>> refs;
-    bool truncated = false, clipped = false;
+    std::map<std::string, ComPtr<IUIAutomationElement>> refs;  // by element_id
+    json::Value focused, pointer, selected;
+    bool truncated = false;
 };
 
-// Breadth first through the control view from the window's element, at most max_elements, skipping
-// hidden (IsOffscreen), off-window and password controls and what is under them. A Text control's name is its value,
-// as AXStaticText's text is. A cancel of request ends it early; its answer is dropped.
-Outcome walk(IUIAutomation* automation, const Target& target, bool text, size_t max_elements, size_t max_scalars,
-             Observed& out, const Request& request) {
+// The item whose line is element's or its nearest ancestor's; kNone when none of them is in items.
+size_t item_of(IUIAutomation* automation, ComPtr<IUIAutomationElement> element, const tree::Items& items,
+               IUIAutomationCacheRequest* cache, Reads& reads) {
+    ComPtr<IUIAutomationTreeWalker> walker;
+    if (!element || FAILED(automation->get_ControlViewWalker(&walker))) return tree::kNone;
+    for (int depth = 0; element && depth < kOwnerDepth; ++depth) {
+        auto found = items.keys.find(tree::key(element.Get()));
+        if (found != items.keys.end()) return found->second;
+        ComPtr<IUIAutomationElement> parent;
+        if (!reads.ok(walker->GetParentElementBuildCache(element.Get(), cache, &parent))) return tree::kNone;
+        element = parent;
+    }
+    return tree::kNone;
+}
+
+// The element_id of item's line, or of its nearest ancestor's that has one; null for none.
+json::Value line_id(size_t item, const tree::Items& items, const tree::Walked& walked) {
+    for (; item != tree::kNone; item = items.items[item].parent) {
+        if (walked.line_of[item] != tree::kNone) return json::str(std::to_string(walked.line_of[item]));
+    }
+    return json::null();
+}
+
+// The window's tree from one subtree cache request (and one more for the text controls' values, with text), the
+// focused element, the element under the pointer when the window is what is under it, and the focused element's
+// selection. A cancel of request ends it early; its answer is dropped.
+Outcome look(IUIAutomation* automation, const Target& target, bool text, const Request& request, Observed& out) {
+    ULONGLONG started = GetTickCount64();
+    ComPtr<IUIAutomationCacheRequest> whole = tree::cache_request(automation, true, TreeScope_Subtree);
+    ComPtr<IUIAutomationCacheRequest> one = tree::cache_request(automation, true, TreeScope_Element);
+    if (!whole || !one) return failure("internal", "cannot make a UIA cache request");
     Reads reads;
     reads.pid = target.pid;
-    IUIAutomationCacheRequest* cache = control_cache(automation);
-    ComPtr<IUIAutomationCondition> view;
-    if (!cache || FAILED(automation->get_ControlViewCondition(&view))) {
-        return failure("internal", "cannot make a UIA cache request");
-    }
-    ComPtr<IUIAutomationElement> window;
-    if (!reads.ok(automation->ElementFromHandleBuildCache(target.hwnd, cache, &window)) || !window) {
-        return reads.timed_out ? uia::timeout() : failure("window_gone", "UI Automation has no element of that window");
-    }
-    ULONGLONG deadline = GetTickCount64() + kWalkMs;
-    size_t limit = max_elements > SIZE_MAX - kExtraWork ? SIZE_MAX : max_elements + kExtraWork;
-    Budget budget(max_scalars);
-    std::vector<ComPtr<IUIAutomationElement>> work = {window};
-    size_t head = 0;
-    bool expired = false;
-    while (head < work.size() && out.refs.size() < max_elements && !reads.timed_out && request.open) {
-        if (GetTickCount64() >= deadline) {
-            expired = true;
-            break;
+    ComPtr<IUIAutomationElement> root;
+    std::vector<ComPtr<IUIAutomationElement>> parts;
+    bool split = false, skipped = false;
+    if (!reads.ok(automation->ElementFromHandleBuildCache(target.hwnd, whole.Get(), &root)) || !root) {
+        if (!reads.timed_out) return failure("window_gone", "UI Automation has no element of that window");
+        // A subtree did not answer in time: the window's children are read one at a time, and those that do not
+        // answer are left out.
+        ComPtr<IUIAutomationCacheRequest> shallow =
+            tree::cache_request(automation, true, static_cast<TreeScope>(TreeScope_Element | TreeScope_Children));
+        Reads again;
+        again.pid = target.pid;
+        if (!shallow || !again.ok(automation->ElementFromHandleBuildCache(target.hwnd, shallow.Get(), &root)) ||
+            !root) {
+            return again.timed_out ? uia::timeout()
+                                   : failure("window_gone", "UI Automation has no element of that window");
         }
-        ComPtr<IUIAutomationElement> node = work[head++];
-        Info i = uia::info(node.Get());
-        if (i.secure || i.offscreen || (i.has_bounds && !uia::intersects(target.bounds, i.bounds))) continue;
-        std::string id = "e" + std::to_string(out.refs.size());
-        BOOL enabled = TRUE;
-        if (FAILED(node->get_CachedIsEnabled(&enabled))) enabled = TRUE;
-        json::Value item = json::object();
-        item.set("element_id", json::str(id));
-        item.set("role", json::str(uia::role(i.type)));
-        item.set("native_role", json::str(uia::native_role(i.type)));
-        item.set("enabled", json::boolean(enabled != FALSE));
-        if (text) {
-            bool is_text = i.type == UIA_TextControlTypeId;
-            const std::wstring& title = is_text || i.name.empty() ? i.help : i.name;
-            item.set("title", json::str(budget.take(uia::utf8(title), kTitleScalars)));
-            if (is_text) {
-                item.set("value", json::str(budget.take(uia::utf8(i.name), kValueScalars)));
-            } else if (i.type == UIA_EditControlTypeId || i.type == UIA_DocumentControlTypeId) {
-                bool cut = false;
-                json::Value value = uia::value_text(node.Get(), i, kValueUnits, reads, &cut);
-                std::string shown = value.type == json::Type::Str ? value.s : std::string();
-                item.set("value", json::str(budget.take(shown, kValueScalars, cut)));
+        split = true;
+        for (const auto& child : tree::children(root.Get())) {
+            if (GetTickCount64() - started >= kSplitMs || !request.open) {
+                skipped = true;
+                break;
+            }
+            Reads part;
+            part.pid = target.pid;
+            ComPtr<IUIAutomationElement> full;
+            if (part.ok(child->BuildUpdatedCache(whole.Get(), &full)) && full) {
+                parts.push_back(full);
+            } else {
+                skipped = skipped || part.timed_out;
             }
         }
-        if (i.has_bounds) {
-            RECT r = i.bounds;
-            OffsetRect(&r, -target.bounds.left, -target.bounds.top);
-            item.set("bounds", uia::rect(r));
+    }
+    if (!request.open) return failure("cancelled", "the request was answered before the window was read");
+    std::map<std::string, std::string> values;
+    bool unread = false;
+    for (const auto& from : split ? parts : std::vector<ComPtr<IUIAutomationElement>>{root}) {
+        if (!text || !tree::has_text_controls(from.Get())) continue;
+        Reads read;
+        read.pid = target.pid;
+        if (GetTickCount64() - started > kWalkMs || !tree::read_values(automation, from.Get(), read, values)) {
+            unread = true;
         }
+    }
+    Reads after;
+    after.pid = target.pid;
+    ComPtr<IUIAutomationElement> focus, hit;
+    if (!after.ok(automation->GetFocusedElementBuildCache(one.Get(), &focus))) focus.Reset();
+    POINT p{};
+    if (GetCursorPos(&p) && PtInRect(&target.bounds, p)) {
+        HWND under = WindowFromPoint(p);
+        if (under && GetAncestor(under, GA_ROOT) == target.hwnd &&
+            !after.ok(automation->ElementFromPointBuildCache(p, one.Get(), &hit))) {
+            hit.Reset();
+        }
+    }
+    tree::Rules rules;
+    rules.observe = true;
+    rules.window = target.bounds;
+    if (focus) rules.focused = tree::key(focus.Get());
+    tree::Items items = tree::gather(root.Get(), values, rules, split ? &parts : nullptr);
+    size_t focused = item_of(automation, focus, items, one.Get(), after);
+    size_t pointed = item_of(automation, hit, items, one.Get(), after);
+    // What stays in a run of siblings left out: what holds the focus or the pointer, and what is selected.
+    std::vector<bool> pinned(items.items.size(), false);
+    for (size_t at : {focused, pointed}) {
+        for (; at != tree::kNone && !pinned[at]; at = items.items[at].parent) pinned[at] = true;
+    }
+    for (size_t k = 0; k < items.items.size(); ++k) pinned[k] = pinned[k] || items.items[k].chosen;
+    tree::Text shown;
+    shown.names = text;
+    shown.title_scalars = kTitleScalars;
+    shown.value_scalars = kValueScalars;
+    tree::Walked walked;
+    for (const tree::Cut& cut : kCuts) {
+        walked = tree::render(items, shown, kMaxLines, kMaxScalars, cut, pinned);
+        if (!walked.truncated) break;
+    }
+    for (size_t id = 0; id < walked.items.size(); ++id) {
+        const tree::Item& item = items.items[walked.items[id]];
+        std::string element_id = std::to_string(id);
+        out.refs[element_id] = item.element;
+        if (!item.has_bounds && !item.press) continue;
+        json::Value entry = json::object();
+        entry.set("element_id", json::str(element_id));
+        entry.set("role", json::str(uia::role(item.type)));
+        entry.set("native_role", json::str(uia::native_role(item.type)));
+        entry.set("enabled", json::boolean(!item.node.disabled));
         json::Value actions = json::array();
-        if (uia::cached_flag(node.Get(), UIA_IsInvokePatternAvailablePropertyId)) actions.push(json::str("AXPress"));
-        item.set("actions", std::move(actions));
-        out.elements.push(std::move(item));
-        out.refs[id] = node;
-        size_t room = std::min(kChildrenEach, limit - std::min(limit, work.size()));
-        ComPtr<IUIAutomationElementArray> children;
-        if (room > 0 && reads.ok(node->FindAllBuildCache(TreeScope_Children, view.Get(), cache, &children))) {
-            for (const auto& child : uia::elements(children.Get())) {
-                if (room-- == 0) break;
-                work.push_back(child);
-            }
+        if (item.press) actions.push(json::str("AXPress"));
+        entry.set("actions", std::move(actions));
+        if (item.has_bounds) {
+            RECT r = item.bounds;
+            OffsetRect(&r, -target.bounds.left, -target.bounds.top);
+            entry.set("bounds", uia::rect(r));
         }
+        out.elements.push(std::move(entry));
     }
-    if (reads.timed_out) return uia::timeout();
-    out.truncated = head < work.size() || work.size() >= limit || expired;
-    out.clipped = budget.clipped();
+    out.focused = line_id(focused, items, walked);
+    out.pointer = line_id(pointed, items, walked);
+    if (text && focus && out.focused.type == json::Type::Str) {
+        json::Value chosen = uia::selected_text(focus.Get(), uia::info(focus.Get()), after);
+        if (chosen.type == json::Type::Str) out.selected = json::str(uia::first_scalars(chosen.s, kSelectedScalars));
+    }
+    out.lines = std::move(walked.lines);
+    out.truncated = walked.truncated || skipped || unread;
     return success(json::object());
+}
+
+// Chromium (browsers and Electron apps) builds its whole UIA tree only once a client reads it: true for a process's
+// first observation of a window of Chromium's class, which reads again after kSettleMs.
+std::mutex g_chromium_lock;
+std::map<DWORD, double> g_chromium;  // the launched_at of each process seen
+
+bool first_chromium_look(const Target& target) {
+    wchar_t type[32] = {};
+    if (!GetClassNameW(target.hwnd, type, 32) || std::wcscmp(type, L"Chrome_WidgetWin_1") != 0) return false;
+    std::lock_guard<std::mutex> hold(g_chromium_lock);
+    auto found = g_chromium.find(target.pid);
+    if (found != g_chromium.end() && found->second == target.launched_at) return false;
+    g_chromium[target.pid] = target.launched_at;
+    return true;
+}
+
+// look on the UIA thread within kObserveMs.
+Outcome look_in_time(const Target& target, bool text, const std::shared_ptr<Request>& request, Observed& out) {
+    auto observed = std::make_shared<Observed>();
+    auto looked = std::make_shared<Outcome>();
+    if (!uia::call(kObserveMs, target.pid, [=](IUIAutomation* automation) {
+            *looked = look(automation, target, text, *request, *observed);
+        })) {
+        return uia::timeout();
+    }
+    if (looked->ok) out = std::move(*observed);
+    return *looked;
 }
 
 // The element's top-level window is window: the root of the first window handle at it or above it.
@@ -368,8 +473,9 @@ Outcome effect(const char* name) { return success(uia::result_with("effect", jso
 // A cancel, the shutdown or the handler's own timeout answered the request first; nobody reads this.
 Outcome answered_before() { return failure("cancelled", "the request was answered before its action went out"); }
 
-// press is InvokePattern.Invoke, unverifiable; set_value and type are ValuePattern.SetValue, confirmed when the value
-// reads back the same. Once the action is out a UIA timeout leaves it unverifiable.
+// press is the element's tree::press_pattern: Invoke, Toggle, Expand or Collapse (whichever changes its state), or
+// Select; unverifiable. set_value and type are ValuePattern.SetValue, confirmed when the value reads back the same.
+// Once the action is out a UIA timeout leaves it unverifiable.
 Outcome act_on(IUIAutomation* automation, const Snapshot& snapshot, const std::string& id, bool press,
                const std::wstring& text, Request& request) {
     Reads reads;
@@ -378,16 +484,33 @@ Outcome act_on(IUIAutomation* automation, const Snapshot& snapshot, const std::s
     ComPtr<IUIAutomationElement> element = checked(automation, snapshot, id, reads, why);
     if (!element) return why;
     if (press) {
+        PATTERNID kind = tree::press_pattern(element.Get());
         ComPtr<IUIAutomationInvokePattern> invoke;
-        if (!uia::cached_flag(element.Get(), UIA_IsInvokePatternAvailablePropertyId) ||
-            !reads.ok(element->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&invoke))) || !invoke) {
-            return reads.timed_out ? late(true) : failure("action_refused", "the element has no InvokePattern");
+        ComPtr<IUIAutomationTogglePattern> toggle;
+        ComPtr<IUIAutomationExpandCollapsePattern> expand;
+        ComPtr<IUIAutomationSelectionItemPattern> select;
+        ExpandCollapseState state = ExpandCollapseState_Collapsed;
+        bool found = false;
+        if (kind == UIA_InvokePatternId) {
+            found = reads.ok(element->GetCurrentPatternAs(kind, IID_PPV_ARGS(&invoke))) && invoke;
+        } else if (kind == UIA_TogglePatternId) {
+            found = reads.ok(element->GetCurrentPatternAs(kind, IID_PPV_ARGS(&toggle))) && toggle;
+        } else if (kind == UIA_ExpandCollapsePatternId) {
+            found = reads.ok(element->GetCurrentPatternAs(kind, IID_PPV_ARGS(&expand))) && expand &&
+                    reads.ok(expand->get_CurrentExpandCollapseState(&state));
+        } else if (kind == UIA_SelectionItemPatternId) {
+            found = reads.ok(element->GetCurrentPatternAs(kind, IID_PPV_ARGS(&select))) && select;
+        }
+        if (!found) {
+            return reads.timed_out ? late(true) : failure("action_refused", "the element has no pattern to press");
         }
         if (!commit(request)) return answered_before();
         action_out();
-        if (!reads.ok(invoke->Invoke()) && !reads.timed_out) {
-            return failure("action_refused", "the element did not take Invoke");
-        }
+        HRESULT hr = invoke   ? invoke->Invoke()
+                     : toggle ? toggle->Toggle()
+                     : expand ? (state == ExpandCollapseState_Expanded ? expand->Collapse() : expand->Expand())
+                              : select->Select();
+        if (!reads.ok(hr) && !reads.timed_out) return failure("action_refused", "the element did not take the press");
         return effect("unverifiable");
     }
     ComPtr<IUIAutomationValuePattern> pattern;
@@ -533,6 +656,7 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, bool click
 
 }  // namespace
 
+// No 2 s back-off after a timeout (uia::skipped) here: an observation is asked for when it is needed.
 Outcome control_observe(const json::Value& params) {
     int64_t asked = params.get("pid")->i;
     DWORD pid = asked > static_cast<int64_t>(MAXDWORD) ? 0 : static_cast<DWORD>(asked);
@@ -541,27 +665,40 @@ Outcome control_observe(const json::Value& params) {
     if (!pid || !find_target(pid, hwnd, target)) {
         return failure("window_gone", "that process has no such window on screen");
     }
-    if (uia::skipped(pid)) return uia::timeout();
     if (!uia::available()) return failure("internal", "UI Automation could not start");
     bool text = win32::flag(params, "include_text"), image = win32::flag(params, "include_image");
-    const json::Value* most = params.get("max_elements");
-    const json::Value* scalars = params.get("max_text_scalars");
-    size_t max_elements = most ? static_cast<size_t>(most->i) : kMaxElements;
-    size_t max_scalars = scalars ? static_cast<size_t>(scalars->i) : kMaxTextScalars;
-    auto observed = std::make_shared<Observed>();
-    auto walked = std::make_shared<Outcome>();
     std::shared_ptr<Request> request = this_request();
-    if (!uia::call(kObserveMs, pid, [=](IUIAutomation* automation) {
-            *walked = walk(automation, target, text, max_elements, max_scalars, *observed, *request);
-        })) {
-        return uia::timeout();
+    Observed observed;
+    if (first_chromium_look(target)) {
+        Outcome first = look_in_time(target, text, request, observed);
+        if (!first.ok) return first;
+        for (DWORD waited = 0; waited < kSettleMs && request->open; waited += 50) Sleep(50);
+        if (!request->open) return failure("cancelled", "the request was answered before the window was read again");
     }
-    if (!walked->ok) return *walked;
+    Outcome looked = look_in_time(target, text, request, observed);
+    if (!looked.ok) return looked;
+    std::optional<std::vector<tree::Line>> old;
+    if (const json::Value* previous = params.get("previous")) old = snapshots().lines(previous->s, target);
+    // A truncated walk is answered whole: a diff would give its unread lines as removed.
+    bool diffed = old && !observed.truncated;
+    std::vector<std::string> shown;
+    if (diffed) {
+        shown = tree::diff(*old, observed.lines);
+    } else {
+        for (const tree::Line& line : observed.lines) shown.push_back(line.text());
+    }
+    std::string joined;
+    for (const std::string& line : shown) joined += (joined.empty() ? "" : "\n") + line;
     json::Value result = json::object();
     result.set("target", target_json(target));
-    result.set("elements", std::move(observed->elements));
-    result.set("truncated", json::boolean(observed->truncated));
-    result.set("text_truncated", json::boolean(observed->clipped));
+    result.set("tree", json::str(std::move(joined)));
+    result.set("mode", json::str(diffed ? "diff" : "full"));
+    result.set("lines", json::integer(static_cast<int64_t>(observed.lines.size())));
+    result.set("truncated", json::boolean(observed.truncated));
+    result.set("elements", std::move(observed.elements));
+    result.set("focused", std::move(observed.focused));
+    result.set("selected_text", std::move(observed.selected));
+    result.set("pointer", std::move(observed.pointer));
     if (image) {
         json::Value shot = json::object();
         shot.set("window_id", *params.get("window_id"));
@@ -575,7 +712,8 @@ Outcome control_observe(const json::Value& params) {
     }
     auto snapshot = std::make_shared<Snapshot>();
     snapshot->target = target;
-    snapshot->elements = std::move(observed->refs);
+    snapshot->elements = std::move(observed.refs);
+    snapshot->lines = std::move(observed.lines);
     snapshot->at = GetTickCount64();
     result.set("snapshot_id", json::str(snapshots().add(std::move(snapshot))));
     return success(std::move(result));
