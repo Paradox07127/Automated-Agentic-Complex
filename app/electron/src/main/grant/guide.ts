@@ -196,6 +196,12 @@ export class GrantGuide {
     // A page that is gone or hung could never take its card away.
     contents.on('render-process-gone', () => this.end());
     contents.on('unresponsive', () => this.end());
+    // Chromium starts a page's drag only in the key window; the overlay keys without activating the app.
+    contents.on('before-mouse-event', (_e, mouse) => {
+      if (mouse.type !== 'mouseDown' || !this.regions.some((r) => within(r, mouse.x, mouse.y))) return;
+      win.setFocusable(true);
+      win.focus();
+    });
     win.on('closed', () => {
       page.end();
       this.o.unregister(id);
