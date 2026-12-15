@@ -199,8 +199,8 @@
   },
   "src/pages/chat/Chat.module.css": {
     "fontPx": 2,
-    "space": 7,
-    "radius": 2
+    "space": 8,
+    "radius": 4
   },
   "src/pages/chat/Composer.module.css": {
     "fontPx": 9,
@@ -298,7 +298,8 @@
   },
   "src/pages/home/Home.module.css": {
     "color": 3,
-    "space": 2
+    "space": 6,
+    "radius": 1
   },
   "src/pages/home/Rings.module.css": {
     "color": 8,
