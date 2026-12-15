@@ -152,12 +152,15 @@ export function sceneArguments(s: Record<string, unknown>, viewport: string, sup
 // to the normal desktop, a windowed renderer or a later launch of the built-in showcase.
 export function rendererEnvironment(args: string[], supportDir: string, env: NodeJS.ProcessEnv = process.env,
   studio?: StudioScene): NodeJS.ProcessEnv {
-  const { AAC_STAGE_ROOT: _old, ...clean } = env;
+  const { AAC_STAGE_ROOT: _old, AAC_ROOM_PACKAGE: _room, ...clean } = env;
   const at = args.indexOf('--agentic-complex-scene-stage');
   const selected = at < 0 ? undefined : args[at + 1];
   if (selected && selected !== 'charinfo') {
     // A local pack may have the same slug. Use the project chosen for this launch only.
-    if (studio) return selected === studio.id ? { ...clean, AAC_STAGE_ROOT: studio.geometry } : clean;
+    if (studio) {
+      if (selected !== studio.id) return clean;
+      return studio.room ? { ...clean, AAC_ROOM_PACKAGE: studio.room } : { ...clean, AAC_STAGE_ROOT: studio.geometry };
+    }
     const scene = localScenes(supportDir, selected)[0];
     if (scene?.stage) clean.AAC_STAGE_ROOT = join(dirname(scene.file), 'geometry');
   }

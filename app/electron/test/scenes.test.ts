@@ -103,6 +103,17 @@ for (const platform of ['mac', 'windows'] as const) {
     assert.deepEqual(rendererEnvironment(args, root, {}, studio), { AAC_STAGE_ROOT: join(room, 'geometry') });
     rmSync(join(data, 'stage.json'));
     assert.equal(studioScenes(root, 'aster').length, 0);
+    // A room package serves every character and reaches the renderer as its own directory.
+    const hall = join(root, 'scene-projects', 'hall');
+    mkdirSync(join(hall, 'room'), { recursive: true });
+    writeFileSync(join(hall, 'scene.json'), JSON.stringify({ label: 'Hall' }));
+    assert.deepEqual(studioScenes(root, 'birch'), []);
+    writeFileSync(join(hall, 'room', 'room.json'), '{}');
+    const shared = studioScenes(root, 'birch')[0]!;
+    assert.deepEqual([shared.id, shared.label, shared.room, shared.position], ['hall', 'Hall', join(hall, 'room'), null]);
+    assert.deepEqual(rendererEnvironment(['--agentic-complex-scene-stage', 'hall'], root, { AAC_ROOM_PACKAGE: 'stale' }, shared), { AAC_ROOM_PACKAGE: join(hall, 'room') });
+    assert.deepEqual(rendererEnvironment([], root, { AAC_ROOM_PACKAGE: 'stale' }, shared), {});
+    rmSync(hall, { recursive: true });
     assert.ok((await save(selected.scene_id)).error);
     await call('save', { 'plugins.scene_studio': false });
     assert.equal(raw().plugins.scene_studio, false);
