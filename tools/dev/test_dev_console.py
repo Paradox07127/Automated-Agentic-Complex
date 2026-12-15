@@ -50,6 +50,17 @@ class ShellConfigTest(Paths):
         self.assertNotIn('avatar_app', config)
         self.assertNotIn('avatar_executable', config)
 
+    def test_names_the_voice_engine_only_once_it_is_staged(self):
+        with mock.patch.object(dc, 'VOICE_ENGINE', Path(self.tmp.name, 'voice-engine')):
+            old = {'gsv_server': '/gone/gsv_server', 'gsv_sidecar_script': '/gone/text_sidecar.py'}
+            self.assertFalse({'gsv_server', 'gsv_sidecar_script'} & set(dc.shell_config(old, Path('/w/a'), Path('/w/r'))))
+            server = dc.VOICE_ENGINE / 'bin/gsv_server'
+            server.parent.mkdir(parents=True)
+            server.touch()
+            config = dc.shell_config(None, Path('/w/a'), Path('/w/r'))
+        self.assertEqual(config['gsv_server'], str(server))
+        self.assertEqual(config['gsv_sidecar_script'], str(server.parents[1] / 'text-frontend/tools/text_sidecar.py'))
+
     def test_names_the_chosen_checkouts_and_the_console_dirs(self):
         agentd, renderer = Path('/w/a'), Path('/w/r')
         config = dc.shell_config(None, agentd, renderer)

@@ -109,6 +109,7 @@
   },
   "onboarding": {
     "steps": {
+      "welcome": "Welcome",
       "operator": "Operator",
       "chat": "Chat",
       "voice": "Voice",

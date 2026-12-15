@@ -164,6 +164,9 @@
       },
       {
         "op": "onboarding.advance"
+      },
+      {
+        "op": "onboarding.advance"
       }
     ],
     "value": {

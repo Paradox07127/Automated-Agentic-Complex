@@ -54,6 +54,8 @@ STATE_DIR = RUN / 'agentd-state'
 # The shell's support dir, kept across runs: its config.json, logs, state.json and Chromium profile.
 SUPPORT_DIR = RUN / 'support'
 CONFIG = SUPPORT_DIR / 'config.json'
+# The built-in voice engine tools/dev/voice_engine.py stages at each start of the shell.
+VOICE_ENGINE = RUN / 'voice-engine'
 # Where tools/platform/gpu-lock.sh keeps the gpu lock.
 LOCK_DIR = fifo_lock.lock_dir()
 # Test runs leave push-to-talk and the observation samplers off, so the helper registers no key and samples nothing.
@@ -200,6 +202,11 @@ def shell_config(existing, agentd, renderer, platform=sys.platform):
               'avatar_executable': str(executable)}
     if not renderer_sources(renderer):
         config.pop('avatar_app'); config.pop('avatar_executable')
+    server = VOICE_ENGINE / 'bin' / ('gsv_server.exe' if platform == 'win32' else 'gsv_server')
+    if server.is_file():
+        config.update(gsv_server=str(server), gsv_sidecar_script=str(VOICE_ENGINE / 'text-frontend/tools/text_sidecar.py'))
+    else:
+        config.pop('gsv_server', None); config.pop('gsv_sidecar_script', None)
     return config
 
 
@@ -363,6 +370,7 @@ class Component:
         return steps + [
             ([npm, 'run', 'build'], {'cwd': electron}, 'wait'),
             *builds,
+            ([sys.executable, '-I', checkout / 'tools/dev/voice_engine.py', VOICE_ENGINE], {}, 'wait'),
             (lambda: write_config(agentd, renderer, platform), {}, 'call'),
             (wait_for_web, {}, 'call'),
             (shell_command(checkout, self.args, platform), {'env': env}, 'run'),

@@ -349,7 +349,7 @@ function closing(dir: string, config: Record<string, unknown>) {
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }), avatar: () => ({ kind: 'stopped' }) },
   }));
   const complete = async (...args: unknown[]) => {
-    for (let i = 0; i < 3; i += 1) assert.ok((await call(ops, 'onboarding.advance')).ok);
+    for (let i = 0; i < 4; i += 1) assert.ok((await call(ops, 'onboarding.advance')).ok);
     return call(ops, 'onboarding.complete', args);
   };
   return { ops, ends, told, complete, restarts: () => restarts, quick: () => quick, greets: () => greets,
@@ -361,21 +361,21 @@ const stateOf = (reply: Awaited<ReturnType<typeof call>>) => {
   return reply.value as { step: number; done: boolean; canAdvance: boolean; steps: { id: number; title: string; result: string }[] };
 };
 
-test('the guide runs 角色 → 对话 → 声音 → 完成; 下一步 records a step done, 稍后再连 skipped, a step cell jumps without one', async () => {
+test('the guide runs 欢迎 → 角色 → 对话 → 声音 → 完成; 下一步 records a step done, 稍后再连 skipped, a step cell jumps without one', async () => {
   const dir = tempDir();
   try {
     const g = closing(dir, {});
     const first = stateOf(await call(g.ops, 'onboarding.state'));
-    assert.deepEqual(first.steps.map((s) => [s.title, s.result]), [['角色', 'todo'], ['对话', 'todo'], ['声音', 'todo'], ['完成', 'todo']]);
+    assert.deepEqual(first.steps.map((s) => [s.title, s.result]), [['欢迎', 'todo'], ['角色', 'todo'], ['对话', 'todo'], ['声音', 'todo'], ['完成', 'todo']]);
     assert.deepEqual([first.step, first.canAdvance, first.done], [1, true, false]);
     assert.equal(stateOf(await call(g.ops, 'onboarding.advance')).step, 2);
     const skipped = stateOf(await call(g.ops, 'onboarding.advance', [{ skip: true }]));
-    assert.deepEqual([skipped.step, skipped.steps.map((s) => s.result)], [3, ['done', 'skipped', 'todo', 'todo']]);
+    assert.deepEqual([skipped.step, skipped.steps.map((s) => s.result)], [3, ['done', 'skipped', 'todo', 'todo', 'todo']]);
     assert.equal(stateOf(await call(g.ops, 'onboarding.goto', [1])).step, 1);
-    const last = stateOf(await call(g.ops, 'onboarding.goto', [4]));
-    assert.deepEqual([last.step, last.canAdvance, last.steps.map((s) => s.result)], [4, false, ['done', 'skipped', 'todo', 'todo']]);
+    const last = stateOf(await call(g.ops, 'onboarding.goto', [5]));
+    assert.deepEqual([last.step, last.canAdvance, last.steps.map((s) => s.result)], [5, false, ['done', 'skipped', 'todo', 'todo', 'todo']]);
     assert.deepEqual(await call(g.ops, 'onboarding.advance'), { ok: false, error: { code: 'invalid_state', detail: 'cannot advance this step' } });
-    for (const bad of [0, 5, 2.5, '2', null]) {
+    for (const bad of [0, 6, 2.5, '2', null]) {
       assert.deepEqual(await call(g.ops, 'onboarding.goto', [bad]), { ok: false, error: { code: 'invalid_args', detail: 'onboarding step' } });
     }
     for (const bad of [{ skip: false }, { skip: true, x: 1 }, 'skip']) {
@@ -478,12 +478,15 @@ test('the guide saves only its own rows, at once, restarts agentd for a row the 
     assert.deepEqual(await call(g.ops, 'settings.save', [{ 'plugins.harness_bridge': true }]), { ok: true, value: { restart: 'backend', notApplied: [] } });
     t.mock.timers.tick(2000);
     assert.equal(g.restarts(), 2, 'a local kernel the guide picks runs on the bridge');
+    assert.deepEqual(await call(g.ops, 'settings.save', [{ uiLang: 'ja', 'rnd.quality': 'low' }]), { ok: true, value: { restart: 'avatar', notApplied: [] } });
+    assert.deepEqual([g.config().ui_language, g.config().render_quality], ['ja', 'low']);
     for (const id of ['plugins.computer_use', 'login', 'kernel']) {
       assert.deepEqual(await call(g.ops, 'settings.save', [{ mute: true, [id]: true }]),
         { ok: false, error: { code: 'op_not_allowed', detail: `settings.save ${id}` } });
     }
-    assert.deepEqual(g.config(), { plugins: { light_ai: true, harness_bridge: true }, voice_hotkey: 'control+option+v' });
-    assert.deepEqual(g.told, [['plugins.light_ai'], ['voice_hotkey'], ['plugins.harness_bridge']], 'refused saves tell no one');
+    assert.deepEqual([g.config().plugins, g.config().voice_hotkey, 'mute' in g.config()],
+      [{ light_ai: true, harness_bridge: true }, 'control+option+v', false]);
+    assert.equal(g.told.length, 4, 'refused saves tell no one');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

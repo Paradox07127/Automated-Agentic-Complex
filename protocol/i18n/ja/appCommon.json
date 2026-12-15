@@ -107,6 +107,7 @@
   },
   "onboarding": {
     "steps": {
+      "welcome": "ようこそ",
       "operator": "オペレーター",
       "chat": "会話",
       "voice": "ボイス",

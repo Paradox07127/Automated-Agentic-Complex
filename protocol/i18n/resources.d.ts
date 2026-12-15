@@ -109,6 +109,7 @@ export interface Resources {
     },
     "onboarding": {
       "steps": {
+        "welcome": "欢迎",
         "operator": "角色",
         "chat": "对话",
         "voice": "声音",

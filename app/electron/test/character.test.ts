@@ -302,7 +302,7 @@ test('import and MMD sync states are idle and their watches subscribe', withDir(
   assert.deepEqual(await call('mmd.list'), { ok: true, value: { ok: false, reason: 'internal', detail: 'boom' } });
 }));
 
-test('onboarding walks its four steps without agentd; 完成 stores only onboarding_done, so a choice saved on the way stays', withDir(async (dir, fake) => {
+test('onboarding walks its five steps without agentd; 完成 stores only onboarding_done, so a choice saved on the way stays', withDir(async (dir, fake) => {
   const call = setUp(dir, fake, 'onboarding');
   const state = async (op: string, ...args: unknown[]) => {
     const r = await call(op, ...args);
@@ -310,13 +310,14 @@ test('onboarding walks its four steps without agentd; 完成 stores only onboard
     return r.value as Record<string, unknown>;
   };
   assert.deepEqual(await state('onboarding.state'), {
-    steps: [{ id: 1, number: '01', title: '角色', result: 'todo' }, { id: 2, number: '02', title: '对话', result: 'todo' },
-      { id: 3, number: '03', title: '声音', result: 'todo' }, { id: 4, number: '04', title: '完成', result: 'todo' }],
+    steps: [{ id: 1, number: '01', title: '欢迎', result: 'todo' }, { id: 2, number: '02', title: '角色', result: 'todo' },
+      { id: 3, number: '03', title: '对话', result: 'todo' }, { id: 4, number: '04', title: '声音', result: 'todo' },
+      { id: 5, number: '05', title: '完成', result: 'todo' }],
     step: 1, done: false, canAdvance: true, characterName: 'Si', completionError: null,
   });
   assert.deepEqual(await state('onboarding.back'), { code: 'invalid_state', detail: 'cannot go back' });
   assert.deepEqual(await state('onboarding.complete'), { code: 'invalid_state', detail: 'complete at the last step' });
-  for (const step of [2, 3, 4]) assert.equal((await state('onboarding.advance') as Record<string, unknown>).step, step);
+  for (const step of [2, 3, 4, 5]) assert.equal((await state('onboarding.advance') as Record<string, unknown>).step, step);
   assert.deepEqual(await state('onboarding.advance'), { code: 'invalid_state', detail: 'cannot advance this step' });
   for (const bad of ['pet', { companion: 'pet' }, { destination: 'privacy' }, { destination: 'home', extra: 1 }, ['home']]) {
     assert.deepEqual(await state('onboarding.complete', bad), { code: 'invalid_args', detail: 'onboarding destination' }, JSON.stringify(bad));

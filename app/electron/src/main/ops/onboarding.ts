@@ -2,7 +2,7 @@
 // `onboarding_done` in config.json and end the guide's window (`ctx.endOnboarding`); 「和她说句话」 then opens the desktop's
 // 快速输入. Completing it, not skipping it, has her greet on the desktop (`ctx.greet`), and after 「和她说句话」 say an opening line.
 import { BridgeFailure } from '../../common/bridge.ts';
-import { OnboardingModel } from '../../common/onboarding.ts';
+import { LAST, OnboardingModel } from '../../common/onboarding.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { readObject, writeObject } from './settings.ts';
 
@@ -61,7 +61,7 @@ export function onboardingOps(ctx: OpsContext): Ops {
       model.back();
     },
     'onboarding.goto': ([step]) => {
-      if (!Number.isInteger(step) || (step as number) < 1 || (step as number) > 4) throw new BridgeFailure('invalid_args', 'onboarding step');
+      if (!Number.isInteger(step) || (step as number) < 1 || (step as number) > LAST) throw new BridgeFailure('invalid_args', 'onboarding step');
       if (model.completed) throw new BridgeFailure('invalid_state', 'the guide is done');
       model.goto(step as number);
     },
@@ -71,7 +71,7 @@ export function onboardingOps(ctx: OpsContext): Ops {
     },
     'onboarding.complete': ([input]) => {
       const to = destination(input);
-      if (model.completed || model.step !== 4) throw new BridgeFailure('invalid_state', 'complete at the last step');
+      if (model.completed || model.step !== LAST) throw new BridgeFailure('invalid_state', 'complete at the last step');
       finish(to, true);
     },
   };
