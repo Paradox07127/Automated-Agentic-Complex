@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from personal.memory import REINFORCE_HALF_LIFE, SELECT_CHARS, TRUSTED, Memory, mentions  # noqa: E402
+from personal.memory import REINFORCE_HALF_LIFE, TRUSTED, Memory, mentions  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from api.memory import MemoryMixin  # noqa: E402
 
@@ -266,8 +266,6 @@ class MemoryTest(unittest.TestCase):
 
 
 class SelectTest(unittest.TestCase):
-    QUERY = "团子今天不吃鸡胸肉"
-
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.db = open_store(Path(self.tmp.name) / "agentd.db")
@@ -277,10 +275,6 @@ class SelectTest(unittest.TestCase):
     def tearDown(self):
         self.db.close()
         self.tmp.cleanup()
-
-    def picked(self, query, **options):
-        facts = self.memory.select(query, now=self.now, **options)
-        return [f["fact_id"] for f in facts["trusted"]], [f["fact_id"] for f in facts["low_trust"]]
 
     def add(self, text, source="asserted_by_user", kind="fact"):
         self.now += 1
@@ -298,36 +292,6 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(similar(2), ids[:0:-1])
         self.assertEqual(similar(0), [])
         self.assertEqual(similar(-1), ids[:0:-1])
-
-    def test_ranks_by_bigram_overlap_times_evidence_and_keeps_k(self):
-        cat = self.add("我养的猫叫团子")
-        food = self.add("团子爱吃鸡胸肉")
-        self.add("我在上海工作")
-        self.assertEqual(self.picked(self.QUERY), ([food, cat], []))
-        self.assertEqual(self.picked(self.QUERY, k=1), ([food], []))
-        for _ in range(4):
-            self.memory.reinforce("我养的猫叫团子")
-        self.assertEqual(self.picked(self.QUERY), ([cat, food], []))
-
-    def test_an_unrelated_or_barely_related_query_gets_nothing(self):
-        self.add("团子爱吃鸡胸肉")
-        self.add("我每天早上都要喝一杯咖啡")
-        self.assertEqual(self.picked("今晚吃什么"), ([], []))
-        self.assertEqual(self.picked("今天咖啡店人好多"), ([], []))  # one shared bigram of seven
-        self.assertEqual(self.picked(""), ([], []))
-
-    def test_recent_injection_steps_back_without_suppressing_and_recent_mention_is_kept(self):
-        quarter_old, quarter_new = self.add("团子怕吹风"), self.add("团子怕打雷")  # 1 of 4 bigrams
-        third_injected, third_mentioned, third_old_mention = \
-            self.add("团子很乖"), self.add("团子很凶"), self.add("团子很胖")  # 1 of 3 bigrams
-        self.used(quarter_old, "injected", 7 * 3600)
-        self.used(quarter_new, "injected", 3600)
-        self.used(third_injected, "injected", 3600)
-        self.used(third_mentioned, "mentioned", 2 * 86400)
-        self.used(third_old_mention, "mentioned", 4 * 86400)
-        trusted, _ = self.picked(self.QUERY, k=6)
-        self.assertEqual(set(trusted), {quarter_old, quarter_new, third_injected, third_mentioned, third_old_mention})
-        self.assertLess(trusted.index(quarter_old), trusted.index(quarter_new))
 
     def test_bigrams_and_mentions_use_whole_latin_word_tokens(self):
         from personal.memory import bigrams
@@ -352,54 +316,6 @@ class SelectTest(unittest.TestCase):
         active = {f["fact_id"]: f for f in self.memory.active()}
         self.assertEqual(active[first]["evidence"], [])
         self.assertEqual(active[sibling]["evidence"], ["episode:1@2026-10-22"])
-
-    def test_name_and_agreements_are_resident_up_to_three(self):
-        name = self.add("小林", "confirmed_by_user", "name")
-        first = self.add("周五一起打球", kind="agreement")
-        second = self.add("周六一起看电影", kind="agreement")
-        third = self.add("周日一起去爬山", kind="agreement")
-        self.add("可能约了周一", "inferred_hypothesis", "agreement")
-        trusted, low = self.picked("今晚吃什么")
-        self.assertEqual((trusted, low), ([name, third, second], []))
-        self.assertNotIn(first, trusted)
-        food = self.add("团子爱吃鸡胸肉")
-        self.assertEqual(self.picked(self.QUERY)[0], [name, third, second, food])
-
-    def test_the_fact_block_stays_within_its_characters(self):
-        self.add("小林", "confirmed_by_user", "name")
-        long = self.add("团子" + "乖" * 1000)
-        self.memory.reinforce("团子" + "乖" * 1000)
-        short = self.add("团子很乖")
-        fat = self.add("团子" + "胖" * 300)  # newer, so it ranks above short and is cut to the room left
-        facts = self.memory.select("团子", now=self.now)
-        self.assertEqual([f["fact_id"] for f in facts["trusted"]][1:], [long, fat])
-        self.assertNotIn(short, [f["fact_id"] for f in facts["trusted"]])
-        self.assertTrue(facts["trusted"][2]["text"].endswith("…（完整见记忆页）"))
-        self.assertEqual(sum(len(f["text"]) for f in facts["trusted"]), SELECT_CHARS)
-        self.assertEqual(self.memory.text(fat), "团子" + "胖" * 300)
-
-    def test_a_fact_is_cut_only_while_twenty_characters_and_the_mark_still_fit(self):
-        first = self.add("团子" + "乖" * 1169)  # 1171 characters: 29 left, 20 and the 9 of the mark
-        self.memory.reinforce("团子" + "乖" * 1169)
-        second = self.add("团子" + "胖" * 60)
-        facts = self.memory.select("团子", now=self.now)["trusted"]
-        self.assertEqual([f["fact_id"] for f in facts], [first, second])
-        self.assertEqual(facts[1]["text"], "团子" + "胖" * 18 + "…（完整见记忆页）")
-        self.now += 1
-        self.memory.correct(first, "团子" + "乖" * 1172)  # newest, 1174 characters: 26 left
-        self.assertEqual(self.picked("团子"), ([first], []))
-
-    def test_low_trust_facts_need_a_high_overlap(self):
-        guess = self.add("团子可能怕猫", "inferred_hypothesis")
-        self.assertEqual(self.picked(self.QUERY), ([], []))
-        self.assertEqual(self.picked("团子可能怕猫吗", derived=True), ([], [guess]))
-
-    def test_observed_facts_need_derived_and_trusted_ones_do_not(self):
-        guess = self.add("团子可能怕猫", "inferred_hypothesis")
-        seen = self.add("团子怕猫", "observed_context")
-        told = self.add("团子怕猫狗", "asserted_by_user")
-        self.assertEqual(self.picked("团子可能怕猫吗", k=3), ([told], []))
-        self.assertEqual(self.picked("团子可能怕猫吗", k=3, derived=True), ([told], [guess, seen]))
 
     def test_mentions_need_four_characters_in_a_row_or_three_tenths_of_the_bigrams(self):
         self.assertTrue(mentions("今天上海工作好忙吧", "我在上海工作"))
@@ -456,7 +372,6 @@ class ConsolidatedTest(unittest.TestCase):
         self.assertEqual((self.rows(seen), self.rows(guess)), ([(1, "我养的猫叫团子", "candidate")],
                                                                [(1, "可能常在晚上写代码", "candidate")]))
         self.assertEqual(self.memory.active(), [])
-        self.assertEqual(self.memory.select("我养的猫叫团子"), {"trusted": [], "low_trust": []})
         self.assertIsNone(self.memory.text(seen))
         self.memory.set_paused(True)
         self.assertIsNone(self.memory.add("可能喜欢猫", "inferred_hypothesis", state="candidate"))
@@ -568,13 +483,6 @@ class FactMarksTest(unittest.TestCase):
         self.assertEqual(self.memory.search("乌龙茶", states=("active", "candidate")), [])
         self.memory.clear("all")
         self.assertEqual(self.memory.search("冰水"), [])
-
-    def test_quiet_fact_is_not_injected_but_still_kept(self):
-        quiet = self.memory.add("我养了一只叫团子的猫", "asserted_by_user")
-        self.memory.add("团子喜欢晒太阳", "asserted_by_user")
-        self.memory.set_mark(quiet, "quiet", True)
-        self.assertNotIn(quiet, [f["fact_id"] for f in self.memory.select("团子", now=self.now)["trusted"]])
-        self.assertIn(quiet, [f["fact_id"] for f in self.memory.active()])
 
     def test_clear_all_drops_the_marks(self):
         ident = self.memory.add("提交前先跑测试", "asserted_by_user")

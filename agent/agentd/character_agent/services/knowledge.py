@@ -13,7 +13,7 @@ import time
 
 from brain.egress import EgressPolicy
 from personal.history import SOURCES as HISTORY_SOURCES, terms
-from personal.memory import TRUSTED
+from personal.memory import _CJK_FUNCTION_CHARS, _CJK_STOP_BIGRAMS, _LATIN_STOP, TRUSTED
 from tool_gateway.registry import tool_error
 from character_agent.services.personal import activity_assessment
 
@@ -37,6 +37,11 @@ ALIASES = (
     ("报告", "文档", "资料", "report", "document"),
     ("表格", "比较表", "对比表", "table", "comparison"),
 )
+# A Latin or digit word this long (rust, 2026), function words aside, names something as a content bigram does.
+MIN_WORD_CHARS = 3
+_HIRAGANA = re.compile(r"[぀-ゟ]+")
+# Words that turn the user's line back to an earlier time; such a line may bring along one past episode.
+RECALL = re.compile(r"上次|之前|那天|还记得|记不记得|前几天|昨天|last time|remember|the other day|yesterday|この前|前に|覚えて|昨日", re.I)
 
 
 def _json(value):
@@ -61,6 +66,20 @@ def _tokens(text):
         if any(word in lower for word in group):
             tokens.add(f"concept:{n}")
     return tokens
+
+
+def _content(term):
+    """Whether a term of terms() names something: a CJK bigram with no function character that is neither an everyday
+    bigram nor all hiragana, or a Latin or digit word of MIN_WORD_CHARS or more that is not a function word."""
+    if term.isascii():
+        return len(term) >= MIN_WORD_CHARS and term not in _LATIN_STOP
+    return len(term) == 2 and not _CJK_FUNCTION_CHARS & set(term) and term not in _CJK_STOP_BIGRAMS \
+        and not _HIRAGANA.fullmatch(term)
+
+
+def _relevant(query, text):
+    """Whether text shares a _content term with query, enough to come into a turn unasked."""
+    return any(_content(term) for term in set(terms(query)) & set(terms(text)))
 
 
 def _related(query, row):
@@ -551,6 +570,9 @@ class KnowledgeService:
 
     def _ranked(self, query, sources):
         fts_scores = self._memory_fts_scores(query) if "memory" in sources else {}
+        # Memory.visible's evidence score: what the user said again weighs more, halving every REINFORCE_HALF_LIFE.
+        evidence = {f["fact_id"]: f["score"] for f in self.memory.visible(self.character_id)} \
+            if "memory" in sources and self.memory is not None else {}
         ranked = []
         for source in sources:
             for row in self._raw_rows(source, query=query):
@@ -559,6 +581,7 @@ class KnowledgeService:
                     bm25 = fts_scores.get(row["id"], 0.0)
                     if bm25 > 0:
                         score += bm25 / (1.0 + bm25)
+                    score *= 1 + evidence.get(row["id"], 0.0)
                 if query.strip() and score == 0:
                     continue
                 ranked.append((score, row))
@@ -566,10 +589,22 @@ class KnowledgeService:
         return [row for _, row in ranked]
 
     def related_facts(self, query, exclude, *, limit, max_chars):
-        """User-stated or confirmed memory facts sharing words with query, ranked as knowledge_search ranks them; none
+        """User-stated or confirmed memory facts _relevant to query, ranked as knowledge_search ranks them; none
         marked quiet, as these go into the turn unasked."""
         if not query.strip():
             return []
         rows = [row for row in self._ranked(query, ["memory"]) if row["authority"] in TRUSTED and row["id"] not in exclude
-                and "quiet" not in row["details"]]
+                and "quiet" not in row["details"] and _relevant(query, row["text"])]
         return self._page(rows, {"limit": limit, "max_chars": max_chars}, _digest(["related_facts", query])).get("items", [])
+
+    def recalled_episode(self, query, *, max_chars):
+        """When query recalls an earlier time (RECALL), the episode most related to the rest of it and _relevant to it,
+        with the local date it started; else None."""
+        if not RECALL.search(query):
+            return None
+        words = RECALL.sub(" ", query)
+        rows = [row for row in self._ranked(words, ["episodes"]) if _relevant(words, row["text"])] if words.strip() else []
+        items = self._page(rows[:1], {"limit": 1, "max_chars": max_chars}, _digest(["recalled_episode", query])).get("items", [])
+        if not items:
+            return None
+        return {**items[0], "date": time.strftime("%Y-%m-%d", time.localtime(rows[0]["details"]["start"]))}

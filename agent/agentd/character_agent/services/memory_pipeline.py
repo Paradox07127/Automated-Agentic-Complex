@@ -29,7 +29,7 @@ Set scope=shared for general facts about the user's preferences, schedule, work,
 How the user asks to be called, such as "叫我小林就行", is kind=name with scope=shared, since every character calls them so: text is only the bare title (小林, not "the user wants to be called 小林"), and the quote is the user's own sentence that asks for it, with the title in it. A name the assistant or someone else uses, or another person's name, is not one.
 Do not widen time ranges: one "Friday" cannot become "every Friday", and one agreement cannot become periodic, daily or a lasting habit; keep a period only when the source states it.
 Trust goes in the authority field (asserted_by_user | observed_context | inferred_hypothesis), not in the text; the text states the content directly, with no notes like "maybe", "unverified" or "this is not a preference"; what you are unsure of is not written.
-When sources contradict each other, recent outweighs old, and the user's own words beat the assistant's words and observations; when the user changes their mind, write the new version and do not point same_as at the old fact.
+When sources contradict each other, recent outweighs old, and the user's own words beat the assistant's words and observations; when the user changes their mind or their situation changes, write the new version, put the fact_id of the fact in existing that it replaces in its supersedes field, and do not point same_as at the old fact.
 Do not record credentials such as passwords, tokens, keys, verification codes or ID numbers, nor other people's private matters. Do not guess personality, health or mood.
 Return JSON: {"title":"concrete matter","summary":"informative complete summary",
 "projects":[{"subject":"matter","goal":"goal","constraints":["constraint"],
@@ -426,6 +426,13 @@ class MemoryPipeline:
                     if old is None and item['kind'] == 'name':
                         # One name at a time: a new one is the next version of the current one.
                         old = renamed = db.execute("SELECT fact_id,version FROM facts WHERE kind='name' AND owner IS NULL AND state='active'").fetchone()
+                    elif old is None and isinstance(item.get('supersedes'),str):
+                        # A change of mind is the next version of the fact it replaces, as a new name is.
+                        replaced = db.execute("SELECT fact_id,version,source FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",
+                                              (item['supersedes'],item['kind'],owner)).fetchone()
+                        # An observation or inference never retires what the user said.
+                        if replaced and (replaced[2] not in TRUSTED or item['source'] in TRUSTED):
+                            old = renamed = replaced[:2]
                     if old and memory._locked(old[0]):
                         findings['rejected'].append({'proposal':item,'reason':'memory_locked'}); continue
                     evidence = ([f'episode:{episode}@{time.strftime("%Y-%m-%d",time.localtime(self.clock()))}'] if episode else []) + ['agent_run:'+run['run_id']]
@@ -433,9 +440,11 @@ class MemoryPipeline:
                     sightings = [src for src in sources if src['source_id'] in supported]
                     if renamed:
                         ident, version = renamed[0], renamed[1]+1
-                        db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=? AND state='active')", (ident,))
-                        db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state='active'", (ident,))
-                        memory._insert(ident,version,'name',text,item['source'],json.dumps(evidence),None,by='pipeline')
+                        db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=? AND state IN ('active','candidate'))", (ident,))
+                        db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state IN ('active','candidate')", (ident,))
+                        # Days the old words were seen do not count toward promoting the new ones.
+                        db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (ident,))
+                        memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),None,state=item['state'],owner=owner,by='pipeline')
                         memory._sight(ident, sightings, item['confidence'])
                     elif old:
                         ident, version = old[:2]

@@ -203,6 +203,20 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual(prompt.count('[已遮蔽:邮箱]'), 5)
         self.assertEqual(s.egress.redactions['email'], before)  # the comparison masks nothing that leaves
 
+    def test_a_recall_word_brings_one_related_episode_with_its_date(self):
+        from support import add_episode
+        start = time.mktime((2026, 12, 10, 15, 0, 0, 0, 0, -1))
+        add_episode(self.server.episodes, start, start + 600, '比较读书会场地', '比较了青禾和松间两个读书会场地的价格。')
+        add_episode(self.server.episodes, start, start + 600, '读书会书单', '整理了读书会场地附近书店的书单。')
+        with patch.object(self.server, 'page_text_allowed', return_value=True):
+            self.prepare('还记得上次比较的读书会场地吗')
+            recalled = self.sessions[-1].calls[-1]['prompt']
+            self.prepare('比较的读书会场地定了吗')
+            plain = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn('"date":"2026-12-10"', recalled)
+        self.assertEqual((recalled.count('青禾和松间'), recalled.count('书店的书单')), (1, 0))
+        self.assertNotIn('青禾和松间', plain)
+
     def test_no_pending_question_leaves_context_unchanged(self):
         self.prepare('今天天气怎么样')
         self.assertNotIn('Your open questions', self.sessions[-1].calls[-1]['prompt'])

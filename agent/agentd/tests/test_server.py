@@ -1402,16 +1402,34 @@ class Script:
         return [m["content"] for turn in window for m in turn] + [text]
 
 
+def picked_facts(memory, query, derived=False, character_id=None):
+    """The facts a character agent reply carries for query, split as its runtime splits the memory it read: the turn's
+    profile and related facts, and with derived the unconfirmed facts a search for query finds."""
+    from character_agent.services.knowledge import KnowledgeService
+    from character_agent.turn_context import PROFILE_CHARS, PROFILE_LIMIT, RELATED_FACTS, RELATED_FACTS_CHARS
+    from personal.memory import TRUSTED
+    knowledge = KnowledgeService(memory=memory, permitted=lambda source, row: True, character_id=character_id)
+    profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS})["items"]
+    read = profile + knowledge.related_facts(query, {item["id"] for item in profile}, limit=RELATED_FACTS,
+                                             max_chars=RELATED_FACTS_CHARS)
+    if derived and query.strip():
+        read += [item for item in knowledge.call("knowledge_search", {"query": query, "sources": ["memory"]})["items"]
+                 if item["authority"] not in TRUSTED and "quiet" not in item["details"]]
+    ids = {item["id"] for item in read}
+    facts = [fact for fact in memory.visible(character_id) if fact["fact_id"] in ids]
+    return {"trusted": [f for f in facts if f["source"] in TRUSTED], "low_trust": [f for f in facts if f["source"] not in TRUSTED]}
+
+
 class ScriptedMouth(Mouth):
     """A Mouth (persona, lore, window) whose stream plays a Script; a finished stream adds its turn to the window.
-    memory: a memory.Memory whose facts the line picks, as the character agent's reply carries them."""
+    memory: a memory.Memory whose facts the line picks (picked_facts), as the character agent's reply carries them."""
     model = "scripted-model"
 
     def __init__(self, script, memory=None, **options):
         super().__init__(**options)
         self.script, self.dispatch_allowed, self.usage = script, lambda: True, None
         if memory is not None:
-            self.pick_facts = memory.select
+            self.pick_facts = lambda query, derived=False, character_id=None: picked_facts(memory, query, derived, character_id)
 
     def stream(self, text, context):
         self.script.calls.append((text, context, json.loads(json.dumps(self.history))))

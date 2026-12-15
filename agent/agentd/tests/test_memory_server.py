@@ -42,7 +42,7 @@ from test_turn import wait_for  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
-CAT = "我养了一只猫，记得吗"  # selects the fact 我养了一只猫
+CAT = "我养了一只橘猫，记得吗"  # selects the fact 我养了一只橘猫
 
 
 def history_rows(history):
@@ -237,8 +237,8 @@ class RememberTest(MemoryServerCase):
         self.assertEqual([t["user_text"] for t in self.request("GET", "/history")[1]["turns"]], ["再说一句"])
 
     def test_a_manual_fact_again_reinforces_it(self):
-        first = self.request("POST", "/memory/facts", {"text": "我养了一只猫"})[1]["fact_id"]
-        self.assertEqual(self.request("POST", "/memory/facts", {"text": "我养了一只猫"}),
+        first = self.request("POST", "/memory/facts", {"text": "我养了一只橘猫"})[1]["fact_id"]
+        self.assertEqual(self.request("POST", "/memory/facts", {"text": "我养了一只橘猫"}),
                          (200, {"fact_id": first, "reinforced": True}))
         self.assertEqual([(f["fact_id"], f["source"]) for f in self.facts()], [(first, "asserted_by_user")])
 
@@ -307,7 +307,7 @@ class ManualFactTest(MemoryServerCase):
 
 class ChangedSourceTest(MemoryServerCase):
     def test_deleting_a_used_fact_mid_line_cancels_the_turn(self):
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
         self.use_mouth(["第一段", "第二段", "第三段", "第四段。"], delay=0.3)
         conn, response = self.open_feed()
         status, body = self.request("POST", "/say", {"text": CAT})
@@ -327,7 +327,7 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertFalse(self.in_window(CAT))
 
     def test_deleting_a_used_fact_after_the_line_takes_the_turn_back(self):
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
         said, _ = self.line(CAT)
         self.assertEqual(len(self.spoken()), 1)
         self.assertTrue(self.in_window(CAT))
@@ -338,23 +338,23 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertNotIn(CAT, self.fake.past())
 
     def test_deleting_a_fact_takes_back_every_turn_that_said_it_and_empties_them(self):
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         older, _ = self.line(CAT)
-        latest, _ = self.line("我养了一只猫，再说一句")
+        latest, _ = self.line("我养了一只橘猫，再说一句")
         self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
         for said in (older, latest):
             row = self.row(said["line_id"])
             self.assertEqual((row["state"], row["user_text"], row["reply"], row["raw_reply"]),
                              ("cancelled", "", "", None))
-        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只猫，再说一句")), (False, False))
+        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只橘猫，再说一句")), (False, False))
 
     def test_deleting_a_fact_blanks_the_trace_words_of_every_turn_that_said_it(self):
         self.use_trace()
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         older, _ = self.line(CAT)
-        latest, _ = self.line("我养了一只猫，再说一句")
+        latest, _ = self.line("我养了一只橘猫，再说一句")
         self.use_mouth(REPLY)
         other, _ = self.line("你好")
         counts = [len(self.traced(s["line_id"])) for s in (older, latest)]
@@ -366,8 +366,8 @@ class ChangedSourceTest(MemoryServerCase):
 
     def test_a_fact_deleted_just_before_the_row_is_written_leaves_none_of_its_words(self):
         self.use_trace()
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         record, deleted = self.server._record, []
 
         def delete_first(*args, **kwargs):
@@ -384,10 +384,10 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertFalse([event for _, event, text in self.traced(said["line_id"]) if "猫" in event + (text or "")])
 
     def test_a_failed_retract_is_logged_and_every_other_turn_still_goes(self):
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         older, _ = self.line(CAT)
-        latest, _ = self.line("我养了一只猫，再说一句")
+        latest, _ = self.line("我养了一只橘猫，再说一句")
         retract = self.server.history.retract
 
         def locked(line_id, **kwargs):
@@ -401,11 +401,11 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertEqual(status, 200)
         self.assertIn("history_retract_failed", logged.output[0])
         self.assertEqual(self.row(latest["line_id"])["reply"], "")
-        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只猫，再说一句")), (False, False))
+        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只橘猫，再说一句")), (False, False))
 
     def test_a_turn_loaded_at_startup_leaves_the_window_with_the_fact_it_said(self):
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         self.line(CAT)
         self.use_mouth(REPLY)  # as after a restart: a new mouth, its window read back from the history
         self.server._line_entries.clear()
@@ -416,18 +416,18 @@ class ChangedSourceTest(MemoryServerCase):
 
     def test_correcting_a_fact_takes_back_every_turn_that_said_it(self):
         self.use_trace()
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         older, _ = self.line(CAT)
-        latest, _ = self.line("我养了一只猫，再说一句")
+        latest, _ = self.line("我养了一只橘猫，再说一句")
         self.assertEqual(self.request("PATCH", f"/memory/facts/{fact_id}", {"expected_version": 1, "text": "我养了一只狗", "cascade": []}),
                          (200, {"version": 2}))
         self.assertEqual([(self.row(s["line_id"])["state"], self.row(s["line_id"])["user_text"])
-                          for s in (older, latest)], [("cancelled", CAT), ("cancelled", "我养了一只猫，再说一句")])
-        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只猫，再说一句")), (False, False))
+                          for s in (older, latest)], [("cancelled", CAT), ("cancelled", "我养了一只橘猫，再说一句")])
+        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只橘猫，再说一句")), (False, False))
         # As the history rows: a correction keeps the words of the turns in their trace.
         self.assertEqual([[json.loads(text) for kind, _, text in self.traced(s["line_id"]) if kind == "input.received"]
-                          for s in (older, latest)], [[{"text": CAT}], [{"text": "我养了一只猫，再说一句"}]])
+                          for s in (older, latest)], [[{"text": CAT}], [{"text": "我养了一只橘猫，再说一句"}]])
 
     def test_deleting_the_resident_name_takes_back_only_the_latest_turn(self):
         # A resident fact is injected into every turn; only a turn that said it again goes with it.
@@ -442,14 +442,14 @@ class ChangedSourceTest(MemoryServerCase):
 
     def test_an_unused_fact_leaves_the_turn_alone(self):
         said, _ = self.line(CAT)
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
         self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
         self.assertEqual(self.row(said["line_id"])["state"], "completed")
         self.assertTrue(self.in_window(CAT))
 
     def test_a_fact_confirmed_before_speech_still_speaks(self):
         # Confirming bumps the version but keeps the words the reply was made from.
-        self.memory.add("我养了一只猫", "asserted_by_user")
+        self.memory.add("我养了一只橘猫", "asserted_by_user")
         self.memory.version = lambda used: 99
         said, events = self.line(CAT)
         self.assertIsNone(events[-1]["error"])
@@ -457,7 +457,7 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertEqual(self.row(said["line_id"])["state"], "completed")
 
     def test_a_fact_corrected_before_speech_stops_the_tts(self):
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
         text, calls = self.memory.text, []
         # The first read is the text the line used; every later one sees the correction.
         self.memory.text = lambda used: calls.append(used) or ("我养了一只狗" if len(calls) > 1 else text(used))
@@ -468,7 +468,7 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertFalse(self.in_window(CAT))
 
     def test_a_fact_corrected_before_the_first_token_cancels_the_turn(self):
-        fact_id = self.memory.add("我养了一只猫", "asserted_by_user")
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
         stream, patched = self.server.mouth.stream, []
 
         def corrected_first(text, context):
@@ -491,7 +491,7 @@ class ChangedSourceTest(MemoryServerCase):
 
     def test_a_fact_the_line_finds_corrected_cancels_the_turn(self):
         _, self.server.speech = test_turn.relay_for(self)
-        self.memory.add("我养了一只猫", "asserted_by_user")
+        self.memory.add("我养了一只橘猫", "asserted_by_user")
         text, calls = self.memory.text, []
         # The first read is the text the line used; every later one sees the correction.
         self.memory.text = lambda used: calls.append(used) or ("我养了一只狗" if len(calls) > 1 else text(used))
@@ -551,15 +551,15 @@ class BulkDeleteTest(MemoryServerCase):
         self.cut_mid_line("可能喜欢狗吗", "DELETE", "/observation?range=15m")
 
     def test_clearing_facts_cancels_the_turn_using_one(self):
-        self.memory.add("我养了一只猫", "asserted_by_user")
+        self.memory.add("我养了一只橘猫", "asserted_by_user")
         self.cut_mid_line(CAT, "DELETE", "/memory?scope=facts")
 
     def test_clearing_facts_takes_back_every_turn_that_said_one_and_empties_them(self):
         self.use_trace()
-        self.memory.add("我养了一只猫", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        self.memory.add("我养了一只橘猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         older, _ = self.line(CAT)
-        latest, _ = self.line("我养了一只猫，再说一句")
+        latest, _ = self.line("我养了一只橘猫，再说一句")
         counts = [len(self.traced(s["line_id"])) for s in (older, latest)]
         self.assertEqual(self.request("DELETE", "/memory?scope=facts"),
                          (200, {"facts_deleted": 1, "history_deleted": 0}))
@@ -568,7 +568,7 @@ class BulkDeleteTest(MemoryServerCase):
             self.assertEqual((row["state"], row["user_text"], row["reply"], row["raw_reply"]),
                              ("cancelled", "", "", None))
             self.assertForgotten(said["line_id"], count)
-        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只猫，再说一句")), (False, False))
+        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只橘猫，再说一句")), (False, False))
 
 
 class UninstallCleanupTest(MemoryServerCase):
@@ -874,15 +874,15 @@ class InjectionTest(MemoryServerCase):
 
     def test_trusted_facts_and_guesses_are_both_injected(self):
         self.server.share_page_text = True  # a turn carries an observed fact only with page_text
-        cat = self.memory.add("我养了一只猫", "asserted_by_user")
+        cat = self.memory.add("我养了一只橘猫", "asserted_by_user")
         dog = self.memory.add("可能喜欢狗", "inferred_hypothesis")
-        said, _ = self.line("我养了一只猫，可能喜欢狗吗")
+        said, _ = self.line("我养了一只橘猫，可能喜欢狗吗")
         self.assertEqual(sorted(self.uses()), sorted([(cat, 1, said["line_id"], "injected"),
                                                       (dog, 1, said["line_id"], "injected")]))
         self.assertTrue(all(f["last_used_at"] is not None for f in self.memory.active()))
 
     def test_only_selected_facts_are_injected_touched_and_recorded(self):
-        cat = self.memory.add("我养了一只猫", "asserted_by_user")
+        cat = self.memory.add("我养了一只橘猫", "asserted_by_user")
         self.memory.add("我在上海工作", "asserted_by_user")
         self.memory.add("可能喜欢狗", "inferred_hypothesis")
         said, _ = self.line(CAT)
@@ -890,16 +890,16 @@ class InjectionTest(MemoryServerCase):
         self.assertEqual(self.uses(), [(cat, 1, said["line_id"], "injected")])
 
     def test_a_reply_that_mentions_a_fact_is_recorded_as_mentioned(self):
-        cat = self.memory.add("我养了一只猫", "asserted_by_user")
+        cat = self.memory.add("我养了一只橘猫", "asserted_by_user")
         self.line(CAT)  # REPLY does not mention it
         self.assertEqual([mode for *_, mode in self.uses()], ["injected"])
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
-        said, _ = self.line("我养了一只猫，你说呢")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
+        said, _ = self.line("我养了一只橘猫，你说呢")
         self.assertEqual(self.uses()[1:], [(cat, 1, said["line_id"], "injected"),
                                            (cat, 1, said["line_id"], "mentioned")])
 
     def test_deleting_an_unselected_fact_mid_line_keeps_the_turn(self):
-        self.memory.add("我养了一只猫", "asserted_by_user")
+        self.memory.add("我养了一只橘猫", "asserted_by_user")
         place = self.memory.add("我在上海工作", "asserted_by_user")
         self.use_mouth(["第一段", "第二段", "第三段", "第四段。"], delay=0.3)
         conn, response = self.open_feed()
@@ -918,9 +918,9 @@ class InjectionTest(MemoryServerCase):
         self.assertTrue(self.in_window(CAT))
 
     def test_memory_lists_each_fact_s_uses(self):
-        cat = self.memory.add("我养了一只猫", "asserted_by_user")
+        cat = self.memory.add("我养了一只橘猫", "asserted_by_user")
         place = self.memory.add("我在上海工作", "asserted_by_user")
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         said, _ = self.line(CAT)
         facts = {f["fact_id"]: f for f in self.facts()}
         self.assertEqual(facts[place]["text"], "我在上海工作")
@@ -1004,9 +1004,9 @@ class DeleteRecentTest(MemoryServerCase):
         self.server.share_page_text = True  # a turn carries an observed fact only with page_text
         self.use_trace()
         self.now -= 60
-        self.memory.add("我养了一只猫", "observed_context")
+        self.memory.add("我养了一只橘猫", "observed_context")
         self.now += 60
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         said, _ = self.line(CAT)
         count = len(self.traced(said["line_id"]))
         self.assertEqual(self.request("DELETE", "/observation?range=15m")[1]["facts"], 1)
@@ -1048,11 +1048,11 @@ class DerivedFactsTest(MemoryServerCase):
         """Two days ago: an inferred fact and a candidate from evidence, and a fact from kept; then a line says the
         inferred one again. ({inferred, candidate}, kept fact, line_id, its trace event count)."""
         self.now -= 2 * 86400
-        facts = {self.memory.add("我养了一只猫", "inferred_hypothesis", evidence=evidence),
+        facts = {self.memory.add("我养了一只橘猫", "inferred_hypothesis", evidence=evidence),
                  self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=evidence, state="candidate")}
         other = self.memory.add("在写 agentd", "observed_context", evidence=kept)
         self.now += 2 * 86400
-        self.use_mouth(["[intent:greet]你养了一只猫", "啊。"])
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
         said, _ = self.line(CAT)
         return facts, other, said["line_id"], len(self.traced(said["line_id"]))
 
@@ -1125,7 +1125,7 @@ class DerivedFactsTest(MemoryServerCase):
 
     def test_cascade_lists_the_facts_a_delete_removes_while_correction_keeps_siblings(self):
         shared = self.episode(self.now - 1200)
-        first = self.memory.add("我养了一只猫", "inferred_hypothesis", evidence=[shared])
+        first = self.memory.add("我养了一只橘猫", "inferred_hypothesis", evidence=[shared])
         sibling = self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=[shared], state="candidate")
         alone = self.memory.add("在写 agentd", "asserted_by_user")
         self.assertEqual(self.request("GET", f"/memory/facts/{first}/cascade"), (200, {"fact_ids": [sibling]}))
@@ -1141,7 +1141,7 @@ class DerivedFactsTest(MemoryServerCase):
         """A and B share an episode; after the preview of A shows B, consolidation links B to a new episode C cites.
         (A, B, C)."""
         shared = self.episode(self.now - 1800)
-        first = self.memory.add("我养了一只猫", "inferred_hypothesis", evidence=[shared])
+        first = self.memory.add("我养了一只橘猫", "inferred_hypothesis", evidence=[shared])
         sibling = self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=[shared])
         self.assertEqual(self.request("GET", f"/memory/facts/{first}/cascade"), (200, {"fact_ids": [sibling]}))
         later = self.episode(self.now - 1200)

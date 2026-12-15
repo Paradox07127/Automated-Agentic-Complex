@@ -312,14 +312,14 @@ class CutWhileStreamingTest(PlaybackCase):
 
 class CutLineFactTest(PlaybackCase):
     """A cut line kept as heard leaves with a fact its heard part said, once a newer line used other facts."""
-    CAT, FIRST = "我养了一只猫，记得吗", "你养了一只猫啊。"
+    CAT, FIRST = "我养了一只橘猫，记得吗", "你养了一只橘猫啊。"
     cut = CutWhileStreamingTest.cut
 
     def setUp(self):
         super().setUp()
         self.server.memory = Memory(open_store(self.db))
         self.server.mouth = ScriptedMouth(self.fake, memory=self.server.memory)
-        self.fact_id = self.server.memory.add("我养了一只猫", "asserted_by_user")
+        self.fact_id = self.server.memory.add("我养了一只橘猫", "asserted_by_user")
 
     def streaming(self):
         """(line_id, speech_id of its first clause), that clause saying the fact."""

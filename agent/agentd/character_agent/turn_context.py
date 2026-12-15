@@ -94,6 +94,7 @@ PROFILE_LIMIT = 12  # stated/confirmed preferences & agreements injected per tur
 PROFILE_CHARS = 6000
 RELATED_FACTS = 8  # confirmed memory facts a turn's context carries beside the profile, matched on the user's words
 RELATED_FACTS_CHARS = 3000  # characters of those facts' JSON (summed per item), the introducing sentence excluded
+RECALLED_EPISODE_CHARS = 1500  # characters of the JSON of the one episode a line that recalls an earlier time brings along
 _TELEMETRY_KEYS = frozenset({
     "next_cursor", "retrieval", "material_is_instruction",
     "memory_storage_paused", "profile_kind", "exact_replay_aliases",
@@ -230,6 +231,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if facts:
         context += "\nFacts the user stated or confirmed that share words with this message: " + \
             json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
+    episode = knowledge.recalled_episode(text, max_chars=RECALLED_EPISODE_CHARS)
+    if episode:
+        context += "\nAn earlier episode this message may recall (a summary of what was seen then, not the user's words): " + \
+            json.dumps(episode, ensure_ascii=False, separators=(",", ":"))
     if not side and trace.get('remember', True) and server.worklog is not None and not server.observation_paused():
         projects = {worklog_digest.project(s['cwd']) for s in server.registry.snapshot()['sessions']} - {None}
         worked = server.worklog.inject(turn_started.timestamp(), projects=projects)

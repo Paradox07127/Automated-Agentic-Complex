@@ -96,6 +96,44 @@ class KnowledgeTests(unittest.TestCase):
                                  for r in items), 1200)
         self.assertEqual(len(self.service.related_facts("团子", set(), limit=4, max_chars=16000)), 4)
 
+    def related(self, query):
+        return [r["id"] for r in self.service.related_facts(query, set(), limit=4, max_chars=4000)]
+
+    def test_a_fact_the_user_says_again_ranks_first_until_its_signals_fade(self):
+        food = self.fact("团子爱吃鸡胸肉", kind="fact")
+        cat = self.fact("我养的猫叫团子，只认这个牌子的猫粮", kind="fact")
+        query = "团子爱吃的鸡胸肉和猫粮"
+        self.assertEqual(self.related(query), [food, cat])
+        for _ in range(4):
+            self.memory.reinforce("我养的猫叫团子，只认这个牌子的猫粮")
+        self.assertEqual(self.related(query), [cat, food])
+        self.now += 300 * 86400
+        self.assertEqual(self.related(query), [food, cat])
+
+    def test_one_shared_content_word_brings_a_fact_and_function_or_everyday_words_do_not(self):
+        coffee = self.fact("我每天早上都要喝一杯手冲咖啡", kind="fact")
+        self.fact("下午只喝无糖的乌龙茶")
+        rust = self.fact("I am learning Rust with friends on the weekends", kind="fact")
+        self.assertEqual(self.related("我每天都加班到很晚"), [])
+        self.assertEqual(self.related("按我平时的习惯，下午安排什么"), [])
+        self.assertEqual(self.related("What is the weather like"), [])
+        self.assertEqual(self.related("早上那杯手冲咖啡太苦了"), [coffee])
+        self.assertEqual(self.related("Is Rust hard to learn?"), [rust])
+        allergy = self.fact("我对芒果过敏", kind="fact")
+        self.assertEqual(self.related("芒果冰沙要不要点一杯"), [allergy])
+
+    def test_a_recall_word_brings_the_one_most_related_episode(self):
+        start = datetime.datetime(2026, 10, 23, 15, 0).timestamp()
+        near = add_episode(self.episodes, start, start + 600, "比较读书会场地", "比较了青禾和松间两个读书会场地的价格。")
+        add_episode(self.episodes, self.now - 7200, self.now - 7000, "读书会书单", "整理了下个月读书会的书单。")
+        add_episode(self.episodes, self.now - 600, self.now, "修自行车", "换了自行车的内胎。")
+        found = self.service.recalled_episode("还记得上次比较的读书会场地吗", max_chars=2000)
+        self.assertEqual((found["source"], found["id"], found["date"]), ("episodes", str(near), "2026-10-23"))
+        self.assertIn("青禾和松间", found["text"])
+        self.assertIsNone(self.service.recalled_episode("比较的读书会场地定了吗", max_chars=2000))
+        self.assertIsNone(self.service.recalled_episode("还记得上次那座火山吗", max_chars=2000))
+        self.assertEqual(self.service.recalled_episode("前几天修自行车换了什么", max_chars=2000)["text"], "修自行车\n换了自行车的内胎。")
+
     def test_usual_format_query_retrieves_the_actual_preference(self):
         ident = self.fact("结论在前，比较用表格，文字保持精简。")
         result = self.service.call("knowledge_search", {"query": "按我平时沟通习惯整理", "sources": ["memory"]})

@@ -124,6 +124,44 @@ class MemoryAuthorityTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM fact_sightings WHERE fact_id=?', (ident,)).fetchone()[0], 0)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM facts').fetchone()[0], 1)
 
+    def supersede(self, old, said):
+        self.source(text=said)
+        self.reply = self.findings(said)
+        self.reply['memories'][0].update(kind='fact', supersedes=old)
+        return self.pipeline.run_once()
+
+    def versions(self, ident):
+        return self.db.execute('SELECT version, text, state FROM facts WHERE fact_id=? ORDER BY version', (ident,)).fetchall()
+
+    def test_a_change_of_mind_makes_the_old_fact_a_past_version_that_is_no_longer_retrieved(self):
+        memory = self.server.memory
+        old = memory.add('我住在上海', 'asserted_by_user', kind='fact', evidence=['history:earlier'])
+        [fact] = self.supersede(old, '我搬到北京住了')['memories']
+        self.assertEqual((fact['fact_id'], fact['version'], fact['state']), (old, 2, 'active'))
+        self.assertEqual(self.versions(old), [(1, '我住在上海', 'corrected'), (2, '我搬到北京住了', 'active')])
+        self.assertEqual(json.loads(self.db.execute("SELECT evidence FROM facts WHERE fact_id=? AND version=1", (old,)).fetchone()[0]),
+                         ['history:earlier'])
+        found = self.c.knowledge().call('knowledge_search', {'query': '我住在上海还是北京', 'sources': ['memory']})['items']
+        self.assertEqual([(r['id'], r['text']) for r in found], [(old, '我搬到北京住了')])
+
+    def test_a_locked_fact_is_not_superseded(self):
+        memory = self.server.memory
+        old = memory.add('我住在上海', 'asserted_by_user', kind='fact')
+        memory.set_mark(old, 'locked', True)
+        result = self.supersede(old, '我搬到北京住了')
+        self.assertEqual((result['memories'], [r['reason'] for r in result['rejected']]), ([], ['memory_locked']))
+        self.assertEqual(self.versions(old), [(1, '我住在上海', 'active')])
+
+    def test_an_inference_does_not_supersede_what_the_user_said(self):
+        memory = self.server.memory
+        old = memory.add('我住在上海', 'asserted_by_user', kind='fact')
+        self.source(reply='听起来你搬到北京了')
+        self.reply = self.findings('听起来你搬到北京了')
+        self.reply['memories'][0].update(kind='fact', supersedes=old)
+        [fact] = self.pipeline.run_once()['memories']
+        self.assertNotEqual(fact['fact_id'], old)
+        self.assertEqual(self.versions(old), [(1, '我住在上海', 'active')])
+
     def test_consolidation_writes_its_versions_as_pipeline(self):
         self.source(reply='用户喜欢简短的回答')
         self.reply = self.findings('用户喜欢简短的回答')

@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from api.memory import MemoryMixin
+from character_agent.services.knowledge import KnowledgeService
 from character_agent.services.memory_pipeline import MemoryPipeline
 from infra.store import open_store
 from personal.memory import Memory
@@ -70,7 +71,9 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(fact['source'], 'inferred_hypothesis')
         self.assertFalse(self.memory.candidates())
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM fact_sightings').fetchone()[0], 3)
-        self.assertEqual(len(self.memory.select('简洁的报告', derived=True)['low_trust']), 1)
+        found = KnowledgeService(memory=self.memory, permitted=lambda source, row: True).call(
+            'knowledge_search', {'query':'简洁的报告', 'sources':['memory']})['items']
+        self.assertEqual([(r['id'], r['authority']) for r in found], [(fact['fact_id'], 'inferred_hypothesis')])
 
     def test_deleting_a_batch_fact_keeps_a_confirmed_fact_the_batch_only_reinforced(self):
         confirmed = self.memory.add('喜欢简洁的报告', 'confirmed_by_user', kind='preference', manual=True)

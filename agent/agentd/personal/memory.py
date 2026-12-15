@@ -21,13 +21,7 @@ COLUMNS = ("fact_id", "version", "kind", "text", "source", "evidence", "occurred
 STALE_AFTER = 30 * 86400  # seconds since last use (or recording) after which a fact is stale
 # N.E.K.O. memory/evidence.py (Apache-2.0) EVIDENCE_REIN_HALF_LIFE_DAYS = 30; there is no disputation signal here.
 REINFORCE_HALF_LIFE = 30 * 86400
-RESIDENT_KINDS = ("name", "agreement")  # trusted facts of these kinds go into every turn, query or not
-RESIDENTS = 3
-SELECT_CHARS = 1200  # characters of fact text one turn may carry, residents included
-CUT_MARK, CUT_LEAST = "…（完整见记忆页）", 20  # ends a fact cut to the room left; least characters kept before it
 RELEVANT = 0.15  # least score a fact needs: one bigram shared with a fact of up to six bigrams
-LOW_TRUST_RELEVANT = 0.5  # least bigram overlap for an unconfirmed fact, whatever its score
-INJECTED_WITHIN, INJECTED_WEIGHT = 6 * 3600, 0.8  # seconds; mild recency step-back in rank order
 MENTION_RUN, MENTION_OVERLAP = 4, 0.3  # contiguous CJK characters, or token/bigram overlap, for a reply to mention a fact
 RECENT_USES = 5
 CLEARS = {"facts": " WHERE kind NOT IN ('name', 'birthday')", "all": ""}  # scope -> the facts clear(scope) deletes
@@ -40,6 +34,25 @@ _LATIN_STOP = frozenset({
     "she", "should", "that", "the", "their", "they", "this", "to", "us", "was", "we", "were",
     "will", "with", "would", "you", "your",
 })
+# Pronouns, particles, auxiliaries and measure words (Chinese, then Japanese kana): a CJK bigram holding one names nothing.
+_CJK_FUNCTION_CHARS = frozenset(
+    "我你您她它们咱的得了着在是也就还要会能想去来到很太不没有和跟与及把被给对从这那哪每一个些"
+    "吗呢吧啊么嘛呀哦哈啦才又再更最只而但或如若于之其此以所为让"
+    "のはがをにでともへやかねよなてただすまし")
+# Everyday time words and all-purpose words: a CJK bigram that unrelated lines share all the time.
+_CJK_STOP_BIGRAMS = frozenset((
+    "今天", "明天", "昨天", "前天", "后天", "今晚", "明早", "周末", "晚上", "早上", "早晨", "上午", "下午", "中午",
+    "傍晚", "凌晨", "半夜", "夜里", "现在", "最近", "刚才", "刚刚", "今年", "去年", "明年", "平时", "以前", "之前",
+    "以后", "之后", "后来", "然后", "时候", "时间", "当时", "那时", "那天", "这天", "当天", "每天", "每周", "每月",
+    "每年", "上周", "下周", "这周", "本周", "上次", "下次", "这次", "那次", "月底", "年底", "星期", "礼拜", "马上",
+    "一会", "喜欢", "觉得", "知道", "可以", "什么", "怎么", "为什", "没有", "东西", "事情", "一起", "开始", "已经",
+    "还是", "但是", "因为", "所以", "可能", "应该", "需要", "一下", "一点", "有点", "一些", "这样", "那样", "怎样",
+    "这个", "那个", "哪个", "自己", "大家", "我们", "你们", "他们", "别人", "地方", "问题", "感觉", "真的", "其实",
+    "好像", "比较", "特别", "非常", "一直", "一定", "总是", "经常", "还有", "而且", "或者", "如果", "虽然", "不过",
+    "只是", "就是", "这么", "那么", "多少", "好的", "好多", "好吧", "谢谢", "麻烦", "帮忙", "看看", "说说", "告诉",
+    "记得", "想要", "打算", "准备", "继续", "结束", "完成", "情况", "样子", "方面", "部分", "内容", "意思", "不错",
+    "挺好", "很好", "有空", "出去", "回来", "回家",
+))
 
 
 class VersionConflict(ValueError):
@@ -470,56 +483,6 @@ class Memory:
             row = self.db.execute("SELECT text FROM facts WHERE fact_id = ? AND state = 'active'",
                                   (fact_id,)).fetchone()
         return None if row is None else row[0]
-
-    def select(self, query, k=6, now=None, derived=False, character_id=None):
-        """The facts one turn carries, split into trusted (TRUSTED sources) and low_trust: up to RESIDENTS trusted name and agreement
-        facts, then up to k more by bigram/token overlap with query times 1 + evidence score, none under RELEVANT;
-        SELECT_CHARS of text in all. Without derived, no OBSERVED fact: the consolidator writes them from episodes.
-        A fact marked quiet is never carried."""
-        now = self.clock() if now is None else now
-        facts = [f for f in self.visible(character_id) if not f["quiet"]]
-        if not derived:
-            facts = [f for f in facts if f["source"] not in OBSERVED]
-        with self.lock:
-            recent_uses = set(self.db.execute(
-                "SELECT DISTINCT fact_id, mode FROM fact_uses WHERE mode='injected' AND used_at>?",
-                (now - INJECTED_WITHIN,)))
-
-        query_grams = bigrams(query)
-
-        def score(fact):
-            related = _overlap(query_grams, bigrams(fact["text"]))
-            threshold = RELEVANT if fact["source"] in TRUSTED else LOW_TRUST_RELEVANT
-            if related < threshold:
-                return 0.0
-            weight = 1 + fact["score"]  # a fact never said again has evidence score 0
-            if (fact["fact_id"], "injected") in recent_uses:
-                weight *= INJECTED_WEIGHT
-            return max(RELEVANT, related * weight)
-
-        residents = sorted((f for f in facts if f["kind"] in RESIDENT_KINDS and f["source"] in TRUSTED),
-                           key=lambda f: (f["kind"] != "name", -f["recorded_at"]))
-        chosen, chars = [], 0
-        for fact in residents:
-            if len(chosen) < RESIDENTS and chars + len(fact["text"]) <= SELECT_CHARS:
-                chosen.append(fact)
-                chars += len(fact["text"])
-        taken = {f["fact_id"] for f in chosen}
-        ranked = sorted(((score(f), f) for f in facts if f["fact_id"] not in taken),
-                        key=lambda pair: (-pair[0], -pair[1]["recorded_at"]))
-        relevant = 0
-        for value, fact in ranked:
-            if relevant == k or value < RELEVANT:
-                break
-            room = SELECT_CHARS - chars
-            if len(fact["text"]) > room >= len(CUT_MARK) + CUT_LEAST:
-                fact = {**fact, "text": fact["text"][:room - len(CUT_MARK)] + CUT_MARK}
-            if chars + len(fact["text"]) <= SELECT_CHARS:
-                chosen.append(fact)
-                chars += len(fact["text"])
-                relevant += 1
-        return {"trusted": [f for f in chosen if f["source"] in TRUSTED],
-                "low_trust": [f for f in chosen if f["source"] not in TRUSTED]}
 
     def record_uses(self, uses, line_id, mode):
         """uses: (fact_id, version) pairs line_id carried ("injected") or said again ("mentioned")."""
