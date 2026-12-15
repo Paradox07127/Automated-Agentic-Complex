@@ -241,32 +241,6 @@ class ComputerUseTest(unittest.TestCase):
                 self.client.call("desktop_act", {"snapshot_id": snapshot, **asked})
                 self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": snapshot, **wanted})
 
-    def test_the_new_actions_need_their_own_fields(self):
-        for params in ({"action": "key"}, {"action": "key", "key": "enter"}, {"action": "key", "key": "a", "modifiers": ["win"]},
-                       {"action": "key", "key": "a", "modifiers": ["cmd", "cmd"]}, {"action": "key", "key": "a", "modifiers": "cmd"},
-                       {"action": "right_click"}, {"action": "double_click", "x": 1},
-                       {"action": "drag", "x": 1, "y": 2}, {"action": "drag", "to_x": 1, "to_y": 2},
-                       {"action": "drag", "x": 1, "y": 2, "to_x": float("inf"), "to_y": 2},
-                       {"action": "select", "element_id": "2"}, {"action": "select", "text": "ann"},
-                       {"action": "select", "element_id": "2", "text": "ann", "start": 0, "length": 1},
-                       {"action": "select", "element_id": "2", "start": 0}, {"action": "select", "element_id": "2", "start": -1, "length": 1},
-                       {"action": "select", "element_id": "2", "start": 0, "length": True}, {"action": "select", "element_id": "2", "text": ""},
-                       {"action": "insert_text"}, {"action": "insert_text", "text": ""}):
-            with self.subTest(params=params), self.assertRaises(ComputerUseError) as error:
-                validate("desktop_act", {"snapshot_id": "s", **params})
-            self.assertEqual(error.exception.code, "invalid_arguments")
-
-    def test_the_actions_keys_and_modifiers_are_control_acts(self):
-        act = json.loads(C12_OPS.read_text(encoding="utf-8"))["ops"]["control.act"]
-        def choices(kind):
-            return re.search(r"enum\(([^)]*)\)", kind).group(1).split("|")
-        self.assertEqual(sorted(ACTIONS), sorted(choices(act["params"]["action"])))
-        self.assertEqual(sorted(KEYS), sorted(choices(act["params_optional"]["key"])))
-        self.assertEqual(sorted(MODIFIERS), sorted(choices(act["params_optional"]["modifiers"])))
-        schema = next(t for t in TOOLS if t["name"] == "desktop_act")["inputSchema"]["properties"]
-        self.assertEqual(schema["action"]["enum"], list(ACTIONS))
-        self.assertEqual((schema["key"]["enum"], schema["modifiers"]["items"]["enum"]), (list(KEYS), list(MODIFIERS)))
-
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_snapshot_table_keeps_the_newest_16_with_places_for_agentd(self):
         for _ in range(17):
@@ -436,6 +410,34 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(replies[-1]["result"]["structuredContent"]["effect"], "confirmed")
         self.assertNotIn("native-secret", process.stdout + process.stderr)
 
+
+
+class ActionShapeTest(unittest.TestCase):
+    def test_the_new_actions_need_their_own_fields(self):
+        for params in ({"action": "key"}, {"action": "key", "key": "enter"}, {"action": "key", "key": "a", "modifiers": ["win"]},
+                       {"action": "key", "key": "a", "modifiers": ["cmd", "cmd"]}, {"action": "key", "key": "a", "modifiers": "cmd"},
+                       {"action": "right_click"}, {"action": "double_click", "x": 1},
+                       {"action": "drag", "x": 1, "y": 2}, {"action": "drag", "to_x": 1, "to_y": 2},
+                       {"action": "drag", "x": 1, "y": 2, "to_x": float("inf"), "to_y": 2},
+                       {"action": "select", "element_id": "2"}, {"action": "select", "text": "ann"},
+                       {"action": "select", "element_id": "2", "text": "ann", "start": 0, "length": 1},
+                       {"action": "select", "element_id": "2", "start": 0}, {"action": "select", "element_id": "2", "start": -1, "length": 1},
+                       {"action": "select", "element_id": "2", "start": 0, "length": True}, {"action": "select", "element_id": "2", "text": ""},
+                       {"action": "insert_text"}, {"action": "insert_text", "text": ""}):
+            with self.subTest(params=params), self.assertRaises(ComputerUseError) as error:
+                validate("desktop_act", {"snapshot_id": "s", **params})
+            self.assertEqual(error.exception.code, "invalid_arguments")
+
+    def test_the_actions_keys_and_modifiers_are_control_acts(self):
+        act = json.loads(C12_OPS.read_text(encoding="utf-8"))["ops"]["control.act"]
+        def choices(kind):
+            return re.search(r"enum\(([^)]*)\)", kind).group(1).split("|")
+        self.assertEqual(sorted(ACTIONS), sorted(choices(act["params"]["action"])))
+        self.assertEqual(sorted(KEYS), sorted(choices(act["params_optional"]["key"])))
+        self.assertEqual(sorted(MODIFIERS), sorted(choices(act["params_optional"]["modifiers"])))
+        schema = next(t for t in TOOLS if t["name"] == "desktop_act")["inputSchema"]["properties"]
+        self.assertEqual(schema["action"]["enum"], list(ACTIONS))
+        self.assertEqual((schema["key"]["enum"], schema["modifiers"]["items"]["enum"]), (list(KEYS), list(MODIFIERS)))
 
 
 class McpInitializeTest(unittest.TestCase):

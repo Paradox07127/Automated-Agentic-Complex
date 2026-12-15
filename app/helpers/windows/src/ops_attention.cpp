@@ -230,7 +230,7 @@ bool input_probe() { return GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", nu
 
 void probe_input() {
     for (ULONG extra : {kInputMarker, 0UL}) {
-        for (USHORT buttons : {0, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_WHEEL}) {
+        for (int buttons : {0, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_WHEEL}) {
             RAWINPUT raw{};
             raw.header.dwType = RIM_TYPEMOUSE;
             RAWMOUSE& mouse = raw.data.mouse;
@@ -238,7 +238,7 @@ void probe_input() {
                 mouse.usFlags = MOUSE_MOVE_ABSOLUTE | MOUSE_VIRTUAL_DESKTOP;
                 mouse.lLastX = mouse.lLastY = 32768;
             }
-            mouse.usButtonFlags = buttons;
+            mouse.usButtonFlags = static_cast<USHORT>(buttons);
             mouse.usButtonData = buttons == RI_MOUSE_WHEEL ? WHEEL_DELTA : 0;
             mouse.ulExtraInformation = extra;
             count_input(raw);
