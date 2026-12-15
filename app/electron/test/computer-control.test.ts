@@ -1,11 +1,12 @@
 // src/common/computer-control.ts: snapshots, what the plug-ins allow and the control host's request checks, one test per rule.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import spec from '../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import {
-  actParams, appRefusal, chooseApp, computerUseState, ControlError, ControlSnapshots, type ControlTarget, decodeApps, decodeRequest,
+  ACTIONS, actParams, appRefusal, chooseApp, computerUseState, ControlError, ControlSnapshots, type ControlTarget, decodeApps, decodeRequest,
   errorResponse, helperFailure, initialActivity, observedElements, observedTree, okResponse, requestedInteger, type RunningApp, sameFrame,
-  sameTarget, scrollDelta, SNAPSHOT, titleRefusal, validSession,
+  KEYS, MODIFIERS, POINT_ACTIONS, sameTarget, scrollDelta, SNAPSHOT, titleRefusal, validSession,
 } from '../src/common/computer-control.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -92,8 +93,52 @@ test('actParams: each action needs its fields; the point must be inside the wind
     { snapshot_id: 'o', action: 'scroll', x: 10, y: 10, delta_y: 600 });
   assert.equal(code(() => actParams('o', { action: 'click', x: 800, y: 10 }, f, false)), 'invalid_point');
   assert.equal(code(() => actParams('o', { action: 'click', x: -1, y: 10 }, f, false)), 'invalid_point');
-  assert.equal(code(() => actParams('o', { action: 'drag' }, f, false)), 'unsupported');
+  assert.equal(code(() => actParams('o', { action: 'paste' }, f, false)), 'unsupported');
   assert.equal(code(() => actParams('o', {}, f, false)), 'invalid_action');
+});
+
+test('the actions, keys and modifiers are control.act\'s in ops.json; the coordinate actions are the ones with x and y', () => {
+  const act = spec.ops['control.act'];
+  const choices = (kind: string) => /enum\(([^)]*)\)/.exec(kind)![1].split('|');
+  assert.deepEqual([...ACTIONS].sort(), choices(act.params.action).sort());
+  assert.deepEqual([...KEYS].sort(), choices(act.params_optional.key).sort());
+  assert.deepEqual([...MODIFIERS].sort(), choices(act.params_optional.modifiers).sort());
+  assert.deepEqual([...POINT_ACTIONS].sort(), ['click', 'double_click', 'drag', 'right_click', 'scroll']);
+});
+
+test('actParams: key, right_click, double_click, drag, select and insert_text', () => {
+  const f = T.frame;
+  const act = (params: Record<string, unknown>, known = true) => actParams('o', params, f, known);
+  assert.deepEqual(act({ action: 'key', key: 's', modifiers: ['cmd', 'shift'] }, false),
+    { snapshot_id: 'o', action: 'key', key: 's', modifiers: ['cmd', 'shift'] });
+  assert.deepEqual(act({ action: 'key', key: 'return', element_id: 'e1' }),
+    { snapshot_id: 'o', action: 'key', key: 'return', modifiers: [], element_id: 'e1' });
+  assert.equal(code(() => act({ action: 'key', key: 'return', element_id: 'e9' }, false)), 'element_required');
+  for (const bad of [{}, { key: 'F4' }, { key: 'enter' }, { key: 'a', modifiers: ['win'] }, { key: 'a', modifiers: ['cmd', 'cmd'] },
+    { key: 'a', modifiers: 'cmd' }, { key: 'a', modifiers: [1] }]) {
+    assert.equal(code(() => act({ action: 'key', ...bad })), 'invalid_key', JSON.stringify(bad));
+  }
+  for (const action of ['right_click', 'double_click']) {
+    assert.deepEqual(act({ action, x: 10, y: 20 }, false), { snapshot_id: 'o', action, x: 10, y: 20 });
+    assert.equal(code(() => act({ action, x: 10, y: 600 }, false)), 'invalid_point');
+  }
+  assert.deepEqual(act({ action: 'drag', x: 10, y: 20, to_x: 300, to_y: 40 }, false),
+    { snapshot_id: 'o', action: 'drag', x: 10, y: 20, to_x: 300, to_y: 40 });
+  assert.equal(code(() => act({ action: 'drag', x: 10, y: 20, to_x: 800, to_y: 40 }, false)), 'invalid_point');
+  assert.equal(code(() => act({ action: 'drag', x: 10, y: 20 }, false)), 'invalid_point');
+  assert.deepEqual(act({ action: 'select', element_id: 'e1', text: 'milk' }), { snapshot_id: 'o', action: 'select', element_id: 'e1', text: 'milk' });
+  assert.deepEqual(act({ action: 'select', element_id: 'e1', start: 0, length: 4 }),
+    { snapshot_id: 'o', action: 'select', element_id: 'e1', start: 0, length: 4 });
+  assert.equal(code(() => act({ action: 'select', element_id: 'e9', text: 'milk' }, false)), 'element_required');
+  for (const bad of [{}, { text: '' }, { text: 'milk', start: 0, length: 4 }, { start: 0 }, { start: -1, length: 2 }, { start: 0, length: 1.5 },
+    { start: '0', length: 1 }]) {
+    assert.equal(code(() => act({ action: 'select', element_id: 'e1', ...bad })), 'invalid_range', JSON.stringify(bad));
+  }
+  assert.deepEqual(act({ action: 'insert_text', text: 'bread' }, false), { snapshot_id: 'o', action: 'insert_text', text: 'bread' });
+  assert.deepEqual(act({ action: 'insert_text', text: 'bread', element_id: 'e1' }),
+    { snapshot_id: 'o', action: 'insert_text', text: 'bread', element_id: 'e1' });
+  assert.equal(code(() => act({ action: 'insert_text', text: 'bread', element_id: 'e9' }, false)), 'element_required');
+  for (const text of ['', 'é'.repeat(2049), 7]) assert.equal(code(() => act({ action: 'insert_text', text })), 'invalid_text');
 });
 
 test('helper failures map to the control error codes; unknown ones are native_error', () => {
@@ -103,6 +148,8 @@ test('helper failures map to the control error codes; unknown ones are native_er
   assert.equal(helperFailure('foreground_required').code, 'foreground_required');
   assert.equal(helperFailure('secure_element').code, 'secure_element');
   assert.equal(helperFailure('secure_input').code, 'secure_input');
+  assert.equal(helperFailure('invalid_key').code, 'invalid_key');
+  assert.equal(helperFailure('invalid_range').code, 'invalid_range');
   assert.equal(helperFailure('helper_exited').code, 'native_error');
   assert.equal(helperFailure('helper_timeout').code, 'native_error');
 });

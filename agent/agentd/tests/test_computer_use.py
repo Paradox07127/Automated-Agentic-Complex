@@ -24,8 +24,8 @@ from mcp_types.version import LATEST_HANDSHAKE_VERSION
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import until  # noqa: E402
 from sessions.approvals import ApprovalBroker
-from tool_gateway.computer_use import (ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, TOOLS,
-                                       check_endpoint, endpoint_path, mcp_result)
+from tool_gateway.computer_use import (ACTIONS, ComputerControlConfig, ComputerControlClient, ComputerUseError, KEYS, MODIFIERS,
+                                       SERVER_NAME, TOOLS, check_endpoint, endpoint_path, mcp_result, validate)
 from daemon.main import parse_args
 from infra.platform import windows_pipe_name
 from sessions.lifecycle import SessionRun
@@ -48,6 +48,7 @@ OBSERVED = {"target": {**TARGET, "bounds": {"x": 40, "y": 60, "width": 640, "hei
                          {"element_id": "3", "role": "AXButton", "native_role": "AXButton", "enabled": True, "actions": ["AXPress"]}],
             "focused": "2", "selected_text": "ann", "pointer": "3", "expires_in_s": 60}
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "computer_use_mcp.py"
+C12_OPS = Path(__file__).resolve().parents[3] / "protocol" / "C12-platform-helper" / "ops.json"
 
 
 class Native:
@@ -219,6 +220,52 @@ class ComputerUseTest(unittest.TestCase):
             self.assertEqual(error.exception.code, "invalid_arguments")
         self.assertEqual([r["method"] for r in self.native.requests], ["desktop_observe"])
         self.assertIn("snap-1", self.client.snapshots, "a refused act consumes nothing")
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_the_new_actions_go_to_companion_with_an_element_s_center_for_a_point(self):
+        sent = [({"action": "right_click", "element_id": "2"}, {"action": "right_click", "x": 270, "y": 52}),
+                ({"action": "double_click", "x": 5, "y": 6}, {"action": "double_click", "x": 5, "y": 6}),
+                ({"action": "drag", "element_id": "2", "to_x": 400, "to_y": 300},
+                 {"action": "drag", "x": 270, "y": 52, "to_x": 400, "to_y": 300}),
+                ({"action": "drag", "x": 1, "y": 2, "to_x": 3, "to_y": 4}, {"action": "drag", "x": 1, "y": 2, "to_x": 3, "to_y": 4}),
+                ({"action": "key", "key": "s", "modifiers": ["cmd"]}, {"action": "key", "key": "s", "modifiers": ["cmd"]}),
+                ({"action": "key", "key": "return", "element_id": "3"}, {"action": "key", "key": "return", "element_id": "3"}),
+                ({"action": "select", "element_id": "2", "start": 0, "length": 3},
+                 {"action": "select", "element_id": "2", "start": 0, "length": 3}),
+                ({"action": "select", "element_id": "2", "text": "ann"}, {"action": "select", "element_id": "2", "text": "ann"}),
+                ({"action": "insert_text", "text": "bread"}, {"action": "insert_text", "text": "bread"})]
+        for asked, wanted in sent:
+            with self.subTest(asked=asked):
+                self.client.call("desktop_observe", OBSERVE)
+                snapshot = list(self.client.snapshots)[-1]
+                self.client.call("desktop_act", {"snapshot_id": snapshot, **asked})
+                self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": snapshot, **wanted})
+
+    def test_the_new_actions_need_their_own_fields(self):
+        for params in ({"action": "key"}, {"action": "key", "key": "enter"}, {"action": "key", "key": "a", "modifiers": ["win"]},
+                       {"action": "key", "key": "a", "modifiers": ["cmd", "cmd"]}, {"action": "key", "key": "a", "modifiers": "cmd"},
+                       {"action": "right_click"}, {"action": "double_click", "x": 1},
+                       {"action": "drag", "x": 1, "y": 2}, {"action": "drag", "to_x": 1, "to_y": 2},
+                       {"action": "drag", "x": 1, "y": 2, "to_x": float("inf"), "to_y": 2},
+                       {"action": "select", "element_id": "2"}, {"action": "select", "text": "ann"},
+                       {"action": "select", "element_id": "2", "text": "ann", "start": 0, "length": 1},
+                       {"action": "select", "element_id": "2", "start": 0}, {"action": "select", "element_id": "2", "start": -1, "length": 1},
+                       {"action": "select", "element_id": "2", "start": 0, "length": True}, {"action": "select", "element_id": "2", "text": ""},
+                       {"action": "insert_text"}, {"action": "insert_text", "text": ""}):
+            with self.subTest(params=params), self.assertRaises(ComputerUseError) as error:
+                validate("desktop_act", {"snapshot_id": "s", **params})
+            self.assertEqual(error.exception.code, "invalid_arguments")
+
+    def test_the_actions_keys_and_modifiers_are_control_acts(self):
+        act = json.loads(C12_OPS.read_text(encoding="utf-8"))["ops"]["control.act"]
+        def choices(kind):
+            return re.search(r"enum\(([^)]*)\)", kind).group(1).split("|")
+        self.assertEqual(sorted(ACTIONS), sorted(choices(act["params"]["action"])))
+        self.assertEqual(sorted(KEYS), sorted(choices(act["params_optional"]["key"])))
+        self.assertEqual(sorted(MODIFIERS), sorted(choices(act["params_optional"]["modifiers"])))
+        schema = next(t for t in TOOLS if t["name"] == "desktop_act")["inputSchema"]["properties"]
+        self.assertEqual(schema["action"]["enum"], list(ACTIONS))
+        self.assertEqual((schema["key"]["enum"], schema["modifiers"]["items"]["enum"]), (list(KEYS), list(MODIFIERS)))
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_snapshot_table_keeps_the_newest_16_with_places_for_agentd(self):

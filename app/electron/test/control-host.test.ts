@@ -181,7 +181,8 @@ test('desktop_status: the switches, whether this session is stopped and the targ
   try {
     const r = await h.ask('desktop_status', { target: { bundle_id: 'com.apple.TextEdit' } });
     assert.deepEqual(r.result, { enabled: true, reading: true, ax_trusted: true, screen_capture: true, stopped: false,
-      input_monitor_ready: false, driver: 'endfield-native-ax-v1', actions: ['press', 'set_value', 'type', 'click', 'scroll'],
+      input_monitor_ready: false, driver: 'endfield-native-ax-v1',
+      actions: ['press', 'set_value', 'type', 'click', 'scroll', 'key', 'right_click', 'double_click', 'drag', 'select', 'insert_text'],
       windows: [{ window_id: 640, pid: 702, bundle_id: 'com.apple.TextEdit', bounds: WINDOWS[0].bounds }] });
     assert.equal((await h.ask('desktop_status', { target: {} })).error?.code, 'target_required');
     assert.equal((await h.ask('desktop_status', { target: { pid: OWN } })).error?.code, 'target_ambiguous');
@@ -612,6 +613,55 @@ test('a moved window is target_changed only for coordinate actions, not element 
     assert.deepEqual(h.sent('control.act'), []);
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).result?.effect, 'unverifiable');
     assert.equal(h.sent('control.act').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('the new actions reach the helper as control.act asks for them; only the coordinate ones need the window unmoved', async () => {
+  const h = await setup();
+  try {
+    const asks: Record<string, unknown>[] = [
+      { action: 'key', key: 's', modifiers: ['cmd'], element_id: 'e1' }, { action: 'insert_text', text: 'bread' },
+      { action: 'select', element_id: 'e1', start: 0, length: 4 }, { action: 'right_click', x: 10, y: 10 },
+      { action: 'double_click', x: 10, y: 10 }, { action: 'drag', x: 10, y: 10, to_x: 200, to_y: 30 },
+    ];
+    for (const ask of asks) {
+      const id = await h.observe();
+      assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...ask })).result?.effect, 'unverifiable', JSON.stringify(ask));
+      assert.deepEqual(h.sent('control.act').at(-1)![1], { snapshot_id: id, ...ask });
+    }
+    const listed = h.helper['windows.list'];
+    const moved = async (ask: Record<string, unknown>) => {
+      const id = await h.observe();
+      h.helper['windows.list'] = ok({ windows: [{ ...WINDOWS[0], bounds: { ...WINDOWS[0].bounds, x: 5 } }] });
+      const r = await h.ask('desktop_act', { snapshot_id: id, ...ask });
+      h.helper['windows.list'] = listed;
+      return r;
+    };
+    for (const ask of asks.slice(3)) assert.equal((await moved(ask)).error?.code, 'target_changed', ask.action as string);
+    assert.equal(h.sent('control.act').length, asks.length);
+    for (const ask of asks.slice(0, 3)) assert.ok((await moved(ask)).result, ask.action as string);
+  } finally { h.cleanup(); }
+});
+
+test('a refused key combination and a select the control cannot take say so; a password field takes no key and no text', async () => {
+  const h = await setup();
+  try {
+    h.helper['control.act'] = err('action_refused');
+    const key = await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'key', key: 'q', modifiers: ['cmd'] });
+    assert.deepEqual(key.error, { code: 'action_refused', message: i18n.t('appMain:controlError.keyRefused', { lng: 'zh-Hans' }),
+      retryable: false });
+    const press = await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS });
+    assert.equal(press.error?.message, '控件未响应此操作，请重新观察结果后再决定下一步');
+    h.helper['control.act'] = err('unsupported_action');
+    const select = await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'select', element_id: 'e1', text: 'To' });
+    assert.deepEqual(select.error, { code: 'unsupported', message: i18n.t('appMain:controlError.selectUnsupported', { lng: 'zh-Hans' }),
+      retryable: false });
+    h.helper['control.act'] = err('secure_element');
+    for (const ask of [{ action: 'key', key: 'return' }, { action: 'insert_text', text: 'hunter2' }]) {
+      assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...ask })).error?.code, 'secure_element', ask.action);
+    }
+    assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'key', key: 'enter' })).error?.code, 'invalid_key');
+    assert.equal(h.sent('control.act').length, 5);
   } finally { h.cleanup(); }
 });
 

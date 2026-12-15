@@ -142,12 +142,24 @@ def stops(op, params):
 def act_params_error(params):
     """The error control.act answers from its params alone (Control.paramsProblem), or None."""
     action = params['action']
-    if action in ('press', 'set_value', 'type') and 'element_id' not in params:
+    if action in ('press', 'set_value', 'type', 'select') and 'element_id' not in params:
         return 'element_required'
     most = win.SPEC['ops']['control.act']['limits']['text_bytes']
     if action in ('set_value', 'type') and ('text' not in params or len(params['text'].encode('utf-8')) > most):
         return 'invalid_text'
-    if action in ('click', 'scroll') and not ('x' in params and 'y' in params):
+    if action == 'insert_text' and not 0 < len(params.get('text', '').encode('utf-8')) <= most:
+        return 'invalid_text'
+    if action == 'key':
+        if 'key' not in params or len(set(params.get('modifiers', []))) != len(params.get('modifiers', [])):
+            return 'invalid_key'
+        return 'action_refused' if win.refused_key(params, 'macos') else None
+    if action == 'select':
+        by_text, by_range = 'text' in params, 'start' in params or 'length' in params
+        if by_text == by_range or (params['text'] == '' if by_text else not {'start', 'length'} <= set(params)):
+            return 'invalid_range'
+    if action in ('click', 'scroll', 'right_click', 'double_click', 'drag') and not ('x' in params and 'y' in params):
+        return 'invalid_point'
+    if action == 'drag' and not ('to_x' in params and 'to_y' in params):
         return 'invalid_point'
     if action == 'scroll' and 'delta_y' not in params:
         return 'invalid_scroll'
@@ -415,7 +427,7 @@ def session_checks(exe, checks, trusted):
             ('ax.watch', {'pid': me, 'notifications': ['bogus']}), ('ax.watch', {'pid': 0, 'notifications': []}),
             ('ax.hit_chain', {'point': {'x': 1}}), ('attention.sample', {'include_input': 'yes'}),
             ('input.watch', {'enabled': 1}), ('browser.front_tab', {'app_id': ''}), ('control.observe', {'pid': me}),
-            ('control.act', {'snapshot_id': 'o', 'action': 'drag'}), ('control.act', {'snapshot_id': 'o', 'action': 'scroll', 'delta_y': 1.5}),
+            ('control.act', {'snapshot_id': 'o', 'action': 'paste'}), ('control.act', {'snapshot_id': 'o', 'action': 'scroll', 'delta_y': 1.5}),
             ('control.read', {'snapshot_id': '', 'element_id': 'e0'}), ('control.listen', {'endpoint': ''}),
             ('control.respond', {'conn': 0, 'response': {}}), ('control.respond', {'conn': 1, 'response': []})], start=100):
         got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
@@ -804,6 +816,10 @@ def control_checks(exe, checks):
     for params, want in [({'action': 'press'}, 'element_required'), ({'action': 'type', 'element_id': 'e0'}, 'invalid_text'),
                          ({'action': 'set_value', 'element_id': 'e0', 'text': 'x' * 4097}, 'invalid_text'),
                          ({'action': 'click', 'x': 1}, 'invalid_point'), ({'action': 'scroll', 'x': 1, 'y': 1}, 'invalid_scroll'),
+                         ({'action': 'key'}, 'invalid_key'), ({'action': 'key', 'key': 'q', 'modifiers': ['cmd']}, 'action_refused'),
+                         ({'action': 'key', 'key': 'tab', 'modifiers': ['shift', 'cmd']}, 'action_refused'),
+                         ({'action': 'drag', 'x': 1, 'y': 1, 'to_x': 2}, 'invalid_point'), ({'action': 'right_click', 'y': 1}, 'invalid_point'),
+                         ({'action': 'select', 'element_id': 'e0'}, 'invalid_range'), ({'action': 'insert_text', 'text': ''}, 'invalid_text'),
                          ({'action': 'click', 'x': 1, 'y': 1}, 'stale_snapshot' if GRANTS.get('accessibility') == 'granted' else 'permission_denied')]:
         got = ask('control.act', dict(params, snapshot_id='o-none-1'))
         checks.expect(code(got) == want, f'control.act {json.dumps(params)[:50]} answers {want}', f'answer {got!r:.200}')
@@ -842,8 +858,11 @@ def control_checks(exe, checks):
 def window_checks(exe, checks, trusted):
     """control.observe, control.act and control.read on the replay's own window (ac-helper-testwindow, a panel that
     never takes focus): its text field and button, set_value read back, press, snapshots made stale by an action and
-    unknown to another helper, an element the snapshot lacks, a point outside the window, click and scroll on a window
-    that is not in front under AC_HELPER_INPUT_RECORD (nothing posted, nothing recorded), the empty diff against an unchanged snapshot and the
+    unknown to another helper, an element the snapshot lacks, a point outside the window, a drag that ends outside it,
+    click, scroll, right_click, double_click, drag and key on a window that is not in front under AC_HELPER_INPUT_RECORD
+    (nothing posted, nothing recorded), select on the button (unsupported_action) and of a text the field lacks, key and
+    insert_text with the focus on its password field (secure_element), select of the field's text read back as its
+    selection and insert_text replacing it, the empty diff against an unchanged snapshot and the
     one changed line against an ended one, the lines without text, target_changed once the window moved, an act cancelled during its cooldown and one whose window moved during it. Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         print('note: no Accessibility grant; the control ops on the replay window are not checked', flush=True)
@@ -939,12 +958,42 @@ def window_checks(exe, checks, trusted):
         if checks.expect(front != pid, 'the replay window is not the front app',
                          'the replay window took the foreground; a click and a scroll on a window not in front are not checked'):
             refusals += [({'action': 'click', 'x': 10, 'y': 40}, 'foreground_required', 'a click on a window not in front'),
-                         ({'action': 'scroll', 'x': 10, 'y': 40, 'delta_y': 5000}, 'foreground_required', 'a scroll on a window not in front')]
+                         ({'action': 'scroll', 'x': 10, 'y': 40, 'delta_y': 5000}, 'foreground_required', 'a scroll on a window not in front'),
+                         ({'action': 'right_click', 'x': 10, 'y': 40}, 'foreground_required', 'a right click on a window not in front'),
+                         ({'action': 'double_click', 'x': 10, 'y': 40}, 'foreground_required', 'a double click on a window not in front'),
+                         ({'action': 'drag', 'x': 10, 'y': 40, 'to_x': 60, 'to_y': 40}, 'foreground_required', 'a drag on a window not in front'),
+                         ({'action': 'key', 'key': 'a', 'modifiers': ['cmd']}, 'foreground_required', 'a key to a window not in front')]
+        refusals += [({'action': 'drag', 'x': 10, 'y': 40, 'to_x': 10, 'to_y': 500}, 'invalid_point', 'a drag that ends outside the window'),
+                     ({'action': 'select', 'element_id': find(result, 'AXButton').get('element_id', '1'), 'text': 'Press'}, 'unsupported_action',
+                      'a select on a button'),
+                     ({'action': 'select', 'element_id': field.get('element_id', '1'), 'text': 'bread'}, 'invalid_range',
+                      'a select of a text the field lacks')]
         for params, want, why in refusals:
             got = ask('control.act', dict(params, snapshot_id=snapshot))
             checks.expect(code(got) == want, f'control.act with {why} answers {want}', f'answer {got!r:.200}')
+        window.stdin.write('focus secret\n')
+        window.stdin.flush()
+        focused = window_line()
+        for params in ({'action': 'key', 'key': 'return'}, {'action': 'insert_text', 'text': 'typed'}):
+            got = ask('control.act', dict(params, snapshot_id=snapshot))
+            checks.expect(focused == 'done' and code(got) == 'secure_element',
+                          f'control.act {params["action"]} with the focus on a password field answers secure_element', f'answer {got!r:.200}')
+        window.stdin.write('focus field\n')
+        window.stdin.flush()
+        window_line()
         got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field.get('element_id', '1')})
         checks.expect(got.get('result', {}).get('value') == 'pressed', 'refused actions leave the snapshot live', f'answer {shape(got)!r:.200}')
+        got = ask('control.act', {'snapshot_id': snapshot, 'action': 'select', 'element_id': field.get('element_id', '1'), 'start': 1, 'length': 4})
+        checks.expect(got.get('result') == {'effect': 'confirmed'}, 'control.act select sets the field\'s selection and reads it back',
+                      f'answer {got!r:.200}')
+        result, got = observe()
+        checks.expect(result.get('selected_text') == 'ress', 'the select is the field\'s selected text', f'answer {shape(got)!r:.200}')
+        got = ask('control.act', {'snapshot_id': result.get('snapshot_id', 'none'), 'action': 'insert_text', 'text': 'lay'})
+        result, after = observe()
+        checks.expect(got.get('result') == {'effect': 'unverifiable'} and line(result, 'AXTextField').endswith('Value: played'),
+                      'control.act insert_text replaces the focused field\'s selection', f'answer {got!r:.200}, then {shape(after)!r:.200}')
+        snapshot = result.get('snapshot_id', 'none')
+        field = find(result, 'AXTextField')
         result, got = observe(include_text=False)
         checks.expect(result.get('mode') == 'full' and 'pressed' not in result.get('tree', 'pressed') and 'Press' not in result.get('tree', 'Press')
                       and line(result, 'AXButton') == 'button' and result.get('selected_text') is None

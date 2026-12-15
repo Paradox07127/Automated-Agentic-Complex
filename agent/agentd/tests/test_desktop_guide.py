@@ -290,10 +290,27 @@ class ActLeaseTest(unittest.TestCase):
         self.assertEqual(Acting.log, [("shell", "desktop_act", args)])
 
     def test_an_act_with_no_place_on_screen_is_not_framed(self):
-        args = {"snapshot_id": "s0", "action": "key", "keys": "cmd+s"}  # a keyboard act still to come in validate
-        with patch("tool_gateway.desktop.validate"):
-            self.act(args, Pointing())
-        self.assertEqual(Acting.log, [("shell", "desktop_act", args)])
+        for args in ({"snapshot_id": "s0", "action": "key", "key": "s", "modifiers": ["cmd"]},
+                     {"snapshot_id": "s0", "action": "insert_text", "text": "bread"}):
+            with self.subTest(action=args["action"]):
+                Acting.log = []
+                self.act(args, Pointing())
+                self.assertEqual(Acting.log, [("shell", "desktop_act", args)])
+
+    def test_right_and_double_clicks_a_drag_s_start_a_select_and_keys_or_text_into_a_control_are_framed(self):
+        for args, element, point in (({"action": "right_click", "element_id": "3"}, "3", None),
+                                     ({"action": "double_click", "x": 50, "y": 60}, None, (50, 60)),
+                                     ({"action": "drag", "x": 5, "y": 6, "to_x": 300, "to_y": 200}, None, (5, 6)),
+                                     ({"action": "drag", "element_id": "3", "to_x": 300, "to_y": 200}, "3", None),
+                                     ({"action": "select", "element_id": "3", "text": "milk"}, "3", None),
+                                     ({"action": "key", "key": "return", "element_id": "3"}, "3", None),
+                                     ({"action": "insert_text", "text": "bread", "element_id": "3"}, "3", None)):
+            with self.subTest(args=args):
+                Acting.log = []
+                args = {"snapshot_id": "s0", **args}
+                self.act(args, Pointing())
+                self.assertEqual(Acting.log, [("before_act", "s0", element, point, True), ("shell", "desktop_act", args),
+                                              ("after_act",)])
 
     def test_with_the_real_guide_the_control_is_framed_and_goes_after_the_act(self):
         timers, now = [], [0.0]

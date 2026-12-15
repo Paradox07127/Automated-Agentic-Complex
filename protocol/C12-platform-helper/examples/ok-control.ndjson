@@ -21,3 +21,7 @@
 {"v":1,"id":10,"ok":false,"error":{"code":"element_required","message":"press needs an element_id from the snapshot","retryable":false}}
 {"v":1,"id":11,"op":"control.respond","params":{"conn":1,"response":{"id":"r1","result":{}}}}
 {"v":1,"id":11,"ok":false,"error":{"code":"conn_gone","message":"connection 1 already answered","retryable":false}}
+{"v":1,"id":12,"op":"control.act","params":{"snapshot_id":"o-7","action":"key","key":"q","modifiers":["cmd"]}}
+{"v":1,"id":12,"ok":false,"error":{"code":"action_refused","message":"cmd+q acts outside the target window","retryable":false}}
+{"v":1,"id":13,"op":"control.act","params":{"snapshot_id":"o-7","action":"select","element_id":"1","text":"bread"}}
+{"v":1,"id":13,"ok":true,"result":{"effect":"confirmed"}}

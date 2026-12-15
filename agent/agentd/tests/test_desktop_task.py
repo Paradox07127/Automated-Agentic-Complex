@@ -113,7 +113,8 @@ class DesktopTaskTests(unittest.TestCase):
                                ('done', {'result': 'The tab is open.'}))
         self.assertEqual(result, {'code': 'completed', 'actions': 3, 'effect': 'unverifiable', 'result': 'The tab is open.'})
         definitions, config = self.factory_calls[0]
-        self.assertEqual([d['name'] for d in definitions], ['screenshot', 'press', 'click', 'type', 'scroll', 'done'])
+        self.assertEqual([d['name'] for d in definitions], ['screenshot', 'press', 'click', 'type', 'scroll', 'key', 'right_click',
+                                                            'double_click', 'drag', 'select', 'insert_text', 'done'])
         self.assertTrue(all(set(d) == {'name', 'description', 'input_schema'} for d in definitions))
         self.assertEqual((config['backend'], config['timeout_seconds']), ('codex', self.module().MAX_SECONDS))
         self.assertEqual((self.session.prompt, self.session.system, self.session.history),
@@ -149,6 +150,26 @@ class DesktopTaskTests(unittest.TestCase):
         acts = [c[1] for c in self.bridge.calls if c[0] == 'desktop_act']
         self.assertEqual(acts, [{'snapshot_id': 's1', 'action': 'click', 'x': 150, 'y': 70},
                                 {'snapshot_id': 's3', 'action': 'scroll', 'x': 60, 'y': 35, 'delta_y': 40}])
+
+    def test_keys_right_and_double_clicks_drags_selections_and_inserted_text_map_to_bridge_actions(self):
+        result = self.run_task(('screenshot', {}), ('key', {'key': 's', 'modifiers': ['cmd']}), ('right_click', {'element_id': 'e1'}),
+                               ('double_click', {'x': 200, 'y': 100}), ('drag', {'element_id': 'e0', 'to_x': 400, 'to_y': 300}),
+                               ('drag', {'x': 0, 'y': 0, 'to_x': 100, 'to_y': 50}), ('select', {'element_id': 'e1', 'text': 'hello'}),
+                               ('select', {'element_id': 'e1', 'start': 0, 'length': 2}), ('insert_text', {'text': 'bread'}),
+                               ('insert_text', {'element_id': 'e1', 'text': 'x'}), ('key', {'key': 'return', 'element_id': 'e1'}),
+                               ('done', {'result': 'ok'}))
+        self.assertEqual(result['code'], 'completed')
+        acts = [c[1] for c in self.bridge.calls if c[0] == 'desktop_act']
+        self.assertEqual(acts, [{'snapshot_id': 's1', 'action': 'key', 'key': 's', 'modifiers': ['cmd']},
+                                {'snapshot_id': 's2', 'action': 'right_click', 'x': 150, 'y': 70},
+                                {'snapshot_id': 's3', 'action': 'double_click', 'x': 100, 'y': 50},
+                                {'snapshot_id': 's4', 'action': 'drag', 'x': 60, 'y': 35, 'to_x': 200, 'to_y': 150},
+                                {'snapshot_id': 's5', 'action': 'drag', 'x': 0, 'y': 0, 'to_x': 50, 'to_y': 25},
+                                {'snapshot_id': 's6', 'action': 'select', 'element_id': 'e1', 'text': 'hello'},
+                                {'snapshot_id': 's7', 'action': 'select', 'element_id': 'e1', 'start': 0, 'length': 2},
+                                {'snapshot_id': 's8', 'action': 'insert_text', 'text': 'bread'},
+                                {'snapshot_id': 's9', 'action': 'insert_text', 'element_id': 'e1', 'text': 'x'},
+                                {'snapshot_id': 's10', 'action': 'key', 'key': 'return', 'element_id': 'e1'}])
 
     def test_the_first_action_needs_a_screenshot(self):
         result = self.run_task(('click', {'x': 1, 'y': 1}), ('screenshot', {}), ('click', {'x': 1, 'y': 1}), ('done', {'result': 'x'}))
@@ -246,7 +267,12 @@ class DesktopTaskTests(unittest.TestCase):
     def test_invalid_or_unsupported_input_returns_recoverable_error_and_continues(self):
         for name, args in (('click', {'x': 800, 'y': 0}), ('click', {'x': True, 'y': 1}),
                            ('scroll', {'x': 1, 'y': 1, 'direction': 'left', 'amount': 2}),
-                           ('type', {'element_id': 'e9', 'text': 'x'}), ('key', {'key': 'return'}),
+                           ('type', {'element_id': 'e9', 'text': 'x'}), ('key', {'key': 'enter'}),
+                           ('key', {'key': 'a', 'modifiers': ['win']}), ('key', {'key': 'return', 'element_id': 'e9'}),
+                           ('drag', {'x': 1, 'y': 1}), ('drag', {'x': 1, 'y': 1, 'to_x': 900, 'to_y': 1}),
+                           ('select', {'element_id': 'e1'}), ('select', {'element_id': 'e1', 'text': 'a', 'start': 0, 'length': 1}),
+                           ('select', {'element_id': 'e9', 'text': 'a'}), ('insert_text', {'text': ''}),
+                           ('right_click', {}), ('double_click', {'element_id': 'e9'}),
                            ('click', {'element_id': 'e9'}), ('click', {'element_id': 'e1', 'x': 1, 'y': 1}), ('click', {})):
             with self.subTest(name=name, args=args):
                 result = self.run_task(('screenshot', {}), (name, args), ('click', {'x': 1, 'y': 1}),

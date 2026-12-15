@@ -125,6 +125,17 @@ def check_spec(spec):
         for kind in kinds(event.get("data", {})) + kinds(event.get("data_optional", {})):
             if not known(kind):
                 return f"event {name}: unknown type {kind}"
+    act = spec["ops"]["control.act"]["params_optional"]
+    keys = set(ENUM.match(act["key"]).group(1).split("|"))
+    modifiers = set(ENUM.match(ARRAY.match(act["modifiers"]).group(1)).group(1).split("|"))
+    if set(spec["refused_keys"]) != platforms:
+        return "refused_keys: one list per platform"
+    for platform, combos in spec["refused_keys"].items():
+        for combo in combos:
+            parts = combo.split("+")
+            named = [part for part in parts if part not in modifiers]
+            if not parts[0] or len(set(parts)) != len(parts) or len(named) > 1 or (named and named[0] not in keys):
+                return f"refused_keys {platform}: {combo}"
     return None
 
 

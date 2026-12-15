@@ -41,8 +41,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   as the microphone (AC_HELPER_MIC_WAV) must give mic.level, speech.partial and mic.stop's text, and with
   end_silence_ms one mic.silence heard true after it; a silent WAV with no_speech_ms one heard false. Every helper of the
   replay keeps the model in MODELS (AC_HELPER_MODELS_DIR), under the checkout, so the first run downloads it.
-- input.watch with AC_HELPER_INPUT_PROBE: the helper feeds its Raw Input path control.act's click and wheel turn tagged
-  INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
+- input.watch with AC_HELPER_INPUT_PROBE: the helper feeds its Raw Input path control.act's click, wheel turn and key
+  tagged INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
 Requests that would act on or read other programs' windows are aimed at a window this script opens itself. A
 microphone permissions.request is never sent (not_sent): it opens the microphone, which may show a system prompt.
 capture.window is aimed at
@@ -81,8 +81,10 @@ focused and no selection. control.read reads the edit; a click outside the windo
 password edit (ES_PASSWORD) after the snapshot set_value and read are secure_element; set_value is confirmed, a second
 act right after it waits out the 250 ms and finds its snapshot stale, as does a read, a new snapshot reads the new
 text back and, against the snapshot the action ended, is one ~ line with it; press on the button is confirmed or
-unverifiable and the window gets its WM_COMMAND, press on the check box checks it; a second helper finds a live
-snapshot id stale; no line holds the password edit's text. control.observe of the crowd window, its buttons' lines
+unverifiable and the window gets its WM_COMMAND, press on the check box checks it; select by text and by start and
+length is confirmed and is the edit's selection, of a text the edit lacks or past its end invalid_range, on the button
+unsupported_action; insert_text by element_id and at the focus replaces the edit's selection by its value, confirmed;
+a second helper finds a live snapshot id stale; no line holds the password edit's text. control.observe of the crowd window, its buttons' lines
 together over max_scalars, with the focus on a button in the middle and the window moved so that the cursor is over
 another there: not truncated, the middle of the run left out as unnumbered … N more lines but for those two, whose
 lines focused and pointer name; with the second window over the cursor pointer is null; without include_text, within
@@ -93,8 +95,13 @@ refused; one on the password edit, under the second window moved over the first,
 (OTHER_APP) in front is occluded_target or foreground_required; after those refusals the same snapshot's click in the window's middle is
 unverifiable and records an absolute move there (virtual desktop, normalized) and the primary button's down and up, and
 ends the snapshot; a scroll records the move and a wheel turn of delta_y pixels, clamped to 600, at 100/3 px a line
-and the user's wheel-scroll lines a notch of 120; every record carries
-INPUT_MARKER. The second test window's plain
+and the user's wheel-scroll lines a notch of 120; a drag ending outside the window, alt+f4, the Windows key (cmd), a
+modifier twice and an empty insert_text are refused, key and insert_text with the password edit focused are
+secure_element and a key with OTHER_APP in front foreground_required, all recording nothing; right_click records the
+move and the secondary button, double_click the primary twice, drag the primary down, drag_steps moves to its end
+and the up there over drag_ms, key ctrl+shift+a the modifiers down, the key down and up and the modifiers up, key
+right an extended key, and insert_text into the button, which has no text value, KEYEVENTF_UNICODE units; every
+record carries INPUT_MARKER. The second test window's plain
 edit (no ES_PASSWORD), which UIA names
 after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree gives its
 line with that name and no value and is secure, ax.window_text and control.observe leave it out, and no line of that
@@ -1085,7 +1092,16 @@ def check_control(checks, name, request, got, target):
     want = 'stale_snapshot'
     if op == 'control.act' and params['action'] in ('press', 'set_value', 'type') and 'element_id' not in params:
         want = 'element_required'
+    if op == 'control.act' and params['action'] == 'key' and refused_key(params, 'windows'):
+        want = 'action_refused'
     checks.expect(code == want, f'{name} answers {want}', f'answer {got!r:.300}')
+
+
+def refused_key(params, platform):
+    """Whether ops.json's refused_keys of platform refuse the key action's key and modifiers."""
+    modifiers = set(params.get('modifiers', []))
+    return any(all(part in modifiers if part in ('cmd', 'ctrl', 'alt', 'shift') else part == params['key']
+                   for part in entry.split('+')) for entry in SPEC['refused_keys'][platform])
 
 
 def check_sample(checks, name, params, result):
@@ -1310,9 +1326,9 @@ def voice_typed(exe, checks):
 
 
 def input_probe(exe, checks):
-    """input.watch with AC_HELPER_INPUT_PROBE, whose helper feeds its Raw Input path a move, a left click and a wheel
-    turn tagged INPUT_MARKER, as control.act sends them, then the same untagged, as another program's SendInput comes
-    (no input is sent to this host): only the untagged ones are input.activity and count in input_counters."""
+    """input.watch with AC_HELPER_INPUT_PROBE, whose helper feeds its Raw Input path a move, a left click, a wheel
+    turn and a key tagged INPUT_MARKER, as control.act sends them, then the same untagged, as another program's SendInput
+    comes (no input is sent to this host): only the untagged ones are input.activity and count in input_counters."""
     helper = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_PROBE='1'))
     ids = iter(range(2, 100))
 
@@ -1325,12 +1341,13 @@ def input_probe(exe, checks):
     before = counters()
     got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': True}}) or {}
     checks.expect(got.get('result') == {'watching': True}, 'input probe input.watch', f'answer {got!r:.300}')
-    helper.wait_event(lambda e: len([x for x in helper.events if x['event'] == 'input.activity']) >= 3, 3)
-    time.sleep(0.3)  # an input.activity more than 3 would have come by now
+    helper.wait_event(lambda e: len([x for x in helper.events if x['event'] == 'input.activity']) >= 4, 3)
+    time.sleep(0.3)  # an input.activity more than 4 would have come by now
     after = counters()
     kinds = sorted(e['data']['kind'] for e in helper.events if e['event'] == 'input.activity')
-    counted = {k: after.get(k, 0) - before.get(k, 0) for k in ('left_clicks', 'scrolls', 'moves')} if before else {}
-    checks.expect(kinds == ['mouse_down', 'mouse_up', 'scroll'] and counted == {'left_clicks': 1, 'scrolls': 1, 'moves': 1},
+    counted = {k: after.get(k, 0) - before.get(k, 0) for k in ('left_clicks', 'scrolls', 'moves', 'keys')} if before else {}
+    checks.expect(kinds == ['key', 'mouse_down', 'mouse_up', 'scroll']
+                  and counted == {'left_clicks': 1, 'scrolls': 1, 'moves': 1, 'keys': 1},
                   'input probe: input tagged INPUT_MARKER is no input.activity and no count, untagged input is both',
                   f'input.activity kinds {kinds}, counted {counted}, counters before {before}, after {after}')
     got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}}) or {}
@@ -2136,6 +2153,7 @@ def desktop_control(exe, checks, window, target):
     checks.expect((got.get('result') or {}).get('effect') == 'unverifiable' and state == 1,
                   'desktop control.act press on the check box checks it', f'answer {got!r:.300}, state {state}')
     cancel_act(helper, checks, ids, window, observe, element)
+    select_and_insert(checks, ask, code, window, observe, element)
     _, result = observe()
     other = Helper(exe)
     other.request(HELLO)
@@ -2321,10 +2339,17 @@ def desktop_input(exe, checks, window, target):
     vx, vy, vw, vh = virtual_screen()
     at = (bounds['x'] + middle['x'], bounds['y'] + middle['y'])
 
-    def moved(record):
-        """The record is an absolute move (MOUSEEVENTF_MOVE | ABSOLUTE | VIRTUALDESK) to the window's middle."""
+    def moved(record, to=None):
+        """The record is an absolute move (MOUSEEVENTF_MOVE | ABSOLUTE | VIRTUALDESK) to the window's middle, or to."""
         return (isinstance(record, tuple) and record[0] == 0x0001 | 0x8000 | 0x4000
-                and (vx + record[1] * vw // 65536, vy + record[2] * vh // 65536) == at)
+                and (vx + record[1] * vw // 65536, vy + record[2] * vh // 65536) == (to or at))
+
+    def keys(records):
+        """(vk, scan, flags) of each key record, which must carry INPUT_MARKER and the replay's pid; None for another."""
+        found = [re.fullmatch(rb'ac-helper: recorded input key vk=0x([0-9a-f]+) scan=0x([0-9a-f]+) flags=0x([0-9a-f]+) '
+                              rb'extra=0x([0-9a-f]+) pid=(\d+)\r?\n', r) if isinstance(r, bytes) else None for r in records]
+        return [(int(m[1], 16), int(m[2], 16), int(m[3], 16)) if m and int(m[4], 16) == INPUT_MARKER and int(m[5]) == me
+                else None for m in found]
 
     helper.request(HELLO)
     took = window.focus_first()
@@ -2381,9 +2406,139 @@ def desktop_input(exe, checks, window, target):
                       and scroll[1] == (0x0800, 0, 0, turned),  # MOUSEEVENTF_WHEEL
                       f'desktop control.act scroll of {asked} records a move to the point and a wheel turn of {turned}',
                       f'answer {got!r:.300}, records {scroll!r:.400}')
+    desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, middle, buttons, bounds)
     checks.expect(helper.exit_code() == 0, 'desktop input session exit', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'desktop input session validate.check', problem)
+
+
+def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, middle, buttons, bounds):
+    """control.act right_click, double_click, drag, key and typed insert_text on the test window in front (bounds, as
+    control.observe pins it), recorded: their refusals record nothing; each sends its records marked."""
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    end = {'to_x': middle['x'] + 40, 'to_y': middle['y'] + 20}
+    refused = [ask('control.act', snapshot_id=snapshot(), action='drag', **middle, to_x=middle['x'], to_y=bounds['height']),
+               ask('control.act', snapshot_id=snapshot(), action='key', key='f4', modifiers=['alt']),
+               ask('control.act', snapshot_id=snapshot(), action='key', key='r', modifiers=['cmd']),
+               ask('control.act', snapshot_id=snapshot(), action='key', key='a', modifiers=['ctrl', 'ctrl']),
+               ask('control.act', snapshot_id=snapshot(), action='insert_text', text='')]
+    checks.expect([code(g) for g in refused] == ['invalid_point', 'action_refused', 'action_refused', 'invalid_key', 'invalid_text'],
+                  'desktop control.act refuses a drag that ends outside the window, alt+f4, the Windows key, a modifier '
+                  'twice and an empty insert_text', f'answers {refused!r:.600}')
+    window.focus_control(PASSWORD_ID)
+    time.sleep(0.2)
+    secret = [ask('control.act', snapshot_id=snapshot(), action='key', key='return'),
+              ask('control.act', snapshot_id=snapshot(), action='insert_text', text='typed')]
+    window.focus_control(EDIT_ID)
+    checks.expect([code(g) for g in secret] == ['secure_element', 'secure_element'],
+                  'desktop control.act key and insert_text with the password edit focused are secure_element',
+                  f'answers {secret!r:.300}')
+    with other_app_in_front() as other:
+        behind = ask('control.act', snapshot_id=snapshot(), action='key', key='return')
+    took = window.focus_first()
+    window.focus_control(EDIT_ID)
+    checks.expect(other and took and code(behind) == 'foreground_required',
+                  'desktop control.act key with another app in front is foreground_required',
+                  f'other app in front {other}, test window back in front {took}, answer {behind!r:.300}')
+    refusals = sent(0)
+    checks.expect(refusals == [], 'desktop control.act refusals of the new actions record no input', f'stderr {refusals!r:.300}')
+
+    secondary = [0x0002, 0x0004] if buttons == [0x0008, 0x0010] else [0x0008, 0x0010]
+    got = ask('control.act', snapshot_id=snapshot(), action='right_click', **middle)
+    right = sent(3)
+    checks.expect(got.get('result') == {'effect': 'unverifiable'} and len(right) == 3 and moved(right[0])
+                  and [c[0] if isinstance(c, tuple) else c for c in right[1:]] == secondary,
+                  'desktop control.act right_click records a move to the point and the secondary button',
+                  f'answer {got!r:.300}, records {right!r:.400}')
+    got = ask('control.act', snapshot_id=snapshot(), action='double_click', **middle)
+    double = sent(5)
+    checks.expect(got.get('result') == {'effect': 'unverifiable'} and len(double) == 5 and moved(double[0])
+                  and [c[0] if isinstance(c, tuple) else c for c in double[1:]] == buttons * 2,
+                  'desktop control.act double_click records a move to the point and the primary button twice',
+                  f'answer {got!r:.300}, records {double!r:.400}')
+    steps = SPEC['ops']['control.act']['limits']['drag_steps']
+    started = time.monotonic()
+    got = ask('control.act', snapshot_id=snapshot(), action='drag', **middle, **end)
+    took = time.monotonic() - started
+    drag = sent(steps + 3)
+    to = (bounds['x'] + end['to_x'], bounds['y'] + end['to_y'])
+    checks.expect(got.get('result') == {'effect': 'unverifiable'} and len(drag) == steps + 3 and moved(drag[0])
+                  and [c[0] if isinstance(c, tuple) else c for c in (drag[1], drag[-1])] == buttons
+                  and all(moved(c, to) if k == steps else isinstance(c, tuple) and c[0] == 0x0001 | 0x8000 | 0x4000
+                          for k, c in enumerate(drag[2:-1], 1))
+                  and took >= SPEC['ops']['control.act']['limits']['drag_ms'] / 1000 * 0.8,
+                  'desktop control.act drag records the primary button down at the point, moves in steps to the end and '
+                  'up there, over drag_ms', f'answer {got!r:.300}, {took:.3f} s, records {drag!r:.600}')
+    got = ask('control.act', snapshot_id=snapshot(), action='key', key='a', modifiers=['ctrl', 'shift'])
+    combo = keys(sent(6))
+    vk_a, ctrl, shift = 0x41, 0x11, 0x10
+    checks.expect(got.get('result') == {'effect': 'unverifiable'}
+                  and [(k[0], k[2]) if k else k for k in combo] == [(ctrl, 0), (shift, 0), (vk_a, 0), (vk_a, 2), (shift, 2), (ctrl, 2)],
+                  'desktop control.act key ctrl+shift+a records the modifiers down, the key down and up, the modifiers up',
+                  f'answer {got!r:.300}, records {combo!r:.400}')
+    got = ask('control.act', snapshot_id=snapshot(), action='key', key='right')
+    arrow = keys(sent(2))
+    checks.expect(got.get('result') == {'effect': 'unverifiable'} and [(k[0], k[2]) if k else k for k in arrow] == [(0x27, 1), (0x27, 3)],
+                  'desktop control.act key right records an extended key', f'answer {got!r:.300}, records {arrow!r:.300}')
+    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+    r = physical_rect(window.button)
+    button = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
+    got = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='insert_text', text='h\u00e9',
+              element_id=button.get('element_id', 'e-missing'))
+    typed = keys(sent(4))
+    window.focus_control(EDIT_ID)
+    checks.expect(got.get('result') == {'effect': 'unverifiable'}
+                  and typed == [(0, ord('h'), 4), (0, ord('h'), 6), (0, 0xe9, 4), (0, 0xe9, 6)],
+                  'desktop control.act insert_text into a control without a text value types it as KEYEVENTF_UNICODE units',
+                  f'answer {got!r:.300}, records {typed!r:.300}')
+
+
+def select_and_insert(checks, ask, code, window, observe, element):
+    """select and insert_text on the edit by UIA's text and value patterns, with the edit focused: by text and by start
+    and length, read back as the edit's selection; a text the edit lacks, and the button, which has no text, refused;
+    insert_text by element_id and at the focus replaces the selection, confirmed and read back."""
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    time.sleep(0.2)
+
+    def act(name, **params):
+        _, result = observe()
+        edit, button = element(result, window.edit), element(result, window.button)
+        target = {'edit': edit, 'button': button}.get(params.pop('on', 'edit'), {})
+        if params.pop('at_focus', False) is False:
+            params['element_id'] = target.get('element_id', 'e-missing')
+        return ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action=name, **params)
+
+    try:
+        by_text = act('select', text='eggs')
+        _, chosen = observe()
+        by_range = act('select', start=0, length=3)
+        _, first = observe()
+        refused = [act('select', text='bread'), act('select', on='button', text=BUTTON_TEXT),
+                   act('select', start=0, length=len(EDIT_TEXT) + 1)]
+        act('select', text='eggs')
+        inserted = act('insert_text', text='tea')
+        into = window.edit_text()
+        act('select', text='milk')
+        focused = act('insert_text', at_focus=True, text='jam')
+        at_focus = window.edit_text()
+    finally:
+        window.set_edit_text(EDIT_TEXT)
+        window.focus_control(EDIT_ID)
+    checks.expect(by_text.get('result') == {'effect': 'confirmed'} and chosen.get('selected_text') == 'eggs'
+                  and by_range.get('result') == {'effect': 'confirmed'} and first.get('selected_text') == 'C12',
+                  'desktop control.act select by text and by start and length is confirmed and is the edit\'s selection',
+                  f'answers {by_text!r:.200}, {by_range!r:.200}, selections {chosen.get("selected_text")!a}, '
+                  f'{first.get("selected_text")!a}')
+    checks.expect([code(g) for g in refused] == ['invalid_range', 'unsupported_action', 'invalid_range'],
+                  'desktop control.act select of a text the edit lacks or past its end is invalid_range, on the button '
+                  'unsupported_action', f'answers {refused!r:.400}')
+    checks.expect(inserted.get('result') == {'effect': 'confirmed'} and into == EDIT_TEXT.replace('eggs', 'tea')
+                  and focused.get('result') == {'effect': 'confirmed'}
+                  and at_focus == EDIT_TEXT.replace('eggs', 'tea').replace('milk', 'jam'),
+                  'desktop control.act insert_text replaces the edit\'s selection by its value, by element_id and at the focus',
+                  f'answers {inserted!r:.200}, {focused!r:.200}, texts {into!a}, {at_focus!a}')
 
 
 def cancelled_act(helper, ids, params, delay):

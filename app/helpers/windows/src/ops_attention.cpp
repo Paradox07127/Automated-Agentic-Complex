@@ -171,6 +171,8 @@ void count_input(const RAWINPUT& raw) {
     uint64_t now = GetTickCount64();
     bool synthetic = raw.header.hDevice == nullptr;
     if (raw.header.dwType == RIM_TYPEKEYBOARD) {
+        // control.act's own keys (SendInput's dwExtraInfo) are no user's.
+        if (raw.data.keyboard.ExtraInformation == kInputMarker) return;
         ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.MakeCode, raw.data.keyboard.Flags);
         key_action(raw.data.keyboard, synthetic);
         if (raw.data.keyboard.Flags & RI_KEY_BREAK) return;
@@ -222,7 +224,7 @@ void raw_input(HRAWINPUT handle) {
     count_input(raw);
 }
 
-// The replay's switch: input.watch then feeds count_input control.act's click and wheel turn as Raw Input reports
+// The replay's switch: input.watch then feeds count_input control.act's click, wheel turn and key as Raw Input reports
 // them, tagged kInputMarker, and then the same untagged, as another program's SendInput comes; no input is sent.
 bool input_probe() { return GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", nullptr, 0) > 0; }
 
@@ -241,6 +243,13 @@ void probe_input() {
             mouse.ulExtraInformation = extra;
             count_input(raw);
         }
+        RAWINPUT key{};
+        key.header.dwType = RIM_TYPEKEYBOARD;
+        key.data.keyboard.VKey = 'A';
+        key.data.keyboard.MakeCode = static_cast<USHORT>(MapVirtualKeyW('A', MAPVK_VK_TO_VSC));
+        key.data.keyboard.Message = WM_KEYDOWN;
+        key.data.keyboard.ExtraInformation = extra;
+        count_input(key);
     }
 }
 

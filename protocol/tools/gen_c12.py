@@ -41,7 +41,8 @@ def load():
     for name, event in spec["events"].items():
         [op] = event["after"] + event.get("during", [])
         events.append((name, PLATFORMS[tuple(sorted(event["platforms"]))], op))
-    return spec["protocol"], spec["max_line_bytes"], ops, types, events, spec["secure_keywords"], limits
+    return (spec["protocol"], spec["max_line_bytes"], ops, types, events, spec["secure_keywords"], limits,
+            spec["refused_keys"])
 
 
 def quoted(names):
@@ -53,7 +54,7 @@ def camel(*parts):
     return words[0] + "".join(w[:1].upper() + w[1:] for w in words[1:])
 
 
-def render_swift(protocol, max_line_bytes, ops, types, events, keywords, limits):
+def render_swift(protocol, max_line_bytes, ops, types, events, keywords, limits, refused):
     def fields(table):
         return "[" + ", ".join(f'("{name}", "{kind}")' for name, kind in table.items()) + "]"
 
@@ -100,6 +101,9 @@ def render_swift(protocol, max_line_bytes, ops, types, events, keywords, limits)
     out += ["    ]", "",
             '    /// ops.json "secure_keywords": lower case; a node whose role, title or description holds one is a password control.',
             f"    static let secureKeywords = [{quoted(keywords)}]", "",
+            '    /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one\'s and whose key is',
+            "    /// its key, or any key when it names none.",
+            f"    static let refusedKeys = [{quoted(refused['macos'])}]", "",
             '    /// ops.json "limits": the default budgets of the ops, by op and name.', "    enum Limits {"]
     for name, key, value in limits:
         out.append(f"        static let {camel(name, key)} = {value}")
@@ -107,7 +111,7 @@ def render_swift(protocol, max_line_bytes, ops, types, events, keywords, limits)
     return "\n".join(out)
 
 
-def render_cpp(protocol, max_line_bytes, ops, types, events, keywords, limits):
+def render_cpp(protocol, max_line_bytes, ops, types, events, keywords, limits, refused):
     def fields(table):
         return "{" + ", ".join(f'{{"{name}", "{kind}"}}' for name, kind in table.items()) + "}"
 
@@ -140,6 +144,11 @@ def render_cpp(protocol, max_line_bytes, ops, types, events, keywords, limits):
             "// control.",
             "inline const std::vector<const wchar_t*>& secure_keywords() {",
             "    static const std::vector<const wchar_t*> table = {" + ", ".join(f'L"{k}"' for k in keywords) + "};",
+            "    return table;", "}", "",
+            '// ops.json "refused_keys" of Windows: control.act refuses a key whose modifiers hold all of one\'s and whose key is its',
+            "// key, or any key when it names none.",
+            "inline const std::vector<const char*>& refused_keys() {",
+            "    static const std::vector<const char*> table = {" + quoted(refused["windows"]) + "};",
             "    return table;", "}", "",
             '// ops.json "limits": the default budgets of the ops, by op and name.', "namespace limits {"]
     for name, key, value in limits:

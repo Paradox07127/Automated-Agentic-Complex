@@ -5,6 +5,8 @@
   "platforms": ["macos", "windows"],
   "common_errors": ["bad_request", "unknown_op", "unsupported", "not_ready", "cancelled", "timeout", "internal"],
   "secure_keywords": ["secure", "password", "passcode", "密码", "口令"],
+  "refused_keys": {"macos": ["cmd+q", "cmd+tab", "cmd+space", "cmd+shift+q", "ctrl+cmd+q", "cmd+alt+escape"],
+                   "windows": ["alt+f4", "alt+tab", "cmd", "ctrl+alt+delete", "ctrl+shift+escape"]},
   "groups": {
     "session": "会话",
     "windows": "前台窗口和屏幕",
@@ -325,13 +327,16 @@
     },
     "control.act": {
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 3000,
-      "params": {"snapshot_id": "str+", "action": "enum(press|set_value|type|click|scroll)"},
-      "params_optional": {"element_id": "str+", "text": "str", "x": "num", "y": "num", "delta_y": "int"},
-      "limits": {"text_bytes": 4096, "gap_ms": 250},
+      "params": {"snapshot_id": "str+",
+                 "action": "enum(press|set_value|type|click|scroll|key|right_click|double_click|drag|select|insert_text)"},
+      "params_optional": {"element_id": "str+", "text": "str", "x": "num", "y": "num", "delta_y": "int", "to_x": "num", "to_y": "num",
+                          "key": "enum(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|return|escape|tab|space|delete|backspace|up|down|left|right|home|end|pageup|pagedown|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12)",
+                          "modifiers": "arr<enum(cmd|ctrl|alt|shift)>", "start": "uint", "length": "uint"},
+      "limits": {"text_bytes": 4096, "gap_ms": 250, "drag_ms": 200, "drag_steps": 8},
       "result": {"effect": "enum(confirmed|unverifiable)"},
       "errors": ["permission_denied", "stale_snapshot", "element_required", "element_gone", "target_changed", "secure_element",
                  "secure_input", "action_refused", "unsupported_action", "invalid_text", "invalid_point", "invalid_scroll",
-                 "foreground_required", "occluded_target"]
+                 "foreground_required", "occluded_target", "invalid_key", "invalid_range"]
     },
     "control.read": {
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 2000,

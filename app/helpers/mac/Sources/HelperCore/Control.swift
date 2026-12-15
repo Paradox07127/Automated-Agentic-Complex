@@ -126,11 +126,14 @@ enum AccessibilitySwitch {
     }
 }
 
-/// The events `control.act` posts for `click` and `scroll`, each marked so that `input.watch` skips it. Under
-/// AC_HELPER_INPUT_RECORD they are written to stderr and kept in `recorded` instead of posted: the tests' switch, so that
-/// no test sends input into the user's session.
+/// The events `control.act` posts for its mouse actions, `key` and typed text, each marked so that `input.watch` skips it.
+/// Posted to the target's process, they leave the pointer where the user has it. Under AC_HELPER_INPUT_RECORD they are
+/// written to stderr and kept in `recorded` instead of posted: the tests' switch, so that no test sends input into the
+/// user's session.
 enum ControlInput {
     static let scrollLimit = 600
+    /// UTF-16 units one typed event carries, CGEventKeyboardSetUnicodeString's most.
+    static let typedUnits = 20
     static var record = ProcessInfo.processInfo.environment["AC_HELPER_INPUT_RECORD"] != nil
     private static let lock = NSLock()
     private static var kept: [CGEvent] = []
@@ -139,30 +142,96 @@ enum ControlInput {
 
     static func clampScroll(_ deltaY: Int) -> Int { max(-scrollLimit, min(scrollLimit, deltaY)) }
 
-    /// A left click (down and up) or one pixel-unit scroll of `deltaY`, clamped, at `point` in CG global points.
+    /// A left click (down and up), a right click, a double click (two of them, the second with click state 2) or one
+    /// pixel-unit scroll of `deltaY`, clamped, at `point` in CG global points.
     static func events(_ action: String, at point: CGPoint, deltaY: Int = 0) -> [CGEvent]? {
         let source = CGEventSource(stateID: .privateState)
-        let events: [CGEvent]
-        if action == "click" {
-            guard let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
-                  let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
+        func press(_ down: CGEventType, _ up: CGEventType, _ button: CGMouseButton, _ count: Int64) -> [CGEvent]? {
+            guard let pressed = CGEvent(mouseEventSource: source, mouseType: down, mouseCursorPosition: point, mouseButton: button),
+                  let released = CGEvent(mouseEventSource: source, mouseType: up, mouseCursorPosition: point, mouseButton: button)
             else { return nil }
-            events = [down, up]
-        } else {
-            guard let scroll = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1,
-                                       wheel1: Int32(clampScroll(deltaY)), wheel2: 0, wheel3: 0) else { return nil }
-            scroll.location = point
-            events = [scroll]
+            for event in [pressed, released] { event.setIntegerValueField(.mouseEventClickState, value: count) }
+            return [pressed, released]
         }
+        let events: [CGEvent]?
+        switch action {
+        case "click": events = press(.leftMouseDown, .leftMouseUp, .left, 1)
+        case "right_click": events = press(.rightMouseDown, .rightMouseUp, .right, 1)
+        case "double_click":
+            events = press(.leftMouseDown, .leftMouseUp, .left, 1).flatMap { first in press(.leftMouseDown, .leftMouseUp, .left, 2).map { first + $0 } }
+        default:
+            let scroll = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: Int32(clampScroll(deltaY)),
+                                 wheel2: 0, wheel3: 0)
+            scroll?.location = point
+            events = scroll.map { [$0] }
+        }
+        return events.map(marked)
+    }
+
+    /// The left button down at `from`, `controlActDragSteps` drags along the line to `to` and up there.
+    static func drag(from: CGPoint, to: CGPoint) -> [CGEvent]? {
+        let source = CGEventSource(stateID: .privateState)
+        let steps = C12Ops.Limits.controlActDragSteps
+        let points = [from] + (1...steps).map { k in
+            CGPoint(x: from.x + (to.x - from.x) * CGFloat(k) / CGFloat(steps), y: from.y + (to.y - from.y) * CGFloat(k) / CGFloat(steps))
+        } + [to]
+        let types = [CGEventType.leftMouseDown] + Array(repeating: .leftMouseDragged, count: steps) + [.leftMouseUp]
+        var events: [CGEvent] = []
+        for (type, point) in zip(types, points) {
+            guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left) else { return nil }
+            events.append(event)
+        }
+        return marked(events)
+    }
+
+    /// `key` (a name of ControlKeys.codes) down and up with `modifiers`' flags.
+    static func key(_ key: String, modifiers: [String]) -> [CGEvent]? {
+        guard let code = ControlKeys.codes[key] else { return nil }
+        let source = CGEventSource(stateID: .privateState)
+        let flags = CGEventFlags(modifiers.compactMap { ControlKeys.flags[$0] })
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false) else { return nil }
+        down.flags = flags
+        up.flags = flags
+        return marked([down, up])
+    }
+
+    /// `text` as key downs and ups that carry it `typedUnits` UTF-16 units at a time, never split inside a character.
+    static func typing(_ text: String) -> [CGEvent]? {
+        let source = CGEventSource(stateID: .privateState)
+        var chunks: [[UniChar]] = [[]]
+        for character in text {
+            let units = Array(String(character).utf16)
+            if chunks[chunks.count - 1].count + units.count > typedUnits { chunks.append([]) }
+            chunks[chunks.count - 1] += units
+        }
+        var events: [CGEvent] = []
+        for chunk in chunks where !chunk.isEmpty {
+            for keyDown in [true, false] {
+                guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: keyDown) else { return nil }
+                event.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+                events.append(event)
+            }
+        }
+        return marked(events)
+    }
+
+    private static func marked(_ events: [CGEvent]) -> [CGEvent] {
         for event in events { event.setIntegerValueField(.eventSourceUserData, value: InputWatch.marker) }
         return events
     }
 
-    static func post(_ events: [CGEvent], to pid: pid_t) {
-        guard record else { return events.forEach { $0.postToPid(pid) } }
-        for event in events {
+    /// `gap` seconds apart.
+    static func post(_ events: [CGEvent], to pid: pid_t, gap: TimeInterval = 0) {
+        for (k, event) in events.enumerated() {
+            if k > 0 && gap > 0 { Thread.sleep(forTimeInterval: gap) }
+            guard record else {
+                event.postToPid(pid)
+                continue
+            }
             let line = "ac-helper: recorded input type=\(event.type.rawValue) x=\(event.location.x) y=\(event.location.y) "
                 + "delta_y=\(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)) "
+                + "keycode=\(event.getIntegerValueField(.keyboardEventKeycode)) flags=\(event.flags.rawValue) "
                 + "marker=\(event.getIntegerValueField(.eventSourceUserData)) pid=\(pid)\n"
             FileHandle.standardError.write(Data(line.utf8))
             lock.withLock { kept.append(event) }
@@ -378,6 +447,27 @@ enum Control {
             guard let text = params["text"] as? String, text.utf8.count <= C12Ops.Limits.controlActTextBytes else {
                 return fail("invalid_text", "\(action) needs a text of at most \(C12Ops.Limits.controlActTextBytes) bytes")
             }
+        case "insert_text":
+            guard let text = params["text"] as? String, !text.isEmpty, text.utf8.count <= C12Ops.Limits.controlActTextBytes else {
+                return fail("invalid_text", "insert_text needs a text of 1 to \(C12Ops.Limits.controlActTextBytes) bytes")
+            }
+        case "key":
+            guard let key = params["key"] as? String else { return fail("invalid_key", "key needs a key name") }
+            let modifiers = params["modifiers"] as? [String] ?? []
+            guard Set(modifiers).count == modifiers.count else { return fail("invalid_key", "key names a modifier twice") }
+            if let entry = ControlKeys.refusal(key, modifiers) {
+                return fail("action_refused", "\((modifiers + [key]).joined(separator: "+")) is refused as \(entry): it acts outside the target window")
+            }
+        case "select":
+            if params["element_id"] == nil { return fail("element_required", "select needs an element_id from the snapshot") }
+            let byText = params["text"] != nil, byRange = params["start"] != nil || params["length"] != nil
+            guard byText != byRange, byText ? (params["text"] as? String)?.isEmpty == false : params["start"] != nil && params["length"] != nil else {
+                return fail("invalid_range", "select needs a non-empty text, or start and length")
+            }
+        case "drag":
+            guard ["x", "y", "to_x", "to_y"].allSatisfy({ JSON.number(params[$0])?.isFinite == true }) else {
+                return fail("invalid_point", "drag needs x, y, to_x and to_y in the window")
+            }
         default:
             guard JSON.number(params["x"])?.isFinite == true, JSON.number(params["y"])?.isFinite == true else {
                 return fail("invalid_point", "\(action) needs x and y in the window")
@@ -465,24 +555,140 @@ enum Control {
                 }
                 return .success(["effect": reader.string(element, kAXValueAttribute) == text ? "confirmed" : "unverifiable"])
             }
+        case "select":
+            guard let element else { return fail("element_required", "select needs an element_id from the snapshot") }
+            return select(element, params, reader, request)
+        case "key", "insert_text":
+            return keyboard(action, element, params, target, reader, request)
         default:
-            let x = JSON.number(params["x"])!, y = JSON.number(params["y"])!
-            guard CGRect(origin: .zero, size: target.bounds.size).contains(CGPoint(x: x, y: y)) else {
-                return fail("invalid_point", "the point is outside the window")
+            let ends = action == "drag" ? [("x", "y"), ("to_x", "to_y")] : [("x", "y")]
+            var points: [CGPoint] = []
+            for (x, y) in ends {
+                let local = CGPoint(x: JSON.number(params[x])!, y: JSON.number(params[y])!)
+                guard CGRect(origin: .zero, size: target.bounds.size).contains(local) else {
+                    return fail("invalid_point", "the point is outside the window")
+                }
+                points.append(CGPoint(x: target.bounds.minX + local.x, y: target.bounds.minY + local.y))
             }
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else {
                 return fail("foreground_required", "the target app is not the front app")
             }
-            let point = CGPoint(x: target.bounds.minX + x, y: target.bounds.minY + y)
-            guard hits(point, target, reader) else { return fail("occluded_target", "another window or element is at that point") }
-            guard let events = ControlInput.events(action, at: point, deltaY: JSON.int(params["delta_y"]) ?? 0) else {
-                return fail("internal", "the input events could not be made")
+            guard points.allSatisfy({ hits($0, target, reader) }) else {
+                return fail("occluded_target", "another window or element is at that point")
             }
+            let events = action == "drag" ? ControlInput.drag(from: points[0], to: points[1])
+                : ControlInput.events(action, at: points[0], deltaY: JSON.int(params["delta_y"]) ?? 0)
+            guard let events else { return fail("internal", "the input events could not be made") }
+            let gap = action == "drag" ? TimeInterval(C12Ops.Limits.controlActDragMs) / 1000 / TimeInterval(events.count - 1) : 0
             return perform(request) {
-                ControlInput.post(events, to: target.pid)
+                ControlInput.post(events, to: target.pid, gap: gap)
                 return .success(["effect": "unverifiable"])
             }
         }
+    }
+
+    /// `start` and `length` in Unicode scalars, or the first occurrence of `text`, as a range of `value`'s UTF-16 units,
+    /// which AX ranges count; nil when `value` has no such range.
+    static func textRange(_ value: String, start: Int?, length: Int?, text: String?) -> NSRange? {
+        if let text {
+            let found = (value as NSString).range(of: text, options: .literal)
+            return found.location == NSNotFound ? nil : found
+        }
+        guard let start, let length else { return nil }
+        let scalars = value.unicodeScalars
+        guard start >= 0, length >= 0, start + length <= scalars.count else { return nil }
+        let from = scalars.index(scalars.startIndex, offsetBy: start), to = scalars.index(from, offsetBy: length)
+        return NSRange(from..<to, in: value)
+    }
+
+    /// select: the element's AXSelectedTextRange set to the range, confirmed when it reads back the same. An element
+    /// without a settable range or a text value is `unsupported_action`; no drag stands in for it.
+    private static func select(_ element: AXUIElement, _ params: [String: Any], _ reader: AXReader, _ request: Request) -> Outcome {
+        var settable = DarwinBoolean(false)
+        guard AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &settable) == .success, settable.boolValue,
+              let value = reader.string(element, kAXValueAttribute) else {
+            return fail("unsupported_action", "the element has no text whose selection can be set")
+        }
+        guard let range = textRange(value, start: JSON.int(params["start"]), length: JSON.int(params["length"]), text: params["text"] as? String)
+        else { return fail("invalid_range", "the element's text has no such range") }
+        var wanted = CFRange(location: range.location, length: range.length)
+        guard let ax = AXValueCreate(.cfRange, &wanted) else { return fail("internal", "the range could not be made") }
+        return perform(request) {
+            guard AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, ax) == .success else {
+                return fail("action_refused", "the element did not take the selection")
+            }
+            var now = CFRange()
+            let back = reader.value(element, kAXSelectedTextRangeAttribute)
+            let same = back.map { CFGetTypeID($0) == AXValueGetTypeID() && AXValueGetValue($0 as! AXValue, .cfRange, &now) } == true
+                && now.location == wanted.location && now.length == wanted.length
+            return .success(["effect": same ? "confirmed" : "unverifiable"])
+        }
+    }
+
+    /// key, and insert_text: the text goes in as the AXSelectedText of the element (or of the focused element) when it
+    /// can be set, which replaces the selection and touches no clipboard; else, as key, as events to the app in front
+    /// with its focus moved to the element first.
+    private static func keyboard(_ action: String, _ element: AXUIElement?, _ params: [String: Any], _ target: ControlTarget,
+                                 _ reader: AXReader, _ request: Request) -> Outcome {
+        let text = params["text"] as? String ?? ""
+        if action == "insert_text", let element, settable(element, kAXSelectedTextAttribute) { return insert(text, into: element, request) }
+        let focus: AXUIElement?
+        switch self.focus(target, reader) {
+        case let .failure(failure): return failure.outcome
+        case let .success(found): focus = found
+        }
+        if action == "insert_text" && element == nil {
+            guard let focus else { return fail("element_required", "insert_text needs an element_id or a focused control") }
+            if settable(focus, kAXSelectedTextAttribute) { return insert(text, into: focus, request) }
+        }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else {
+            return fail("foreground_required", "the target app is not the front app")
+        }
+        guard let window = axWindow(reader, target), let key = reader.element(reader.app(), kAXFocusedWindowAttribute), CFEqual(window, key) else {
+            return reader.timedOut ? timedOut : fail("foreground_required", "the target window is not the app's key window")
+        }
+        let events = action == "key" ? ControlInput.key(params["key"] as! String, modifiers: params["modifiers"] as? [String] ?? [])
+            : ControlInput.typing(text)
+        guard let events else { return fail("internal", "the input events could not be made") }
+        return perform(request) {
+            if let element { AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+            ControlInput.post(events, to: target.pid)
+            return .success(["effect": "unverifiable"])
+        }
+    }
+
+    private static func settable(_ element: AXUIElement, _ attribute: String) -> Bool {
+        var settable = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(element, attribute as CFString, &settable) == .success && settable.boolValue
+    }
+
+    private static func insert(_ text: String, into element: AXUIElement, _ request: Request) -> Outcome {
+        perform(request) {
+            guard AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success else {
+                return fail("action_refused", "the element did not take the text")
+            }
+            return .success(["effect": "unverifiable"])
+        }
+    }
+
+    /// The app's keyboard focus after the checks a key or typed text needs: no password field, in the target's window;
+    /// nil when nothing has it.
+    private static func focus(_ target: ControlTarget, _ reader: AXReader) -> Result<AXUIElement?, Failure> {
+        guard let focus = reader.element(reader.app(), kAXFocusedUIElementAttribute) else {
+            return reader.timedOut ? .failure(Failure(timedOut)) : .success(nil)
+        }
+        let v = reader.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXWindowAttribute])
+        guard !AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String) else {
+            return .failure(Failure(fail("secure_element", "the keyboard focus is on a password field")))
+        }
+        guard let window = axWindow(reader, target) else {
+            return .failure(Failure(reader.timedOut ? timedOut : fail("target_changed", "the window has no AX window now")))
+        }
+        let owner = v[4].flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
+        guard (v[0] as? String) == "AXWindow" ? CFEqual(focus, window) : owner.map({ CFEqual($0, window) }) ?? false else {
+            return .failure(Failure(fail("foreground_required", "the keyboard focus is in another window")))
+        }
+        return .success(focus)
     }
 
     /// The action goes out after every check, unless the request was cancelled by then; once it goes, its answer is the

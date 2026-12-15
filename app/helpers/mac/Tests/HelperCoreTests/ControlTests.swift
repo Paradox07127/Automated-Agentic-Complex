@@ -3,6 +3,7 @@
 // of control.act, the events click and scroll post (recorded, never posted), control.listen's path, line and peer checks,
 // and a watch's events waiting for its answer. Opens no window and sends no input.
 import ApplicationServices
+import Carbon
 import CoreGraphics
 import Darwin
 @testable import HelperCore
@@ -407,6 +408,117 @@ final class ControlTests: XCTestCase {
         let recorded = ControlInput.recorded.dropFirst(before)
         XCTAssertEqual(recorded.map(\.type), [.leftMouseDown, .leftMouseUp])
         XCTAssertTrue(recorded.allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == InputWatch.marker })
+    }
+
+    func testTheNewActionsParamsAreCheckedBeforeAnyAXCall() {
+        func code(_ params: [String: Any]) -> String? {
+            guard case let .failure(code, _, _)? = Control.paramsProblem(params) else { return nil }
+            return code
+        }
+        XCTAssertEqual(code(["action": "key"]), "invalid_key")
+        XCTAssertEqual(code(["action": "key", "key": "a", "modifiers": ["cmd", "cmd"]]), "invalid_key")
+        XCTAssertNil(code(["action": "key", "key": "return"]))
+        XCTAssertNil(code(["action": "key", "key": "a", "modifiers": ["cmd"], "element_id": "3"]))
+        XCTAssertEqual(code(["action": "right_click", "x": 1]), "invalid_point")
+        XCTAssertNil(code(["action": "double_click", "x": 1, "y": 2]))
+        XCTAssertEqual(code(["action": "drag", "x": 1, "y": 2, "to_x": 3]), "invalid_point")
+        XCTAssertNil(code(["action": "drag", "x": 1, "y": 2, "to_x": 3, "to_y": 4.5]))
+        XCTAssertEqual(code(["action": "select", "text": "a"]), "element_required")
+        XCTAssertEqual(code(["action": "select", "element_id": "1"]), "invalid_range")
+        XCTAssertEqual(code(["action": "select", "element_id": "1", "text": ""]), "invalid_range")
+        XCTAssertEqual(code(["action": "select", "element_id": "1", "start": 1]), "invalid_range")
+        XCTAssertEqual(code(["action": "select", "element_id": "1", "text": "a", "start": 0, "length": 1]), "invalid_range")
+        XCTAssertNil(code(["action": "select", "element_id": "1", "start": 0, "length": 0]))
+        XCTAssertNil(code(["action": "select", "element_id": "1", "text": "milk"]))
+        XCTAssertEqual(code(["action": "insert_text"]), "invalid_text")
+        XCTAssertEqual(code(["action": "insert_text", "text": ""]), "invalid_text")
+        XCTAssertEqual(code(["action": "insert_text", "text": String(repeating: "é", count: 2049)]), "invalid_text")
+        XCTAssertNil(code(["action": "insert_text", "text": "bread"]))
+        XCTAssertNil(code(["action": "insert_text", "text": "bread", "element_id": "1"]))
+    }
+
+    func testKeysThatActOutsideTheWindowAreRefusedWithMoreModifiersToo() {
+        func code(_ key: String, _ modifiers: [String]) -> String? {
+            guard case let .failure(code, _, _)? = Control.paramsProblem(["action": "key", "key": key, "modifiers": modifiers]) else { return nil }
+            return code
+        }
+        for (key, modifiers) in [("q", ["cmd"]), ("tab", ["cmd"]), ("tab", ["cmd", "shift"]), ("space", ["cmd"]), ("q", ["shift", "cmd"]),
+                                 ("q", ["ctrl", "cmd"]), ("escape", ["cmd", "alt"]), ("escape", ["shift", "alt", "cmd"])] {
+            XCTAssertEqual(code(key, modifiers), "action_refused", "\(modifiers)+\(key)")
+        }
+        for (key, modifiers) in [("q", []), ("w", ["cmd"]), ("tab", []), ("tab", ["ctrl"]), ("escape", ["cmd"]), ("f4", ["alt"])] {
+            XCTAssertNil(code(key, modifiers), "\(modifiers)+\(key)")
+        }
+        XCTAssertEqual(ControlKeys.refusal("r", ["cmd", "shift"], refused: ["cmd"]), "cmd", "an entry without a key refuses every key")
+        XCTAssertNil(ControlKeys.refusal("r", ["shift"], refused: ["cmd"]))
+    }
+
+    func testEveryKeyNameOfTheProtocolHasAKeyCode() throws {
+        let kind = try XCTUnwrap(C12Ops.ops.first { $0.name == "control.act" }?.optional.first { $0.name == "key" }?.kind)
+        let names = kind.dropFirst(5).dropLast().split(separator: "|").map(String.init)
+        XCTAssertEqual(Set(names), Set(ControlKeys.codes.keys))
+    }
+
+    func testAKeyIsADownAndAnUpWithItsCodeAndItsModifiersAsFlags() throws {
+        let events = try XCTUnwrap(ControlInput.key("s", modifiers: ["cmd", "shift"]))
+        XCTAssertEqual(events.map(\.type), [.keyDown, .keyUp])
+        for event in events {
+            XCTAssertEqual(event.getIntegerValueField(.keyboardEventKeycode), Int64(kVK_ANSI_S))
+            XCTAssertEqual(event.flags.intersection([.maskCommand, .maskShift, .maskControl, .maskAlternate]), [.maskCommand, .maskShift])
+            XCTAssertEqual(event.getIntegerValueField(.eventSourceUserData), InputWatch.marker)
+        }
+        let plain = try XCTUnwrap(ControlInput.key("return", modifiers: []))
+        XCTAssertEqual(plain[0].getIntegerValueField(.keyboardEventKeycode), Int64(kVK_Return))
+        XCTAssertTrue(plain[0].flags.intersection([.maskCommand, .maskShift, .maskControl, .maskAlternate]).isEmpty)
+    }
+
+    func testTypedTextGoesInChunksOfTwentyUnitsWithTheMarker() throws {
+        let text = String(repeating: "ab", count: 15) + "汉字😀"
+        let events = try XCTUnwrap(ControlInput.typing(text))
+        XCTAssertEqual(events.map(\.type), [.keyDown, .keyUp, .keyDown, .keyUp])
+        var typed = ""
+        for event in events where event.type == .keyDown {
+            var units = [UniChar](repeating: 0, count: 32)
+            var count = 0
+            event.keyboardGetUnicodeString(maxStringLength: 32, actualStringLength: &count, unicodeString: &units)
+            XCTAssertLessThanOrEqual(count, 20)
+            typed += String(utf16CodeUnits: units, count: count)
+        }
+        XCTAssertEqual(typed, text)
+        XCTAssertTrue(events.allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == InputWatch.marker })
+    }
+
+    func testRightAndDoubleClicksAreDownsAndUpsAtThePointWithTheMarker() throws {
+        let right = try XCTUnwrap(ControlInput.events("right_click", at: CGPoint(x: 30, y: 40)))
+        XCTAssertEqual(right.map(\.type), [.rightMouseDown, .rightMouseUp])
+        let double = try XCTUnwrap(ControlInput.events("double_click", at: CGPoint(x: 30, y: 40)))
+        XCTAssertEqual(double.map(\.type), [.leftMouseDown, .leftMouseUp, .leftMouseDown, .leftMouseUp])
+        XCTAssertEqual(double.map { $0.getIntegerValueField(.mouseEventClickState) }, [1, 1, 2, 2])
+        for event in right + double {
+            XCTAssertEqual(event.location, CGPoint(x: 30, y: 40))
+            XCTAssertEqual(event.getIntegerValueField(.eventSourceUserData), InputWatch.marker)
+        }
+    }
+
+    func testADragGoesDownMovesInStepsAndComesUpAtTheEnd() throws {
+        let events = try XCTUnwrap(ControlInput.drag(from: CGPoint(x: 10, y: 20), to: CGPoint(x: 90, y: 60)))
+        let steps = C12Ops.Limits.controlActDragSteps
+        XCTAssertEqual(events.map(\.type), [.leftMouseDown] + Array(repeating: .leftMouseDragged, count: steps) + [.leftMouseUp])
+        XCTAssertEqual(events.first?.location, CGPoint(x: 10, y: 20))
+        XCTAssertEqual(events[steps / 2].location, CGPoint(x: 50, y: 40))
+        XCTAssertEqual(events[steps].location, CGPoint(x: 90, y: 60))
+        XCTAssertEqual(events.last?.location, CGPoint(x: 90, y: 60))
+        XCTAssertTrue(events.allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == InputWatch.marker })
+    }
+
+    func testASelectionCountsScalarsAndATextIsItsFirstOccurrence() {
+        let value = "😀 milk and milk"
+        XCTAssertEqual(Control.textRange(value, start: 2, length: 4, text: nil), NSRange(location: 3, length: 4))
+        XCTAssertEqual(Control.textRange(value, start: 0, length: 1, text: nil), NSRange(location: 0, length: 2))
+        XCTAssertEqual(Control.textRange(value, start: 15, length: 0, text: nil), NSRange(location: 16, length: 0))
+        XCTAssertNil(Control.textRange(value, start: 14, length: 2, text: nil))
+        XCTAssertEqual(Control.textRange(value, start: nil, length: nil, text: "milk"), NSRange(location: 3, length: 4))
+        XCTAssertNil(Control.textRange(value, start: nil, length: nil, text: "bread"))
     }
 
     func testListenPaths() {

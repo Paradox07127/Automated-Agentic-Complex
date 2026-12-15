@@ -47,6 +47,14 @@ class C12Test(unittest.TestCase):
         self.assertIsNone(check_hello({**hello, "platform": "macos"}, spec))
         self.assertIsNone(check_hello(hello, self.spec))
 
+    def test_refused_keys_are_combos_of_control_acts_keys_and_modifiers(self):
+        self.assertEqual(set(self.spec["refused_keys"]), set(self.spec["platforms"]))
+        for combo, problem in (("cmd+qq", "refused_keys macos: cmd+qq"), ("win+r", "refused_keys macos: win+r"),
+                               ("cmd+q+w", "refused_keys macos: cmd+q+w"), ("", "refused_keys macos: ")):
+            spec = json.loads(json.dumps(self.spec))
+            spec["refused_keys"]["macos"].append(combo)
+            self.assertEqual(check_spec(spec), problem)
+
     def test_valid_examples_pass(self):
         paths = sorted(C12.glob("examples/ok-*.ndjson"))
         for path in paths:

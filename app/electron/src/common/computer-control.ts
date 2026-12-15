@@ -1,5 +1,6 @@
 // Computer control's rules: what the plug-ins allow, the snapshots an act may point at, the socket
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
+import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { type BlacklistRules, hides, isBrowser, type Rect, redactText } from './attention.ts';
 import { i18n, tKey } from './i18n.ts';
 import { asObject } from './json.ts';
@@ -183,8 +184,15 @@ export function scrollDelta(v: unknown): number {
   return Math.max(-600, Math.min(600, n));
 }
 
-/** `desktop_act`'s actions: both helpers click and scroll with input tagged so their input watch skips it. */
-export const ACTIONS: readonly string[] = ['press', 'set_value', 'type', 'click', 'scroll'];
+const choices = (kind: string): readonly string[] => /enum\(([^)]*)\)/.exec(kind)![1].split('|');
+const ACT = spec.ops['control.act'];
+/** `desktop_act`'s actions, control.act's: both helpers send their mouse and key input tagged so their input watch skips it. */
+export const ACTIONS = choices(ACT.params.action);
+/** The actions at a point of the window, which need the window where it was observed. */
+export const POINT_ACTIONS: readonly string[] = ['click', 'scroll', 'right_click', 'double_click', 'drag'];
+/** `key`'s key names and modifiers. Which combinations the helpers refuse is ops.json's `refused_keys`. */
+export const KEYS = choices(ACT.params_optional.key);
+export const MODIFIERS = choices(ACT.params_optional.modifiers);
 /** After an act the window is read at once and then every `SETTLE_STEP_MS` until two reads in a row match, for at most
  *  `SETTLE_MAX_MS`, or `SETTLE_BUSY_MAX_MS` while the last read shows a busy indicator (`showsBusy`). */
 export const SETTLE_STEP_MS = 300;
@@ -201,6 +209,18 @@ export function actParams(snapshotId: string, params: Record<string, unknown>, f
   const action = params.action;
   if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
   const element = typeof params.element_id === 'string' && elementKnown ? params.element_id : null;
+  const point = (x: unknown, y: unknown): { x: number; y: number } => {
+    const px = coordinate(x), py = coordinate(y);
+    if (px === null || py === null || px < 0 || py < 0 || px >= frame.width || py >= frame.height) {
+      throw new ControlError('invalid_point', 'pointOutside');
+    }
+    return { x: px, y: py };
+  };
+  /** An optional element_id: absent, or one of the snapshot. */
+  const optionalElement = (): Record<string, unknown> => {
+    if (params.element_id !== undefined && element === null) throw new ControlError('element_required', 'elementGone');
+    return element === null ? {} : { element_id: element };
+  };
   switch (action) {
     case 'press':
       if (element === null) throw new ControlError('element_required', 'clickNeedsElement');
@@ -212,13 +232,39 @@ export function actParams(snapshotId: string, params: Record<string, unknown>, f
       }
       return { snapshot_id: snapshotId, action, element_id: element, text };
     }
-    case 'click': case 'scroll': {
-      const x = coordinate(params.x), y = coordinate(params.y);
-      if (x === null || y === null || x < 0 || y < 0 || x >= frame.width || y >= frame.height) {
-        throw new ControlError('invalid_point', 'pointOutside');
+    case 'click': case 'right_click': case 'double_click':
+      return { snapshot_id: snapshotId, action, ...point(params.x, params.y) };
+    case 'scroll':
+      return { snapshot_id: snapshotId, action, ...point(params.x, params.y), delta_y: scrollDelta(params.delta_y) };
+    case 'drag': {
+      const to = point(params.to_x, params.to_y);
+      return { snapshot_id: snapshotId, action, ...point(params.x, params.y), to_x: to.x, to_y: to.y };
+    }
+    case 'key': {
+      const { key } = params, modifiers = params.modifiers ?? [];
+      if (typeof key !== 'string' || !KEYS.includes(key) || !Array.isArray(modifiers)
+        || !modifiers.every((m) => typeof m === 'string' && MODIFIERS.includes(m)) || new Set(modifiers).size !== modifiers.length) {
+        throw new ControlError('invalid_key', 'keyInvalid');
       }
-      return action === 'click' ? { snapshot_id: snapshotId, action, x, y }
-        : { snapshot_id: snapshotId, action, x, y, delta_y: scrollDelta(params.delta_y) };
+      return { snapshot_id: snapshotId, action, key, modifiers, ...optionalElement() };
+    }
+    case 'insert_text': {
+      const text = params.text;
+      if (typeof text !== 'string' || text === '' || new TextEncoder().encode(text).length > TEXT_BYTES) {
+        throw new ControlError('invalid_text', 'textInvalid');
+      }
+      return { snapshot_id: snapshotId, action, text, ...optionalElement() };
+    }
+    case 'select': {
+      if (element === null) throw new ControlError('element_required', 'elementGone');
+      const { text, start, length } = params;
+      const count = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+      if (text !== undefined && start === undefined && length === undefined && typeof text === 'string' && text !== ''
+        && new TextEncoder().encode(text).length <= TEXT_BYTES) {
+        return { snapshot_id: snapshotId, action, element_id: element, text };
+      }
+      if (text === undefined && count(start) && count(length)) return { snapshot_id: snapshotId, action, element_id: element, start, length };
+      throw new ControlError('invalid_range', 'rangeInvalid');
     }
     default:
       throw new ControlError('unsupported', 'actionUnsupported');
@@ -243,6 +289,8 @@ const HELPER_CODES: Record<string, [string, string]> = {
   foreground_required: ['foreground_required', 'foregroundRequired'],
   occluded_target: ['occluded_target', 'occluded'],
   too_large: ['image_too_large', 'imageTooLarge'],
+  invalid_key: ['invalid_key', 'keyInvalid'],
+  invalid_range: ['invalid_range', 'rangeInvalid'],
 };
 
 export function helperFailure(code: string): ControlError {

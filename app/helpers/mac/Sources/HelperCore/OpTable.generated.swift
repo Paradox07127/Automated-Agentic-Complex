@@ -61,7 +61,7 @@ enum C12Ops {
         Op(name: "ptt.register", platforms: .both, params: [("combo", "str+")], optional: [], oneOf: []),
         Op(name: "ptt.unregister", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "control.observe", platforms: .both, params: [("pid", "int+"), ("window_id", "int+")], optional: [("include_text", "bool"), ("include_image", "bool"), ("previous", "str+")], oneOf: []),
-        Op(name: "control.act", platforms: .both, params: [("snapshot_id", "str+"), ("action", "enum(press|set_value|type|click|scroll)")], optional: [("element_id", "str+"), ("text", "str"), ("x", "num"), ("y", "num"), ("delta_y", "int")], oneOf: []),
+        Op(name: "control.act", platforms: .both, params: [("snapshot_id", "str+"), ("action", "enum(press|set_value|type|click|scroll|key|right_click|double_click|drag|select|insert_text)")], optional: [("element_id", "str+"), ("text", "str"), ("x", "num"), ("y", "num"), ("delta_y", "int"), ("to_x", "num"), ("to_y", "num"), ("key", "enum(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|return|escape|tab|space|delete|backspace|up|down|left|right|home|end|pageup|pagedown|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12)"), ("modifiers", "arr<enum(cmd|ctrl|alt|shift)>"), ("start", "uint"), ("length", "uint")], oneOf: []),
         Op(name: "control.read", platforms: .both, params: [("snapshot_id", "str+"), ("element_id", "str+")], optional: [], oneOf: []),
         Op(name: "control.listen", platforms: .both, params: [("endpoint", "str+")], optional: [], oneOf: []),
         Op(name: "control.respond", platforms: .both, params: [("conn", "int+"), ("response", "obj")], optional: [], oneOf: []),
@@ -104,6 +104,10 @@ enum C12Ops {
     /// ops.json "secure_keywords": lower case; a node whose role, title or description holds one is a password control.
     static let secureKeywords = ["secure", "password", "passcode", "密码", "口令"]
 
+    /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one's and whose key is
+    /// its key, or any key when it names none.
+    static let refusedKeys = ["cmd+q", "cmd+tab", "cmd+space", "cmd+shift+q", "ctrl+cmd+q", "cmd+alt+escape"]
+
     /// ops.json "limits": the default budgets of the ops, by op and name.
     enum Limits {
         static let axWindowTextMaxNodes = 2048
@@ -123,6 +127,8 @@ enum C12Ops {
         static let controlObserveWalkMs = 1000
         static let controlActTextBytes = 4096
         static let controlActGapMs = 250
+        static let controlActDragMs = 200
+        static let controlActDragSteps = 8
         static let controlListenLineBytes = 65536
     }
 }

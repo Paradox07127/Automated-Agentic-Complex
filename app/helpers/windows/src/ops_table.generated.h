@@ -74,7 +74,7 @@ inline const std::vector<Op>& ops() {
         {"ptt.register", Platforms::both, {{"combo", "str+"}}, {}, {}},
         {"ptt.unregister", Platforms::both, {}, {}, {}},
         {"control.observe", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}}, {{"include_text", "bool"}, {"include_image", "bool"}, {"previous", "str+"}}, {}},
-        {"control.act", Platforms::both, {{"snapshot_id", "str+"}, {"action", "enum(press|set_value|type|click|scroll)"}}, {{"element_id", "str+"}, {"text", "str"}, {"x", "num"}, {"y", "num"}, {"delta_y", "int"}}, {}},
+        {"control.act", Platforms::both, {{"snapshot_id", "str+"}, {"action", "enum(press|set_value|type|click|scroll|key|right_click|double_click|drag|select|insert_text)"}}, {{"element_id", "str+"}, {"text", "str"}, {"x", "num"}, {"y", "num"}, {"delta_y", "int"}, {"to_x", "num"}, {"to_y", "num"}, {"key", "enum(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|return|escape|tab|space|delete|backspace|up|down|left|right|home|end|pageup|pagedown|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12)"}, {"modifiers", "arr<enum(cmd|ctrl|alt|shift)>"}, {"start", "uint"}, {"length", "uint"}}, {}},
         {"control.read", Platforms::both, {{"snapshot_id", "str+"}, {"element_id", "str+"}}, {}, {}},
         {"control.listen", Platforms::both, {{"endpoint", "str+"}}, {}, {}},
         {"control.respond", Platforms::both, {{"conn", "int+"}, {"response", "obj"}}, {}, {}},
@@ -129,6 +129,13 @@ inline const std::vector<const wchar_t*>& secure_keywords() {
     return table;
 }
 
+// ops.json "refused_keys" of Windows: control.act refuses a key whose modifiers hold all of one's and whose key is its
+// key, or any key when it names none.
+inline const std::vector<const char*>& refused_keys() {
+    static const std::vector<const char*> table = {"alt+f4", "alt+tab", "cmd", "ctrl+alt+delete", "ctrl+shift+escape"};
+    return table;
+}
+
 // ops.json "limits": the default budgets of the ops, by op and name.
 namespace limits {
 constexpr size_t ax_window_text_max_nodes = 2048;
@@ -148,6 +155,8 @@ constexpr size_t control_observe_image_bytes = 2500000;
 constexpr size_t control_observe_walk_ms = 1000;
 constexpr size_t control_act_text_bytes = 4096;
 constexpr size_t control_act_gap_ms = 250;
+constexpr size_t control_act_drag_ms = 200;
+constexpr size_t control_act_drag_steps = 8;
 constexpr size_t control_listen_line_bytes = 65536;
 }  // namespace limits
 

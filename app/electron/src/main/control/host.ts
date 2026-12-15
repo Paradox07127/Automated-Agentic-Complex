@@ -7,7 +7,7 @@ import {
   ACTIONS, actParams, appRefusal, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
   computerUseState, type ControlEnabled, ControlError, type ControlRequest, type ControlResponse, ControlSnapshots, type ControlTarget,
   decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, helperFailure, initialActivity, MESSAGES,
-  observedElements, observedTree, okResponse, PID_MAX, requestedInteger, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
+  observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
   SETTLE_MAX_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, titleRefusal, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
 import { asObject } from '../../common/json.ts';
@@ -347,7 +347,7 @@ export class ControlHost {
     const action = params.action;
     if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
     if (!ACTIONS.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: ACTIONS.join(' / ') });
-    if ((action === 'click' || action === 'scroll') && !sameFrame(freshTarget, target)) {
+    if (POINT_ACTIONS.includes(action) && !sameFrame(freshTarget, target)) {
       throw new ControlError('target_changed', 'targetMoved');
     }
     this.publish('executing', i18n.t('appMain:control.executing', { action }));
@@ -362,6 +362,8 @@ export class ControlHost {
       const r = await this.call('control.act', helperParams, acting.abort.signal).catch((e: unknown) => {
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
         if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations();
+        if (e instanceof ControlError && action === 'key' && e.code === 'action_refused') throw new ControlError(e.code, 'keyRefused');
+        if (e instanceof ControlError && action === 'select' && e.code === 'unsupported') throw new ControlError(e.code, 'selectUnsupported');
         throw e;
       });
       // A desktop mutation invalidates every old target reference; the settled read is the next one.
