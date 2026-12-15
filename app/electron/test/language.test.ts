@@ -91,11 +91,11 @@ test('a saved 界面语言 relabels the shell and goes to agentd', () => {
 test('a desktop tool refusal reads Chinese to the agent and the display language on the panel', async (t) => {
   t.after(() => i18n.changeLanguage('zh-Hans'));
   await i18n.changeLanguage('en');
-  const e = new ControlError('permission_required', 'needsPermission', { permission: 'control' });
-  assert.equal(e.message, '需要单独授权：control');
-  assert.equal(e.shown(), 'Needs its own permission: control');
+  const e = new ControlError('disabled', 'actOff');
+  assert.equal(e.message, '电脑操作没有打开，不能替你操作：请在「设置 › 功能」中打开「电脑操作」');
+  assert.equal(e.shown(), 'Computer Control is off, so nothing can be done for you. Turn on Computer Control in Settings › Features');
   await i18n.changeLanguage('ja');
-  assert.equal(new ControlError('disabled', 'disabled').shown(), 'PC操作はオフです');
+  assert.equal(new ControlError('disabled', 'actOff').shown(), 'PC操作がオフのため代わりに操作できません。「設定 › 機能」で「PC操作」をオンにしてください');
 });
 
 test('redaction markers in agentd replies and pushed events read in the display language; zh-Hans keeps the data', async (t) => {
