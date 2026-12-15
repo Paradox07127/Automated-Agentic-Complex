@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import json
 import logging
 import math
+import re
 import struct
 
 from character import pack_rows
@@ -70,6 +71,7 @@ BLEND_CURVE = [(f32(cm), f32(s)) for cm, s in [(8, 0.25), (25, 0.6), (40, 0.9), 
 SEAMLESS_CM = BLEND_CURVE[0][0]
 # The monster form, which only its own take-off reaches; a clip of family other is reached by a path, else a blend.
 EXCLUDED_FAMILIES = frozenset(["boss"])
+ANNOTATE_STROKES = frozenset(["ink"])  # the annotate strokes the shell draws
 # The five random streams and their seeds; one step is the 32-bit LCG x = 1664525 x + 1013904223.
 SEEDS = {"activity": 1018, "event": 2110, "tier": 1021, "fidget": 20261018, "gesture": 2026}
 HISTORY = 16
@@ -343,6 +345,11 @@ class Pack:
             doc = None
         unit = doc.get("unit") if isinstance(doc, dict) else None
         self.unit = isinstance(unit, dict) and isinstance(unit.get("entity"), str) and unit["entity"] != ""
+        # the style her annotations on other windows are drawn in, {"stroke", "color"}; None: the shell's plain lines
+        annotate = doc.get("annotate") if isinstance(doc, dict) else None
+        self.annotate = {"stroke": annotate["stroke"], "color": annotate["color"]} if isinstance(annotate, dict) \
+            and annotate.get("stroke") in ANNOTATE_STROKES and isinstance(annotate.get("color"), str) \
+            and re.fullmatch(r"#[0-9A-Fa-f]{6}", annotate["color"]) else None
 
     def fill_events(self, keys):
         """The event pools the chooser draws from: the pack's, and those of the empty keys among `keys`."""

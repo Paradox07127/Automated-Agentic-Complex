@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { AnnotateOverlayState, PageAnnotation, Rect } from '../../bridge/protocol';
@@ -56,6 +56,256 @@ function labelPosition(r: Rect, w: number, h: number) {
 const within = (r: Rect, p: Point, pad: number) =>
   p.x >= r.x - pad && p.y >= r.y - pad && p.x <= r.x + r.width + pad && p.y <= r.y + r.height + pad;
 
+/** Room between a control and the ink strokes around it. */
+const INK_PAD = 8;
+
+type Rand = () => number;
+
+/** A random sequence fixed by `id`: the same id draws the same strokes. */
+function seeded(id: string): Rand {
+  let h = 2166136261;
+  for (const ch of id) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
+  let s = h >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), s | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A smooth wobble in [-1, 1]. */
+function wave(rand: Rand) {
+  const [a, b, c] = [rand(), rand(), rand()].map((v) => v * 2 * Math.PI);
+  return (s: number) => 0.5 * Math.sin(s + a!) + 0.3 * Math.sin(2.3 * s + b!) + 0.2 * Math.sin(5.1 * s + c!);
+}
+
+const smooth = (lo: number, hi: number, v: number) => {
+  const t = clamp((v - lo) / (hi - lo), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const num = (v: number) => String(Math.round(v * 10) / 10);
+const poly = (ps: Point[], close: boolean) => `M ${ps.map((p) => `${num(p.x)} ${num(p.y)}`).join(' L ')}${close ? ' Z' : ''}`;
+/** The widest a brush gets on `r`. */
+const inkWidth = (r: Rect) => clamp(3.5 + 0.012 * (r.width + r.height), 4, 7);
+
+/** How far from `r`'s centre along (ux, uy) a point is `d` from `r`. */
+function reach(r: Rect, ux: number, uy: number, d: number): number {
+  const hw = r.width / 2, hh = r.height / 2, ax = Math.abs(ux), ay = Math.abs(uy);
+  if (ax > 1e-9 && ((hw + d) / ax) * ay <= hh) return (hw + d) / ax;
+  if (ay > 1e-9 && ((hh + d) / ay) * ax <= hw) return (hh + d) / ay;
+  const k = ax * hw + ay * hh;
+  return k + Math.sqrt(Math.max(0, k * k - hw * hw - hh * hh + d * d));
+}
+
+/** `line` with each point nearer than `d` to `r` pushed straight out to `d`. */
+function keepOff(line: Point[], r: Rect, d: number): Point[] {
+  return line.map((p) => {
+    const q = { x: clamp(p.x, r.x, r.x + r.width), y: clamp(p.y, r.y, r.y + r.height) };
+    const dx = p.x - q.x, dy = p.y - q.y, l = Math.hypot(dx, dy);
+    return l >= d || l === 0 ? p : { x: q.x + (dx / l) * d, y: q.y + (dy / l) * d };
+  });
+}
+
+function normals(line: Point[]): Point[] {
+  return line.map((_, i) => {
+    const a = line[Math.max(0, i - 1)]!, b = line[Math.min(line.length - 1, i + 1)]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
+  });
+}
+
+/** The outline of a brush along `line`, `w[i]` wide at point i, round at both ends. */
+function ribbon(line: Point[], w: number[]): string {
+  const n = normals(line), last = line.length - 1;
+  const side = (s: number) => line.map((p, i) => ({ x: p.x + (s * n[i]!.x * w[i]!) / 2, y: p.y + (s * n[i]!.y * w[i]!) / 2 }));
+  // From the left side round to the right, ahead of the end (dir 1) or behind the start (dir -1).
+  const cap = (i: number, dir: number) => (dir > 0 ? [1, 2, 3] : [3, 2, 1]).map((k) => {
+    const a = (k * Math.PI) / 4, h = w[i]! / 2, m = n[i]!;
+    return { x: line[i]!.x + h * (Math.cos(a) * m.x + dir * Math.sin(a) * m.y), y: line[i]!.y + h * (Math.cos(a) * m.y - dir * Math.sin(a) * m.x) };
+  });
+  return poly([...side(1), ...cap(last, 1), ...side(-1).reverse(), ...cap(0, -1)], true);
+}
+
+/** `w` as a brush held at 45 degrees lays it along `line`: broad across its tip, thin along it. */
+function nib(line: Point[], w: number[]): number[] {
+  return normals(line).map((n, i) => w[i]! * (0.7 + 0.45 * Math.abs(n.x * Math.SQRT1_2 + n.y * Math.SQRT1_2)));
+}
+
+/** One brush stroke: its filled outlines (`o` their opacity), and the centre line it draws in along, `band` wide, over the
+ *  part [at, at + span] of the draw time. */
+interface Stroke {
+  fills: { d: string; o: number }[];
+  line: Point[];
+  band: number;
+  at: number;
+  span: number;
+}
+
+/** A stroke along `line`, `w[i]` wide at point i, under a faint bleed of its ink. From the fraction `dry` of its points on the
+ *  brush runs dry: the ink thins out into streaks with the paper between them. */
+function brush(line: Point[], w: number[], dry: number, rand: Rand, at = 0, span = 1): Stroke[] {
+  const last = line.length - 1, wide = Math.max(...w);
+  if (dry >= 1) {
+    const fills = [{ d: ribbon(line, w.map((v) => v * 1.3 + 0.6)), o: 0.16 }, { d: ribbon(line, w), o: 1 }];
+    return [{ fills, line, band: wide * 1.6 + 4, at, span }];
+  }
+  const i0 = Math.round(dry * last), i1 = Math.min(last, Math.round((dry + 0.06) * last));
+  const thinning = w.slice(0, i1 + 1).map((v, i) => v * (1 - 0.85 * smooth(dry, dry + 0.06, i / last)));
+  const [body] = brush(line.slice(0, i1 + 1), thinning, 1, rand, at, (span * i1) / last);
+  const n = normals(line), k = wide > 5 ? 4 : 3, full = Math.floor(rand() * k), streaks: Stroke['fills'] = [];
+  for (let j = 0; j < k; j++) {
+    const o = ((j + 0.5) / k - 0.5) * 0.85 + (rand() - 0.5) * 0.1, sw = 0.2 + rand() * 0.14;
+    const end = Math.min(last, i0 + Math.max(3, Math.round((last - i0) * (j === full ? 1 : 0.55 + rand() * 0.45))));
+    const cut = rand() < 0.5 ? 0.35 + rand() * 0.3 : 0;
+    for (const [s0, s1] of cut ? [[0, cut], [cut + 0.1, 1]] : [[0, 1]]) {
+      const from = i0 + Math.round(s0! * (end - i0)), to = Math.max(from + 1, i0 + Math.round(s1! * (end - i0)));
+      const idx = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+      const s = (i: number) => (i - i0) / (end - i0);
+      const pts = idx.map((i) => ({ x: line[i]!.x + n[i]!.x * o * w[i]! * (1 + 0.4 * s(i)), y: line[i]!.y + n[i]!.y * o * w[i]! * (1 + 0.4 * s(i)) }));
+      streaks.push({ d: ribbon(pts, idx.map((i) => w[i]! * sw * Math.pow(1 - s(i), 0.7) + 0.15)), o: 0.9 });
+    }
+  }
+  const tail = { fills: streaks, line: line.slice(Math.max(0, i0 - 2)), band: wide * 2 + 4, at: at + (span * i0) / last, span: (span * (last - i0)) / last };
+  return [body!, tail];
+}
+
+/** One hand-drawn loop round `r`, from its upper left, clockwise and a little past its start, which it passes outside, never
+ *  nearer than `clear` to `r`. A box's is a superellipse just round `r`, a slightly tilted one on a squarish `r`; a ring's an
+ *  oval round `r`'s middle: the points at one distance from `r` shrunk by its shorter half, as far out as its corners. */
+function loop(r: Rect, rand: Rand, ring: boolean, w: number, past: number): Stroke[] {
+  const c = center(r), clear = INK_PAD + w * 0.9, s = Math.min(r.width, r.height) / 2;
+  const A = r.width / 2 + clear + 1 + rand() * 3, B = r.height / 2 + clear + 1 + rand() * 3;
+  const tilt = ((rand() - 0.5) * 0.2 * Math.min(r.width, r.height)) / Math.max(r.width, r.height);
+  const core = { x: r.x + s, y: r.y + s, width: r.width - 2 * s, height: r.height - 2 * s }, round = s * Math.SQRT2 + clear + rand() * 3;
+  const outline = (a: number) => {
+    if (ring) return reach(core, Math.cos(a), Math.sin(a), round);
+    const ex = Math.abs(Math.cos(a - tilt)) / A, ey = Math.abs(Math.sin(a - tilt)) / B;
+    return 1 / Math.pow(Math.pow(ex, 5) + Math.pow(ey, 5), 1 / 5);
+  };
+  const start = -2.4 + rand() * 0.5, sweep = 2 * Math.PI + past, wob = wave(rand), drift = wave(rand), swell = wave(rand), grain = wave(rand);
+  const steps = Math.round(clamp((Math.PI * (A + B) * sweep) / (2 * Math.PI) / 2.5, 60, 520));
+  const line = keepOff(Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps, a = start + sweep * t, ux = Math.cos(a), uy = Math.sin(a);
+    const rho = Math.max(outline(a) * (1 + 0.025 * wob(a * 1.3)), reach(r, ux, uy, clear)) + (1 + drift(t * 9)) * 1.2 + w * smooth(0.6, 1, t);
+    return { x: c.x + ux * rho, y: c.y + uy * rho };
+  }), r, clear);
+  const widths = line.map((_, i) => {
+    const t = i / steps;
+    return w * (0.3 + 0.7 * smooth(0, 0.12, t)) * (0.86 + 0.2 * swell(t * 7) + 0.06 * grain(t * 45));
+  });
+  return brush(line, nib(line, widths), 0.8, rand);
+}
+
+/** One stroke from `from` to just off the side of `r` facing it, pressed at its start and once on the way, and one short
+ *  stroke of its head; none from inside `r`. */
+function inkArrow(from: Point, r: Rect, rand: Rand, w: number): Stroke[] {
+  const c = center(r), dx = from.x - c.x, dy = from.y - c.y, len = Math.hypot(dx, dy), clear = INK_PAD + w * 0.9;
+  const ux = dx / len, uy = dy / len, out = len && reach(r, ux, uy, clear);
+  if (!len || len <= out + ARROW_HEAD) return [];
+  const tip = { x: c.x + ux * out, y: c.y + uy * out }, L = len - out;
+  const bow = (rand() - 0.5) * 2 * Math.min(0.05 * L, 10), kink = 0.45 + rand() * 0.15, wob = wave(rand);
+  const steps = Math.round(clamp(L / 2.5, 12, 400));
+  const shaft = keepOff(Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps, side = bow * Math.sin(Math.PI * t) + 1.2 * Math.exp(-(((t - kink) / 0.05) ** 2));
+    return { x: from.x + (tip.x - from.x) * t - uy * side, y: from.y + (tip.y - from.y) * t + ux * side };
+  }), r, clear);
+  const shaftW = shaft.map((_, i) => {
+    const t = i / steps;
+    return w * (0.62 + 0.5 * (1 - smooth(0, 0.1, t)) + 0.18 * Math.exp(-(((t - kink) / 0.06) ** 2)) - 0.25 * smooth(0.75, 1, t) + 0.05 * wob(t * 10));
+  });
+  const H = ARROW_HEAD + 4 + w, spread = ARROW_ANGLE + (rand() - 0.5) * 0.15;
+  const wing = (a: number) => ({ x: tip.x + (ux * Math.cos(a) - uy * Math.sin(a)) * H, y: tip.y + (ux * Math.sin(a) + uy * Math.cos(a)) * H });
+  const [p, q] = [wing(spread), wing(-spread)];
+  const head = keepOff(Array.from({ length: 21 }, (_, i) => {
+    const t = i / 20, a = i <= 10 ? p : tip, b = i <= 10 ? tip : q, s = i <= 10 ? t * 2 : t * 2 - 1;
+    return { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s };
+  }), r, clear);
+  const headW = head.map((_, i) => w * (0.45 + 0.5 * Math.exp(-(((i / 20 - 0.5) / 0.18) ** 2))) * (1 - 0.8 * smooth(0.75, 1, i / 20)));
+  return [...brush(shaft, nib(shaft, shaftW), 1, rand, 0, 0.7), ...brush(head, nib(head, headW), 0.75, rand, 0.7, 0.3)];
+}
+
+/** A drop of ink just off the side of `r` facing `from` (lower left without one), and a few small splashes off its far side. */
+function inkDrop(r: Rect, from: Point | undefined, rand: Rand, w: number): string[] {
+  const c = center(r), R = w * 1.1 + 2;
+  const dx = from ? from.x - c.x : -0.6, dy = from ? from.y - c.y : 0.8, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+  // Beyond a box loop round the same place, as the guide draws one under each of its drops.
+  const at = reach(r, ux, uy, INK_PAD + w * 2.4 + 6 + R * 1.25), p = { x: c.x + ux * at, y: c.y + uy * at };
+  const [a, b, d] = [rand(), rand(), rand()].map((v) => v * 2 * Math.PI);
+  const blob = (o: Point, s: number, k: number) => poly(Array.from({ length: k }, (_, i) => {
+    const t = (i / k) * 2 * Math.PI, m = s * (1 + 0.1 * Math.sin(2 * t + a!) + 0.07 * Math.sin(3 * t + b!) + 0.05 * Math.sin(5 * t + d!));
+    return { x: o.x + Math.cos(t) * m, y: o.y + Math.sin(t) * m };
+  }), true);
+  // Away from `r`: any step within 60 degrees of this goes farther from it.
+  const q = { x: clamp(p.x, r.x, r.x + r.width), y: clamp(p.y, r.y, r.y + r.height) };
+  const g = Math.atan2(p.y - q.y, p.x - q.x);
+  const splashes = Array.from({ length: 3 + Math.floor(rand() * 3) }, () => {
+    const t = g + (rand() - 0.5) * 2, s = R * (1.5 + rand() * 1.3);
+    return blob({ x: p.x + Math.cos(t) * s, y: p.y + Math.sin(t) * s }, R * (0.12 + rand() * 0.18), 8);
+  });
+  return [blob(p, R, 28), ...splashes];
+}
+
+/** A short stroke under a `width`×`height` label, from its left. */
+function inkUnderline(width: number, height: number, rand: Rand): Stroke[] {
+  const len = Math.max(24, width * 0.72), x0 = width * 0.06 + rand() * 4, y0 = height + 5, rise = -1 - rand() * 2, bow = (rand() - 0.5) * 3;
+  const line = Array.from({ length: 25 }, (_, i) => ({ x: x0 + (len * i) / 24, y: y0 + (rise * i) / 24 + bow * Math.sin((Math.PI * i) / 24) }));
+  return brush(line, nib(line, line.map((_, i) => 4.5 * (0.7 + 0.45 * (1 - smooth(0, 0.15, i / 24))))), 0.7, rand);
+}
+
+/** The ink strokes of an annotation of kind box, ring or arrow. */
+function inkStrokes(a: PageAnnotation): Stroke[] {
+  const rand = seeded(a.id), w = inkWidth(a.rect);
+  switch (a.kind) {
+    case 'box':
+      return loop(a.rect, rand, false, w, 0.5);
+    case 'ring':
+      return loop(a.rect, rand, true, w, 0.4);
+    case 'arrow':
+      return a.from ? inkArrow(a.from, a.rect, rand, w) : [];
+    default:
+      return [];
+  }
+}
+
+/** `strokes` in `color`, each drawn in along its line over its part of `drawMs`; at once when calm. */
+function InkStrokes({ strokes, color, drawMs, calm }: { strokes: Stroke[]; color: string; drawMs: number; calm: boolean }) {
+  const uid = useId().replace(/[^\w-]/g, '');
+  return strokes.map((s, i) => {
+    const fills = s.fills.map((f, k) => <path key={k} d={f.d} fillOpacity={f.o === 1 ? undefined : f.o} />);
+    if (calm) return <g key={i} fill={color}>{fills}</g>;
+    const [p, q] = [s.line[0]!, s.line.at(-1)!];
+    const [n0, n1] = [normals(s.line.slice(0, 2)), normals(s.line.slice(-2))];
+    // Past both ends by half the band, so the round caps show too.
+    const ends = [{ x: p.x - (n0[0]!.y * s.band) / 2, y: p.y + (n0[0]!.x * s.band) / 2 }, { x: q.x + (n1[1]!.y * s.band) / 2, y: q.y - (n1[1]!.x * s.band) / 2 }];
+    const timing = { '--draw-ms': `${drawMs * s.span}ms`, animationDelay: `${drawMs * s.at}ms` } as CSSProperties;
+    return (
+      <g key={i}>
+        <mask id={`ink${uid}-${i}`}>
+          <path className={`${styles.reveal} ${styles.draw}`} style={timing} pathLength={1} strokeWidth={s.band} d={poly([ends[0]!, ...s.line, ends[1]!], false)} />
+        </mask>
+        <g fill={color} mask={`url(#ink${uid}-${i})`}>{fills}</g>
+      </g>
+    );
+  });
+}
+
+function InkShape({ a, color, calm }: { a: PageAnnotation; color: string; calm: boolean }) {
+  const r = a.rect, fx = a.from?.x, fy = a.from?.y;
+  const strokes = useMemo(() => inkStrokes(a), [a.id, a.kind, r.x, r.y, r.width, r.height, fx, fy]);
+  const drop = useMemo(() => (a.kind === 'pointer' ? inkDrop(r, a.from, seeded(a.id), inkWidth(r)) : []), [a.id, a.kind, r.x, r.y, r.width, r.height, fx, fy]);
+  if (a.kind === 'pointer') {
+    const [blob, ...splashes] = drop;
+    return (
+      <g className={calm ? undefined : styles.splat} style={{ '--draw-ms': `${a.drawMs}ms` } as CSSProperties} fill={color}>
+        <path d={blob} />
+        {splashes.map((d, i) => <path key={i} className={calm ? undefined : styles.splash} d={d} />)}
+      </g>
+    );
+  }
+  return <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} />;
+}
+
 function Shape({ a, calm }: { a: PageAnnotation; calm: boolean }) {
   const r = a.rect, line = calm ? styles.line : `${styles.line} ${styles.draw}`;
   const timing = { '--draw-ms': `${a.drawMs}ms` } as CSSProperties;
@@ -82,19 +332,34 @@ function Shape({ a, calm }: { a: PageAnnotation; calm: boolean }) {
   }
 }
 
-/** The text pill beside the annotation, shown once its line is drawn. */
-function Label({ a, calm }: { a: PageAnnotation; calm: boolean }) {
+/** The text pill beside the annotation, shown once its line is drawn; a label in ink has a short stroke under it. */
+function Label({ a, calm, ink }: { a: PageAnnotation; calm: boolean; ink?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && (el.offsetWidth !== size.w || el.offsetHeight !== size.h)) setSize({ w: el.offsetWidth, h: el.offsetHeight });
   });
-  const style = { ...labelPosition(a.rect, size.w, size.h), '--draw-ms': `${a.kind === 'label' ? 0 : a.drawMs}ms` } as CSSProperties;
-  return (
+  // An ink loop lies wider round its control than a plain line: the label goes beside the loop.
+  const room = ink !== undefined && (a.kind === 'box' || a.kind === 'ring') ? INK_PAD + inkWidth(a.rect) * 2 + 4 : 0;
+  const r = { x: a.rect.x - room, y: a.rect.y - room, width: a.rect.width + 2 * room, height: a.rect.height + 2 * room };
+  const at = labelPosition(r, size.w, size.h);
+  const style = { ...at, '--draw-ms': `${a.kind === 'label' ? 0 : a.drawMs}ms` } as CSSProperties;
+  const inked = ink !== undefined && a.kind === 'label';
+  const under = useMemo(() => (inked ? inkUnderline(size.w, size.h, seeded(a.id)) : []), [inked, a.id, size.w, size.h]);
+  const pill = (
     <span ref={ref} className={calm ? styles.label : `${styles.label} ${styles.fade}`} style={style} data-kind={a.kind === 'label' ? 'label' : undefined}>
       {a.text}
     </span>
+  );
+  if (!inked) return pill;
+  return (
+    <>
+      {pill}
+      <svg className={styles.underline} style={{ ...at, width: size.w, height: size.h + 12 }} aria-hidden="true" data-underline>
+        <InkStrokes strokes={under} color={ink!} drawMs={a.drawMs} calm={calm} />
+      </svg>
+    </>
   );
 }
 
@@ -120,7 +385,7 @@ export function AnnotateRoot() {
   }, []);
   useRegions(ref);
 
-  const list = state.annotations;
+  const list = state.annotations, ink = state.style?.stroke === 'ink' ? state.style.color : undefined;
   // The one drawn last is on top.
   const hovered = pointer ? list.findLast((a) => within(a.rect, pointer, HOVER_PAD)) : undefined;
   const corner = hovered && {
@@ -129,14 +394,14 @@ export function AnnotateRoot() {
   };
   return (
     <div ref={ref} className={styles.root} data-theme="dark">
-      <svg className={styles.layer} aria-hidden="true">
+      <svg className={ink === undefined ? styles.layer : `${styles.layer} ${styles.ink}`} aria-hidden="true">
         {list.map((a) => (
           <g key={`${a.id}:${a.kind}`} data-kind={a.kind}>
-            <Shape a={a} calm={calm} />
+            {ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} />}
           </g>
         ))}
       </svg>
-      {list.map((a) => a.text !== undefined && <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} />)}
+      {list.map((a) => a.text !== undefined && <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} ink={ink} />)}
       {hovered && (
         <span className={styles.close} style={corner} data-region>
           <IconBtn icon="close" shape="round" label={t('annotate.close')} onClick={() => void getBridge().annotate.dismiss(hovered.id).catch(() => {})} />

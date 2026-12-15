@@ -26,7 +26,7 @@ import {
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
 import { COMPONENTS_IN_USE } from '../../mock/components';
-import { ANNOTATE_DEMO, fakeCamera, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
+import { fakeAnnotate, fakeCamera, fakeGrant, fakeResize, PHOTO_DEMO } from './overlays';
 import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, NO_VOICE, NOW, PIPELINE, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
@@ -546,7 +546,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     resize: fakeResize(hashQuery),
     grant: fakeGrant(hashQuery),
     photo: { onState: (cb) => (cb(PHOTO_DEMO), none), capture: async () => ({ file: `Agentic Complex-${character}-20261116-120000.png` }), copy: done, reveal: done, close: done },
-    annotate: { onState: (cb) => (cb(ANNOTATE_DEMO), none), dismiss: done },
+    annotate: fakeAnnotate(hashQuery),
     window: {
       setInteractiveRegions: (r, glass) => sent('window.setInteractiveRegions', r, glass),
       setContentSize: (s) => sent('window.setContentSize', s),

@@ -1,10 +1,11 @@
 // What the fake bridge shows on the 调整镜头, 调整大小, 拍照, annotation and 拖进系统设置 pages, which native fills with its own state.
 // `demo=edge` stands her against the right edge of the page; `demo=bust` opens 调整镜头 in 半身. On 拖进系统设置 `demo=play` flies the
-// card in, grants after 3 s and flies it back, again and again; `demo=granted` holds the success mark.
+// card in, grants after 3 s and flies it back, again and again; `demo=granted` holds the success mark. On the annotation page
+// `demo=ink` draws a character's ink style on small, mid and wide controls, `demo=ink-plain` the same ones without a style.
 import type { CameraOps, CameraOverlayState, CameraValue } from '../camera';
 import type { GrantGuideState, GrantOps } from '../grant';
 import type { PhotoOverlayState } from '../photo';
-import type { AnnotateOverlayState, Region } from '../desktop';
+import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
 import type { ResizeOps, ResizeOverlayState } from '../resize';
 
 /** Her frame on a 960×640 page. */
@@ -36,7 +37,30 @@ export const ANNOTATE_DEMO: AnnotateOverlayState = {
   ],
 };
 
+/** Small (24×24), mid and wide (400×28) controls on a 960×640 page, the guide's box and pointer on one of them. */
+const ANNOTATE_SIZES: AnnotateOverlayState = {
+  annotations: [
+    { id: 'g1-box', kind: 'box', rect: { x: 60, y: 70, width: 220, height: 44 }, text: '在这里输入地址', drawMs: 350 },
+    { id: 'icon', kind: 'ring', rect: { x: 470, y: 80, width: 24, height: 24 }, drawMs: 350 },
+    { id: 'check', kind: 'box', rect: { x: 620, y: 90, width: 24, height: 24 }, drawMs: 350 },
+    { id: 'close', kind: 'arrow', rect: { x: 880, y: 170, width: 24, height: 24 }, from: { x: 720, y: 380 }, drawMs: 350 },
+    { id: 'bar', kind: 'arrow', rect: { x: 60, y: 270, width: 400, height: 28 }, from: { x: 560, y: 430 }, drawMs: 350 },
+    { id: 'tabs', kind: 'ring', rect: { x: 500, y: 560, width: 400, height: 28 }, drawMs: 350 },
+    { id: 'g2-box', kind: 'box', rect: { x: 760, y: 440, width: 80, height: 28 }, drawMs: 350 },
+    { id: 'g2-pointer', kind: 'pointer', rect: { x: 760, y: 440, width: 80, height: 28 }, from: { x: 480, y: 320 }, drawMs: 350 },
+    { id: 'save', kind: 'label', rect: { x: 100, y: 470, width: 100, height: 28 }, text: '保存', drawMs: 350 },
+  ],
+};
+
+/** A character's ink, as its pack declares it. */
+export const ANNOTATE_INK_DEMO: AnnotateOverlayState = { ...ANNOTATE_SIZES, style: { stroke: 'ink', color: '#1e1a17' } };
+
 const done = async (): Promise<void> => {};
+
+export function fakeAnnotate(query: () => URLSearchParams): AnnotateOps {
+  const demo = () => ({ ink: ANNOTATE_INK_DEMO, 'ink-plain': ANNOTATE_SIZES })[query().get('demo') ?? ''] ?? ANNOTATE_DEMO;
+  return { onState: (cb) => (cb(demo()), () => {}), dismiss: done };
+}
 
 /** A rounded square standing in for the app's icon. */
 const DEMO_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect x="8" y="8" width="112" height="112" rx="26" fill="#1c1c1c"/><path d="M40 88 64 34l24 54" fill="none" stroke="#ffe600" stroke-width="10" stroke-linejoin="round"/></svg>')}`;

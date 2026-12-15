@@ -4,7 +4,7 @@
 // it on a `windows.list` poll and goes with it. Frames are in the placement space (y up) unless named page.
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { HelperY } from '../common/attention.ts';
-import { type Annotation, boxAt, pageAnnotation, placeAnnotations, pointerStart } from '../common/annotations.ts';
+import { type Annotation, type AnnotationStyle, boxAt, pageAnnotation, placeAnnotations, pointerStart } from '../common/annotations.ts';
 import type { Box } from '../common/c3.ts';
 import type { PageSession } from '../common/page.ts';
 import { type Point, type ScreenInfo, screenUnderFoot } from '../common/placement.ts';
@@ -42,6 +42,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   /** `annotate.onState`: the annotations in the page; the last one replayed to a new page. */
   readonly states = new PushSource('state');
   private list: Annotation[] = [];
+  private style: AnnotationStyle | null = null;
   /** The last `windows.list`; null before one. */
   private windows: RawWindow[] | null = null;
   private poll: ReturnType<typeof setInterval> | null = null;
@@ -51,9 +52,10 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
 
   get open(): boolean { return this.list.length > 0; }
 
-  /** Replaces the annotations; an empty list takes the window down. */
-  set(list: Annotation[]): void {
+  /** Replaces the annotations and the style they are drawn in; an empty list takes the window down. */
+  set(list: Annotation[], style: AnnotationStyle | null = null): void {
     this.list = [...list];
+    this.style = style;
     if (!this.open) {
       this.end();
       return;
@@ -155,6 +157,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     if (!v) return;
     const space = { helperY: this.o.helperY, mainHeight: this.o.mainHeight(), fromC3: this.o.fromC3, visible: v, scale: this.scale(v) };
     const figure = this.o.figure(), start = figure && pointerStart(figure, space.helperY, space.mainHeight);
-    this.states.send({ annotations: placeAnnotations(this.list, this.windows, start).placed.map((a) => pageAnnotation(a, space)) });
+    const annotations = placeAnnotations(this.list, this.windows, start).placed.map((a) => pageAnnotation(a, space));
+    this.states.send({ annotations, ...(this.style && { style: this.style }) });
   }
 }

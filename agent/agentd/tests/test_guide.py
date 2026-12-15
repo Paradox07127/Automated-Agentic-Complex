@@ -165,6 +165,19 @@ class GuideTest(unittest.TestCase):
         self.assertNotIn(first_box, [a["id"] for a in self.shown()])
         self.assertEqual([a["kind"] for a in self.shown()], ["box", "pointer"])
 
+    def test_a_list_carries_the_style_dress_gives_at_its_sending_and_no_style_key_without_one(self):
+        self.guide.show("snap-1", "2")
+        self.assertNotIn("style", self.events[-1][1])
+        ink = {"stroke": "ink", "color": "#1c1a17"}
+        worn = [ink]
+        self.guide.dress(lambda: worn[0])
+        self.guide.show("snap-1", "3")
+        self.assertEqual(self.events[-1][1]["style"], ink)
+        self.assertEqual(shell_accepts(self.events[-1][1])[1:], (0, 0))
+        worn[0] = None  # the next character declares none
+        self.guide.show("snap-1", "4")
+        self.assertNotIn("style", self.events[-1][1])
+
     def test_the_pointed_places_box_or_pointer_going_ends_the_current_target(self):
         self.guide.show("snap-1", "2")
         pointer = self.shown()[-1]["id"]

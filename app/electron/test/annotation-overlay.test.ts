@@ -115,6 +115,18 @@ test('an empty list makes no window and starts no timer; a list makes one, its c
   assert.equal(o.overlay.open, false);
 });
 
+test('a style goes to the page with its list as it came; a list without one has none', () => {
+  const o = overlayWith();
+  const ink = { stroke: 'ink' as const, color: '#1c1a17' };
+  o.overlay.set(BOX, ink);
+  o.call('annotate.onState', 1);
+  const box = { id: 'a1', kind: 'box', rect: { x: 100, y: 100, width: 200, height: 50 }, drawMs: 300 };
+  assert.deepEqual(o.pushed, [{ annotations: [box], style: ink }]);
+  o.overlay.set(BOX);
+  assert.deepEqual(o.pushed.at(-1), { annotations: [box] });
+  o.overlay.stop();
+});
+
 test('a pointer without `from` flies from the top half of her figure', () => {
   const o = overlayWith();
   o.overlay.set(read([{ id: 'p1', kind: 'pointer', rect: { x: 100, y: 125, width: 200, height: 50 } }]));

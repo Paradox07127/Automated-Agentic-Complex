@@ -21,6 +21,13 @@ export interface Annotation {
   draw_ms: number;
 }
 
+/** How the character draws her annotations; without one they are the page's plain lines. */
+export interface AnnotationStyle {
+  stroke: 'ink';
+  /** `#RRGGBB`. */
+  color: string;
+}
+
 /** An annotation as the page draws it: rects and points in its CSS px, top-left origin. */
 export interface PageAnnotation {
   id: string;
@@ -38,6 +45,7 @@ export const MAX_DRAW_MS = 2000;
 export const DEFAULT_DRAW_MS = 300;
 
 const KINDS: readonly string[] = ['box', 'ring', 'arrow', 'label', 'pointer'];
+const STROKES: readonly string[] = ['ink'];
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const absent = (v: unknown) => v === undefined || v === null;
@@ -61,10 +69,16 @@ function readOne(v: unknown): Annotation | null {
   };
 }
 
+function readStyle(v: unknown): AnnotationStyle | null {
+  if (!isObject(v) || typeof v.stroke !== 'string' || !STROKES.includes(v.stroke)) return null;
+  return typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color) ? { stroke: v.stroke as 'ink', color: v.color } : null;
+}
+
 /** The `annotations` of `body` in order: an invalid one or a repeated id is dropped (`invalid`), those past
- *  MAX_ANNOTATIONS too (`extra`). */
-export function parseAnnotations(body: unknown): { annotations: Annotation[]; invalid: number; extra: number } {
+ *  MAX_ANNOTATIONS too (`extra`). Its `style`, when valid; any other is left out. */
+export function parseAnnotations(body: unknown): { annotations: Annotation[]; style?: AnnotationStyle; invalid: number; extra: number } {
   const list = isObject(body) && Array.isArray(body.annotations) ? body.annotations : [];
+  const style = isObject(body) ? readStyle(body.style) : null;
   const annotations: Annotation[] = [];
   let invalid = 0, extra = 0;
   for (const v of list) {
@@ -73,7 +87,7 @@ export function parseAnnotations(body: unknown): { annotations: Annotation[]; in
     else if (annotations.length === MAX_ANNOTATIONS) extra += 1;
     else annotations.push(a);
   }
-  return { annotations, invalid, extra };
+  return { annotations, ...(style && { style }), invalid, extra };
 }
 
 /** `r` inside a window whose `windows.list` bounds are `bounds`, in global points. */

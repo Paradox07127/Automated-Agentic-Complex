@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY } from '../src/common/attention.ts';
 import { boxAt, globalToPage, MAX_ANNOTATIONS, pageAnnotation, parseAnnotations, placeAnnotations, pointerStart } from '../src/common/annotations.ts';
+import { handleAnnotations } from '../src/main/wiring.ts';
 
 const rect = { x: 10, y: 20, width: 100, height: 40 };
 const win = (id: number, x: number, y: number) => ({ id, pid: 1, layer: 0, alpha: 1, bounds: { x, y, w: 800, h: 600 } });
@@ -35,6 +36,28 @@ test('an invalid annotation is dropped whole and counted; the rest keep their or
     { id: 'b3', kind: 'ring', rect: { x: 10, y: 20, w: 100, h: 40 }, draw_ms: 300 },
   ]);
   assert.deepEqual(parseAnnotations({}), { annotations: [], invalid: 0, extra: 0 });
+});
+
+test('a style of a known stroke and a #RRGGBB color goes along with the list; any other is none', () => {
+  const ink = { stroke: 'ink', color: '#1c1a17' };
+  assert.deepEqual(parseAnnotations({ annotations: [{ id: 'a1', kind: 'box', rect }], style: ink }).style, ink);
+  assert.deepEqual(parseAnnotations({ annotations: [], style: { stroke: 'ink', color: '#1C1A17', width: 3 } }).style,
+    { stroke: 'ink', color: '#1C1A17' });
+  for (const style of [undefined, null, 'ink', [ink], { stroke: 'chalk', color: '#1c1a17' }, { color: '#1c1a17' }, { stroke: 'ink' },
+    { stroke: 'ink', color: '#1c1a1' }, { stroke: 'ink', color: '#1c1a17ff' }, { stroke: 'ink', color: 'black' },
+    { stroke: 'ink', color: '#1c1a1g' }, { stroke: 'ink', color: 0x1c1a17 }]) {
+    assert.equal('style' in parseAnnotations({ annotations: [{ id: 'a1', kind: 'box', rect }], style }), false, JSON.stringify(style));
+  }
+});
+
+test('a feed `annotations` event hands the overlay its list and its style', () => {
+  const set: unknown[][] = [];
+  const overlay = { set: (...args: unknown[]) => void set.push(args) };
+  const ink = { stroke: 'ink', color: '#1c1a17' };
+  handleAnnotations({ event: 'annotations', id: null, data: JSON.stringify({ annotations: [{ id: 'a1', kind: 'box', rect }], style: ink }) },
+    overlay, () => {}, () => {});
+  handleAnnotations({ event: 'annotations', id: null, data: JSON.stringify({ annotations: [] }) }, overlay, () => {}, () => {});
+  assert.deepEqual(set, [[[{ id: 'a1', kind: 'box', rect: { x: 10, y: 20, w: 100, h: 40 }, draw_ms: 300 }], ink], [[], undefined]]);
 });
 
 test('a pointer without `from` starts at the top half of her figure; an arrow still needs one', () => {

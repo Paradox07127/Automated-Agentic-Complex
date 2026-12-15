@@ -1,5 +1,5 @@
 """The guide: the places on other apps' windows she points the user to, read from a control snapshot, as the feed
-event `annotations` (its body the whole list, which replaces the shell's)."""
+event `annotations` (its body the whole list, which replaces the shell's, and the character's style to draw it in)."""
 import itertools
 import logging
 import threading
@@ -32,6 +32,7 @@ class Guide:
         self._publish, self._timer_factory = publish, timer
         self._clock, self._wait = clock, wait
         self._present = None  # attend's; None: no one tells her arrival
+        self._style = lambda: None  # dress's
         self._arrival = None  # {"window_id", "rect", "event"} of the place an act waits for her at
         self._here = None  # window id she last got to in this pointing
         self._on_way = None  # (window id, rect) of the place she last set out for and has not got to
@@ -112,6 +113,10 @@ class Guide:
     def attend(self, present):
         """present() -> whether she is on stage to go to a place; from then on an act waits for her arrival there."""
         self._present = present
+
+    def dress(self, style):
+        """style() -> the current character's annotate style, {"stroke", "color"}, or None; each list sent carries it."""
+        self._style = style
 
     def arrived(self, place, on_way=False, unit=False, why=None):
         """The Director's: she stands looking at place, as on_change gave it; on_way: she only set out for it, or sent
@@ -305,7 +310,8 @@ class Guide:
             listed.append({**box, "text": place["text"]} if place["text"] else box)
         listed += [{"id": f"g{place['n']}-pointer", "kind": "pointer", "rect": dict(place["rect"]),
                     "window_id": place["window_id"], "draw_ms": DRAW_MS} for place in self._places if place["pointer"]]
-        self._publish("annotations", {"annotations": listed})
+        style = self._style()
+        self._publish("annotations", {"annotations": listed, **({"style": style} if style else {})})
 
     def _changed(self, target):
         for callback in self._listeners:

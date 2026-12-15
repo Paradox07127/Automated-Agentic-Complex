@@ -71,6 +71,82 @@ describe('AnnotateRoot', () => {
     expect(v.calls.regions.mock.calls.at(-1)![0]).toEqual([]);
   });
 
+  it('without a style draws the plain lines it always drew', () => {
+    const { container } = mount({ annotations: ALL.annotations.map((a) => (a.kind === 'box' ? { ...a, text: '地址' } : a)) });
+    expect(container.innerHTML).toMatchInlineSnapshot(`"<div class="_root_a66c89" data-theme="dark"><svg class="_layer_a66c89" aria-hidden="true"><g data-kind="box"><rect class="_line_a66c89 _draw_a66c89 _box_a66c89" style="--draw-ms: 300ms;" pathLength="1" x="100" y="100" width="200" height="40"></rect></g><g data-kind="ring"><ellipse class="_line_a66c89 _draw_a66c89" style="--draw-ms: 300ms;" pathLength="1" cx="200" cy="220" rx="106" ry="26"></ellipse></g><g data-kind="arrow"><path class="_line_a66c89 _draw_a66c89" style="--draw-ms: 300ms;" pathLength="1" d="M 600 500 L 248.0921304651449 341.6414587093152 M 255.44242268306056 351.12687932788816 L 248.0921304651449 341.6414587093152 L 260.0661317961248 340.8519701877453"></path></g><g data-kind="label"></g><g data-kind="pointer"><g class="_fly_a66c89" style="--draw-ms: 300ms; --dx: 500px; --dy: -420px;"><circle class="_dot_a66c89" cx="200" cy="520" r="6"></circle></g></g></svg><span class="_label_a66c89 _fade_a66c89" style="left: 308px; top: 120px; --draw-ms: 300ms;">地址</span><span class="_label_a66c89 _fade_a66c89" style="left: 308px; top: 420px; --draw-ms: 0ms;" data-kind="label">保存按钮</span></div>"`);
+  });
+
+  describe('in ink', () => {
+    const INK = { stroke: 'ink', color: '#1e1a17' } as const;
+    const SMALL = { x: 300, y: 300, width: 24, height: 24 }, WIDE = { x: 200, y: 300, width: 400, height: 28 };
+    const inked = (id: string, r: typeof rect): AnnotateOverlayState => ({
+      style: INK,
+      annotations: [
+        { id: `${id}-box`, kind: 'box', rect: r, text: '地址', drawMs: 300 },
+        { id: `${id}-ring`, kind: 'ring', rect: r, drawMs: 300 },
+        { id: `${id}-arrow`, kind: 'arrow', rect: r, from: { x: 40, y: 620 }, drawMs: 300 },
+        { id: `${id}-label`, kind: 'label', rect: r, text: '保存', drawMs: 300 },
+        { id: `${id}-pointer`, kind: 'pointer', rect: r, from: { x: 900, y: 40 }, drawMs: 300 },
+      ],
+    });
+    /** The `d` of each filled brush path of kind `k`, the masks' guide lines left out. */
+    const strokes = (c: HTMLElement, k: string) =>
+      [...(kind(c, k)?.querySelectorAll('path') ?? [])].filter((p) => !p.closest('mask')).map((p) => p.getAttribute('d')!);
+    const points = (d: string) => {
+      const n = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+      return Array.from({ length: n.length / 2 }, (_, i) => ({ x: n[2 * i]!, y: n[2 * i + 1]! }));
+    };
+
+    it('draws each kind as brush paths in the style color, no plain line left', () => {
+      const { container } = mount(inked('a', rect));
+      for (const k of ['box', 'ring', 'arrow', 'pointer']) {
+        expect(strokes(container, k).length, k).toBeGreaterThan(0);
+        expect(kind(container, k)?.querySelector('[fill="#1e1a17"]'), k).toBeTruthy();
+      }
+      expect(container.querySelector('rect, ellipse, circle')).toBeNull();
+      // The label's text as it was, a short stroke under it.
+      const label = screen.getByText('保存');
+      expect(label.getAttribute('data-kind')).toBe('label');
+      expect(label.parentElement?.querySelector('[data-underline] path')).toBeTruthy();
+    });
+
+    it('draws the same id the same each time and another id otherwise', () => {
+      const first = mount(inked('a', rect));
+      const a = ['box', 'ring', 'arrow', 'pointer'].map((k) => strokes(first.container, k));
+      cleanup();
+      const again = mount(inked('a', rect));
+      expect(['box', 'ring', 'arrow', 'pointer'].map((k) => strokes(again.container, k))).toEqual(a);
+      cleanup();
+      const other = mount(inked('b', rect));
+      ['box', 'ring', 'arrow', 'pointer'].forEach((k, i) => expect(strokes(other.container, k), k).not.toEqual(a[i]));
+    });
+
+    it('keeps every stroke off the control it marks, small or wide', () => {
+      for (const r of [SMALL, WIDE, rect]) {
+        for (const id of ['g1', 'g2', 'g3', 'g17', 'x']) {
+          const { container } = mount(inked(id, r));
+          for (const k of ['box', 'ring', 'arrow', 'pointer']) {
+            const inside = strokes(container, k).flatMap(points)
+              .filter((p) => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height);
+            expect(inside, `${k} ${id} ${r.width}x${r.height}`).toEqual([]);
+          }
+          cleanup();
+        }
+      }
+    });
+
+    it('draws in along the stroke, and at once when the system reduces motion', () => {
+      const moving = mount(inked('a', rect));
+      expect(moving.container.querySelectorAll('mask').length).toBeGreaterThan(0);
+      for (const k of ['box', 'ring', 'arrow']) expect(kind(moving.container, k)?.querySelector('mask path')?.getAttribute('class'), k).toMatch(/draw/);
+      cleanup();
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+      const calm = mount(inked('a', rect));
+      expect(calm.container.querySelectorAll('mask, [mask]')).toHaveLength(0);
+      expect(calm.container.querySelectorAll('[class*="draw"], [class*="fly"], [class*="fade"], [class*="splat"]')).toHaveLength(0);
+    });
+  });
+
   it('animates the lines in, and draws them at once when the system reduces motion', () => {
     const moving = mount();
     expect(kind(moving.container, 'box')?.querySelector('rect')?.getAttribute('class')).toMatch(/draw/);

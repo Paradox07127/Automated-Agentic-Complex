@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
-import { type Annotation, parseAnnotations } from '../common/annotations.ts';
+import { type Annotation, type AnnotationStyle, parseAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
 import type { Config } from '../common/config.ts';
@@ -66,7 +66,7 @@ export async function handleNudge(e: StreamEvent,
 
 /** For a `/feed` event: `annotations` replaces the list her annotation overlay shows, and `point` hears the windows of
  *  that list, newest annotation first; what it drops is logged. */
-export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotation[]): void } | null,
+export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotation[], style?: AnnotationStyle): void } | null,
   point: (windowIds: number[]) => void, log: (line: string) => void): void {
   if (e.event !== 'annotations') return;
   let body: unknown;
@@ -76,9 +76,9 @@ export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotatio
     log('ANNOTATIONS unreadable body');
     return;
   }
-  const { annotations, invalid, extra } = parseAnnotations(body);
+  const { annotations, style, invalid, extra } = parseAnnotations(body);
   if (invalid > 0 || extra > 0) log(`ANNOTATIONS shown=${annotations.length} invalid=${invalid} extra=${extra}`);
-  overlay?.set(annotations);
+  overlay?.set(annotations, style);
   point([...new Set(annotations.flatMap((a) => (a.window_id === undefined ? [] : [a.window_id])).reverse())]);
 }
 

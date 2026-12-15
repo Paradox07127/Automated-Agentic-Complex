@@ -46,8 +46,16 @@ export interface PageAnnotation {
   drawMs: number;
 }
 
+/** How her character draws them; without one they are the plain lines. */
+export interface AnnotationStyle {
+  stroke: 'ink';
+  /** `#RRGGBB`. */
+  color: string;
+}
+
 export interface AnnotateOverlayState {
   annotations: PageAnnotation[];
+  style?: AnnotationStyle;
 }
 
 /** `annotate.*`: the annotation overlay page's state and input; only that page is served. */

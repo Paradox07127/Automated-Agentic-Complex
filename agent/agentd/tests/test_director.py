@@ -22,6 +22,7 @@ from observation import spatial  # noqa: E402
 from observation.body_state import BodyState  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
 from test_motion_chooser import transitions_pack  # noqa: E402
+import test_server  # noqa: E402
 from test_spatial import PACK, T0, Prefer, Quiet, SpatialCase, local_pack, situation, traced  # noqa: E402
 from test_trace_format import sample  # noqa: E402
 from traces.trace_format import validate_event  # noqa: E402
@@ -2379,6 +2380,58 @@ class UnitTest(DirectedCase):
 
 
 FLIGHT_S = 1.2  # seconds her unit takes to its place in UnitTest's act
+INK = {"stroke": "ink", "color": "#1c1a17"}  # a synthetic character's annotate style, as composites.json declares one
+
+
+class AnnotateStyleTest(test_server.FeedServerCase):
+    """The guide's lists carry the annotate style the current character's composites.json declares; without one, or
+    with a malformed one, they carry none."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.server.guide.client = FakeClient(observed())
+        self.server.guide.client.call("desktop_observe", {})
+
+    def pack(self, name, **pack):
+        root = Path(self.root) / name
+        root.mkdir()
+        return MotionChooser(unit_pack(root, **pack))
+
+    def shown(self, element_id):
+        self.server.guide.show("snap-1", element_id)
+        return [i["data"] for i in self.server.feed.since(0) if i["event"] == "annotations"][-1]
+
+    def test_a_declared_style_goes_with_each_list_and_the_next_characters_none_after_a_switch(self):
+        self.server.spatial.use_motion(self.pack("ink", composites=json.dumps({"unit": UNIT, "annotate": INK})))
+        self.assertEqual(self.shown("2")["style"], INK)
+        self.server.spatial.use_motion(self.pack("plain"))
+        self.assertNotIn("style", self.shown("3"))
+        self.server.spatial.use_motion(None)
+        self.assertNotIn("style", self.shown("4"))
+
+    def test_a_pack_without_a_style_or_with_a_malformed_one_has_none(self):
+        bad = {"no_composites": dict(composites=None, listed=False),
+               "not_listed": dict(composites=json.dumps({"annotate": INK}), listed=False),
+               "no_annotate_key": dict(composites=json.dumps({"unit": UNIT})),
+               "not_an_object": dict(composites=json.dumps({"annotate": "ink"})),
+               "unknown_stroke": dict(composites=json.dumps({"annotate": {**INK, "stroke": "chalk"}})),
+               "no_stroke": dict(composites=json.dumps({"annotate": {"color": INK["color"]}})),
+               "no_color": dict(composites=json.dumps({"annotate": {"stroke": "ink"}})),
+               "short_color": dict(composites=json.dumps({"annotate": {**INK, "color": "#1c1a1"}})),
+               "named_color": dict(composites=json.dumps({"annotate": {**INK, "color": "black"}})),
+               "not_hex": dict(composites=json.dumps({"annotate": {**INK, "color": "#1c1a1g"}})),
+               "unreadable": dict(composites="{"),
+               "file_not_an_object": dict(composites="[]")}
+        for case, pack in bad.items():
+            with self.subTest(case=case):
+                chooser = self.pack(case, **pack)
+                self.assertIsNone(chooser.pack.annotate)
+                self.server.spatial.use_motion(chooser)
+                self.assertNotIn("style", self.shown("2"))
+        self.assertEqual(self.pack("upper", composites=json.dumps({"annotate": {**INK, "color": "#1C1A17"}}))
+                         .pack.annotate, {**INK, "color": "#1C1A17"})
 
 
 if __name__ == "__main__":

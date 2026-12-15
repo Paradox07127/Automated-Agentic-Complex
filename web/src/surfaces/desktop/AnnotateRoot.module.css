@@ -100,3 +100,53 @@
   transform: translate(-50%, -50%);
   pointer-events: auto;
 }
+
+/* Ink: the character's own brush in its color on a rim of paper, which keeps dark ink seen over dark windows. */
+.ink,
+.underline {
+  filter: drop-shadow(0 0 0.6px var(--ef-paper)) drop-shadow(0 0 0.6px var(--ef-paper)) drop-shadow(0 0 1.2px var(--ef-paper))
+    drop-shadow(0 0 4px color-mix(in srgb, var(--ef-paper) 45%, transparent));
+}
+
+.underline {
+  position: absolute;
+  overflow: visible;
+}
+
+/* A stroke's mask: its centre line, drawn in as `.draw` draws a line. The mask goes by alpha, so any color reveals. */
+.ink mask,
+.underline mask {
+  mask-type: alpha;
+}
+
+.reveal {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+
+/* The drop lands where it points, its splashes just after. */
+.splat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: splat var(--draw-ms) var(--ef-ease-out-expo) both;
+}
+
+@keyframes splat {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.splash {
+  animation: fade var(--ef-dur-base) var(--ef-ease-standard) calc(var(--draw-ms) * 0.5) both;
+}
