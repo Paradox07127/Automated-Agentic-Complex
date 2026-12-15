@@ -35,6 +35,8 @@ export interface PreviewView {
   readonly room?: PreviewRoom | null;
   /** Preview `station` over the room load; absent where the view draws no room. */
   station?(r: StationRequest): Promise<void>;
+  /** `f` is called when the view lost its service under a preview on screen; absent where the view has none to lose. */
+  onReload?(f: () => void): void;
 }
 
 /** What a show asks of the room: she opens at `station` (absent: the room's default) through `camera`. */
@@ -110,6 +112,8 @@ export class PreviewController implements PreviewHost {
 
   constructor(options: PreviewControllerOptions) {
     this.options = options;
+    // The last show again reads the settings anew, as a settings save does.
+    options.view.onReload?.(() => { void this.again().catch(() => { /* the load reported the failure */ }); });
   }
 
   get progress(): EventSource {

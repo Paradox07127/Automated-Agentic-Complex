@@ -15,7 +15,7 @@ import type { MotionLibrary } from '../src/main/preview/library.ts';
 import { type CameraView, PreviewFailure, previewOutput, PreviewSession, type PreviewSelection, type StageControl,
   type StagePosition } from '../src/main/preview/session.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
-import { settle } from './wait.ts';
+import { settle, sleep } from './wait.ts';
 
 type Message = Record<string, unknown>;
 
@@ -252,6 +252,48 @@ test('when the service goes away the load fails, and the next load connects agai
   presenter.finish();
   await again;
   s.disconnect();
+});
+
+test('the service going away under a preview on screen asks for the last show again; off screen, or after a newer load, it does not', async () => {
+  const transport = new FakeTransport(), presenter = new FakePresenter();
+  let reloads = 0;
+  const s = new PreviewSession<string>({ transport, service: 'test.preview', presenter, log: () => {}, reconnectAfter: 10, reload: () => { reloads += 1; } });
+  const drawn = s.load(selection());
+  transport.emit({ event: 'frame', load_id: 1 }, 'a', 1);
+  presenter.finish();
+  await drawn;
+  transport.emit({ event: 'disconnected' });
+  assert.equal(reloads, 0, 'not at once: the service needs time to come back');
+  await sleep(40);
+  assert.equal(reloads, 1);
+  // A newer load of the page before the timer wins.
+  s.load(selection({ request: 2 })).catch(() => {});
+  transport.emit({ event: 'disconnected' });
+  s.load(selection({ request: 3 })).catch(() => {});
+  await sleep(40);
+  assert.equal(reloads, 1, 'a newer load replaced the lost one');
+  // Off screen the page does not need it.
+  transport.emit({ event: 'disconnected' });
+  presenter.active = false;
+  await sleep(40);
+  assert.equal(reloads, 1, 'off screen it waits for the page');
+  s.disconnect();
+});
+
+test('a controller asks the view for its last show again when the view reports the service lost, with the settings as they are then', async () => {
+  const view = new FakeView();
+  let args = ['--scale', '100'];
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library, renderArgs: () => args });
+  const rect = { x: 0, y: 0, w: 300, h: 400 };
+  await c.show(rect, 'wave', true, 1);
+  args = ['--scale', '50'];
+  view.lost();
+  await settle(3);
+  assert.deepEqual(view.loads.map((l) => l.renderArgs), [['--scale', '100'], ['--scale', '50']]);
+  c.hide();
+  view.lost();
+  await settle(3);
+  assert.equal(view.loads.length, 2, 'a hidden preview is not loaded');
 });
 
 test('closing the window ends the connection: the pending load fails, its messages and GPU completions are dropped, and a new window connects anew', async () => {
@@ -554,6 +596,9 @@ class FakeView implements PreviewView {
   view(): void {}
   hide(): void { this.hides += 1; }
   control(c: StageControl): void { this.controls.push(c); }
+  private reload: (() => void) | null = null;
+  onReload(f: () => void): void { this.reload = f; }
+  lost(): void { this.reload?.(); }
 }
 
 const library: MotionLibrary = { package: '/b.acchar', overlay: null, character: 'si',

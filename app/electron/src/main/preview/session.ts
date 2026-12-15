@@ -126,6 +126,10 @@ export interface SessionOptions<S> {
   firstFrameTimeout?: number;
   /** ms off screen before the connection ends, so the service process exits and frees its GPU memory. */
   releaseAfter?: number;
+  /** The service went away under a preview on screen: ask for the page's last show again, so it loads with the settings as they are now. */
+  reload?(): void;
+  /** ms after the service went away before `reload`, and between tries while it is not back. */
+  reconnectAfter?: number;
   /** A load that builds anew: its share done (the service's `progress`, 0.95 at `loaded`); null once it is drawn, fails or is replaced. */
   progress?(fraction: number | null): void;
   /** The current stage load's position while on screen; null once there is none (another load, hidden, failed, gone). */
@@ -135,6 +139,8 @@ export interface SessionOptions<S> {
 type Phase = { kind: 'idle' | 'loading' | 'live' } | { kind: 'failed'; failure: Failure };
 
 const NOT_SENT: Failure = { code: 'preview_disconnected', detail: 'request not sent: too large or the connection is gone' };
+/** Tries to bring the preview back after the service went away, about as long as a renderer restart takes. */
+const MAX_RELOADS = 20;
 const CODE = /^[a-z][a-z0-9_]*$/;
 
 /** The failure of an `error` or `disconnected` event: a `reason` that is a code with its `detail`, else `generic` with the reason as
@@ -168,6 +174,9 @@ export class PreviewSession<S> {
   private timeout: ReturnType<typeof setTimeout> | null = null;
   private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   private ackTimer: ReturnType<typeof setTimeout> | null = null;
+  private reloadTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Reloads asked since the last drawn frame. */
+  private reloads = 0;
   private readonly pendingAcks = new Set<number>();
   private recoveredAcks = false;
   private loadStarted = 0;
@@ -342,6 +351,8 @@ export class PreviewSession<S> {
 
   /** The window is gone: ends the connection; nothing of it is handled after. */
   disconnect(): void {
+    if (this.reloadTimer !== null) clearTimeout(this.reloadTimer);
+    this.reloadTimer = null;
     this.endConnection();
     this.fail({ code: 'preview_disconnected', detail: 'the window closed' });
   }
@@ -401,6 +412,18 @@ export class PreviewSession<S> {
     });
     this.connected = true;
     return true;
+  }
+
+  private reloadLater(): void {
+    if (this.options.reload === undefined || this.reloads >= MAX_RELOADS) return;
+    this.reloads += 1;
+    const load = this.loadID;
+    if (this.reloadTimer !== null) clearTimeout(this.reloadTimer);
+    this.reloadTimer = setTimeout(() => {
+      this.reloadTimer = null;
+      // A newer load, or a preview off screen, is the page's to ask for.
+      if (this.loadID === load && !this.connected && this.options.presenter.active) this.options.reload?.();
+    }, this.options.reconnectAfter ?? 1000);
   }
 
   private awaitFirstFrame(expected: number): void {
@@ -532,7 +555,10 @@ export class PreviewSession<S> {
         if (!this.connected) return;
         this.connected = false;
         this.endConnection();
+        // A service that is there but refuses this process (a `reason`) stays refused; one that went away comes back.
+        const returns = this.selection !== null && failureOf(message) === null;
         this.fail(eventFailure(message, { code: 'preview_disconnected', detail: 'the preview service went away' }));
+        if (returns) this.reloadLater();
         return;
       case 'progress':
         if (this.selection === null || message.load_id !== this.loadID || this.phase.kind !== 'loading' || typeof message.fraction !== 'number') return;
@@ -582,6 +608,7 @@ export class PreviewSession<S> {
       this.ack(sequence);
       if (!drawn || this.loadID !== load || this.phase.kind !== 'loading') return;
       this.phase = { kind: 'live' };
+      this.reloads = 0;
       this.played = true;
       if (this.timeout !== null) clearTimeout(this.timeout);
       this.timeout = null;

@@ -48,6 +48,7 @@ export class WindowPreview implements PreviewView {
   private rect: PreviewRect | null = null;
   /** The page's last view: one sent before the first show reaches the session that show attaches. */
   private lastView: CameraView | null = null;
+  private reload: (() => void) | null = null;
   readonly progress = new PushSource('progress');
   readonly position = new PushSource('position');
 
@@ -105,6 +106,10 @@ export class WindowPreview implements PreviewView {
     this.session?.control(c);
   }
 
+  onReload(f: () => void): void {
+    this.reload = f;
+  }
+
   hide(): void {
     if (this.shown) this.options.log('character preview page hide');
     this.shown = false;
@@ -145,6 +150,7 @@ export class WindowPreview implements PreviewView {
         clear: () => { if (!win.isDestroyed()) win.webContents.send(PREVIEW_CLEAR); },
         present: (surface, done) => this.present(win, surface, done),
       },
+      reload: () => this.reload?.(),
       progress: (fraction) => this.progress.send(fraction === null ? null : { fraction }),
       position: (p) => this.position.send(p),
     });
