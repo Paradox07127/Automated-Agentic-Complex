@@ -488,6 +488,22 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((state.name, state.reason), ("failed", "error:OSError"))
         self.assertEqual(list(outside.iterdir()), [])
 
+    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
+    def test_recovery_renames_nothing_through_a_symlinked_parent_directory(self):
+        self.serve("frontend/g2pw/config.py", b"x = 1\n")
+        outside = self.support.parent / "outside"
+        (outside / "g2pw").mkdir(parents=True)
+        (outside / "g2pw/config.py").write_bytes(b"x = 1\n")
+        model = self.model()
+        model.root.mkdir(parents=True)
+        (model.root / "frontend").symlink_to(outside)
+
+        model.start()
+
+        state = self.finish(model)
+        self.assertEqual((state.name, state.reason), ("failed", "error:OSError"))
+        self.assertEqual([p.name for p in (outside / "g2pw").iterdir()], ["config.py"])
+
     def test_import_from_a_folder_laid_out_like_the_repo_unpacks_without_a_request(self):
         self.serve("frontend/dic.tar.gz", tar_gz(({"name": "dic/sys.dic"}, b"dic"),))
         self.serve("frontend/g2pw/config.py", b"x = 1\n")

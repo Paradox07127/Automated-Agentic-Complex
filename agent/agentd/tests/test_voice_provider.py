@@ -550,6 +550,16 @@ class LocalEngineTest(unittest.TestCase):
         voice.retry_base()
         self.assertEqual(base.starts, 2)
 
+    def test_a_provider_built_on_a_failed_base_shows_the_failure_through_a_probe_and_a_reset(self):
+        base = FakeBase()
+        base.now = State("failed", reason="disk_space")
+        voice = self.voice((False, "base_not_ready"), base)
+        voice.probe().join(5)
+        self.assertEqual((voice.state().state, voice.state().reason), ("unreachable", "base_failed:disk_space"))
+        voice.reset("user")
+        voice.probe().join(5)
+        self.assertEqual((voice.state().state, voice.state().reason), ("unreachable", "base_failed:disk_space"))
+
     def test_a_retry_is_not_dropped_while_the_watcher_reports_the_failure(self):
         base = FakeBase()
         voice = self.voice((False, "base_not_ready"), base)

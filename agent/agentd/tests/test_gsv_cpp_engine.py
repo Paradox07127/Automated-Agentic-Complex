@@ -117,14 +117,14 @@ def wav_header(fmt_size=16, fmt=1, channels=1, rate=48000, chunk=b"data"):
 class Server:
     """A gsv_server double on a loopback port: /set_gpt_weights answers 200, POST /tts streams tts (its first 44 bytes,
     then the rest), /health answers ready, /metrics its errors. While hold is set, /health and the stream after its
-    first 44 bytes wait. With fail set a stream counts an error before it ends, as gsv_server's does when synthesis
-    fails. requests lists each (method, path); events each ("switch", voice), ("tts", voice) and ("end", voice);
+    first 44 bytes wait, and while hold_switch is set so does the answer to /set_gpt_weights. With fail set a stream
+    counts an error before it ends, as gsv_server's does when synthesis fails. requests lists each (method, path); events each ("switch", voice), ("tts", voice) and ("end", voice);
     connections counts the connections accepted, sockets holds them. /tts answers 500 for a voice it was never
     switched to, as gsv_server's does without a rescan, and refusal's (status, body) instead of audio when set."""
 
     def __init__(self, test, tts=b""):
         self.tts, self.requests = tts, []
-        self.hold, self.go = threading.Event(), threading.Event()
+        self.hold, self.go, self.hold_switch = threading.Event(), threading.Event(), threading.Event()
         self.errors, self.fail = 0, False
         self.known, self.events, self.sockets, self.connections, self.refusal = set(), [], [], 0, None
         owner = self
@@ -156,6 +156,8 @@ class Server:
                     name = parse_qs(urlsplit(self.path).query)["weights_path"][0]
                     owner.known.add(name)
                     owner.events.append(("switch", name))
+                    if owner.hold_switch.is_set():
+                        owner.go.wait(10)
                 if self.path == "/health":
                     self.wait()
                 body = json.dumps({"errors": owner.errors} if self.path == "/metrics" else
@@ -731,6 +733,20 @@ class ServerRequestsTest(Case):
             thread.join(10)
         self.assertEqual(self.server.events, [("switch", voiced), ("tts", voiced), ("end", voiced),
                                               ("switch", another), ("tts", another), ("end", another)])
+
+    def test_a_switch_cut_before_its_answer_switches_again_for_the_previous_voice(self):
+        self.speak()
+        self.server.hold_switch.set()
+        stream = self.stream("another")
+        line = threading.Thread(target=list, args=(stream,), daemon=True)
+        line.start()
+        support.until(self, lambda: ("switch", self.voice_name(cid="another")) in self.server.events)
+        stream.close()
+        line.join(10)
+        self.server.hold_switch.clear()
+        self.server.go.set()
+        self.speak()
+        self.assertEqual(self.switches(), [self.voice_name(), self.voice_name(cid="another"), self.voice_name()])
 
     def test_a_refused_tts_logs_the_start_of_the_server_s_reason_on_one_line(self):
         self.server.refusal = (500, b'{"code": "engine", "message": "engine load failed\n' + b"x" * 300 + b'"}')

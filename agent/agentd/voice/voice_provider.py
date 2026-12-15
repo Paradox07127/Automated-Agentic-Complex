@@ -389,13 +389,16 @@ class EngineVoice(VoiceProvider):
             self._fetch_base(folder)
 
     def _base_name(self):
-        """The base model's state name; while it is absent the voice state asks for its download."""
-        name = self.base.state().name
-        if name == "absent":
+        """The base model's state name; while it is absent the voice state asks for its download, once it failed it
+        says why."""
+        base = self.base.state()
+        if base.name == "absent":
             files = self.base.manifest.files
             total, sources = sum(f.bytes for f in files), tuple(sorted({urlsplit(f.url).hostname for f in files}))
             self._apply(lambda s, now: step(s, "base_absent", now, bytes_total=total, sources=sources))
-        return name
+        elif base.name == "failed":
+            self._apply(lambda s, now: step(s, "base_failed", now, reason=base.reason))
+        return base.name
 
     def _fetch_base(self, folder=None):
         with self._base_lock:

@@ -258,6 +258,7 @@ class BaseModel:
             return None
         fetch = [f for f in missing if not self._fetched(f)]
         for f in fetch:
+            _make_parents(self.root, f.name)
             # Renamed into place but not recorded: back to a full partial, which is only checked.
             if _size(self.root / f.name) == f.bytes and not os.path.lexists(self._partial(f)):
                 os.replace(self.root / f.name, self._partial(f))

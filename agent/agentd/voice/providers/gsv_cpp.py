@@ -402,6 +402,7 @@ class _Stream(ClauseStream):
             return None
         engine._attach(status)
         if engine._voice != name:
+            engine._voice = None  # the server may switch even when its answer never arrives
             # An unknown name makes gsv_server scan voices/ again (gsv_server.cpp:987-1006); /tts would not.
             if self._small(server, status.token, f"/set_gpt_weights?weights_path={quote(name, safe='')}") is None:
                 return None

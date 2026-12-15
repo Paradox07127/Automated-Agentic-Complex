@@ -853,6 +853,17 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
         self.assertFalse(relay.busy())
 
+    def test_cancel_after_the_interrupted_receipt_stops_an_utterance_waiting_for_its_next_clause(self):
+        tts, relay = self.relay(segments=1)
+        utterance_id = relay.begin_utterance("line-1")
+        first = relay.add_clause(utterance_id, "甲乙丙丁，")
+        self.collect(relay, 1)  # synthesized; the reply still streams its next clause
+        relay.receipt(first, "started", 0, 48000)
+        relay.receipt(first, "interrupted", 4800, 48000)
+        self.assertEqual(relay.cancel_speech(first), "cancelled")
+        self.assertIsNone(relay.add_clause(utterance_id, "一二三四。"))
+        self.assertEqual(len(tts.bodies), 1)
+
 
 class _PortTTS(FakeTTS):
     """A FakeTTS on a given port."""
