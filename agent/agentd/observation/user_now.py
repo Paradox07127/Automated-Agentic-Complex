@@ -13,6 +13,8 @@ DOING = ("sharing", "meeting", "gaming", "watching", "typing", "reading", "brows
 # The beat's own sharing, meeting, gaming and watching come first; the others are activity.DOING's for the conclusion.
 SENSED_DOING = ("sharing", "meeting", "gaming", "watching")
 CONTENT_KINDS = ("game",)  # the front app's category that is a doing of its own
+# The helper's screen_mode: presentation is sharing, exclusive (a full-screen exclusive Direct3D program) a game.
+SCREEN_MODES = ("windowed", "fullscreen", "exclusive", "presentation")
 ABSENT = ("asleep", "locked", "away")
 # (enter, leave) seconds. A move to a value earlier in PRESENCE or DOING waits that value's enter time, a move to a
 # later one the current value's leave time; out of unknown nothing waits.
@@ -249,11 +251,12 @@ class UserNow:
     def _observe(self, state, ts, presence_only):
         beat = self._beat
         flag = lambda key: beat is not None and beat.get(key) is True  # noqa: E731
+        mode = None if beat is None else beat.get("screen_mode")
         if beat is not None:
             idle = beat["idle_s"]  # None: no beat has read one
             # Watching, a call or a fullscreen game needs no keyboard or mouse; HID idle alone is not away then.
             occupied = flag("front_video") or flag("camera_active") or flag("mic_active") or \
-                flag("fullscreen") and sum(self._gpu) >= GPU_MIN
+                flag("fullscreen") and sum(self._gpu) >= GPU_MIN or mode == "exclusive"
             raw = "asleep" if self._asleep else "locked" if self._locked else \
                 "away" if idle is not None and idle >= AWAY_AFTER and not occupied else "present"
             presence = state["presence"] = self._move("presence", PRESENCE, state["presence"], raw, ts)
@@ -284,12 +287,12 @@ class UserNow:
                                   music=flag("front_audio_out") and not flag("front_video"))
         kind = self._content[1] if self._content is not None and ts - self._content[0] <= GAP else None
         concluded = self._concluded[1] if self._concluded is not None and ts - self._concluded[0] <= GAP else "idle"
-        signals = {"sharing": flag("screen_captured"),
+        signals = {"sharing": flag("screen_captured") or mode == "presentation",
                    "meeting": self._meeting_manual or flag("camera_active") or flag("mic_active"),
-                   # a video decode loads the GPU as well: front_video, or a browser or player in front (the
-                   # activity's watching, browsing or reading), outweighs the load alone
-                   "gaming": kind == "game" or flag("fullscreen") and not flag("front_video")
-                   and sum(self._gpu) >= GPU_MIN and concluded not in ("watching", "browsing", "reading"),
+                   # a video decode loads the GPU as well, and a player may take the screen exclusively: front_video,
+                   # or a browser or player in front (the activity's watching, browsing or reading), outweighs both
+                   "gaming": kind == "game" or (flag("fullscreen") and sum(self._gpu) >= GPU_MIN or mode == "exclusive")
+                   and not flag("front_video") and concluded not in ("watching", "browsing", "reading"),
                    "watching": flag("front_video")}
         target = next((name for name in SENSED_DOING if signals[name]), concluded)
         doing = state["doing"] = self._move("doing", DOING, state["doing"], target, ts)

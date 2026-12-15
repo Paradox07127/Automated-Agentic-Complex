@@ -11,6 +11,7 @@
   "camera_active": false,
   "mic_active": true,
   "screen_captured": true,
+  "screen_mode": "presentation",
   "user_speaking": false,
   "input": {
     "key_idle_s": 1,

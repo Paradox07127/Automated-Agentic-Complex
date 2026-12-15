@@ -667,16 +667,19 @@ class InputRingTest(unittest.TestCase):
         self.assertEqual(self.store.inputs(300), [])
 
     def test_scene_fields_stay_in_the_ring(self):
-        self.store.ingest(beat(T0, CODE, front_video=True, front_gpu=0.6173, screen_captured=False))
-        self.store.ingest(beat(T0 + 1, CODE, front_video=None, front_gpu=None, screen_captured=None))
+        self.store.ingest(beat(T0, CODE, front_video=True, front_gpu=0.6173, screen_captured=False,
+                               screen_mode="exclusive"))
+        self.store.ingest(beat(T0 + 1, CODE, front_video=None, front_gpu=None, screen_captured=None, screen_mode=None))
         self.assertEqual(self.store.inputs(300),
-                         [{"ts": T0, "front_video": True, "front_gpu": 0.6173, "screen_captured": False},
-                          {"ts": T0 + 1, "front_video": None, "front_gpu": None, "screen_captured": None}])
+                         [{"ts": T0, "front_video": True, "front_gpu": 0.6173, "screen_captured": False,
+                           "screen_mode": "exclusive"},
+                          {"ts": T0 + 1, "front_video": None, "front_gpu": None, "screen_captured": None,
+                           "screen_mode": None}])
         self.store.close()
         db = sqlite3.connect(str(self.path))
         self.addCleanup(db.close)
         stored = json.dumps([db.execute(f"SELECT * FROM {t}").fetchall() for t in ("events", "context")])
-        for word in ("front_video", "front_gpu", "0.6173", "screen_captured"):
+        for word in ("front_video", "front_gpu", "0.6173", "screen_captured", "screen_mode", "exclusive"):
             self.assertNotIn(word, stored)
         self.assertIn("server.py", stored)
 

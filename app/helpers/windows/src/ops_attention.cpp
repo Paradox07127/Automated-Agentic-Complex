@@ -8,7 +8,13 @@
 #include <objbase.h>
 #include <pdh.h>
 #include <pdhmsg.h>
+#include <propsys.h>
+#include <roapi.h>
+#include <shellapi.h>
 #include <shobjidl.h>
+#include <windows.foundation.h>
+#include <windows.media.control.h>
+#include <wrl/wrappers/corewrappers.h>
 #include <wtsapi32.h>
 
 #include <algorithm>
@@ -37,6 +43,9 @@ using namespace win32;
 
 // GUID_CONSOLE_DISPLAY_STATE, spelled out so that no library has to define it.
 constexpr GUID kConsoleDisplayState = {0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
+// PKEY_AppUserModel_ID, spelled out for the same reason.
+constexpr PROPERTYKEY kAppUserModelId = {{0x9f4c2855, 0x9f79, 0x4b39, {0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 5};
+constexpr ULONGLONG kMediaMs = 500;  // video_pids' share of attention.sample's 2000 ms timeout_ms
 constexpr uint64_t kActivityMs = 100;  // one key or scroll input.activity per 100 ms
 constexpr UINT kProbeMessage = WM_APP;  // input_probe's input, fed on the watch thread
 
@@ -428,6 +437,141 @@ json::Value gpu_busy(DWORD pid) {
     return json::number(std::min(1.0, std::max(0.0, busiest / 100)));
 }
 
+namespace control = ABI::Windows::Media::Control;
+using Microsoft::WRL::ComPtr;
+using Microsoft::WRL::Wrappers::HString;
+using Microsoft::WRL::Wrappers::HStringReference;
+
+// operation's result once it completed, before deadline (a GetTickCount64 tick); cancelled then.
+template <typename Result, typename Operation>
+bool await(Operation* operation, ULONGLONG deadline, Result** result) {
+    ComPtr<ABI::Windows::Foundation::IAsyncInfo> info;
+    if (!operation || FAILED(operation->QueryInterface(IID_PPV_ARGS(&info)))) return false;
+    ABI::Windows::Foundation::AsyncStatus status = ABI::Windows::Foundation::AsyncStatus::Started;
+    while (SUCCEEDED(info->get_Status(&status)) && status == ABI::Windows::Foundation::AsyncStatus::Started) {
+        if (GetTickCount64() >= deadline) {
+            info->Cancel();
+            return false;
+        }
+        Sleep(2);
+    }
+    return status == ABI::Windows::Foundation::AsyncStatus::Completed && SUCCEEDED(operation->GetResults(result)) &&
+           *result;
+}
+
+std::wstring lower_text(HSTRING text) {
+    UINT32 length = 0;
+    const wchar_t* raw = WindowsGetStringRawBuffer(text, &length);
+    return lower(std::wstring(raw ? raw : L"", length));
+}
+
+// The AUMIDs of the media sessions the system reports playing (GlobalSystemMediaTransportControlsSessionManager), lower
+// case; false when the manager does not answer, as in a session without a desktop.
+bool playing_sessions(std::vector<std::wstring>& out) {
+    ComPtr<control::IGlobalSystemMediaTransportControlsSessionManagerStatics> statics;
+    ComPtr<ABI::Windows::Foundation::IAsyncOperation<control::GlobalSystemMediaTransportControlsSessionManager*>> request;
+    ComPtr<control::IGlobalSystemMediaTransportControlsSessionManager> manager;
+    ComPtr<ABI::Windows::Foundation::Collections::IVectorView<control::GlobalSystemMediaTransportControlsSession*>> list;
+    UINT32 count = 0;
+    if (FAILED(RoGetActivationFactory(
+            HStringReference(RuntimeClass_Windows_Media_Control_GlobalSystemMediaTransportControlsSessionManager).Get(),
+            IID_PPV_ARGS(&statics))) ||
+        FAILED(statics->RequestAsync(&request)) ||
+        !await(request.Get(), GetTickCount64() + kMediaMs, manager.GetAddressOf()) ||
+        FAILED(manager->GetSessions(&list)) || FAILED(list->get_Size(&count))) {
+        return false;
+    }
+    for (UINT32 k = 0; k < count; ++k) {
+        ComPtr<control::IGlobalSystemMediaTransportControlsSession> session;
+        ComPtr<control::IGlobalSystemMediaTransportControlsSessionPlaybackInfo> info;
+        control::GlobalSystemMediaTransportControlsSessionPlaybackStatus status{};
+        HString id;
+        if (SUCCEEDED(list->GetAt(k, &session)) && SUCCEEDED(session->GetPlaybackInfo(&info)) &&
+            SUCCEEDED(info->get_PlaybackStatus(&status)) &&
+            status == control::GlobalSystemMediaTransportControlsSessionPlaybackStatus_Playing &&
+            SUCCEEDED(session->get_SourceAppUserModelId(id.GetAddressOf()))) {
+            out.push_back(lower_text(id.Get()));
+        }
+    }
+    return true;
+}
+
+// The AUMID the taskbar groups hwnd by: its own property (Chrome's, Edge's, a Store app's frame), lower case.
+std::wstring window_app_id(HWND hwnd) {
+    IPropertyStore* store = nullptr;
+    std::wstring id;
+    if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store)))) return id;
+    PROPVARIANT value;
+    PropVariantInit(&value);
+    if (SUCCEEDED(store->GetValue(kAppUserModelId, &value)) && value.vt == VT_LPWSTR && value.pwszVal) {
+        id = lower(value.pwszVal);
+    }
+    PropVariantClear(&value);
+    store->Release();
+    return id;
+}
+
+// video_pids: the processes of the visible top-level windows whose app a playing media session names, by the window's
+// AUMID, its package's or its executable's name with or without .exe. The pid is a window's, as front's is. Windows
+// keeps no per-process record of display-required power requests (powercfg /requests needs an administrator), so
+// unlike macOS's display assertion this counts music too: browsers report every session as music. Null when the
+// session manager does not answer.
+json::Value video_pids() {
+    std::vector<std::wstring> playing;
+    if (!playing_sessions(playing)) return json::null();
+    struct Found {
+        std::vector<std::wstring>* playing;
+        std::map<DWORD, std::wstring> app_ids;  // by pid: the package's AUMID, else the executable's name
+        std::vector<DWORD> pids;
+    } found{&playing, {}, {}};
+    if (!playing.empty()) {
+        EnumWindows([](HWND hwnd, LPARAM into) -> BOOL {
+            Found& f = *reinterpret_cast<Found*>(into);
+            DWORD pid = IsWindowVisible(hwnd) ? owner_pid(hwnd) : 0;
+            if (!pid || std::find(f.pids.begin(), f.pids.end(), pid) != f.pids.end()) return TRUE;
+            if (!f.app_ids.count(pid)) {
+                HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+                f.app_ids[pid] = process ? lower(app_id_of(process, base_name(image_path(process)))) : std::wstring();
+                if (process) CloseHandle(process);
+            }
+            const std::wstring& own = f.app_ids[pid];
+            std::wstring names[] = {window_app_id(hwnd), own, stem(own)};
+            for (const std::wstring& name : names) {
+                if (!name.empty() && std::find(f.playing->begin(), f.playing->end(), name) != f.playing->end()) {
+                    f.pids.push_back(pid);
+                    break;
+                }
+            }
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&found));
+    }
+    std::sort(found.pids.begin(), found.pids.end());
+    json::Value list = json::array();
+    for (DWORD pid : found.pids) list.push(json::integer(pid));
+    return list;
+}
+
+// screen_mode from SHQueryUserNotificationState; null for a screen saver, a locked session or one off the console
+// (QUNS_NOT_PRESENT). Windows sends no notice when a full-screen program starts or stops, so each sample reads it.
+json::Value screen_mode() {
+    QUERY_USER_NOTIFICATION_STATE state{};
+    if (FAILED(SHQueryUserNotificationState(&state))) return json::null();
+    switch (state) {
+    case QUNS_BUSY:  // a full-screen app, or the presentation settings
+    case QUNS_APP:   // a full-screen Store app
+        return json::str("fullscreen");
+    case QUNS_RUNNING_D3D_FULL_SCREEN:
+        return json::str("exclusive");
+    case QUNS_PRESENTATION_MODE:
+        return json::str("presentation");
+    case QUNS_ACCEPTS_NOTIFICATIONS:
+    case QUNS_QUIET_TIME:
+        return json::str("windowed");
+    default:
+        return json::null();
+    }
+}
+
 bool session_locked() {
     WTSINFOEXW* info = nullptr;
     DWORD bytes = 0;
@@ -465,6 +609,8 @@ json::Value front_json(const std::vector<Window>& windows, DWORD pid, HWND front
     v.set("name", app.name);
     v.set("app_id", app.app_id);
     v.set("window", best ? window_json(*best, titles, apps) : json::null());
+    // Windows apps declare no category, and its game list (GamesEnumeration.GameList) fails for apps Microsoft has not
+    // provisioned; agentd's app table names the apps.
     v.set("category", json::null());
     return v;
 }
@@ -612,13 +758,16 @@ Outcome attention_sample(const json::Value& params) {
     result.set("mic_active", audio ? mic_active(devices) : json::null());
     result.set("audio_clients", audio && flag(params, "include_audio") ? audio_clients(devices, apps) : json::null());
     if (devices) devices->Release();
+    result.set("video_pids", media && SUCCEEDED(com) ? video_pids() : json::null());
     if (SUCCEEDED(com)) CoUninitialize();
     bool counted = flag(params, "include_input") && g_counting;
     result.set("input_counters", counted ? input_counters() : json::null());
     result.set("input_idles", counted ? input_idles() : json::null());
-    result.set("video_pids", json::null());
     result.set("front_gpu_busy", media && pid ? gpu_busy(pid) : json::null());
+    // Windows has no capture indicator to read: Desktop Duplication, GDI and an unpackaged app's Windows.Graphics.Capture
+    // need no consent, so the capability consent store does not list them.
     result.set("capture_indicator", json::null());
+    result.set("screen_mode", screen_mode());
     return success(std::move(result));
 }
 

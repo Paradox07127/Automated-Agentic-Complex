@@ -14,7 +14,7 @@ from observation.attention import BUCKETS, valid_metrics
 from observation.blacklist import HIDDEN
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
-from observation.user_now import ABSENT, CONTENT_KINDS, typing
+from observation.user_now import ABSENT, CONTENT_KINDS, SCREEN_MODES, typing
 from daemon.constants import RAW_PAST
 from infra.localtime import midnight
 from api.views import _url_host, _window_id, _focus_window, _raw_event, _timeline_record
@@ -31,7 +31,7 @@ RECORDS_MAX = 200  # POST /context/timeline batch size
 # POST /user/coarse: the whole allowlist; any other key, at either level, is a 400.
 COARSE_BOOLS = {"locked", "asleep", "fullscreen"}
 COARSE_NULLABLE = {"front_video", "front_audio_out", "camera_active", "mic_active", "screen_captured", "user_speaking"}
-COARSE_KEYS = COARSE_BOOLS | COARSE_NULLABLE | {"ts", "idle_s", "edge", "front_gpu", "input"}
+COARSE_KEYS = COARSE_BOOLS | COARSE_NULLABLE | {"ts", "idle_s", "edge", "front_gpu", "screen_mode", "input"}
 COARSE_COUNTS = {"key_idle_s", "pointer_idle_s", "keys_10s", "keys_60s", "switches_60s"}
 
 
@@ -52,6 +52,7 @@ class ContextInputMixin:
                 and all(body[k] is None or type(body[k]) is bool for k in COARSE_NULLABLE & body.keys())
                 and body.get("edge") in (None, "lock", "unlock", "sleep", "wake")
                 and (body.get("front_gpu") is None or number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
+                and body.get("screen_mode") in (None, *SCREEN_MODES)
                 and ("input" not in body or isinstance(body["input"], dict) and body["input"].keys() <= COARSE_COUNTS
                      and all(number(v) and v >= 0 for v in body["input"].values()))):
             return self._json(400, {"error": "invalid_coarse"})
@@ -98,6 +99,7 @@ class ContextInputMixin:
                 and isinstance(body.get("front_video"), (bool, type(None)))
                 and (body.get("front_gpu") is None or number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
                 and isinstance(body.get("screen_captured"), (bool, type(None)))
+                and body.get("screen_mode") in (None, *SCREEN_MODES)
                 and body.get("edge") in (None, "lock", "unlock", "sleep", "wake")):
             return self._json(400, {"error": "invalid_attention"})
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide

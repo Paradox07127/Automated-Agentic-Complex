@@ -148,6 +148,28 @@ class UserNowTest(unittest.TestCase):
         self.assertEqual(self.beat(1, front_gpu=.6)["doing"], "idle")
         self.assertEqual(self.beats(10, front_gpu=.1, fullscreen=True)["doing"], "idle")
 
+    def test_presentation_mode_is_sharing(self):
+        shared = self.beat(screen_mode="presentation")
+        self.assertEqual((shared["doing"], shared["stage"]), ("sharing", "offstage"))
+        self.assertEqual(self.beats(6, screen_mode="windowed")["doing"], "idle")
+
+    def test_an_exclusive_fullscreen_program_is_gaming_with_hold(self):
+        self.assertEqual(self.beats(2, screen_mode="exclusive", fullscreen=True)["doing"], "idle")
+        self.assertEqual(self.beats(2, screen_mode="exclusive", fullscreen=True)["doing"], "gaming")  # 3 s enter hold
+        self.assertEqual(self.beats(3, screen_mode="exclusive", fullscreen=True)["stage"], "quiet")
+        for second in range(300):  # a game needs no input for a while: not away
+            state = self.beat(1, idle_s=float(second), screen_mode="exclusive", fullscreen=True)
+        self.assertEqual((state["presence"], state["doing"]), ("present", "gaming"))
+
+    def test_a_plain_fullscreen_app_or_an_exclusive_player_is_no_game(self):
+        self.assertEqual(self.beats(10, screen_mode="fullscreen", fullscreen=True)["doing"], "idle")
+        self.assertEqual(self.beats(10, screen_mode="exclusive", fullscreen=True, front_video=True)["doing"], "watching")
+        self.setUp()
+        for _ in range(10):  # a player or a browser the activity concluded on
+            self.now.activity(self.ts + 1, "watching")
+            state = self.beat(1, screen_mode="exclusive", fullscreen=True, front_video=None)
+        self.assertEqual(state["doing"], "watching")
+
     def test_a_fullscreen_video_that_loads_the_gpu_is_watching(self):
         state = self.beats(10, front_gpu=.3, fullscreen=True, front_video=True)
         self.assertEqual(state["doing"], "watching")

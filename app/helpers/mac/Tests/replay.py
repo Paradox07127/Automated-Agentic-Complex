@@ -336,6 +336,10 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
                       and (result.get('audio_clients') is None or params.get('include_audio'))
                       and 'title' not in (front.get('window') or {}) and 'focused_window_title' not in front,
                       f'{name} reads every field, the asked ones only, and no titles', f'result {shape(result)}')
+        # macOS has no public reading of exclusive or presentation mode; a sample without the window list has none.
+        checks.expect(result.get('screen_mode') in ((None,) if params.get('signals_only') or not result.get('front')
+                                                    else ('windowed', 'fullscreen')),
+                      f'{name} screen_mode is the front window\'s', f'screen_mode {result.get("screen_mode")!r}')
     elif op == 'ax.hit_chain':
         checks.expect(result == {'pid': None, 'chain': []}, f'{name} finds nothing off every screen', f'result {shape(result)}')
     elif op in ('ax.focused', 'ax.selected_text', 'ax.video_rect'):

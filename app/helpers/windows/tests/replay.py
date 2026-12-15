@@ -103,6 +103,8 @@ whichever was raised last and leaves the second one out while it is cloaked (DWM
 needs a real click or key, and no synthetic input is sent to the host. Edge and Chrome windows the replay opens in
 profiles of their own (see browser_tab) give browser.front_tab's private state and host, and a fullscreen Edge
 window on a <video> page ax.video_rect's rect: its display's; the test window, which is not fullscreen, has none.
+attention.sample's screen_mode is windowed with the second test window in front and fullscreen under that Edge window;
+an Edge window playing a local WAV is in video_pids until the media has ended.
 console.focus of a process in a Windows Terminal tab behind another tab, and of one in a classic console window, each
 with PUMPING_APP in front, brings that terminal window with its tab selected, and that console window, to the front.
 Events the helper sends between answers go into the session that validate.check reads.
@@ -139,7 +141,8 @@ AX = {'ax.focused', 'ax.dialog_buttons', 'ax.overlays', 'ax.hit_chain', 'ax.wind
 CAPTURES = {'capture.window'}
 WATCHES = {'workspace.watch', 'presence.watch', 'input.watch', 'input.actions'}
 # attention.sample fields the Windows helper always answers null.
-NULL_ON_WINDOWS = ('video_pids', 'capture_indicator')
+NULL_ON_WINDOWS = ('capture_indicator',)
+SCREEN_MODES = ('windowed', 'fullscreen', 'exclusive', 'presentation')
 FOCUS_FIELDS = ('focus_role', 'focus_native_role', 'focus_window_role', 'focus_window_native_role',
                 'focus_window_subrole')
 VOICE = {'speech.model', 'speech.fetch', 'mic.devices', 'mic.start', 'mic.stop', 'ptt.register', 'ptt.unregister'}
@@ -189,6 +192,8 @@ WM_HANG = 0x8001  # wParam: milliseconds the window's thread sleeps, answering n
 TAKEN_COMBO, TAKEN_ID = 'control+option+shift+f9', 0x4321
 INPUT_MARKER = 0x44464355  # win32.h's kInputMarker, the dwExtraInfo of control.act's input
 VIDEO_TITLE = 'C12 replay video'  # the page of the fullscreen Edge window ax.video_rect reads
+MEDIA_TITLE = 'C12 replay media'  # the page of the Edge window whose media video_pids lists
+MEDIA_SECONDS = 15  # its WAV's length
 # A child process's window beside the test windows (WS_OVERLAPPEDWINDOW | WS_VISIBLE), which takes the foreground; it
 # prints its pid and lives until its stdin closes.
 OTHER_APP = '''
@@ -1096,6 +1101,11 @@ def check_sample(checks, name, params, result):
                   f'fields {[result.get(key) for key in FOCUS_FIELDS]}')
     checks.expect(result.get('camera_active', 'absent') in (True, False, None), f'{name} camera_active',
                   f'camera_active {result.get("camera_active", "absent")!r}')
+    pids = result.get('video_pids', 'absent')
+    checks.expect((pids is None or isinstance(pids, list) and pids == sorted(set(pids)))
+                  and (pids is None or params.get('include_media', True)) and result.get('screen_mode', 'absent')
+                  in (*SCREEN_MODES, None), f'{name} video_pids, only with include_media, and screen_mode',
+                  f'video_pids {pids!r:.200}, screen_mode {result.get("screen_mode", "absent")!r}')
     for key, asked in (('audio_clients', 'include_audio'), ('input_counters', 'include_input'),
                        ('input_idles', 'include_input')):
         if not params.get(asked):
@@ -1611,6 +1621,11 @@ def desktop(exe, checks, window, target):
                   and isinstance(result.get('input_idles'), dict), 'desktop attention.sample audio and input readings',
                   f'audio_clients {result.get("audio_clients")!r:.100}, input_counters {result.get("input_counters")!r}, '
                   f'input_idles {result.get("input_idles")!r}')
+    print(f'note: desktop attention.sample with the second test window in front: video_pids {result.get("video_pids")!r}, '
+          f'screen_mode {result.get("screen_mode")!r}', flush=True)
+    checks.expect(isinstance(result.get('video_pids'), list) and result.get('screen_mode') == 'windowed',
+                  'desktop attention.sample reads the media sessions, and windowed under a window that covers no display',
+                  f'video_pids {result.get("video_pids")!r}, screen_mode {result.get("screen_mode")!r}')
     got = ask('permissions.status')
     print(f'note: desktop permissions.status notifications reads {(got.get("result") or {}).get("notifications")!r}',
           flush=True)
@@ -2723,6 +2738,57 @@ def browser_video(ask, checks, apps):
         checks.expect(window is not None and (got.get('result') or {}).get('rect') in [s['frame'] for s in screens],
                       'desktop ax.video_rect of a fullscreen Edge video page is its display\'s rect',
                       f'answer {got!a:.300}, screens {[s["frame"] for s in screens]}')
+        mode = ask('attention.sample', signals_only=True, include_media=False).get('result', {}).get('screen_mode')
+        print(f'note: attention.sample screen_mode with the fullscreen Edge window in front: {mode!r}', flush=True)
+        checks.expect(mode == 'fullscreen', 'desktop attention.sample screen_mode is fullscreen under a fullscreen Edge window',
+                      f'screen_mode {mode!r}')
+
+
+def tone(path, seconds):
+    """A quiet 440 Hz mono 16-bit WAV of seconds at path."""
+    import math
+    import wave
+    rate = 16000
+    with wave.open(str(path), 'wb') as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(b''.join(struct.pack('<h', int(600 * math.sin(2 * math.pi * 440 * n / rate)))
+                                 for n in range(rate * seconds)))
+
+
+def browser_media(ask, checks, apps):
+    """video_pids: an Edge window of its own (browser_windows) playing a local WAV in a <video> lists its pid; once the
+    media has ended, with the window still open, it is no longer listed."""
+    profile = Path(tempfile.mkdtemp(prefix='c12-browser-'))
+    tone(profile / 'tone.wav', MEDIA_SECONDS)
+    page = profile / 'media.html'
+    page.write_text(f'<!doctype html><title>{MEDIA_TITLE}</title><video src="tone.wav" autoplay controls></video>',
+                    encoding='utf-8')
+    with browser_windows(ask, apps, 'msedge.exe', ['--autoplay-policy=no-user-gesture-required', '--new-window',
+                                                    page.as_uri()], profile) as windows:
+        if windows is None:
+            return
+        started = time.monotonic()
+        listed = ask('windows.list', include_titles=True).get('result', {}).get('windows', [])
+        pid = next((w['pid'] for w in listed if w.get('app_id') == 'msedge.exe' and MEDIA_TITLE in w.get('title', '')),
+                   None)
+        playing = None
+        while time.monotonic() - started < MEDIA_SECONDS - 5:
+            playing = ask('attention.sample', signals_only=True).get('result', {}).get('video_pids')
+            if pid in (playing or []):
+                break
+            time.sleep(0.5)
+        print(f'note: attention.sample while the Edge page {pid} plays: video_pids {playing!r}', flush=True)
+        checks.expect(pid is not None and pid in (playing or []),
+                      'desktop attention.sample video_pids lists the Edge window playing a local WAV',
+                      f'edge window pid {pid}, video_pids {playing!r}')
+        time.sleep(max(0.0, MEDIA_SECONDS + 3 - (time.monotonic() - started)))
+        ended = ask('attention.sample', signals_only=True).get('result', {}).get('video_pids')
+        print(f'note: attention.sample after the Edge page\'s media ended: video_pids {ended!r}', flush=True)
+        checks.expect(isinstance(ended, list) and pid not in ended,
+                      'desktop attention.sample video_pids leaves the Edge window out once its media ended',
+                      f'edge window pid {pid}, video_pids {ended!r}')
 
 
 def browser_tab(exe, checks, target):
@@ -2760,6 +2826,7 @@ def browser_tab(exe, checks, target):
         own_browser(ask, checks, apps, 'chrome.exe', '--new-window', 'about:blank',
                     [{'url_host': None, 'incognito': False}])
         browser_video(ask, checks, apps)
+        browser_media(ask, checks, apps)
     checks.expect(helper.exit_code() == 0, 'browser session exit', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'browser session validate.check', problem)

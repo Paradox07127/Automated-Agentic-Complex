@@ -143,7 +143,9 @@
                  "focus_window_native_role": "str?", "focus_window_subrole": "str?",
                  "camera_active": "bool?", "mic_active": "bool?", "audio_clients": "arr<audio_client>?",
                  "input_counters": "input_counters?", "input_idles": "input_idles?", "video_pids": "arr<int+>?",
-                 "front_gpu_busy": "num?", "capture_indicator": "bool?"},
+                 "front_gpu_busy": "num?", "capture_indicator": "bool?",
+                 "screen_mode": "enum(windowed|fullscreen|exclusive|presentation)?"},
+      "description": "screen_mode：windowed 没有全屏的东西；fullscreen 有全屏的应用（Windows 上也含系统的演示设置）；exclusive 有全屏独占的 Direct3D 程序；presentation 用户打开了 Windows 的演示模式。Windows 读 SHQueryUserNotificationState，每次都读，锁屏、屏保或会话不在控制台时为 null。macOS 没有独占和演示模式的公开读法，只报 windowed 和 fullscreen（前台应用最前的普通窗口盖住一块屏幕），不列窗口的采样（signals_only）为 null。video_pids：macOS 是持有防显示器睡眠断言的应用；Windows 是系统媒体会话（GlobalSystemMediaTransportControlsSessionManager）里正在播放的会话所属窗口的进程，音乐也算（浏览器把每个会话都报成音乐）。Windows 上 capture_indicator 和 front.category 恒为 null：桌面复制、GDI 和未打包应用的 Windows.Graphics.Capture 录屏都不经同意，系统无处可读；应用也没有类别声明。",
       "errors": []
     },
     "presence.watch": {

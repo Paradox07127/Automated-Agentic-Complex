@@ -42,6 +42,7 @@ CONFIDENCE = {
     "assertion": 0.8,  # the front app holds a video playback power assertion
     "path": 0.8,  # the focus window names a session's project
     "game": 0.8,  # the focus app declares itself a game (LSApplicationCategoryType)
+    "exclusive": 0.8,  # a full-screen exclusive Direct3D program runs (Windows' notification state)
     "page": 0.75,  # browser heartbeats: an audible video host, back-and-forth page switches
     "gpu": 0.7,  # a fullscreen front window keeps the GPU busy
     "sound": 0.6,  # without a video signal: a media app or fullscreen browser plays sound and no key is pressed
@@ -332,7 +333,9 @@ def _base_facts(scene):
         scene.flags["typing"] = True
         scene.fact("Keyboard input keeps going", ("user", scene.user["id"]))
     if scene.user is not None and scene.user["doing"] == "sharing":  # user_now's offstage stage holds her then
-        scene.fact("The screen is being shared or recorded", ("user", scene.user["id"]))
+        presenting = (scene.sensed[-1] if scene.sensed else {}).get("screen_mode") == "presentation"
+        scene.fact("Presentation mode is on" if presenting else "The screen is being shared or recorded",
+                   ("user", scene.user["id"]))
     if scene.observation and scene.observation["status"] in OBSERVATION_DEGRADED:
         o = scene.observation
         scene.fact(f"The request to see this window ended {o['status']} ({o.get('reason') or 'no reason'})",
@@ -430,9 +433,14 @@ def _gaming(scene):
         scene.fact(f"{focus.get('app')} is a game", ("focus", focus["id"]), ("user", user["id"]))
         return {"activity": "gaming", "confidence": "game", "subject": focus.get("app")}
     if scene.kind in ("browsing", "media", "video"):
-        return None  # a browser or a player loads the GPU with video as a game does
+        return None  # a browser or a player loads the GPU with video as a game does, or takes the screen exclusively
+    subject = None if focus is None else focus.get("app")
+    if (scene.sensed[-1] if scene.sensed else {}).get("screen_mode") == "exclusive":
+        scene.fact("A full-screen exclusive graphics program is running", ("presence", scene.presence["id"]),
+                   ("user", user["id"]))
+        return {"activity": "gaming", "confidence": "exclusive", "subject": subject}
     scene.fact("The foreground window is fullscreen and the GPU stays busy", ("user", user["id"]))
-    return {"activity": "gaming", "confidence": "gpu", "subject": None if focus is None else focus.get("app")}
+    return {"activity": "gaming", "confidence": "gpu", "subject": subject}
 
 
 def _watching_video(scene):

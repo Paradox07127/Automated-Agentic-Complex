@@ -52,6 +52,16 @@ final class AttentionTests: XCTestCase {
         XCTAssertFalse(Attention.locked(nil))
     }
 
+    /// A front window that covers one of the displays is fullscreen, as the shell's coversDisplay reads it.
+    func testScreenModeIsFullscreenWhenTheFrontWindowCoversADisplay() {
+        let displays = [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 1440, y: 0, width: 1920, height: 1080)]
+        XCTAssertEqual(Attention.screenMode(window: CGRect(x: 1440, y: 0, width: 1920, height: 1080), displays: displays), "fullscreen")
+        XCTAssertEqual(Attention.screenMode(window: CGRect(x: -2, y: -2, width: 1444, height: 904), displays: displays), "fullscreen")
+        XCTAssertEqual(Attention.screenMode(window: CGRect(x: 0, y: 25, width: 1440, height: 875), displays: displays), "windowed")
+        XCTAssertEqual(Attention.screenMode(window: nil, displays: displays), "windowed")
+        XCTAssertEqual(Attention.screenMode(window: CGRect(x: 0, y: 0, width: 1440, height: 900), displays: []), "windowed")
+    }
+
     func testModifiers() {
         let both = Modifiers.json([.maskAlternate, .maskCommand])
         XCTAssertEqual(both as NSDictionary, ["alt": true, "shift": false, "control": false, "meta": true] as NSDictionary)

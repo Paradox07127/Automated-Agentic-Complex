@@ -1,0 +1,16 @@
+{
+  "name": "36_capture_indicator",
+  "platform": "macos",
+  "why": "macOS：菜单栏的录屏指示亮着（外壳据此报 screen_captured），用户在编辑器里打字：共享屏幕，她不开口；活动仍是写代码",
+  "events": [
+    {"t": 0, "every": 2, "until": 60, "kind": "coarse", "body": {"idle_s": 0.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": null, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": true, "screen_mode": "windowed", "user_speaking": false, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "keys_10s": 60, "keys_60s": 360, "switches_60s": 0}}},
+    {"t": 0, "every": 2, "until": 60, "kind": "attention", "body": {"front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 6243, "window_id": 7243, "title": "module_b.py — project-b", "url_host": null}, "mouse": null, "idle_s": 0.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "screen_mode": "windowed", "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "scroll_idle_s": 1.0, "click_idle_s": 1.0, "keys_10s": 60, "keys_60s": 360, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 10, "switches_60s": 0}, "screen_captured": true}},
+    {"t": 62, "every": 2, "until": 80, "kind": "coarse", "body": {"idle_s": 0.3, "locked": false, "asleep": false, "edge": null, "fullscreen": false, "front_video": null, "front_audio_out": false, "front_gpu": 0.05, "camera_active": false, "mic_active": false, "screen_captured": false, "screen_mode": "windowed", "user_speaking": false, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "keys_10s": 60, "keys_60s": 360, "switches_60s": 0}}},
+    {"t": 62, "every": 2, "until": 80, "kind": "attention", "body": {"front": {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 6243, "window_id": 7243, "title": "module_b.py — project-b", "url_host": null}, "mouse": null, "idle_s": 0.3, "locked": false, "asleep": false, "secure_input": false, "fullscreen": false, "camera_active": false, "mic_active": false, "user_speaking": false, "front_audio_out": false, "front_gpu": 0.05, "screen_mode": "windowed", "focus_window": {"role": "AXWindow", "subrole": "AXStandardWindow"}, "input": {"key_idle_s": 0.3, "pointer_idle_s": 0.4, "scroll_idle_s": 1.0, "click_idle_s": 1.0, "keys_10s": 60, "keys_60s": 360, "clicks_10s": 0, "scrolls_30s": 0, "moves_10s": 10, "switches_60s": 0}, "screen_captured": false}}
+  ],
+  "checks": [
+    {"t": 10, "activity": "editing_code", "doing": "sharing", "mode": "coding"},
+    {"t": 60, "activity": "editing_code", "doing": "sharing"},
+    {"t": 80, "activity": "editing_code", "doing": "idle", "mode": "coding"}
+  ]
+}

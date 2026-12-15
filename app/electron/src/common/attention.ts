@@ -35,6 +35,10 @@ export interface InputSnapshot {
 
 export type PresenceEdge = 'lock' | 'unlock' | 'sleep' | 'wake';
 
+/** The helper's `screen_mode`: exclusive and presentation only Windows reads. */
+export type ScreenMode = 'windowed' | 'fullscreen' | 'exclusive' | 'presentation';
+const SCREEN_MODES: readonly string[] = ['windowed', 'fullscreen', 'exclusive', 'presentation'] satisfies ScreenMode[];
+
 /** Null leaves an optional field out of the heartbeat. */
 export interface AttentionSample {
   ts: number;
@@ -58,6 +62,8 @@ export interface AttentionSample {
   frontVideo: boolean | null;
   frontGpu: number | null;
   screenCaptured: boolean | null;
+  /** Absent or null: the helper did not read it. */
+  screenMode?: ScreenMode | null;
   /** Set only on the beat sent for a presence edge. */
   edge: PresenceEdge | null;
   /** The front window's bounds in helper (CG global) coordinates; not sent to agentd. */
@@ -466,6 +472,7 @@ export interface RawAttention {
   videoPids: number[] | null;
   frontGpuBusy: number | null;
   captureIndicator: boolean | null;
+  screenMode: ScreenMode | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -519,6 +526,7 @@ export function decodeAttention(r: Record<string, unknown>): RawAttention {
     videoPids: Array.isArray(r.video_pids) ? r.video_pids.filter((p): p is number => typeof p === 'number') : null,
     frontGpuBusy: num(r.front_gpu_busy),
     captureIndicator: bool(r.capture_indicator),
+    screenMode: typeof r.screen_mode === 'string' && SCREEN_MODES.includes(r.screen_mode) ? r.screen_mode as ScreenMode : null,
   };
 }
 
@@ -584,7 +592,7 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
     input: c.sensed.input, frontAudioOut: c.sensed.frontAudioOut,
     frontVideo: f && raw.videoPids ? raw.videoPids.includes(f.pid) : null,
     frontGpu: f ? raw.frontGpuBusy : null,
-    screenCaptured: c.screenCaptured, edge: null, frontBounds,
+    screenCaptured: c.screenCaptured, screenMode: raw.screenMode, edge: null, frontBounds,
   };
 }
 
@@ -626,7 +634,7 @@ export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownP
   const optional: [string, unknown][] = [
     ['fullscreen', s.fullscreen], ['camera_active', s.cameraActive], ['mic_active', s.micActive], ['user_speaking', s.userSpeaking],
     ['front_audio_out', s.frontAudioOut], ['front_video', s.frontVideo], ['front_gpu', s.frontGpu],
-    ['screen_captured', s.screenCaptured], ['edge', s.edge],
+    ['screen_captured', s.screenCaptured], ['screen_mode', s.screenMode ?? null], ['edge', s.edge],
   ];
   for (const [key, value] of optional) if (value !== null) payload[key] = value;
   payload.focus_window = !frontHidden && s.focusWindow ? { role: s.focusWindow.role, subrole: s.focusWindow.subrole } : null;
@@ -669,7 +677,7 @@ export function coarseBeat(raw: RawAttention, c: CoarseContext, sensing: { input
     front_gpu: f ? raw.frontGpuBusy : null,
     camera_active: raw.cameraActive,
     mic_active: c.callMic,
-    screen_captured: c.screenCaptured, user_speaking: c.userSpeaking,
+    screen_captured: c.screenCaptured, screen_mode: raw.screenMode, user_speaking: c.userSpeaking,
   };
   if (sensing.input && c.input) {
     const i = c.input;

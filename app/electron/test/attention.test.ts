@@ -26,7 +26,7 @@ function reply(over: Record<string, unknown> = {}): Record<string, unknown> {
     audio_clients: [{ pid: 611, app_id: 'com.apple.Safari', name: 'Safari', running_input: false, running_output: true }],
     input_counters: { keys: 120345, left_clicks: 8812, right_clicks: 301, scrolls: 44120, moves: 991203 },
     input_idles: { key: 1.4, pointer: 0.2, scroll: 12, click: 3.5 },
-    video_pids: [611], front_gpu_busy: null, capture_indicator: false,
+    video_pids: [611], front_gpu_busy: null, capture_indicator: false, screen_mode: 'windowed',
     ...over,
   };
 }
@@ -284,7 +284,7 @@ test('payload: the fields, with the optional flags left out while unknown', () =
     mouse: { app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640 },
     idle_s: 1.4, locked: false, asleep: false, focus_role: 'AXTextArea', secure_input: false, fullscreen: false,
     mic_active: true, front_audio_out: false, front_video: false, front_gpu: 0.5,
-    screen_captured: false, edge: 'unlock', focus_window: { role: 'AXWindow', subrole: 'AXStandardWindow' },
+    screen_captured: false, screen_mode: 'windowed', edge: 'unlock', focus_window: { role: 'AXWindow', subrole: 'AXStandardWindow' },
   });
 });
 
@@ -476,7 +476,7 @@ test('PresenceEdges: the same edge on its pair within 2 s goes through once; the
 // ---- The coarse beat
 
 const COARSE_KEYS = ['ts', 'idle_s', 'locked', 'asleep', 'edge', 'fullscreen', 'front_video', 'front_audio_out', 'front_gpu', 'camera_active',
-  'mic_active', 'screen_captured', 'user_speaking', 'input'];
+  'mic_active', 'screen_captured', 'screen_mode', 'user_speaking', 'input'];
 const SNAPSHOT: InputSnapshot = { idles: { key: 1.4, pointer: 0.2, scroll: 12, click: 3.5 }, keys10s: 3, keys60s: 9, clicks10s: 2, scrolls30s: 1,
   moves10s: 5, switches60s: 1, nearClicks10s: 4 };
 
@@ -497,7 +497,7 @@ test('coarseBeat: only the coarse keys whatever the reading holds; input only wh
   assert.ok(Object.keys(on).every((k) => COARSE_KEYS.includes(k)), Object.keys(on).join(' '));
   assert.deepEqual(on, {
     ts: 1763539200.25, idle_s: 1.4, locked: false, asleep: true, edge: 'lock', fullscreen: true, front_video: true, front_audio_out: true,
-    front_gpu: 0.3, camera_active: false, mic_active: true, screen_captured: false, user_speaking: true,
+    front_gpu: 0.3, camera_active: false, mic_active: true, screen_captured: false, screen_mode: 'windowed', user_speaking: true,
     input: { key_idle_s: 1.4, pointer_idle_s: 0.2, keys_10s: 3, keys_60s: 9, switches_60s: 1 },
   });
   for (const s of ['Safari', 'Release notes', 'Bank', 'zoom', '812', '611', 'productivity']) assert.ok(!JSON.stringify(on).includes(s), s);
@@ -507,10 +507,23 @@ test('coarseBeat: only the coarse keys whatever the reading holds; input only wh
 });
 
 test('coarseBeat: unknown fields are null; no front app has no video, GPU or audio out, and is not fullscreen', () => {
-  assert.deepEqual(coarse(reply({ front: null, camera_active: null, mic_active: null, audio_clients: null, video_pids: null })), {
+  assert.deepEqual(coarse(reply({ front: null, camera_active: null, mic_active: null, audio_clients: null, video_pids: null, screen_mode: null })), {
     ts: 1763539200.25, idle_s: 1.4, locked: false, asleep: false, edge: null, fullscreen: false, front_video: null, front_audio_out: null,
-    front_gpu: null, camera_active: null, mic_active: null, screen_captured: null, user_speaking: null,
+    front_gpu: null, camera_active: null, mic_active: null, screen_captured: null, screen_mode: null, user_speaking: null,
   });
+});
+
+test('screen_mode: the helper\'s value goes to the heartbeat and the coarse beat; another value or none is null and left out of the heartbeat', () => {
+  for (const mode of ['windowed', 'fullscreen', 'exclusive', 'presentation']) {
+    assert.equal(sample(textEdit({ screen_mode: mode })).screenMode, mode);
+    assert.equal(payload(sample(textEdit({ screen_mode: mode }))).screen_mode, mode);
+    assert.equal(coarse(textEdit({ screen_mode: mode })).screen_mode, mode);
+  }
+  for (const other of [null, 'kiosk', 3, undefined]) {
+    assert.equal(sample(textEdit({ screen_mode: other })).screenMode, null);
+    assert.equal('screen_mode' in payload(sample(textEdit({ screen_mode: other }))), false);
+    assert.equal(coarse(textEdit({ screen_mode: other })).screen_mode, null);
+  }
 });
 
 test('CallMic: a call app on the mic is a call at once; other mic use only after CALL_MIC_AFTER; this shell alone is none', () => {

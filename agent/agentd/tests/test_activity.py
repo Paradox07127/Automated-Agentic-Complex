@@ -378,7 +378,7 @@ class TypingFromKeysTest(unittest.TestCase):
         self.ledger = {**NOTES, "pid": 14, "window_id": 7, "title": "2026"}
         self.user = UserNow(clock=lambda: self.now)
 
-    COARSE = ("mic_active", "camera_active", "screen_captured", "front_video", "fullscreen", "front_gpu")
+    COARSE = ("mic_active", "camera_active", "screen_captured", "front_video", "fullscreen", "front_gpu", "screen_mode")
 
     def beats(self, count, front=None, idle_s=3.0, **sensed):
         """count beats one second apart, to attention and to user_now; `input` overrides QUIET, other keyword
@@ -477,6 +477,24 @@ class TypingFromKeysTest(unittest.TestCase):
         self.assertEqual(self.scene(fullscreen=True)["activity"], "editing_code")
         self.beats(10, fullscreen=True, front_gpu=0.8, front_video=True)  # a video decode loads the GPU as well
         self.assertEqual(self.scene(fullscreen=True)["activity"], "watching_video")
+
+    def test_an_exclusive_fullscreen_program_is_gaming_but_not_a_browser_in_one(self):
+        self.beats(6, front=self.ledger, fullscreen=True, screen_mode="exclusive")
+        result = self.scene(fullscreen=True)
+        self.assertEqual((result["activity"], result["confidence"], result["can_interrupt"]), ("gaming", 0.8, False))
+        self.assertIn("A full-screen exclusive graphics program is running", [f["text"] for f in result["facts"]])
+        browser = {"app": "Microsoft Edge", "bundle_id": "msedge.exe", "pid": 15, "window_id": 8, "title": "Video"}
+        self.setUp()
+        self.beats(6, front=browser, fullscreen=True, screen_mode="exclusive")
+        self.assertEqual(self.scene(fullscreen=True)["activity"], "browsing")
+
+    def test_presentation_mode_holds_her_as_sharing_does(self):
+        self.beats(3, front=self.ledger, input={}, screen_mode="presentation")
+        result = self.scene()
+        self.assertEqual((result["activity"], result["can_interrupt"]), ("unknown", False))
+        self.assertIn("Presentation mode is on", [f["text"] for f in result["facts"]])
+        self.beats(1, front=self.ledger, input={}, screen_mode="fullscreen")
+        self.assertNotIn("Presentation mode is on", [f["text"] for f in self.scene()["facts"]])
 
     def test_screen_capture_is_no_meeting_but_still_holds_her(self):
         keys = {"keys_10s": 12, "keys_60s": 12, "key_idle_s": 0.3}

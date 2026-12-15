@@ -25,9 +25,11 @@ enum Attention {
         let ids = Windows.BundleIds()
         let frontApp = signalsOnly && !media ? nil : DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication }
         var front: [String: Any]?
+        var mode: String?
         if !signalsOnly, let app = frontApp {
             let pid = app.processIdentifier
             let window = windows.first { $0.pid == pid }
+            mode = screenMode(window: window?.bounds, displays: displays())
             front = self.front(pid: pid, name: app.localizedName, appId: app.bundleIdentifier,
                                window: window.map { Windows.json($0, titles: titles, ids: ids) } ?? NSNull(), category: category(app),
                                focusedWindowTitle: titles ? .some(AX.trusted ? AXOps.focusedWindow(pid)?.title : nil) : nil)
@@ -48,6 +50,7 @@ enum Attention {
             "video_pids": JSON.optional(media ? videoPids()?.sorted().map(Int.init) : nil),
             "front_gpu_busy": JSON.optional(media ? frontApp.flatMap { gpuBusy(pid: $0.processIdentifier) } : nil),
             "capture_indicator": JSON.optional(media ? captureIndicatorShown() : nil),
+            "screen_mode": JSON.optional(mode),
         ]
         if media && flag(params, "include_audio") { result["audio_clients"] = JSON.optional(Devices.audioClients()) }
         if flag(params, "include_input") {
@@ -75,6 +78,21 @@ enum Attention {
                                     "category": JSON.optional(category)]
         if let focusedWindowTitle { front["focused_window_title"] = JSON.optional(focusedWindowTitle) }
         return front
+    }
+
+    /// `screen_mode`: fullscreen when the front app's front-most window covers a display, as the shell's coversDisplay
+    /// reads it. macOS has no public reading of another app's exclusive or presentation mode.
+    static func screenMode(window: CGRect?, displays: [CGRect]) -> String {
+        guard let window else { return "windowed" }
+        return displays.contains { window.contains($0) } ? "fullscreen" : "windowed"
+    }
+
+    private static func displays() -> [CGRect] {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [] }
+        return ids.prefix(Int(count)).map { CGDisplayBounds($0) }
     }
 
     /// LSApplicationCategoryType, read once per bundle id.

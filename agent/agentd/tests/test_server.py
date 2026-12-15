@@ -122,8 +122,9 @@ class UserRoutesTest(unittest.TestCase):
             self.server.privacy_config = policy
             policy.write_text('{"sense_input_counts": true}', encoding="utf-8")
             base = {"ts": time.time(), "idle_s": 0}
-            for fields in ({"ts": True}, {"idle_s": -1}, {"edge": "open"}, {"front_gpu": 1.1},
-                           {"input": {"keys_10s": True}}, {"input": {"clicks_10s": 1}}, {"input": []}):
+            for fields in ({"ts": True}, {"idle_s": -1}, {"edge": "open"}, {"front_gpu": 1.1}, {"screen_mode": "kiosk"},
+                           {"screen_mode": True}, {"input": {"keys_10s": True}}, {"input": {"clicks_10s": 1}},
+                           {"input": []}):
                 with self.subTest(fields=fields):
                     self.assertEqual(self.request("POST", "/user/coarse", {**base, **fields}),
                                      (400, {"error": "invalid_coarse"}))
@@ -3752,11 +3753,12 @@ class AttentionServerTest(FeedServerCase):
         good = {"input": {"key_idle_s": 0.5, "pointer_idle_s": 0, "scroll_idle_s": 3.2, "click_idle_s": 9,
                           "keys_10s": 12, "keys_60s": 40, "clicks_10s": 1, "scrolls_30s": 0, "moves_10s": 30,
                           "switches_60s": 2, "near_clicks_10s": 0},
-                "front_audio_out": False, "edge": "unlock"}
+                "front_audio_out": False, "edge": "unlock", "screen_mode": "presentation"}
         self.assertEqual(self.beat(now, "Code", "x", **good), (200, {}))
-        self.assertEqual(self.beat(now + 1, "Code", "x", edge=None, front_audio_out=None, input={}), (200, {}))
+        self.assertEqual(self.beat(now + 1, "Code", "x", edge=None, front_audio_out=None, input={}, screen_mode=None),
+                         (200, {}))
         for extra in ({"input": {"keys_10s": -1}}, {"input": {"keys_10s": True}}, {"input": [1]},
-                      {"front_audio_out": 1}, {"edge": "logout"}):
+                      {"front_audio_out": 1}, {"edge": "logout"}, {"screen_mode": "kiosk"}):
             with self.subTest(extra=extra):
                 self.assertEqual(self.beat(now + 2, "Code", "x", **extra), (400, {"error": "invalid_attention"}))
         front = {"app": "Code", "bundle_id": "x.Code", "pid": 1, "window_id": 3, "title": "x"}
