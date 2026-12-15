@@ -256,6 +256,26 @@ class TurnContextTests(unittest.TestCase):
         self.prepare('好')
         self.assertNotIn('just read as its controls', self.sessions[-1].calls[-1]['prompt'])
 
+    def test_guide_examples_follow_a_control_tree_and_stay_out_of_the_system_prompt(self):
+        card = self.server.characters.load_card('aster')
+        guide = [{'scene': 'guide', 'live': f'窗口 {n}\n1 window 设置\n\t2 button 保存', 'user': f'怎么保存 {n}',
+                  'reply': f'[intent:explain][point:#2]这里，第 {n} 个。'} for n in range(4)]
+        controls = 'app com.example.notes | window 4 | snapshot s1\n1 window 笔记\n\t2 button 新建'
+        with patch.object(self.server.characters, 'load_card', return_value={**card, 'examples': card['examples'] + guide}):
+            self.prepare('新建在哪', controls=controls)
+            call = self.sessions[-1].calls[-1]
+            tree = call['prompt'].index('\t2 button 新建')
+            shown = [call['prompt'].find(f'怎么保存 {n}') for n in range(4)]
+            self.assertTrue(tree < shown[0] < shown[1] < shown[2], shown)
+            self.assertEqual(shown[3], -1)  # at most three
+            self.prepare('今天天气怎么样')
+            plain = self.sessions[-1].calls[-1]
+        self.assertNotIn('怎么保存', plain['prompt'])
+        for system in (call['system_prompt'], plain['system_prompt']):
+            self.assertNotIn('怎么保存', system)
+            self.assertIn(card['examples'][0]['reply'], system)
+        self.assertEqual(call['system_prompt'], plain['system_prompt'])
+
     def test_reply_to_quotes_her_line_or_thought_through_egress(self):
         from character.proactive_log import ProactiveLog
         self.server.proactive_log = ProactiveLog(self.db)

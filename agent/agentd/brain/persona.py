@@ -24,6 +24,8 @@ POINT_RULE = ("When this turn's material holds the user's window as its controls
               "user where something is: put [point:#number] at the start of the sentence that talks about it, the number "
               "being the one that starts that control's line. At most 6 per reply, and none when you are not sure which "
               "line it is; without such a window in the material, write no [point:] marker.")
+GUIDE = "guide"  # an example's scene: showing the user around a window whose control tree the turn's material holds
+GUIDE_EXAMPLES = 3
 # How the character reads an event cue (cue); {user} is prompt_user(card).
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
@@ -110,6 +112,19 @@ def validate_i18n(card):
                 raise ValueError("persona card i18n examples must map user and reply, and live to a string")
 
 
+def _example(card, e):
+    """One example as an <example> block; live: the Context line it answers from, a reply naming only what that gives."""
+    return (f"<example>\n{'Context: ' + e['live'] + chr(10) if 'live' in e else ''}"
+            f"{card.get('user_title', 'User')}: {e['user']}\n{card['name']}: {e['reply']}\n</example>")
+
+
+def render_guide_examples(card):
+    """The first GUIDE_EXAMPLES of card's examples with scene GUIDE, as render_persona writes examples; "" without any.
+    render_persona leaves every example with a scene out: these go in the material of a turn that holds a window's
+    control tree, so the cached system prompt stays the same from turn to turn."""
+    return "\n".join(_example(card, e) for e in [e for e in card["examples"] if e.get("scene") == GUIDE][:GUIDE_EXAMPLES])
+
+
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False):
     """motion: True adds MOTION_RULE after INTENT_RULE, "game" adds GAME_MOTION_RULE when there are motion_phrases;
     motion_phrases: the English phrases of the character's game gestures, listed after either rule.
@@ -136,13 +151,11 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
         "do_dont": "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card["do_dont"]),
         "canon": card["canon"],
         "markers": INTENT_RULE + "\n" + EMOTION_RULE + (motion_rule if motion else "") + "\n" + POINT_RULE,
-        # live: the Context line an example answers from; a reply names only what it gives
-        "examples": "\n".join(f"<example>\n{'Context: ' + e['live'] + chr(10) if 'live' in e else ''}"
-                              f"{card.get('user_title', 'User')}: {e['user']}\n{name}: {e['reply']}\n</example>" for e in card["examples"]),
+        "examples": "\n".join(_example(card, e) for e in card["examples"] if "scene" not in e),
     }
     if "familiarity_rules" in card:  # the one optional section: how she brings up what she remembers
         body["familiarity_rules"] = card["familiarity_rules"]
-    if not card["examples"]:
+    if not body["examples"]:
         del body["examples"]
     at = SECTIONS.index("relationship") + 1
     keys = [key for key in (*SECTIONS[:at], "familiarity_rules", *SECTIONS[at:-1], "markers", "examples") if key in body]

@@ -150,9 +150,11 @@ class SemanticTests(unittest.TestCase):
             system = self.sessions[-1].calls[0]['system_prompt']
             for kept in (f'<identity>\n{card["identity"]}\n</identity>', f'<personality>\n{card["personality"]}\n</personality>',
                          '- Short, dry sentences.', 'Noted.', 'English', '<examples>', '你好，今天先做哪件事？',
-                         f'<reply_style>\n{card["post_history_instructions"]}\n</reply_style>'):
+                         f'<reply_style>\n{card["post_history_instructions"]}\n</reply_style>',
+                         f'<do_dont>\n- Do: {card["do_dont"][0]["do"]}\n  Don\'t: {card["do_dont"][0]["dont"]}',
+                         f'<does_not_know>\n{card["knowledge"]["does_not_know"]}\n</does_not_know>'):
                 self.assertIn(kept, system)
-            for dropped in ('<canon>', '<markers>', '<knowledge>', '<do_dont>', '<personal_assistant>',
+            for dropped in ('<canon>', '<markers>', '<knowledge>', card['knowledge']['knows'], '<personal_assistant>',
                             '[motion:', '[intent:', card['tone_rules'][0]):
                 self.assertNotIn(dropped, system)
             self.c.settings.save({'reply_language': 'harness'})
@@ -161,6 +163,16 @@ class SemanticTests(unittest.TestCase):
             self.assertIn(f'<tone_rules>\n- {card["tone_rules"][0]}', system)
             for language in ('English', 'Chinese', 'Japanese'):
                 self.assertNotIn(language, system)
+
+    def test_a_thought_persona_without_do_dont_or_knowledge_leaves_those_sections_out(self):
+        card = {k: v for k, v in self.server.characters.load_card('aster').items() if k not in ('do_dont', 'knowledge')}
+        with patch.object(self.server.characters, 'load_card', return_value=card):
+            self.c.semantic.run('thought', '<thought>Return JSON.</thought>', {})
+        system = self.sessions[-1].calls[0]['system_prompt']
+        self.assertIn(f'<identity>\n{card["identity"]}\n</identity>', system)
+        self.assertIn('<examples>', system)
+        for dropped in ('<do_dont>\n', '<does_not_know>\n'):
+            self.assertNotIn(dropped, system)
 
     def test_json_purposes_write_their_text_in_the_reply_language(self):
         self.c.settings.save({'reply_language': 'ja'})

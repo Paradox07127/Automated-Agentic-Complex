@@ -3,7 +3,7 @@ import json
 
 from brain.egress import redact
 from brain.language import SYSTEM_RULE
-from brain.persona import catchphrases_in, prompt_user, render_persona
+from brain.persona import catchphrases_in, prompt_user, render_guide_examples, render_persona
 from character_agent.services import worklog_digest
 from character_agent.services.personal import PERSONAL_INSTRUCTIONS
 from infra.platform import USER_MACHINE
@@ -40,6 +40,16 @@ MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, 
 # Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
 CATCHPHRASE_REPLIES = 3
 CATCHPHRASE_NOTE = "Catchphrases in your last {} replies: {}. Leave them out of this reply."
+
+CONTROLS_NOTE = "\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n"
+GUIDE_NOTE = ("\nHow you show someone around a window, from your examples (your voice and length only: their windows and "
+              "numbers are not this one):\n")
+
+
+def controls_material(card, controls):
+    """The turn material of a window's control tree (daemon.turns), with card's guide examples after it."""
+    guide = render_guide_examples(card)
+    return CONTROLS_NOTE + controls + (GUIDE_NOTE + guide if guide else "")
 
 
 def foreground_instructions(offered):
@@ -127,7 +137,7 @@ def _egressed(history, egress):
 
 
 def assemble_turn_context(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                          source, side, resume_run_id, lore, egress):
+                          source, side, resume_run_id, lore, egress, card):
     """Build turn context string, knowledge service, and outside-context runtime directives."""
     used = []
     directives = []
@@ -151,7 +161,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                 break
     context = server.context(text, wait, refused, used, now=turn_started, window=not held, directives=directives)
     if trace.get('controls'):  # the look's window as a control snapshot (daemon.turns), whose lines she can point at
-        context += "\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n" + trace['controls']
+        context += controls_material(card, trace['controls'])
     if not side and not resume_run_id and server.history:
         asked = controller.interactions.pending_questions(server.history.conversations.active)
         if asked:
@@ -286,7 +296,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         json.dumps(missed, ensure_ascii=False) if missed else None
     context, knowledge, directives = assemble_turn_context(
         controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-        source, side, resume_run_id, lore, egress)
+        source, side, resume_run_id, lore, egress, card)
     if scope_id:
         scope = controller.workspace.get_scope(scope_id)
         names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]

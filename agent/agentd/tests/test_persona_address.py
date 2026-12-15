@@ -10,7 +10,8 @@ import support  # noqa: F401
 
 from brain import characters  # noqa: E402
 from brain.markers import INTENTS  # noqa: E402
-from brain.persona import EMOTION_RULE, INTENT_RULE, POINT_RULE, addressed, render_brief_persona, render_persona  # noqa: E402
+from brain.persona import (EMOTION_RULE, INTENT_RULE, POINT_RULE, addressed, render_brief_persona,  # noqa: E402
+                           render_guide_examples, render_persona)
 from character.gate import Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
@@ -66,6 +67,17 @@ class RenderTest(unittest.TestCase):
         self.assertIn("<examples>\n<example>\nUser: Morning.\n示例甲: Morning. Slept well?\n</example>\n</examples>", text)
         self.assertNotIn(card()["examples"][0]["reply"], text)
         self.assertIn(card()["examples"][0]["reply"], render_persona(card(i18n={"en": {"examples": english}})))
+
+    def test_guide_examples_render_apart_from_the_persona(self):
+        guide = [{"scene": "guide", "live": "1 window 设置\n\t2 button 保存", "user": f"保存在哪 {n}",
+                  "reply": "[intent:explain][point:#2]这里。"} for n in range(4)]
+        plain = card()
+        self.assertEqual(render_persona({**plain, "examples": plain["examples"] + guide}), render_persona(plain))
+        self.assertEqual(render_guide_examples(plain), "")
+        shown = render_guide_examples({**plain, "user_title": "博士", "examples": plain["examples"] + guide})
+        self.assertEqual(shown.count("<example>"), 3)
+        self.assertTrue(shown.startswith("<example>\nContext: 1 window 设置\n\t2 button 保存\n博士: 保存在哪 0\n"))
+        self.assertNotIn("保存在哪 3", shown)
 
     def test_a_reply_language_entry_names_her_and_the_user(self):
         entry = {"name": "VoiceA", "user_title": "Endmin", "examples": [{"user": "Morning.", "reply": "Morning."}]}

@@ -60,20 +60,25 @@ def room(limit, reply):
 
 
 def thought_persona(card):
-    """Who she is and how she talks, for a line shown as her bubble: her first THOUGHT_EXAMPLES examples without
-    markers, no canon, markers or motion."""
+    """Who she is and how she talks, for a line shown as her bubble: her do_dont, what she does not know, her first
+    THOUGHT_EXAMPLES examples without markers; no canon, markers or motion."""
     tone = "\n".join(f"- {rule}" for rule in card["tone_rules"])
     phrases = "\n".join(f"- {c['phrase']}: {c['when']}" for c in card["catchphrases"])
+    rules = "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card.get("do_dont", ()))
+    unknown = card.get("knowledge", {}).get("does_not_know")
     examples = "\n".join(f"<example>\n{card.get('user_title', 'User')}: {e['user']}\n{card['name']}: "
                          f"{MARKER.sub('', e['reply']).strip()}\n</example>" for e in card["examples"][:THOUGHT_EXAMPLES])
     style = card.get("post_history_instructions")
     return (f"You are {card['name']}, the desktop character on {USER_MACHINE}" + (f"; you call the user {card['user_title']}" if 'user_title' in card else "") + ".\n"
             f"<identity>\n{card['identity']}\n</identity>\n<personality>\n{card['personality']}\n</personality>\n"
             f"<tone_rules>\n{tone}\n</tone_rules>\n<catchphrases>\n{phrases}\n</catchphrases>\n"
+            + (f"<do_dont>\n{rules}\n</do_dont>\n" if rules else "")
+            + (f"<does_not_know>\n{unknown}\n</does_not_know>\n" if unknown else "")
             + (f"<examples>\n{examples}\n</examples>\n" if examples else "")
             + (f"<reply_style>\n{style}\n</reply_style>\n" if style else "")
-            + "A catchphrase comes up only now and then, in the situation it names. The examples show your voice, tone and "
-            "reactions only; never repeat one.")
+            + "A catchphrase comes up only now and then, in the situation it names. <do_dont> gives the direction, not the "
+            "words; what <does_not_know> names you don't know. The examples show your voice, tone and reactions only; never "
+            "repeat one.")
 
 
 def failure_code(event, fallback):
