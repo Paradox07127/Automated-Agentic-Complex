@@ -270,13 +270,13 @@ describe('onboarding page', () => {
     await waitFor(() => expect(asked.filter((k) => k === 'status').length).toBeGreaterThan(before));
   });
 
-  it('offers the voice model with its size; 下载 starts it, 取消 stops it, and a restart of the backend goes on with it', async () => {
+  it('offers the voice base model with its size; 下载 starts it, 取消 stops it, and a restart of the backend goes on with it', async () => {
     const opts: { base: Record<string, unknown> } = { base: ABSENT };
     install({}, opts);
     mount();
     await toChar();
     await toStep(4);
-    const row = await screen.findByRole('group', { name: '语音模型' });
+    const row = await screen.findByRole('group', { name: '语音底模' });
     await waitFor(() => expect(row.textContent).toContain('约 2.6 GB'));
     fireEvent.click(within(row).getByRole('button', { name: '下载' }));
     await waitFor(() => expect(row.textContent).toContain('已下载 659 MB / 2.6 GB'));
@@ -289,13 +289,13 @@ describe('onboarding page', () => {
     expect(basePosts).toEqual(['/voice/base/retry', '/voice/base/retry', '/voice/base/cancel']);
   });
 
-  it('shows the voice provider instead while it needs no voice model', async () => {
+  it('shows the voice provider instead while it needs no voice base model', async () => {
     install();
     mount();
     await toChar();
     await toStep(4);
     await screen.findByRole('group', { name: '语音状态' });
-    expect(screen.queryByRole('group', { name: '语音模型' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '语音底模' })).toBeNull();
     expect(basePosts).toEqual([]);
   });
 

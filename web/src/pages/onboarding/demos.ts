@@ -11,11 +11,11 @@ export const demos: Demo[] = [
   { name: 'chat-local', params: { demo: 'chat-local', plugins: 'light_ai,voice,harness_bridge' } }, // 本机的 Codex：模型和思考强度
   { name: 'chat-login', params: { demo: 'chat-login', plugins: 'light_ai,voice,harness_bridge' } }, // 本机的 Codex 还没有登录
   { name: 'agentd-off', params: { demo: 'agentd-off' } }, // 后台没有运行
-  { name: 'voice', params: { demo: 'voice' } }, // 声音：语音模型没下载，麦克风没允许、输入监控没问过
-  { name: 'voice-loading', params: { demo: 'voice-loading' } }, // 正在下载语音模型
+  { name: 'voice', params: { demo: 'voice' } }, // 声音：语音底模没下载，麦克风没允许、输入监控没问过
+  { name: 'voice-loading', params: { demo: 'voice-loading' } }, // 正在下载语音底模
   { name: 'voice-nochar', params: { demo: 'voice-nochar' } }, // 还没有角色
   { name: 'voice-novoice', params: { demo: 'voice-novoice' } }, // 她没有声线
-  { name: 'voice-granted', params: { demo: 'voice-granted' } }, // 语音模型和两项权限都好了
+  { name: 'voice-granted', params: { demo: 'voice-granted' } }, // 语音底模和两项权限都好了
   { name: 'done', params: { demo: 'done' } }, // 完成
   { name: 'done-todo', params: { demo: 'done-todo' } }, // 还有没完成的项
   { name: 'light', params: { theme: 'light' } },

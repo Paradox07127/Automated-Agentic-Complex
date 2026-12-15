@@ -55,7 +55,7 @@ python3 -I tools/dev/dev_console.py --release-renderer
 
 Ctrl-C 先停外壳（外壳按顺序停渲染器、agentd 和 helper），再停 vite。
 
-config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支持目录，跨次保留）。每次启动重算 `agentd_dir`、`python`（主检出的 `agent/.venv`）、`agentd_port`（`48790`）、`support_dir`、`agentd_state_dir`（`.local/cache/dev-console/agentd-state`）、`character_catalog`（开发控制台自己的角色库副本，见下）、`avatar_app` 和 `avatar_executable`，别的设置保留。没写的感知和分享类开关按关补上，没写 `services` 时三个外置服务都是关闭，和打包 app 的默认值一样。每次启动外壳前，开发控制台用 `tools/dev/voice_engine.py` 把内置语音引擎（`gsv_server` 和它的文本前端）放到 `.local/cache/dev-console/voice-engine/`，并写进 config.json 的 `gsv_server` 和 `gsv_sidecar_script`：带声线的角色用它出声，语音模型在「首次设置」或「设置」里下载。引擎编不出来时这两项不写，角色只出文字；要用外置服务，在「设置 › 功能」里选对应服务的接法并填地址，之后保留。端口是已装 app 的 `48800`、目录落在已装 app 的数据目录里，或外壳参数里有 `--config` 时，开发控制台报错退出。
+config.json 在主检出的 `.local/cache/dev-console/support/`（外壳的支持目录，跨次保留）。每次启动重算 `agentd_dir`、`python`（主检出的 `agent/.venv`）、`agentd_port`（`48790`）、`support_dir`、`agentd_state_dir`（`.local/cache/dev-console/agentd-state`）、`character_catalog`（开发控制台自己的角色库副本，见下）、`avatar_app` 和 `avatar_executable`，别的设置保留。没写的感知和分享类开关按关补上，没写 `services` 时三个外置服务都是关闭，和打包 app 的默认值一样。每次启动外壳前，开发控制台用 `tools/dev/voice_engine.py` 把内置语音引擎（`gsv_server` 和它的文本前端）放到 `.local/cache/dev-console/voice-engine/`，并写进 config.json 的 `gsv_server` 和 `gsv_sidecar_script`：带声线的角色用它出声，语音底模在「首次设置」或「设置」里下载。引擎编不出来时这两项不写，角色只出文字；要用外置服务，在「设置 › 功能」里选对应服务的接法并填地址，之后保留。端口是已装 app 的 `48800`、目录落在已装 app 的数据目录里，或外壳参数里有 `--config` 时，开发控制台报错退出。
 
 日志在主检出的 `.local/cache/dev-console/`：`web.log`、`shell.log`（构建步骤和 Electron 的输出），以及外壳支持目录下的 `support/logs/companion.log`（页面来源记作 `DEV_WEB …`）、`agentd.log`、`avatar.log`（渲染器）和 `helper.log`。开发控制台里都能看。
 
