@@ -68,6 +68,7 @@ class TurnsMixin:
             return 409, {"error": "switching"}
         with self._announce_lock:  # nothing slotted before the user's input is voiced after it
             self._announce_slots.clear()
+        self.guide.clear("user_spoke")
         if self.proactive is not None:
             self.proactive.said(reply_to)
         if self.proactive_log is not None:
@@ -134,9 +135,11 @@ class TurnsMixin:
                     trace['quote'] = quote
                 if reply_to:
                     trace['reply_to'] = reply_to
+                controls = None  # desktop_observe's target of the window this line looks at
                 if look or look_window:
                     body["command"] = "look"
                     if self.capture is not None:
+                        controls = None if self.screen_paused() else self._controls_target(look_window)
                         code, looked = self.look(window=look_window)
                         if code == 202:
                             wait = looked["request_id"]
@@ -153,7 +156,7 @@ class TurnsMixin:
                 self._look = wait
                 options = {"remember": remember, "voice_timing": voice_timing, "scope_id": scope_id,
                            "expected_outputs": expected_outputs, "resume_run_id": resume_run_id, "side": side,
-                           "read_url": read_url}
+                           "read_url": read_url, "controls": controls}
                 body.update(run_id=line_id, runtime=status["backend"])
                 if not remember:
                     body["runtime_reason"] = "temporary_read_only"
@@ -213,6 +216,15 @@ class TurnsMixin:
             self._refused = {"request_id": None, "state": looked["status"],
                              "detail": looked.get("reason") or looked["error"], "at": time.time()}
         return status, looked
+
+    def _controls_target(self, window):
+        """desktop_observe's target of look_window, else of the focus window; None when its process is unknown."""
+        focus = self.capture.focus() or {}
+        if window is None or "pid" not in window and focus.get("window_id") == window["window_id"]:
+            window = focus
+        if not window.get("pid") or not window.get("window_id"):
+            return None
+        return {"pid": window["pid"], "window_id": window["window_id"]}
 
     def start_line(self, line_id, text, recheck=None, reason=None, source="proactive", material=None, gift=None,
                    conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None):
@@ -284,9 +296,11 @@ class TurnsMixin:
 
     def _run_character_line(self, line_id, text, cancel, generation, wait=None, refused=None, source="text", trace=None,
                             remember=True, voice_timing=None, scope_id=None, expected_outputs=None, resume_run_id=None,
-                            recheck=None, reason=None, side=False, on_voiced=None, read_url=None):
+                            recheck=None, reason=None, side=False, on_voiced=None, read_url=None, controls=None):
         """The harness runs outside the delivery lock; only its completed reply enters the speech pipeline.
-        side: a side line (see say), whose cancel is in _side_lines until this returns."""
+        side: a side line (see say), whose cancel is in _side_lines until this returns.
+        controls: the desktop_observe target of the window the line looks at; a snapshot of it with enough lines
+        stands in for the look, and its lines can be pointed at."""
         started = time.monotonic()
         traced = TURN_TRACE.set(trace["trace_id"])
         trace["agent_line"] = True
@@ -303,6 +317,11 @@ class TurnsMixin:
             if motion_service_available(self):  # its text encoder loads while the model writes the reply
                 self.motion.warm(effective(self)["motion"]["driver"])
             looked = time.monotonic()
+            if controls is not None and plugins.on("screen_reading"):
+                read = self.guide.observe(controls)
+                if read is not None and not self._stale(cancel, generation):
+                    trace["snapshot_id"], trace["controls"] = read
+                    wait = refused = None  # the line does not wait for the window's text or image
             if wait is not None:
                 wait = self._await_look(wait, cancel, generation, cancel.wait)
                 seen = self.capture.result(wait)
@@ -473,6 +492,7 @@ class TurnsMixin:
             last_clause = None  # (speech_id, whether it got a clause_intent) of the latest clause voiced
             changed = False  # a fact this line was made from changed before one of its clauses was voiced
             shown_intent = False  # this line's one shown-only clause_intent went out
+            framed = 0  # count of element markers a text-only line already framed
             performed = 0  # count of motion markers already dispatched
             policy = "clause_end" if source == "proactive" else "immediate"
             agent = self.character_agent
@@ -538,6 +558,9 @@ class TurnsMixin:
                     speech_id = relay.add_clause(utterance, clause)
                     if speech_id is not None:
                         self._speech_requested(trace, speech_id, line_id, clause)
+                        pointed = [element for at, element in markers.elements if start <= at < end]
+                        if pointed and trace.get("snapshot_id"):  # framed once the clause starts playing
+                            self.guide.cue(speech_id, trace["snapshot_id"], pointed)
                         intent, emotion = cue(start, end)
                         last_clause = (speech_id, intent is not None)
                         if intent is not None:
@@ -553,8 +576,8 @@ class TurnsMixin:
 
             def show(text):
                 """A line shown only as text: text_line started at its first visible text, then its shown_cue as its
-                clause_intent, so the host's body talks with the words."""
-                nonlocal shown, shown_intent
+                clause_intent, so the host's body talks with the words; each line it points at framed as it shows."""
+                nonlocal shown, shown_intent, framed
                 if utterance is not None or not (self.speech is None or trace.get("held") or self._text_only(source)) \
                         or self._stale(cancel, generation):
                     return
@@ -564,6 +587,10 @@ class TurnsMixin:
                 if shown is None and text.strip():
                     shown = 0
                     self._text_line(line_id, generation, trace["trace_id"])
+                if shown is not None and trace.get("snapshot_id"):
+                    for _, element in markers.elements[framed:]:
+                        self.guide.show(trace["snapshot_id"], element)
+                    framed = len(markers.elements)
                 cued = shown_cue(False) if shown is not None and intents and not shown_intent else None
                 if cued is not None:
                     shown_intent = True
@@ -691,6 +718,11 @@ class TurnsMixin:
                     and not self._stale(cancel, generation):
                 self._clause_intent(line_id, *shown_cue(True), generation, trace["trace_id"], None)  # shown only
             self._line(trace, *tail[:3], cancel, generation, source, final=True, error=error, reason=reason)
+            if trace.get("snapshot_id"):
+                if state == "completed":
+                    self.guide.settle()
+                else:
+                    self.guide.clear(state)
             if shown is not None and state == "completed":
                 shown = min(TEXT_HOLD_MAX_MS, TEXT_HOLD_MS * len(words))
             if utterance is None and words and not error and not self._stale(cancel, generation):

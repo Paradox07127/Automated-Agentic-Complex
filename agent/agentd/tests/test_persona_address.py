@@ -10,7 +10,7 @@ import support  # noqa: F401
 
 from brain import characters  # noqa: E402
 from brain.markers import INTENTS  # noqa: E402
-from brain.persona import EMOTION_RULE, INTENT_RULE, addressed, render_brief_persona, render_persona  # noqa: E402
+from brain.persona import EMOTION_RULE, INTENT_RULE, POINT_RULE, addressed, render_brief_persona, render_persona  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
@@ -38,7 +38,8 @@ class RenderTest(unittest.TestCase):
     def test_the_intent_rule_comes_from_the_engine(self):
         text = render_persona({key: value for key, value in card(markers="CARD RULE").items() if key != "markers"})
         rule = text.split("<markers>\n", 1)[1].split("\n</markers>", 1)[0]
-        self.assertEqual(rule, INTENT_RULE + "\n" + EMOTION_RULE)
+        self.assertEqual(rule, INTENT_RULE + "\n" + EMOTION_RULE + "\n" + POINT_RULE)
+        self.assertIn("[point:#", POINT_RULE)
         for intent in INTENTS:
             self.assertIn(intent, rule)
         self.assertNotIn("CARD RULE", render_persona(card(markers="CARD RULE")))

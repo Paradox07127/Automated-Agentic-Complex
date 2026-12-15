@@ -146,6 +146,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
                 held = True
                 break
     context = server.context(text, wait, refused, used, now=turn_started, window=not held, directives=directives)
+    if trace.get('controls'):  # the look's window as a control snapshot (daemon.turns), whose lines she can point at
+        context += "\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n" + trace['controls']
     if not side and not resume_run_id and server.history:
         asked = controller.interactions.pending_questions(server.history.conversations.active)
         if asked:

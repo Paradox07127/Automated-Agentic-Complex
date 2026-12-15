@@ -106,6 +106,16 @@ test('an empty list makes no window and starts no timer; a list makes one, its c
   assert.equal(o.overlay.open, false);
 });
 
+test('a pointer without `from` flies from the top half of her figure', () => {
+  const o = overlayWith();
+  o.overlay.set(read([{ id: 'p1', kind: 'pointer', rect: { x: 100, y: 125, width: 200, height: 50 } }]));
+  o.call('annotate.onState', 1);
+  // Her figure 700,300 180×280 in AppKit points is 320 down from the top: its top half's center 790,390 global, page y 365.
+  assert.deepEqual(o.pushed, [{ annotations: [{ id: 'p1', kind: 'pointer', rect: { x: 100, y: 100, width: 200, height: 50 },
+    from: { x: 790, y: 365 }, drawMs: 300 }] }]);
+  o.overlay.stop();
+});
+
 test('only the close buttons the page reports take the pointer', () => {
   const o = overlayWith();
   o.overlay.set(BOX);

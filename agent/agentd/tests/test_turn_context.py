@@ -247,6 +247,15 @@ class TurnContextTests(unittest.TestCase):
         self.prepare('今天天气怎么样')
         self.assertNotIn('Quoted selection', self.sessions[-1].calls[-1]['prompt'])
 
+    def test_a_windows_control_snapshot_is_data_in_this_turn_only_and_passes_egress(self):
+        controls = 'app com.apple.mail | window 4 | snapshot s1\n1 window 收件箱\n\t2 button 发送给 alice@example.com'
+        self.prepare('这个怎么弄', controls=controls)
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn("\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n"
+                      'app com.apple.mail | window 4 | snapshot s1\n1 window 收件箱\n\t2 button 发送给 [已遮蔽:邮箱]', prompt)
+        self.prepare('好')
+        self.assertNotIn('just read as its controls', self.sessions[-1].calls[-1]['prompt'])
+
     def test_reply_to_quotes_her_line_or_thought_through_egress(self):
         from character.proactive_log import ProactiveLog
         self.server.proactive_log = ProactiveLog(self.db)

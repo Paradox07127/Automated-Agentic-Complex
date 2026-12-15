@@ -1,0 +1,328 @@
+"""The guide (character/guide.py): what of a turn's control snapshot she frames on screen, as feed `annotations` events."""
+import math
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import support  # noqa: E402,F401
+
+from character.guide import Guide  # noqa: E402
+from character_agent.services.semantic import MARKER  # noqa: E402
+from observation.blacklist import Blacklist  # noqa: E402
+from observation.capture import CaptureManager  # noqa: E402
+from support import deny_blacklist, wait_for  # noqa: E402
+import test_capture  # noqa: E402
+import test_server  # noqa: E402
+from tool_gateway.computer_use import ComputerUseError  # noqa: E402
+
+TREE = "1 window 设置\n\t2 button 保存\n\t3 button 取消\n\t4 textfield 名称\n\t5 checkbox 自动保存"
+
+
+def observed(lines=5, snapshot_id="snap-1", window_id=42):
+    """A desktop_observe result of a window with a control per tree line, each 30 points below the last."""
+    return {"snapshot_id": snapshot_id, "target": {"bundle_id": "com.example.app", "pid": 7, "window_id": window_id},
+            "tree": "\n".join(TREE.split("\n")[:lines]), "mode": "full", "lines": lines, "truncated": False,
+            "elements": [{"element_id": str(n), "role": "button", "native_role": "AXButton", "enabled": True,
+                          "actions": ["press"], "bounds": {"x": 10, "y": 30 * n, "width": 80, "height": 24}}
+                         for n in range(1, lines + 1)],
+            "focused": None, "selected_text": None, "pointer": None}
+
+
+class FakeClient:
+    """ComputerControlClient's calls and snapshot table, from canned observe results."""
+
+    def __init__(self, *results):
+        from tool_gateway.computer_use import snapshot_elements
+        self.results, self.calls, self.snapshots, self._elements = list(results), [], {}, snapshot_elements
+
+    def call(self, method, params, *, timeout=None, wait_for_permission=None):
+        self.calls.append((method, params, timeout))
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        self.snapshots[result["snapshot_id"]] = {"target": result["target"], "elements": self._elements(result["elements"])}
+        return result
+
+    def element_rect(self, snapshot_id, element_id):
+        snapshot = self.snapshots.get(snapshot_id)
+        place = snapshot["elements"].get(element_id, {}).get("bounds") if snapshot else None
+        return (dict(place), snapshot["target"]) if place else None
+
+
+class FakeTimer:
+    def __init__(self, seconds, fn):
+        self.seconds, self.fn, self.cancelled, self.daemon = seconds, fn, False, False
+        FakeTimer.made.append(self)
+
+    def start(self):
+        pass
+
+    def cancel(self):
+        self.cancelled = True
+
+    made = []
+
+
+def shell_accepts(body):
+    """annotations.ts parseAnnotations: (kept annotations, invalid, extra) by its field rules."""
+    finite = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    kept, invalid, extra = [], 0, 0
+    for a in body.get("annotations", []):
+        r, text = a.get("rect"), a.get("text")
+        ok = isinstance(a.get("id"), str) and 0 < len(a["id"]) <= 64 \
+            and a.get("kind") in ("box", "ring", "arrow", "label", "pointer") \
+            and isinstance(r, dict) and all(finite(r.get(k)) for k in ("x", "y", "width", "height")) \
+            and r["width"] > 0 and r["height"] > 0 \
+            and (a["kind"] != "arrow" or isinstance(a.get("from"), dict)) \
+            and ("from" not in a or all(finite(a["from"].get(k)) for k in ("x", "y"))) \
+            and (text is None and a["kind"] != "label" or isinstance(text, str) and 0 < len(text) <= 80) \
+            and (a.get("window_id") is None or type(a["window_id"]) is int and a["window_id"] > 0) \
+            and (a.get("draw_ms") is None or finite(a["draw_ms"]) and 0 <= a["draw_ms"] <= 2000)
+        if not ok or any(b["id"] == a["id"] for b in kept):
+            invalid += 1
+        elif len(kept) == 8:
+            extra += 1
+        else:
+            kept.append(a)
+    return kept, invalid, extra
+
+
+class GuideTest(unittest.TestCase):
+    def setUp(self):
+        FakeTimer.made = []
+        self.events = []
+        self.client = FakeClient(observed())
+        self.guide = Guide(lambda event, data: self.events.append((event, data)), timer=FakeTimer)
+        self.guide.client = self.client
+        self.changes = []
+        self.guide.on_change(self.changes.append)
+        self.snapshot = self.guide.observe({"pid": 7, "window_id": 42})
+
+    def shown(self, n=-1):
+        event, data = self.events[n]
+        self.assertEqual(event, "annotations")
+        return data["annotations"]
+
+    def test_observe_asks_for_the_windows_text_without_an_image_and_gives_the_model_its_numbered_tree(self):
+        snapshot_id, text = self.snapshot
+        self.assertEqual(snapshot_id, "snap-1")
+        self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 7, "window_id": 42},
+                                                                  "include_text": True}, 2.5)])
+        self.assertTrue(text.startswith("app com.example.app | window 42 | snapshot snap-1"))
+        self.assertIn("\t3 button 取消", text)
+
+    def test_too_few_lines_a_refusal_or_no_bridge_is_no_snapshot(self):
+        for result in (observed(lines=2), ComputerUseError("permission_required", "no")):
+            self.guide.client = FakeClient(result)
+            self.assertIsNone(self.guide.observe({"pid": 7, "window_id": 42}))
+        self.guide.client = None
+        self.assertIsNone(self.guide.observe({"pid": 7, "window_id": 42}))
+
+    def test_a_shown_line_is_a_box_and_the_pointer_on_its_window_in_a_form_the_shell_takes(self):
+        self.assertTrue(self.guide.show("snap-1", "3"))
+        kept, invalid, extra = shell_accepts(self.events[-1][1])
+        self.assertEqual((len(kept), invalid, extra), (2, 0, 0))
+        rect = {"x": 10, "y": 90, "width": 80, "height": 24}
+        self.assertEqual([(a["kind"], a["rect"], a["window_id"], a["draw_ms"]) for a in kept],
+                         [("box", rect, 42, 350), ("pointer", rect, 42, 350)])
+        self.assertNotIn("from", kept[1])  # the shell starts it at her body
+        self.assertEqual(self.changes, [{"window_id": 42, "rect": rect,
+                                         "target": {"bundle_id": "com.example.app", "pid": 7, "window_id": 42}}])
+
+    def test_the_last_place_keeps_its_box_and_the_one_pointer_moves_to_the_new_one(self):
+        self.guide.show("snap-1", "2")
+        self.guide.show("snap-1", "4")
+        listed = self.shown()
+        self.assertEqual([(a["kind"], a["rect"]["y"]) for a in listed], [("box", 60), ("box", 120), ("pointer", 120)])
+        self.assertEqual(len({a["id"] for a in listed}), 3)
+
+    def test_past_six_places_the_oldest_goes(self):
+        self.client.snapshots["snap-1"]["elements"].update(
+            {str(n): {"bounds": {"x": 10, "y": 30 * n, "width": 80, "height": 24}} for n in range(6, 9)})
+        for n in range(1, 9):
+            self.guide.show("snap-1", str(n))
+        listed = self.shown()
+        self.assertEqual([a["rect"]["y"] for a in listed if a["kind"] == "box"], [30 * n for n in range(3, 9)])
+        self.assertEqual(shell_accepts(self.events[-1][1])[1:], (0, 0))
+
+    def test_an_annotation_the_shell_reports_gone_is_not_in_the_next_list(self):
+        self.guide.show("snap-1", "2")
+        first_box = self.shown()[0]["id"]
+        self.assertTrue(self.guide.gone(first_box, "user"))
+        self.assertFalse(self.guide.gone(first_box, "user"))
+        self.guide.show("snap-1", "4")
+        self.assertNotIn(first_box, [a["id"] for a in self.shown()])
+        self.assertEqual([a["kind"] for a in self.shown()], ["box", "pointer"])
+
+    def test_the_pointed_places_box_or_pointer_going_ends_the_current_target(self):
+        self.guide.show("snap-1", "2")
+        pointer = self.shown()[-1]["id"]
+        self.guide.gone(pointer, "window_gone")
+        self.assertEqual(self.changes[-1], None)
+
+    def test_a_line_without_a_place_or_a_snapshot_gone_shows_nothing(self):
+        self.client.snapshots["snap-1"]["elements"]["5"]["bounds"] = None
+        self.assertFalse(self.guide.show("snap-1", "5"))
+        self.assertFalse(self.guide.show("snap-1", "99"))
+        self.assertFalse(self.guide.show("snap-gone", "2"))
+        self.assertEqual((self.events, self.changes), ([], []))
+
+    def test_clear_takes_all_down_once(self):
+        self.guide.show("snap-1", "2")
+        self.guide.clear("user_spoke")
+        self.assertEqual((self.shown(), self.changes[-1]), ([], None))
+        count = len(self.events)
+        self.guide.clear("user_spoke")
+        self.assertEqual(len(self.events), count)
+
+    def test_a_cued_clause_shows_its_lines_in_order_when_it_starts_playing_and_only_once(self):
+        self.guide.cue("s2", "snap-1", ["2", "4"])
+        self.assertEqual(self.events, [])
+        self.guide.started("s1")
+        self.assertEqual(self.events, [])
+        self.guide.started("s2")
+        self.assertEqual([(a["kind"], a["rect"]["y"]) for a in self.shown()], [("box", 60), ("box", 120), ("pointer", 120)])
+        count = len(self.events)
+        self.guide.started("s2")
+        self.assertEqual(len(self.events), count)
+
+    def test_clear_drops_the_cues_still_to_play(self):
+        self.guide.cue("s2", "snap-1", ["2"])
+        self.guide.clear("user_spoke")
+        self.guide.started("s2")
+        self.assertEqual(self.events, [])
+
+    def test_after_the_turn_ends_all_goes_six_seconds_after_the_last_place_shown(self):
+        self.guide.show("snap-1", "2")
+        self.guide.settle()
+        self.assertEqual(FakeTimer.made[-1].seconds, 6.0)
+        self.guide.show("snap-1", "4")  # a clause that started playing after the line's text ended
+        self.assertTrue(FakeTimer.made[0].cancelled)
+        FakeTimer.made[0].fn()
+        self.assertEqual(len(self.shown()), 3)
+        FakeTimer.made[-1].fn()
+        self.assertEqual(self.shown(), [])
+
+
+REPLY = ["[intent:explain]先看左边的列表。", "[point:#3]点这里就能取消。"]
+
+
+class PlayedRelay(test_server.FakeRelay):
+    """FakeRelay taking the renderer's playback receipts."""
+
+    def receipt(self, speech_id, state, sample, rate, reason=None):
+        return True, None
+
+    def turn_of(self, speech_id):
+        return self.turns[self.clauses[speech_id][0]]
+
+
+class SeenLines(test_server.KernelLines):
+    """KernelLines recording the trace and the look each line is prepared with."""
+
+    def prepare(self, line_id, text, cancel, generation, source, trace, wait=None, refused=None, **options):
+        self.seen = (trace, wait, refused)
+        return super().prepare(line_id, text, cancel, generation, source, trace, wait, refused, **options)
+
+
+class GuideTurnTest(test_server.FeedServerCase):
+    request, lines_until_final = test_server.SayTest.request, test_server.SayTest.lines_until_final
+
+    def setUp(self):
+        super().setUp()
+        FakeTimer.made = []
+        self.server.character_agent = SeenLines(self.server)
+        self.server.speech = PlayedRelay()
+        self.server.mouth = test_server.FakeMouth(REPLY)
+        # Its look asks for an image that never comes: a line waiting for it would wait LOOK_WAIT.
+        self.server.capture = CaptureManager(self.server.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")),
+                                             lambda: {**test_capture.CODE, "pid": 7}, None, vision=test_capture.FakeVision())
+        self.server.guide = Guide(self.server.feed.publish, timer=FakeTimer)
+        self.client = self.server.guide.client = FakeClient(observed(window_id=2))
+
+    def look(self, text="这个怎么弄"):
+        conn, response = self.open_feed()
+        status, said = self.request("POST", "/say", {"text": text, "look": True})
+        self.assertEqual(status, 202)
+        events = self.lines_until_final(response)
+        conn.close()
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        return said, events
+
+    def annotations(self):
+        return [i["data"]["annotations"] for i in self.server.feed.since(0) if i["event"] == "annotations"]
+
+    def clause_ids(self):
+        return sorted(self.server.speech.clauses, key=lambda s: self.server.speech.clauses[s][1])
+
+    def test_a_look_reads_the_windows_controls_into_the_turn_and_frames_a_line_when_its_clause_starts_playing(self):
+        said, _ = self.look()
+        trace, wait, refused = self.server.character_agent.seen
+        self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 7, "window_id": 2},
+                                                                  "include_text": True}, 2.5)])
+        self.assertEqual((trace["snapshot_id"], wait, refused), ("snap-1", None, None))
+        self.assertIn("\t3 button 取消", trace["controls"])
+        first, second = self.clause_ids()
+        self.assertEqual(self.annotations(), [])
+        self.server.playback(first, "started", 0, 32000, None)
+        self.assertEqual(self.annotations(), [])
+        self.server.playback(second, "started", 0, 32000, None)
+        [shown] = self.annotations()
+        rect = {"x": 10, "y": 90, "width": 80, "height": 24}
+        self.assertEqual([(a["kind"], a["rect"], a["window_id"]) for a in shown], [("box", rect, 2), ("pointer", rect, 2)])
+        FakeTimer.made[-1].fn()  # six seconds after
+        self.assertEqual(self.annotations()[-1], [])
+
+    def test_the_users_next_line_takes_them_down_at_once(self):
+        self.look()
+        self.server.playback(self.clause_ids()[1], "started", 0, 32000, None)
+        self.assertEqual(len(self.annotations()), 1)
+        self.server.mouth = test_server.FakeMouth(["[intent:acknowledge]好。"])
+        self.assertEqual(self.request("POST", "/say", {"text": "好的"})[0], 202)
+        self.assertEqual(self.annotations()[-1], [])
+
+    def test_a_line_shown_only_as_text_frames_it_as_its_text_shows(self):
+        self.assertEqual(self.request("POST", "/say", {"text": "静音"}), (200, {"command": "mute"}))
+        self.look()
+        self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+
+    def test_the_point_marker_is_neither_shown_spoken_nor_kept(self):
+        rows = []
+        self.server.history = SimpleNamespace(record=lambda **row: rows.append(row), conversations=SimpleNamespace(active=None))
+        _, events = self.look()
+        self.assertEqual("".join(e["text_delta"] for e in events), "先看左边的列表。点这里就能取消。")
+        self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], ["先看左边的列表。", "点这里就能取消。"])
+        self.assertEqual(rows[-1]["reply"], "先看左边的列表。点这里就能取消。")
+        self.assertEqual(MARKER.sub("", "".join(REPLY)), "先看左边的列表。点这里就能取消。")
+
+    def test_without_a_snapshot_the_turn_runs_as_before_and_frames_nothing(self):
+        self.server.capture.vision = None  # its look is refused at once
+        for failure in (ComputerUseError("bridge_unavailable", "no"), observed(lines=2, window_id=2)):
+            self.server.guide.client = FakeClient(failure)
+            self.look()
+            trace, _, refused = self.server.character_agent.seen
+            self.assertEqual((trace.get("snapshot_id"), refused), (None, "vision_off"))
+            for speech_id in self.clause_ids():
+                self.server.playback(speech_id, "started", 0, 32000, None)
+            self.assertEqual(self.annotations(), [])
+            self.assertEqual(self.server.mouth.calls[-1][0], "这个怎么弄")
+
+
+class AnnotationGoneRouteTest(test_server.FeedServerCase):
+    request = test_server.SayTest.request
+
+    def test_a_gone_report_is_taken_and_a_malformed_one_refused(self):
+        self.server.guide = Guide(self.server.feed.publish)
+        for reason in ("user", "window_gone", "overlay_lost"):
+            self.assertEqual(self.request("POST", "/annotations/gone", {"id": "g1-box", "reason": reason}),
+                             (200, {"removed": False}))
+        for body in ({"id": "g1-box"}, {"id": "", "reason": "user"}, {"id": "x" * 65, "reason": "user"},
+                     {"id": 3, "reason": "user"}, {"id": "g1-box", "reason": "closed"},
+                     {"id": "g1-box", "reason": "user", "more": 1}, ["g1-box"]):
+            self.assertEqual(self.request("POST", "/annotations/gone", body)[0], 400, body)
+
+
+if __name__ == "__main__":
+    unittest.main()

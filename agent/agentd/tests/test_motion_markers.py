@@ -78,7 +78,8 @@ class MotionPromptTest(unittest.TestCase):
         return text.split("<markers>\n", 1)[1].split("\n</markers>", 1)[0]
 
     def test_without_phrases_the_prompt_is_unchanged(self):
-        self.assertEqual(self.markers(), persona.INTENT_RULE + "\n" + persona.EMOTION_RULE + "\n" + persona.MOTION_RULE)
+        self.assertEqual(self.markers(), persona.INTENT_RULE + "\n" + persona.EMOTION_RULE + "\n" + persona.MOTION_RULE
+                         + "\n" + persona.POINT_RULE)
         self.assertEqual(self.markers([]), self.markers())
 
     def test_the_characters_game_gestures_are_listed_to_copy(self):

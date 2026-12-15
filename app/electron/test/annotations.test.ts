@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY } from '../src/common/attention.ts';
-import { globalToPage, MAX_ANNOTATIONS, pageAnnotation, parseAnnotations, placeAnnotations } from '../src/common/annotations.ts';
+import { globalToPage, MAX_ANNOTATIONS, pageAnnotation, parseAnnotations, placeAnnotations, pointerStart } from '../src/common/annotations.ts';
 
 const rect = { x: 10, y: 20, width: 100, height: 40 };
+const win = (id: number, x: number, y: number) => ({ id, pid: 1, layer: 0, alpha: 1, bounds: { x, y, w: 800, h: 600 } });
 
 test('an invalid annotation is dropped whole and counted; the rest keep their order', () => {
   const body = { annotations: [
@@ -36,6 +37,23 @@ test('an invalid annotation is dropped whole and counted; the rest keep their or
   assert.deepEqual(parseAnnotations({}), { annotations: [], invalid: 0, extra: 0 });
 });
 
+test('a pointer without `from` starts at the top half of her figure; an arrow still needs one', () => {
+  const { annotations, invalid } = parseAnnotations({ annotations: [
+    { id: 'p1', kind: 'pointer', rect, window_id: 7 },
+    { id: 'p2', kind: 'pointer', rect, from: { x: 5, y: 6 }, window_id: 7 },
+    { id: 'p3', kind: 'pointer', rect, from: { x: 5 } },
+    { id: 'a1', kind: 'arrow', rect },
+  ] });
+  assert.equal(invalid, 2);
+  assert.deepEqual(annotations[0], { id: 'p1', kind: 'pointer', rect: { x: 10, y: 20, w: 100, h: 40 }, window_id: 7, draw_ms: 300 });
+  // Her figure in C3 (AppKit, y up) on a 900 high main display: 280 high, its top 320 down from the display's top.
+  const start = pointerStart({ x: 700, y: 300, w: 180, h: 280 }, appKitY, 900);
+  assert.deepEqual(start, { x: 790, y: 390 });
+  const { placed } = placeAnnotations(annotations, [win(7, 300, 200)], start);
+  assert.deepEqual(placed.map((a) => a.from), [{ x: 790, y: 390 }, { x: 305, y: 206 }]);
+  assert.equal(placeAnnotations(annotations, [win(7, 300, 200)], null).placed[0]!.from, undefined);
+});
+
 test(`past ${MAX_ANNOTATIONS} annotations the rest are cut`, () => {
   const list = Array.from({ length: 11 }, (_, i) => ({ id: `a${i}`, kind: 'box', rect }));
   const { annotations, invalid, extra } = parseAnnotations({ annotations: list });
@@ -47,7 +65,6 @@ const list = parseAnnotations({ annotations: [
   { id: 'free', kind: 'box', rect },
   { id: 'on7', kind: 'arrow', rect, from: { x: 5, y: 6 }, window_id: 7 },
 ] }).annotations;
-const win = (id: number, x: number, y: number) => ({ id, pid: 1, layer: 0, alpha: 1, bounds: { x, y, w: 800, h: 600 } });
 
 test('an annotation on a window is in its window\'s coordinates and moves with it', () => {
   const at = placeAnnotations(list, [win(7, 300, 200)]);

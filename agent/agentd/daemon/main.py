@@ -26,7 +26,8 @@ from character.character_state import CharacterState
 from character.desk_log import DeskLog
 from personal.commitments import Commitments
 from personal import conversation_deletion
-from tool_gateway.computer_use import ComputerControlConfig, endpoint_path
+from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, endpoint_path
+from character.guide import SESSION as GUIDE_SESSION
 from daemon.agentd_server import AgentdServer
 from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
 from daemon.lifecycle import reset_local_data
@@ -613,6 +614,9 @@ def main(secret_store=None):
     server.startup_stage = "sessions"
     if plugins.on("computer_use") and args.computer_control_socket:
         server.computer_control = ComputerControlConfig(endpoint_path(args.computer_control_socket))
+    if args.computer_control_socket:  # reading and pointing need screen_reading only, which each turn checks
+        server.guide.client = ComputerControlClient(ComputerControlConfig(endpoint_path(args.computer_control_socket)),
+                                                    GUIDE_SESSION)
     if plugins.on("coding_sessions") or plugins.on("personal_agent"):
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,

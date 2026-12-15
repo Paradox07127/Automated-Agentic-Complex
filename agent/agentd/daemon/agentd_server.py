@@ -27,6 +27,7 @@ from daemon.turns import TurnsMixin
 from character.feed import Feed
 from character.focus import Focus
 from character.gate import Gate
+from character.guide import Guide
 from character.interactions import preset
 from character.proactive import WANT_COMMENT
 from character.returning import Return
@@ -178,6 +179,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.registry = registry or Registry()
         self.broker = broker or ApprovalBroker()
         self.feed = Feed()
+        self.guide = Guide(self.feed.publish)  # main gives it its desktop client
         self.presence_feed = PresenceFeed(self)  # main runs its loop
         self._announce_slots = {}  # slot key -> (slotted at, feed seq, headline, kind, level), oldest first (see announce)
         self._ended = {}  # slot key -> clock time its terminal announcement was slotted or voiced

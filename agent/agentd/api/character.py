@@ -312,6 +312,14 @@ class CharacterMixin:
         self.server.spatial.panel(body["panel"], body["open"], body["side"])
         self._no_content()
 
+    def _annotations_gone(self, body):
+        """POST /annotations/gone {id, reason}: the shell took one of her annotations down; removed is whether it was
+        still hers."""
+        if not (isinstance(body, dict) and set(body) == {"id", "reason"} and isinstance(body["id"], str)
+                and 0 < len(body["id"]) <= 64 and body["reason"] in ("user", "window_gone", "overlay_lost")):
+            return self._json(400, {"error": "invalid_payload"})
+        self._json(200, {"removed": self.server.guide.gone(body["id"], body["reason"])})
+
     def _motion_prefs_put(self):
         """PUT /behavior/motion_prefs: the current character's action switches and motion overrides as the
         Companion's config.json keeps them; her chooser holds them until the next character switch."""

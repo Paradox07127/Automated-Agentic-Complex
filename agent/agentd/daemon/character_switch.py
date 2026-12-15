@@ -352,6 +352,8 @@ class CharacterSwitchMixin:
         voiced = self._voiced
         if hiding and voiced is not None and not self._user_started(voiced[0]):
             self._cut("hide")
+        if hiding:
+            self.guide.clear("hidden")
         if hiding and self.capture is not None:
             self.capture.withdraw("paused")
         return dict(self.avatar)

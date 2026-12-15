@@ -4,7 +4,7 @@
 // space (y up) unless named page.
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { HelperY } from '../common/attention.ts';
-import { type Annotation, pageAnnotation, placeAnnotations } from '../common/annotations.ts';
+import { type Annotation, pageAnnotation, placeAnnotations, pointerStart } from '../common/annotations.ts';
 import type { Box } from '../common/c3.ts';
 import type { PageSession } from '../common/page.ts';
 import { type ScreenInfo, screenUnderFoot } from '../common/placement.ts';
@@ -21,7 +21,7 @@ export interface AnnotationOverlayOptions extends OverlayOptions {
   url: string;
   /** The connected displays, the main one first. */
   screens(): ScreenInfo[];
-  /** Her figure in C3 global points; null while she has none. */
+  /** Her figure in C3 global points; null while she has none. It picks the screen and starts a pointer without `from`. */
   figure(): Box | null;
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperReply> } | null;
   helperY: HelperY;
@@ -138,6 +138,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     const v = this.visible;
     if (!v) return;
     const space = { helperY: this.o.helperY, mainHeight: this.o.mainHeight(), fromC3: this.o.fromC3, visible: v, scale: this.scale(v) };
-    this.states.send({ annotations: placeAnnotations(this.list, this.windows).placed.map((a) => pageAnnotation(a, space)) });
+    const figure = this.o.figure(), start = figure && pointerStart(figure, space.helperY, space.mainHeight);
+    this.states.send({ annotations: placeAnnotations(this.list, this.windows, start).placed.map((a) => pageAnnotation(a, space)) });
   }
 }

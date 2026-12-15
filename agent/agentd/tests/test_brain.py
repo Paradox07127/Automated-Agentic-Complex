@@ -31,6 +31,20 @@ class MarkerStreamTest(unittest.TestCase):
                          ("看这里和", [], [{"x": 120, "y": -40}, {"window": "w42"}]))
         self.assertEqual(run(["[point:1,2,3]"]), ("", [], []))
 
+    def test_a_point_at_a_line_number_names_the_element_and_where_it_falls_in_the_text(self):
+        stream = MarkerStream()
+        self.assertEqual(stream.feed("先打开菜单。[point:#12]点这"), ("先打开菜单。点这", [], [{"element": "12"}], []))
+        self.assertEqual(stream.feed("里。[poi"), ("里。", [], [], []))
+        self.assertEqual(stream.feed("nt:#3]再点保存。"), ("再点保存。", [], [{"element": "3"}], []))
+        self.assertEqual(stream.close(), ("", [], [], []))
+        self.assertEqual(stream.elements, [(6, "12"), (10, "3")])
+        self.assertEqual(stream.dropped, [])
+
+    def test_a_point_at_no_number_or_one_past_four_digits_is_dropped_as_invalid(self):
+        stream = MarkerStream()
+        self.assertEqual(stream.feed("看[point:#]这[point:#12345]里[point:#1a]"), ("看这里", [], [], []))
+        self.assertEqual((stream.elements, stream.dropped), ([], [{"kind": "point", "reason": "invalid"}] * 3))
+
     def test_plain_brackets_stay_text(self):
         self.assertEqual(run(["数组 [1, 2] 和 [注] 保留"]), ("数组 [1, 2] 和 [注] 保留", [], []))
 

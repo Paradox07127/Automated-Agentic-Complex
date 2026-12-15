@@ -15,6 +15,7 @@ MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a lo
 _MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
 _CUT = re.compile(r"\[(intent|emotion|motion|point):[^\]]*$")
 _XY = re.compile(r"^(-?\d+),(-?\d+)$")
+_ELEMENT = re.compile(r"^#(\d{1,4})$")  # a line number of the window's control tree in this turn's context
 _WINDOW = re.compile(r"^[A-Za-z0-9_-]+$")
 _MOTION = re.compile(r"^([ -~]{3,160})\|(\d+(?:\.\d+)?)$")  # printable ASCII text, then seconds
 MOTION_SECONDS = (1, 6)
@@ -23,14 +24,22 @@ MOTION_SECONDS = (1, 6)
 class MarkerStream:
     """feed(chunk) / close() -> (text, intents, points, emotions); markers are removed from the text.
     motions: {prompt, seconds} of each valid motion marker fed so far, in order.
-    dropped: {kind, reason} of each control marker dropped so far, in order; reason is unknown, invalid or cut_off."""
+    dropped: {kind, reason} of each control marker dropped so far, in order; reason is unknown, invalid or cut_off.
+    elements: (offset in all the text returned so far, element id) of each [point:#n] marker, in order."""
 
     def __init__(self):
         self._pending = ""
+        self._returned = 0  # characters of text returned so far
         self.motions = []
         self.dropped = []
+        self.elements = []
 
     def feed(self, chunk):
+        out = self._feed(chunk)
+        self._returned += len(out[0])
+        return out
+
+    def _feed(self, chunk):
         data, self._pending = self._pending + chunk, ""
         text, intents, points, emotions = [], [], [], []
         while data:
@@ -64,7 +73,8 @@ class MarkerStream:
                     continue
                 text.append(data[:end + 1])
             else:
-                self._marker(match.group(1), match.group(2), intents, points, emotions)
+                self._marker(match.group(1), match.group(2), intents, points, emotions,
+                             self._returned + sum(map(len, text)))
             data = data[end + 1:]
         return "".join(text), intents, points, emotions
 
@@ -76,7 +86,7 @@ class MarkerStream:
             self.dropped.append({"kind": cut.group(1), "reason": "cut_off"})
         return ("" if cut else text), [], [], []
 
-    def _marker(self, name, value, intents, points, emotions):
+    def _marker(self, name, value, intents, points, emotions, at):
         if name == "intent" and value in INTENTS:
             intents.append(value)
         elif name == "emotion" and value in EMOTIONS:
@@ -91,8 +101,12 @@ class MarkerStream:
                 self.dropped.append({"kind": name, "reason": "invalid"})
         elif name == "point":
             xy = _XY.match(value)
+            element = _ELEMENT.match(value)
             if xy:
                 points.append({"x": int(xy.group(1)), "y": int(xy.group(2))})
+            elif element:
+                points.append({"element": element.group(1)})
+                self.elements.append((at, element.group(1)))
             elif _WINDOW.match(value):
                 points.append({"window": value})
             else:

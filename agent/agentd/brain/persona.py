@@ -19,6 +19,11 @@ INTENT_RULE = ("Start every reply with one intent marker [intent:name], the name
 EMOTION_RULE = ("A reply may put one emotion marker [emotion:name] right after the intent marker, and another right "
                 "before a clause where the feeling changes, the name one of: " + ", ".join(sorted(EMOTIONS))
                 + "; a neutral line has none.")
+# Last in every prompt; the line numbers are those of the window's control tree a turn's context may hold (daemon.turns).
+POINT_RULE = ("When this turn's material holds the user's window as its controls, one per numbered line, you can show the "
+              "user where something is: put [point:#number] at the start of the sentence that talks about it, the number "
+              "being the one that starts that control's line. At most 6 per reply, and none when you are not sure which "
+              "line it is; without such a window in the material, write no [point:] marker.")
 # How the character reads an event cue (cue); {user} is prompt_user(card).
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
@@ -129,7 +134,8 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
         "tone_rules": "\n".join(f"- {rule}" for rule in card["tone_rules"]),
         "catchphrases": "\n".join(f"- \"{c['phrase']}\": {c['when']}" for c in card["catchphrases"]),
         "do_dont": "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card["do_dont"]),
-        "canon": card["canon"], "markers": INTENT_RULE + "\n" + EMOTION_RULE + (motion_rule if motion else ""),
+        "canon": card["canon"],
+        "markers": INTENT_RULE + "\n" + EMOTION_RULE + (motion_rule if motion else "") + "\n" + POINT_RULE,
         # live: the Context line an example answers from; a reply names only what it gives
         "examples": "\n".join(f"<example>\n{'Context: ' + e['live'] + chr(10) if 'live' in e else ''}"
                               f"{card.get('user_title', 'User')}: {e['user']}\n{name}: {e['reply']}\n</example>" for e in card["examples"]),

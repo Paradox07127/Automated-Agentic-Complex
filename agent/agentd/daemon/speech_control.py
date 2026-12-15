@@ -51,6 +51,7 @@ class SpeechControlMixin:
                 self.spatial.motion_clause_end((clause["utterance_id"], clause["clause_id"]))
             self.spatial.motion({"kind": "voice", "on": self.speech.busy()})
             if state == "started":
+                self.guide.started(speech_id)  # the lines this clause points at are framed as it is heard
                 self._played_turn = self.speech.turn_of(speech_id)
                 self.spatial.wake()  # its next poll ends the think of the turn whose voice plays now
         utterance_id = self.speech.utterance_of(speech_id)
@@ -315,6 +316,7 @@ class SpeechControlMixin:
         with self._turn_lock:
             if generation is not None and generation != self.turn_generation:
                 return "stale", self.turn_generation
+            self.guide.clear(kind)
             sides = row["line"] or kind in KEEPS.values()
             if row["by"] is not None:
                 self._cancel_requested(row["by"], ([self._line_cancel] if row["line"] else []) +

@@ -14,7 +14,7 @@ export interface Annotation {
   id: string;
   kind: AnnotationKind;
   rect: Box;
-  /** arrow and pointer only. */
+  /** arrow and pointer only; a pointer without it starts at her figure (`pointerStart`). */
   from?: Point;
   text?: string;
   window_id?: number;
@@ -47,7 +47,7 @@ function readOne(v: unknown): Annotation | null {
   const { id, kind, rect: r, from: f, text, window_id: windowId, draw_ms: drawMs } = v;
   if (typeof id !== 'string' || id.length === 0 || id.length > MAX_ID || typeof kind !== 'string' || !KINDS.includes(kind)) return null;
   if (!isObject(r) || ![r.x, r.y, r.width, r.height].every(finite) || !((r.width as number) > 0 && (r.height as number) > 0)) return null;
-  const pointed = kind === 'arrow' || kind === 'pointer';
+  const pointed = (kind === 'arrow' || kind === 'pointer') && !(kind === 'pointer' && absent(f));
   if (pointed && !(isObject(f) && finite(f.x) && finite(f.y))) return null;
   if (absent(text) ? kind === 'label' : typeof text !== 'string' || text.length === 0 || [...text].length > MAX_TEXT) return null;
   if (!absent(windowId) && !(Number.isInteger(windowId) && (windowId as number) > 0)) return null;
@@ -81,14 +81,21 @@ export function windowToGlobal(r: Box, bounds: Box): Box {
   return { x: bounds.x + r.x, y: bounds.y + r.y, w: r.w, h: r.h };
 }
 
+/** Where a pointer without `from` starts, in global points: the center of the top half of her figure `figure` (C3). */
+export function pointerStart(figure: Box, helperY: HelperY, mainHeight: number): Point {
+  return { x: figure.x + figure.w / 2, y: helperY(figure.y, figure.h, mainHeight) + figure.h / 4 };
+}
+
 /** Each annotation's rect and `from` in global points over `windows` (the last `windows.list`; null before one): those whose
- *  window it does not list are `gone`, and with no list yet an annotation on a window is neither. */
-export function placeAnnotations(list: readonly Annotation[], windows: readonly RawWindow[] | null):
+ *  window it does not list are `gone`, and with no list yet an annotation on a window is neither. `start`: a pointer's
+ *  `from` when it has none (`pointerStart`); null leaves it without. */
+export function placeAnnotations(list: readonly Annotation[], windows: readonly RawWindow[] | null, start: Point | null = null):
   { placed: Annotation[]; gone: string[] } {
   const placed: Annotation[] = [], gone: string[] = [];
   for (const a of list) {
+    const started = a.kind === 'pointer' && !a.from && start ? { from: { ...start } } : {};
     if (a.window_id === undefined) {
-      placed.push(a);
+      placed.push({ ...a, ...started });
       continue;
     }
     if (windows === null) continue;
@@ -98,7 +105,7 @@ export function placeAnnotations(list: readonly Annotation[], windows: readonly 
       continue;
     }
     const from = a.from && windowToGlobal({ ...a.from, w: 0, h: 0 }, w.bounds);
-    placed.push({ ...a, rect: windowToGlobal(a.rect, w.bounds), ...(from && { from: { x: from.x, y: from.y } }) });
+    placed.push({ ...a, rect: windowToGlobal(a.rect, w.bounds), ...(from && { from: { x: from.x, y: from.y } }), ...started });
   }
   return { placed, gone };
 }
