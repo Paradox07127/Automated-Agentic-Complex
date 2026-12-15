@@ -205,8 +205,8 @@ final class ControlTests: XCTestCase {
             "\t5 button Open", "\t\t6 static text, Value: Open",
             "\t7 button Copy", "\t\t8 static text, Value: Copy (selected)",
             "\t9 button Cut", "\t\t10 static text, Value: Cut", "\t\t\t11 static text, Value: Cut",
-            "\t12 static text, Value: memo",
-        ], "the line a text is under is the one it shows under, past bare containers")
+            "\t12 static text, Value: notes", "\t13 static text, Value: memo",
+        ], "the line a text is under is the one it shows under, past bare containers; under the window, which cannot be pressed, a text in its name stays")
         let tree = WindowTree.walk(root, read: { ($0.node, $0.children) }, maxLines: 800, maxScalars: 32000, stop: { false })
         XCTAssertEqual(Array(tree.lines.map(\.text)[1...2]), ["\t1 button Send", "\t\t2 static text, Value:  Send "],
                        "ax.window_tree keeps every text")

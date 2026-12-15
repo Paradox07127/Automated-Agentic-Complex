@@ -206,11 +206,12 @@ enum WindowTree {
 
     private static let echoRoles: Set<String> = ["AXStaticText", "AXImage"]
 
-    /// A text or image without children whose every name and value, trimmed, is in the name of the line it is under (a web
-    /// button "Send" over a text "Send") gives no line; a selected one does.
+    /// A text or image without children whose every name and value, trimmed, is in the name of the line it is under gives
+    /// no line when that line can be pressed (a web button "Send" over a text "Send"); a selected one does. Under a line
+    /// that cannot be pressed, such as the window, a short text would vanish into any longer name.
     static func echoes(_ node: TreeNode, under parent: TreeNode?) -> Bool {
-        guard echoRoles.contains(node.role), !node.selected,
-              let label = parent.flatMap({ present($0.title) ?? present($0.description) }) else { return false }
+        guard echoRoles.contains(node.role), !node.selected, let parent, !parent.actions.isEmpty,
+              let label = present(parent.title) ?? present(parent.description) else { return false }
         let texts = [node.title, node.description, node.value].compactMap { present($0?.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return !texts.isEmpty && texts.allSatisfy { label.contains($0) }
     }
