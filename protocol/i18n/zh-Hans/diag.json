@@ -247,6 +247,10 @@
     },
     "category": {
       "coding": "编程",
+      "chat": "聊天",
+      "spreadsheet": "表格与幻灯片",
+      "system": "系统工具",
+      "video": "看视频",
       "terminal": "终端",
       "browsing": "浏览网页",
       "assistant": "使用 AI 助手",

@@ -14,7 +14,7 @@ from observation.attention import BUCKETS, valid_metrics
 from observation.blacklist import HIDDEN
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
-from observation.user_now import CONTENT_KINDS, typing
+from observation.user_now import ABSENT, CONTENT_KINDS, typing
 from daemon.constants import RAW_PAST
 from infra.localtime import midnight
 from api.views import _url_host, _window_id, _focus_window, _raw_event, _timeline_record
@@ -103,7 +103,7 @@ class ContextInputMixin:
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
         if "input" in body and not saved_switch(config, "sense_input_counts"):
             body = {k: v for k, v in body.items() if k != "input"}
-        if not store.ingest(body):
+        if not store.ingest(body, absent=self.server.user_now.snapshot()["presence"] in ABSENT):
             return self._json(200, {})
         self.server.focus.beat(category(body["front"]), body["ts"],
                                self.server.user_now.snapshot()["presence"] == "present")
@@ -135,10 +135,6 @@ class ContextInputMixin:
             for row in kept:
                 row["value"] = None
         stored, _ = store.ingest_events(kept, typed_generation=generation)
-        if typed and stored:
-            for event in store.recent_events(now - RAW_PAST, kinds=("value",), limit=1):
-                if event["value"]:
-                    self.server.user_now.typed(event["ts"])
         controller = self.server.character_agent
         observations=getattr(controller,'observations',None)
         if observations and stored: observations.ingest_inputs(store.recent_events(now-RAW_PAST,limit=200))

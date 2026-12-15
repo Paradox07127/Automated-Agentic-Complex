@@ -1,14 +1,16 @@
 """User state:the user's mode, state and what is on their mind, by rules over events_raw and the activity scene.
 
 derive() is pure: the events of recent_events(now - 600), activity.snapshot's inputs and activity.assemble's scene
-in, {"mode", "state", "thread", "on_mind", "blocker", "evidence"} out. UserState holds a change back until it has
-lasted HOLD seconds and keeps what was in effect when user_now's absence began. No model is asked here."""
+in, {"mode", "state", "thread", "on_mind", "blocker", "evidence"} out. The mode is activity.MODE's for the scene's
+activity; a relaxing page or music app only makes an activity that is not work relaxing. UserState holds a change back
+until it has lasted HOLD seconds and keeps what was in effect when user_now's absence began. No model is asked here."""
 import functools
 import os
 import re
 import threading
 
-from observation.activity import FAILURE_EVENTS, FAILURE_KEYWORDS, SWITCHES, _category, _host_in
+from character.behavior import category
+from observation.activity import FAILURE_EVENTS, FAILURE_KEYWORDS, MODE, SWITCHES, _host_in
 from observation.blacklist import HIDDEN
 
 MODES = ("away", "meeting", "relaxing", "coding", "reading", "writing", "other")
@@ -17,15 +19,9 @@ MODE_NAMES = {"coding": "writing code", "reading": "reading", "writing": "writin
 
 RELAX_HOSTS = ("weibo.com", "xiaohongshu.com", "reddit.com", "x.com", "twitter.com", "douyin.com", "tiktok.com",
                "instagram.com")
-MUSIC_BUNDLES = {"com.spotify.client", "com.apple.Music", "com.netease.163music", "com.tencent.QQMusicMac"}
-RELAX_ACTIVITIES = {"watching_video", "gaming"}
-CODING_ACTIVITIES = {"editing_code", "build_failed"}
-READING_ACTIVITIES = {"reading", "comparing_sources"}
+RELAX_MODES = {"reading", "other"}  # modes a relaxing page or music app makes relaxing
 CODE_KINDS = {"coding", "terminal"}  # front categories that are code work
-ACTIVE_STATES = {"thinking", "running_tool", "awaiting_approval"}  # an own session's states that count as active
-SESSION_RECENT = 120.0  # seconds since a related session's last event that still make it active
-TYPED_WINDOW = 300.0  # seconds of value events for music, writing, flowing and backspace
-WRITING_CHARS = 50  # net growth of typed characters that makes writing
+TYPED_WINDOW = 300.0  # seconds of value events for music, flowing and backspace
 ERROR_WINDOW = 600.0  # seconds of value events and failures for repeat_error and fail_loop
 ERROR_TAIL = 20  # last lines of a value searched for failure keywords
 REPEAT_MIN = 2  # value events holding one error line for repeat_error
@@ -56,13 +52,13 @@ DIGITS = re.compile(r"\d+")
 def derive(events, inputs, scene, now):
     focus = inputs.get("focus")
     hidden = focus is None or focus.get("app") == HIDDEN["app"]
-    kind = None if hidden else _category(focus)
+    kind = None if hidden else category(focus)
     counts = [e["input"] for e in (inputs.get("presence") or {}).get("inputs") or [] if "input" in e]
     last = counts[-1] if counts else {}
     typed = [(e, gain) for e, gain in _typed(events) if now - e["ts"] <= TYPED_WINDOW]
     net = sum(gain for _, gain in typed)
     marks = _outcomes(inputs, scene, now)
-    mode, code = _mode(scene, inputs, focus, hidden, kind, typed, net, now)
+    mode, code = _mode(scene, inputs, focus, hidden, kind, typed)
     evidence = [code] if code else []
     repeats = {line: seen for line, seen in _errors(events, now).items() if len(seen) >= REPEAT_MIN}
     state, blocker = "unknown", None
@@ -91,37 +87,16 @@ def derive(events, inputs, scene, now):
             "on_mind": _on_mind(events, focus, kind, now), "blocker": blocker, "evidence": evidence}
 
 
-def _mode(scene, inputs, focus, hidden, kind, typed, net, now):
+def _mode(scene, inputs, focus, hidden, kind, typed):
     """(mode, the code of the rule that named it or None)."""
-    activity = scene["activity"]
+    mode = MODE[scene["activity"]]
     host = None if hidden else focus.get("url_host") or (
         (inputs.get("page") or {}).get("url_host") if kind == "browsing" else None)
-    if activity in ("away", "meeting"):
-        return activity, f"scene_{activity}"
-    if activity in RELAX_ACTIVITIES:
-        return "relaxing", "scene_relax"
-    if _host_in(host, RELAX_HOSTS):
+    if mode in RELAX_MODES and _host_in(host, RELAX_HOSTS):
         return "relaxing", "relax_host"
-    if not hidden and focus.get("bundle_id") in MUSIC_BUNDLES and not typed:
+    if mode in RELAX_MODES and kind == "media" and not typed:
         return "relaxing", "music"
-    if activity in CODING_ACTIVITIES:
-        return "coding", "scene_coding"
-    if kind in CODE_KINDS:
-        return "coding", "front_coding"
-    if _session_active(inputs, scene, now):
-        return "coding", "session_active"
-    if activity in READING_ACTIVITIES:
-        return "reading", "scene_reading"
-    if net >= WRITING_CHARS:
-        return "writing", "typed_text"
-    return "other", None
-
-
-def _session_active(inputs, scene, now):
-    related = set(scene.get("related_session_ids") or ())
-    return any(s.get("state") in ACTIVE_STATES for s in inputs.get("own_sessions") or []) \
-        or any(s.get("display_session") in related and now - (s.get("observed_at") or 0.0) <= SESSION_RECENT
-               for s in inputs.get("sessions") or [])
+    return mode, None if mode == "other" else f"scene_{mode}"
 
 
 def _typed(events):
@@ -197,7 +172,7 @@ def _kind(event, focus, kind):
     bundle = event.get("bundle_id")
     if focus is not None and bundle and bundle == focus.get("bundle_id"):
         return kind
-    return _category({"bundle_id": bundle})
+    return category({"bundle_id": bundle})
 
 
 @functools.lru_cache(maxsize=256)

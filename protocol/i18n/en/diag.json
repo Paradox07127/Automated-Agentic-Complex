@@ -267,6 +267,10 @@
     },
     "category": {
       "coding": "Coding",
+      "chat": "chatting",
+      "spreadsheet": "spreadsheets or slides",
+      "system": "system tools",
+      "video": "watching video",
       "terminal": "Terminal",
       "browsing": "Browsing the web",
       "assistant": "Using an AI assistant",

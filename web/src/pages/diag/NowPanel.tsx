@@ -25,7 +25,8 @@ const SPATIAL: Readonly<Record<string, string>> = labelTable(
 
 /** behavior.py CATEGORY_NAMES; proactive.focus.category is the wire identifier. */
 const CATEGORY: Readonly<Record<string, string>> = labelTable(
-  ['coding', 'terminal', 'browsing', 'assistant', 'files', 'reading', 'writing', 'media', 'meeting', 'game', 'other', 'canvas', 'remote_desktop'] as const,
+  ['coding', 'terminal', 'browsing', 'assistant', 'files', 'reading', 'writing', 'media', 'meeting', 'game', 'other', 'canvas', 'remote_desktop', 'chat',
+    'spreadsheet', 'system', 'video'] as const,
   (id) => i18next.t(`diag:now.category.${id}`),
 );
 

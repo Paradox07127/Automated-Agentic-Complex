@@ -1,5 +1,5 @@
 {
-  "note": "有可读的终端文字，但没有规则能判断活动",
+  "note": "终端里有可读文字：前台是终端，立刻给出终端",
   "inputs": {
     "now": 1800000000.0,
     "focus": {
@@ -35,9 +35,9 @@
     "events": []
   },
   "expect": {
-    "activity": "unknown",
-    "status": "unknown",
+    "activity": "terminal",
+    "status": "ok",
     "related_session_ids": [],
-    "can_interrupt": false
+    "can_interrupt": true
   }
 }

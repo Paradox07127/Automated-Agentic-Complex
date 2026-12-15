@@ -4919,6 +4919,7 @@ class TypingGlanceTest(SpatialCase):
 
 class TypingGlanceServerTest(ServerCase):
     def test_each_start_of_typing_glances_once_and_typing_that_goes_on_does_not_repeat_it(self):
+        support.enable_plugins(self, "screen_awareness")  # with it off a beat judges presence alone
         counts = {"key_idle_s": 0, "pointer_idle_s": 0, "keys_10s": 12, "keys_60s": 60}
         ts = time.time()
 

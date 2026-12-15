@@ -3,6 +3,15 @@ import i18next from '../i18n';
 /** activity.py ACTIVITIES; `unknown` cannot be chosen as a correction. */
 const ACTIVITIES = [
   'editing_code',
+  'terminal',
+  'using_assistant',
+  'writing',
+  'chatting',
+  'browsing',
+  'designing',
+  'spreadsheet',
+  'managing_files',
+  'with_character',
   'build_failed',
   'comparing_sources',
   'watching_video',

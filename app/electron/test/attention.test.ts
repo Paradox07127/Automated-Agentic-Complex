@@ -90,6 +90,15 @@ test('blacklist: our own process and the Companion bundle id are always hidden',
   assert.equal(hides(rules({}), { ...w, pid: 1 }, OWN), false);
 });
 
+test('payload: her own front window goes hidden and marked own, a window the rules hide goes hidden alone', () => {
+  const own = sample(textEdit({ front: { ...(textEdit().front as Record<string, unknown>), pid: 4000 } }));
+  assert.deepEqual(payload(own).front, { app: '<hidden>', own: true });
+  assert.deepEqual(payload(own, rules({ bundle_ids: ['com.apple.TextEdit'] })).front, { app: '<hidden>', own: true });
+  assert.equal(payload(own).focus_window, null);
+  assert.deepEqual(payload(sample(textEdit()), rules({ bundle_ids: ['com.apple.TextEdit'] })).front, { app: '<hidden>' });
+  assert.deepEqual(payload(sample(textEdit({ secure_input: true })), rules({ app_names: ['TextEdit'] })).front, { app: '<hidden>' });
+});
+
 test('blacklist: a title pattern that does not compile hides every window with a title and none without', () => {
   const bl = rules({ title_patterns: ['(unclosed', '工资\\d+'] });
   const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '预算', urlHost: null };

@@ -6,14 +6,16 @@ import math
 import threading
 import time
 
+from character.behavior import overlay
 from infra.store import open_derived
 from observation.blacklist import HIDDEN, TITLE_MAX, bare_host, normal_host
 
-SCHEMA_VERSION = 2  # of the tables and the JSON they hold
+SCHEMA_VERSION = 3  # of the tables and the JSON they hold
 PULSE = 5.0  # C6: POSTs more than 5 s apart leave an unknown gap, never filled from the last state
-AFK_AFTER = 180.0  # HID idle seconds
+AFK_AFTER = 180.0  # HID idle seconds, when the caller gives no away judgment of its own
 GAZE_MIN = 5.0  # seconds on one window before it counts as a gaze
-GAZE_INPUT = 5.0  # input this recent keeps the gaze on the front window
+GAZE_INPUT = 5.0  # a scroll or click on the window under the mouse this recent makes it the gaze
+WINDOW_KEYS = ("bundle_id", "pid", "window_id", "app", "own")  # what makes two focus spans one window
 RETENTION = 7 * 86400
 RAW_RETENTION = 48 * 3600  # events_raw: the Companion's AX events and hook prompts
 PRUNE_EVERY = 3600
@@ -73,6 +75,7 @@ class AttentionStore:
         self._beat_ts = float("-inf")  # the ts of the last heartbeat taken
         self._closed = False
         self._open = {}  # bucket -> [rowid, start, duration, data, dirty] buffered in memory between flushes
+        self._gaze_since = None  # when the focus spans of the current window began, titles changing or not
         self._open_flush_ts = float("-inf")
         self._has_pending_raw_near = bool(self.db.execute("SELECT 1 FROM events_raw WHERE input_near IS NULL LIMIT 1").fetchone())
 
@@ -151,12 +154,15 @@ class AttentionStore:
             return 0
         return None
 
-    def ingest(self, beat):
-        """One heartbeat; False, changing nothing, for one at or before raw_floor or older than the last one taken."""
+    def ingest(self, beat, absent=None):
+        """One heartbeat; False, changing nothing, for one at or before raw_floor or older than the last one taken.
+        absent: user_now's judgment that the user has left, which decides AFK; None judges by HID idle alone."""
         ts, idle = float(beat["ts"]), beat["idle_s"]
         if idle is None:  # no reading: no input since the latest one read
             idle = None if self._input_at is None else ts - self._input_at
         front = self.blacklist.scrub(beat["front"])
+        if front == HIDDEN and beat["front"].get("own") is True:  # the shell hides her own window and says so
+            front["own"] = True
         category = front.pop("category", None)  # ring only, like SENSED
         secure = bool(beat.get("secure_input"))
         locked_asleep = bool(beat.get("locked") or beat.get("asleep"))
@@ -165,7 +171,13 @@ class AttentionStore:
         mouse = self.blacklist.scrub(beat.get("mouse"))
         if mouse is not None:
             mouse.pop("category", None)
-        afk = idle is not None and idle >= AFK_AFTER or bool(beat.get("locked")) or bool(beat.get("asleep"))
+        afk = absent if absent is not None else \
+            idle is not None and idle >= AFK_AFTER or bool(beat.get("locked")) or bool(beat.get("asleep"))
+        counts = beat.get("input") or {}
+        pointed = min(counts.get("scroll_idle_s", math.inf), counts.get("click_idle_s", math.inf))
+        # The window under the mouse is the gaze only while a scroll or click on it is recent and newer than a key.
+        gaze_moved = mouse is not None and pointed < GAZE_INPUT and pointed < counts.get("key_idle_s", math.inf) \
+            and front.get("app") != HIDDEN["app"] and mouse.get("window_id") != front.get("window_id")
         sensed = {k: beat[k] for k in SENSED if k in beat}
         if category is not None:
             sensed["category"] = category
@@ -217,9 +229,14 @@ class AttentionStore:
             self._heartbeat("window", ts, front)
             self._afk(ts, 0.0 if idle is None else idle, afk)
             if not afk:
-                away = mouse is not None and idle is not None and idle >= GAZE_INPUT and front != HIDDEN \
-                    and mouse.get("window_id") != front.get("window_id")
-                self._heartbeat("focus", ts, mouse if away else front)
+                last = self._last("focus")
+                contiguous = last is not None and ts <= last[1] + last[2] + PULSE
+                gaze = mouse if gaze_moved else front
+                if overlay(front) and contiguous:  # a system popup took the front: the run before it goes on
+                    gaze = last[3]
+                if not contiguous or _window(last[3]) != _window(gaze):
+                    self._gaze_since = ts
+                self._heartbeat("focus", ts, gaze)
             if self._open_flush_ts == float("-inf"):
                 self._open_flush_ts = ts
             if ts - self._open_flush_ts >= FLUSH_EVERY:
@@ -563,12 +580,15 @@ class AttentionStore:
         return {"focus": data, "observed_at": observed_at}
 
     def dwell(self):
-        """(start, seconds, data) of the current focus run, or None when beats stopped."""
+        """(start, seconds, data) of the current focus run on one window, whose title may have changed, with the
+        latest data; None when beats stopped."""
         with self.lock:
             last = self._last("focus")
+            since = self._gaze_since
         if last is None or self.clock() - (last[1] + last[2]) > PULSE:
             return None
-        return last[1], last[2], last[3]
+        start = last[1] if since is None or since > last[1] else since
+        return start, last[1] + last[2] - start, last[3]
 
     def delete_since(self, cutoff):
         """Events that start at or after cutoff and context and events_raw rows from it go; an event running across
@@ -677,6 +697,10 @@ def _union(spans):
         else:
             merged.append([a, b])
     return [(a, b) for a, b in merged]
+
+
+def _window(data):
+    return tuple(data.get(k) for k in WINDOW_KEYS)
 
 
 def _same(a, b, fields):

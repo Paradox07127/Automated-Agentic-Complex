@@ -1,5 +1,5 @@
 {
-  "note": "写作应用里持续输入",
+  "note": "写作应用里持续输入：结论仍是写东西，打字只挡住打断",
   "inputs": {
     "now": 1800000000.0,
     "focus": {
@@ -38,7 +38,7 @@
     "events": []
   },
   "expect": {
-    "activity": "typing",
+    "activity": "writing",
     "status": "ok",
     "related_session_ids": [],
     "can_interrupt": false

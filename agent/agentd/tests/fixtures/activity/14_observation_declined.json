@@ -45,9 +45,9 @@
     "events": []
   },
   "expect": {
-    "activity": "unknown",
+    "activity": "terminal",
     "status": "degraded",
     "related_session_ids": [],
-    "can_interrupt": false
+    "can_interrupt": true
   }
 }

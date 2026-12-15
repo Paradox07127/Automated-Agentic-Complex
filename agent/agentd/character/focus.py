@@ -15,7 +15,8 @@ RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "
                      "line": "这次专注了 {ran} 分钟{done}。休息 5 分钟？",
                      "names": {"coding": "写代码", "terminal": "终端", "browsing": "浏览网页", "assistant": "用 AI 助手",
                                "files": "整理文件", "reading": "看文档", "writing": "写东西", "canvas": "使用画布",
-                               "meeting": "开会", "remote_desktop": "使用远程桌面", "other": "其他"}},
+                               "meeting": "开会", "remote_desktop": "使用远程桌面", "chat": "聊天",
+                               "spreadsheet": "做表格和幻灯片", "system": "用系统工具", "other": "其他"}},
          "en": {"sessions": "agent sessions done: {}", "approvals": "approvals handled: {}",
                 "reminders": "reminders delivered: {}", "app": "{} {} min", "and": ", ", "then": "; ", "apps": ", ",
                 "done": ": {}", "line": "Focused for {ran} min{done}. Take a 5-minute break?", "names": CATEGORY_NAMES},
@@ -25,11 +26,12 @@ RECAP = {"zh-Hans": {"sessions": "完成了 {} 个 agent 会话", "approvals": "
                 "names": {"coding": "コーディング", "terminal": "ターミナル", "browsing": "ウェブ閲覧",
                           "assistant": "AI アシスタント", "files": "ファイル整理", "reading": "ドキュメント閲覧",
                           "writing": "執筆", "canvas": "キャンバス", "meeting": "会議", "remote_desktop": "リモートデスクトップ",
+                          "chat": "チャット", "spreadsheet": "表計算とスライド", "system": "システムツール",
                           "other": "その他"}}}
 BEAT_GAP = 5.0  # seconds; a longer gap between two active heartbeats counts toward no category
 SAVE_BEATS = 60.0  # seconds between saves of the category minutes alone
 CATEGORIES_SHOWN = 3
-UNSHOWN = {"media", "game"}  # the recap names no leisure minutes: no guilt cue
+UNSHOWN = {"media", "video", "game"}  # the recap names no leisure minutes: no guilt cue
 
 
 class Focus:

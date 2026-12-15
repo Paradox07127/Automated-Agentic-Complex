@@ -85,30 +85,25 @@ class ModeTest(unittest.TestCase):
         self.assertEqual(self.mode(activity="editing_code", focus=NOTES), "coding")
         self.assertEqual(self.mode(activity="build_failed", focus=NOTES), "coding")
 
-    def test_coding_by_front_category(self):
-        self.assertEqual(self.mode(focus=TERMINAL), "coding")
-        self.assertEqual(self.mode(focus=CODE), "coding")
+    def test_coding_by_the_terminal_activity_not_the_front_category(self):
+        self.assertEqual(self.mode(activity="terminal", focus=TERMINAL), "coding")
+        self.assertEqual(self.mode(focus=TERMINAL), "other")
+        self.assertEqual(self.mode(focus=CODE), "other")
 
-    def test_coding_by_an_active_own_or_related_session(self):
-        self.assertEqual(self.mode(focus=NOTES, own=[{"session_id": "s1", "state": "running_tool"}]), "coding")
-        self.assertEqual(self.mode(focus=NOTES, own=[{"session_id": "s1", "state": "done"}]), "other")
+    def test_a_session_at_work_makes_no_mode_of_its_own(self):
+        self.assertEqual(self.mode(focus=NOTES, own=[{"session_id": "s1", "state": "running_tool"}]), "other")
         session = {"display_session": "claude:A", "observed_at": T0 - 60}
-        self.assertEqual(self.mode(focus=NOTES, sessions=[session], related=["claude:A"]), "coding")
-        self.assertEqual(self.mode(focus=NOTES, sessions=[session]), "other")
-        self.assertEqual(self.mode(focus=NOTES, sessions=[{**session, "observed_at": T0 - 200}],
-                                   related=["claude:A"]), "other")
+        self.assertEqual(self.mode(focus=NOTES, sessions=[session], related=["claude:A"]), "other")
 
     def test_reading(self):
         self.assertEqual(self.mode(activity="reading", focus=CHROME), "reading")
         self.assertEqual(self.mode(activity="comparing_sources", focus=CHROME), "reading")
 
-    def test_writing_needs_fifty_chars_of_net_growth_outside_code(self):
+    def test_writing_by_the_writing_chatting_or_typing_activity_not_typed_text(self):
+        for activity in ("writing", "chatting", "typing"):
+            self.assertEqual(self.mode(activity=activity, focus=NOTES), "writing")
         grew = typed("正文", (10, 0), (40, 0), (70, 0), app="Notes", bundle="com.example.notes")
-        self.assertEqual(self.mode(grew, focus=NOTES), "writing")
-        short = typed("正文", (10, 0), (40, 0), (59, 0), app="Notes", bundle="com.example.notes")
-        self.assertEqual(self.mode(short, focus=NOTES), "other")
-        old = typed("正文", (10, 0), (40, 0), (70, 0), start=400, step=50, app="Notes", bundle="com.example.notes")
-        self.assertEqual(self.mode(old, focus=NOTES), "other")
+        self.assertEqual(self.mode(grew, focus=NOTES), "other")
 
     def test_other(self):
         self.assertEqual(self.mode(focus=NOTES), "other")

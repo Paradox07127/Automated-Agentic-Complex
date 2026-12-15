@@ -152,26 +152,49 @@ class UserNowTest(unittest.TestCase):
         state = self.beats(10, front_gpu=.3, fullscreen=True, front_video=True)
         self.assertEqual(state["doing"], "watching")
 
-    def test_content_kinds_with_hold(self):
-        self.beat()
-        for kind in ("reading", "browsing", "game"):
-            with self.subTest(kind=kind):
-                for _ in range(6):
-                    self.now.content(self.ts, kind)
-                    state = self.beat(1)
-                self.assertEqual(state["doing"], {"game": "gaming"}.get(kind, kind))
-                self.assertEqual(state["stage"], "normal")
-
-    def test_typed_text_makes_doing_typing_until_it_goes_stale(self):
+    def test_a_game_app_in_front_is_gaming_with_hold(self):
         self.beat()
         for _ in range(6):
-            self.now.typed(self.ts)
-            self.now.content(self.ts, "browsing")  # a chat typed in a browser tab
+            self.now.content(self.ts, "game")
             state = self.beat(1)
-        self.assertEqual(state["doing"], "typing")
-        self.assertIn("user.enter.typing", self.names("user.enter."))
-        self.assertEqual(self.beats(user_now.TYPED_FRESH - 1)["doing"], "typing")
-        self.assertEqual(self.beats(10)["doing"], "idle")
+        self.assertEqual((state["doing"], state["stage"]), ("gaming", "normal"))
+
+    def test_doing_is_the_activity_conclusions_with_hold_until_it_goes_stale(self):
+        self.beat()
+        for doing in ("reading", "browsing", "typing", "idle"):
+            with self.subTest(doing=doing):
+                for _ in range(6):
+                    self.now.activity(self.ts, doing)
+                    state = self.beat(1)
+                self.assertEqual((state["doing"], state["stage"]), (doing, "normal"))
+        self.now.activity(self.ts, "reading")
+        self.assertEqual(self.beats(4)["doing"], "reading")
+        # No conclusion for longer than a beat gap, then the leave hold.
+        self.assertEqual(self.beats(user_now.GAP + 1 + user_now.HOLD["default"][1])["doing"], "idle")
+
+    def test_the_beats_own_meeting_comes_before_the_activity_conclusion(self):
+        self.beat()
+        self.now.activity(self.ts, "reading")
+        self.assertEqual(self.beat(1, mic_active=True)["doing"], "meeting")
+
+    def test_a_beat_while_observation_is_paused_judges_presence_alone(self):
+        self.beat(mic_active=True, input=COUNTS, fullscreen=True)
+        held = self.now.snapshot()
+        self.now.activity(self.ts, "reading")
+        self.now.pause(self.ts + 3600)
+        for _ in range(5):
+            self.ts += 1
+            self.now.coarse({"ts": self.ts, "idle_s": 0, "screen_captured": True, "user_speaking": True})
+        state = self.now.snapshot()
+        self.assertEqual({k: state[k] for k in ("doing", "typing", "input_active")},
+                         {k: held[k] for k in ("doing", "typing", "input_active")})
+        self.assertEqual(state["flags"]["user_speaking"], False)
+        self.ts += 1
+        self.now.coarse({"ts": self.ts, "idle_s": 0, "edge": "lock"})
+        self.assertEqual((self.now.snapshot()["presence"], self.now.snapshot()["stage"]), ("locked", "offstage"))
+        self.ts += 1
+        self.now.coarse({"ts": self.ts, "idle_s": 0, "edge": "unlock"})
+        self.assertEqual(len(self.returns()), 1)  # the return greeting still comes
 
     def test_typing_with_key_counts(self):
         self.assertFalse(self.beat()["typing"])
@@ -253,9 +276,9 @@ class UserNowTest(unittest.TestCase):
         def sustained(seconds):
             return self.beats(seconds, idle_s=1)
 
-        def content(kind):
+        def content(doing):
             for _ in range(4):
-                self.now.content(self.ts, kind)
+                self.now.activity(self.ts, doing)
                 state = self.beat(1)
             return state
 
@@ -346,7 +369,7 @@ class UserNowTest(unittest.TestCase):
         self.assertEqual(self.beat(1, edge="lock")["presence"], "locked")
         self.beat(1, edge="unlock")
         for _ in range(5):  # the content path is paused during a manual meeting
-            self.now.content(self.ts, "reading")
+            self.now.activity(self.ts, "reading")
             self.beat(1)
         self.now.set_overrides(meeting_manual=False)
         self.assertEqual(self.beat(1)["doing"], "idle")
@@ -380,18 +403,18 @@ class UserNowTest(unittest.TestCase):
         ended = self.beat(1, idle_s=3)
         self.assertEqual((ended["stage"], ended["overrides"]["dnd_until"]), ("normal", None))
 
-    def test_pause_freezes_the_observed_state(self):
+    def test_pause_freezes_the_observed_state_but_presence(self):
         self.beat(mic_active=True)
         self.now.pause(self.ts + 60)
         frozen = dict(self.now.snapshot())
         self.assertTrue(frozen.pop("paused"))
-        for state in (self.beat(1, edge="lock", screen_captured=True), self.tick(10)):
-            self.assertEqual({k: v for k, v in state.items() if k not in ("paused", "revision")},
-                             {k: v for k, v in frozen.items() if k != "revision"})
-        self.now.content(self.ts, "reading")
+        state = self.beat(1, edge="lock", screen_captured=True)
+        self.assertEqual((state["presence"], state["stage"], state["doing"]), ("locked", "offstage", "meeting"))
+        self.now.activity(self.ts, "reading")
         self.assertEqual(self.now.snapshot()["doing"], "meeting")
+        self.assertEqual(self.tick(10)["presence"], "locked")  # a gap after the lock edge
         ended = self.tick(50)
-        self.assertEqual((ended["paused"], ended["presence"], ended["doing"]), (False, "unknown", "idle"))
+        self.assertEqual((ended["paused"], ended["presence"], ended["doing"]), (False, "locked", "idle"))
 
     def test_reading_never_judges(self):
         state = self.beat(idle_s=170)
@@ -450,7 +473,7 @@ class UserNowTest(unittest.TestCase):
         self.beat(1, mic_active=True, idle_s=1)  # a new sample, nothing judged differently
         self.assertEqual(len(written), 4)
         self.now.set_overrides(dnd_until=self.ts + 600)
-        self.now.content(self.ts, "reading")
+        self.now.activity(self.ts, "reading")
         self.now.pause(self.ts + 60)
         self.assertEqual([(e["attrs"]["source"], e["attrs"]["key"], e["attrs"]["value"]) for e in written[4:]],
                          [("override", "dnd", True), ("pause", "paused", True)])

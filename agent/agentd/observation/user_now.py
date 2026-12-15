@@ -10,7 +10,9 @@ from traces.trace_store import new_trace_id
 
 PRESENCE = ("asleep", "locked", "away", "present", "unknown")  # the first that holds wins
 DOING = ("sharing", "meeting", "gaming", "watching", "typing", "reading", "browsing", "idle")
-CONTENT_KINDS = ("game", "video", "reading", "browsing")
+# The beat's own sharing, meeting, gaming and watching come first; the others are activity.DOING's for the conclusion.
+SENSED_DOING = ("sharing", "meeting", "gaming", "watching")
+CONTENT_KINDS = ("game",)  # the front app's category that is a doing of its own
 ABSENT = ("asleep", "locked", "away")
 # (enter, leave) seconds. A move to a value earlier in PRESENCE or DOING waits that value's enter time, a move to a
 # later one the current value's leave time; out of unknown nothing waits.
@@ -27,7 +29,6 @@ SUSTAINED = 60.0  # without key counts, a run of input this long is typing
 # Seconds a new stage between quiet, normal and engaged holds before it takes effect, and out of quiet; a row of
 # IMMEDIATE, or leaving one, takes effect at once.
 STAGE_ENTER, QUIET_LEAVE = 3.0, 5.0
-TYPED_FRESH = 30.0  # seconds a typed_text value keeps doing at typing
 FOCUS_SWITCHES = 1  # focused: fewer app switches than this in switches_60s
 ENGAGED = 60.0  # seconds a return keeps her engaged
 LATE_NIGHT = (23, 6)  # local hours [from, to): the night band of character.character_state.energy_target
@@ -74,7 +75,7 @@ class UserNow:
         self._input_at = None  # time of the latest input a beat read
         self._gpu = deque(maxlen=GPU_BEATS)
         self._content = None  # (ts, kind) of the last content hint
-        self._typed_at = None  # ts of the newest typed_text value
+        self._concluded = None  # (ts, doing) of the activity conclusion
         self._pending = {}  # name -> (the value it moves to, since)
         self._input_since = None  # start of the run of input that typing without key counts measures
         self._typing = False
@@ -105,10 +106,9 @@ class UserNow:
             self._subscribers.append(fn)
 
     def coarse(self, beat):
-        """One validated C6 coarse beat; ignored while observation is paused."""
+        """One validated C6 coarse beat. While observation is paused only presence is judged from it; the rest keeps
+        its value."""
         with self._lock:
-            if self._paused(self.clock()):
-                return
             state = deepcopy(self._state)
             ts = beat["ts"]
             if self._beat is not None and ts - self._beat["ts"] > GAP:
@@ -146,17 +146,21 @@ class UserNow:
             events = self._judge(deepcopy(self._state), ts, "content")
         self._notify(events)
 
-    def typed(self, ts):
-        """A typed_text value the user entered at ts; the next judgment takes it. Ignored while observation is paused."""
+    def activity(self, ts, doing):
+        """doing: activity.DOING's value for the activity conclusion at ts, which doing takes while no beat signal of
+        its own holds. Paused with the content path."""
         with self._lock:
-            if not self._paused(self.clock()):
-                self._typed_at = ts if self._typed_at is None else max(self._typed_at, ts)
+            if self._paused(self.clock()) or self._meeting_manual:
+                return
+            self._concluded = (ts, doing)
+            events = self._judge(deepcopy(self._state), ts, "content")
+        self._notify(events)
 
     def tick(self, now):
         """Applies what time alone changes: the beat gap, holds coming due and expiries."""
         with self._lock:
             state = deepcopy(self._state)
-            if not self._paused(self.clock()) and self._beat is not None and now - self._beat["ts"] > GAP:
+            if self._beat is not None and now - self._beat["ts"] > GAP:
                 self._forget(state)
             events = self._judge(state, now)
         self._notify(events)
@@ -182,7 +186,8 @@ class UserNow:
         self._notify(events)
 
     def pause(self, until):
-        """The observation pause (clock time or None): beats are ignored and the observed state holds until then."""
+        """The observation pause (clock time or None): until then beats judge presence alone and the rest of the
+        observed state holds."""
         with self._lock:
             self._paused_until = until
             events = self._judge(deepcopy(self._state), self.clock())
@@ -231,8 +236,7 @@ class UserNow:
 
     def _judge(self, state, ts, source="coarse"):
         """source: the signal.changed source of what changed but the overrides and the pause."""
-        if not self._paused(self.clock()):
-            self._observe(state, ts)
+        self._observe(state, ts, self._paused(self.clock()))
         dnd = self._dnd_until if self._dnd_until is not None and ts < self._dnd_until else None
         state["overrides"] = {"meeting_manual": self._meeting_manual, "dnd_until": dnd,
                               "focus_timer": self._focus_timer, "hidden": self._hidden}
@@ -242,7 +246,7 @@ class UserNow:
         state["stage"] = self._settle(state["stage"], *self._stage(state, ts), ts)
         return self._commit(state, ts, source)
 
-    def _observe(self, state, ts):
+    def _observe(self, state, ts, presence_only):
         beat = self._beat
         flag = lambda key: beat is not None and beat.get(key) is True  # noqa: E731
         if beat is not None:
@@ -259,6 +263,10 @@ class UserNow:
                 state["absence"] = {"id": f"{self._boot}-{self._absences}", "since": beat["ts"] - (idle or 0)}
             elif presence == "present" and state["absence"] is not None:
                 state["absence"], self._returned_at = None, ts
+        if presence_only:
+            return
+        if beat is not None:
+            idle, presence = beat["idle_s"], state["presence"]
             state["input_active"] = presence == "present" and idle is not None and idle <= TYPING_IDLE
             if presence != "present" or idle is None or idle >= TYPING_REST:
                 self._input_since = None
@@ -280,10 +288,9 @@ class UserNow:
                    # a video decode loads the GPU as well: front_video outweighs the load alone
                    "gaming": kind == "game" or flag("fullscreen") and not flag("front_video")
                    and sum(self._gpu) >= GPU_MIN,
-                   "watching": flag("front_video"),
-                   "typing": self._typed_at is not None and ts - self._typed_at <= TYPED_FRESH,
-                   "reading": kind == "reading", "browsing": kind == "browsing"}
-        target = next((name for name in DOING if signals.get(name)), "idle")
+                   "watching": flag("front_video")}
+        concluded = self._concluded[1] if self._concluded is not None and ts - self._concluded[0] <= GAP else "idle"
+        target = next((name for name in SENSED_DOING if signals[name]), concluded)
         doing = state["doing"] = self._move("doing", DOING, state["doing"], target, ts)
         switches = (beat.get("input") or {}).get("switches_60s") if beat is not None else None
         if switches is None:

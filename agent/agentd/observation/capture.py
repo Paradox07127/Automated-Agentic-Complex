@@ -11,7 +11,6 @@ import sqlite3
 import threading
 import time
 
-from observation.activity import VIDEO_BUNDLES
 from character.behavior import category
 from observation.blacklist import HIDDEN
 from character.judge import Judge, RulesBackend
@@ -253,7 +252,6 @@ class CaptureManager:
             if self.app_category is not None:
                 window["category"] = self.app_category(meta)
             visual = category(window) in ("canvas", "video", "remote_desktop", "game") \
-                or window.get("bundle_id") in VIDEO_BUNDLES \
                 or (window.get("category") or "").rsplit(".", 1)[-1] in ("video", "graphics-design")
             if body["source"] == "ax":
                 if state.get("ax_hash") != digest:
@@ -298,7 +296,6 @@ class CaptureManager:
                 self._focus_decision = None
                 window = {**(self.focus() or {}), **meta}
                 judged["visual"] = category(window) in ("canvas", "video", "remote_desktop", "game") \
-                    or window.get("bundle_id") in VIDEO_BUNDLES \
                     or (window.get("category") or "").rsplit(".", 1)[-1] in ("video", "graphics-design")
             answers = {a["id"]: a["value"] for a in self.judge.ask(judged, QUESTIONS, valid=valid)["answers"]}
             self._apply_text_decision(window_id, answers, valid)

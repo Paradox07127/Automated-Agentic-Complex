@@ -163,10 +163,15 @@ export function parseBlacklist(json: unknown): BlacklistRules {
 /** `host` folded: it is one of `domains` or a subdomain of one. */
 const under = (host: string, domains: readonly string[]) => domains.some((d) => host === d || host.endsWith(`.${d}`));
 
+/** A window of this shell (`ownPids`) or of the Companion bundle. */
+function own(w: AttentionWindow, ownPids: readonly number[]): boolean {
+  return (w.pid !== null && ownPids.includes(w.pid)) || OWN_BUNDLES.includes(w.bundleId ?? '');
+}
+
 /** `ownPids`: this shell's processes, which are hidden before any rule. A deny entry hides a window in both modes; then
  *  allow mode reads a window with a URL host by its host alone, any other by its bundle id or app name. */
 export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readonly number[]): boolean {
-  if ((w.pid !== null && ownPids.includes(w.pid)) || OWN_BUNDLES.includes(w.bundleId ?? '')) return true;
+  if (own(w, ownPids)) return true;
   if (w.bundleId !== null && rules.bundles.has(w.bundleId)) return true;
   if (w.app !== null && rules.names.has(fold(w.app))) return true;
   // Folded and without its root dot, as blacklist.py's normal_host.
@@ -588,14 +593,14 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
 const TITLE_MAX = 256;
 
 /** Body of `POST /context/attention`. agentd rejects a non-object `front`, so a missing front window is sent with every
- *  field null. */
+ *  field null. Her own front window is hidden like a blacklisted one, with `own: true` so agentd can tell them apart. */
 export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownPids: readonly number[], redact: boolean): Record<string, unknown> {
   const hidden = { app: '<hidden>' };
   let front: Record<string, unknown>;
   let hiddenFrontId: number | null = null;
   let frontHidden = false;
   if (s.front && ((s.frontIncognito === true && rules.incognito) || hides(rules, s.front, ownPids))) {
-    front = hidden;
+    front = own(s.front, ownPids) ? { ...hidden, own: true } : hidden;
     hiddenFrontId = s.front.windowId;
     frontHidden = true;
   } else if (s.front && s.frontIncognito === null && mayBePrivate(s.front.bundleId)) {

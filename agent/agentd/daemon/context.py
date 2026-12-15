@@ -175,6 +175,7 @@ class ContextMixin:
         if correction is not None and not scene["corrected"] and self.correction is correction:
             self.correction = None
         now = inputs["now"]
+        self.user_now.activity(now, activity.DOING.get(scene["activity"], "idle"))
         with self._state_lock:  # a forget_user_state() meanwhile would be undone by update()
             kinds = USER_KINDS if self.external_session_activity_allowed() else RAW_KINDS
             events = self.attention.recent_events(now - user_state.ERROR_WINDOW, kinds=kinds)

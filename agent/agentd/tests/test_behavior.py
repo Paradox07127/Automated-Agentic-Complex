@@ -103,11 +103,45 @@ class BehaviorTest(unittest.TestCase):
         # The Windows helper's app_id (a lower-case exe name or a packaged app's AUMID) arrives as bundle_id, with no category.
         cases = {"code.exe": "coding", "chrome.exe": "browsing", "windowsterminal.exe": "terminal",
                  "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App": "terminal", "MSTeams_8wekyb3d8bbwe!MSTeams": "meeting",
-                 "WINWORD.EXE": "writing", "explorer.exe": "files", "notepad.exe": "other"}
+                 "WINWORD.EXE": "writing", "explorer.exe": "files", "someapp.exe": "other"}
         for app_id, expected in cases.items():
             with self.subTest(app_id=app_id):
                 self.assertEqual(category({"bundle_id": app_id, "category": None}), expected)
         self.assertTrue(set(behavior.WINDOWS_CATEGORIES.values()) <= set(behavior.CATEGORY_NAMES))
+
+    def test_common_apps_have_a_category_on_both_platforms(self):
+        # (macOS bundle id, Windows app id, category): each pair of the same app lands in the same category.
+        apps = [("com.tencent.xinWeChat", "WeChat.exe", "chat"), ("com.tencent.qq", "QQ.exe", "chat"),
+                ("com.alibaba.DingTalkMac", "DingTalk.exe", "chat"), ("com.bytedance.macos.feishu", "Feishu.exe", "chat"),
+                ("com.tinyspeck.slackmacgap", "slack.exe", "chat"), ("com.hnc.Discord", "Discord.exe", "chat"),
+                ("ru.keepcoder.Telegram", "Telegram.exe", "chat"), ("com.apple.mail", "outlook.exe", "chat"),
+                ("com.microsoft.Excel", "EXCEL.EXE", "spreadsheet"), ("com.microsoft.Powerpoint", "POWERPNT.EXE", "spreadsheet"),
+                ("com.apple.iWork.Numbers", "et.exe", "spreadsheet"), ("com.apple.iWork.Keynote", "wpp.exe", "spreadsheet"),
+                ("com.kingsoft.wpsoffice.mac", "wps.exe", "writing"), ("md.obsidian", "Obsidian.exe", "writing"),
+                ("com.apple.Notes", "notepad.exe", "writing"), ("com.evernote.Evernote", "Evernote.exe", "writing"),
+                ("com.tencent.meeting", "wemeetapp.exe", "meeting"), ("com.adobe.Photoshop", "Photoshop.exe", "canvas"),
+                ("org.blenderfoundation.blender", "blender.exe", "canvas"), ("com.lemon.lvpro", "JianyingPro.exe", "canvas"),
+                ("com.adobe.PremierePro.25", "Adobe Premiere Pro.exe", "canvas"),
+                ("com.apple.systempreferences", "SystemSettings.exe", "system"),
+                ("com.apple.ActivityMonitor", "Taskmgr.exe", "system"), ("org.videolan.vlc", "vlc.exe", "video"),
+                ("io.mpv", "PotPlayerMini64.exe", "video"), ("com.spotify.client", "Spotify.exe", "media"),
+                ("com.openai.chat", "ChatGPT.exe", "assistant"), ("com.openai.codex", "codex.exe", "assistant"),
+                ("com.mitchellh.ghostty", "alacritty.exe", "terminal")]
+        for mac, windows, expected in apps:
+            with self.subTest(mac=mac, windows=windows):
+                self.assertEqual((category({"bundle_id": mac}), category({"bundle_id": windows})), (expected, expected))
+        self.assertTrue(set(behavior.CATEGORIES.values()) <= set(behavior.CATEGORY_NAMES))
+        app = lambda kind: {"bundle_id": "com.example.app", "category": f"public.app-category.{kind}"}  # noqa: E731
+        self.assertEqual([category(app(k)) for k in ("social-networking", "utilities", "photography", "reference")],
+                         ["chat", "system", "canvas", "reading"])
+
+    def test_system_overlays_are_named_on_both_platforms(self):
+        for bundle in ("com.apple.notificationcenterui", "com.apple.UserNotificationCenter", "com.apple.universalcontrol",
+                       "ShellExperienceHost.exe", "Microsoft.Windows.ShellExperienceHost_cw5n1h2txyewy!App"):
+            with self.subTest(bundle=bundle):
+                self.assertTrue(behavior.overlay({"bundle_id": bundle}))
+        self.assertFalse(behavior.overlay({"bundle_id": "com.apple.finder"}))
+        self.assertFalse(behavior.overlay(None))
 
 
 class StateTest(unittest.TestCase):

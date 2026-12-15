@@ -9,23 +9,25 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from observation import activity as activity_module  # noqa: E402
-from observation.activity import ACTIVITIES, CONFIDENCE, assemble, snapshot  # noqa: E402
+from observation.activity import ACTIVITIES, CONFIDENCE, DOING, MODE, assemble, snapshot  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
+from observation import user_now as user_now_module  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from character.feed import Feed  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 from sessions.own import OwnSession  # noqa: E402
+from observation import user_state as user_state_module  # noqa: E402
 from observation.user_state import derive  # noqa: E402
 from character.proactive import _care  # noqa: E402
 
 FIXTURES = sorted((HERE / "fixtures" / "activity").glob("*.json"))
 T0 = 1792300000.0
 PREFERENCE_WORDS = ("喜欢", "偏好", "爱好", "习惯", "讨厌", "prefer", "likes")
-NOTES = {"app": "Notes", "bundle_id": "com.apple.Notes"}  # an app no rule names
+NOTES = {"app": "Ledger", "bundle_id": "com.example.ledger"}  # an app no rule names
 
 
 def load(path):
@@ -227,13 +229,14 @@ class SnapshotTest(unittest.TestCase):
 
         def confidence():
             return assemble(snapshot(self.attention, self.registry, None, None, gaming))["confidence"]
-        self.attention.ingest({"ts": self.now, "front": game, "mouse": mouse, "idle_s": 5.0})
+        scrolled = {"scroll_idle_s": 1.0, "key_idle_s": 30.0}  # a scroll on the window under the mouse
+        self.attention.ingest({"ts": self.now, "front": game, "mouse": mouse, "idle_s": 1.0, "input": scrolled})
         inputs = snapshot(self.attention, self.registry, None, None)
         self.assertEqual(confidence(), CONFIDENCE["gpu"])
         self.assertNotIn("category", inputs["focus"])
         self.now += 1
         self.attention.ingest({"ts": self.now, "front": game, "mouse": {**mouse, "bundle_id": "x.arena"},
-                               "idle_s": 5.0})
+                               "idle_s": 1.0, "input": scrolled})
         self.assertEqual(confidence(), CONFIDENCE["game"])
         self.now += 1
         self.attention.ingest({"ts": self.now, "front": mouse, "mouse": None, "idle_s": 0.0})
@@ -279,7 +282,7 @@ class SnapshotTest(unittest.TestCase):
         for fact in result["facts"]:
             self.assertLessEqual(set(fact["evidence_ids"]), ids)
 
-    def test_user_nows_typing_in_an_editor_is_typing(self):
+    def test_user_nows_typing_in_an_editor_stays_editing_code_and_holds_her(self):
         user = UserNow(clock=lambda: self.now)
         for step in range(61):  # without key counts a minute of input is typing
             self.now = T0 + step
@@ -288,8 +291,9 @@ class SnapshotTest(unittest.TestCase):
             user.coarse({"ts": self.now, "idle_s": 1.0})
         inputs = snapshot(self.attention, self.registry, self.capture, None, user.snapshot())
         json.dumps(inputs)
-        self.assertEqual(assemble(inputs)["activity"], "typing")
-        self.assertEqual(assemble(snapshot(self.attention, self.registry, self.capture, None))["activity"], "editing_code")
+        result = assemble(inputs)
+        self.assertEqual((result["activity"], result["can_interrupt"], result["holds"]), ("editing_code", False, ["typing"]))
+        self.assertEqual(assemble(snapshot(self.attention, self.registry, self.capture, None))["holds"], [])
 
     def test_snapshot_fills_idle_fullscreen_and_secure_input(self):
         for step in range(3):
@@ -371,6 +375,7 @@ class TypingFromKeysTest(unittest.TestCase):
         self.registry = Registry(epoch=1, clock=lambda: self.now)
         self.editor = {"app": "Code", "bundle_id": "com.microsoft.VSCode", "pid": 11, "window_id": 2,
                        "title": "ledger.py — orbit-ledger"}
+        self.ledger = {**NOTES, "pid": 14, "window_id": 7, "title": "2026"}
         self.user = UserNow(clock=lambda: self.now)
 
     COARSE = ("mic_active", "camera_active", "screen_captured", "front_video", "fullscreen", "front_gpu")
@@ -399,22 +404,26 @@ class TypingFromKeysTest(unittest.TestCase):
         self.beats(62, input={"pointer_idle_s": 0.2, "scroll_idle_s": 1.0, "moves_10s": 30, "scrolls_30s": 12})
         self.assertEqual(self.scene()["activity"], "editing_code")
 
-    def test_user_nows_typing_is_typing(self):
-        self.beats(3, input={"keys_10s": 12, "keys_60s": 12, "key_idle_s": 0.3})
+    def test_user_nows_typing_is_typing_in_an_app_without_a_category(self):
+        self.beats(3, front=self.ledger, input={"keys_10s": 12, "keys_60s": 12, "key_idle_s": 0.3})
         result = self.scene()
         self.assertEqual((result["activity"], result["confidence"], result["can_interrupt"]), ("typing", 0.9, False))
         self.assertIn("Keyboard input keeps going", [f["text"] for f in result["facts"]])
         self.assertFalse(any("12" in f["text"] for f in result["facts"]))  # counts stay out of facts
-        self.beats(1, input={"keys_10s": 3, "keys_60s": 15, "key_idle_s": 5.0})
-        self.assertEqual(self.scene()["activity"], "editing_code")
+        self.beats(1, front=self.ledger, input={"keys_10s": 3, "keys_60s": 15, "key_idle_s": 5.0})
+        self.assertEqual(self.scene()["activity"], "unknown")
+        self.beats(3, input={"keys_10s": 12, "keys_60s": 12, "key_idle_s": 0.3})  # in the editor
+        result = self.scene()
+        self.assertEqual((result["activity"], result["can_interrupt"], result["holds"]), ("editing_code", False, ["typing"]))
+        self.assertIn("Keyboard input keeps going", [f["text"] for f in result["facts"]])
 
     def test_without_key_counts_a_minute_of_input_is_typing(self):
-        self.beats(60, idle_s=1.0)
-        self.assertEqual(self.scene()["activity"], "editing_code")
-        self.beats(1, idle_s=1.0)
+        self.beats(60, front=self.ledger, idle_s=1.0)
+        self.assertEqual(self.scene()["activity"], "unknown")
+        self.beats(1, front=self.ledger, idle_s=1.0)
         self.assertEqual(self.scene()["activity"], "typing")
-        self.beats(1, idle_s=5.0)
-        self.assertEqual(self.scene()["activity"], "editing_code")
+        self.beats(1, front=self.ledger, idle_s=5.0)
+        self.assertEqual(self.scene()["activity"], "unknown")
 
     def test_user_nows_meeting_is_meeting(self):
         for fields in ({"mic_active": True}, {"camera_active": True}):
@@ -471,7 +480,7 @@ class TypingFromKeysTest(unittest.TestCase):
 
     def test_screen_capture_is_no_meeting_but_still_holds_her(self):
         keys = {"keys_10s": 12, "keys_60s": 12, "key_idle_s": 0.3}
-        self.beats(3, input=keys, front_video=True, screen_captured=True)
+        self.beats(3, front=self.ledger, input=keys, front_video=True, screen_captured=True)
         inputs = snapshot(self.attention, self.registry, None, None, self.user.snapshot())
         result = assemble(inputs)
         self.assertEqual((result["activity"], result["can_interrupt"]), ("watching_video", False))
@@ -480,9 +489,9 @@ class TypingFromKeysTest(unittest.TestCase):
         self.assertFalse(_care(result))
         for value in (False, None):
             with self.subTest(screen_captured=value):
-                self.beats(1, input=keys, screen_captured=value)
+                self.beats(1, front=self.ledger, input=keys, screen_captured=value)
                 self.assertEqual(self.scene()["activity"], "typing")
-        self.beats(1, input=keys, screen_captured=True, secure_input=True)
+        self.beats(1, front=self.ledger, input=keys, screen_captured=True, secure_input=True)
         self.assertEqual(self.scene()["activity"], "unreadable")
 
     def test_six_switches_in_a_minute_is_switching(self):
@@ -510,11 +519,11 @@ class TypingFromKeysTest(unittest.TestCase):
 class InterpretedTest(unittest.TestCase):
     """The continuous interpreter's fresh task for the focus window names an activity where no rule does."""
 
-    def inputs(self, state="comparing", age=30.0, window_id=9, app="Claude", bundle_id="com.anthropic.claudefordesktop"):
+    def inputs(self, state="comparing", age=30.0, window_id=9, app="Ledger", bundle_id="com.example.ledger"):
         task = {"task_key": "wal-doc", "title": "对照 SQLite WAL 文档改写入代码", "summary": "读 checkpoint 一节",
                 "state": state, "observed_at": T0 - age, "windows": [{"window_id": window_id, "bundle_id": bundle_id}]}
         return {"now": T0, "focus": {"id": "focus:c", "app": app, "bundle_id": bundle_id, "window_id": 9,
-                                     "title": "Claude", "since": T0 - 100, "secure_input": False, "fullscreen": False},
+                                     "title": "WAL", "since": T0 - 100, "secure_input": False, "fullscreen": False},
                 "dwell_s": 100.0, "presence": None, "page": None, "recent_pages": [], "selection": None,
                 "window_text": None, "observations": [], "sessions": [], "own_sessions": [], "events": [],
                 "interpreted": [task]}
@@ -536,19 +545,15 @@ class InterpretedTest(unittest.TestCase):
                 self.assertEqual((result["activity"], result["can_interrupt"]), ("unknown", False))
                 self.assertEqual(result["interpreted"]["title"], "对照 SQLite WAL 文档改写入代码")
 
-    def test_an_ai_assistant_window_is_reading_after_the_interpreters_task(self):
+    def test_an_ai_assistant_window_is_using_the_assistant_never_reading(self):
         for app, bundle_id in (("Claude", "com.anthropic.claudefordesktop"), ("ChatGPT", "com.openai.codex"),
                                ("ChatGPT", "com.openai.chat")):
-            with self.subTest(bundle_id=bundle_id):
-                inputs = self.inputs(app=app, bundle_id=bundle_id)
-                inputs["interpreted"] = []
-                result = assemble(inputs)
-                self.assertEqual((result["activity"], result["confidence"], result["can_interrupt"], result["subject"]),
-                                 ("reading", CONFIDENCE["category"], True, "Claude"))
-                inputs["dwell_s"] = 10.0
-                self.assertEqual(assemble(inputs)["activity"], "unknown")
-        result = assemble(self.inputs("blocked"))
-        self.assertEqual((result["activity"], result["interpreted"]["state"]), ("reading", "blocked"))
+            for dwell in (0.0, 600.0):
+                with self.subTest(bundle_id=bundle_id, dwell=dwell):
+                    inputs = {**self.inputs(app=app, bundle_id=bundle_id), "dwell_s": dwell}
+                    result = assemble(inputs)
+                    self.assertEqual((result["activity"], result["confidence"], result["can_interrupt"], result["subject"]),
+                                     ("using_assistant", CONFIDENCE["category"], True, "WAL"))
 
     def test_rules_keep_priority(self):
         result = assemble(self.inputs(app="Code", bundle_id="com.microsoft.VSCode"))
@@ -561,10 +566,11 @@ class InterpretedTest(unittest.TestCase):
                 self.assertEqual(result["activity"], "unknown")
                 self.assertIsNone(result["interpreted"])
 
-    def test_a_task_without_a_window_id_matches_by_bundle(self):
+    def test_a_task_without_a_window_id_names_no_window(self):
         inputs = self.inputs(**NOTES)
         inputs["interpreted"][0]["windows"] = [{"window_id": None, "bundle_id": NOTES["bundle_id"]}]
-        self.assertEqual(assemble(inputs)["activity"], "reading")
+        result = assemble(inputs)
+        self.assertEqual((result["activity"], result["interpreted"]), ("unknown", None))
 
     def test_adapter_keeps_fresh_tasks_with_their_windows(self):
         rows = {"obs-1": {"metadata": {"window_id": 9, "bundle_id": "b", "title": "x"}}}
@@ -579,10 +585,10 @@ class InterpretedTest(unittest.TestCase):
         self.assertEqual(activity_module.interpreted({"available": False, "tasks": []}, rows.get, T0), [])
 
     def test_agent_hook_evidence_does_not_name_the_users_focus_window(self):
-        claude = "com.anthropic.claudefordesktop"
-        rows = {f"hook-{i}": {"origin": "input_event", "metadata": {"kind": kind, "bundle_id": claude, "label": "s1"}}
+        bundle = NOTES["bundle_id"]
+        rows = {f"hook-{i}": {"origin": "input_event", "metadata": {"kind": kind, "bundle_id": bundle, "label": "s1"}}
                 for i, kind in enumerate(("live_hook", "agent", "prompt"))}
-        rows["ax"] = {"origin": "native_ax", "metadata": {"window_id": None, "bundle_id": claude, "title": "Claude"}}
+        rows["ax"] = {"origin": "native_ax", "metadata": {"window_id": 9, "bundle_id": bundle, "title": "WAL"}}
         for evidence, expected in ((["hook-0", "hook-1", "hook-2"], None), (["hook-0", "ax"], "reading")):
             with self.subTest(evidence=evidence):
                 understanding = {"tasks": [{"task_key": "wal-doc", "title": "对照 SQLite WAL 文档改写入代码",
@@ -592,6 +598,137 @@ class InterpretedTest(unittest.TestCase):
                 inputs["interpreted"] = activity_module.interpreted(understanding, rows.get, T0)
                 result = assemble(inputs)
                 self.assertEqual(result["interpreted"] and result["interpreted"]["state"], expected)
+
+
+def scene_inputs(focus, dwell=0.0, user=None, sensed=(), sessions=(), own=(), fullscreen=False):
+    """assemble()'s inputs with focus in front for dwell seconds; sensed: ring entries, each at T0 unless it has a ts."""
+    focus = focus and {"id": "focus:x", "window_id": 4, "title": None, "since": T0 - dwell, "secure_input": False,
+                       "fullscreen": fullscreen, **focus}
+    presence = {"id": "presence:x", "status": "active", "seconds": 60.0, "idle_s": 1.0,
+                "inputs": [{"ts": T0, **e} for e in sensed], "apps_60s": None} if sensed else None
+    user = None if user is None else {"id": "user:1", "doing": "idle", "typing": False, "input_active": False, "stage": "normal",
+                     "presence": "present", **user}
+    return {"now": T0, "focus": focus, "dwell_s": dwell, "presence": presence, "user": user, "page": None,
+            "recent_pages": [], "selection": None, "window_text": None, "observations": [], "sessions": list(sessions),
+            "own_sessions": list(own), "events": []}
+
+
+class CategoryTest(unittest.TestCase):
+    """A front app with a category names its activity at once; typing is the activity only in an app without one."""
+
+    def test_a_front_app_with_a_category_names_its_activity_at_once(self):
+        cases = [("Terminal", "com.apple.Terminal", "terminal"), ("Claude", "com.anthropic.claudefordesktop", "using_assistant"),
+                 ("WeChat", "com.tencent.xinWeChat", "chatting"), ("Slack", "slack.exe", "chatting"),
+                 ("Zoom", "us.zoom.xos", "chatting"), ("Notes", "com.apple.Notes", "writing"),
+                 ("Excel", "excel.exe", "spreadsheet"), ("Figma", "com.figma.Desktop", "designing"),
+                 ("Finder", "com.apple.finder", "managing_files"),
+                 ("System Settings", "com.apple.systempreferences", "managing_files"),
+                 ("Chrome", "com.google.Chrome", "browsing"), ("Preview", "com.apple.Preview", "reading")]
+        for app, bundle, expected in cases:
+            with self.subTest(app=app):
+                result = assemble(scene_inputs({"app": app, "bundle_id": bundle}))
+                self.assertEqual((result["activity"], result["confidence"], result["status"]),
+                                 (expected, CONFIDENCE["category"], "ok"))
+        player = assemble(scene_inputs({"app": "VLC", "bundle_id": "vlc.exe"}))
+        self.assertEqual((player["activity"], player["confidence"]), ("watching_video", CONFIDENCE["player"]))
+
+    def test_typing_in_an_app_with_a_category_keeps_its_activity_and_holds_her(self):
+        result = assemble(scene_inputs({"app": "WeChat", "bundle_id": "com.tencent.xinWeChat"}, user={"typing": True}))
+        self.assertEqual((result["activity"], result["can_interrupt"], result["holds"]), ("chatting", False, ["typing"]))
+        result = assemble(scene_inputs(NOTES, user={"typing": True}))
+        self.assertEqual((result["activity"], result["can_interrupt"], result["holds"]), ("typing", False, ["typing"]))
+        self.assertEqual(assemble(scene_inputs(NOTES, user={}))["activity"], "unknown")
+
+
+class ReadingTest(unittest.TestCase):
+    CHROME = {"app": "Chrome", "bundle_id": "com.google.Chrome"}
+
+    def test_a_browser_is_browsing_until_one_window_holds_without_keys(self):
+        quiet = [{"ts": T0 - s, "input": {"keys_10s": 0, "scrolls_30s": 4}} for s in (20, 10, 0)]
+        self.assertEqual(assemble(scene_inputs(self.CHROME, dwell=10.0, sensed=quiet))["activity"], "browsing")
+        result = assemble(scene_inputs(self.CHROME, dwell=25.0, sensed=quiet))
+        self.assertEqual((result["activity"], result["confidence"]), ("reading", CONFIDENCE["category"]))
+        typed = quiet[:2] + [{"ts": T0, "input": {"keys_10s": 4}}]
+        self.assertEqual(assemble(scene_inputs(self.CHROME, dwell=25.0, sensed=typed))["activity"], "browsing")
+        self.assertEqual(assemble(scene_inputs(self.CHROME, dwell=25.0, user={}))["activity"], "reading")
+        self.assertEqual(assemble(scene_inputs(self.CHROME, dwell=25.0, user={"typing": True}))["activity"], "browsing")
+
+
+class WindowsVideoTest(unittest.TestCase):
+    """Without the helper's video signal (Windows), a media app or a fullscreen browser playing sound with no key for
+    10 s is watching."""
+
+    def test_sound_without_keys_in_a_media_app_or_fullscreen_browser(self):
+        spotify, chrome = {"app": "Spotify", "bundle_id": "spotify.exe"}, {"app": "Chrome", "bundle_id": "chrome.exe"}
+        sound = {"front_audio_out": True, "input": {"key_idle_s": 12.0}}
+        result = assemble(scene_inputs(spotify, sensed=[sound]))
+        self.assertEqual((result["activity"], result["confidence"]), ("watching_video", CONFIDENCE["sound"]))
+        self.assertEqual(assemble(scene_inputs(chrome, sensed=[sound], fullscreen=True))["activity"], "watching_video")
+        for focus, entry, fullscreen in ((chrome, sound, False), (spotify, {**sound, "input": {"key_idle_s": 3.0}}, False),
+                                         (spotify, {**sound, "front_video": False}, False),
+                                         (spotify, {**sound, "front_audio_out": False}, False)):
+            with self.subTest(focus=focus["app"], entry=entry, fullscreen=fullscreen):
+                self.assertNotEqual(assemble(scene_inputs(focus, sensed=[entry], fullscreen=fullscreen))["activity"],
+                                    "watching_video")
+
+
+class WithCharacterTest(unittest.TestCase):
+    def test_her_own_window_is_with_character_and_she_may_speak(self):
+        result = assemble(scene_inputs({"app": "<hidden>", "own": True}))
+        self.assertEqual((result["activity"], result["can_interrupt"], result["status"]), ("with_character", True, "ok"))
+        hidden = assemble(scene_inputs({"app": "<hidden>"}))
+        self.assertEqual((hidden["activity"], hidden["can_interrupt"], hidden["status"]), ("unreadable", False, "degraded"))
+        secure = assemble(scene_inputs({"app": "<hidden>", "own": True, "secure_input": True}))
+        self.assertEqual(secure["activity"], "unreadable")
+
+    def test_the_shells_own_window_reaches_the_scene(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            now = [T0]
+            attention = AttentionStore(Path(tmp) / "attention.sqlite", Blacklist(deny_blacklist(Path(tmp) / "b.json")),
+                                       clock=lambda: now[0])
+            self.addCleanup(attention.close)
+            attention.ingest({"ts": T0, "front": {"app": "<hidden>", "own": True}, "mouse": None, "idle_s": 1.0})
+            registry = Registry(epoch=1, clock=lambda: now[0])
+            self.assertEqual(assemble(snapshot(attention, registry, None, None))["activity"], "with_character")
+
+
+class SessionAttributionTest(unittest.TestCase):
+    """Only the user's own input is their activity: a session at work counts only through the window in front."""
+
+    RUNNING = {"session_id": "own:1", "target": "claude", "cwd": "/w/orbit", "state": "running_tool", "title": "fix"}
+
+    def test_a_session_at_work_in_the_background_is_not_the_users_activity(self):
+        inputs = scene_inputs({"app": "Chrome", "bundle_id": "com.google.Chrome"}, own=[self.RUNNING])
+        result = assemble(inputs)
+        self.assertEqual(result["activity"], "browsing")
+        self.assertEqual(derive([], inputs, result, T0)["mode"], MODE["browsing"])
+        self.assertNotEqual(MODE["browsing"], "coding")
+
+    def test_the_sessions_own_terminal_in_front_is_terminal_with_the_session_at_work(self):
+        session = {"display_session": "claude:s1", "source": "claude", "cwd": "/w/orbit", "state": "running_tool",
+                   "effective_state": "running_tool", "tool_name": "Bash", "origin": {"bundle_id": "com.apple.Terminal"}}
+        inputs = scene_inputs({"app": "Terminal", "bundle_id": "com.apple.Terminal", "title": "zsh"}, sessions=[session])
+        result = assemble(inputs)
+        self.assertEqual((result["activity"], result["related_session_ids"]), ("terminal", ["claude:s1"]))
+        self.assertIn("Session claude:s1 in this window is at work (running_tool)", [f["text"] for f in result["facts"]])
+        self.assertEqual(derive([], inputs, result, T0)["mode"], "coding")
+
+
+class TableTest(unittest.TestCase):
+    """user_now's doing and user_state's mode are looked up from the one activity conclusion."""
+
+    def test_every_activity_has_a_mode_and_the_doing_it_gives(self):
+        self.assertEqual(set(MODE), set(ACTIVITIES))
+        self.assertLessEqual(set(MODE.values()), set(user_state_module.MODES))
+        self.assertLessEqual(set(DOING), set(ACTIVITIES))
+        self.assertLessEqual(set(DOING.values()), set(user_now_module.DOING) - {"sharing", "meeting", "gaming"})
+
+    def test_mode_is_the_activitys_whatever_the_front_app(self):
+        for name in ACTIVITIES:
+            for focus in (NOTES, {"app": "Terminal", "bundle_id": "com.apple.Terminal"}):
+                with self.subTest(activity=name, focus=focus["app"]):
+                    scene = {"activity": name, "subject": None, "related_session_ids": []}
+                    self.assertEqual(derive([], scene_inputs(focus), scene, T0)["mode"], MODE[name])
 
 
 if __name__ == "__main__":

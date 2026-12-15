@@ -88,16 +88,17 @@ class UserRoutesTest(unittest.TestCase):
         self.assertEqual(status, 200)
         return body
 
-    def test_coarse_with_screen_awareness_off_changes_the_snapshot(self):
+    def test_coarse_with_screen_awareness_off_still_tells_a_call(self):
         with unittest.mock.patch.dict("infra.plugins.resolved", screen_awareness=False):
-            self.assertEqual(self.request("POST", "/user/coarse", {"ts": time.time(), "idle_s": 0, "mic_active": True}),
-                             (200, {"presence": "present", "stage": "quiet", "doing": "meeting", "absence": None, "revision": 1,
-                                    "typing": False, "paused": False}))
-            body = self.now()
-        self.assertEqual((body["snapshot"]["revision"], body["snapshot"]["presence"], body["snapshot"]["doing"]),
-                         (1, "present", "meeting"))
-        self.assertIn("user.enter.meeting", [e["name"] for e in body["events"]])
-        self.assertIsNone(self.server.attention)
+            status, body = self.request("POST", "/user/coarse", {"ts": time.time(), "idle_s": 0, "mic_active": True,
+                                                                 "camera_active": True})
+        self.assertEqual((status, body["presence"], body["doing"]), (200, "present", "meeting"))
+
+    def test_coarse_while_she_is_hidden_still_tells_a_call(self):
+        self.assertEqual(self.request("PUT", "/avatar/visibility", {"visible": False, "reason": "user"})[0], 200)
+        status, body = self.request("POST", "/user/coarse", {"ts": time.time(), "idle_s": 0, "mic_active": True,
+                                                             "camera_active": True})
+        self.assertEqual((status, body["presence"], body["doing"]), (200, "present", "meeting"))
 
     def test_coarse_rejects_content_keys(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -115,6 +116,7 @@ class UserRoutesTest(unittest.TestCase):
             self.assertEqual(self.now()["snapshot"]["revision"], 0)
 
     def test_coarse_schema(self):
+        support.enable_plugins(self, "screen_awareness")
         with tempfile.TemporaryDirectory() as directory:
             policy = Path(directory) / "privacy.json"
             self.server.privacy_config = policy
@@ -156,16 +158,15 @@ class UserRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 5})[0], 200)
         frozen = self.now()["snapshot"]
         self.assertTrue(frozen["paused"])
-        self.assertEqual(beat(edge="unlock"), (200, {**{k: frozen[k] for k in ("presence", "stage", "doing", "absence", "revision")},
-                                                     "typing": False, "paused": True}))
-        self.assertEqual(self.now()["snapshot"], frozen)
+        status, body = beat(edge="unlock", mic_active=True)  # presence alone is judged
+        self.assertEqual((status, body["presence"], body["doing"], body["paused"]), (200, "present", frozen["doing"], True))
         self.request("PUT", "/observation/paused", {"minutes": 0})
         self.assertFalse(self.now()["snapshot"]["paused"])
 
 
 class UserNowReadersTest(unittest.TestCase):
     """Each reader of presence, return, meeting, typing, fullscreen and stage takes user_now's judgment; screen awareness
-    is off unless a test turns it on."""
+    is on, as with it off a beat judges presence alone."""
     request = test_route_registry.ProactiveRoutesTest.request
 
     def setUp(self):
@@ -174,7 +175,7 @@ class UserNowReadersTest(unittest.TestCase):
             self.server = AgentdServer(("127.0.0.1", 48810), HOOK, UI, events_token=EVENTS, gate=Gate(enabled=True))
         self.server.server_port = 48810
         self.addCleanup(self.server.server_close)
-        patcher = unittest.mock.patch.dict("infra.plugins.resolved", screen_awareness=False)
+        patcher = unittest.mock.patch.dict("infra.plugins.resolved", screen_awareness=True)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.ts = time.time()
@@ -307,7 +308,8 @@ class UserNowReadersTest(unittest.TestCase):
 
     def test_the_focus_clock_counts_the_beats_user_now_finds_present(self):
         support.enable_plugins(self, "screen_awareness")
-        self.server.attention = SimpleNamespace(ingest=lambda body: True, blacklist=SimpleNamespace(scrub=lambda front: front))
+        self.server.attention = SimpleNamespace(ingest=lambda body, absent: True,
+                                                blacklist=SimpleNamespace(scrub=lambda front: front))
         self.server.focus.start(25)
         front = {"app": "Code", "category": "public.app-category.developer-tools"}
 
@@ -3566,8 +3568,9 @@ class SituationCategoryTest(unittest.TestCase):
             front = {"app": "Arena", "bundle_id": "x.Arena", "window_id": 4,
                      "category": "public.app-category.action-games"}
             mouse = {"app": "Other", "bundle_id": "x.Other", "window_id": 5}
-            for i in range(7):
-                server.attention.ingest({"ts": now - 6 + i, "front": front, "mouse": mouse, "idle_s": 5.0})
+            for i in range(7):  # a scroll on the window under the mouse makes it the gaze
+                server.attention.ingest({"ts": now - 6 + i, "front": front, "mouse": mouse, "idle_s": 1.0,
+                                         "input": {"scroll_idle_s": 1.0, "key_idle_s": 30.0}})
             self.assertEqual(server.situation()["category"], "other")
 
 
@@ -4008,16 +4011,14 @@ class RawEventsServerTest(FeedServerCase):
         self.assertEqual(self.post(self.event()), (200, {"stored": 1, "dropped": 0}))
         self.assertEqual([r[4] for r in self.rows()], [None, "写一半"])
 
-    def test_a_typed_value_makes_user_now_typing_only_with_typed_text(self):
+    def test_a_typed_value_leaves_user_nows_doing_to_the_activity(self):
         def doing():
             for step in (0, 3):  # the 3 s enter hold
                 self.server.user_now.tick(self.now + step)
             return self.server.user_now.snapshot()["doing"]
-        self.post(self.event())
-        self.assertEqual(doing(), "idle")
         self.server.share_typed_text = True
         self.post(self.event())
-        self.assertEqual(doing(), "typing")
+        self.assertEqual(doing(), "idle")
 
     def test_bad_events_are_dropped_one_by_one(self):
         self.server.share_typed_text = True
@@ -4149,7 +4150,7 @@ class UserStateForgetTest(FeedServerCase):
 
     def test_deleting_observations_clears_the_rule_derived_state(self):
         self.server.share_typed_text = True
-        front = {"app": "Notes", "bundle_id": "com.example.notes", "pid": 1, "window_id": 5, "title": "笔记"}
+        front = {"app": "Notes", "bundle_id": "com.apple.Notes", "pid": 1, "window_id": 5, "title": "笔记"}
         for i in range(10):
             self.server.attention.ingest({"ts": self.now - 9 + i, "front": front, "mouse": None, "idle_s": 1.0,
                                           "locked": False, "asleep": False})

@@ -28,7 +28,7 @@ OFFER_CHARS = 60  # a longer offer or reply is rejected; room() as MAX_CHARS
 RECENT = 5  # newest shown thoughts a new one is told about and may not repeat
 SIMILAR = 0.5  # character-bigram Jaccard over which a thought repeats one of them
 PROMPTED = 60.0  # seconds after a prompt began a session's turn in which its start is no trigger: it would echo the prompt
-PASSING = ("unreadable", "switching")  # activities passed through: no trigger, and not what the next one is compared with
+PASSING = ("unreadable", "with_character", "switching")  # activities passed through: no trigger, and not what the next one is compared with
 OBSERVED_CHARS = 4000  # of the observed summary sent; window text can run to 12000
 MIN_CONFIDENCE = min(value for kind, value in CONFIDENCE.items() if kind != "none")  # the least a rule gives
 REASONS = {"started": "a session started working", "finished": "a session just finished",

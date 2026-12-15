@@ -199,7 +199,8 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual(self.backend.states[0]["category"], "coding")
         self.assertIn("activity: coding", self.lines[0][1])
         self.gate.same_cooldown = self.gate.cross_cooldown = 0  # category routing, outside speech cooldown
-        self.run_for(DWELL + 1, front, mouse={**SAFARI, "bundle_id": "x.other"}, idle_s=5.0)
+        self.run_for(DWELL + 1, front, mouse={**SAFARI, "bundle_id": "x.other"}, idle_s=1.0,
+                     input={"scroll_idle_s": 1.0, "key_idle_s": 30.0})
         self.assertEqual(self.backend.states[-1]["category"], "other")
 
     def test_gate_or_busy_mouth_keeps_the_comment_silent(self):

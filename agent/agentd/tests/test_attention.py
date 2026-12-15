@@ -121,11 +121,65 @@ class AttentionTest(unittest.TestCase):
         self.now += 120
         self.assertIsNone(self.store.focus_snapshot())
 
-    def test_idle_keyboard_with_mouse_over_another_window_moves_the_gaze(self):
-        self.feed(T0, 6, SAFARI, idle=10.0, mouse=CODE)
-        self.assertEqual(self.store.focus()["app"], "Code")
-        self.feed(T0 + 7, 6, SAFARI, idle=0.0, mouse=CODE)
+    QUIET = {"key_idle_s": 30.0, "pointer_idle_s": 30.0, "scroll_idle_s": 30.0, "click_idle_s": 30.0}
+
+    def test_the_mouse_resting_on_another_window_does_not_move_the_gaze(self):
+        self.feed(T0, 6, SAFARI, idle=10.0, mouse=CODE, input=self.QUIET)
         self.assertEqual(self.store.focus()["app"], "Safari")
+        self.feed(T0 + 7, 6, SAFARI, idle=10.0, mouse=CODE)  # no counts: nothing says the mouse did anything
+        self.assertEqual(self.store.focus()["app"], "Safari")
+
+    def test_scrolling_or_clicking_another_window_moves_the_gaze_for_five_seconds(self):
+        for idle in ("scroll_idle_s", "click_idle_s"):
+            with self.subTest(idle=idle):
+                self.setUp()
+                self.feed(T0, 6, SAFARI, idle=1.0, mouse=CODE, input={**self.QUIET, idle: 1.0})
+                self.assertEqual(self.store.focus()["app"], "Code")
+                self.feed(T0 + 7, 6, SAFARI, idle=6.0, mouse=CODE, input={**self.QUIET, idle: 6.0})
+                self.assertEqual(self.store.focus()["app"], "Safari")
+        # A key typed after the scroll keeps the gaze on the front window.
+        self.feed(T0 + 14, 6, SAFARI, idle=0.5, mouse=CODE, input={**self.QUIET, "scroll_idle_s": 2.0, "key_idle_s": 0.5})
+        self.assertEqual(self.store.focus()["app"], "Safari")
+
+    def test_dwell_runs_on_one_window_across_title_changes(self):
+        for i in range(6):  # the title changes every 5 s
+            self.feed(T0 + i * 5, 4, {**SAFARI, "title": f"第 {i} 页"})
+        start, seconds, data = self.store.dwell()
+        self.assertEqual((start, seconds, data["title"]), (T0, 29.0, "第 5 页"))
+        self.feed(T0 + 30, 2, CODE)
+        self.assertEqual(self.store.dwell()[:2], (T0 + 30, 2.0))
+        self.feed(T0 + 40, 2, SAFARI)  # after a gap the run starts again
+        self.assertEqual(self.store.dwell()[:2], (T0 + 40, 2.0))
+
+    def test_a_system_popup_in_front_keeps_the_focus_run(self):
+        self.feed(T0, 10, SAFARI)
+        notice = {"app": "Notification Center", "bundle_id": "com.apple.notificationcenterui", "pid": 99, "window_id": 7}
+        self.feed(T0 + 11, 1, notice)
+        self.assertEqual([e["data"]["app"] for e in self.store.events("focus")], ["Safari"])
+        self.assertEqual(self.store.dwell()[:2], (T0, 12.0))
+        self.feed(T0 + 13, 2, SAFARI)
+        self.assertEqual(self.store.dwell()[:2], (T0, 15.0))
+
+    def test_away_is_user_nows_judgment_when_it_is_given(self):
+        # Watching a video without input: user_now says present, so the focus run goes on and no AFK starts.
+        t = T0
+        while t <= T0 + AFK_AFTER + 30:
+            self.now = t
+            self.store.ingest(beat(t, SAFARI, idle=t - T0), absent=False)
+            t += 1
+        self.assertEqual(self.store.presence()[0], "active")
+        self.assertEqual(self.store.dwell()[0], T0)
+        self.now += 1
+        self.store.ingest(beat(self.now, SAFARI, idle=self.now - T0), absent=True)
+        self.assertEqual(self.store.presence()[0], "afk")
+
+    def test_her_own_window_stays_hidden_and_marked_own(self):
+        self.feed(T0, 6, {"app": "<hidden>", "own": True})
+        self.assertEqual(self.store.focus(), {"app": "<hidden>", "own": True})
+        self.feed(T0 + 7, 6, {"app": "<hidden>", "own": "yes"})
+        self.assertEqual(self.store.focus(), {"app": "<hidden>"})
+        self.feed(T0 + 14, 6, {**SAFARI, "own": True})  # only a hidden window can be hers
+        self.assertNotIn("own", self.store.focus())
 
     def test_secure_input_drops_the_title(self):
         self.feed(T0, 3, SAFARI, secure_input=True)
@@ -206,7 +260,7 @@ class AttentionTest(unittest.TestCase):
 
     def test_blacklisted_mouse_window_is_hidden(self):
         keychain = {"app": "Keychain Access", "bundle_id": "com.apple.keychainaccess", "window_id": 5, "title": "login"}
-        self.feed(T0, 6, SAFARI, idle=10.0, mouse=keychain)
+        self.feed(T0, 6, SAFARI, idle=1.0, mouse=keychain, input={**self.QUIET, "scroll_idle_s": 1.0})
         self.assertEqual(self.store.focus(), {"app": "<hidden>"})
         self.assertNotIn("login", str(self.store.events("focus")))
 

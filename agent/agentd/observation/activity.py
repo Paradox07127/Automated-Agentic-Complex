@@ -1,6 +1,7 @@
 """ActivityContext:what the user is doing now, from attention, capture and session snapshots.
 
-assemble() reads only a plain inputs dict (see snapshot()), so fixtures replay it unchanged. Three deterministic
+The one judgment of what the user does: user_now's doing (DOING) and user_state's mode (MODE) are looked up from its
+activity. assemble() reads only a plain inputs dict (see snapshot()), so fixtures replay it unchanged. Three deterministic
 associations tie the focus window to sessions: window or page identity, project path, same-task events. Titles,
 page and window text are low-trust material: rules only match them, and facts describe the scene, never
 the user's tastes. The judge is asked only when no rule names an activity and readable text exists."""
@@ -15,11 +16,24 @@ from observation.blacklist import HIDDEN
 from observation.user_now import ABSENT, typing
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
-ACTIVITIES = ("editing_code", "build_failed", "comparing_sources", "watching_video", "waiting_approval", "typing",
-              "away", "unreadable", "reading", "meeting", "gaming", "switching", "unknown")
+ACTIVITIES = ("editing_code", "terminal", "using_assistant", "writing", "chatting", "browsing", "reading", "designing",
+              "spreadsheet", "managing_files", "build_failed", "comparing_sources", "watching_video",
+              "waiting_approval", "typing", "away", "with_character", "unreadable", "meeting", "gaming", "switching",
+              "unknown")
+# Activity -> user_state's mode.
+MODE = {"away": "away", "meeting": "meeting", "watching_video": "relaxing", "gaming": "relaxing",
+        "editing_code": "coding", "build_failed": "coding", "terminal": "coding", "reading": "reading",
+        "comparing_sources": "reading", "writing": "writing", "chatting": "writing", "typing": "writing",
+        **dict.fromkeys(("using_assistant", "browsing", "designing", "spreadsheet", "managing_files",
+                         "waiting_approval", "with_character", "unreadable", "switching", "unknown"), "other")}
+# Activity -> user_now's doing while the coarse beat names none of its own; an activity missing here is "idle". The
+# meeting and gaming that the activity takes from user_now's doing stay out, so doing never feeds itself.
+DOING = {"watching_video": "watching", "typing": "typing", "reading": "reading", "comparing_sources": "reading",
+         "browsing": "browsing"}
 # Fixed confidence per kind of evidence that decided the activity.
 CONFIDENCE = {
     "policy": 0.95,  # secure input or blacklist: the collector itself withholds the window
+    "own": 0.95,  # the shell says the front window is her own
     "presence": 0.9,  # user_now's away, locked or asleep
     "user": 0.9,  # user_now's meeting, and its typing
     "state": 0.9,  # a session's own awaiting_approval state
@@ -30,22 +44,24 @@ CONFIDENCE = {
     "game": 0.8,  # the focus app declares itself a game (LSApplicationCategoryType)
     "page": 0.75,  # browser heartbeats: an audible video host, back-and-forth page switches
     "gpu": 0.7,  # a fullscreen front window keeps the GPU busy
+    "sound": 0.6,  # without a video signal: a media app or fullscreen browser plays sound and no key is pressed
     "keyword": 0.6,  # a failure keyword in readable window text
     "interpreted": 0.6,  # the continuous interpreter's task for this window, grounded in quotes of its content
-    "category": 0.5,  # only the focus app's category
+    "category": 0.5,  # only the focus app's category, at once (reading in a browser after READ_DWELL)
     "switches": 0.5,  # front app switches the Companion counted
     "none": 0.0,
 }
 JUDGE_MAX = 0.6  # a judge's inference never outranks a deterministic association
 JUDGE_ACTIVITIES = {"editing_code", "build_failed", "comparing_sources", "watching_video", "typing", "reading"}
 
-# Bundles behavior.CATEGORIES lacks; checked first.
-EXTRA_CATEGORIES = {"com.mitchellh.ghostty": "terminal", "com.openai.chat": "assistant", "com.openai.codex": "assistant"}
-# Focus app category -> the activity it suggests on its own.
-CATEGORY_ACTIVITY = {"coding": "editing_code", "browsing": "reading", "reading": "reading"}
-# Focus app category -> its activity where the interpreter's task names none, as that task says more about the window.
-FALLBACK_ACTIVITY = {"assistant": "reading"}
-READ_DWELL = 20.0  # seconds on a reading window before it counts as reading
+# Focus app category -> the activity it names at once; a browser's "browsing" turns "reading" after READ_DWELL.
+CATEGORY_ACTIVITY = {"coding": "editing_code", "terminal": "terminal", "assistant": "using_assistant",
+                     "writing": "writing", "chat": "chatting", "meeting": "chatting", "browsing": "browsing",
+                     "reading": "reading", "canvas": "designing", "spreadsheet": "spreadsheet", "files": "managing_files",
+                     "system": "managing_files"}
+READ_DWELL = 20.0  # seconds on one browser window, titles changing or not, without a key before it counts as reading
+SOUND_KEYS_IDLE = 10.0  # seconds without a key that a sounding media app or fullscreen browser needs to be watching
+ACTIVE_STATES = {"thinking", "running_tool", "awaiting_approval"}  # a session's states that are work going on
 # Categories where a failed build is looked at: the editor or a terminal.
 FAILURE_FOCUS = {"coding", "terminal"}
 # Event kind -> the tool category it must carry to count as a failed build (None: any).
@@ -56,7 +72,6 @@ OBSERVATION_FRESH = 300.0  # seconds an observation stays the current scene; mat
 FAILURE_KEYWORDS = ("error:", "error[", "BUILD FAILED", "FAILED", "Traceback (most recent call last)", "npm ERR!",
                     "fatal:", "编译失败", "构建失败", "ビルドに失敗", "コンパイルエラー")
 VIDEO_HOSTS = ("youtube.com", "bilibili.com", "vimeo.com", "twitch.tv", "netflix.com", "iqiyi.com", "youku.com")
-VIDEO_BUNDLES = {"com.colliderli.iina", "org.videolan.vlc", "com.apple.QuickTimePlayerX", "com.apple.TV"}
 COMPARE_WINDOW = 300.0  # seconds of page history that may show a comparison
 COMPARE_SWITCHES = 2  # A -> B -> A at least
 # Switching: at least SWITCHES front switches over SWITCH_APPS apps in SWITCH_WINDOW s, with under SWITCH_KEYS keys.
@@ -83,17 +98,19 @@ INTERPRETED_ACTIVITY = {"reading": "reading", "comparing": "reading", "investiga
 # Activity -> may the character speak up unprompted.
 CAN_INTERRUPT = {
     "editing_code": True, "build_failed": True, "comparing_sources": True, "watching_video": True,
-    "waiting_approval": True, "reading": True,
+    "waiting_approval": True, "reading": True, "terminal": True, "using_assistant": True, "writing": True,
+    "chatting": True, "browsing": True, "designing": True, "spreadsheet": True, "managing_files": True,
+    "with_character": True,  # the user is in her own window
     "typing": False,  # mid-sentence
     "away": False,  # nobody to hear it
-    "unreadable": False,  # a password field or a hidden window
+    "unreadable": False,  # a password field or a blacklisted window
     "unknown": False,  # nothing known that would make it welcome
     "meeting": False,  # others are listening
     "gaming": False,  # hands and eyes are on the game
     "switching": False,  # she keeps still and says nothing about it
 }
 # Scene conditions that hold any activity's interruption; so does user_now's stage offstage or quiet.
-INTERRUPT_HOLDS = ("fullscreen", "approval_elsewhere")
+INTERRUPT_HOLDS = ("fullscreen", "approval_elsewhere", "typing")
 # Activity -> what ends this conclusion.
 EXPIRES = {
     "editing_code": ["focus_change", "ttl:300"], "build_failed": ["focus_change", "session_state", "ttl:300"],
@@ -102,6 +119,9 @@ EXPIRES = {
     "away": ["presence_change"], "unreadable": ["focus_change", "policy_epoch"],
     "reading": ["focus_change", "page_revision", "ttl:300"], "unknown": ["focus_change", "ttl:60"],
     "meeting": ["presence_change", "ttl:30"], "gaming": ["focus_change", "ttl:300"], "switching": ["ttl:30"],
+    "browsing": ["focus_change", "page_revision", "ttl:300"], "with_character": ["focus_change", "ttl:60"],
+    **{name: ["focus_change", "ttl:300"] for name in ("terminal", "using_assistant", "writing", "chatting", "designing",
+                                                      "spreadsheet", "managing_files")},
 }
 # Evidence source -> what ends a conclusion that cites it.
 SOURCE_EXPIRES = {"focus": "focus_change", "presence": "presence_change", "user": "presence_change", "page": "page_revision",
@@ -198,10 +218,6 @@ def interpreted(understanding, get, now):
     return tasks
 
 
-def _category(window):
-    return EXTRA_CATEGORIES.get(window.get("bundle_id")) or category(window)
-
-
 def _host_in(host, hosts):
     return bool(host) and any(host == h or host.endswith("." + h) for h in hosts)
 
@@ -222,9 +238,11 @@ class _Scene:
         self.inputs = inputs
         self.now = inputs["now"]
         self.focus = inputs.get("focus")
-        self.hidden = self.focus is not None and self.focus.get("app") == HIDDEN["app"]
+        self.withheld = self.focus is not None and self.focus.get("app") == HIDDEN["app"]  # no content, no app
+        self.own = self.withheld and self.focus.get("own") is True  # her own window, which the shell withholds
+        self.hidden = self.withheld and not self.own  # the blacklist withholds it
         self.secure = self.focus is not None and bool(self.focus.get("secure_input"))
-        self.kind = None if self.focus is None or self.hidden else _category(self.focus)
+        self.kind = None if self.focus is None or self.withheld else category(self.focus)
         self.dwell = inputs.get("dwell_s") or 0.0
         self.presence = inputs.get("presence")
         self.user = inputs.get("user")  # user_now's, or None
@@ -257,7 +275,7 @@ class _Scene:
         """[(source, id, text)] of content the rules may match; nothing while the window is withheld."""
         if self._texts is None:
             self._texts = []
-            if self.focus is not None and not self.secure and not self.hidden:
+            if self.focus is not None and not self.secure and not self.withheld:
                 window = self.inputs.get("window_text")
                 if window and window.get("text"):
                     self._texts.append(("window_text", window["id"], window["text"]))
@@ -290,6 +308,8 @@ def _base_facts(scene):
         evidence = ("focus", focus["id"])
         if scene.hidden:
             scene.fact("The foreground window is blacklisted; what it shows cannot be seen", evidence)
+        elif scene.own:
+            scene.fact("The foreground window is the character's own (her chat or settings)", evidence)
         elif scene.secure:
             scene.fact(f"The foreground window {focus.get('app')} is in secure input (a password field, for example)",
                        evidence)
@@ -306,8 +326,11 @@ def _base_facts(scene):
             scene.fact(f"The user is at the computer{idle}", evidence)
     if scene.user is not None and scene.user["presence"] in ABSENT:
         scene.fact("The user has left the computer", ("user", scene.user["id"]))
-    if focus is not None and not scene.hidden:
+    if focus is not None and not scene.withheld:
         scene.flags["fullscreen"] = bool(focus.get("fullscreen"))
+    if scene.user is not None and typing(scene.user):
+        scene.flags["typing"] = True
+        scene.fact("Keyboard input keeps going", ("user", scene.user["id"]))
     if scene.user is not None and scene.user["doing"] == "sharing":  # user_now's offstage stage holds her then
         scene.fact("The screen is being shared or recorded", ("user", scene.user["id"]))
     if scene.observation and scene.observation["status"] in OBSERVATION_DEGRADED:
@@ -319,7 +342,7 @@ def _base_facts(scene):
 def _relate(scene):
     """The three deterministic associations between the focus window and sessions."""
     focus = scene.focus
-    if focus is None or scene.hidden:
+    if focus is None or scene.withheld:
         return
     evidence = ("focus", focus["id"])
     title = focus.get("title") or ""
@@ -371,27 +394,23 @@ def _project_of(scene, ids):
 
 
 def _interpreted(scene):
-    """The freshest interpreted task whose evidence came from the focus window (by window id, else by bundle), or
-    None; nothing while the window is withheld."""
+    """The freshest interpreted task whose evidence came from the focus window by its window id (evidence without one
+    names no window), or None; nothing while the window is withheld."""
     focus = scene.focus
-    if focus is None or scene.hidden or scene.secure:
+    if focus is None or scene.withheld or scene.secure:
         return None
-
-    def here(window):
-        if window.get("window_id") is not None:
-            return window["window_id"] == focus.get("window_id")
-        return window.get("bundle_id") is not None and window["bundle_id"] == focus.get("bundle_id")
-
-    mine = [t for t in scene.inputs.get("interpreted") or []
-            if scene.now - t["observed_at"] <= INTERPRETED_FRESH and any(here(w) for w in t["windows"])]
+    window_id = focus.get("window_id")
+    mine = [t for t in scene.inputs.get("interpreted") or [] if scene.now - t["observed_at"] <= INTERPRETED_FRESH
+            and window_id is not None and any(w.get("window_id") == window_id for w in t["windows"])]
     return max(mine, key=lambda t: t["observed_at"], default=None)
 
 
-# Detectors: each returns None or {"confidence": a CONFIDENCE key, "subject": str | None}.
+# Detectors: each returns None or {"activity": an ACTIVITIES name, "confidence": a CONFIDENCE key,
+# "subject": str | None}.
 
 def _unreadable(scene):
     if scene.secure or scene.hidden:
-        return {"confidence": "policy", "subject": None}
+        return {"activity": "unreadable", "confidence": "policy", "subject": None}
     return None
 
 
@@ -400,7 +419,7 @@ def _meeting(scene):
     if user is None or user["doing"] != "meeting":
         return None
     scene.fact("The user is in a meeting or a call", ("user", user["id"]))
-    return {"confidence": "user", "subject": None}
+    return {"activity": "meeting", "confidence": "user", "subject": None}
 
 
 def _gaming(scene):
@@ -409,29 +428,40 @@ def _gaming(scene):
         return None
     if scene.kind == "game":
         scene.fact(f"{focus.get('app')} is a game", ("focus", focus["id"]), ("user", user["id"]))
-        return {"confidence": "game", "subject": focus.get("app")}
+        return {"activity": "gaming", "confidence": "game", "subject": focus.get("app")}
     scene.fact("The foreground window is fullscreen and the GPU stays busy", ("user", user["id"]))
-    return {"confidence": "gpu", "subject": None if focus is None else focus.get("app")}
+    return {"activity": "gaming", "confidence": "gpu", "subject": None if focus is None else focus.get("app")}
 
 
 def _watching_video(scene):
     focus, page = scene.focus, scene.page
-    if focus is not None and focus.get("bundle_id") in VIDEO_BUNDLES:
+    last = scene.sensed[-1] if scene.sensed else {}
+    if scene.kind == "video":
         scene.fact(f"{focus.get('app')} is a video player", ("focus", focus["id"]))
-        return {"confidence": "player", "subject": focus.get("title") or focus.get("app")}
-    if scene.sensed and scene.sensed[-1].get("front_video") is True:
+        return {"activity": "watching_video", "confidence": "player",
+                "subject": focus.get("title") or focus.get("app")}
+    if last.get("front_video") is True:
         scene.fact("The foreground app is playing video", ("presence", scene.presence["id"]))
-        return {"confidence": "assertion", "subject": None if focus is None else focus.get("title") or focus.get("app")}
+        return {"activity": "watching_video", "confidence": "assertion",
+                "subject": None if focus is None else focus.get("title") or focus.get("app")}
     if page and page.get("audible") and _host_in(page.get("url_host"), VIDEO_HOSTS) \
             and (focus is None or scene.kind == "browsing"):
         scene.fact(f"The browser page {_label(page['url_host'], page.get('title'))} is playing sound", ("page", page["id"]))
-        return {"confidence": "page", "subject": _label(page["url_host"], page.get("title"))}
+        return {"activity": "watching_video", "confidence": "page", "subject": _label(page["url_host"], page.get("title"))}
+    # No video signal from the helper (Windows has none): a media app or a fullscreen browser playing sound, no key.
+    keys_idle = (last.get("input") or {}).get("key_idle_s")
+    if "front_video" not in last and last.get("front_audio_out") is True and keys_idle is not None \
+            and keys_idle >= SOUND_KEYS_IDLE \
+            and (scene.kind == "media" or scene.kind == "browsing" and bool(focus.get("fullscreen"))):
+        scene.fact(f"{focus.get('app')} plays sound and no key was pressed for {round(SOUND_KEYS_IDLE)} s",
+                   ("focus", focus["id"]), ("presence", scene.presence["id"]))
+        return {"activity": "watching_video", "confidence": "sound", "subject": focus.get("title") or focus.get("app")}
     return None
 
 
 def _away(scene):
     if scene.user is not None and scene.user["presence"] in ABSENT:
-        return {"confidence": "presence", "subject": None}
+        return {"activity": "away", "confidence": "presence", "subject": None}
     return None
 
 
@@ -443,10 +473,16 @@ def _waiting_approval(scene):
         scene.relate(s, f"Session {s['id']} is waiting for approval ({s['tool'] or 'a tool'})", *asked)
     if not waiting:
         return None
-    on_card = scene.focus is not None and (scene.focus.get("bundle_id") in APPROVAL_SURFACES
+    on_card = scene.focus is not None and (scene.focus.get("bundle_id") in APPROVAL_SURFACES or scene.own
                                            or any(s["id"] in scene.identity for s in waiting))
     scene.flags["approval_elsewhere"] = not on_card
-    return {"confidence": "state", "subject": f"{waiting[0]['id']} awaiting approval"}
+    return {"activity": "waiting_approval", "confidence": "state", "subject": f"{waiting[0]['id']} awaiting approval"}
+
+
+def _with_character(scene):
+    if not scene.own:
+        return None
+    return {"activity": "with_character", "confidence": "own", "subject": None}
 
 
 def _build_failed(scene):
@@ -454,13 +490,14 @@ def _build_failed(scene):
         if e["session"] in scene.related:
             scene.fact(f"{e.get('tool') or e['kind']} of session {e['session']} failed {round(scene.now - e['ts'])} s ago",
                        ("event", e["id"]), ("session", e["session"]))
-            return {"confidence": "event", "subject": _project_of(scene, [e["session"]])}
+            return {"activity": "build_failed", "confidence": "event", "subject": _project_of(scene, [e["session"]])}
     if scene.kind in FAILURE_FOCUS:
         for source, text_id, text in scene.readable():
             keyword = next((k for k in FAILURE_KEYWORDS if k in text), None)
             if keyword:
                 scene.fact(f"The window text shows a failure sign \"{keyword}\"", (source, text_id))
-                return {"confidence": "keyword", "subject": scene.focus.get("title") or scene.focus.get("app")}
+                return {"activity": "build_failed", "confidence": "keyword",
+                        "subject": scene.focus.get("title") or scene.focus.get("app")}
     return None
 
 
@@ -480,23 +517,44 @@ def _comparing_sources(scene):
     scene.fact(f"In the last {round(COMPARE_WINDOW)} s the user switched {len(runs) - 1} times between "
                f"{' and '.join(labels[:3])}",
                *(("page", p["id"]) for p in recent))
-    return {"confidence": "page", "subject": " ↔ ".join(labels[:2])}
+    return {"activity": "comparing_sources", "confidence": "page", "subject": " ↔ ".join(labels[:2])}
 
 
-def _editing_code(scene):
-    if CATEGORY_ACTIVITY.get(scene.kind) != "editing_code":
+def _quiet_keys(scene):
+    """No key in the last READ_DWELL seconds: by the ring's key counts, else by user_now's typing."""
+    recent = [e["input"] for e in scene.sensed if "input" in e and e["ts"] >= scene.now - READ_DWELL]
+    if recent:
+        return all(c.get("keys_10s", 0) == 0 for c in recent)
+    return scene.user is None or not typing(scene.user)
+
+
+def _by_category(scene):
+    """The activity the focus app's category names, at once."""
+    name = CATEGORY_ACTIVITY.get(scene.kind)
+    if name is None:
         return None
-    project = _project_of(scene, sorted(scene.related))
-    return {"confidence": "path" if project else "category",
-            "subject": project or scene.focus.get("title") or scene.focus.get("app")}
+    focus, page = scene.focus, scene.page
+    subject = focus.get("title") or focus.get("app")
+    if name in ("editing_code", "terminal"):
+        for s in scene.sessions:
+            if s["id"] in scene.identity and s["state"] in ACTIVE_STATES:
+                scene.fact(f"Session {s['id']} in this window is at work ({s['state']})", ("session", s["id"]))
+        project = _project_of(scene, sorted(scene.related))
+        return {"activity": name, "confidence": "path" if project else "category", "subject": project or subject}
+    if name == "browsing":
+        if page and page.get("url_host") and page["url_host"] != HIDDEN["app"]:
+            scene.fact(f"The browser's current page is {_label(page['url_host'], page.get('title'))}", ("page", page["id"]))
+            subject = _label(page["url_host"], page.get("title"))
+        if scene.dwell >= READ_DWELL and _quiet_keys(scene):
+            name = "reading"
+    return {"activity": name, "confidence": "category", "subject": subject}
 
 
 def _typing(scene):
     user = scene.user
     if user is None or not typing(user):
         return None
-    scene.fact("Keyboard input keeps going", ("user", user["id"]))
-    return {"confidence": "user", "subject": None if scene.focus is None else scene.focus.get("app")}
+    return {"activity": "typing", "confidence": "user", "subject": None if scene.focus is None else scene.focus.get("app")}
 
 
 def _switching(scene):
@@ -506,26 +564,14 @@ def _switching(scene):
         return None
     scene.fact("In the last minute the foreground switched back and forth between several apps",
                ("presence", scene.presence["id"]))
-    return {"confidence": "switches", "subject": None}
-
-
-def _reading(scene):
-    if CATEGORY_ACTIVITY.get(scene.kind) != "reading" or scene.dwell < READ_DWELL:
-        return None
-    page = scene.page
-    if scene.kind == "browsing" and page and page.get("url_host") and page["url_host"] != HIDDEN["app"]:
-        scene.fact(f"The browser's current page is {_label(page['url_host'], page.get('title'))}", ("page", page["id"]))
-        return {"confidence": "category", "subject": _label(page["url_host"], page.get("title"))}
-    return {"confidence": "category", "subject": scene.focus.get("title") or scene.focus.get("app")}
+    return {"activity": "switching", "confidence": "switches", "subject": None}
 
 
 # First match wins: withheld windows before anything is read, a meeting or a game before what the screen shows,
-# sound before AFK (a video plays without input), a session's request before the user's own work, typing and
-# switching before the editor they happen in.
-RULES = (("unreadable", _unreadable), ("meeting", _meeting), ("gaming", _gaming),
-         ("watching_video", _watching_video), ("away", _away), ("waiting_approval", _waiting_approval),
-         ("build_failed", _build_failed), ("comparing_sources", _comparing_sources), ("typing", _typing),
-         ("switching", _switching), ("editing_code", _editing_code), ("reading", _reading))
+# sound before AFK (a video plays without input), a session's request before the user's own work, switching before
+# the app it happens in, and the app's category before typing, which names only an app without one.
+RULES = (_unreadable, _meeting, _gaming, _watching_video, _away, _waiting_approval, _with_character, _build_failed,
+         _comparing_sources, _switching, _by_category, _typing)
 
 
 def assemble(inputs, judge=None, correction=None):
@@ -539,10 +585,10 @@ def assemble(inputs, judge=None, correction=None):
     corrected = correction is not None and correction["focus_id"] in (None, focus_id) \
         and scene.now < correction["until"]
     activity, found = correction["activity"] if corrected else "unknown", None
-    for name, detect in () if corrected else RULES:
+    for detect in () if corrected else RULES:
         found = detect(scene)
         if found is not None:
-            activity = name
+            activity = found["activity"]
             break
     task = None if corrected or found is not None else _interpreted(scene)
     if task is not None:
@@ -550,10 +596,7 @@ def assemble(inputs, judge=None, correction=None):
                    ("interpreted", task["task_key"]))
         if task["state"] in INTERPRETED_ACTIVITY:
             activity = INTERPRETED_ACTIVITY[task["state"]]
-            found = {"confidence": "interpreted", "subject": task["title"]}
-    if not corrected and found is None and scene.kind in FALLBACK_ACTIVITY and scene.dwell >= READ_DWELL:
-        activity = FALLBACK_ACTIVITY[scene.kind]
-        found = {"confidence": "category", "subject": scene.focus.get("title") or scene.focus.get("app")}
+            found = {"activity": activity, "confidence": "interpreted", "subject": task["title"]}
     confidence = 1.0 if corrected else CONFIDENCE[found["confidence"] if found else "none"]
     subject = found["subject"] if found else None
     reasons = scene.degraded_reasons()

@@ -265,6 +265,10 @@
     },
     "category": {
       "coding": "プログラミング",
+      "chat": "チャット",
+      "spreadsheet": "表計算・スライド",
+      "system": "システムツール",
+      "video": "動画視聴",
       "terminal": "ターミナル",
       "browsing": "Web閲覧",
       "assistant": "AIアシスタント使用",
