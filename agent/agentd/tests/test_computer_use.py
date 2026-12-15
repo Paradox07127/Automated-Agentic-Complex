@@ -127,7 +127,7 @@ class ComputerControlGrantTest(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_act_refusals_reach_the_model_as_companion_gave_them(self):
-        for code in ("target_changed", "stopped", "user_paused", "disabled"):
+        for code in ("target_changed", "stopped", "disabled"):
             self.client.call("desktop_observe", OBSERVE)
             self.code = code
             with self.assertRaises(ComputerUseError) as error:
@@ -135,7 +135,7 @@ class ComputerControlGrantTest(unittest.TestCase):
             self.assertEqual(error.exception.code, code)
             self.assertEqual(self.client.snapshots, {})
             self.code = None
-        self.assertEqual(len(self.requests), 8)
+        self.assertEqual(len(self.requests), 6)
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_more_than_twenty_acts_are_sent_without_asking_again(self):
@@ -247,6 +247,64 @@ class ComputerUseTest(unittest.TestCase):
         client.call("desktop_observe", OBSERVE)
         client.call("desktop_act", {"snapshot_id": "snap-1", "action": "press", "element_id": "2"})
         self.assertEqual([set(r) - {"id", "method", "params", "session_id"} for r in self.native.requests], [set(), set()])
+
+    def act_reply(self, extra):
+        """The native side: desktop_observe as usual; desktop_act answers extra when it is an error, else
+        {action_id, effect, verified, target, **extra}."""
+        def reply(request):
+            if request["method"] == "desktop_observe":
+                self.native.observations += 1
+                return {"id": request["id"], "result": {"snapshot_id": f"snap-{self.native.observations}", **OBSERVED}}
+            if "error" in extra:
+                return {"id": request["id"], **extra}
+            return {"id": request["id"], "result": {"action_id": "a1", "effect": "unverifiable", "verified": False,
+                                                    "target": OBSERVED["target"], **extra}}
+        self.native.reply = reply
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_an_act_returns_the_settled_window_and_its_snapshot_seeds_the_next_act(self):
+        self.act_reply({"snapshot_id": "snap-9", "tree": "~\t2 text field To = draft", "mode": "diff", "lines": 3,
+                        "truncated": False, "elements": OBSERVED["elements"], "focused": "2", "selected_text": None, "pointer": "3",
+                        "expires_in_s": 60})
+        self.client.call("desktop_observe", {**OBSERVE, "include_text": True})
+        action = self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "2", "text": "draft"})
+        self.assertEqual((action["snapshot_id"], action["effect"], "user_acted" in action), ("snap-9", "unverifiable", False))
+        self.assertEqual(list(self.client.snapshots), ["snap-9"])
+        self.assertEqual([r["method"] for r in self.native.requests], ["desktop_observe", "desktop_act"], "no observe after the act")
+        self.client.call("desktop_act", {"snapshot_id": "snap-9", "action": "click", "element_id": "2"})
+        self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": "snap-9", "action": "click", "x": 270, "y": 52})
+        self.assertEqual(mcp_result(action)["content"][0]["text"],
+                         "effect unverifiable\napp com.example.Editor | window 7 | snapshot snap-9 | focused 2 | pointer 3 | "
+                         "truncated no | diff yes\n~\t2 text field To = draft")
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_the_user_s_own_input_comes_back_as_user_acted_with_the_window_read_again_as_it_was_observed(self):
+        for extra, effect in (({"error": {"code": "user_paused", "message": "The user used the keyboard or mouse"}}, None),
+                              ({"user_acted": True}, "unverifiable")):
+            with self.subTest(extra=extra):
+                self.native.requests.clear()
+                self.act_reply(extra)
+                self.client.call("desktop_observe", {**OBSERVE, "include_text": True})
+                observed = list(self.client.snapshots)[-1]
+                action = self.client.call("desktop_act", {"snapshot_id": observed, "action": "press", "element_id": "3"})
+                self.assertEqual([r["method"] for r in self.native.requests], ["desktop_observe", "desktop_act", "desktop_observe"])
+                self.assertEqual(self.native.requests[-1]["params"], {"target": {"pid": 1234, "window_id": 7}, "include_text": True})
+                self.assertIs(action["user_acted"], True)
+                self.assertEqual(action.get("effect"), effect)
+                self.assertEqual((action["tree"], list(self.client.snapshots)), (OBSERVED["tree"], [action["snapshot_id"]]))
+                text = mcp_result(action)["content"][0]["text"]
+                self.assertIn("user_acted yes: The user just used their own mouse or keyboard", text)
+                self.assertTrue(text.endswith(OBSERVED["tree"] + "\nselected text: \"ann\""))
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_a_read_after_the_user_s_input_that_is_refused_gives_its_refusal(self):
+        self.client.call("desktop_observe", OBSERVE)
+        self.native.reply = lambda r: {"id": r["id"], "error": {"code": "user_paused" if r["method"] == "desktop_act" else "stopped",
+                                                                  "message": "x"}}
+        with self.assertRaises(ComputerUseError) as error:
+            self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "press", "element_id": "3"})
+        self.assertEqual(error.exception.code, "stopped")
+        self.assertEqual(self.client.snapshots, {})
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_observation_of_another_window_cannot_seed_an_action(self):

@@ -73,6 +73,9 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
   const replies = new Map<number, (reply: Reply) => void>();
   let observed = 0, ids = 0;
   let host: ControlHost | null = null;
+  /** The host's waits in ms; each moves the fake clock on and then calls `onSleep`. */
+  const sleeps: number[] = [];
+  const hooks: { onSleep: (ms: number) => void } = { onSleep: () => {} };
   const helper: Record<string, Answer> = {
     'apps.running': ok({ apps: APPS }),
     'windows.list': (p) => ok({ windows: WINDOWS.filter((w) => p.pid === undefined || w.pid === p.pid) }),
@@ -121,6 +124,11 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     blacklist: () => state.blacklist,
     ownPids: () => [OWN],
     now: () => clock,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      clock += ms;
+      hooks.onSleep(ms);
+    },
     newId: () => `id-${++ids}`,
     log: (line) => logs.push(line),
   });
@@ -154,7 +162,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     void host!.stop();
     rmSync(support, { recursive: true, force: true });
   };
-  return { host, ask, advance, observe, sent, requests, states, phases, logs, state, endpoint, helper, cleanup,
+  return { host, ask, advance, observe, sent, requests, states, phases, logs, state, endpoint, helper, cleanup, sleeps, hooks,
     get clock() { return clock; } };
 }
 
@@ -313,8 +321,8 @@ test('act: past the old 20 acts and 120 s the acts still go through, each on a f
       const id = await h.observe();
       const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
       assert.match(r.result?.action_id as string, /^id-\d+$/, JSON.stringify(r));
-      assert.deepEqual(r.result, { action_id: r.result?.action_id, effect: 'unverifiable', verified: false, requires_fresh_observation: true,
-        target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000, bounds: WINDOWS[0].bounds } });
+      assert.deepEqual([r.result?.effect, r.result?.verified, r.result?.target], ['unverifiable', false,
+        { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000, bounds: WINDOWS[0].bounds }]);
       await h.advance(6_000);
     }
     assert.equal(h.sent('control.act').length, 25);
@@ -322,15 +330,137 @@ test('act: past the old 20 acts and 120 s the acts still go through, each on a f
   } finally { h.cleanup(); }
 });
 
-test('act: an old snapshot is stale after an action, and acts are 250 ms apart', async () => {
+test('act: an old snapshot is stale after an action, and the next act goes on the snapshot the act returned', async () => {
   const h = await setup();
   try {
     const id = await h.observe();
-    assert.ok((await h.ask('desktop_act', { snapshot_id: id, action: 'click', x: 10, y: 10 })).result);
+    const first = await h.ask('desktop_act', { snapshot_id: id, action: 'click', x: 10, y: 10 });
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, action: 'click', x: 10, y: 10 })).error?.code, 'stale_snapshot');
-    const next = await h.observe();
-    assert.equal((await h.ask('desktop_act', { snapshot_id: next, action: 'click', x: 10, y: 10 })).error?.code, 'action_cooldown');
+    const next = first.result?.snapshot_id as string;
+    assert.ok((await h.ask('desktop_act', { snapshot_id: next, action: 'click', x: 10, y: 10 })).result);
+    assert.equal(h.sent('control.act').length, 2);
+  } finally { h.cleanup(); }
+});
+
+/** A `control.observe` that answers `trees` in turn (the last one again once they run out), each as a diff. */
+const scripted = (trees: string[]) => {
+  let n = 0;
+  return (p: Record<string, unknown>) => {
+    n += 1;
+    return ok({ snapshot_id: `o-s-${n}`, target: { pid: p.pid, app_id: 'com.apple.TextEdit', window_id: p.window_id, bounds: WINDOWS[0].bounds,
+      launched_at: 1000 }, tree: trees[Math.min(n, trees.length) - 1], mode: typeof p.previous === 'string' ? 'diff' : 'full', lines: 3,
+    truncated: false, elements: [{ element_id: '2', role: 'AXButton', native_role: 'AXButton', enabled: true, actions: ['AXPress'] }],
+    focused: '2', selected_text: null, pointer: null });
+  };
+};
+
+test('act: the window is read again until two reads in a row match; the act returns the diff against the snapshot acted on', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe({ ...TARGET, include_text: true });
+    h.helper['control.observe'] = scripted(['~1 text field To, Value: a', '~1 text field To, Value: ab', '~1 text field To, Value: ab']);
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'set_value', element_id: 'e1', text: 'ab' });
+    // Reads at 0, 300 and 600 ms: the second and the third match.
+    assert.deepEqual(h.sleeps, [300, 300]);
+    const reads = h.sent('control.observe').slice(1).map(([, p]) => p);
+    assert.deepEqual(reads, Array(3).fill({ pid: 702, window_id: 640, include_text: true, include_image: false, previous: id }));
+    assert.deepEqual(r.result, { action_id: r.result?.action_id, effect: 'confirmed', verified: true, snapshot_id: 'o-s-3',
+      target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000, bounds: WINDOWS[0].bounds },
+      tree: '~1 text field To, Value: ab', mode: 'diff', lines: 3, truncated: false,
+      elements: [{ element_id: '2', role: 'AXButton', enabled: true, actions: ['AXPress'] }],
+      focused: '2', selected_text: null, pointer: null, expires_in_s: 60 });
+    assert.equal('requires_fresh_observation' in r.result!, false);
+    // The returned snapshot is the live one: an act on it needs no observation first.
+    assert.ok((await h.ask('desktop_act', { snapshot_id: 'o-s-3', action: 'press', element_id: '2' })).result);
+  } finally { h.cleanup(); }
+});
+
+test('act: a window that keeps changing is answered at SETTLE_MAX_MS', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 2', '~1 text 3', '~1 text 4', '~1 text 5', '~1 text 6', '~1 text 7']);
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.deepEqual(h.sleeps, [300, 300, 300, 100]);
+    assert.equal(r.result?.tree, '~1 text 5');
+  } finally { h.cleanup(); }
+});
+
+for (const [name, line] of [['a progress indicator', '+3 progress indicator'], ['a busy indicator', '~\t3 busy indicator Loading']]) {
+  test(`act: ${name} in the last read keeps the wait going up to SETTLE_BUSY_MAX_MS, and ends once it is gone`, async () => {
+    const h = await setup();
+    try {
+      let id = await h.observe();
+      h.helper['control.observe'] = scripted([line]);
+      await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+      assert.equal(h.sleeps.reduce((a, b) => a + b, 0), 5000);
+      h.sleeps.length = 0;
+      await h.advance(1000);
+      id = await h.observe();
+      h.helper['control.observe'] = scripted([line, line, '~1 text done', '~1 text done']);
+      assert.ok((await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: '2' })).result);
+      assert.deepEqual(h.sleeps, [300, 300, 300]);
+    } finally { h.cleanup(); }
+  });
+}
+
+test('act: an indicator that went away is not busy', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    h.helper['control.observe'] = scripted(['-3 progress indicator']);
+    await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.deepEqual(h.sleeps, [300]);
+  } finally { h.cleanup(); }
+});
+
+test('act: Stop while the window settles ends it at once as stopped', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 2', '~1 text 3']);
+    h.hooks.onSleep = () => void h.host.stopControl();
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.equal(r.error?.code, 'stopped');
+    assert.equal(h.sent('control.observe').length, 2, 'no read after the Stop');
+  } finally { h.cleanup(); }
+});
+
+test('act: the user\'s own input while the window settles ends the wait; the act says so and gives no snapshot', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 2', '~1 text 3']);
+    h.hooks.onSleep = () => h.host.event('input.activity', { kind: 'key' });
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.deepEqual(r.result, { action_id: r.result?.action_id, effect: 'unverifiable', verified: false, user_acted: true,
+      target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000, bounds: WINDOWS[0].bounds } });
+    assert.equal(h.sent('control.observe').length, 2);
+  } finally { h.cleanup(); }
+});
+
+test('act: a window gone while it settles is target_changed', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 2']);
+    h.hooks.onSleep = () => { h.helper['windows.list'] = ok({ windows: [] }); };
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'target_changed');
+  } finally { h.cleanup(); }
+});
+
+test('act: within USER_QUIET_MS of the user\'s last key, click or scroll nothing is sent and the act is user_paused', async () => {
+  const h = await setup();
+  try {
+    const first = await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS });
+    assert.ok(first.result);
+    h.host.event('input.activity', { kind: 'scroll' });
+    await h.advance(500);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).error?.code, 'user_paused');
     assert.equal(h.sent('control.act').length, 1);
+    await h.advance(300);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+    assert.equal(h.sent('control.act').length, 2);
   } finally { h.cleanup(); }
 });
 
@@ -550,6 +680,7 @@ test('the user\'s own input stops the act at hand; the next act needs a fresh ob
     await h.advance(0);
     assert.deepEqual([h.host.state.phase, h.host.state.action], ['paused', '你动了键盘或鼠标，当前操作已停下']);
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
+    await h.advance(800);
     const next = await h.observe();
     assert.ok((await h.ask('desktop_act', { snapshot_id: next, ...PRESS })).result);
     assert.equal(h.sent('control.act').length, 2);

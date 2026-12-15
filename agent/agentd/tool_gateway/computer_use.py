@@ -46,6 +46,8 @@ ACT_TOOLS = ("desktop_act", "desktop_verify")  # offered only while computer use
 GUIDE_TOOL_NAMES = ("desktop_show", "desktop_wait_user")  # agentd's own, on the guide; never sent to the shell
 # The shell's refusals of an observation once the window is gone, or its process is another
 WINDOW_GONE = frozenset({"target_ambiguous", "target_changed"})
+USER_ACTED = ("The user just used their own mouse or keyboard, so your action may not have run; the tree is the window now. "
+              "Check it against the goal before the next step.")
 TARGET = {"type": "object", "properties": {"bundle_id": {"type": "string", "maxLength": MAX_ID, "description": "App bundle identifier, e.g. com.apple.mail."},
           "pid": {"type": "integer", "minimum": 1, "maximum": MAX_PID, "description": "Process id of the app, instead of bundle_id."},
           "window_id": {"type": "integer", "minimum": 1, "maximum": MAX_WINDOW_ID, "description": "One window of that app, from desktop_status."}},
@@ -98,17 +100,20 @@ TOOLS = [
                             "include_text": {"type": "boolean", "default": False, "description": "Also return control titles and visible text values."},
                             "include_image": {"type": "boolean", "default": False, "description": "Also return a PNG of this window only."}}, ("target",))},
     {"name": "desktop_act", "description": "Perform ONE bounded UI action on an observed snapshot, for a step the user asked for, in an action-capable task. "
-     "The user's own keyboard or mouse input stops it (user_paused): observe again, and go on only once the user has stopped. "
      "press/set_value/type take an element_id; click/scroll take an element_id and act at that control's center, or x,y in window points for a spot the tree does not list; "
      "set_value and type replace the COMPLETE field value, never append. "
-     "Every act consumes old snapshots: observe again and verify with a fresh element and an explicit expected value or title, and after a user pause never replay an unknown effect.",
+     "It waits for the window to settle and returns it like desktop_observe: effect, a new snapshot_id and the tree as a diff against the snapshot acted on "
+     "(the whole tree when the window is truncated), so no separate observe is needed. A line the diff leaves out moves one line down for each + line above it and one up for each - line above it. "
+     "Every act consumes old snapshots: act or verify next on the returned one. "
+     "If the user used their own mouse or keyboard, it returns user_acted with the window as it is now and your action may not have run: "
+     "if the user already did this step go on, otherwise ask the user; never replay an unknown effect.",
      "inputSchema": schema({"snapshot_id": ID, "action": {"type": "string", "enum": list(ACTIONS)},
                             "element_id": {**ID, "description": "The line number of a control in the snapshot's tree; click/scroll act at its center."},
                             "text": {**TEXT, "description": "set_value/type: the complete new field value."},
                             "x": {"type": "number", "description": "click/scroll without element_id: x in window points from the window's left edge."},
                             "y": {"type": "number", "description": "click/scroll without element_id: y in window points from the window's top edge."},
                             "delta_y": {"type": "integer", "minimum": -MAX_SCROLL, "maximum": MAX_SCROLL, "description": "scroll: pixels; positive scrolls up, negative down."}}, ("snapshot_id", "action"))},
-    {"name": "desktop_verify", "description": "Re-read the pinned snapshot target to check a claimed UI effect after desktop_act, with snapshot_id and element_id from a fresh desktop_observe. "
+    {"name": "desktop_verify", "description": "Re-read the pinned snapshot target to check a claimed UI effect after desktop_act, with snapshot_id and element_id from the act's returned snapshot or a fresh desktop_observe. "
      "Give an expected value or title when known: only a confirmed match counts, and an unverifiable result is not success. Read-only.",
      "inputSchema": schema({"snapshot_id": ID, "element_id": ID, "expected_value": TEXT, "expected_title": TEXT}, ("snapshot_id", "element_id"))},
     {"name": "desktop_cancel", "description": "Cancel this task's desktop action at hand and its observations, e.g. when the user says stop or the desktop work is finished. "
@@ -224,13 +229,17 @@ def snapshot_elements(elements):
 
 
 def observation_text(result):
-    """The model's view of one observation: a header line, the tree, then the selected text; no places, no element table."""
+    """The model's view of one observation: a header line, the tree, then the selected text; no places, no element table.
+    An act's first says its effect, and whether the user's own input came in (user_acted)."""
     target = result["target"]
     header = " | ".join((f"app {target.get('bundle_id') or target['pid']}", f"window {target['window_id']}",
                          f"snapshot {result['snapshot_id']}", f"focused {result.get('focused') or 'none'}",
                          f"pointer {result.get('pointer') or 'none'}", f"truncated {'yes' if result.get('truncated') else 'no'}",
                          f"diff {'yes' if result.get('mode') == 'diff' else 'no'}"))
-    lines = [header, result.get("tree") or ""]
+    lines = [f"effect {result['effect']}"] if "effect" in result else []
+    if result.get("user_acted"):
+        lines.append("user_acted yes: " + USER_ACTED)
+    lines += [header, result.get("tree") or ""]
     if result.get("selected_text"):
         lines.append("selected text: " + json.dumps(result["selected_text"], ensure_ascii=False))
     return "\n".join(lines)
@@ -239,7 +248,9 @@ def observation_text(result):
 class ComputerControlClient:
     def __init__(self, config, session_id, allow_control=False, timeout=TIMEOUT):
         self.config, self.session_id, self.allow_control, self.timeout = config, session_id, allow_control, timeout
-        self.snapshots = OrderedDict()  # snapshot_id -> {"target", "elements": snapshot_elements(...)}, the newest 16
+        # snapshot_id -> {"target", "elements": snapshot_elements(...), "flags": the observe's include_text/include_image}, the
+        # newest 16; an act's settled window is one too, with the flags of the snapshot acted on
+        self.snapshots = OrderedDict()
 
     def element_rect(self, snapshot_id: str, element_id: str) -> tuple[dict, dict] | None:
         """(window-local {x, y, width, height} of one control, the observed target) for agentd's own use;
@@ -262,8 +273,40 @@ class ComputerControlClient:
             box = found[0]
             params = {**{k: v for k, v in params.items() if k != "element_id"},
                       "x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+        acted_on = None
         if method == "desktop_act":
+            acted_on = self.snapshots[params["snapshot_id"]]
             self.snapshots.clear()  # even a timed-out or interrupted attempt must never be replayed blindly
+        try:
+            result = self._exchange(method, params, effective_timeout)
+        except ComputerUseError as error:
+            if method != "desktop_act" or error.code != "user_paused":
+                raise
+            result = {"user_acted": True}
+        if method == "desktop_act" and result.get("user_acted"):
+            # The user's own input stopped the act or its wait: the window as it is now, read as it was observed.
+            pinned = {k: acted_on["target"][k] for k in ("pid", "window_id")}
+            now = self.call("desktop_observe", {"target": pinned, **acted_on["flags"]}, timeout=timeout)
+            return {**{k: result[k] for k in ("action_id", "effect", "verified") if k in result}, **now, "user_acted": True}
+        if method in ("desktop_observe", "desktop_act") and isinstance(result.get("snapshot_id"), str):
+            wanted = params["target"] if method == "desktop_observe" else {k: acted_on["target"][k] for k in ("pid", "window_id")}
+            target = result.get("target")
+            if not isinstance(target, dict) or any(type(target.get(k)) is not int or
+                    not 0 < target[k] <= (MAX_PID if k == "pid" else MAX_WINDOW_ID) for k in ("pid", "window_id")):
+                raise ComputerUseError("bridge_protocol", "Observation did not pin a process and window")
+            if any(target.get(k) != v for k, v in wanted.items()):
+                raise ComputerUseError("target_changed", "Observed target differs from the explicitly requested app/window")
+            flags = {k: params[k] for k in ("include_text", "include_image") if k in params} if acted_on is None else acted_on["flags"]
+            self.snapshots[result["snapshot_id"]] = {"target": target, "elements": snapshot_elements(result.get("elements")),
+                                                     "flags": flags}
+            while len(self.snapshots) > 16:
+                self.snapshots.popitem(last=False)
+        if method in ("desktop_cancel", "desktop_release"):
+            self.snapshots.clear()
+        return result
+
+    def _exchange(self, method, params, timeout):
+        """One request on a new connection and its result."""
         socket_path = getattr(self.config, "socket_path", None)
         if not socket_path:
             raise ComputerUseError("bridge_unavailable", "Desktop endpoint is unavailable")
@@ -274,7 +317,7 @@ class ComputerControlClient:
             payload = json.dumps(request, allow_nan=False).encode() + b"\n"
             if len(payload) > MAX_REQUEST:
                 raise ComputerUseError("invalid_arguments", "Desktop request exceeds the bounded request limit")
-            deadline = time.monotonic() + effective_timeout
+            deadline = time.monotonic() + timeout
             with closing(connect_ipc_until(self.config.socket_path, deadline)) as connection:
                 connection.send(payload)
                 data = bytearray()
@@ -300,18 +343,6 @@ class ComputerControlClient:
             raise ComputerUseError("bridge_timeout", "Desktop request timed out; inspect status before retrying an action") from None
         except (OSError, ValueError):
             raise ComputerUseError("bridge_unavailable", "Desktop endpoint is unavailable") from None
-        if method == "desktop_observe" and isinstance(result.get("snapshot_id"), str):
-            target = result.get("target")
-            if not isinstance(target, dict) or any(type(target.get(k)) is not int or
-                    not 0 < target[k] <= (MAX_PID if k == "pid" else MAX_WINDOW_ID) for k in ("pid", "window_id")):
-                raise ComputerUseError("bridge_protocol", "Observation did not pin a process and window")
-            if any(target.get(k) != v for k, v in params["target"].items()):
-                raise ComputerUseError("target_changed", "Observed target differs from the explicitly requested app/window")
-            self.snapshots[result["snapshot_id"]] = {"target": target, "elements": snapshot_elements(result.get("elements"))}
-            while len(self.snapshots) > 16:
-                self.snapshots.popitem(last=False)
-        if method in ("desktop_cancel", "desktop_release"):
-            self.snapshots.clear()
         return result
 
 

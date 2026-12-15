@@ -30,18 +30,23 @@ class Bridge:
                 + chunk(b'IDAT', zlib.compress((b'\0' + b'\xff\0\0' * 800) * 600)) + chunk(b'IEND', b''))
         self.image = base64.b64encode(data).decode()
         self.calls, self.error = [], None
+        self.acted = {}  # what an act's answer adds, e.g. {'user_acted': True}
+
+    def window(self, **fields):
+        return {'snapshot_id': 's' + str(len(self.calls)), 'tree': 'e0 button\n\te1 text field', 'mode': 'full',
+                'lines': 2, 'truncated': False, 'elements': ELEMENTS, 'focused': 'e1', 'selected_text': None,
+                'pointer': None, 'target': {**TARGET, 'bundle_id': 'test.app',
+                                            'bounds': {'x': 20, 'y': 30, 'width': 400, 'height': 300}}, **fields}
 
     def __call__(self, name, args, **kwargs):
         self.calls.append((name, args, kwargs))
         if self.error:
             return {'error': {'code': self.error, 'message': self.image}}
         if name == 'desktop_observe':
-            return {'snapshot_id': 's' + str(len(self.calls)), 'tree': 'e0 button\n\te1 text field', 'mode': 'full',
-                    'lines': 2, 'truncated': False, 'elements': ELEMENTS, 'focused': 'e1', 'selected_text': None,
-                    'pointer': None, 'target': {**TARGET, 'bundle_id': 'test.app',
-                                                'bounds': {'x': 20, 'y': 30, 'width': 400, 'height': 300}},
-                    'image': {'mime_type': 'image/png', 'data': self.image}}
-        return {'effect': 'unverifiable', 'requires_fresh_observation': True}
+            return self.window(image={'mime_type': 'image/png', 'data': self.image})
+        # The shell's act: the window once it settled, as a diff against the snapshot acted on.
+        return self.window(**{'action_id': 'a', 'effect': 'unverifiable', 'verified': False, 'tree': '~\t1 text field', 'mode': 'diff',
+                              **self.acted})
 
 
 class Session:
@@ -145,12 +150,66 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual(acts, [{'snapshot_id': 's1', 'action': 'click', 'x': 150, 'y': 70},
                                 {'snapshot_id': 's3', 'action': 'scroll', 'x': 60, 'y': 35, 'delta_y': 40}])
 
-    def test_each_action_needs_a_screenshot_after_the_last_one(self):
-        result = self.run_task(('click', {'x': 1, 'y': 1}), ('screenshot', {}), ('click', {'x': 1, 'y': 1}),
-                               ('click', {'x': 1, 'y': 1}), ('done', {'result': 'x'}))
+    def test_the_first_action_needs_a_screenshot(self):
+        result = self.run_task(('click', {'x': 1, 'y': 1}), ('screenshot', {}), ('click', {'x': 1, 'y': 1}), ('done', {'result': 'x'}))
         self.assertEqual(result['code'], 'completed')
-        self.assertEqual([r[1].get('error', {}).get('code') for r in self.session.results],
-                         ['screenshot_required', None, None, 'screenshot_required', None])
+        self.assertEqual([r[1].get('error', {}).get('code') for r in self.session.results], ['screenshot_required', None, None, None])
+        self.assertEqual([c[0] for c in self.bridge.calls], ['desktop_observe', 'desktop_act'])
+
+    def test_an_action_returns_the_settled_window_and_the_next_action_goes_on_it_without_another_observe(self):
+        result = self.run_task(('screenshot', {}), ('click', {'x': 1, 'y': 1}), ('press', {'element_id': 'e0'}),
+                               ('click', {'element_id': 'e1'}), ('done', {'result': 'Done.'}))
+        self.assertEqual(result['code'], 'completed')
+        self.assertEqual([c[0] for c in self.bridge.calls], ['desktop_observe', 'desktop_act', 'desktop_act', 'desktop_act'])
+        acts = [c[1] for c in self.bridge.calls[1:]]
+        self.assertEqual([a['snapshot_id'] for a in acts], ['s1', 's2', 's3'])
+        self.assertEqual(acts[2], {'snapshot_id': 's3', 'action': 'click', 'x': 150, 'y': 70})
+        self.assertEqual(self.session.results[1][1], {'content': [{'type': 'text', 'text':
+            'effect unverifiable\napp test.app | window 7 | snapshot s2 | focused e1 | pointer none | truncated no | diff yes\n'
+            '~\t1 text field'}]})
+        # A click at x, y still maps through the last screenshot's size.
+        self.run_task(('screenshot', {}), ('press', {'element_id': 'e0'}), ('click', {'x': 400, 'y': 150}))
+        self.assertEqual(self.bridge.calls[2][1], {'snapshot_id': 's2', 'action': 'click', 'x': 200, 'y': 75})
+
+    def test_the_user_s_own_input_comes_back_as_the_window_now_and_the_run_goes_on(self):
+        bridge = Bridge()
+        bridge.acted = {'user_acted': True, 'mode': 'full', 'tree': 'e0 button\n\te1 text field Value: hi',
+                        'image': {'mime_type': 'image/png', 'data': bridge.image}}
+        result = self.run_task(('screenshot', {}), ('type', {'element_id': 'e1', 'text': 'hi'}), ('press', {'element_id': 'e0'}),
+                               ('done', {'result': 'The user typed it; sent.'}), bridge=bridge)
+        self.assertEqual((result['code'], result['actions']), ('completed', 3))
+        self.assertEqual([c[0] for c in bridge.calls], ['desktop_observe', 'desktop_act', 'desktop_act'])
+        self.assertEqual(bridge.calls[2][1]['snapshot_id'], 's2', 'the next action goes on the window read after the user')
+        content = self.session.results[1][1]['content']
+        self.assertTrue(content[0]['text'].startswith('screenshot 800x600 pixels\neffect unverifiable\n'
+                                                      'user_acted yes: The user just used their own mouse or keyboard'))
+        self.assertEqual(content[1], {'type': 'image', 'mimeType': 'image/png', 'data': bridge.image})
+        self.assertEqual(self.trace[1], {'member': 'type', 'count': 2, 'code': 'ok'})
+        self.assertIn('user_acted', self.module().SYSTEM)
+
+    def test_three_takeovers_in_a_row_end_the_run_and_an_ordinary_action_starts_the_count_again(self):
+        bridge = Bridge()
+        bridge.acted = {'user_acted': True}
+        click = ('click', {'x': 1, 'y': 1})
+        result = self.run_task(('screenshot', {}), click, click, click, click, bridge=bridge)
+        self.assertEqual((result['code'], result['actions']), ('user_acted', 4))
+        self.assertIn('mouse or keyboard', result['result'])
+        self.assertEqual(sum(1 for c in bridge.calls if c[0] == 'desktop_act'), self.module().USER_ACTED_MAX)
+        def after(name):
+            bridge.acted = {} if len(self.session.results) == 3 else {'user_acted': True}
+        result = self.run_task(('screenshot', {}), click, click, click, click, click, ('done', {'result': 'ok'}), bridge=bridge,
+                               after=after)
+        self.assertEqual(result['code'], 'completed')
+
+    def test_a_stop_during_an_action_still_ends_the_run_at_once(self):
+        class Stopped(Bridge):
+            def __call__(self, name, args, **kwargs):
+                if name == 'desktop_act':
+                    self.calls.append((name, args, kwargs))
+                    return {'error': {'code': 'stopped', 'retryable': False}}
+                return super().__call__(name, args, **kwargs)
+        result = self.run_task(('screenshot', {}), ('click', {'x': 1, 'y': 1}), ('screenshot', {}), bridge=Stopped())
+        self.assertEqual((result['code'], result['actions']), ('stopped', 2))
         self.assertEqual([c[0] for c in self.bridge.calls], ['desktop_observe', 'desktop_act'])
 
     def test_step_limit_stops_a_looping_kernel(self):

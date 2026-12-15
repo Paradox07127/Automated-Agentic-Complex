@@ -185,7 +185,13 @@ export function scrollDelta(v: unknown): number {
 
 /** `desktop_act`'s actions: both helpers click and scroll with input tagged so their input watch skips it. */
 export const ACTIONS: readonly string[] = ['press', 'set_value', 'type', 'click', 'scroll'];
-export const ACTION_GAP_SECONDS = 0.25;
+/** After an act the window is read at once and then every `SETTLE_STEP_MS` until two reads in a row match, for at most
+ *  `SETTLE_MAX_MS`, or `SETTLE_BUSY_MAX_MS` while the last read shows a busy indicator (`showsBusy`). */
+export const SETTLE_STEP_MS = 300;
+export const SETTLE_MAX_MS = 1000;
+export const SETTLE_BUSY_MAX_MS = 5000;
+/** An act is sent only once the user's keys, clicks and scrolls have been still this long. */
+export const USER_QUIET_MS = 800;
 export const WAIT_SECONDS = 180;
 export const TEXT_BYTES = 4096;
 export const DRIVER = 'endfield-native-ax-v1';
@@ -285,6 +291,16 @@ export function observedTree(r: Record<string, unknown>, text: boolean): Record<
     pointer: nullableText(r.pointer),
   };
 }
+
+/** A tree line that is a progress or busy indicator (the helpers' AXProgressIndicator and AXBusyIndicator, Windows' ProgressBar),
+ *  other than one a diff gives as gone. In a diff an indicator that was already there and did not change has no line. */
+const BUSY_LINE = /^[~+]?\t*(?:\d+ )?(?:progress|busy) indicator\b/mu;
+
+export const showsBusy = (tree: string): boolean => BUSY_LINE.test(tree);
+
+/** Two reads of one window against the same `previous` that give the same tree. */
+export const sameRead = (a: Record<string, unknown>, b: Record<string, unknown>): boolean =>
+  ['tree', 'mode', 'lines', 'truncated', 'focused'].every((k) => a[k] === b[k]);
 
 /** One running app as `apps.running` gives it. */
 export interface RunningApp { pid: number; name: string | null; appId: string; launchedAt: number }
