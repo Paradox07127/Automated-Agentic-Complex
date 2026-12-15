@@ -457,12 +457,19 @@ export function observedElements(raw: unknown): Record<string, unknown>[] {
 
 const nullableText = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
+/** A tree line with its text redacted; its diff sign, indent and number stay as they are. */
+function redactedLine(line: string): string {
+  const head = /^[~+-]?\t*(?:\d+ )?/.exec(line)![0];
+  return head + redactText(line.slice(head.length));
+}
+
 /** `control.observe`'s text tree and what the user points at, as `desktop_observe` gives them; text redacted and only when asked. */
 export function observedTree(r: Record<string, unknown>, text: boolean): Record<string, unknown> {
   const selected = text ? nullableText(r.selected_text) : null;
   return {
-    // The whole tree is redacted but not cut: safeText's 512 characters would drop most lines.
-    tree: typeof r.tree === 'string' ? redactText(r.tree) : '',
+    // Redacted line by line and not cut: safeText's 512 characters would drop most lines, and a redaction that ran across
+    // a line's start would take its number, which control.act addresses it by.
+    tree: typeof r.tree === 'string' ? r.tree.split('\n').map(redactedLine).join('\n') : '',
     mode: r.mode === 'diff' ? 'diff' : 'full',
     lines: Number.isInteger(r.lines) && (r.lines as number) >= 0 ? r.lines : 0,
     truncated: r.truncated === true,

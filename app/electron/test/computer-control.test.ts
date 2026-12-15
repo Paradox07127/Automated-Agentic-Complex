@@ -269,6 +269,11 @@ test('observedElements: id, role, state, place and only AXPress', () => {
     bounds: { x: 1, y: 2, width: 3, height: 4 }, actions: ['AXPress'] }, { element_id: '4', role: 'AXRow', enabled: true, actions: [] }]);
 });
 
+test('observedTree: a redaction that runs to the end of its line leaves the next lines and their numbers', () => {
+  const tree = '3 text field, Value: password="abc\n~\t4 button Send\n\t… 4 more';
+  assert.equal(observedTree({ tree }, true).tree, '3 text field, Value: password=[已遮蔽]\n~\t4 button Send\n\t… 4 more');
+});
+
 test('observedTree: the tree redacted but whole, selected text only when asked and at most 512 characters, typed fields', () => {
   const tree = Array.from({ length: 40 }, (_, i) => `\t${i + 1} row ${'x'.repeat(20)}`).join('\n') + '\n41 mail a@b.com';
   const r = { tree, mode: 'diff', lines: 41, truncated: true, focused: '41', selected_text: 'y'.repeat(600), pointer: '2' };

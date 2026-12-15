@@ -2,6 +2,7 @@
 """Manual-grant acceptance against ControlFixture.app only; no permission automation or user data."""
 import argparse
 import json
+import re
 from pathlib import Path
 import sys
 import time
@@ -29,20 +30,21 @@ def main():
     def observe():
         return client.call("desktop_observe", {"target": target, "include_text": True})
 
-    def unique(snapshot, predicate):
-        candidates = [e for e in snapshot["elements"] if predicate(e)]
+    def unique(snapshot, text):
+        """The number of the one tree line whose text, after its number, matches the pattern `text`."""
+        candidates = [m.group(1) for line in snapshot["tree"].split("\n") if (m := re.fullmatch(r"\t*(\d+) " + text, line))]
         if len(candidates) != 1:
             raise RuntimeError("Fixture element was missing or ambiguous; no action taken")
-        return candidates[0]["element_id"]
+        return candidates[0]
 
     status = client.call("desktop_status", {"target": target})
     emit("status", enabled=status["enabled"], ax_trusted=status["ax_trusted"], windows=len(status.get("windows", [])))
     snapshot = observe()  # First run intentionally stops here if task grants have not been clicked.
-    emit("observation", elements=len(snapshot["elements"]), includes_image="image" in snapshot)
+    emit("observation", lines=snapshot["lines"], includes_image="image" in snapshot)
     if not args.exercise_fixture:
         return 0
 
-    field = unique(snapshot, lambda e: e["role"] == "AXTextField")
+    field = unique(snapshot, r"text field.*")
     text = "Agentic Complex synthetic acceptance 2026-10-21"
     result = client.call("desktop_act", {"snapshot_id": snapshot["snapshot_id"], "action": "set_value", "element_id": field, "text": text})
     emit("write", effect=result["effect"])
@@ -54,7 +56,7 @@ def main():
             raise
         emit("client_replay_blocked", code=error.code)
     snapshot = observe()
-    field = unique(snapshot, lambda e: e["role"] == "AXTextField")
+    field = unique(snapshot, r"text field.*")
     result = client.call("desktop_verify", {"snapshot_id": snapshot["snapshot_id"], "element_id": field, "expected_value": text})
     if result.get("verified") is not True:
         raise RuntimeError("Synthetic text did not read back exactly")
@@ -62,10 +64,10 @@ def main():
 
     time.sleep(0.3)  # Product deliberately limits effects to at most one per 250ms.
     snapshot = observe()
-    button = unique(snapshot, lambda e: e["role"] == "AXButton" and e.get("title") == "执行测试")
+    button = unique(snapshot, r"button 执行测试.*")
     client.call("desktop_act", {"snapshot_id": snapshot["snapshot_id"], "action": "press", "element_id": button})
     snapshot = observe()
-    label = unique(snapshot, lambda e: e["role"] == "AXStaticText" and e.get("value") == "桥已打通 · Verified")
+    label = unique(snapshot, r"static text.*桥已打通 · Verified.*")
     result = client.call("desktop_verify", {"snapshot_id": snapshot["snapshot_id"], "element_id": label, "expected_value": "桥已打通 · Verified"})
     if result.get("verified") is not True:
         raise RuntimeError("Fixture button effect did not read back")
