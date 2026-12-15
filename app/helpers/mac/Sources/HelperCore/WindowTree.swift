@@ -204,9 +204,21 @@ enum WindowTree {
             && node.actions.isEmpty && !node.selected
     }
 
-    /// The whole window for `control.observe`: every element `read` gives, but the bare ones other than the focus; then
-    /// numbered lines within `maxLines` and `maxScalars` (each line with its newline), leaving out the middle of long runs of
-    /// siblings as `runs` says, and cut (truncated) only when that is not enough. A walk that `stop` ended is truncated.
+    private static let echoRoles: Set<String> = ["AXStaticText", "AXImage"]
+
+    /// A text or image without children whose every name and value, trimmed, is in the name of the line it is under (a web
+    /// button "Send" over a text "Send") gives no line; a selected one does.
+    static func echoes(_ node: TreeNode, under parent: TreeNode?) -> Bool {
+        guard echoRoles.contains(node.role), !node.selected,
+              let label = parent.flatMap({ present($0.title) ?? present($0.description) }) else { return false }
+        let texts = [node.title, node.description, node.value].compactMap { present($0?.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return !texts.isEmpty && texts.allSatisfy { label.contains($0) }
+    }
+
+    /// The whole window for `control.observe`: every element `read` gives, but the bare and the echoing ones other than the
+    /// focus; then numbered lines within `maxLines` and `maxScalars` (each line with its newline), leaving out the middle of
+    /// long runs of siblings as `runs` says, and cut (truncated) only when that is not enough. A walk that `stop` ended is
+    /// truncated.
     static func outline<Node>(_ root: Node, read: (Node) -> (node: TreeNode, children: [Node])?, focus: (Node) -> Bool,
                               pointer: (Node) -> Bool, maxLines: Int, maxScalars: Int, text: TreeText,
                               stop: () -> Bool) -> TreeWalk<Node> {
@@ -239,6 +251,8 @@ enum WindowTree {
         let element: Node
         let node: TreeNode
         let children: [Node]
+        /// It gives a line.
+        let lined: Bool
         var next = 0
         var kept: [TreeItem<Node>] = []
         var holds: Bool
@@ -254,7 +268,10 @@ enum WindowTree {
                 return
             }
             guard let got = read(element) else { return }
-            open.append(Open(element: element, node: got.node, children: got.children, holds: focus(element) || pointer(element)))
+            let focused = focus(element)
+            let lined = !(bare(got.node) && !focused)
+                && !(got.children.isEmpty && !focused && echoes(got.node, under: open.last(where: { $0.lined })?.node))
+            open.append(Open(element: element, node: got.node, children: got.children, lined: lined, holds: focused || pointer(element)))
         }
         enter(root)
         while let last = open.last {
@@ -264,7 +281,7 @@ enum WindowTree {
                 continue
             }
             open.removeLast()
-            let made = bare(last.node) && !focus(last.element) ? last.kept
+            let made = !last.lined ? last.kept
                 : [TreeItem(element: last.element, node: last.node, children: last.kept, holds: last.holds)]
             if open.isEmpty {
                 top = made

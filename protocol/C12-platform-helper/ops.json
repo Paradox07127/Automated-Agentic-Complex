@@ -313,7 +313,7 @@
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 5000,
       "params": {"pid": "int+", "window_id": "int+"},
       "params_optional": {"include_text": "bool", "include_image": "bool", "previous": "str+"},
-      "limits": {"max_lines": 600, "max_scalars": 12000, "selected_text_scalars": 500, "title_scalars": 256, "value_scalars": 512,
+      "limits": {"max_lines": 800, "max_scalars": 24000, "selected_text_scalars": 500, "title_scalars": 256, "value_scalars": 512,
                  "snapshot_lifetime_ms": 15000, "snapshots_kept": 16, "image_bytes": 2500000, "walk_ms": 1000},
       "result": {"snapshot_id": "str+", "target": "control_target", "tree": "str", "mode": "enum(full|diff)", "lines": "uint",
                  "truncated": "bool", "elements": "arr<control_element>", "focused": "str?", "selected_text": "str?",

@@ -110,8 +110,8 @@ enum C12Ops {
         static let axWindowTreeMaxLines = 800
         static let axWindowTreeMaxScalars = 32000
         static let axWindowTreeValueScalars = 500
-        static let controlObserveMaxLines = 600
-        static let controlObserveMaxScalars = 12000
+        static let controlObserveMaxLines = 800
+        static let controlObserveMaxScalars = 24000
         static let controlObserveSelectedTextScalars = 500
         static let controlObserveTitleScalars = 256
         static let controlObserveValueScalars = 512

@@ -128,7 +128,7 @@ final class ControlTests: XCTestCase {
     func testBareStructuralElementsTakeNoLineAndTheirChildrenTakeTheirDepth() {
         let tools = Fake(TreeNode(role: "AXGroup", title: "Tools", frame: at(110, 60)), buttons(1, title: { _ in "C" }))
         let root = window([
-            Fake(TreeNode(role: "AXCell", frame: at(110, 60)), [Fake(TreeNode(role: "AXStaticText", value: "x", frame: at(110, 60)))]),
+            Fake(TreeNode(role: "AXCell", frame: at(110, 60)), [Fake(TreeNode(role: "AXStaticText", value: "z", frame: at(110, 60)))]),
             Fake(TreeNode(role: "AXImage", frame: at(110, 60))),
             Fake(TreeNode(role: "AXGroup", disabled: true, expanded: false, frame: at(110, 60)), buttons(2, title: { "AB".map(String.init)[$0] })),
             tools,
@@ -137,7 +137,7 @@ final class ControlTests: XCTestCase {
             Fake(TreeNode(role: "AXCell", selected: true, frame: at(110, 60))),
         ])
         XCTAssertEqual(walk(root).lines.map(\.text), [
-            "0 window notes.txt", "\t1 static text, Value: x", "\t2 button A", "\t3 button B", "\t4 group Tools", "\t\t5 button C",
+            "0 window notes.txt", "\t1 static text, Value: z", "\t2 button A", "\t3 button B", "\t4 group Tools", "\t\t5 button C",
             "\t6 image logo", "\t7 row", "\t8 cell (selected)",
         ])
         let focus = Fake(TreeNode(role: "AXGroup", frame: at(110, 60)))
@@ -179,6 +179,39 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(answer(cut)["truncated"] as? Bool, true)
     }
 
+    func testATextOrImageThatRepeatsTheNameOfItsLineTakesNoLine() {
+        func button(_ title: String, _ children: [Fake]) -> Fake {
+            Fake(TreeNode(role: "AXButton", title: title, frame: at(120, 60), actions: ["AXPress"]), children)
+        }
+        func text(_ value: String, actions: [String] = ["AXPress"]) -> Fake {
+            Fake(TreeNode(role: "AXStaticText", value: value, frame: at(120, 60), actions: actions))
+        }
+        let focus = text("Open")
+        let root = window([
+            button("Send", [text(" Send ")]),
+            button("Send now", [Fake(TreeNode(role: "AXGroup", frame: at(120, 60)), [text("now")]),
+                                Fake(TreeNode(role: "AXImage", description: "Send", frame: at(120, 60)))]),
+            button("Save", [text("Save as…")]),
+            button("Open", [focus]),
+            button("Copy", [Fake(TreeNode(role: "AXStaticText", value: "Copy", selected: true, frame: at(120, 60)))]),
+            button("Cut", [Fake(TreeNode(role: "AXStaticText", value: "Cut", frame: at(120, 60)), [text("Cut")])]),
+            Fake(TreeNode(role: "AXGroup", frame: at(120, 60)), [text("notes"), text("memo")]),
+        ])
+        XCTAssertEqual(walk(root, focus: focus).lines.map(\.text), [
+            "0 window notes.txt",
+            "\t1 button Send",
+            "\t2 button Send now",
+            "\t3 button Save", "\t\t4 static text, Value: Save as…",
+            "\t5 button Open", "\t\t6 static text, Value: Open",
+            "\t7 button Copy", "\t\t8 static text, Value: Copy (selected)",
+            "\t9 button Cut", "\t\t10 static text, Value: Cut", "\t\t\t11 static text, Value: Cut",
+            "\t12 static text, Value: memo",
+        ], "the line a text is under is the one it shows under, past bare containers")
+        let tree = WindowTree.walk(root, read: { ($0.node, $0.children) }, maxLines: 800, maxScalars: 32000, stop: { false })
+        XCTAssertEqual(Array(tree.lines.map(\.text)[1...2]), ["\t1 button Send", "\t\t2 static text, Value:  Send "],
+                       "ax.window_tree keeps every text")
+    }
+
     func testTitlesAndValuesAreCutAndTheLineAndScalarLimitsTruncate() {
         let long = window([Fake(TreeNode(role: "AXTextField", title: String(repeating: "t", count: 300),
                                          value: String(repeating: "v", count: 600), frame: at(120, 60)))])
@@ -192,11 +225,13 @@ final class ControlTests: XCTestCase {
             })
         }
         let lines = walk(grid("B"))
-        XCTAssertEqual(lines.lines.count, 600)
+        XCTAssertEqual(lines.lines.count, C12Ops.Limits.controlObserveMaxLines)
         XCTAssertEqual(answer(lines)["truncated"] as? Bool, true)
         let scalars = walk(grid(String(repeating: "w", count: 200)))
-        XCTAssertLessThan(scalars.lines.count, 600)
-        XCTAssertLessThanOrEqual(scalars.lines.map { $0.text.unicodeScalars.count + 1 }.reduce(0, +), 12000)
+        XCTAssertLessThan(scalars.lines.count, C12Ops.Limits.controlObserveMaxLines)
+        XCTAssertLessThanOrEqual(scalars.lines.map { $0.text.unicodeScalars.count + 1 }.reduce(0, +), C12Ops.Limits.controlObserveMaxScalars)
+        XCTAssertGreaterThan(scalars.lines.map { $0.text.unicodeScalars.count + 1 }.reduce(0, +),
+                             C12Ops.Limits.controlObserveMaxScalars - 220, "cut at the scalar limit, not before")
         XCTAssertEqual(answer(scalars)["truncated"] as? Bool, true)
         let few = walk(window([]))
         XCTAssertEqual(answer(few)["truncated"] as? Bool, false)
