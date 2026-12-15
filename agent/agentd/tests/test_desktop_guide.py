@@ -290,6 +290,20 @@ class StopTest(unittest.TestCase):
         self.leases.enter(following)
         self.assertNotIn("error", self.leases.call(following, "desktop_observe", {"target": {"pid": 7}}))
 
+    def test_ending_tasks_stops_only_a_run_in_a_desktop_task_now(self):
+        observe = ("desktop_observe", {"target": {"pid": 7}})
+        with self.leases.task("run-1"):
+            pass
+        self.leases.end_tasks("user_spoke")
+        self.assertNotIn("error", self.leases.call(self.key, *observe), "its desktop_task had ended")
+        other = SessionKey("character", "run-2", None)
+        self.leases.enter(other)
+        with self.leases.task("run-1"):
+            self.leases.end_tasks("user_spoke")
+            self.assertEqual(self.leases.computer_call(self.key, *observe, timeout=5)["error"]["code"], "stopped")
+        self.assertNotIn("error", self.leases.call(other, *observe))
+        support.until(self, lambda: "desktop_cancel" in Logged.log, timeout=3)
+
 
 class Acting(Leased):
     """The lease's client for desktop_act: each call goes in the shared log; refuse: the code the shell answers with."""

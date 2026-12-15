@@ -1348,6 +1348,8 @@ class KernelLines:
         self.settings = SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"})
         self.reply_language = ReplyLanguage()
         self.memory_pipeline = SimpleNamespace(tick=lambda now: None, clock=time.time)  # each attention beat ticks it
+        from tool_gateway.desktop import DesktopLeases
+        self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))
 
     def character_switched(self):
         pass  # no spare runtime

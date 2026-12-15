@@ -390,6 +390,58 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda: len(finals()) == 2))
         self.assertEqual(finals(), [foreground["line_id"], side["line_id"]])
 
+    def tasking(self):
+        """Her run run-1 works (each new input is a side line) with real leases over test_desktop_guide's client."""
+        from unittest.mock import patch
+        from tool_gateway.desktop import DesktopLeases
+        from tool_gateway.gateway import SessionKey
+        import test_desktop_guide
+        test_desktop_guide.Logged.log = []
+        patcher = patch("tool_gateway.desktop.ComputerControlClient", side_effect=test_desktop_guide.Logged)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        self.server.character_agent.tools = SimpleNamespace(desktop=leases)
+        self.server.character_agent.busy = lambda: True
+        key = SessionKey("character", "run-1", "conv-1")
+        leases.enter(key)
+        return leases, key, test_desktop_guide.Logged
+
+    def test_the_users_next_turn_ends_the_guide_she_waits_in_and_her_own_line_does_not(self):
+        from character.guide import Guide
+        leases, key, shell = self.tasking()
+        guide, done = Guide(lambda event, data: None), []
+
+        def follow():
+            with leases.task("run-1"):
+                done.append(leases.computer_call(key, "desktop_wait_user",
+                    {"snapshot_id": "s0", "element_id": "3", "timeout_s": 60}, timeout=60, guide=guide))
+        waiting = threading.Thread(target=follow, daemon=True)
+        waiting.start()
+        self.assertTrue(wait_for(lambda: guide._pressed))
+        self.server.start_line("own-1", "我自己想说一句", source="proactive")
+        time.sleep(0.5)
+        self.assertEqual(done, [], "her own line leaves the user's guide waiting")
+        said = time.monotonic()
+        self.assertEqual(self.say("算了，先不弄了")[0], 202)
+        waiting.join(1)
+        self.assertEqual(done, [{"outcome": "stopped"}])
+        self.assertLess(time.monotonic() - said, 1)
+        self.assertTrue(wait_for(lambda: "desktop_cancel" in shell.log))
+        shell.log = []
+        show = {"snapshot_id": "s0", "element_id": "3", "text": "再点这里"}
+        self.assertEqual(leases.computer_call(key, "desktop_show", show, timeout=60, guide=guide)["error"]["code"], "stopped")
+        self.assertEqual(shell.log, [])
+
+    def test_the_users_next_turn_refuses_the_next_act_of_her_desktop_task(self):
+        leases, key, shell = self.tasking()
+        act = {"snapshot_id": "s0", "action": "press", "element_id": "3"}
+        with leases.task("run-1"):
+            self.assertNotIn("error", leases.computer_call(key, "desktop_act", act, timeout=60))
+            self.assertEqual(self.say("等一下，我自己来")[0], 202)
+            self.assertEqual(leases.computer_call(key, "desktop_act", act, timeout=60)["error"]["code"], "stopped")
+        self.assertEqual([method for method in shell.log if method != "desktop_cancel"], ["desktop_act"])
+
     def test_a_line_whose_cleanup_fails_still_frees_the_mouth(self):
         def failing():
             raise RuntimeError("window")

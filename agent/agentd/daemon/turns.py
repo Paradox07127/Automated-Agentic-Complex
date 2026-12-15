@@ -116,6 +116,8 @@ class TurnsMixin:
                 with self._turn_lock:  # a cancel of the old generation cannot cut the new line
                     if side:
                         generation, cancel = self.turn_generation, threading.Event()
+                        # Her run goes on, but the user has moved on from the desktop_task it leads or acts in.
+                        self.character_agent.tools.desktop.end_tasks("user_spoke")
                         self._end_sides("superseded")
                         self._side_lines.add(cancel)
                     else:

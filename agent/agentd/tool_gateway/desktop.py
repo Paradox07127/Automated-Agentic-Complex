@@ -1,4 +1,6 @@
 """agentd's side of Companion's desktop sessions: the sessions' ComputerControlClient (the guide has its own, daemon.main)."""
+import collections
+import contextlib
 import queue
 import threading
 import time
@@ -78,6 +80,7 @@ class DesktopLeases:
         self._task_runs = set()  # Messages tasks must release even a conversation lease at run_end
         self._stopped = set()  # leases the user stopped in Companion: released at run_end, so the next run is not refused
         self._halted = set()  # run ids stop() took off the desktop, until their run_end
+        self._tasks = collections.Counter()  # run_id -> its desktop_task runs going on now
 
     def enter(self, key):
         """Binds the run's calls to its conversation's lease; leases of other conversations are released."""
@@ -104,11 +107,36 @@ class DesktopLeases:
         refused every desktop call with stopped until it ends, its desktop_wait_user returns stopped, and the shell
         cancels the act at hand (one the helper already performs still completes)."""
         with self._lock:
-            self._halted.update(self._runs)
-            leases = {_lease(key) for key in self._runs.values()}
-            clients = [client for lease, client in self._held.items() if lease in leases]
+            clients = self._halt(set(self._runs))
         for client in clients:
             release_session(client.config, client.session_id, reason)
+
+    @contextlib.contextmanager
+    def task(self, run_id):
+        """The run's desktop_task goes on inside; end_tasks ends it."""
+        with self._lock:
+            self._tasks[run_id] += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._tasks[run_id] -= 1
+                if not self._tasks[run_id]:
+                    del self._tasks[run_id]
+
+    def end_tasks(self, reason):
+        """The user began a new turn: each run with a desktop_task going on now is stopped as stop() stops it."""
+        with self._lock:
+            clients = self._halt(set(self._tasks))
+        for client in clients:
+            release_session(client.config, client.session_id, reason)
+
+    def _halt(self, run_ids):
+        """Called under _lock: the runs are halted; their leases' clients, for the caller to release outside it (a call
+        to the shell)."""
+        self._halted.update(run_ids)
+        leases = {_lease(self._runs[run_id]) for run_id in run_ids if run_id in self._runs}
+        return [client for lease, client in self._held.items() if lease in leases]
 
     def call(self, key, name, args, *, computer_task=False, timeout=None, guide=None, is_current=lambda: True):
         """guide (character.guide.Guide) shows and hears the presses of desktop_show and desktop_wait_user, which wait_user

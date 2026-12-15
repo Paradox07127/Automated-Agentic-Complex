@@ -1191,13 +1191,14 @@ class CharacterAgentController:
                 return {'error': {'code': 'desktop_task_unavailable'}}
             actor = 'desktop-task-' + uuid.uuid4().hex
             guide = self.server.guide
-            return run_desktop_task(lambda method, params, **options: self.tools.desktop.computer_call(
-                SessionKey('character', run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
-                # The sub-run reads untrusted screenshots: no harness tools and no workspace beyond the leased window.
-                config=config, session_factory=lambda definitions, sub: self._session_factory(definitions, sub, actor,
-                    native_tools=False, private_workspace=True, max_turns=sub.get('max_turns')),
-                is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id),
-                clear=lambda: guide.clear('guide_end'))
+            with self.tools.desktop.task(run_id):
+                return run_desktop_task(lambda method, params, **options: self.tools.desktop.computer_call(
+                    SessionKey('character', run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
+                    # The sub-run reads untrusted screenshots: no harness tools and no workspace beyond the leased window.
+                    config=config, session_factory=lambda definitions, sub: self._session_factory(definitions, sub, actor,
+                        native_tools=False, private_workspace=True, max_turns=sub.get('max_turns')),
+                    is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id),
+                    clear=lambda: guide.clear('guide_end'))
         return self.tools.desktop.call(SessionKey("character", run_id, None), name, args, guide=self.server.guide,
                                        is_current=is_current)
 

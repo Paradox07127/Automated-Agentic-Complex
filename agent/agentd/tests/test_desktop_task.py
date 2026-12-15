@@ -8,7 +8,7 @@ import struct
 import zlib
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tool_gateway.registry import BUILTIN, REGISTRY
@@ -444,7 +444,7 @@ class DesktopTaskTests(unittest.TestCase):
         from character_agent.services.settings import RuntimeSettings
         config = {'backend': 'codex', 'auth_source': 'existing_login', 'effort': None, 'routes': {}}
         routed = RuntimeSettings.route(config, 'computer')
-        tools, bridge = Mock(), object()
+        tools, bridge = MagicMock(), object()
         controller = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: config), tools=tools,
             server=SimpleNamespace(computer_control=bridge, guide=Mock()),
             _acp_probes={}, _session_factory=Mock(return_value='session'))
@@ -454,6 +454,7 @@ class DesktopTaskTests(unittest.TestCase):
              patch('tool_gateway.computer_toolset.run_desktop_task', return_value={'code': 'completed'}) as run:
             value = CharacterAgentController._native(controller, 'desktop_task', args, run_id='run', is_current=lambda: True)
             self.assertEqual(value, {'code': 'completed'})
+            tools.desktop.task.assert_called_once_with('run')  # the user's next turn ends it (DesktopLeases.end_tasks)
             available.assert_called_once_with(routed, bridge, None)
             self.assertEqual(run.call_args.kwargs['config'], routed)
             self.assertNotIn('api_key', run.call_args.kwargs)
