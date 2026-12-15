@@ -202,7 +202,7 @@ describe('onboarding page', () => {
     await within(guide()).findByText('开启后可设置：内核、账号、模型、测试连接');
     expect(screen.queryByRole('group', { name: '模型服务' })).toBeNull();
     await toStep(3);
-    expect(guide().textContent).toContain('开启对话后可设置：角色念出回答、按住说话');
+    expect(guide().textContent).toContain('开启对话后可设置：角色语音输出、按住说话');
   });
 
   it('offers no 重启后台服务 on AI 对话 while it waits for a restart', async () => {
@@ -445,7 +445,7 @@ describe('onboarding page', () => {
     await toStep(3);
     fireEvent.click(await screen.findByRole('radio', { name: '只显示文字' }));
     await toStep(4);
-    const row = (await screen.findByText('念出回复')).parentElement as HTMLElement;
+    const row = (await screen.findByText('角色语音输出')).parentElement as HTMLElement;
     await waitFor(() => expect(row.textContent).toContain('仅文字回复'));
   });
 
@@ -476,7 +476,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(3);
-    expect(guide().textContent).toContain('在「设置」里开启「语音」后可设置：角色念出回答、按住说话');
+    expect(guide().textContent).toContain('在「设置」里开启「语音」后可设置：角色语音输出、按住说话');
     expect(screen.queryByRole('group', { name: '按住语音输入' })).toBeNull();
     fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '跳过引导' }));
     const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });

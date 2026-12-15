@@ -515,7 +515,7 @@
     "create": "クリエイト"
   },
   "rows": {
-    "mute": "返答を読み上げる",
+    "mute": "オペレーターの音声出力",
     "replyLang": "返答言語",
     "quiet_hours": "サイレントの時間帯",
     "testcard": "テストカードを送信",
@@ -596,7 +596,7 @@
   },
   "keywords": {
     "plugins": {
-      "voice": "ボイス プラグイン 読み上げ 長押しで音声入力 マイク TTS",
+      "voice": "ボイス プラグイン オペレーターの音声出力 読み上げ 長押しで音声入力 マイク TTS",
       "computer_use": "computer use PC操作 操作 クリック",
       "personal_agent": "タスクとスケジュール タスクを依頼 定期タスク 納品 ワークスペース",
       "external_access": "MCP CLI 接続 外部エージェント",

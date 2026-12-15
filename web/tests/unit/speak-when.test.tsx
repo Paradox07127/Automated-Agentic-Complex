@@ -66,14 +66,14 @@ afterEach(() => {
 });
 
 describe('会不会主动找你', () => {
-  // Staying silent altogether is 念出回复 off plus 仅响应对话, so there is no choice for it.
+  // Staying silent altogether is 角色语音输出 off plus 仅响应对话, so there is no choice for it.
   it('offers 仅响应对话 and the two levels in one row', async () => {
     const seg = await start(false, true, true);
     expect(within(seg).getAllByRole('radio').map((r) => r.textContent)).toEqual(['仅响应对话', '均衡', '高频']);
     expect(document.querySelector('[data-row="proactive"]')).toBeNull();
   });
 
-  it('仅响应对话 writes 主动发言 off and 主动提示 off, and leaves 念出回复 and the level alone', async () => {
+  it('仅响应对话 writes 主动发言 off and 主动提示 off, and leaves 角色语音输出 and the level alone', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const seg = await start(true, true, true);
     await click(within(seg).getByRole('radio', { name: '仅响应对话' }));

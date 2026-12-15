@@ -16,7 +16,7 @@ export const SILENT_LEVEL = 'quiet';
 
 /**
  * One question over 主动发言, 主动提示 and 主动交互频率: 仅响应对话 writes the first two off; each level keeps them on and writes the level.
- * Staying silent altogether is 念出回复 off plus 仅响应对话. `children` are the rows under a level, rendered while one is chosen.
+ * Staying silent altogether is 角色语音输出 off plus 仅响应对话. `children` are the rows under a level, rendered while one is chosen.
  */
 export function SpeakWhenRow({ ps, disabled, children }: { ps: ProactiveState; disabled: boolean; children?: ReactNode }) {
   const { t } = useTranslation('settingsGroups');

@@ -133,7 +133,7 @@
     "read": "Window Text and Page Text",
     "shot": "Screenshots with Read My Screen",
     "code": "Agent Sessions",
-    "voice": "Read Replies Aloud"
+    "voice": "Operator Voice Output"
   },
   "ov": {
     "hm": "{{h}} h {{m}} min",

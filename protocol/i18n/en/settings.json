@@ -526,7 +526,7 @@
     "create": "Create"
   },
   "rows": {
-    "mute": "Read Replies Aloud",
+    "mute": "Operator Voice Output",
     "replyLang": "Reply Language",
     "quiet_hours": "Do Not Disturb Hours",
     "testcard": "Send Test Card",
@@ -877,7 +877,7 @@
     },
     "voice": {
       "desc": "Lets the Operator read replies aloud, and lets you talk to the Operator by holding a shortcut.",
-      "tip": "Replies are read aloud by the provider chosen in Settings › Features › Voice, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown. Takes effect after the background service restarts."
+      "tip": "The Operator's voice is made by the provider chosen in Settings › Features › Voice, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown. Takes effect after the background service restarts."
     },
     "screen_awareness": {
       "desc": "Lets the Operator see your current window and task, for chats and the Daily Report.",
@@ -999,7 +999,7 @@
     },
     "outbound": {
       "kernel": "Conversation",
-      "tts": "Replies to read aloud",
+      "tts": "Replies to be spoken",
       "motion": "Motion descriptions",
       "mocap": "Video"
     },
