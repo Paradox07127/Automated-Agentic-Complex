@@ -283,13 +283,14 @@ class UserNow:
             state["flags"].update(fullscreen=flag("fullscreen"), user_speaking=flag("user_speaking"),
                                   music=flag("front_audio_out") and not flag("front_video"))
         kind = self._content[1] if self._content is not None and ts - self._content[0] <= GAP else None
+        concluded = self._concluded[1] if self._concluded is not None and ts - self._concluded[0] <= GAP else "idle"
         signals = {"sharing": flag("screen_captured"),
                    "meeting": self._meeting_manual or flag("camera_active") or flag("mic_active"),
-                   # a video decode loads the GPU as well: front_video outweighs the load alone
+                   # a video decode loads the GPU as well: front_video, or a browser or player in front (the
+                   # activity's watching, browsing or reading), outweighs the load alone
                    "gaming": kind == "game" or flag("fullscreen") and not flag("front_video")
-                   and sum(self._gpu) >= GPU_MIN,
+                   and sum(self._gpu) >= GPU_MIN and concluded not in ("watching", "browsing", "reading"),
                    "watching": flag("front_video")}
-        concluded = self._concluded[1] if self._concluded is not None and ts - self._concluded[0] <= GAP else "idle"
         target = next((name for name in SENSED_DOING if signals[name]), concluded)
         doing = state["doing"] = self._move("doing", DOING, state["doing"], target, ts)
         switches = (beat.get("input") or {}).get("switches_60s") if beat is not None else None

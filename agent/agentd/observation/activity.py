@@ -429,6 +429,8 @@ def _gaming(scene):
     if scene.kind == "game":
         scene.fact(f"{focus.get('app')} is a game", ("focus", focus["id"]), ("user", user["id"]))
         return {"activity": "gaming", "confidence": "game", "subject": focus.get("app")}
+    if scene.kind in ("browsing", "media", "video"):
+        return None  # a browser or a player loads the GPU with video as a game does
     scene.fact("The foreground window is fullscreen and the GPU stays busy", ("user", user["id"]))
     return {"activity": "gaming", "confidence": "gpu", "subject": None if focus is None else focus.get("app")}
 

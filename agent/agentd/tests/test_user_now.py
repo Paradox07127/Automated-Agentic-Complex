@@ -152,6 +152,14 @@ class UserNowTest(unittest.TestCase):
         state = self.beats(10, front_gpu=.3, fullscreen=True, front_video=True)
         self.assertEqual(state["doing"], "watching")
 
+    def test_gpu_load_under_a_watching_conclusion_stays_watching(self):
+        """Windows gives no front_video: a fullscreen browser playing video loads the GPU as a game does."""
+        self.now.activity(self.ts, "watching")
+        for _ in range(8):
+            self.now.activity(self.ts + 1, "watching")
+            state = self.beat(1, fullscreen=True, front_gpu=0.3, front_video=None)
+        self.assertEqual(state["doing"], "watching")
+
     def test_a_game_app_in_front_is_gaming_with_hold(self):
         self.beat()
         for _ in range(6):

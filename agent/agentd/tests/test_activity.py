@@ -672,6 +672,18 @@ class WindowsVideoTest(unittest.TestCase):
                                     "watching_video")
 
 
+class BrowserLoadTest(unittest.TestCase):
+    def test_a_fullscreen_browser_or_player_that_loads_the_gpu_is_not_a_game(self):
+        chrome = {"app": "Chrome", "bundle_id": "chrome.exe"}
+        sound = {"front_audio_out": True, "input": {"key_idle_s": 12.0}}
+        result = assemble(scene_inputs(chrome, user={"doing": "gaming"}, sensed=[sound], fullscreen=True))
+        self.assertEqual(result["activity"], "watching_video")
+        silent = assemble(scene_inputs(chrome, user={"doing": "gaming"}, fullscreen=True))
+        self.assertNotEqual(silent["activity"], "gaming")
+        unknown = assemble(scene_inputs({"app": "Thing", "bundle_id": "thing.exe"}, user={"doing": "gaming"}, fullscreen=True))
+        self.assertEqual(unknown["activity"], "gaming")
+
+
 class WithCharacterTest(unittest.TestCase):
     def test_her_own_window_is_with_character_and_she_may_speak(self):
         result = assemble(scene_inputs({"app": "<hidden>", "own": True}))
