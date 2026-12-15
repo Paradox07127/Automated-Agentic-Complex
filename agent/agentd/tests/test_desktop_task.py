@@ -177,10 +177,10 @@ class DesktopTaskTests(unittest.TestCase):
             result = self.run_task(('screenshot', {}))
         self.assertEqual((result['code'], self.bridge.calls), ('timeout', []))
 
-    def test_grant_required_stops_without_retry(self):
-        bridge = Bridge(); bridge.error = 'approval_required'
+    def test_a_feature_that_is_off_stops_without_retry(self):
+        bridge = Bridge(); bridge.error = 'disabled'
         result = self.run_task(('screenshot', {}), ('screenshot', {}), bridge=bridge)
-        self.assertEqual(result['code'], 'grant_required')
+        self.assertEqual(result['code'], 'disabled')
         self.assertEqual(len(bridge.calls), 1)
         self.assertNotIn(bridge.image, json.dumps(result))
 

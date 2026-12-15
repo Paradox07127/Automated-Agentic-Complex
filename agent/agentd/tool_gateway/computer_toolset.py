@@ -16,8 +16,8 @@ MAX_SECONDS = 180
 MAX_RESULT = 2000  # characters of the one-sentence result
 # Kernels whose adapters pass image tool results to the model; acp depends on the agent.
 IMAGE_KERNELS = frozenset({'pi', 'codex', 'claude'})
-GRANT_CODES = frozenset({'grant_required', 'approval_required', 'permission_required', 'grant_expired',
-                         'session_not_granted', 'control_grant_required'})
+# The shell's refusals that end the task for the user's reason: the feature is off, or the user stopped it.
+USER_CODES = frozenset({'disabled', 'stopped'})
 POINT = {'element_id': {**ID, 'description': 'A control from the latest screenshot\'s tree; acts at its center. Give it or x and y.'},
          'x': {'type': 'number', 'description': 'Pixels from the left of the latest screenshot.'},
          'y': {'type': 'number', 'description': 'Pixels from the top of the latest screenshot.'}}
@@ -39,7 +39,7 @@ TOOLS = [
     {'name': 'done', 'description': 'End the task with one sentence: what is now visible, or why you stopped.',
      'input_schema': schema({'result': {'type': 'string', 'minLength': 1, 'maxLength': MAX_RESULT}}, ('result',))},
 ]
-SYSTEM = '''You carry out one short task in a single app window on ''' + USER_MACHINE + '''. The user granted access to this window only; the goal is in the first message.
+SYSTEM = '''You carry out one short task in a single app window on ''' + USER_MACHINE + '''. You work in this window only; the goal is in the first message.
 
 <scope>
 - Work only in the authorized window. Each screenshot lists the window's controls as a tree, one per line; the number that starts a line is its element_id.
@@ -120,13 +120,13 @@ class _Window:
         try:
             result = self.bridge(name, args, timeout=max(.001, self.deadline - time.monotonic()))
         except ComputerUseError as error:
-            raise _Stop('grant_required' if error.code in GRANT_CODES else 'bridge_failed') from None
+            raise _Stop(error.code if error.code in USER_CODES else 'bridge_failed') from None
         self.check()
         if result.get('error'):
             code = result['error'].get('code')
             if code == 'stale_snapshot':
                 raise _ActionError('screenshot_required', 'The window changed; take a new screenshot.')
-            raise _Stop('grant_required' if code in GRANT_CODES else 'bridge_failed')
+            raise _Stop(code if code in USER_CODES else 'bridge_failed')
         return result
 
     def screenshot(self):

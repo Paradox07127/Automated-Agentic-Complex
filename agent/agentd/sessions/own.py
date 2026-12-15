@@ -440,10 +440,8 @@ class CodexProcess(_Process):
                 and params.get("mode") == "form" and meta.get("codex_approval_kind") == "mcp_tool_call" \
                 and params.get("requestedSchema") == {"type": "object", "properties": {}}
             if scoped:
-                # The native panel is the per-window consent authority. Avoid a second card
-                # for a well-formed desktop action only when that same task has a native
-                # window grant. The native executor still requires control and waits for
-                # Continue when paused; it never replays an effect.
+                # With computer use on, the shell's executor decides (the feature switch, the blacklist, Stop): no
+                # second card for a well-formed desktop action. It never replays an effect.
                 tool_params, status = meta.get("tool_params"), None
                 if self.session.mode == "workspace_write" and isinstance(tool_params, dict):
                     try:
