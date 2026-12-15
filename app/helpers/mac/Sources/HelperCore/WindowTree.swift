@@ -35,7 +35,16 @@ struct TreeText {
     var valueScalars = C12Ops.Limits.axWindowTreeValueScalars
 }
 
-/// A walk's lines, and the element each line is of and what that element gave.
+/// An element `control.observe` keeps, with the kept elements under it.
+struct TreeItem<Node> {
+    let element: Node
+    let node: TreeNode
+    var children: [TreeItem<Node>]
+    /// It or an element under it is the focus or under the pointer.
+    var holds: Bool
+}
+
+/// A walk's lines, and the element of each numbered line (`nodes[id]`) and what that element gave.
 struct TreeWalk<Node> {
     var lines: [TreeLine] = []
     var nodes: [(element: Node, node: TreeNode)] = []
@@ -52,14 +61,15 @@ extension TreeWalk where Node: Hashable {
     }
 }
 
-/// One line of a tree: `head` is the role and the title, `tail` the value, the description and the states.
+/// One line of a tree: `head` is the role and the title, `tail` the value, the description and the states. A line of
+/// left-out siblings (`… N more`) has no number.
 struct TreeLine: Equatable {
     let depth: Int
-    let id: Int
+    let id: Int?
     let head: String
     let tail: String
 
-    var text: String { String(repeating: "\t", count: depth) + "\(id) \(head)\(tail)" }
+    var text: String { String(repeating: "\t", count: depth) + (id.map { "\($0) " } ?? "") + "\(head)\(tail)" }
     /// The line without its number, which every line above an added or removed one shifts.
     var key: String { "\(depth)\u{1F}\(head)\u{1F}\(tail)" }
     /// What a `~` line keeps.
@@ -150,7 +160,7 @@ enum WindowTree {
     /// Preorder from `root`. `read` gives a node and the children to walk, nil for one to leave out with what is under it;
     /// `stop` is checked before each read. A line that does not fit `maxScalars` (each line with its newline) is left out.
     static func walk<Node>(_ root: Node, read: (Node) -> (node: TreeNode, children: [Node])?, maxLines: Int, maxScalars: Int,
-                           text: TreeText = TreeText(), stop: () -> Bool) -> TreeWalk<Node> {
+                           stop: () -> Bool) -> TreeWalk<Node> {
         var walked = TreeWalk<Node>(), scalars = 0
         var stack: [(node: Node, depth: Int)] = [(root, 0)]
         while let entry = stack.popLast() {
@@ -163,7 +173,7 @@ enum WindowTree {
                 stack.append((item.children[0], entry.depth))
                 continue
             }
-            let (head, tail) = describe(item.node, text: text)
+            let (head, tail) = describe(item.node)
             let line = TreeLine(depth: entry.depth, id: walked.lines.count, head: head, tail: tail)
             let cost = line.text.unicodeScalars.count + 1
             guard scalars + cost <= maxScalars else {
@@ -173,10 +183,134 @@ enum WindowTree {
             scalars += cost
             walked.secure = walked.secure || item.node.secure
             walked.lines.append(line)
-            walked.nodes.append((entry.node, item.node))
             stack.append(contentsOf: item.children.reversed().map { ($0, entry.depth + 1) })
         }
         return walked
+    }
+
+    // MARK: control.observe's tree
+
+    private static let bareRoles: Set<String> = ["AXGroup", "AXCell", "AXImage", "AXSplitGroup", "AXScrollArea", "AXSplitter",
+                                                 "AXUnknown", "AXLayoutArea", "AXLayoutItem"]
+    /// Children shown of a container with more than `most`: the first `head`, the last `tail` and the ones that hold the
+    /// focus or the pointer or are selected; the rest is one `… N more` line per gap.
+    typealias Run = (most: Int, head: Int, tail: Int)
+    static let runs: [Run] = [(30, 20, 5), (12, 8, 2)]
+
+    /// A structural element with nothing of its own (states other than selected do not count) gives no line; its children
+    /// take its place.
+    static func bare(_ node: TreeNode) -> Bool {
+        bareRoles.contains(node.role) && present(node.title) == nil && present(node.description) == nil && present(node.value) == nil
+            && node.actions.isEmpty && !node.selected
+    }
+
+    /// The whole window for `control.observe`: every element `read` gives, but the bare ones other than the focus; then
+    /// numbered lines within `maxLines` and `maxScalars` (each line with its newline), leaving out the middle of long runs of
+    /// siblings as `runs` says, and cut (truncated) only when that is not enough. A walk that `stop` ended is truncated.
+    static func outline<Node>(_ root: Node, read: (Node) -> (node: TreeNode, children: [Node])?, focus: (Node) -> Bool,
+                              pointer: (Node) -> Bool, maxLines: Int, maxScalars: Int, text: TreeText,
+                              stop: () -> Bool) -> TreeWalk<Node> {
+        let (items, stopped) = collect(root, read: read, focus: focus, pointer: pointer, stop: stop)
+        var walked = TreeWalk<Node>()
+        for run in [nil] + runs.map(Optional.some) {
+            walked = render(items, text: text, run: run)
+            if walked.lines.count <= maxLines && cost(walked.lines) <= maxScalars {
+                walked.truncated = stopped
+                return walked
+            }
+        }
+        var kept = 0, scalars = 0
+        for line in walked.lines {
+            let more = line.text.unicodeScalars.count + 1
+            guard kept < maxLines, scalars + more <= maxScalars else { break }
+            kept += 1
+            scalars += more
+        }
+        walked.lines.removeSubrange(kept...)
+        walked.nodes.removeSubrange(walked.lines.filter { $0.id != nil }.count...)
+        walked.truncated = true
+        return walked
+    }
+
+    private static func cost(_ lines: [TreeLine]) -> Int { lines.reduce(0) { $0 + $1.text.unicodeScalars.count + 1 } }
+
+    /// An element `collect` is under, with its children read so far.
+    private struct Open<Node> {
+        let element: Node
+        let node: TreeNode
+        let children: [Node]
+        var next = 0
+        var kept: [TreeItem<Node>] = []
+        var holds: Bool
+    }
+
+    /// The kept elements from `root` in preorder.
+    private static func collect<Node>(_ root: Node, read: (Node) -> (node: TreeNode, children: [Node])?, focus: (Node) -> Bool,
+                                      pointer: (Node) -> Bool, stop: () -> Bool) -> (items: [TreeItem<Node>], stopped: Bool) {
+        var stopped = false, open: [Open<Node>] = [], top: [TreeItem<Node>] = []
+        func enter(_ element: Node) {
+            if stop() {
+                stopped = true
+                return
+            }
+            guard let got = read(element) else { return }
+            open.append(Open(element: element, node: got.node, children: got.children, holds: focus(element) || pointer(element)))
+        }
+        enter(root)
+        while let last = open.last {
+            if !stopped, last.next < last.children.count {
+                open[open.count - 1].next += 1
+                enter(last.children[last.next])
+                continue
+            }
+            open.removeLast()
+            let made = bare(last.node) && !focus(last.element) ? last.kept
+                : [TreeItem(element: last.element, node: last.node, children: last.kept, holds: last.holds)]
+            if open.isEmpty {
+                top = made
+            } else {
+                open[open.count - 1].kept += made
+                open[open.count - 1].holds = open[open.count - 1].holds || last.holds
+            }
+        }
+        return (top, stopped)
+    }
+
+    private enum Shown<Node> {
+        case item(TreeItem<Node>, depth: Int)
+        case more(Int, depth: Int)
+    }
+
+    private static func render<Node>(_ items: [TreeItem<Node>], text: TreeText, run: Run?) -> TreeWalk<Node> {
+        var walked = TreeWalk<Node>()
+        var stack = shown(items, depth: 0, run: run).reversed() as [Shown<Node>]
+        while let entry = stack.popLast() {
+            switch entry {
+            case let .more(count, depth):
+                walked.lines.append(TreeLine(depth: depth, id: nil, head: "… \(count) more", tail: ""))
+            case let .item(item, depth):
+                let (head, tail) = describe(item.node, text: text)
+                walked.lines.append(TreeLine(depth: depth, id: walked.nodes.count, head: head, tail: tail))
+                walked.nodes.append((item.element, item.node))
+                stack += shown(item.children, depth: depth + 1, run: run).reversed()
+            }
+        }
+        return walked
+    }
+
+    private static func shown<Node>(_ items: [TreeItem<Node>], depth: Int, run: Run?) -> [Shown<Node>] {
+        guard let run, items.count > run.most else { return items.map { .item($0, depth: depth) } }
+        var out: [Shown<Node>] = [], gap = 0
+        for (k, item) in items.enumerated() {
+            if k < run.head || k >= items.count - run.tail || item.holds || item.node.selected {
+                if gap > 0 { out.append(.more(gap, depth: depth)) }
+                gap = 0
+                out.append(.item(item, depth: depth))
+            } else {
+                gap += 1
+            }
+        }
+        return out
     }
 
     // MARK: diff

@@ -39,11 +39,17 @@ final class ControlTests: XCTestCase {
     }
 
     private func walk(_ root: Fake, maxLines: Int = C12Ops.Limits.controlObserveMaxLines,
-                      maxScalars: Int = C12Ops.Limits.controlObserveMaxScalars, names: Bool = true) -> TreeWalk<Fake> {
+                      maxScalars: Int = C12Ops.Limits.controlObserveMaxScalars, names: Bool = true, focus: Fake? = nil,
+                      pointer: Fake? = nil, stop: @escaping () -> Bool = { false }) -> TreeWalk<Fake> {
         var text = Control.lineText
         text.names = names
-        return WindowTree.walk(root, read: { Control.keeps($0.node, in: self.target) ? ($0.node, $0.children) : nil },
-                               maxLines: maxLines, maxScalars: maxScalars, text: text, stop: { false })
+        return WindowTree.outline(root, read: { Control.keeps($0.node, in: self.target) ? ($0.node, $0.children) : nil },
+                                  focus: { $0 === focus }, pointer: { $0 === pointer }, maxLines: maxLines, maxScalars: maxScalars,
+                                  text: text, stop: stop)
+    }
+
+    private func buttons(_ count: Int, title: (Int) -> String = { "B\($0)" }) -> [Fake] {
+        (0..<count).map { Fake(TreeNode(role: "AXButton", title: title($0), frame: at(120, 60), actions: ["AXPress"])) }
     }
 
     private func answer(_ walked: TreeWalk<Fake>, skipped: Bool = false, previous: [TreeLine]? = nil, focused: Int? = nil,
@@ -94,7 +100,7 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(got["mode"] as? String, "full")
         XCTAssertEqual(got["lines"] as? Int, 3)
         XCTAssertEqual(got["truncated"] as? Bool, false)
-        XCTAssertEqual(ids(got), ["0", "1", "2"], "the folded group has no entry")
+        XCTAssertEqual(ids(got), ["0", "1", "2"], "the bare group has no entry")
         let button = (got["elements"] as? [[String: Any]])?[1] ?? [:]
         XCTAssertEqual(button["role"] as? String, "AXButton")
         XCTAssertEqual(button["actions"] as? [String], ["AXPress"])
@@ -119,23 +125,101 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(answer(walk(root, names: false))["tree"] as? String, "0 window\n\t1 text field")
     }
 
+    func testBareStructuralElementsTakeNoLineAndTheirChildrenTakeTheirDepth() {
+        let tools = Fake(TreeNode(role: "AXGroup", title: "Tools", frame: at(110, 60)), buttons(1, title: { _ in "C" }))
+        let root = window([
+            Fake(TreeNode(role: "AXCell", frame: at(110, 60)), [Fake(TreeNode(role: "AXStaticText", value: "x", frame: at(110, 60)))]),
+            Fake(TreeNode(role: "AXImage", frame: at(110, 60))),
+            Fake(TreeNode(role: "AXGroup", disabled: true, expanded: false, frame: at(110, 60)), buttons(2, title: { "AB".map(String.init)[$0] })),
+            tools,
+            Fake(TreeNode(role: "AXImage", description: "logo", frame: at(110, 60))),
+            Fake(TreeNode(role: "AXRow", frame: at(110, 60))),
+            Fake(TreeNode(role: "AXCell", selected: true, frame: at(110, 60))),
+        ])
+        XCTAssertEqual(walk(root).lines.map(\.text), [
+            "0 window notes.txt", "\t1 static text, Value: x", "\t2 button A", "\t3 button B", "\t4 group Tools", "\t\t5 button C",
+            "\t6 image logo", "\t7 row", "\t8 cell (selected)",
+        ])
+        let focus = Fake(TreeNode(role: "AXGroup", frame: at(110, 60)))
+        XCTAssertEqual(walk(window([focus]), focus: focus).lines.map(\.text), ["0 window notes.txt", "\t1 group"], "the focus keeps its line")
+        let pressable = Fake(TreeNode(role: "AXCell", frame: at(110, 60), actions: ["AXPress"]))
+        XCTAssertEqual(walk(window([pressable])).lines.count, 2, "a pressable cell keeps its line")
+    }
+
+    func testOverTheLimitsTheMiddleOfALongRunIsLeftOutAndTheFocusStays() throws {
+        let list = Fake(TreeNode(role: "AXList", frame: at(110, 60)), buttons(40))
+        let focus = list.children[25]
+        let walked = walk(window([list]), maxLines: 41, focus: focus)
+        XCTAssertFalse(walked.truncated, "leaving out siblings alone is no truncation")
+        let lines = walked.lines.map(\.text)
+        XCTAssertEqual(lines.count, 30)
+        XCTAssertEqual(Array(lines[2...3]), ["\t\t2 button B0", "\t\t3 button B1"])
+        XCTAssertEqual(Array(lines[21...28]), ["\t\t21 button B19", "\t\t… 5 more", "\t\t22 button B25", "\t\t… 9 more",
+                                               "\t\t23 button B35", "\t\t24 button B36", "\t\t25 button B37", "\t\t26 button B38"])
+        XCTAssertEqual(walked.nodes.count, 28, "a … line has no number")
+        XCTAssertTrue(walked.nodes[22].element === focus)
+        XCTAssertEqual(ids(answer(walked)), (0..<28).map(String.init), "a … line has no element")
+        let same = walk(window([list]), maxLines: 41, focus: focus)
+        XCTAssertEqual(WindowTree.diff(walked.lines, same.lines), [], "… lines are compared as lines")
+        let pointer = walk(window([list]), maxLines: 41, pointer: list.children[30])
+        XCTAssertTrue(pointer.lines.contains { $0.text == "\t\t22 button B30" }, "so does the element under the pointer")
+        XCTAssertEqual(walk(window([list])).lines.count, 42, "within the limits nothing is left out")
+    }
+
+    func testASecondRoundLeavesOutMoreAndOnlyThenIsTheTreeCut() {
+        let list = Fake(TreeNode(role: "AXList", frame: at(110, 60)), buttons(40))
+        let second = walk(window([list]), maxLines: 20, focus: list.children[25])
+        XCTAssertFalse(second.truncated)
+        XCTAssertEqual(second.lines.map(\.text).suffix(6), ["\t\t9 button B7", "\t\t… 17 more", "\t\t10 button B25", "\t\t… 12 more",
+                                                             "\t\t11 button B38", "\t\t12 button B39"])
+        let cut = walk(window([list]), maxLines: 10, focus: list.children[25])
+        XCTAssertTrue(cut.truncated)
+        XCTAssertEqual(cut.lines.count, 10)
+        XCTAssertEqual(cut.nodes.count, 10)
+        XCTAssertEqual(answer(cut)["truncated"] as? Bool, true)
+    }
+
     func testTitlesAndValuesAreCutAndTheLineAndScalarLimitsTruncate() {
         let long = window([Fake(TreeNode(role: "AXTextField", title: String(repeating: "t", count: 300),
                                          value: String(repeating: "v", count: 600), frame: at(120, 60)))])
         let line = walk(long).lines[1].text
         XCTAssertEqual(line, "\t1 text field " + String(repeating: "t", count: 256) + ", Value: " + String(repeating: "v", count: 512))
-        let many = window((0..<700).map { Fake(TreeNode(role: "AXButton", title: "B\($0)", frame: at(120, 60))) })
-        let lines = walk(many)
+        // Twelve children at each level: no run is long enough to leave out.
+        func grid(_ title: String) -> Fake {
+            window((0..<12).map { g in
+                Fake(TreeNode(role: "AXGroup", title: "G\(g)", frame: at(120, 60)),
+                     (0..<12).map { h in Fake(TreeNode(role: "AXGroup", title: "H\(h)", frame: at(120, 60)), buttons(12, title: { "\(title)\($0)" })) })
+            })
+        }
+        let lines = walk(grid("B"))
         XCTAssertEqual(lines.lines.count, 600)
         XCTAssertEqual(answer(lines)["truncated"] as? Bool, true)
-        let wide = window((0..<100).map { _ in Fake(TreeNode(role: "AXButton", title: String(repeating: "w", count: 200), frame: at(120, 60))) })
-        let scalars = walk(wide)
-        XCTAssertLessThan(scalars.lines.count, 100)
+        let scalars = walk(grid(String(repeating: "w", count: 200)))
+        XCTAssertLessThan(scalars.lines.count, 600)
         XCTAssertLessThanOrEqual(scalars.lines.map { $0.text.unicodeScalars.count + 1 }.reduce(0, +), 12000)
         XCTAssertEqual(answer(scalars)["truncated"] as? Bool, true)
         let few = walk(window([]))
         XCTAssertEqual(answer(few)["truncated"] as? Bool, false)
         XCTAssertEqual(answer(few, skipped: true)["truncated"] as? Bool, true, "a subtree that timed out truncates the tree")
+        var reads = 0
+        let stopped = walk(grid("B"), stop: { reads += 1; return reads > 5 })
+        XCTAssertTrue(stopped.truncated, "a walk out of time is truncated")
+        XCTAssertGreaterThan(stopped.lines.count, 0)
+    }
+
+    func testAWindowOfFifteenHundredElementsIsLaidOutWellWithinTheWalksSecond() {
+        // Twice the 770 elements of the Electron windows that overran the limits: 10 groups of 77 bare cells, a named button in each.
+        let root = window((0..<10).map { g in
+            Fake(TreeNode(role: "AXGroup", title: "Section \(g)", frame: at(120, 60)), buttons(77, title: { "Button \(g)-\($0) of the page" }).map {
+                Fake(TreeNode(role: "AXCell", frame: at(120, 60)), [$0])
+            })
+        })
+        let start = Date()
+        let walked = walk(root)
+        let seconds = Date().timeIntervalSince(start)
+        XCTAssertFalse(walked.truncated)
+        XCTAssertLessThanOrEqual(walked.lines.count, 600)
+        XCTAssertLessThan(seconds, Control.walkSeconds / 10, "\(seconds) s for the layout alone")
     }
 
     func testAgainstAnEarlierSnapshotOfTheWindowOnlyTheChangedLinesAreSentAndEveryElementStays() {
@@ -182,9 +266,9 @@ final class ControlTests: XCTestCase {
 
     func testThePointerIsTheDeepestNumberedElementUnderItOnTheWindow() {
         let text = Fake(TreeNode(role: "AXStaticText", value: "deep", frame: at(130, 70, 10, 10)))
-        let cell = Fake(TreeNode(role: "AXCell", frame: at(120, 60)), [text])
-        let walked = walk(window([Fake(TreeNode(role: "AXGroup", frame: at(110, 55, 200, 100)), [cell])]))
-        XCTAssertEqual(walked.lines.map(\.text), ["0 window notes.txt", "\t1 cell", "\t\t2 static text, Value: deep"])
+        let row = Fake(TreeNode(role: "AXRow", frame: at(120, 60)), [text])
+        let walked = walk(window([Fake(TreeNode(role: "AXGroup", frame: at(110, 55, 200, 100)), [row])]))
+        XCTAssertEqual(walked.lines.map(\.text), ["0 window notes.txt", "\t1 row", "\t\t2 static text, Value: deep"])
         XCTAssertEqual(Control.line(of: text, in: walked.ids, parent: { $0.parent }), 2)
         XCTAssertEqual(answer(walked, pointer: 2)["pointer"] as? String, "2")
         func listed(_ id: Int, pid: Int32 = 42, _ bounds: CGRect, layer: Int = 0) -> Windows.Window {

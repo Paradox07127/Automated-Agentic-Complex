@@ -180,7 +180,7 @@ enum Control {
     /// A process younger than `youngSeconds` may take `youngWait` to answer its first AX message.
     static let youngSeconds: TimeInterval = 10
     static let youngWait: Float = 0.75
-    /// The reads of the focus, the selection and the element under the pointer, after the walk.
+    /// The reads of the focus and the element under the pointer before the walk, and of their parents and the selection after it.
     static let afterSeconds: TimeInterval = 0.25
     static let lineText = TreeText(names: true, titleScalars: C12Ops.Limits.controlObserveTitleScalars,
                                    valueScalars: C12Ops.Limits.controlObserveValueScalars)
@@ -235,10 +235,19 @@ enum Control {
         guard let window = axWindow(first, target) else {
             return first.timedOut ? AX.timeout(young ? youngWait : AX.probe) : fail("window_gone", "no AX window of the app matches that window")
         }
+        let probe = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(afterSeconds))
+        let focus = probe.element(probe.app(), kAXFocusedUIElementAttribute)
+        var hit: AXUIElement?
+        if let mouse = CGEvent(source: nil)?.location, over(mouse, Windows.onScreen(titles: false), target: target) {
+            let app = probe.app()
+            AXUIElementSetMessagingTimeout(app, AX.probe)
+            var found: AXUIElement?
+            if probe.note(AXUIElementCopyElementAtPosition(app, Float(mouse.x), Float(mouse.y), &found)) { hit = found }
+        }
         var reader = AXReader(pid: pid, limit: AX.probe, deadline: deadline)
         var skipped = false, visited: Set<CFHashCode> = [], shown = lineText
         shown.names = text
-        let walked = WindowTree.walk(window, read: { element -> (node: TreeNode, children: [AXUIElement])? in
+        let walked = WindowTree.outline(window, read: { element -> (node: TreeNode, children: [AXUIElement])? in
             guard visited.insert(CFHash(element)).inserted else { return nil }
             var item = WindowTree.node(element, reader).flatMap { keeps($0.node, in: target) ? $0 : nil }
             item?.node.actions = actions(actionNames(element, reader))
@@ -249,25 +258,16 @@ enum Control {
                 return nil
             }
             return item
-        }, maxLines: C12Ops.Limits.controlObserveMaxLines, maxScalars: C12Ops.Limits.controlObserveMaxScalars,
+        }, focus: { element in focus.map { CFEqual($0, element) } ?? false },
+           pointer: { element in hit.map { CFEqual($0, element) } ?? false },
+           maxLines: C12Ops.Limits.controlObserveMaxLines, maxScalars: C12Ops.Limits.controlObserveMaxScalars,
            text: shown, stop: { reader.expired || cancelled() })
         if cancelled() { return cancelledOutcome }
         if walked.lines.isEmpty && skipped { return AX.timeout(AX.probe) }
         let after = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(afterSeconds))
         let ids = walked.ids
         let parent = { (element: AXUIElement) in after.element(element, kAXParentAttribute) }
-        let focus = after.element(after.app(), kAXFocusedUIElementAttribute)
-        let focused = line(of: focus, in: ids, parent: parent)
-        let mouse = CGEvent(source: nil)?.location
-        var pointer: Int?
-        if let mouse, over(mouse, Windows.onScreen(titles: false), target: target) {
-            let app = after.app()
-            AXUIElementSetMessagingTimeout(app, AX.probe)
-            var hit: AXUIElement?
-            if after.note(AXUIElementCopyElementAtPosition(app, Float(mouse.x), Float(mouse.y), &hit)) {
-                pointer = line(of: hit, in: ids, parent: parent)
-            }
-        }
+        let focused = line(of: focus, in: ids, parent: parent), pointer = line(of: hit, in: ids, parent: parent)
         var selected: String?
         if text, focused != nil, let focus {
             let v = after.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])

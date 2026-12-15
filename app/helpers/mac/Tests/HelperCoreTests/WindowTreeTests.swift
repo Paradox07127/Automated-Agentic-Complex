@@ -55,17 +55,6 @@ final class WindowTreeTests: XCTestCase {
                        "the title is whole")
     }
 
-    func testEachLineKeepsItsElementAndWhatItGave() {
-        let save = FakeNode(TreeNode(role: "AXButton", title: "Save", frame: CGRect(x: 1, y: 2, width: 3, height: 4)))
-        let group = FakeNode(TreeNode(role: "AXGroup"), [save])
-        let root = window([group])
-        let walked = walk(root)
-        XCTAssertEqual(walked.lines.count, walked.nodes.count)
-        XCTAssertTrue(walked.nodes[0].element === root)
-        XCTAssertTrue(walked.nodes[1].element === save, "the folded group gives its line to its child")
-        XCTAssertEqual(walked.nodes[1].node.frame, CGRect(x: 1, y: 2, width: 3, height: 4))
-    }
-
     func testTextOptionsLeaveOutOrCutNamesAndValues() {
         let node = TreeNode(role: "AXCheckBox", title: "Bold", description: "Make bold", value: "10", selected: true)
         XCTAssertEqual(WindowTree.describe(node, text: TreeText(names: false)).head, "check box")
