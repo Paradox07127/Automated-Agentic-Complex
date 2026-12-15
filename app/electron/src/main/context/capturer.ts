@@ -3,7 +3,7 @@
 // with a window's text, OCR text or screenshot (`/context/text`, `/context/image`). Logs metadata only, never window text,
 // titles or URLs.
 import { createHash } from 'node:crypto';
-import { type AttentionSample, type BlacklistRules, decodeAttention } from '../../common/attention.ts';
+import { type AttentionSample, type BlacklistRules, decodeAttention, type Rect } from '../../common/attention.ts';
 import { type CaptureWindow, captureBlockReason } from '../../common/capture-rules.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import {
@@ -55,6 +55,38 @@ const OCR_OFF_MS = 600_000;
 
 const digest = (signature: string) => createHash('sha256').update(signature).digest('hex');
 
+/** The side of textAreaRatio's grid cells, in the helper's screen units (points on macOS, physical pixels on Windows):
+ *  about one line of text. */
+const TEXT_AREA_CELL = 16;
+
+type ObservationNode = Observation['nodes'][number];
+
+/** The share (0–1) of `window` covered by nodes with a non-empty label or value and no child among `nodes`, counted
+ *  over a grid of cells whose centre a node's box holds; null when no node has bounds. A node with children is a
+ *  container, whose label names it rather than shows on screen. */
+export function textAreaRatio(nodes: readonly ObservationNode[], window: Rect): number | null {
+  if (!nodes.some((n) => n.bounds !== null) || window.width <= 0 || window.height <= 0) return null;
+  const parents = new Set(nodes.map((n) => n.parent));
+  const cols = Math.ceil(window.width / TEXT_AREA_CELL), rows = Math.ceil(window.height / TEXT_AREA_CELL);
+  const covered = new Uint8Array(cols * rows);
+  // The first cell whose centre is at or after `at`, `at` measured from the window's edge.
+  const cell = (at: number, count: number) => Math.min(count, Math.max(0, Math.ceil(at / TEXT_AREA_CELL - 0.5)));
+  for (const n of nodes) {
+    if (n.bounds === null || parents.has(n.id) || !(n.label?.trim() || n.value?.trim())) continue;
+    const [x, y, width, height] = n.bounds;
+    const c0 = cell(x - window.x, cols), c1 = cell(x + width - window.x, cols);
+    const r0 = cell(y - window.y, rows), r1 = cell(y + height - window.y, rows);
+    for (let r = r0; r < r1; r++) covered.fill(1, r * cols + c0, r * cols + Math.max(c0, c1));
+  }
+  return covered.reduce((sum, v) => sum + v, 0) / covered.length;
+}
+
+/** `/context/text`'s fields for a whole-window read's nodes in `window`, or none. */
+function textArea(nodes: readonly ObservationNode[], level: string, window: Rect | null): Record<string, number> {
+  const ratio = level === 'window' && window !== null ? textAreaRatio(nodes, window) : null;
+  return ratio === null ? {} : { text_area_ratio: ratio, window_area: window!.width * window!.height };
+}
+
 export class ContextCapturer {
   private readonly ports: ContextPorts;
   private readonly consent: ContextConsent;
@@ -77,7 +109,7 @@ export class ContextCapturer {
   /** The pid the `context` watch is on; undefined after a helper change, so the next observe() always sets the subscription. */
   private observedPid: number | null | undefined = null;
   /** An unfinished `ax.window_text` walk, continued by the next automatic or front-window read of the same app and level. */
-  private walk: { pid: number; level: string; cursor: string } | null = null;
+  private walk: { pid: number; level: string; cursor: string; nodes: ObservationNode[] } | null = null;
   private skipped = 0;
   private skippedSince = 0;
   private ocrOffUntil = -Infinity;
@@ -373,14 +405,15 @@ export class ContextCapturer {
   /** One tick's automatic read of the front window `windowId`, when the triggers fire. */
   private async automatic(window: CaptureWindow, windowId: number, focusRole: string | null): Promise<void> {
     const generation = this.consent.generation, level = this.policy.level;
-    const front = window.window;
+    const front = window.window, bounds = this.sample?.frontBounds ?? null;
     const fire = this.triggers.update(this.seconds(), windowId, front.bundleId ?? front.app, focusRole, this.ports.user());
     if (!fire && !this.ports.user().absence) this.scheduleRead();
     if (!fire || front.pid === null) return;
     this.reading = true;
     try {
-      const observation = await this.axText(front.pid, level);
-      if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true) || !observation || this.ports.user().paused) return;
+      const read = await this.axText(front.pid, level, bounds);
+      if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true) || !read || this.ports.user().paused) return;
+      const { observation, area } = read;
       // Checked before the beat frontAfterRead asks for, which an unchanged text does not need.
       const unchanged = this.sentBefore(window, observation);
       this.triggers.readResult(unchanged);
@@ -389,7 +422,7 @@ export class ContextCapturer {
         if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true)) return;
         const target = await this.frontAfterRead(window, '-');
         if (!target || this.ports.user().paused) return;
-        const result = await this.sendText(target, observation.text, 'ax', null, observation);
+        const result = await this.sendText(target, observation.text, 'ax', null, observation, area);
         if (result === null) return this.noteSkipped();
         this.ports.log(`CAPTURE text window=${windowId} source=ax chars=${scalarCount(observation.text)} result=${resultText(result)}`);
       });
@@ -402,30 +435,35 @@ export class ContextCapturer {
     }
   }
 
-  /** The app's focused window at `level`, continuing an unfinished walk of the same app and level; null for our own
-   *  processes, a refused read or no focused window. */
-  private async axText(pid: number, level: string): Promise<Observation | null> {
+  /** The app's focused window at `level`, continuing an unfinished walk of the same app and level, with the text area
+   *  of a walk it ends in `window`; null for our own processes, a refused read or no focused window. */
+  private async axText(pid: number, level: string, window: Rect | null): Promise<{ observation: Observation; area: Record<string, number> } | null> {
     if (this.ports.ownPids().includes(pid)) return null;
     const params: Record<string, unknown> = { pid, level };
-    if (this.walk && this.walk.pid === pid && this.walk.level === level) params.cursor = this.walk.cursor;
+    const walk = this.walk && this.walk.pid === pid && this.walk.level === level ? this.walk : null;
+    if (walk) params.cursor = walk.cursor;
     const redact = this.policy.redact;
     const r = await this.ports.helper.request('ax.window_text', params);
     this.walk = null;
     if (!r.ok) return null;
     const read = axObservation(r.result, redact);
     if (!read.matched) return null;
-    const cursor = read.observation.coverage.nextCursor;
-    if (cursor !== null) this.walk = { pid, level, cursor };
-    return read.observation;
+    const { nextCursor: cursor, reasons } = read.observation.coverage;
+    // A reset walk starts over, its node ids with it.
+    const nodes = [...(walk && !reasons.includes('cursor_reset') ? walk.nodes : []), ...read.observation.nodes];
+    if (cursor !== null) this.walk = { pid, level, cursor, nodes };
+    return { observation: read.observation, area: cursor === null ? textArea(nodes, level, window) : {} };
   }
 
   /** The window whose CG bounds are `bounds` at `level`; `matched` is false when the helper found no single such window. */
-  private async axWindowText(pid: number, bounds: unknown, level: string, redact: boolean): Promise<{ matched: boolean; observation: Observation | null }> {
-    if (this.ports.ownPids().includes(pid)) return { matched: false, observation: null };
+  private async axWindowText(pid: number, bounds: Rect, level: string, redact: boolean): Promise<{ matched: boolean; observation: Observation | null; area: Record<string, number> }> {
+    if (this.ports.ownPids().includes(pid)) return { matched: false, observation: null, area: {} };
     const r = await this.ports.helper.request('ax.window_text', { pid, level, window_bounds: bounds });
-    if (!r.ok) return { matched: false, observation: null };
+    if (!r.ok) return { matched: false, observation: null, area: {} };
     const read = axObservation(r.result, redact);
-    return read.matched ? read : { matched: false, observation: null };
+    if (!read.matched) return { matched: false, observation: null, area: {} };
+    // This read is never continued: only one that took in the whole window is measured.
+    return { ...read, area: read.observation.coverage.nextCursor === null ? textArea(read.observation.nodes, level, bounds) : {} };
   }
 
   /** A capture of ours (screenshot or OCR) lights the capture indicator, which the attention sampler must not count. */
@@ -488,7 +526,7 @@ export class ContextCapturer {
           if (allowsOCR(this.policy) && (isFront || this.policy.level === 'window')) return this.answerWithOCR(request, window);
           return log(`CAPTURE request_blocked id=${id} reason=ax_unavailable`);
         }
-        return this.answerWithText(request, window, pid);
+        return this.answerWithText(request, window, pid, found.bounds);
       case 'ocr':
         // The focused level reads only the front window, by AX or by OCR.
         if (!isFront && this.policy.level !== 'window') return log(`CAPTURE request_blocked id=${id} reason=local_policy`);
@@ -500,24 +538,25 @@ export class ContextCapturer {
     }
   }
 
-  private async answerWithText(request: FeedRequest, window: CaptureWindow, pid: number): Promise<void> {
+  private async answerWithText(request: FeedRequest, window: CaptureWindow, pid: number, bounds: Rect): Promise<void> {
     if (this.reading) return this.ports.log(`CAPTURE request_dropped id=${request.requestId} reason=read_busy`);
     this.reading = true;
     const generation = this.consent.generation, level = this.policy.level;
     try {
       if (this.pausedSince(request, window)) return;
-      const observation = await this.axText(pid, level);
+      const read = await this.axText(pid, level, bounds);
       if (this.pausedSince(request, window) || generation !== this.consent.generation || !allowsAutomaticText(this.policy, true)) return;
-      if (!observation) {
+      if (!read) {
         // A failed AX read never silently broadens the requested content scope.
         this.ports.log(`CAPTURE request_blocked id=${request.requestId} reason=ax_empty`);
         return;
       }
+      const { observation, area } = read;
       this.serially(async () => {
         if (!allowsAutomaticText(this.policy, true)) return;
         const target = await this.frontAfterRead(window, request.requestId);
         if (!target || this.pausedSince(request, window)) return;
-        this.logRequest(request, await this.sendText(target, observation.text, 'ax', request.requestId, observation));
+        this.logRequest(request, await this.sendText(target, observation.text, 'ax', request.requestId, observation, area));
       });
     } finally {
       this.reading = false;
@@ -648,7 +687,7 @@ export class ContextCapturer {
         this.ports.log(`CAPTURE request_blocked id=${id} reason=${change}`);
         return this.reportFailure(request, window, change);
       }
-      this.logRequest(request, await this.sendText(window, observation.text, 'ax', id, observation));
+      this.logRequest(request, await this.sendText(window, observation.text, 'ax', id, observation, read.area));
     });
   }
 
@@ -677,9 +716,9 @@ export class ContextCapturer {
     this.skipped = 0;
   }
 
-  /** Without a request id, text equal to the window's last accepted text is not sent again. */
+  /** Without a request id, text equal to the window's last accepted text is not sent again. `area` goes on every page. */
   private async sendText(w: CaptureWindow, text: string, source: 'ax' | 'ocr', requestId: string | null,
-    observation: Observation): Promise<ContextResult | null> {
+    observation: Observation, area: Record<string, number> = {}): Promise<ContextResult | null> {
     const built = contextTextBodies(w, text, source, requestId, observation, this.policy.redact, this.ports.blacklist(), this.ports.ownPids());
     const windowId = w.window.windowId;
     if (built === null || windowId === null) return null;
@@ -687,7 +726,7 @@ export class ContextCapturer {
     if (requestId === null && this.lastSent.get(windowId) === signature) return null;
     let result: ContextResult = { kind: 'accepted' };
     for (const body of built.bodies) {
-      result = textResult(await this.ports.post('/context/text', body));
+      result = textResult(await this.ports.post('/context/text', { ...body, ...area }));
       if (result.kind !== 'accepted') break;
     }
     if (result.kind === 'accepted') {

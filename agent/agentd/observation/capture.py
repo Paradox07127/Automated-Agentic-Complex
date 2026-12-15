@@ -22,6 +22,11 @@ PER_HOUR = 20
 PER_DAY = 200
 AX_MIN = 200  # AX text shorter than this (chars) asks the shell for a local OCR
 IMAGE_MIN = 200  # both AX and OCR must be below this many readable characters
+# Below this share of the window covered by text nodes, the rest (a canvas, image, video or map) is what the window
+# shows, however much text its sidebars and menus hold.
+TEXT_AREA_MIN = 0.35
+# In the helper's screen units (points on macOS, physical pixels on Windows); a smaller window is not imaged for sparse text.
+WINDOW_AREA_MIN = 640 * 480
 OCR_TTL = 12.0  # seconds an OCR result may take
 OCR_GAP = 30.0  # seconds between two low_ax_text OCR requests of one window
 OCR_REPEAT = 300.0  # seconds before one window's same AX text may ask for an OCR again
@@ -34,7 +39,9 @@ TEXT_FAILURES = {**FAILURES, "ax_unavailable": "unavailable", "ax_empty": "unava
 QUESTIONS = [{"id": "need_image", "type": "yes_no", "text": "The window text does not show what this window is doing; is a screenshot needed?"}]
 RULES = {"need_image": lambda state, q: (state.get("visual", False) or state.get("first_empty", False)
              or state.get("ax_chars", state["text_chars"]) < IMAGE_MIN
-             and state.get("ocr_chars", 0) < IMAGE_MIN, 0.6)}
+             and state.get("ocr_chars", 0) < IMAGE_MIN
+             or state.get("text_area_ratio", 1.0) < TEXT_AREA_MIN
+             and state.get("window_area", 0) >= WINDOW_AREA_MIN, 0.6)}
 
 
 def image_size(data):
@@ -280,6 +287,8 @@ class CaptureManager:
             judged = {"app": meta["app"], "source": body["source"], "text_chars": len(content.strip()),
                       "ax_chars": state["ax_chars"], "ocr_chars": state["ocr_chars"], "visual": visual,
                       "first_empty": first_empty, "image_taken": state["image_taken"]}
+            if "text_area_ratio" in body:
+                judged.update(text_area_ratio=body["text_area_ratio"], window_area=body["window_area"])
             epoch = self.policy_epoch
         def valid():
             with self._lock:

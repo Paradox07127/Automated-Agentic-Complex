@@ -8,7 +8,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type AgentdReply, type ContextPolicy, contextPolicy } from '../src/common/screen-context.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
-import { type ContextPorts, startContext } from '../src/main/context/capturer.ts';
+import { type ContextPorts, startContext, textAreaRatio } from '../src/main/context/capturer.ts';
 import { settle } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -525,6 +525,92 @@ test('look_window: every refusal is reported so agentd can ask for an image', as
     assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: failure }], failure);
     assert.equal(textPosts(s.posts).length, 0);
   }
+});
+
+// ---- the window's text area
+
+const node = (id: number, parent: number, bounds: number[] | null, label: string | null = null, value: string | null = null) =>
+  ({ id, parent, role: 'AXStaticText', label, value, selection: null, bounds });
+const WIDE = { x: 100, y: 50, width: 1600, height: 1000 };
+
+test('text area: a sidebar column of text over a blank body covers little of the window', () => {
+  // The window and its split group are containers: their labels are not text on screen.
+  const nodes = [node(0, -1, [100, 50, 1600, 1000], 'Map'), node(1, 0, [100, 50, 1600, 1000], 'split')];
+  for (let i = 0; i < 40; i++) nodes.push(node(2 + i, 1, [100, 50 + i * 25, 240, 20], null, `place ${i}`));
+  const ratio = textAreaRatio(nodes, WIDE);
+  assert.ok(ratio !== null && ratio < 0.2, String(ratio));
+});
+
+test('text area: a window full of text nodes covers most of it', () => {
+  const nodes = [node(0, -1, [100, 50, 1600, 1000], 'Doc')];
+  for (let i = 0; i < 50; i++) nodes.push(node(1 + i, 0, [100, 50 + i * 20, 1600, 20], `line ${i}`));
+  const ratio = textAreaRatio(nodes, WIDE);
+  assert.ok(ratio !== null && ratio > 0.9, String(ratio));
+});
+
+test('text area: a node box is cut to the window, and a node outside it counts for nothing', () => {
+  const nodes = [node(0, -1, [-900, -950, 1800, 1500], null, 'big'), node(1, -1, [2000, 2000, 500, 500], null, 'outside')];
+  const ratio = textAreaRatio(nodes, WIDE);
+  assert.ok(ratio !== null && Math.abs(ratio - 0.25) < 0.02, String(ratio));
+});
+
+test('text area: none without node bounds; a node without text covers nothing', () => {
+  assert.equal(textAreaRatio([node(0, -1, null, 'text')], WIDE), null);
+  assert.equal(textAreaRatio([], WIDE), null);
+  assert.equal(textAreaRatio([node(0, -1, [100, 50, 1600, 1000], ' ', '')], WIDE), 0);
+});
+
+test('text area: sent with a whole-window read and its window area, never with a focused read or OCR', async () => {
+  const s = await running({ policy: WINDOW_TEXT });
+  await s.request('text', 77, 'look_window');
+  const [body] = textPosts(s.posts);
+  assert.equal(body?.window_area, 900 * 700);
+  assert.ok(typeof body?.text_area_ratio === 'number' && body.text_area_ratio < 0.05, String(body?.text_area_ratio));
+  const t = await running();
+  await t.request('text', 640, 'look_window');
+  assert.ok(!('text_area_ratio' in (textPosts(t.posts)[0] ?? {})));
+  const u = await running({ policy: ALL_ON });
+  await u.request('ocr');
+  const [ocr] = textPosts(u.posts);
+  assert.equal(ocr?.source, 'ocr');
+  assert.ok(!('text_area_ratio' in ocr!) && !('window_area' in ocr!));
+});
+
+test('text area: a walk over several reads is measured once it ends, over every node it read', async () => {
+  const pages = [
+    axText('first', { nodes: [{ id: 0, parent: -1, role: 'AXWindow', native_role: 'AXWindow', label: 'TextEdit',
+      bounds: { x: 0, y: 25, width: 800, height: 600 } }],
+      coverage: { status: 'partial', scope: 'visible_window', reasons: ['node_budget'], captured_nodes: 1, captured_chars: 5, next_cursor: 'c1' } }),
+    axText('second', { nodes: [{ id: 1, parent: 0, role: 'AXStaticText', native_role: 'AXStaticText', value: 'half',
+      bounds: { x: 0, y: 25, width: 800, height: 300 } }] }),
+  ];
+  const s = await running({ policy: WINDOW_TEXT });
+  s.helper['ax.window_text'] = () => pages.shift() ?? axText('again');
+  await s.request('text', 640, 'judge', 'r1');
+  await s.beat();
+  await s.beat();
+  await s.request('text', 640, 'judge', 'r2');
+  await s.beat();
+  await s.beat();
+  const [first, second] = textPosts(s.posts);
+  assert.equal(first?.request_id, 'r1');
+  assert.ok(!('text_area_ratio' in first!), 'the walk has not ended');
+  assert.equal(second?.request_id, 'r2');
+  assert.equal(second?.window_area, 800 * 600);
+  // The window node has a child, so only the half-height text counts.
+  assert.ok(typeof second?.text_area_ratio === 'number' && Math.abs(second.text_area_ratio - 0.5) < 0.03, String(second?.text_area_ratio));
+});
+
+test('text area: an automatic whole-window read is measured against the front window\'s bounds', async () => {
+  const s = setup({ policy: WINDOW_TEXT });
+  s.c.start();
+  const front = sample({ frontBounds: { x: 0, y: 25, width: 800, height: 600 } });
+  await s.beat(front);
+  await s.beat(front);
+  const [body] = textPosts(s.posts);
+  assert.equal(body?.request_id, null);
+  assert.equal(body?.window_area, 800 * 600);
+  assert.equal(typeof body?.text_area_ratio, 'number');
 });
 
 // ---- automatic reads

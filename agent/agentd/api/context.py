@@ -212,6 +212,12 @@ class ContextInputMixin:
                 and isinstance(body.get("incognito", False), bool)
                 and optional_str(body.get("request_id")) and _url_host(body.get("url_host"))):
             return self._json(400, {"error": "invalid_payload"})
+        number = lambda v: type(v) is int or type(v) is float and math.isfinite(v)
+        # The share of the window's area its text nodes cover, sent with the window's area, or neither.
+        if ("text_area_ratio" in body) != ("window_area" in body) or "text_area_ratio" in body and not (
+                number(body["text_area_ratio"]) and 0 <= body["text_area_ratio"] <= 1
+                and number(body["window_area"]) and body["window_area"] > 0):
+            return self._json(400, {"error": "invalid_payload"})
         count,page=body.get('snapshot_pages',1),body.get('snapshot_page',0)
         if type(count) is not int or type(page) is not int or not 1<=count<=10000 or not 0<=page<count or count>1 and not isinstance(body.get('snapshot_id'),str):
             return self._json(400,{'error':'invalid_observation_pages'})

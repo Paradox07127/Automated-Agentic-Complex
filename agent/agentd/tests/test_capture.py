@@ -418,6 +418,22 @@ class CaptureTest(unittest.TestCase):
                 m.text(text(CODE, 'b'*count, source='ocr', request_id=ocr['request_id']))
                 self.assertEqual(any(r['mode']=='image' for r in self.requests()), expected)
 
+    def test_long_text_over_little_of_a_large_window_needs_an_image(self):
+        for ratio, area, expected in ((0.1, 1600 * 1000, True), (0.8, 1600 * 1000, False), (0.1, 400 * 300, False)):
+            with self.subTest(ratio=ratio, area=area):
+                self.feed = Feed()
+                m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / 'blacklist.json')), lambda:self.focus,
+                                   self.log, clock=lambda:self.now, vision=FakeVision())
+                m.text(text(CODE, 'x'*2000, text_area_ratio=ratio, window_area=area))
+                self.assertEqual(any(r['mode']=='image' for r in self.requests()), expected)
+
+    def test_the_judged_state_carries_the_text_area(self):
+        m = self.manager(vision=FakeVision())
+        m.text(text(CODE, 'x'*2000, text_area_ratio=0.1, window_area=1600 * 1000))
+        self.assertEqual((self.rules.calls[-1]['text_area_ratio'], self.rules.calls[-1]['window_area']), (0.1, 1600 * 1000))
+        m.text(text(CODE, 'y'*2000))
+        self.assertNotIn('text_area_ratio', self.rules.calls[-1])
+
     def test_missing_ocr_uses_local_rules_after_three_seconds_once(self):
         m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / 'blacklist.json')), lambda:self.focus,
                            self.log, clock=lambda:self.now, vision=FakeVision())
@@ -1690,6 +1706,14 @@ class CaptureServerTest(unittest.TestCase):
                          (202, {"accepted": False, "reason": "incognito"}))
         self.assertEqual(self.post("/context/text", text(CODE, "字" * 20000))[0], 202)
         self.assertEqual(self.post("/context/text", text(CODE, "x" * (WINDOW_TEXT_MAX+1)))[0], 400)
+        for ratio in (-0.1, 1.5, "0.5", True, None):
+            self.assertEqual(self.post("/context/text", text(CODE, "x", text_area_ratio=ratio, window_area=1000))[0], 400)
+        for area in (0, -1, "1000", True, None):
+            self.assertEqual(self.post("/context/text", text(CODE, "x", text_area_ratio=0.5, window_area=area))[0], 400)
+        self.assertEqual(self.post("/context/text", text(CODE, "x", text_area_ratio=0.5))[0], 400)
+        self.assertEqual(self.post("/context/text", text(CODE, "x", window_area=1000))[0], 400)
+        for ratio in (0, 0.5, 1):
+            self.assertEqual(self.post("/context/text", text(CODE, "x", text_area_ratio=ratio, window_area=1000))[0], 202)
         image = lambda data: {"request_id": "r", "window_id": 2, "png_base64": base64.b64encode(data).decode()}
         self.assertEqual(self.post("/context/image", image(b"GIF89a" + b"0" * 30)), (400, {"error": "invalid_payload"}))
         self.assertEqual(self.post("/context/image", {**image(png()), "png_base64": "%%%"})[0], 400)
