@@ -110,6 +110,15 @@ export function placeAnnotations(list: readonly Annotation[], windows: readonly 
   return { placed, gone };
 }
 
+/** The topmost (last) box of `placed` (placeAnnotations' global rects) whose rect holds global point `p`; null for none. */
+export function boxAt(placed: readonly Annotation[], p: Point): Annotation | null {
+  for (let i = placed.length - 1; i >= 0; i -= 1) {
+    const { kind, rect: r } = placed[i];
+    if (kind === 'box' && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return placed[i];
+  }
+  return null;
+}
+
 /** How the page's window lies: `visible` is the frame it covers in the placement space, `scale` placement units per CSS px. */
 export interface PageSpace {
   helperY: HelperY;

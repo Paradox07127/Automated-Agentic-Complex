@@ -446,6 +446,8 @@ REGISTRY = (
     Route("POST", "/annotations/gone", UI, "host_only", (),
           owner=SERVER, action="_annotations_gone",
           summary="An annotation of hers the user closed, whose window went or whose overlay was lost"),
+    Route("POST", "/annotations/pressed", UI, "host_only", (),
+          owner=SERVER, action="_annotations_pressed", summary="The user pressed inside one of her box annotations"),
     Route("POST", "/context/timeline", UI, "host_only", (),
           owner=SERVER, action="_timeline_post", summary="Timeline record batch"),
     Route("GET", "/context/timeline/summaries", UI, "read", ("main",),

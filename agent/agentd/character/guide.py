@@ -29,10 +29,32 @@ class Guide:
         self._settled = False  # the turn ended: LINGER runs from its end or the last place shown since
         self._timer = None
         self._listeners = []
+        self._pressed = []  # callbacks of the desktop_wait_user calls waiting now
 
     def on_change(self, callback):
         """callback(target) each time the pointed place changes: {"window_id", "rect" (window-local), "target"}, or None."""
         self._listeners.append(callback)
+
+    def listen(self, callback):
+        """callback({"window_id", "snapshot_id", "element_id"}) for each press the shell reports inside one of her boxes,
+        until the returned function is called."""
+        with self._lock:
+            self._pressed.append(callback)
+
+        def stop():
+            with self._lock:
+                self._pressed.remove(callback)
+        return stop
+
+    def pressed(self, annotation_id):
+        """The user pressed inside the box annotation_id (POST /annotations/pressed); False when it is none of hers or no
+        one waits for a press."""
+        with self._lock:
+            place = next((p for p in self._places if annotation_id == f"g{p['n']}-box"), None)
+            heard = list(self._pressed) if place else []
+        for callback in heard:
+            callback({"window_id": place["window_id"], "snapshot_id": place["snapshot_id"], "element_id": place["element_id"]})
+        return bool(heard)
 
     def observe(self, target):
         """(snapshot_id, the model's text of it) of target's window with its text and no image; None when the shell
@@ -49,16 +71,17 @@ class Guide:
             return None
         return result["snapshot_id"], observation_text(result)
 
-    def show(self, snapshot_id, element_id, text=None):
+    def show(self, snapshot_id, element_id, text=None, client=None):
         """Frames one line of a snapshot and moves the pointer to it; False, showing nothing, when the snapshot is
-        gone or the line has no place."""
-        client = self.client
+        gone or the line has no place. client: the ComputerControlClient whose snapshot it is, the guide's own by default."""
+        client = client or self.client
         found = client.element_rect(snapshot_id, element_id) if client is not None else None
         if found is None or not (found[0]["width"] > 0 and found[0]["height"] > 0):
             return False
         rect, target = found
         place = {"n": next(self._ids), "window_id": target["window_id"], "rect": rect, "target": target,
-                 "text": text[:MAX_TEXT] if text else None, "pointer": True}
+                 "text": text[:MAX_TEXT] if text else None, "pointer": True, "snapshot_id": snapshot_id,
+                 "element_id": element_id}
         with self._lock:
             for older in self._places:
                 older["pointer"] = False

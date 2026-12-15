@@ -163,6 +163,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/context/events', templates: ['/context/events'], class: 'host_only', surfaces: [], plugin: 'screen_awareness' },
   { method: 'POST', path: '/context/panel', templates: ['/context/panel'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/annotations/gone', templates: ['/annotations/gone'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/annotations/pressed', templates: ['/annotations/pressed'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/context/timeline', templates: ['/context/timeline'], class: 'host_only', surfaces: [], plugin: 'screen_awareness' },
   { method: 'GET', path: '/context/timeline/summaries', templates: ['/context/timeline/summaries'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'POST', path: '/sessions', templates: ['/sessions'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },

@@ -90,6 +90,8 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 - 新租约最多等 `ACQUIRE_WAIT` 让仍在进行的释放完成，避免同一会话迟到的释放作废下一个 run 的观察。
 - 普通桌面工具的结果里的文字经出口过滤，嵌套的图像字段被丢弃。`desktop_observe` 的结果交给模型时是一段文字（`computer_use.observation_text`，见下文「观察与动作」），带图（`include_image`）时再加一个 PNG 图像块；其它结果顶层带图时，返回一段 JSON 文字加一个图像块（`computer_use.mcp_result`），图不进提示词文字。`desktop_task` 的内部 `computer_call` 通过同一租约拿到完整结果（含 `elements`）并传递图片，图片只留内存，不进 trace。
 - `desktop_task`（`available()`）要求 `computer` 路由的内核能把图片工具结果交给模型（pi、codex、claude；acp 须其探测到的 `promptCapabilities.image` 为 true）、Companion 桥存在且桥报告电脑操作已启用。子运行只提供 screenshot（截图加文字树，行号即 `element_id`）、press、click（单次左键）、type（整体替换截图里某个文本控件的值）、垂直 scroll、done；click、scroll 给 `element_id` 时取该控件在本次快照里的中心，否则给截图像素坐标；press、click、type、scroll 之前须有新截图，否则返回 `screenshot_required`。除 done 外每次调用计一步，默认与上限都是 30 步（`max_actions`），整个任务最多 180 秒。主机拒绝时立即结束，不等待或重试。截图图片只在内存里交给内核，事件只记成员名、步数和结果码。
+- `desktop_task` 带 `mode`：`act`（默认，上面那样替用户动手）或 `guide`（教用户做）。`available()` 返回此刻可用的方式：`act` 要上面的条件，`guide` 只要桥报告 `reading`（屏幕识读或电脑操作开着），不要求内核能看图。只有 `guide` 可用时工具定义的 `mode` 只列 `guide` 且必填。`guide` 子运行只提供 desktop_observe（只要文字树、不要图）、desktop_show（框出最新快照的一行并写一句，最多 40 字）、desktop_wait_user、done，没有任何动手工具；步数和时间上限同上；结束时 `guide.clear("guide_end")` 收起标注。
+- 角色的 `desktop_show(snapshot_id, element_id, text)` 和 `desktop_wait_user(snapshot_id, element_id, timeout_s)` 由 agentd 自己执行，不发给外壳：`desktop_show` 在本租约的快照表里查这一行，交给指引服务画框（`text` 截到 40 字），查不到返回 `stale_snapshot`。`desktop_wait_user`（默认 30 秒，1–120）每 0.7 秒经本租约重读一次同一窗口（外壳按 `previous` 给差异），并听指引服务转来的按下（`POST /annotations/pressed`）；按下后等 0.4 秒再读。`target`：按在这条标注里，或目标行在差异里是 `~`（值、选中、展开变了）或 `-`（消失而窗口还在）；`elsewhere`：别的行变了，或按在本窗口另一条框里；`timeout`；`stopped`：外壳回 `stopped` 或本 run 不再是当前的；`window_gone`：外壳回 `target_ambiguous` 或 `target_changed`。行号随差异里上方的 `+`、`-` 平移；外壳给整棵树（窗口被截断）时与上一棵整树逐行比较。返回 `{outcome, element_id, snapshot_id, target, mode, tree, lines, truncated, focused, pointer, selected_text}`，不含 `elements`。等待时不持有租约锁。
 
 ### own 会话的桌面会话
 
@@ -115,6 +117,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 |---|---|---|---|---|
 | `knowledge` | `personal_profile`, `knowledge_search`, `knowledge_read`, `task_context`, `behavior_context`, `observation_status`, `observation_search`, `observation_read`, `observation_changes`, `observation_image`, `observation_refresh` | `none` | `character`, `character_side`, `character_background` | 全部 |
 | `desktop` | `desktop_status`, `desktop_observe`, `desktop_act`, `desktop_verify`, `desktop_cancel`, `desktop_task` | `none`, `native_panel` | `character`, `own_session` | `actions` |
+| `desktop` | `desktop_show`, `desktop_wait_user` | `none`, `native_panel` | `character` | `actions`, `read_only` |
 | `embodied` | `avatar_face`, `avatar_facing_status`, `avatar_motions_list`, `avatar_motion`, `avatar_outfits_list`, `avatar_outfit` | `none` | `character` | `actions`, `embodied_only`；`avatar_outfit` 只在 `actions` |
 | `workspace` | `artifact_write`, `artifact_read`, `artifact_verify`, `document_read` | `scope` | `character`, `character_background` | `actions`, `background` |
 | `task` | `task_plan`, `artifact_read_previous` | `run_actions`, `scope` | `character`, `character_background` | `actions`, `background` |

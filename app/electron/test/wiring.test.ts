@@ -8,7 +8,8 @@ import { type Config, launchCharacter } from '../src/common/config.ts';
 import { agentdForwarding, TRACE_FORWARD, TraceForwarder } from '../src/main/agentd/forward.ts';
 import type { HelperReply } from '../src/main/helper/client.ts';
 import { nextTraceEpoch } from '../src/main/placement/store.ts';
-import { avatarPointRect, c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster, webMissing } from '../src/main/wiring.ts';
+import { avatarPointRect, c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, postAnnotationPressed, refreshRoster,
+  webMissing } from '../src/main/wiring.ts';
 import { sleep } from './wait.ts';
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -289,6 +290,15 @@ test('agentdForwarding.mark posts the turn mark with the trace events', async ()
   } finally {
     f.stop();
   }
+});
+
+test('a press in one of her boxes is posted to agentd; a refusal or a failure is only logged', async () => {
+  const posted: unknown[] = [], lines: string[] = [];
+  await postAnnotationPressed('g3-box', async (path, body) => { posted.push([path, body]); return { status: 200 }; }, (l) => lines.push(l));
+  assert.deepEqual([posted, lines], [[['/annotations/pressed', { id: 'g3-box' }]], []]);
+  await postAnnotationPressed('g3-box', async () => ({ status: 400 }), (l) => lines.push(l));
+  await postAnnotationPressed('g3-box', async () => { throw new Error('agentd gone'); }, (l) => lines.push(l));
+  assert.deepEqual(lines, ['ANNOTATIONS pressed id=g3-box status=400', 'ANNOTATIONS pressed id=g3-box failed: agentd gone']);
 });
 
 test("desktop.onState's and the preview's character is the switch's current one, which a text-only character keeps from the renderer's", () => {

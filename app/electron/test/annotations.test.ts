@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY } from '../src/common/attention.ts';
-import { globalToPage, MAX_ANNOTATIONS, pageAnnotation, parseAnnotations, placeAnnotations, pointerStart } from '../src/common/annotations.ts';
+import { boxAt, globalToPage, MAX_ANNOTATIONS, pageAnnotation, parseAnnotations, placeAnnotations, pointerStart } from '../src/common/annotations.ts';
 
 const rect = { x: 10, y: 20, width: 100, height: 40 };
 const win = (id: number, x: number, y: number) => ({ id, pid: 1, layer: 0, alpha: 1, bounds: { x, y, w: 800, h: 600 } });
@@ -75,6 +75,19 @@ test('an annotation on a window is in its window\'s coordinates and moves with i
   assert.deepEqual([moved.placed[1]!.rect, moved.placed[1]!.from], [{ x: 510, y: 280, w: 100, h: 40 }, { x: 505, y: 266 }]);
   // Before the first windows.list it is not shown, nor gone.
   assert.deepEqual(placeAnnotations(list, null), { placed: [list[0]], gone: [] });
+});
+
+test('a press is in the topmost box under it; the other kinds take none', () => {
+  const placed = parseAnnotations({ annotations: [
+    { id: 'big', kind: 'box', rect: { x: 0, y: 0, width: 400, height: 300 } },
+    { id: 'small', kind: 'box', rect: { x: 100, y: 100, width: 50, height: 20 } },
+    { id: 'ring', kind: 'ring', rect: { x: 500, y: 200, width: 50, height: 50 } },
+    { id: 'p', kind: 'pointer', rect: { x: 500, y: 200, width: 50, height: 50 } },
+  ] }).annotations;
+  assert.equal(boxAt(placed, { x: 120, y: 110 })?.id, 'small');
+  assert.equal(boxAt(placed, { x: 10, y: 10 })?.id, 'big');
+  assert.equal(boxAt(placed, { x: 520, y: 220 }), null);
+  assert.equal(boxAt(placed, { x: 400, y: 10 }), null, 'the right edge is outside');
 });
 
 test('a window no longer listed takes its annotations with it', () => {

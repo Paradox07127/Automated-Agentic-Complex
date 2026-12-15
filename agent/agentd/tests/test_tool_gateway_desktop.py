@@ -235,7 +235,7 @@ class CharacterDesktopTests(test_server.FeedServerCase):
         self.server.computer_control = object()
         self.server.sessions = Mock(sessions={}, store=None)
         # desktop_task's readiness probe uses its own session, not a run's lease.
-        patcher = patch('tool_gateway.computer_toolset.available', return_value=False)
+        patcher = patch('tool_gateway.computer_toolset.available', return_value=())
         patcher.start(); self.addCleanup(patcher.stop)
 
     def tearDown(self):

@@ -290,7 +290,7 @@ class DesktopTaskTests(unittest.TestCase):
             with self.subTest(config=config, capabilities=capabilities, enabled=enabled, present=present), \
                  patch('tool_gateway.desktop.status', return_value={'enabled': enabled}):
                 ready = module.available(config, bridge if present else None, capabilities)
-                names = [t['name'] for t in REGISTRY.native_definitions(desktop=present, desktop_task=ready)]
+                names = [t['name'] for t in REGISTRY.native_definitions(desktop=present, act=True, desktop_task=ready)]
                 self.assertEqual('desktop_task' in names, expected)
 
     def test_internal_images_use_same_lease_with_bounded_nonwaiting_call(self):
@@ -317,11 +317,11 @@ class DesktopTaskTests(unittest.TestCase):
         config = {'backend': 'codex', 'auth_source': 'existing_login', 'effort': None, 'routes': {}}
         controller = SimpleNamespace(server=SimpleNamespace(computer_control=bridge), _acp_probes={})
         controller._can_run_desktop_task = lambda c, b: CharacterAgentController._can_run_desktop_task(controller, c, b)
-        with patch('tool_gateway.computer_toolset.available', return_value=True) as available:
-            self.assertTrue(CharacterAgentController._computer_use_ready(controller, config))
+        with patch('tool_gateway.computer_toolset.available', return_value=('act', 'guide')) as available:
+            self.assertEqual(CharacterAgentController._desktop_task_modes(controller, config), ('act', 'guide'))
         available.assert_called_once_with(RuntimeSettings.route(config, 'computer'), bridge, None)
         controller.server.computer_control = None
-        self.assertFalse(CharacterAgentController._computer_use_ready(controller, config))
+        self.assertEqual(CharacterAgentController._desktop_task_modes(controller, config), ())
 
     def test_controller_runs_task_on_the_computer_route_config(self):
         from character_agent.integration import CharacterAgentController
@@ -330,11 +330,11 @@ class DesktopTaskTests(unittest.TestCase):
         routed = RuntimeSettings.route(config, 'computer')
         tools, bridge = Mock(), object()
         controller = SimpleNamespace(settings=SimpleNamespace(snapshot=lambda: config), tools=tools,
-            server=SimpleNamespace(computer_control=bridge),
+            server=SimpleNamespace(computer_control=bridge, guide=Mock()),
             _acp_probes={}, _session_factory=Mock(return_value='session'))
         controller._can_run_desktop_task = lambda c, b: CharacterAgentController._can_run_desktop_task(controller, c, b)
         args = {'target': TARGET, 'goal': 'look'}
-        with patch('tool_gateway.computer_toolset.available', return_value=True) as available, \
+        with patch('tool_gateway.computer_toolset.available', return_value=('act', 'guide')) as available, \
              patch('tool_gateway.computer_toolset.run_desktop_task', return_value={'code': 'completed'}) as run:
             value = CharacterAgentController._native(controller, 'desktop_task', args, run_id='run', is_current=lambda: True)
             self.assertEqual(value, {'code': 'completed'})
@@ -343,10 +343,17 @@ class DesktopTaskTests(unittest.TestCase):
             self.assertNotIn('api_key', run.call_args.kwargs)
             run.call_args.args[0]('desktop_observe', {'target': TARGET}, timeout=2)
             self.assertEqual(tools.desktop.computer_call.call_args.args[:2], (SessionKey('character', 'run', None), 'desktop_observe'))
-            available.return_value = False
+            available.return_value = ('guide',)
             self.assertEqual(CharacterAgentController._native(controller, 'desktop_task', args,
                 run_id='run', is_current=lambda: True), {'error': {'code': 'desktop_task_unavailable'}})
-            self.assertEqual(run.call_count, 1)
+            self.assertEqual(CharacterAgentController._native(controller, 'desktop_task', {**args, 'mode': 'guide'},
+                run_id='run', is_current=lambda: True), {'code': 'completed'})
+            run.call_args.kwargs['clear']()
+            controller.server.guide.clear.assert_called_once_with('guide_end')
+            available.return_value = ()
+            self.assertEqual(CharacterAgentController._native(controller, 'desktop_task', {**args, 'mode': 'guide'},
+                run_id='run', is_current=lambda: True), {'error': {'code': 'desktop_task_unavailable'}})
+            self.assertEqual(run.call_count, 2)
 
     def test_acp_readiness_reads_the_probed_prompt_capabilities(self):
         from character_agent.integration import CharacterAgentController
@@ -369,9 +376,9 @@ class DesktopTaskTests(unittest.TestCase):
         config = {'backend': 'acp', 'acp_launcher': 'local', 'acp_agent': 'goose'}
         with patch('character_agent.harness.acp_agents.find_local', return_value=agents), \
              patch('tool_gateway.desktop.status', return_value={'enabled': True}):
-            self.assertTrue(CharacterAgentController._can_run_desktop_task(controller, config, 'bridge'))
-            self.assertTrue(CharacterAgentController._can_run_desktop_task(controller, {**config, 'acp_agent': 'opencode'},
-                                                                           'bridge'))
+            self.assertEqual(CharacterAgentController._can_run_desktop_task(controller, config, 'bridge'), ('act',))
+            self.assertEqual(CharacterAgentController._can_run_desktop_task(controller, {**config, 'acp_agent': 'opencode'},
+                                                                            'bridge'), ('act',))
 
     def test_task_run_end_releases_even_a_conversation_lease(self):
         from tool_gateway.desktop import DesktopLeases

@@ -2,7 +2,7 @@
 definition that is unregistered and keeps the rest whatever the mode, so a mode switch leaves the tool list unchanged."""
 from dataclasses import dataclass
 
-from tool_gateway.computer_use import DESKTOP_TASK_TOOL, TOOLS as DESKTOP_TOOLS
+from tool_gateway.computer_use import ACT_TOOLS, GUIDE_TOOLS, TOOLS as DESKTOP_TOOLS, desktop_task_tool
 
 MODES = ("actions", "embodied_only", "read_only", "background")
 
@@ -42,6 +42,9 @@ BUILTIN = {
         ("desktop_cancel", "write", "none", False)]),
     **_family("desktop", ("actions",), _FOREGROUND, [
         ("desktop_task", "desktop_input", "native_panel", True)]),
+    # agentd's own, on the guide: they read and frame, never act.
+    **_family("desktop", ("actions", "read_only"), _FOREGROUND, [
+        ("desktop_show", "read", "none", False), ("desktop_wait_user", "read", "native_panel", False)]),
     **_family("embodied", ("actions", "embodied_only"), _FOREGROUND, [
         ("avatar_face", "embodied", "none", False), ("avatar_facing_status", "read", "none", False),
         ("avatar_motions_list", "read", "none", False), ("avatar_motion", "embodied", "none", False),
@@ -97,15 +100,17 @@ class ToolRegistry:
         return Offer(kept, {d["name"]: BUILTIN[d["name"]].family for d in kept}, mode,
                      frozenset(d["name"] for d in kept if mode not in BUILTIN[d["name"]].modes))
 
-    def native_definitions(self, *, desktop, desktop_task=False):
-        """The desktop and embodied families in model format; desktop only while a Companion bridge exists."""
+    def native_definitions(self, *, desktop, act=False, desktop_task=()):
+        """The desktop and embodied families in model format; desktop only while a Companion bridge exists (screen
+        reading or computer use on), desktop_act and desktop_verify only with act (computer use on), desktop_task with
+        the modes it can run in now."""
         from observation.facing_decisions import FACING_TOOL, FACING_STATUS_TOOL
         from motion.performer import MOTION_TOOL, MOTIONS_LIST_TOOL
         from character.looks import OUTFIT_TOOL, OUTFITS_LIST_TOOL
         tools = [{"name": t["name"], "description": t["description"], "input_schema": t["inputSchema"]}
-                 for t in DESKTOP_TOOLS] if desktop else []
-        return [*tools, *([DESKTOP_TASK_TOOL] if desktop and desktop_task else []), FACING_TOOL, FACING_STATUS_TOOL,
-                MOTIONS_LIST_TOOL, MOTION_TOOL, OUTFITS_LIST_TOOL, OUTFIT_TOOL]
+                 for t in DESKTOP_TOOLS + GUIDE_TOOLS if act or t["name"] not in ACT_TOOLS] if desktop else []
+        return [*tools, *([desktop_task_tool(desktop_task)] if desktop and desktop_task else []), FACING_TOOL,
+                FACING_STATUS_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL, OUTFITS_LIST_TOOL, OUTFIT_TOOL]
 
     def mcp_tools(self, caller):
         return [t for t in DESKTOP_TOOLS if caller in BUILTIN[t["name"]].callers]

@@ -1,8 +1,10 @@
 """agentd's side of Companion's desktop sessions: the sessions' ComputerControlClient (the guide has its own, daemon.main)."""
+import queue
 import threading
 import time
 
-from tool_gateway.computer_use import ComputerControlClient, ComputerUseError, mcp_result
+from tool_gateway.computer_use import (ComputerControlClient, ComputerUseError, SHOW_TEXT, mcp_result, validate,
+                                       wait_user)
 from tool_gateway.registry import tool_error
 
 # Ends that revoke without the panel showing 「任务已取消」; every other reason cancels.
@@ -66,13 +68,15 @@ class DesktopLeases:
         for client, done in stale:
             self._revoke(key.run_id, client, "conversation_switch", done)
 
-    def computer_call(self, key, name, args, *, timeout):
-        """Private Messages loop: pixels stay in memory."""
+    def computer_call(self, key, name, args, *, timeout, **guided):
+        """Private Messages loop: pixels stay in memory. guided: call's guide and is_current."""
         with self._lock:
             self._task_runs.add(key.run_id)
-        return self.call(key, name, args, computer_task=True, timeout=timeout)
+        return self.call(key, name, args, computer_task=True, timeout=timeout, **guided)
 
-    def call(self, key, name, args, *, computer_task=False, timeout=None):
+    def call(self, key, name, args, *, computer_task=False, timeout=None, guide=None, is_current=lambda: True):
+        """guide (character.guide.Guide) shows and hears the presses of desktop_show and desktop_wait_user, which wait_user
+        ends early once is_current() is False."""
         task_deadline = time.monotonic() + timeout if computer_task else None
         config = self._config()
         if config is None:
@@ -94,7 +98,18 @@ class DesktopLeases:
                 done.wait(max(0.0, deadline - time.monotonic()))
             self._report("desktop.lease_opened", {"run_id": key.run_id, "session_id": key.native_session}, key.run_id)
         try:
-            if computer_task:
+            if name == "desktop_show":
+                validate(name, args)
+                shown = guide.show(args["snapshot_id"], args["element_id"], args["text"][:SHOW_TEXT], client=client)
+                return {"shown": True} if shown else tool_error("stale_snapshot")
+            if name == "desktop_wait_user":
+                presses = queue.Queue()
+                unlisten = guide.listen(presses.put)
+                try:
+                    result = wait_user(client, args, presses, is_current=is_current, deadline=task_deadline)
+                finally:
+                    unlisten()
+            elif computer_task:
                 remaining = task_deadline - time.monotonic()
                 if remaining <= 0:
                     return tool_error("bridge_timeout")
@@ -123,7 +138,7 @@ class DesktopLeases:
             if "image" in result:
                 cleaned["image"] = result["image"]
             return cleaned
-        if "tree" in result or result.get("image") is not None:
+        if name != "desktop_wait_user" and ("tree" in result or result.get("image") is not None):
             try:
                 return {"content": mcp_result({**cleaned, "image": result.get("image")})["content"]}
             except ComputerUseError as error:

@@ -202,7 +202,7 @@ class IntegrationTests(IntegrationFixture):
         patcher = patch('tool_gateway.desktop.ComputerControlClient', side_effect=make)
         patcher.start(); self.addCleanup(patcher.stop)
         # desktop_task's readiness probe uses its own session, not a run's lease.
-        patcher = patch('tool_gateway.computer_toolset.available', return_value=False)
+        patcher = patch('tool_gateway.computer_toolset.available', return_value=())
         patcher.start(); self.addCleanup(patcher.stop)
         return calls
 

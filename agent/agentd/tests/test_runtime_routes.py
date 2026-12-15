@@ -217,7 +217,7 @@ class RuntimeRouteTests(unittest.TestCase):
         checked, ran = [], []
         self.server.computer_control = object()
         with patch.object(self.controller, '_can_run_desktop_task',
-                          side_effect=lambda config, bridge: checked.append(config['backend']) or True), \
+                          side_effect=lambda config, bridge: checked.append(config['backend']) or ('act',)), \
              patch.object(self.controller.tools, 'verdict'), \
              patch('tool_gateway.computer_toolset.run_desktop_task',
                    side_effect=lambda bridge, args, *, config, **_: ran.append((config['backend'], config['model'])) or {}):

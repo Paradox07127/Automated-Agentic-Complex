@@ -136,7 +136,8 @@ import { githubManager, packedChannel, type UpdateChannel, Updater, updatesEnabl
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
-import { c3Cursor, currentCharacterOf, handleAnnotations, handleNudge, helloBuild, postAnnotationGone, notifySettings, pagesRoot, refreshRoster, webMissing } from './wiring.ts';
+import { c3Cursor, currentCharacterOf, handleAnnotations, handleNudge, helloBuild, postAnnotationGone, postAnnotationPressed, notifySettings, pagesRoot,
+  refreshRoster, webMissing } from './wiring.ts';
 
 // Before any other startup code: a Velopack hook run must exit without taking the lock, a window or a child.
 const windowsLauncher = installedWindowsLauncher();
@@ -1814,7 +1815,7 @@ void app.whenReady().then(async () => {
       },
       revealCapture: (file) => shell.showItemInFolder(join(CAPTURE_DIR, file)),
     });
-    // No press watch: a press outside the close buttons belongs to the app under them.
+    // A press outside the close buttons belongs to the app under them; one inside a box is also told to agentd.
     annotationOverlay = new AnnotationOverlayWindow({
       url: `${ORIGIN}/stack.html#/annotate`,
       makeWindow: () => {
@@ -1838,6 +1839,13 @@ void app.whenReady().then(async () => {
         const client = agentdClient;
         if (client === null) return;
         void postAnnotationGone(id, reason, (path, body) => client.request('POST', path, body),
+          (line) => appendLog(config!.supportDir, 'companion', line));
+      },
+      mouseDowns: (listener) => watchers?.onMouseDown(listener) ?? (() => {}),
+      onPressed: (id) => {
+        const client = agentdClient;
+        if (client === null) return;
+        void postAnnotationPressed(id, (path, body) => client.request('POST', path, body),
           (line) => appendLog(config!.supportDir, 'companion', line));
       },
     });

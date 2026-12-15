@@ -1,13 +1,13 @@
 // Her annotations' window: `stack.html#/annotate` in a transparent overlay over the visible frame of the screen under her
 // foot, there only while she has annotations up. Clicks pass through all of it but each annotation's close button, which the
-// page reports. An annotation on a window follows it on a `windows.list` poll and goes with it. Frames are in the placement
-// space (y up) unless named page.
+// page reports; a press inside a box still reaches the app under it and is told to agentd. An annotation on a window follows
+// it on a `windows.list` poll and goes with it. Frames are in the placement space (y up) unless named page.
 import { BridgeFailure, type Handler } from '../common/bridge.ts';
 import type { HelperY } from '../common/attention.ts';
-import { type Annotation, pageAnnotation, placeAnnotations, pointerStart } from '../common/annotations.ts';
+import { type Annotation, boxAt, pageAnnotation, placeAnnotations, pointerStart } from '../common/annotations.ts';
 import type { Box } from '../common/c3.ts';
 import type { PageSession } from '../common/page.ts';
-import { type ScreenInfo, screenUnderFoot } from '../common/placement.ts';
+import { type Point, type ScreenInfo, screenUnderFoot } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
 import { type RawWindow, readWindows } from '../common/surfaces.ts';
 import type { HelperReply } from './helper/client.ts';
@@ -28,6 +28,11 @@ export interface AnnotationOverlayOptions extends OverlayOptions {
   mainHeight(): number;
   /** An annotation the user closed, whose window went or whose page was lost, already off the list. */
   onGone(id: string, reason: GoneReason): void;
+  /** The user's mouse presses (the helper's `input.watch`), at the pointer in C3 global points, until the returned
+   *  function is called. */
+  mouseDowns(listener: (at: Point) => void): () => void;
+  /** The user pressed inside the box `id`. */
+  onPressed(id: string): void;
 }
 
 /** The `windows.list` poll while an annotation hangs on a window. */
@@ -41,6 +46,8 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   private windows: RawWindow[] | null = null;
   private poll: ReturnType<typeof setInterval> | null = null;
   private polling = false;
+  /** Ends the press listening, while the window is up. */
+  private unlisten: (() => void) | null = null;
 
   get open(): boolean { return this.list.length > 0; }
 
@@ -59,6 +66,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
       this.visible = screen.visibleFrame;
       this.push();
       this.show(win, screen.visibleFrame);
+      this.unlisten = this.o.mouseDowns((at) => this.pressedAt(at));
     } else {
       this.push();
     }
@@ -98,7 +106,15 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     this.list = [];
     this.windows = null;
     this.stopPoll();
+    this.unlisten?.();
+    this.unlisten = null;
     this.release();
+  }
+
+  /** A press at C3 point `at`: the box under it, if any, is told; the press itself is the app's. */
+  private pressedAt(at: Point): void {
+    const box = boxAt(placeAnnotations(this.list, this.windows).placed, { x: at.x, y: this.o.helperY(at.y, 0, this.o.mainHeight()) });
+    if (box) this.o.onPressed(box.id);
   }
 
   /** One `windows.list` poll step; tests drive it. */

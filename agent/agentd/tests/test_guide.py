@@ -194,6 +194,19 @@ class GuideTest(unittest.TestCase):
         self.guide.started("s2")
         self.assertEqual(self.events, [])
 
+    def test_a_press_in_one_of_her_boxes_reaches_whoever_listens_until_they_stop(self):
+        self.guide.show("snap-1", "3")
+        box, pointer = (a["id"] for a in self.shown())
+        heard = []
+        stop = self.guide.listen(heard.append)
+        self.assertTrue(self.guide.pressed(box))
+        self.assertEqual(heard, [{"window_id": 42, "snapshot_id": "snap-1", "element_id": "3"}])
+        self.assertFalse(self.guide.pressed(pointer))
+        self.assertFalse(self.guide.pressed("g99-box"))
+        stop()
+        self.assertFalse(self.guide.pressed(box))
+        self.assertEqual(len(heard), 1)
+
     def test_after_the_turn_ends_all_goes_six_seconds_after_the_last_place_shown(self):
         self.guide.show("snap-1", "2")
         self.guide.settle()
@@ -322,6 +335,19 @@ class AnnotationGoneRouteTest(test_server.FeedServerCase):
                      {"id": 3, "reason": "user"}, {"id": "g1-box", "reason": "closed"},
                      {"id": "g1-box", "reason": "user", "more": 1}, ["g1-box"]):
             self.assertEqual(self.request("POST", "/annotations/gone", body)[0], 400, body)
+
+    def test_a_press_report_is_taken_and_a_malformed_one_refused(self):
+        guide = self.server.guide = Guide(self.server.feed.publish)
+        self.assertEqual(self.request("POST", "/annotations/pressed", {"id": "g1-box"}), (200, {"waited": False}))
+        guide.client = FakeClient(observed())
+        guide.client.call("desktop_observe", {})
+        guide.show("snap-1", "2")
+        heard = []
+        guide.listen(heard.append)
+        self.assertEqual(self.request("POST", "/annotations/pressed", {"id": "g1-box"}), (200, {"waited": True}))
+        self.assertEqual(heard, [{"window_id": 42, "snapshot_id": "snap-1", "element_id": "2"}])
+        for body in ({}, {"id": ""}, {"id": "x" * 65}, {"id": 3}, {"id": "g1-box", "reason": "user"}, ["g1-box"]):
+            self.assertEqual(self.request("POST", "/annotations/pressed", body)[0], 400, body)
 
 
 if __name__ == "__main__":

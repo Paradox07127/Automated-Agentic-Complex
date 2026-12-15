@@ -608,7 +608,7 @@ class CharacterAgentController:
                     "native_images": False, "custom_tools": True},
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
         self._last_public = value
-        value["capabilities"] = describe_capabilities(config, selected, computer_use_ready=self._computer_use_ready(config),
+        value["capabilities"] = describe_capabilities(config, selected, computer_use_ready='act' in self._desktop_task_modes(config),
             kernel_web=native_web(RuntimeSettings.route(config, "chat")), search_ready=self.web_search.backend() is not None)
         from character_agent.services.providers import catalog
         value['provider_profiles'] = catalog()
@@ -1104,15 +1104,16 @@ class CharacterAgentController:
             observations=self.observations if not temporary else None,
             worklog=s.worklog if not temporary else None)
 
-    def _computer_use_ready(self, config):
+    def _desktop_task_modes(self, config):
+        """The modes desktop_task can run in now on config's computer route; () without a bridge."""
         bridge = self.server.computer_control
-        return bool(bridge) and self._can_run_desktop_task(RuntimeSettings.route(config, 'computer'), bridge)
+        return self._can_run_desktop_task(RuntimeSettings.route(config, 'computer'), bridge) if bridge else ()
 
     def _can_run_desktop_task(self, config, bridge):
         from tool_gateway.computer_toolset import available
         # The computer route's own readiness; never waits on a login.
         if config['backend'] == 'acp' and self._acp_error(config, False):
-            return False
+            return ()
         probe = self._acp_probes.get(config['acp_agent']) if config['backend'] == 'acp' else None
         return available(config, bridge, probe and probe['capabilities'])
 
@@ -1183,16 +1184,20 @@ class CharacterAgentController:
         if name == 'desktop_task':
             from tool_gateway.computer_toolset import run_desktop_task
             config = RuntimeSettings.route(self.settings.snapshot(), 'computer')
-            if not self._can_run_desktop_task(config, self.server.computer_control):
+            mode = args.get('mode', 'act') if isinstance(args, dict) else None
+            if mode not in self._can_run_desktop_task(config, self.server.computer_control):
                 return {'error': {'code': 'desktop_task_unavailable'}}
             actor = 'desktop-task-' + uuid.uuid4().hex
+            guide = self.server.guide
             return run_desktop_task(lambda method, params, **options: self.tools.desktop.computer_call(
-                SessionKey('character', run_id, None), method, params, **options), args,
+                SessionKey('character', run_id, None), method, params, guide=guide, is_current=is_current, **options), args,
                 # The sub-run reads untrusted screenshots: no harness tools and no workspace beyond the leased window.
                 config=config, session_factory=lambda definitions, sub: self._session_factory(definitions, sub, actor,
                     native_tools=False, private_workspace=True, max_turns=sub.get('max_turns')),
-                is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id))
-        return self.tools.desktop.call(SessionKey("character", run_id, None), name, args)
+                is_current=is_current, report=lambda event: self.tools.report('desktop.task_member', event, run_id),
+                clear=lambda: guide.clear('guide_end'))
+        return self.tools.desktop.call(SessionKey("character", run_id, None), name, args, guide=self.server.guide,
+                                       is_current=is_current)
 
     def _model(self, config):
         h = harness(config["backend"])
@@ -1403,8 +1408,8 @@ class CharacterAgentController:
             snapshot = self.settings.snapshot()
             config = RuntimeSettings.route(snapshot, purpose)
             runtime, previous = self.runtime, self._runtime_config
-            native = self.tools.registry.native_definitions(
-                desktop=bool(self.server.computer_control), desktop_task=self._computer_use_ready(snapshot))
+            native = self.tools.registry.native_definitions(desktop=bool(self.server.computer_control),
+                act=plugins.on('computer_use'), desktop_task=self._desktop_task_modes(snapshot))
             if runtime is None or config != previous or native != runtime.native_tools:
                 if runtime:
                     runtime.close()
@@ -1888,7 +1893,8 @@ class CharacterAgentController:
         if one_off and snapshot['effort'] is None and (snapshot['routes'].get('chat') or {}).get('effort') is None:
             config['_turn_effort'] = 'low'
         native = dict(native_tools=self.tools.registry.native_definitions(desktop=bool(self.server.computer_control),
-            desktop_task=self._computer_use_ready(snapshot)), native_handler=self._native) if one_off else {}
+            act=plugins.on('computer_use'), desktop_task=self._desktop_task_modes(snapshot)),
+            native_handler=self._native) if one_off else {}
         conversation = self.server.history.conversations.active if self.server.history else None
         with self._lock:
             runtime = self._embodied_runtime(config, native, conversation) if one_off else None

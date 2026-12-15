@@ -612,7 +612,8 @@ def main(secret_store=None):
         server.capture.budget.per_day=1500
         start_optional(server, "observations", server.character_agent.observations.start)
     server.startup_stage = "sessions"
-    if plugins.on("computer_use") and args.computer_control_socket:
+    # Her desktop tools read with either plug-in on; desktop_act and desktop_verify come with computer_use (integration).
+    if (plugins.on("screen_reading") or plugins.on("computer_use")) and args.computer_control_socket:
         server.computer_control = ComputerControlConfig(endpoint_path(args.computer_control_socket))
     if args.computer_control_socket:  # reading and pointing need screen_reading only, which each turn checks
         server.guide.client = ComputerControlClient(ComputerControlConfig(endpoint_path(args.computer_control_socket)),
@@ -620,7 +621,7 @@ def main(secret_store=None):
     if plugins.on("coding_sessions") or plugins.on("personal_agent"):
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,
-            args.hook_timeout, store=store_db, computer_control=server.computer_control,
+            args.hook_timeout, store=store_db, computer_control=server.computer_control if plugins.on("computer_use") else None,
             reply_language=server.reply_language_code, egress=egress)
         server.sessions.on_change = lambda ev: server.feed.publish("session", ev)
         server.registry.on_session = server.sessions.on_change

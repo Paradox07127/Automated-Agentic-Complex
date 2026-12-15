@@ -320,6 +320,13 @@ class CharacterMixin:
             return self._json(400, {"error": "invalid_payload"})
         self._json(200, {"removed": self.server.guide.gone(body["id"], body["reason"])})
 
+    def _annotations_pressed(self, body):
+        """POST /annotations/pressed {id}: the user pressed inside the box annotation id, the click going on to the app
+        under it; waited is whether a desktop_wait_user heard it."""
+        if not (isinstance(body, dict) and set(body) == {"id"} and isinstance(body["id"], str) and 0 < len(body["id"]) <= 64):
+            return self._json(400, {"error": "invalid_payload"})
+        self._json(200, {"waited": self.server.guide.pressed(body["id"])})
+
     def _motion_prefs_put(self):
         """PUT /behavior/motion_prefs: the current character's action switches and motion overrides as the
         Companion's config.json keeps them; her chooser holds them until the next character switch."""

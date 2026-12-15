@@ -90,6 +90,17 @@ export async function postAnnotationGone(id: string, reason: GoneReason,
   }
 }
 
+/** A press of the user's inside one of her boxes, told to agentd; a failure is only logged. */
+export async function postAnnotationPressed(id: string, post: (path: string, body: unknown) => Promise<{ status: number }>,
+  log: (line: string) => void): Promise<void> {
+  try {
+    const { status } = await post('/annotations/pressed', { id });
+    if (status < 200 || status >= 300) log(`ANNOTATIONS pressed id=${id} status=${status}`);
+  } catch (error) {
+    log(`ANNOTATIONS pressed id=${id} failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 /** CharacterView.current, which `desktop.onState` and the preview show; null for none. */
 export function currentCharacterOf(switcher: { readonly current: string | null } | null,
   link: { readonly currentCharacter: string | null } | null, launched: string): string | null {

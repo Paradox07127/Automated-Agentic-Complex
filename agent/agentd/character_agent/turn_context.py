@@ -70,7 +70,11 @@ def foreground_instructions(offered):
         "- No folder scope but files needed: ask the user to pick folders in settings.\n" +
         ("- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
          if "reminder_create" in offered else "") +
-        "- In a window, check each step before the next.\n"
+        "- In a window, check each step before the next.\n" +
+        ("- When the user wants to learn how to do something in a window, or says \"teach me\" or \"walk me through it\", "
+         "use desktop_task with mode guide; when they say \"do it for me\", use mode act." +
+         ("" if "desktop_act" in offered else " With computer use off, only mode guide is available.") + "\n"
+         if "desktop_task" in offered else "") +
         "- Report the result first (done and where, or where stuck), citing only receipts; never state or guess a background result before it "
         "ends; name failed or unchecked parts and the next step.\n"
         "</main_session>")

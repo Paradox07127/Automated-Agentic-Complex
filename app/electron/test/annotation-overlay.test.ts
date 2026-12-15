@@ -48,6 +48,8 @@ function overlayWith() {
   let cursor = { x: 0, y: 0 };
   const requests: Array<{ op: string; params: unknown }> = [];
   const gone: Array<[string, GoneReason]> = [];
+  const pressed: string[] = [];
+  const presses = new Set<(at: { x: number; y: number }) => void>();
   let windows: unknown[] = [{ window_id: 7, pid: 9, bounds: { x: 300, y: 200, width: 800, height: 600 } }];
   const overlay = new AnnotationOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/annotate',
@@ -66,12 +68,19 @@ function overlayWith() {
     } },
     helperY: appKitY, mainHeight: () => 900,
     onGone: (id, reason) => gone.push([id, reason]),
+    mouseDowns: (listener) => {
+      presses.add(listener);
+      return () => { presses.delete(listener); };
+    },
+    onPressed: (id) => pressed.push(id),
   });
   const pushed: unknown[] = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
   const emit = (name: string, ...args: unknown[]) => (handlers.get(name) as ((...a: unknown[]) => void) | undefined)?.(...args);
-  return { overlay, calls, call, emit, pushed, requests, gone, made: () => made,
+  /** The user presses at a C3 point (AppKit points, y up from the main display's bottom). */
+  const pressAt = (at: { x: number; y: number }) => { for (const l of presses) l(at); };
+  return { overlay, calls, call, emit, pushed, requests, gone, pressed, pressAt, listening: () => presses.size, made: () => made,
     setCursor: (p: { x: number; y: number }) => { cursor = p; }, setWindows: (w: unknown[]) => { windows = w; } };
 }
 
@@ -128,6 +137,39 @@ test('only the close buttons the page reports take the pointer', () => {
   o.overlay.tick();
   assert.equal(o.calls.at(-1), 'ignore true');
   o.overlay.stop();
+});
+
+test('a press inside a box is told to agentd once, one outside none, and the click still goes through', () => {
+  const o = overlayWith();
+  assert.equal(o.listening(), 0);
+  o.overlay.set(BOX);
+  assert.equal(o.listening(), 1);
+  // Global 150,150 (y down) is AppKit y 750.
+  o.pressAt({ x: 150, y: 750 });
+  assert.deepEqual(o.pressed, ['a1']);
+  o.pressAt({ x: 50, y: 750 });
+  o.pressAt({ x: 150, y: 700 });
+  assert.deepEqual(o.pressed, ['a1']);
+  o.call('window.setInteractiveRegions', [{ x: 290, y: 90, width: 24, height: 24 }]);
+  o.setCursor({ x: 150, y: 140 });
+  o.overlay.tick();
+  // Over the box but not its close button the window never stops ignoring the mouse, and the press ended nothing.
+  assert.deepEqual([o.calls.filter((c) => c.startsWith('ignore')), o.overlay.open, o.gone], [[], true, []]);
+  o.overlay.set([]);
+  assert.equal(o.listening(), 0);
+});
+
+test('a box on a window takes presses once its window is read', async () => {
+  const o = overlayWith();
+  o.overlay.set(read([{ id: 'w2', kind: 'box', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]));
+  // Global 320,230: inside once window 7 at 300,200 is read.
+  o.pressAt({ x: 320, y: 670 });
+  assert.deepEqual(o.pressed, []);
+  await o.overlay.readWindows();
+  o.pressAt({ x: 320, y: 670 });
+  assert.deepEqual(o.pressed, ['w2']);
+  o.overlay.stop();
+  assert.equal(o.listening(), 0);
 });
 
 test('closing one takes it off the list and tells agentd `user`; the last one takes the window', () => {
