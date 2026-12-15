@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type OnboardingStep } from '../../bridge';
+import { tKey, UI_LANGUAGES } from '../../i18n';
 import { hotkeyText } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import type { VisualStateKey } from '../../domain/states';
@@ -15,8 +16,10 @@ import { failure, readCatalog, saveModels } from '../settings/api';
 import { Band } from '../settings/Band';
 import { useControls } from '../settings/controls';
 import { SettingsCtx, useSettings } from '../settings/ctx';
-import { listsOwnModels, SVC } from '../settings/fields';
+import { COMPATIBLE_THINKING, effortOptions, listsOwnModels, modelOptions, SVC, thinkOptions } from '../settings/fields';
 import { capsOf } from '../settings/groups/Keys';
+import { KernelLoginRow } from '../settings/groups/KernelLogin';
+import { useKernelModels } from '../settings/groups/KernelRoutes';
 import { ChatgptRow } from '../settings/groups/ModelChatgpt';
 import { KeyCell, Masked } from '../settings/kit';
 import type { PermRow } from '../settings/perms';
@@ -26,9 +29,12 @@ import { SetSection } from '../settings/SetSection';
 import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
 import { backendIndicator, doneCopy } from './copy';
+import { Choices } from './Choices';
 import { KernelRow } from './KernelRow';
 import { blockerText, type GuideSettings } from './useGuideSettings';
 import { backendReachable } from './useGuideBackend';
+import type { GuideVoice } from './useGuideVoice';
+import { baseText } from './StepVoice';
 import type { Desk, Onboarding } from './useOnboarding';
 import card from './GuideCard.module.css';
 import styles from './Steps.module.css';
@@ -73,11 +79,35 @@ function DrawnHead({ id }: { id: string }) {
   );
 }
 
+/** 欢迎: the display language, taken at once by every window. */
+export function StepWelcome() {
+  const { model, native } = useSettings();
+  const value = String(model.value('uiLang') ?? 'system');
+  return (
+    <Frame n={1}>
+      <SetSection title={labelOf('uiLang')}>
+        <Choices
+          large
+          label={labelOf('uiLang')}
+          value={value}
+          disabled={!native}
+          options={['system', ...UI_LANGUAGES].map((v) => ({ value: v, label: tKey(`settingsItems:options.ui_language.${v}`) }))}
+          onChange={(v) => model.set('uiLang', v)}
+        />
+      </SetSection>
+    </Frame>
+  );
+}
+
 const DESK: Record<Desk, VisualStateKey> = { unread: 'idle', appearing: 'waiting', here: 'ok', hidden: 'stopped' };
 
-/** 01 角色: the roster as standing figures the content area's height (a cell switches her), 导入 as the last cell; whether she is on the desktop sits under the step card. */
+const QUALITIES = ['ultra', 'high', 'medium', 'low', 'light'] as const;
+
+/** 角色: the roster as standing figures the content area's height (a cell switches her), 导入 as the last cell, the drawing quality under it; whether she is on the desktop sits under the step card. */
 export function StepChar({ o }: { o: Onboarding }) {
   const { t } = useTranslation(['onboarding', 'common']);
+  const controls = useControls();
+  const quality = String(useSettings().model.value('rnd.quality') ?? '');
   const list = o.characters ?? [];
   const c = o.current;
   const importing = useImportState();
@@ -128,6 +158,12 @@ export function StepChar({ o }: { o: Onboarding }) {
           )}
         </SetSection>
         {importingPackage && <ImportRun state={importing} />}
+        <SetRow
+          id="rnd.quality"
+          title={labelOf('rnd.quality')}
+          desc={t('char.qualityDesc')}
+          control={controls.select('rnd.quality', [...QUALITIES, ...(quality === 'custom' ? ['custom'] : [])].map((v) => ({ value: v, label: tKey(`settingsItems:options.render_quality.${v}`) })))}
+        />
         {o.packageDialog}
       </div>
       {c && (
@@ -147,9 +183,9 @@ export function StepChar({ o }: { o: Onboarding }) {
 /** One 模型服务 list without Pi's catalog: the guide connects one account; the rest stays on the settings page. */
 const GUIDE_SVC = SVC.filter((o) => o.value !== 'pi_catalog');
 
-/** The saved service's 模型: its own /models once the account is there (ChatGPT, 兼容 API), else Pi's offline catalog; a model ID without a list.
+/** The saved service's 模型 and 思考强度: its own /models once the account is there (ChatGPT, 兼容 API), else Pi's offline catalog; a model ID without a list.
  *  `missing` says on the row that no model holds 下一步. */
-function ModelRow({ connected, missing }: { connected: boolean; missing: boolean }) {
+function ModelRows({ connected, missing }: { connected: boolean; missing: boolean }) {
   const { t } = useTranslation(['onboarding', 'ui']);
   const { model, models } = useSettings();
   const { notify } = model;
@@ -169,7 +205,10 @@ function ModelRow({ connected, missing }: { connected: boolean; missing: boolean
     };
   }, [readable, saved, notify, t]);
   const listed = catalog && catalog.svc === saved ? catalog.list.models : [];
+  const picked = listed.find((m) => m.id === String(model.value('chatModel') ?? ''));
+  const levels = saved === 'compatible' ? (model.value('reasoning') === true ? COMPATIBLE_THINKING : null) : picked?.reasoning ? picked.thinking_levels : null;
   return (
+    <div className={styles.pair}>
     <SetRow
       id="chatModel"
       title={labelOf('chatModel')}
@@ -177,11 +216,39 @@ function ModelRow({ connected, missing }: { connected: boolean; missing: boolean
       descTone={missing ? 'attention' : undefined}
       control={listed.length ? c.select('chatModel', listed.map((m) => ({ value: m.id, label: m.name || m.id })), [], false, labelOf('chatModel')) : c.text('chatModel', labelOf('chatModel'), t('chat.modelId'))}
     />
+    {levels && <SetRow id="think" title={labelOf('think')} control={c.select('think', thinkOptions(levels))} />}
+    </div>
+  );
+}
+
+/** A kernel of this machine: its sign-in in the app while it has none, else the 模型 and 思考强度 it lists. */
+function LocalRows({ g }: { g: GuideSettings }) {
+  const { t } = useTranslation('onboarding');
+  const { model, runtime, diag } = useSettings();
+  const c = useControls();
+  const { kernel } = g;
+  const models = useKernelModels(g.connected ? [kernel] : [], [runtime?.wire.auth_source, diag.agentdStartedAt].join());
+  const list = models.lists[kernel];
+  const failed = models.failed[kernel];
+  if (g.signsIn) return <KernelLoginRow backend={kernel === 'acp:deepseek-harness' ? 'deepseek' : kernel} before={g.useAppLogin} />;
+  if (!g.connected) return null;
+  const picked = String(model.value('mainModel') ?? '');
+  return (
+    <div className={styles.pair}>
+      <SetRow
+        id="mainModel"
+        title={labelOf('chatModel')}
+        desc={failed && t('chat.modelsFailed', { reason: failed })}
+        descTone={failed ? 'attention' : undefined}
+        control={failed ? c.text('mainModel', labelOf('chatModel'), t('chat.modelId')) : c.select('mainModel', modelOptions(list ?? [], picked), [], !list, labelOf('chatModel'))}
+      />
+      <SetRow id="mainEffort" title={labelOf('think')} control={c.select('mainEffort', effortOptions(list ?? null, picked, String(model.value('mainEffort') ?? '')), [], !list && !failed, labelOf('think'))} />
+    </div>
   );
 }
 
 /** The service's account row: ChatGPT sign-in, or an API key kept by agentd and never read back. */
-function AccountRows({ connected, missingModel }: { connected: boolean; missingModel: boolean }) {
+function AccountRows({ connected, missingModel, onKey }: { connected: boolean; missingModel: boolean; onKey: () => void }) {
   const { t } = useTranslation(['onboarding', 'common']);
   const { model, ro, models, reload } = useSettings();
   const c = useControls();
@@ -199,6 +266,7 @@ function AccountRows({ connected, missingModel }: { connected: boolean; missingM
       () => {
         setTyped((t) => (t.svc === svc ? { svc, key: '', replacing: false } : t));
         reload('models');
+        onKey();
         model.notify({ message: t('chat.keySaved'), severity: 'success' });
       },
       (e: unknown) => model.notify({ message: t('chat.keyFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
@@ -209,12 +277,11 @@ function AccountRows({ connected, missingModel }: { connected: boolean; missingM
       <SetRow
         id="svc"
         title={labelOf('svc')}
-        desc={t('chat.svcDesc')}
         control={<Select label={labelOf('svc')} value={svc} options={GUIDE_SVC} disabled={ro} onChange={(v) => model.set('svc', v)} />}
       />
       {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…', ro)} />}
       {svc === 'chatgpt' ? (
-        <ChatgptRow />
+        <ChatgptRow list={false} />
       ) : (
         <SetRow
           id="apikey"
@@ -240,53 +307,56 @@ function AccountRows({ connected, missingModel }: { connected: boolean; missingM
           }
         />
       )}
-      <ModelRow connected={connected} missing={missingModel} />
+      <ModelRows connected={connected} missing={missingModel} />
     </>
   );
 }
 
-/** 02 对话: 和她对话, then the service, its account and the test, read-only while agentd is down or restarting. */
+/** 对话: 和她对话, then the kernel, its account and model, read-only while agentd is down or restarting; the last row is the test, which
+ *  runs by itself after a change, or says why there is none, and gives its place to the notice while the rows are read-only. */
 export function StepChat({ g }: { g: GuideSettings }) {
   const { t } = useTranslation('onboarding');
-  const { ctx, backendStatus, accountError, connected, test, runTest } = g;
+  const { ctx, backendStatus, accountError, connected, kernelError, test, runTest } = g;
+  const bridge = usePlugins().harness_bridge;
+  const pi = g.kernel === 'pi';
   const readable = backendReachable(backendStatus);
   const lamp = backendIndicator(backendStatus);
-  const roReason = !readable ? lamp.text : accountError ? t('chat.accountUnread') : ctx.models === null ? t('chat.accountReading') : undefined;
+  const unread = pi && accountError;
+  const roReason = !readable ? lamp.text : unread ? t('chat.accountUnread') : pi && ctx.models === null ? t('chat.accountReading') : undefined;
   const ro = roReason !== undefined;
   const waiting = backendStatus === 'checking' || backendStatus === 'restarting';
-  const notice = readable && accountError ? t('chat.accountUnread') : backendStatus === 'ready' ? null : lamp.text;
-  const testTone: VisualStateKey = test.state === 'ok' ? 'ok' : test.state === 'bad' ? 'broken' : test.state === 'testing' ? 'waiting' : 'idle';
-  const testText = test.state === 'testing' ? t('chat.testing') : test.state === 'idle' ? (connected ? t('chat.untested') : t('chat.notConnected')) : test.text;
+  const notice = readable && unread ? t('chat.accountUnread') : backendStatus === 'ready' ? null : lamp.text;
+  const testTone: VisualStateKey = test.state === 'ok' ? 'ok' : test.state === 'testing' ? 'waiting' : 'idle';
+  const testText = test.state === 'testing' ? t('chat.testing') : test.state === 'ok' ? test.text : connected ? t('chat.untested') : t('chat.notConnected');
   return (
-    <Frame n={2}>
-      {notice && (
-        <ErrBar
-          message={!readable || accountError ? t('chat.readOnly', { notice }) : notice}
-          tone={backendStatus === 'offline' ? 'danger' : 'warning'}
-          extra={waiting ? undefined : <Btn onClick={g.retryAgentd}>{t('chat.reconnect')}</Btn>}
-        />
-      )}
+    <Frame n={3}>
       <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')} restartable={false}>
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason }}>
           <KernelRow g={g} />
-          {g.kernel === 'pi' && <AccountRows connected={connected} missingModel={g.blocker === 'missing_model'} />}
-          <SetRow
+          {pi ? <AccountRows connected={connected} missingModel={g.blocker === 'missing_model'} onKey={g.touched} /> : bridge && <LocalRows g={g} />}
+          {!ro && <SetRow
             id="mtest"
             title={labelOf('mtest')}
-            indent
-            desc={test.state === 'ok' ? t('chat.testOk') : connected ? t('chat.testHint') : t('chat.connectToTest')}
-            descTone={test.state === 'ok' ? 'ok' : undefined}
+            desc={test.state === 'ok' ? t('chat.testOk') : test.state === 'bad' ? test.text : (kernelError ?? (connected ? t('chat.testHint') : t('chat.connectToTest')))}
+            descTone={test.state === 'ok' ? 'ok' : test.state === 'bad' ? 'bad' : undefined}
             control={
               <>
-                <StatusLamp size="sm" state={testTone} label={testText} />
+                {test.state !== 'bad' && <StatusLamp size="sm" state={testTone} label={testText} />}
                 <Btn loading={test.state === 'testing'} disabled={ro || !connected} disabledReason={roReason ?? t('chat.connectFirst')} onClick={runTest}>
                   {t('chat.test')}
                 </Btn>
               </>
             }
-          />
+          />}
         </SettingsCtx.Provider>
       </Band>
+      {notice && (
+        <ErrBar
+          message={!readable || unread ? t('chat.readOnly', { notice }) : notice}
+          tone={backendStatus === 'offline' ? 'danger' : 'warning'}
+          extra={waiting ? undefined : <Btn onClick={g.retryAgentd}>{t('chat.reconnect')}</Btn>}
+        />
+      )}
     </Frame>
   );
 }
@@ -302,7 +372,7 @@ function Mouse({ side }: { side: 'left' | 'right' }) {
 }
 
 /** 完成: her on the desk, one line per step with a link back to what is not done, and the three ways to call her. */
-export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSettings; missing: PermRow[]; goto: (n: OnboardingStep) => void }) {
+export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSettings; v: GuideVoice; missing: PermRow[]; goto: (n: OnboardingStep) => void }) {
   const { t } = useTranslation(['onboarding', 'common']);
   const { model } = g.ctx;
   const her = o.current;
@@ -310,7 +380,7 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
   const copy = doneCopy(her?.name ?? null, ready);
   const quick = o.hotkeys.hk_quick ?? String(model.value('hk_quick') ?? '');
   const { voice, voiceSource: source } = g.ctx.diag;
-  const [voiceTone, voiceLabel]: [VisualStateKey, string] = voice ? voiceLamp(voice, null) : ['idle', t('done.textOnly')];
+  const [voiceTone, voiceLabel]: [VisualStateKey, string] = v.base && v.base.state !== 'ready' ? baseText(v.base) : voice ? voiceLamp(voice, null) : ['idle', t('done.textOnly')];
   const voicePlugin = usePlugins().voice;
   // An unfinished 对话 names what to fix there: the background service, the account read, the account, the model or the test.
   const backend = backendIndicator(g.backendStatus);
@@ -323,11 +393,11 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
       : g.blocker === 'missing_model' ? ['waiting', blockerText('missing_model')]
       : ['waiting', t('done.noAccount')];
   const lines: Array<[string, ReactNode, ReactNode]> = [
-    [t('common:nav.operator'), her ? <StatusLamp size="sm" state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={() => goto(1)}>{t('common:actions.import')}</Btn>],
+    [t('common:nav.operator'), her ? <StatusLamp size="sm" state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={() => goto(2)}>{t('common:actions.import')}</Btn>],
     [
       t('common:nav.chat'),
       !g.talks ? <StatusLamp size="sm" state="stopped" label={t('done.chatOff')} /> : g.test.state === 'ok' ? <StatusLamp size="sm" state="ok" label={t('done.connected', { service: g.service ?? '' })} /> : ready ? <StatusLamp size="sm" state="ok" label={t('done.configured', { service: g.service ?? '' })} /> : <StatusLamp size="sm" state={chatTone} label={chatLabel} />,
-      g.talks && !ready && <Btn size="sm" onClick={() => goto(2)}>{t('done.setUp')}</Btn>,
+      g.talks && !ready && <Btn size="sm" onClick={() => goto(3)}>{t('done.setUp')}</Btn>,
     ],
     [
       labelOf('mute'),
@@ -335,14 +405,14 @@ export function StepDone({ o, g, missing, goto }: { o: Onboarding; g: GuideSetti
         : !g.talks || model.value('mute') === true ? <StatusLamp size="sm" state="idle" label={t('done.textOnly')} />
         : !voicePlugin ? <StatusLamp size="sm" state="stopped" label={t('done.voiceOff')} />
         : <StatusLamp size="sm" state={voiceTone} label={voiceTone === 'ok' ? t('done.voiceReady', { name: voiceSource(source?.provider ?? 'none') ?? labelOf('tts') }) : voiceLabel} />,
-      g.talks && voicePlugin && her?.voice && model.value('mute') !== true && voiceTone === 'broken' && <Btn size="sm" onClick={() => goto(3)}>{t('done.goConfigure')}</Btn>,
+      g.talks && voicePlugin && her?.voice !== false && model.value('mute') !== true && (voiceTone === 'broken' || v.base?.state === 'absent') && <Btn size="sm" onClick={() => goto(4)}>{t('done.goConfigure')}</Btn>,
     ],
     [
       t('done.ptt'),
       !g.talks ? <StatusLamp size="sm" state="stopped" label={t('done.chatDisabled')} />
         : !voicePlugin ? <StatusLamp size="sm" state="stopped" label={t('done.voiceOff')} />
         : missing.length ? <StatusLamp size="sm" state="waiting" label={t('done.missingPerms', { list: missing.map((p) => p.label).join(t('listSep')) })} /> : <StatusLamp size="sm" state="ok" label={t('done.ready')} />,
-      g.talks && voicePlugin && missing.length > 0 && <Btn size="sm" onClick={() => goto(3)}>{t('done.grant')}</Btn>,
+      g.talks && voicePlugin && missing.length > 0 && <Btn size="sm" onClick={() => goto(4)}>{t('done.grant')}</Btn>,
     ],
   ];
   return (

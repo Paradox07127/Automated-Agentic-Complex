@@ -567,7 +567,7 @@ REGISTRY = (
           owner=AGENT_HTTP, summary="Start the in-app sign-in of the saved kernel"),
     Route("POST", "/character/login/cancel", UI, "write", ("main", "onboarding"),
           owner=AGENT_HTTP, summary="Cancel the in-app kernel sign-in"),
-    Route("POST", "/character/login/logout", UI, "write", ("main",),
+    Route("POST", "/character/login/logout", UI, "write", ("main", "onboarding"),
           owner=AGENT_HTTP, summary="Sign the saved kernel out of its in-app login"),
     Route("POST", INTERACTION_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/interactions/:interaction_id/answer", "/agent/interactions/:interaction_id/dismiss", "/agent/interactions/:interaction_id/continue"),

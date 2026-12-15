@@ -15,8 +15,8 @@ function stateOf(p: Profile, active: boolean) {
   return <StatusTag state="idle" label={i18next.t('common:status.connected')} />;
 }
 
-/** ChatGPT 订阅: every saved account with 使用 / 重新连接 / 退出; 添加账号 signs a new one in. */
-export function ChatgptRow() {
+/** ChatGPT 订阅: every saved account with 使用 / 重新连接 / 退出 while `list`; 添加账号 signs a new one in. */
+export function ChatgptRow({ list = true }: { list?: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, models, reload } = useSettings();
   const gpt = models?.chatgpt;
@@ -52,7 +52,7 @@ export function ChatgptRow() {
         )
       }
     >
-      {profiles.length > 0 && (
+      {!list || profiles.length === 0 ? null : (
         <ul className={styles.files} aria-label={t('chatgpt.title')}>
           {profiles.map((p) => {
             const on = p.id === active?.id;

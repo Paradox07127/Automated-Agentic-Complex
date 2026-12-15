@@ -3,12 +3,13 @@ import { getBridge, type PermissionKind, type SettingValue } from '../../bridge'
 import { get } from '../../bridge/agentd';
 import { saveRefused } from '../../bridge/settings';
 import type { WireRuntimePublic, WireRuntimeSettings } from '../../domain';
+import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../../domain/runtimeError';
 import { useDemo } from '../../shell/demo';
 import { pluginKey } from '../../shell/plugins';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { failure, readModels, saveRuntime, testModels } from '../settings/api';
-import type { SettingsCtxValue } from '../settings/ctx';
+import { runtimeView, type SettingsCtxValue } from '../settings/ctx';
 import { diagView } from '../settings/diag';
 import { KERNEL_LABEL, SVC, targetOf, type Target } from '../settings/fields';
 import { useSettingsModel } from '../settings/model';
@@ -16,7 +17,7 @@ import type { Native } from '../settings/native';
 import { usePerms } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import type { WireModelSettings } from '../settings/wire';
-import { demoAgentdOff, demoKernels, demoModels, demoPerms, demoSaved } from './demo';
+import { demoAgentdOff, demoKernels, demoModels, demoPerms, demoRuntime, demoSaved } from './demo';
 import { backendReachable, useGuideBackend, type GuideBackendStatus } from './useGuideBackend';
 
 /** 测试连接 of the account: idle until run, then testing, ok or bad with its line. */
@@ -25,18 +26,27 @@ export interface ModelTest {
   text: string;
 }
 
-/** GET /character/local-kernels (integration.py local_kernels): a kernel the user already signed in to on this machine. */
+/** GET /character/local-kernels (integration.py local_kernels): Codex, Claude Code and DeepSeek Harness as this machine has them. */
 export interface LocalKernel {
   backend: 'codex' | 'claude' | 'acp';
   acp_agent: string | null;
   name: string;
   version: string | null;
+  /** unsupported: installed, but its version cannot be driven; signed_out: the app signs it in. */
+  state: 'ready' | 'signed_out' | 'unsupported' | 'missing';
 }
 
 /** The guide's kernel value: `pi`, `codex`, `claude` or `acp:<agent>`. */
 export const kernelId = (k: { backend: string; acp_agent: string | null }) => (k.backend === 'acp' ? `acp:${k.acp_agent}` : k.backend);
 
 const BRIDGE = pluginKey('harness_bridge');
+
+/** A kernel that can run, with or without a character yet. */
+const USABLE: ReadonlySet<string | null> = new Set([null, 'character_context_unavailable']);
+/** Readiness codes that settle by themselves within seconds. */
+const SETTLING: ReadonlySet<string | null> = new Set(['runtime_discovery_pending', 'runtime_probe_pending', 'product_login_checking']);
+/** Readiness codes a sign-in fixes. */
+const SIGN_IN: ReadonlySet<string | null> = new Set(['native_login_required', 'product_login_required']);
 
 export type Blocker = 'missing_key' | 'missing_model' | 'test_failed' | null;
 
@@ -48,20 +58,30 @@ export interface GuideSettings {
   backendStatus: GuideBackendStatus;
   accountError: boolean;
   talks: boolean;
-  /** The account the service on screen uses is there (a ChatGPT sign-in, or a saved key). */
+  /** The kernel on screen has what it needs: for Pi its service's account (a ChatGPT sign-in, or a saved key), else it can run. */
   connected: boolean;
+  /** Pi's service has its account, whichever kernel is picked. */
+  piConnected: boolean;
   /** Connected, for Pi has a model chosen, and its last 测试 did not fail. */
   configured: boolean;
   /** What keeps `configured` false, the first that holds; null once configured. */
   blocker: Blocker;
   test: ModelTest;
   runTest: () => void;
-  /** The kernels signed in on this machine; empty until agentd answers. */
-  kernels: LocalKernel[];
+  /** What the next test tries changed: it runs by itself as soon as the kernel can. */
+  touched: () => void;
+  /** This machine's kernels; null until agentd answers, empty when that failed. */
+  kernels: LocalKernel[] | null;
   /** The kernel that runs (`kernelId`): the saved one with harness_bridge on, else Pi. */
   kernel: string;
   /** Saves the kernel, then turns harness_bridge on for a local one and off for Pi. */
   pickKernel: (id: string) => void;
+  /** Why the local kernel on screen cannot run yet; null for Pi and for one that can. */
+  kernelError: string | null;
+  /** A sign-in is what the local kernel on screen lacks, or one is running. */
+  signsIn: boolean;
+  /** Moves the kernel on screen from this machine's own login, found signed out, to one kept by the app; undefined when it is there. */
+  useAppLogin: (() => Promise<unknown>) | undefined;
   /** The service's name for the result board. */
   service: string | null;
   retryAgentd: () => void;
@@ -72,6 +92,8 @@ export const GUIDE_PERMS: readonly PermissionKind[] = ['microphone', 'inputMonit
 
 const IDLE: ModelTest = { state: 'idle', text: '' };
 const PENDING_POLL_MS = 2000;
+/** Picks made within this time share one test. */
+const AUTO_TEST_MS = 800;
 
 /** The rows of the guide over the same values the settings page writes: config.json through the shell, the account through agentd. `goRow` is the
  *  guide's own jump for the settings rows it reuses. */
@@ -84,12 +106,12 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const [accountError, setAccountError] = useState(false);
   const accountRead = useRef<'missing' | 'loading' | 'loaded'>('missing');
   const accountGeneration = useRef(0);
-  // A result holds for the account read and the kernel it ran on; a change to either reads it as untested.
-  const [tested, setTested] = useState<{ models: WireModelSettings | null; kernel: string; test: ModelTest } | null>(null);
-  const [kernels, setKernels] = useState<LocalKernel[]>([]);
-  // /character/local-kernels answered once, listing or failing.
-  const [kernelsRead, setKernelsRead] = useState(false);
-  const [savedKernel, setKernel] = useState('pi');
+  // Counts the user's changes to kernel, account, model and effort: a result holds for the count it ran on.
+  const [change, setChange] = useState(0);
+  const touched = useCallback(() => setChange((n) => n + 1), []);
+  const [tested, setTested] = useState<{ change: number; kernel: string; test: ModelTest } | null>(null);
+  const [kernels, setKernels] = useState<LocalKernel[] | null>(null);
+  const [runtime, setRuntime] = useState<WireRuntimePublic | null>(null);
 
   const mockOffline = preview && demoAgentdOff(demo);
   const loadModels = useCallback(() => {
@@ -129,7 +151,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const { perms, recheckPerms } = usePerms(permBridge);
 
   const merge = useCallback((target: Target, reply: unknown) => {
-    if (target !== 'models') return;
+    if (target === 'runtime') return setRuntime(reply as WireRuntimePublic);
     accountGeneration.current += 1;
     accountRead.current = 'loaded';
     setAccountError(false);
@@ -139,7 +161,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     if (target === 'models') loadModels();
   }, [loadModels]);
   const view = useMemo(() => diagView(diag), [diag]);
-  const model = useSettingsModel({ pending: [] }, { native, models, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
+  const model = useSettingsModel({ pending: [] }, { native, models, runtime, merge, reload: reloadTarget, agentdStartedAt: view.agentdStartedAt });
 
   const { setVals, notify, save } = model;
 
@@ -164,10 +186,11 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const set = useCallback(
     (id: string, v: SettingValue) => {
       if (targetOf(id)) {
-        void save({ [id]: v }, labelOf(id));
-        return;
+        return save({ [id]: v }, labelOf(id)).then((saved) => {
+          if (saved) touched();
+        });
       }
-      void bridge.settings.save({ [id]: v }).then(
+      return bridge.settings.save({ [id]: v }).then(
         (res) => {
           if (res.error) {
             notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res.error) }), severity: 'danger', persistent: true });
@@ -183,32 +206,40 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
         () => notify({ message: i18next.t('onboarding:save.noResponse', { label: labelOf(id) }), severity: 'danger', persistent: true }),
       );
     },
-    [bridge, save, setVals, notify, invalidateAccount, waitForRestart],
+    [bridge, save, setVals, notify, invalidateAccount, waitForRestart, touched],
   );
-  const guideModel = useMemo(() => ({ ...model, set }), [model, set]);
+  const guideModel = useMemo(() => ({ ...model, set: (id: string, v: SettingValue) => void set(id, v) }), [model, set]);
 
   const talks = model.value(pluginKey('light_ai')) === true;
   const svc = String(model.value('svc') ?? models?.provider ?? '');
   const gpt = models?.chatgpt;
   // Another kernel runs only with the bridge on; with it off agentd answers plugin_off and the guide stays on Pi.
-  const kernel = model.value(BRIDGE) === true ? savedKernel : 'pi';
+  const kernel = model.value(BRIDGE) === true && runtime ? kernelId(runtime) : 'pi';
   const local = kernel !== 'pi';
-  // A local kernel holds its own login, there while discovery lists it.
-  const connected =
-    local ? kernels.some((k) => kernelId(k) === kernel) : (svc === 'chatgpt' ? !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected) : !!models?.backends[svc as keyof WireModelSettings['backends']]?.has_key);
-  const test = tested && tested.models === models && tested.kernel === kernel ? tested.test : IDLE;
+  const login = runtime?.product_login;
+  const piConnected = svc === 'chatgpt' ? !!gpt?.profiles.some((p) => p.id === gpt.active && p.connected) : !!models?.backends[svc as keyof WireModelSettings['backends']]?.has_key;
+  const connected = local ? USABLE.has(runtime!.error) && !login?.pending : piConnected;
+  const signsIn = local && (!!login?.pending || SIGN_IN.has(runtime!.error));
+  const kernelError = local && !connected && !signsIn ? (RUNTIME_ERROR[runtime!.error ?? ''] ?? RUNTIME_ERROR_UNKNOWN).label : null;
+  const test = tested && tested.change === change && tested.kernel === kernel ? tested.test : IDLE;
 
+  const loadRuntime = useCallback(
+    () =>
+      get<WireRuntimePublic>('/character/runtime').then(
+        (r) => setRuntime(preview ? demoRuntime(demo, r) : r),
+        (e: unknown) => notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' }),
+      ),
+    [preview, demo, notify],
+  );
   useEffect(() => {
-    if (!talks || !reachable) return;
-    let live = true;
-    get<WireRuntimePublic>('/character/runtime').then(
-      (r) => live && setKernel(r.backend === 'pi' ? 'pi' : kernelId(r)),
-      (e: unknown) => live && notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [talks, reachable, notify]);
+    if (talks && reachable) void loadRuntime();
+  }, [talks, reachable, loadRuntime]);
+  // Discovery and a sign-in settle on their own: read again until they do.
+  useEffect(() => {
+    if (!local || !reachable || preview || !(SETTLING.has(runtime!.error) || runtime!.product_login.pending)) return;
+    const t = window.setTimeout(() => void loadRuntime(), PENDING_POLL_MS);
+    return () => window.clearTimeout(t);
+  }, [local, reachable, preview, runtime, loadRuntime]);
   // Probing the local kernels runs their CLIs for seconds: once per guide, its answer kept whatever changed meanwhile.
   const probed = useRef(false);
   useEffect(() => {
@@ -217,11 +248,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     get<{ kernels: LocalKernel[] }>('/character/local-kernels').then(
       (r) => {
         setKernels(preview ? demoKernels(demo, r.kernels) : r.kernels);
-        setKernelsRead(true);
       },
       (e: unknown) => {
         probed.current = false;
-        setKernelsRead(true);
+        setKernels([]);
         notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' });
       },
     );
@@ -229,33 +259,63 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
 
   const pickKernel = useCallback(
     (id: string) => {
-      const k = kernels.find((x) => kernelId(x) === id);
+      const k = kernels?.find((x) => kernelId(x) === id);
+      // A model and an effort belong to the kernel they were picked on.
+      const own = { provider: '', model: '', effort: null };
       const body: Partial<WireRuntimeSettings> = k
-        ? { backend: k.backend, runtime_source: 'local', auth_source: 'existing_login', ...(k.acp_agent ? { acp_agent: k.acp_agent, acp_launcher: 'local' as const } : {}) }
-        : { backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
+        ? {
+            ...own,
+            backend: k.backend,
+            runtime_source: 'local',
+            auth_source: k.state === 'signed_out' && k.backend !== 'acp' ? 'product_login' : 'existing_login',
+            ...(k.acp_agent ? { acp_agent: k.acp_agent, acp_launcher: 'local' as const } : {}),
+          }
+        : { ...own, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
       saveRuntime(body).then(
-        () => {
-          setKernel(id);
-          if ((model.value(BRIDGE) === true) !== !!k) set(BRIDGE, !!k);
+        async (r) => {
+          setRuntime(r);
+          if ((model.value(BRIDGE) === true) !== !!k) await set(BRIDGE, !!k);
+          touched();
         },
         (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
       );
     },
-    [kernels, model, set, notify],
+    [kernels, model, set, touched, notify],
   );
 
   const runTest = useCallback(() => {
-    const on = (t: ModelTest) => setTested({ models, kernel, test: t });
+    const on = (t: ModelTest) => setTested((was) => (t.state === 'testing' || was?.change === change ? { change, kernel, test: t } : was));
     on({ state: 'testing', text: '' });
     testModels().then(
       (r) => on(r.ok ? { state: 'ok', text: i18next.t('onboarding:test.ok', { seconds: (r.elapsed_ms / 1000).toFixed(1) }) } : { state: 'bad', text: i18next.t('onboarding:test.noResponse') }),
       (e: unknown) => on({ state: 'bad', text: i18next.t('onboarding:test.failed', { reason: failure(e).text }) }),
     );
-  }, [models, kernel]);
+  }, [change, kernel]);
 
   const chosen = models?.backends[svc as keyof WireModelSettings['backends']]?.model;
   const blocker: Blocker = !connected ? 'missing_key' : !local && !chosen ? 'missing_model' : test.state === 'bad' ? 'test_failed' : null;
   const configured = blocker === null;
+
+  // A change is tested once, as soon as the kernel it picked can answer.
+  const autoTested = useRef(0);
+  useEffect(() => {
+    if (change === autoTested.current || !talks || !reachable || !configured) return;
+    const t = window.setTimeout(() => {
+      autoTested.current = change;
+      runTest();
+    }, AUTO_TEST_MS);
+    return () => window.clearTimeout(t);
+  }, [change, talks, reachable, configured, runTest]);
+  // A sign-in that came through is a change too.
+  const signingIn = local ? !!login?.pending : !!gpt?.pending;
+  const asked = useRef(false);
+  useEffect(() => {
+    if (signingIn) asked.current = true;
+    else if (asked.current && connected) {
+      asked.current = false;
+      touched();
+    }
+  }, [signingIn, connected, touched]);
 
   // While the browser sign-in is open, read the account until it comes back.
   useEffect(() => {
@@ -284,7 +344,9 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const reload = useCallback<SettingsCtxValue['reload']>((what) => {
     if (what === 'models') loadModels();
     if (what === 'diag') refresh();
-  }, [loadModels, refresh]);
+    if (what === 'runtime') void loadRuntime();
+  }, [loadModels, refresh, loadRuntime]);
+  const useAppLogin = runtime?.error === 'native_login_required' ? () => saveRuntime({ auth_source: 'product_login' }).then(setRuntime) : undefined;
 
   const ctx = useMemo<SettingsCtxValue>(
     () => ({
@@ -296,7 +358,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
       item: null,
       caps: bridge.capabilities,
       native,
-      runtime: null,
+      runtime: runtime && runtimeView(runtime),
       runtimeChecking: false,
       recheckRuntime: async () => null,
       models,
@@ -310,13 +372,11 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
       // No row the guide reuses leaves for another page.
       goPage: () => {},
     }),
-    [guideModel, agentdOff, demo, bridge, native, models, view, reload, perms, recheckPerms, goRow],
+    [guideModel, agentdOff, demo, bridge, native, runtime, models, view, reload, perms, recheckPerms, goRow],
   );
 
-  // A saved kernel the list does not hold: an ACP agent is named by its registry id, having no other name here.
-  const missing = () => i18next.t('onboarding:kernel.missing', { name: kernel.startsWith('acp:') ? kernel.slice(4) : (KERNEL_LABEL[kernel] ?? kernel) });
   const service = local
-    ? (kernels.find((k) => kernelId(k) === kernel)?.name ?? (kernelsRead ? missing() : i18next.t('onboarding:kernel.reading')))
+    ? (kernels?.find((k) => kernelId(k) === kernel)?.name ?? KERNEL_LABEL[kernel] ?? kernel.replace(/^acp:/, ''))
     : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, backendStatus, accountError, talks, connected, configured, blocker, test, runTest, kernels, kernel, pickKernel, service, retryAgentd };
+  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, runTest, touched, kernels, kernel, pickKernel, kernelError, signsIn, useAppLogin, service, retryAgentd };
 }

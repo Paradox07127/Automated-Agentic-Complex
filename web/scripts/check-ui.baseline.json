@@ -399,13 +399,16 @@
     "fontPx": 1,
     "space": 1
   },
+  "src/pages/onboarding/Choices.tsx": {
+    "btn": 1
+  },
   "src/pages/onboarding/GuideCard.module.css": {
     "fontPx": 5,
     "space": 4
   },
   "src/pages/onboarding/Page.module.css": {
     "fontPx": 2,
-    "space": 17
+    "space": 15
   },
   "src/pages/onboarding/Steps.module.css": {
     "fontPx": 9,

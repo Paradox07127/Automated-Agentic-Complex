@@ -1,22 +1,38 @@
 import { useTranslation } from 'react-i18next';
-import { Select } from '../../ui';
+import type { VisualStateKey } from '../../domain/states';
+import { KERNEL_LABEL } from '../settings/fields';
 import { labelOf } from '../settings/registry';
-import { SetRow } from '../settings/SetRow';
+import { Choices, type Choice } from './Choices';
 import { backendReachable } from './useGuideBackend';
-import { kernelId, type GuideSettings } from './useGuideSettings';
+import { kernelId, type GuideSettings, type LocalKernel } from './useGuideSettings';
 
-/** 内核: Pi inside the app, or a kernel the user already signed in to on this machine; only when there is such a kernel. */
+const LOCAL: ReadonlyArray<Pick<LocalKernel, 'backend' | 'acp_agent' | 'name'>> = [
+  { backend: 'codex', acp_agent: null, name: KERNEL_LABEL.codex! },
+  { backend: 'claude', acp_agent: null, name: KERNEL_LABEL.claude! },
+  { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness' },
+];
+const TONE: Record<LocalKernel['state'], VisualStateKey> = { ready: 'ok', signed_out: 'waiting', unsupported: 'stopped', missing: 'stopped' };
+
+/** 内核: Pi inside the app and the three kernels it can drive on this machine, each with whether it can be used; the picked one's is read
+ *  live, as a sign-in in the app does not show in this machine's own. */
 export function KernelRow({ g }: { g: GuideSettings }) {
   const { t } = useTranslation('onboarding');
   const { kernels, kernel, pickKernel } = g;
-  if (kernels.length === 0 && kernel === 'pi') return null;
-  const options: Array<{ value: string; label: string }> = [{ value: 'pi', label: t('kernel.pi') }, ...kernels.map((k) => ({ value: kernelId(k), label: t('kernel.local', { name: k.name }) }))];
+  const state = (k: LocalKernel['state']) => ({ tone: TONE[k], text: t(`kernel.state.${k}`) });
+  const options: Choice[] = [
+    { value: 'pi', label: t('kernel.pi'), state: g.piConnected ? state('ready') : { tone: 'waiting', text: t('kernel.needsAccount') } },
+    ...LOCAL.map((k) => {
+      const id = kernelId(k);
+      const found = kernels?.find((x) => kernelId(x) === id);
+      const now = id === kernel && g.connected ? 'ready' : id === kernel && g.signsIn ? 'signed_out' : found?.state;
+      return {
+        value: id,
+        label: k.name,
+        state: now ? state(now) : { tone: 'idle' as const, text: t(kernels === null ? 'kernel.checking' : 'kernel.unread') },
+        disabled: now !== 'ready' && now !== 'signed_out',
+      };
+    }),
+  ];
   if (!options.some((o) => o.value === kernel)) options.push({ value: kernel, label: g.service ?? kernel });
-  return (
-    <SetRow
-      id="kernel"
-      title={labelOf('kernel')}
-      control={<Select label={labelOf('kernel')} value={kernel} options={options} disabled={!backendReachable(g.backendStatus)} onChange={pickKernel} />}
-    />
-  );
+  return <Choices label={labelOf('kernel')} value={kernel} options={options} disabled={!backendReachable(g.backendStatus)} onChange={pickKernel} />;
 }

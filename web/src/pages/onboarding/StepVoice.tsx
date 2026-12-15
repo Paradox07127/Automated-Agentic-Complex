@@ -1,18 +1,17 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CharacterEntry } from '../../bridge';
-import { saveVoiceToken } from '../../bridge/agentd';
 import { hotkeyText, micOnlyText, pttKeyText, systemSettingsText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
-import { voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
+import { downloadSize, ttsText, voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
+import type { WireVoiceBase } from '../../domain/wire';
+import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
-import { failure } from '../settings/api';
 import { loadPendingRestart } from '../settings/pendingRestart';
 import { useSettings } from '../settings/ctx';
 import { capsOf } from '../settings/groups/Keys';
-import { VoiceTestRow } from '../settings/groups/SpeakService';
-import { Btn, Field } from '../../ui';
-import { GameSeg, StatusLamp } from '../../ui/game';
+import { Btn } from '../../ui';
+import { GameSeg, LoadBar, StatusLamp } from '../../ui/game';
 import { Dis, KeyCell } from '../settings/kit';
 import { PERM_TIP, type PermRow } from '../settings/perms';
 import { labelOf } from '../settings/registry';
@@ -20,33 +19,82 @@ import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
 import band from '../settings/band.module.css';
 import { GUIDE_PERMS, type GuideSettings } from './useGuideSettings';
+import styles from './Steps.module.css';
+import type { GuideVoice } from './useGuideVoice';
 import { Frame } from './Steps';
 
-/** 角色的声音: 语音输出 with whether it is read out, the provider in use and its state, and the service's token and test; a character
- *  without a voice says so instead. The provider is picked in the settings' 服务. */
-function HerVoice({ her }: { her: CharacterEntry | null }) {
+/** How far the base model is, as a lamp. */
+export function baseText(b: WireVoiceBase): [VisualStateKey, string] {
+  if (b.state === 'ready') return ['ok', i18next.t('onboarding:voice.baseReady')];
+  if (b.state === 'failed') return ['broken', ttsText(`base_failed:${b.reason ?? ''}`)];
+  if (b.state === 'absent') return ['waiting', i18next.t('domain:voice.baseAbsent')];
+  return ['waiting', i18next.t('onboarding:voice.baseLoading', { percent: Math.round((b.fraction ?? 0) * 100) })];
+}
+
+/** The built-in engine's base model: its size and 下载, the running download and 取消, then whether she can be heard. */
+function ModelRow({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
   const { t } = useTranslation(['onboarding', 'common']);
-  const { model, agentdOff, diag, reload } = useSettings();
-  // The token is sent to agentd and never read back; /diag/state says whether one is saved.
-  const [token, setToken] = useState('');
+  const b = v.base!;
+  const loading = b.state === 'downloading' || b.state === 'verifying';
+  const size = downloadSize(b.bytes_total);
+  return (
+    <SetRow
+      id="voiceModel"
+      title={t('voice.model')}
+      desc={
+        loading ? t('voice.progress', { done: downloadSize(b.bytes_done ?? 0), total: size })
+          : b.state === 'absent' ? t('voice.baseOffer', { size })
+          : b.state === 'failed' ? baseText(b)[1]
+          : v.test.state === 'bad' ? v.test.text
+          : her ? undefined : t('voice.waitsForCharacter')
+      }
+      descTone={b.state === 'failed' || v.test.state === 'bad' ? 'bad' : undefined}
+      control={
+        loading ? (
+          <>
+            <span className={styles.load}>
+              <LoadBar fraction={b.fraction ?? 0} variant="port" label={t('voice.model')} />
+              <span>{Math.round((b.fraction ?? 0) * 100)}%</span>
+            </span>
+            <Btn onClick={v.cancel}>{t('common:actions.cancel')}</Btn>
+          </>
+        ) : b.state === 'ready' ? (
+          her ? <TestControl v={v} idle={baseText(b)} /> : <StatusLamp size="sm" state="ok" label={baseText(b)[1]} />
+        ) : (
+          <Btn onClick={v.download}>{b.state === 'failed' ? t('common:actions.retry') : t('voice.download')}</Btn>
+        )
+      }
+    />
+  );
+}
+
+/** 测试 with its result beside it; a failure is the row's line. */
+function TestControl({ v, idle }: { v: GuideVoice; idle?: [VisualStateKey, string] | undefined }) {
+  const { t } = useTranslation('onboarding');
+  const { agentdOff } = useSettings();
+  const [tone, text] = v.test.state === 'ok' ? (['ok', v.test.text] as const) : v.test.state === 'testing' ? (['waiting', t('voice.testing')] as const) : (idle ?? [undefined, '']);
+  return (
+    <>
+      {tone && v.test.state !== 'bad' && <StatusLamp size="sm" state={tone} label={text} />}
+      <Btn loading={v.test.state === 'testing'} disabled={agentdOff} disabledReason={t('backend.offline')} onClick={v.runTest}>
+        {t('chat.test')}
+      </Btn>
+    </>
+  );
+}
+
+/** 角色的声音: whether replies are read out, then the built-in engine's model, or another provider's state and test; a character without a
+ *  voice says so instead. The provider is picked in the settings' 服务. */
+function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
+  const { t } = useTranslation('onboarding');
+  const { model, diag } = useSettings();
   if (her && !her.voice)
     return <SetRow id="tts" title={t('voice.readsAloud', { name: her.name })} desc={t('voice.silentDesc')} control={<Dis>{t('voice.noVoice', { name: her.name })}</Dis>} />;
   const provider = diag.voiceSource?.provider ?? 'none';
-  const service = provider === 'remote-ws';
   const voice = diag.voice;
-  const saveToken = () =>
-    void saveVoiceToken(token.trim()).then(
-      () => {
-        setToken('');
-        reload('diag');
-        model.notify({ message: t('voice.tokenSaved'), severity: 'success' });
-      },
-      (e: unknown) => model.notify({ message: t('voice.tokenFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
-    );
   const mute = model.value('mute');
-  const verdict = voice && mute === false ? voiceVerdict(voice, provider, null) : null;
+  const verdict = !v.base && voice && mute === false ? voiceVerdict(voice, provider, null) : null;
   const lamp = voice ? voiceLamp(voice, null) : null;
-  const name = voiceSource(provider);
   // An interface switch saved in the settings runs only after a backend restart; an agentd started since runs it.
   const switched = loadPendingRestart().voiceProvider;
   const waiting = switched !== undefined && (diag.agentdStartedAt == null || switched.at >= diag.agentdStartedAt);
@@ -55,10 +103,9 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
       <SetRow
         id="mute"
         title={labelOf('mute')}
-        desc={t('voice.muteDesc')}
         control={
           <>
-            {/* A fault shows once, on 语音合成's row. */}
+            {/* A fault shows once, on the row below. */}
             {verdict && verdict[0] !== 'broken' && <StatusLamp size="sm" state={verdict[0]} label={verdict[1]} />}
             <GameSeg variant="setting"
               label={labelOf('mute')}
@@ -67,41 +114,27 @@ function HerVoice({ her }: { her: CharacterEntry | null }) {
                 { value: 'false', label: t('voice.aloud') },
                 { value: 'true', label: t('voice.textOnly') },
               ]}
-              onChange={(v) => model.set('mute', v === 'true')}
+              onChange={(x) => model.set('mute', x === 'true')}
             />
           </>
         }
       />
-      <SetRow
-        id="tts"
-        title={labelOf('tts')}
-        desc={
-          <>
-            {name && <span>{name}</span>} {lamp && <StatusLamp size="sm" state={lamp[0]} label={lamp[1]} />}
-          </>
-        }
-        descTone={lamp?.[0] === 'broken' ? 'bad' : undefined}
-        info={t('voice.providerInfo')}
-        control={null}
-      />
-      {service && (
+      {v.base ? (
+        <ModelRow v={v} her={her} />
+      ) : (
         <SetRow
-          id="ttsToken"
-          title={t('voice.token')}
-          desc={diag.voiceTokenSet ? t('voice.tokenSet') : t('voice.tokenUnset')}
-          info={t('voice.tokenInfo')}
-          indent
-          control={
+          id="tts"
+          title={labelOf('tts')}
+          desc={
             <>
-              <Field type="password" label={t('voice.token')} placeholder={t('voice.pasteToken')} value={token} disabled={agentdOff} onChange={setToken} />
-              <Btn disabled={agentdOff || !token.trim()} onClick={saveToken}>
-                {t('common:actions.save')}
-              </Btn>
+              {voiceSource(provider)} {lamp && <StatusLamp size="sm" wrap state={lamp[0]} label={v.test.state === 'bad' ? v.test.text : lamp[1]} />}
             </>
           }
+          descTone={lamp?.[0] === 'broken' ? 'bad' : undefined}
+          info={t('voice.providerInfo')}
+          control={provider !== 'none' && !waiting && <TestControl v={v} />}
         />
       )}
-      {provider !== 'none' && <VoiceTestRow token={token} waiting={waiting} indent />}
     </>
   );
 }
@@ -201,16 +234,16 @@ function YourVoice() {
   );
 }
 
-/** 03 声音: her voice and yours; the whole step folds while 和她对话 or the voice plug-in is off. */
-export function StepVoice({ g, her }: { g: GuideSettings; her: CharacterEntry | null }) {
+/** 声音: her voice and yours; the whole step folds while 和她对话 or the voice plug-in is off. */
+export function StepVoice({ g, v, her }: { g: GuideSettings; v: GuideVoice; her: CharacterEntry | null }) {
   const { t } = useTranslation('onboarding');
   const voice = usePlugins().voice;
   return (
-    <Frame n={3}>
+    <Frame n={4}>
       {g.talks && voice ? (
         <>
           <SetSection title={t('voice.hers')}>
-            <HerVoice her={her} />
+            <HerVoice v={v} her={her} />
           </SetSection>
           <SetSection title={t('voice.yours')} right={micOnlyText()}>
             <YourVoice />

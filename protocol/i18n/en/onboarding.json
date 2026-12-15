@@ -37,6 +37,11 @@
     "notRestarted": "The background service hasn’t finished restarting. Account settings are read-only for now; click “Reconnect” later."
   },
   "steps": {
+    "welcome": {
+      "label": "Welcome",
+      "title": "Welcome to Agentic Complex",
+      "lead": "Pick a display language, then set up your Operator, chat and voice. You can skip any step and finish it later in Settings."
+    },
     "char": {
       "label": "Operator",
       "title": "Choose an Operator",
@@ -45,7 +50,7 @@
     "chat": {
       "label": "Chat",
       "title": "Connect a Model Account",
-      "lead": "Connect a model account to chat and keep memories."
+      "lead": "Pick an AI Engine and sign in to chat. Your choice is tested automatically, which uses a little of your account’s quota. You can also skip this."
     },
     "voice": {
       "label": "Voice",
@@ -59,9 +64,15 @@
   },
   "kernel": {
     "pi": "Pi (Built-in)",
-    "local": "{{name}} (on this computer)",
-    "reading": "Loading…",
-    "missing": "{{name}} (on this computer, not found)"
+    "state": {
+      "ready": "Ready",
+      "signed_out": "Signed out",
+      "unsupported": "Unsupported version",
+      "missing": "Not installed"
+    },
+    "checking": "Checking…",
+    "unread": "Not read",
+    "needsAccount": "Needs an account"
   },
   "char": {
     "roster": "Roster",
@@ -70,7 +81,8 @@
     "rosterLabel": "Operator roster",
     "selected": "Selected: {{name}}",
     "hasVoice": "Has a voice: replies can be read aloud",
-    "noVoice": "No voice included: replies are shown as text"
+    "noVoice": "No voice included: replies are shown as text",
+    "qualityDesc": "Chosen for this computer’s graphics card; lower it if things stutter"
   },
   "desk": {
     "unread": "Desktop status not read yet",
@@ -83,7 +95,6 @@
     "keyTooShort": "The API key is too short, so it wasn’t saved",
     "keySaved": "API key saved",
     "keyFailed": "Couldn’t save the API key: {{reason}}",
-    "svcDesc": "For the Pi engine; Codex and Claude Code sign in with their own accounts",
     "keyStoredWin": "Sent only to the background service and stored encrypted in the system credential store; never shown again",
     "keyStoredMac": "Sent only to the background service and stored encrypted in the system keychain; never shown again",
     "keyNotSaved": "Not saved yet",
@@ -94,7 +105,7 @@
     "accountReading": "Reading the account settings",
     "readOnly": "{{notice}}; account settings are read-only for now",
     "reconnect": "Reconnect",
-    "fold": "Model provider, account, connection test",
+    "fold": "AI Engine, account, model, connection test",
     "testing": "Testing connection…",
     "untested": "Not tested yet",
     "notConnected": "Not connected",
@@ -102,7 +113,8 @@
     "testHint": "Send a test request to check the model connection",
     "connectToTest": "Connect an account before testing",
     "connectFirst": "Connect an account first",
-    "test": "Test"
+    "test": "Test",
+    "modelsFailed": "Couldn’t read the model list; type a model ID instead: {{reason}}"
   },
   "blocker": {
     "missing_key": "No API key entered or account signed in yet",
@@ -129,24 +141,27 @@
     "readsAloud": "{{name}} Reads Replies Aloud",
     "silentDesc": "An Operator without a voice stays silent and doesn’t switch to system speech",
     "noVoice": "{{name}} has no voice; text only",
-    "tokenSaved": "Token saved",
-    "tokenFailed": "Couldn’t save the token: {{reason}}",
-    "muteDesc": "With text only, replies still come, just not read aloud",
     "aloud": "Read Aloud",
     "textOnly": "Text Only",
     "providerInfo": "All Operators share one provider, chosen in Settings › Features › Voice.",
-    "token": "Token",
-    "tokenSet": "Saved; paste a new token to replace it",
-    "tokenUnset": "Not saved yet",
-    "tokenInfo": "The token goes only to the background service and is never shown again; changing the service address deletes the old token.",
-    "pasteToken": "Paste token",
     "noKey": "No new key was recorded; “{{label}}” is unchanged",
     "keyTaken": "{{key}} is already used by “{{other}}”; “{{label}}” is unchanged",
     "recordFailed": "Couldn’t record the shortcut for “{{label}}”. Please try again.",
     "pttKeyWin": "Only this shortcut can use Right Ctrl (or Right Alt) on its own",
     "pttKeyMac": "Only this shortcut can use {{key}} on its own",
     "noHotkeys": "Global shortcuts aren’t supported on this platform",
-    "change": "Change"
+    "change": "Change",
+    "model": "Voice Model",
+    "baseOffer": "About {{size}}; makes speech on this computer",
+    "download": "Download",
+    "baseReady": "Downloaded",
+    "baseLoading": "Downloading the voice model {{percent}}%",
+    "progress": "{{done}} of {{total}} downloaded",
+    "waitsForCharacter": "Tested once you import an Operator",
+    "testing": "Testing…",
+    "testOk": "Speech works │ took {{seconds}} s",
+    "downloadFailed": "Couldn’t start downloading the voice model: {{reason}}",
+    "cancelFailed": "Couldn’t cancel the download: {{reason}}"
   },
   "perm": {
     "state": {

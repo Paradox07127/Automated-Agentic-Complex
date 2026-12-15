@@ -24,7 +24,7 @@ test('跳过引导 asks on white paper; Esc keeps the guide', async ({ page }) =
 
 test('1024: a long package name in the import progress ends in an ellipsis and the block stays inside the guide', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 700 });
-  const guide = await open(page);
+  const guide = await open(page, 'demo=char');
   await guide.getByRole('button', { name: '导入角色包 导入' }).click();
   // The fake check finds five packages; the new one with the long name installs first.
   await page.getByRole('dialog').getByRole('button', { name: '导入 2 个' }).click();
@@ -40,17 +40,17 @@ test('1024: a long package name in the import progress ends in an ellipsis and t
 
 test('Q and E step through the cells', async ({ page }) => {
   const guide = await open(page, 'demo=chat-ok');
-  await expect(guide).toHaveAttribute('data-step', '2');
+  await expect(guide).toHaveAttribute('data-step', '3');
   await page.keyboard.press('q');
-  await expect(guide).toHaveAttribute('data-step', '1');
-  await page.keyboard.press('e');
   await expect(guide).toHaveAttribute('data-step', '2');
+  await page.keyboard.press('e');
+  await expect(guide).toHaveAttribute('data-step', '3');
 });
 
 test('onboarding: the step card sits beside the media frame, no paging arrows', async ({ page }) => {
   await page.goto('main.html#/onboarding?demo=chat&still=1');
   const guide = page.locator('[data-page="onboarding"]');
-  await expect(page.getByRole('tab', { name: '02 对话' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: '03 对话' })).toHaveAttribute('aria-selected', 'true');
   const card = await guide.getByRole('heading', { level: 1 }).boundingBox();
   const frame = await guide.locator('[data-stub="GameFrame"]').boundingBox();
   expect(card!.x + card!.width).toBeLessThan(frame!.x);

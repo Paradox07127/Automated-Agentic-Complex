@@ -16,10 +16,11 @@ import { contourUrl } from './contour';
 import { backendIndicator, STEPS, STEP_IDS } from './copy';
 import { GuideCard } from './GuideCard';
 import { MediaIn, Primary, useGuideMotion } from './guideMotion';
-import { Frame, StepChar, StepChat, StepDone } from './Steps';
+import { Frame, StepChar, StepChat, StepDone, StepWelcome } from './Steps';
 import { StepVoice } from './StepVoice';
 import { stepMarks } from './marks';
 import { GUIDE_PERMS, useGuideSettings, type GuideSettings } from './useGuideSettings';
+import { useGuideVoice } from './useGuideVoice';
 import { useOnboarding, type Onboarding } from './useOnboarding';
 import styles from './Page.module.css';
 
@@ -34,13 +35,13 @@ export function OnboardingPage() {
     (id: string) => {
       const kind = id === 'perms' ? GUIDE_PERMS[0] : GUIDE_PERMS.find((k) => k === id);
       if (!kind) return;
-      if (step !== 3) void run('goto', (ops) => ops.goto(3));
+      if (step !== 4) void run('goto', (ops) => ops.goto(4));
       setSeek(kind);
     },
     [run, step],
   );
   useEffect(() => {
-    if (!seek || step !== 3) return;
+    if (!seek || step !== 4) return;
     const row = document.querySelector(`[data-row="${seek}"]`);
     if (!row) return;
     row.scrollIntoView?.({ block: 'center' });
@@ -69,9 +70,10 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   // Her voice and 按住说话 work only with 对话 and the voice plug-in on.
   const plugins = usePlugins();
   const voiceOn = g.talks && plugins.voice;
+  const v = useGuideVoice(g, voiceOn, o.current?.voice === true);
   const chatReady = !g.talks || g.configured || g.test.state === 'ok';
   const marks = s ? stepMarks(s, { chat: !chatReady, voice: voiceOn && missing.length > 0 }) : null;
-  const canNext = step === 1 ? roster > 0 : step === 2 ? chatReady : step === 3;
+  const canNext = step === 2 ? roster > 0 : step === 3 ? chatReady : step < 5;
   const live = !!s && !s.done;
 
   // The panel opens once the state is read; later page turns replay its entrance faster.
@@ -132,25 +134,25 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
         <Frame n={1}>{o.loadError ? <ErrBar message={o.loadError} onRetry={o.reload} /> : <Loading tip={t('page.loading')} />}</Frame>
       </section>
     );
-  else if (step === 4) body = <StepDone o={o} g={g} missing={missing} goto={goto} />;
+  else if (step === 5) body = <StepDone o={o} g={g} v={v} missing={missing} goto={goto} />;
   else
     body = (
       <section className={styles.step} data-step={step}>
         <GuideCard n={step} title={t(`steps.${C.id}.title`)} lead={C.id === 'done' ? undefined : t(`steps.${C.id}.lead`)} />
-        {step === 1 ? <StepChar o={o} /> : step === 2 ? <StepChat g={g} /> : <StepVoice g={g} her={o.current} />}
+        {step === 1 ? <StepWelcome /> : step === 2 ? <StepChar o={o} /> : step === 3 ? <StepChat g={g} /> : <StepVoice g={g} v={v} her={o.current} />}
       </section>
     );
 
   // 下一步 always goes on; a step it leaves unfinished is passed as skipped and listed on 完成.
   let right = null;
-  if (live && step < 4)
+  if (live && step < 5)
     right = (
       <Primary>
         <YellowKey label={t('common:actions.next')} micro="Next" icon="chev" busy={o.busy === 'advance'} onClick={() => advance(!canNext)} />
       </Primary>
     );
   // 完成 is the one way out: it closes the guide onto the main window.
-  if (live && step === 4)
+  if (live && step === 5)
     right = (
       <Primary>
         <YellowKey label={t('common:actions.finish')} micro="Done" icon="check" busy={o.busy === 'complete'} onClick={() => complete('home')} />
@@ -186,7 +188,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
                   <StatusLamp state={lamp.tone} label={lamp.text} onDark />
                 </span>
               )}
-              {step !== 4 && (
+              {step !== 5 && (
                 <Btn disabled={!live} onClick={askSkip}>
                   {t('page.skipGuide')}
                 </Btn>

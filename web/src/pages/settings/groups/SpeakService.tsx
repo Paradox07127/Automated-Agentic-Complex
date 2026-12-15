@@ -9,7 +9,7 @@ import { SERVICE_NAME } from '../servicesDraft';
 import { SetRow } from '../SetRow';
 
 /** POST /voice/test `reason` → what the test row says. */
-function voiceTestFailure(reason: string | null): string {
+export function voiceTestFailure(reason: string | null): string {
   const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
   if (reason === 'http_401') return i18next.t('settingsGroups:shared.testFail.badToken');
   if (status) return i18next.t('settingsGroups:shared.testFail.httpStatus', { status });
@@ -18,9 +18,9 @@ function voiceTestFailure(reason: string | null): string {
   return i18next.t('settingsGroups:shared.testFail.other');
 }
 
-/** 测试连接 of the voice provider in use (settings and the guide), with `token` when one is on screen. `pending`: the card has a
+/** 测试连接 of the voice provider in use, with `token` when one is on screen. `pending`: the card has a
  *  draft, so the running address is not the one shown; `waiting`: the interface shown runs only after a backend restart. */
-export function VoiceTestRow({ token, pending = false, waiting = false, indent }: { token: string; pending?: boolean; waiting?: boolean; indent?: boolean }) {
+function VoiceTestRow({ token, pending = false, waiting = false }: { token: string; pending?: boolean; waiting?: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, diag } = useSettings();
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
@@ -41,7 +41,6 @@ export function VoiceTestRow({ token, pending = false, waiting = false, indent }
     <SetRow
       id="ttsTest"
       title={t('shared.testConnection')}
-      indent={indent}
       control={
         <>
           {waiting ? (

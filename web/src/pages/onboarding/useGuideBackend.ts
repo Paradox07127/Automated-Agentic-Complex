@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getBridge } from '../../bridge';
 import { AgentdCallError, BRIDGE_REFUSED } from '../../bridge/agentd';
 import { readDiagState } from '../../data/diag';
 import type { WireDiagState } from '../../domain';
@@ -24,7 +25,8 @@ function failedCheck(error: unknown): GuideBackendStatus {
   return 'diagnosticsError';
 }
 
-/** The onboarding surface has no feed connection; it polls diagnostics. */
+/** The onboarding surface has no feed connection; it polls diagnostics, again at each change of agentd's process the shell reports
+ *  (the first imported character restarts it). */
 export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccount: boolean) => void) {
   const [status, setStatus] = useState<GuideBackendStatus>('checking');
   const [diag, setDiag] = useState<WireDiagState | null>(null);
@@ -102,6 +104,18 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
     if (statusNow.current !== 'restarting') run(restartFrom.current, true);
   }, [run]);
   const waitForRestart = useCallback((before: number | null) => run(before), [run]);
+
+  const agentd = useRef<string | null>(null);
+  useEffect(
+    () =>
+      getBridge().app.onRuntime((s) => {
+        const p = s.processes.agentd;
+        const now = `${p.state}:${p.pid}`;
+        if (agentd.current !== null && agentd.current !== now) refresh();
+        agentd.current = now;
+      }),
+    [refresh],
+  );
 
   return { status, diag, refresh, retry, waitForRestart };
 }

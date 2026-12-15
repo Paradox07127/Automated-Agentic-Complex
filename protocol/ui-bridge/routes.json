@@ -196,7 +196,7 @@
   {"method": "POST", "path": "/character/acp/install", "class": "write", "surfaces": ["main"], "plugin": "harness_bridge"},
   {"method": "POST", "path": "/character/login/start", "class": "write", "surfaces": ["main", "onboarding"]},
   {"method": "POST", "path": "/character/login/cancel", "class": "write", "surfaces": ["main", "onboarding"]},
-  {"method": "POST", "path": "/character/login/logout", "class": "write", "surfaces": ["main"]},
+  {"method": "POST", "path": "/character/login/logout", "class": "write", "surfaces": ["main", "onboarding"]},
   {"method": "POST", "path": "^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$", "class": "write", "surfaces": ["main", "stack"], "plugin": "personal_agent"},
   {"method": "POST", "path": "/agent/goals", "class": "write", "surfaces": ["main"], "plugin": "personal_agent"},
   {"method": "POST", "path": "^/agent/goals/([a-f0-9]{32})$", "class": "write", "surfaces": ["main"], "plugin": "personal_agent"},

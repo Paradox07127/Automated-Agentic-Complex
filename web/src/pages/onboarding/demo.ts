@@ -1,5 +1,6 @@
 import type { BridgeError, CharacterEntry, OnboardingOps, PermissionKind, PermissionState, SettingValue } from '../../bridge';
 import type { DemoState } from '../../shell/demo';
+import type { WireRuntimePublic, WireVoiceBase } from '../../domain/wire';
 import type { WireModelSettings } from '../settings/wire';
 import type { LocalKernel } from './useGuideSettings';
 
@@ -7,12 +8,13 @@ import type { LocalKernel } from './useGuideSettings';
 
 /** The step each view opens on; the steps before it count as passed. */
 const STEP: Record<string, number> = {
-  chat: 2, 'chat-ok': 2, 'chat-off': 2, 'chat-key': 2, 'chat-local': 2, 'agentd-off': 2,
-  voice: 3, 'voice-novoice': 3, 'voice-granted': 3,
-  done: 4,
+  char: 2, 'char-empty': 2,
+  chat: 3, 'chat-ok': 3, 'chat-off': 3, 'chat-key': 3, 'chat-local': 3, 'chat-login': 3, 'agentd-off': 3,
+  voice: 4, 'voice-loading': 4, 'voice-nochar': 4, 'voice-novoice': 4, 'voice-granted': 4,
+  done: 5, 'done-todo': 5,
 };
 
-const CONNECTED = new Set(['chat-ok', 'voice', 'voice-novoice', 'voice-granted', 'done']);
+const CONNECTED = new Set(['chat-ok', 'voice', 'voice-loading', 'voice-nochar', 'voice-novoice', 'voice-granted', 'done']);
 
 /** The fake bridge's guide per `?demo=` / `?state=`. */
 export function demoOps(base: OnboardingOps, demo: string | null, state: DemoState | null): OnboardingOps {
@@ -38,9 +40,12 @@ export function demoOps(base: OnboardingOps, demo: string | null, state: DemoSta
 /** The view's agentd: down on agentd-off. */
 export const demoAgentdOff = (demo: string | null) => demo === 'agentd-off';
 
-/** The view's saved values: 和她对话 off on chat-off, on elsewhere. */
+/** The views on a kernel of this machine. */
+const LOCAL = new Set(['chat-local', 'chat-login']);
+
+/** The view's saved values: 和她对话 off on chat-off, on elsewhere; the other kernels' plug-in on where one is picked. */
 export function demoSaved(demo: string | null, saved: Record<string, SettingValue>): Record<string, SettingValue> {
-  return { ...saved, 'plugins.light_ai': demo !== 'chat-off', mute: false, tts: 'local' };
+  return { ...saved, 'plugins.light_ai': demo !== 'chat-off', 'plugins.harness_bridge': LOCAL.has(demo ?? ''), mute: false, tts: 'local' };
 }
 
 /** The view's account: one ChatGPT sign-in with a model once connected, none before; DeepSeek without a key on chat-key. */
@@ -57,14 +62,28 @@ export function demoModels(demo: string | null, m: WireModelSettings): WireModel
   };
 }
 
-/** The view's kernels signed in on this machine: Codex and DeepSeek Harness on chat-local. */
+/** The view's kernels on this machine: Claude Code signed out, DeepSeek Harness not installed; Codex signed out too on chat-login. */
 export function demoKernels(demo: string | null, found: LocalKernel[]): LocalKernel[] {
-  return demo === 'chat-local'
-    ? [
-        { backend: 'codex', acp_agent: null, name: 'Codex', version: '0.130.0' },
-        { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null },
-      ]
-    : found;
+  if (found.length) return found;
+  return [
+    { backend: 'codex', acp_agent: null, name: 'Codex', version: '0.130.0', state: demo === 'chat-login' ? 'signed_out' : 'ready' },
+    { backend: 'claude', acp_agent: null, name: 'Claude Code', version: '2.1.0', state: 'signed_out' },
+    { backend: 'acp', acp_agent: 'deepseek-harness', name: 'DeepSeek Harness', version: null, state: 'missing' },
+  ];
+}
+
+/** The view's kernel: Codex, not signed in on chat-login. */
+export function demoRuntime(demo: string | null, r: WireRuntimePublic): WireRuntimePublic {
+  if (demo !== 'chat-login') return r;
+  return { ...r, auth_source: 'product_login', ready: false, error: 'product_login_required', product_login: { pending: null, error: null, detail: null, accounts: { codex: { signed_in: false, email: null, plan: null } } } };
+}
+
+/** The view's base model: 35 % there on voice-loading, all of it on voice-granted and done, else not downloaded. */
+export function demoVoiceBase(demo: string | null, found: WireVoiceBase | null): WireVoiceBase | null {
+  if (found) return found;
+  const bytes_total = 2_636_117_526;
+  if (demo === 'voice-loading') return { state: 'downloading', fraction: 0.35, bytes_done: bytes_total * 0.35, bytes_total, reason: null };
+  return { state: demo === 'voice-granted' || demo === 'done' ? 'ready' : 'absent', fraction: null, bytes_done: null, bytes_total, reason: null };
 }
 
 /** The view's permissions: on voice the microphone refused and input monitoring never asked. */
@@ -74,9 +93,9 @@ export function demoPerms(demo: string | null, s: Partial<Record<PermissionKind,
   return s;
 }
 
-/** The view's roster: empty on char-empty, her voice gone on voice-novoice. */
+/** The view's roster: empty on char-empty and voice-nochar, her voice gone on voice-novoice. */
 export function demoRoster(demo: string | null, list: CharacterEntry[]): CharacterEntry[] {
-  if (demo === 'char-empty') return [];
+  if (demo === 'char-empty' || demo === 'voice-nochar') return [];
   if (demo === 'voice-novoice') return list.map((c) => (c.active ? { ...c, voice: false } : c));
   return list;
 }

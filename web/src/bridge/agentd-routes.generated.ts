@@ -219,7 +219,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/character/acp/install', templates: ['/character/acp/install'], class: 'write', surfaces: ['main'], plugin: 'harness_bridge' },
   { method: 'POST', path: '/character/login/start', templates: ['/character/login/start'], class: 'write', surfaces: ['main', 'onboarding'] },
   { method: 'POST', path: '/character/login/cancel', templates: ['/character/login/cancel'], class: 'write', surfaces: ['main', 'onboarding'] },
-  { method: 'POST', path: '/character/login/logout', templates: ['/character/login/logout'], class: 'write', surfaces: ['main'] },
+  { method: 'POST', path: '/character/login/logout', templates: ['/character/login/logout'], class: 'write', surfaces: ['main', 'onboarding'] },
   { method: 'POST', path: '^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$', templates: ['/agent/interactions/:interaction_id/answer', '/agent/interactions/:interaction_id/dismiss', '/agent/interactions/:interaction_id/continue'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent' },
   { method: 'POST', path: '/agent/goals', templates: ['/agent/goals'], class: 'write', surfaces: ['main'], plugin: 'personal_agent' },
   { method: 'POST', path: '^/agent/goals/([a-f0-9]{32})$', templates: ['/agent/goals/:goal_id'], class: 'write', surfaces: ['main'], plugin: 'personal_agent' },

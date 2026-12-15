@@ -115,7 +115,10 @@ export const setObservationPaused = (minutes: number) =>
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
 
-/** Downloads the TTS base model again after a failure (main and stack). */
+/** How far the TTS base model is; 404 unless the built-in engine is in use. */
+export const readVoiceBase = () => get<WireVoiceBase>('/voice/base');
+
+/** Starts the TTS base model's download, going on from what an earlier one left. */
 export const retryVoiceBase = () => post<WireVoiceBase>('/voice/base/retry');
 
 /** Stops the TTS base model's download; it reads as not downloaded again (main and stack). */

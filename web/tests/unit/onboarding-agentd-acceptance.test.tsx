@@ -60,12 +60,13 @@ async function guide() {
   return screen.getByRole('group', { name: '首次设置操作' });
 }
 const testButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '测试' });
+/** 测试 is not drawn while the account rows are read-only: the notice takes its place. */
+const noTest = () => screen.queryByRole('button', { name: '测试' }) === null;
 
 async function openChat() {
   await advance(0);
-  fireEvent.click(screen.getByRole('tab', { name: '02 对话' }));
+  fireEvent.click(screen.getByRole('tab', { name: '03 对话' }));
   await advance(0);
-  return testButton();
 }
 
 const focus = () => { window.dispatchEvent(new FocusEvent('focus')); };
@@ -84,9 +85,9 @@ afterEach(() => {
 describe('onboarding recovery contract', () => {
   it('keeps ordinary onboarding usable without changing bridge permissions or probing a model', async () => {
     const h = openGuide();
-    const test = await openChat();
+    await openChat();
     expect(lamp()).toBe(ok);
-    expect(isDisabled(test)).toBe(false);
+    expect(isDisabled(testButton())).toBe(false);
     expect(h.restricted).toEqual([]);
     expect(h.count('POST', '/model/test')).toBe(0);
   });
@@ -94,8 +95,8 @@ describe('onboarding recovery contract', () => {
   it('recovers in the same window and rereads account settings without a click', async () => {
     let ready = false;
     const h = openGuide({ diag: (_index, next) => ready ? next() : unavailable(), models: (_index, next) => ready ? next() : unavailable() });
-    const test = await openChat();
-    expect(isDisabled(test)).toBe(true);
+    await openChat();
+    expect(noTest()).toBe(true);
     const before = h.count('GET', '/model/settings');
     ready = true;
     await advance(1000);
@@ -121,21 +122,21 @@ describe('onboarding recovery contract', () => {
 
   it('preserves usable account settings when diagnostics responds with HTTP 500', async () => {
     const h = openGuide({ diag: () => Promise.resolve(failure(500, 'diagnostics_failed')) });
-    const test = await openChat();
+    await openChat();
     expect(h.count('GET', '/diag/state')).toBeGreaterThan(0);
     expect(lamp()).not.toBe(offline);
-    expect(isDisabled(test)).toBe(false);
+    expect(isDisabled(testButton())).toBe(false);
     expect(h.restricted).toEqual([]);
   });
 
   it('keeps unauthorized account settings read-only and avoids automatic retries for a refusal', async () => {
     const denied = () => Promise.resolve(failure(401, 'unauthorized'));
     const h = openGuide({ diag: denied, models: denied });
-    const test = await openChat();
+    await openChat();
     const before = h.count('GET', '/diag/state');
     await advance(2300);
     expect(lamp()).not.toBe(offline);
-    expect(isDisabled(test)).toBe(true);
+    expect(noTest()).toBe(true);
     expect(h.count('GET', '/diag/state')).toBe(before);
     expect(h.restricted).toEqual([]);
   });

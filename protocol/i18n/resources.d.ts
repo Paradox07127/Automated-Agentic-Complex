@@ -5247,6 +5247,11 @@ export interface Resources {
       "notRestarted": "后台服务尚未重启完成，账号配置暂为只读，可稍后点击「重新连接」"
     },
     "steps": {
+      "welcome": {
+        "label": "欢迎",
+        "title": "欢迎使用 Agentic Complex",
+        "lead": "先选界面语言，再依次设置角色、对话和声音。每一步都可以跳过，以后在「设置」里补上。"
+      },
       "char": {
         "label": "角色",
         "title": "选择角色",
@@ -5255,7 +5260,7 @@ export interface Resources {
       "chat": {
         "label": "对话",
         "title": "连接模型账号",
-        "lead": "连接模型账号后即可与角色对话并保留记忆；跳过连接仍可使用桌面陪伴。"
+        "lead": "选一个内核并登录账号，就能和角色对话。选好后会自动测试，每次用一点账号额度；也可以先跳过。"
       },
       "voice": {
         "label": "声音",
@@ -5269,9 +5274,15 @@ export interface Resources {
     },
     "kernel": {
       "pi": "Pi（内置）",
-      "local": "{{name}}（本机）",
-      "reading": "读取中…",
-      "missing": "{{name}}（本机，未找到）"
+      "state": {
+        "ready": "可用",
+        "signed_out": "未登录",
+        "unsupported": "版本不支持",
+        "missing": "未安装"
+      },
+      "checking": "检测中…",
+      "unread": "未读到",
+      "needsAccount": "需要账号"
     },
     "char": {
       "roster": "名册",
@@ -5280,7 +5291,8 @@ export interface Resources {
       "rosterLabel": "角色名册",
       "selected": "已选择 {{name}}",
       "hasVoice": "包含角色声线：可用语音输出念出回答",
-      "noVoice": "无配套声线：将以文字形式回复"
+      "noVoice": "无配套声线：将以文字形式回复",
+      "qualityDesc": "已按这台电脑的显卡选好，卡顿时可以调低"
     },
     "desk": {
       "unread": "未读取桌面状态",
@@ -5293,7 +5305,6 @@ export interface Resources {
       "keyTooShort": "API Key 太短，没有保存",
       "keySaved": "API Key 已保存",
       "keyFailed": "没有保存 API Key：{{reason}}",
-      "svcDesc": "适用于 Pi 内核；Codex 与 Claude Code 使用各自的账号登录",
       "keyStoredWin": "仅传至后台服务并加密存入系统凭据存储，不回显",
       "keyStoredMac": "仅传至后台服务并加密存入系统钥匙串，不回显",
       "keyNotSaved": "尚未保存",
@@ -5304,7 +5315,7 @@ export interface Resources {
       "accountReading": "正在读取账号配置",
       "readOnly": "{{notice}}，账号配置暂为只读",
       "reconnect": "重新连接",
-      "fold": "模型提供方、账号、测试连接",
+      "fold": "内核、账号、模型、测试连接",
       "testing": "连接测试中…",
       "untested": "尚未测试",
       "notConnected": "未连接",
@@ -5312,7 +5323,8 @@ export interface Resources {
       "testHint": "发送一条测试请求以验证模型连通性",
       "connectToTest": "请先连接账号后再测试",
       "connectFirst": "请先连接账号",
-      "test": "测试"
+      "test": "测试",
+      "modelsFailed": "没有读到模型列表，可直接填写模型 ID：{{reason}}"
     },
     "blocker": {
       "missing_key": "还没填 API Key 或登录账号",
@@ -5339,24 +5351,27 @@ export interface Resources {
       "readsAloud": "{{name}}念出回答",
       "silentDesc": "没有声线的角色不出声，也不换成系统朗读",
       "noVoice": "{{name}}没有声线，只显示文字",
-      "tokenSaved": "令牌已保存",
-      "tokenFailed": "没能保存令牌：{{reason}}",
-      "muteDesc": "只显示文字时照样回答，只是不念",
       "aloud": "念出来",
       "textOnly": "只显示文字",
       "providerInfo": "所有角色共用一个提供方，在设置的「功能 › 语音」里选。",
-      "token": "令牌",
-      "tokenSet": "已保存，粘贴新令牌可以替换",
-      "tokenUnset": "还没有保存",
-      "tokenInfo": "令牌只送给后台，不回显；换服务地址会删掉旧令牌。",
-      "pasteToken": "粘贴令牌",
       "noKey": "没有录到新的按键，「{{label}}」保持不变",
       "keyTaken": "{{key}} 已被「{{other}}」占用，「{{label}}」保持不变",
       "recordFailed": "无法录制「{{label}}」的快捷键，请重试",
       "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
       "pttKeyMac": "仅此项支持单独使用 {{key}}",
       "noHotkeys": "当前平台不支持全局快捷键",
-      "change": "更改"
+      "change": "更改",
+      "model": "语音模型",
+      "baseOffer": "约 {{size}}，下载后在本机合成语音",
+      "download": "下载",
+      "baseReady": "已下载",
+      "baseLoading": "正在下载语音模型 {{percent}}%",
+      "progress": "已下载 {{done}} / {{total}}",
+      "waitsForCharacter": "导入角色后自动测试",
+      "testing": "测试中…",
+      "testOk": "能出声 │ 耗时 {{seconds}} s",
+      "downloadFailed": "没能开始下载语音模型：{{reason}}",
+      "cancelFailed": "没能取消下载：{{reason}}"
     },
     "perm": {
       "state": {

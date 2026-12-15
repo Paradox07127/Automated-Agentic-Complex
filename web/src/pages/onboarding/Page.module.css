@@ -92,9 +92,7 @@
 .stage {
   position: relative;
   min-height: 0;
-  overflow: hidden auto;
-  scrollbar-color: var(--ef-text-3) transparent;
-  scrollbar-width: thin;
+  overflow: hidden;
 }
 
 .stage::before {
@@ -114,43 +112,43 @@
   filter: invert(1);
 }
 
+/* Every step fits the smallest window; this scrolls only under a large page zoom. */
 .view {
-  min-height: 100%;
+  height: 100%;
+  overflow: hidden auto;
+  scrollbar-color: var(--ef-text-3) transparent;
+  scrollbar-width: thin;
 }
 
 .step {
   display: grid;
-  grid-template-columns: 330px minmax(0, 1fr);
-  gap: 44px;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 40px;
   align-items: start;
   align-content: start;
   max-width: 1260px;
   min-height: 100%;
   margin: 0 auto;
-  padding: 28px 48px 28px 56px;
+  padding: 28px 40px;
 }
 
-/* 01 角色: the roster takes the content area's height beside the card; her desk state sits under the card. */
-.view:has(> .step[data-step='1']) {
-  height: 100%;
-}
-
-.step[data-step='1'] {
+/* 角色: the roster takes the content area's height beside the card; her desk state sits under the card. */
+.step[data-step='2'] {
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
 }
 
-.step[data-step='1'] > aside {
+.step[data-step='2'] > aside {
   grid-area: 1 / 1;
 }
 
-.step[data-step='1'] > :not(aside) {
+.step[data-step='2'] > :not(aside) {
   grid-column: 2;
   grid-row: 1 / -1;
   align-self: stretch;
 }
 
-.step[data-step='1'] > [data-picked] {
+.step[data-step='2'] > [data-picked] {
   grid-area: 2 / 1;
   align-self: start;
 }
@@ -161,11 +159,9 @@
 
 .hint {
   min-width: 0;
-  overflow: hidden;
   color: var(--ef-text-2);
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 18px;
 }
 
 .hint[data-tone='bad'] {
@@ -183,19 +179,19 @@
   }
 
   /* The card's line, her desk state, then the roster in the rest of the height. */
-  .step[data-step='1'] {
+  .step[data-step='2'] {
     grid-template-rows: auto auto minmax(0, 1fr);
   }
 
-  .step[data-step='1'] > :is(aside, [data-picked], :not(aside)) {
+  .step[data-step='2'] > :is(aside, [data-picked], :not(aside)) {
     grid-area: auto / 1;
   }
 
-  .step[data-step='1'] > [data-picked] {
+  .step[data-step='2'] > [data-picked] {
     grid-row: 2;
   }
 
-  .step[data-step='1'] > :not(aside, [data-picked]) {
+  .step[data-step='2'] > :not(aside, [data-picked]) {
     grid-row: 3;
   }
 }

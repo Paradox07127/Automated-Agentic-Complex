@@ -47,7 +47,7 @@ const SCREENS: ReadonlyArray<readonly [string, RouteComponent, string, string, (
   ['settings', SettingsPage, '&group=general', 'settingsItems:items.ui_language'],
   ['tasks', TasksGate, '', 'tasks:page.tabs.sched'],
   ['overview', OverviewGate, '', 'overview:page.tabsLabel'],
-  ['onboarding', OnboardingPage, '', 'onboarding:steps.char.title', 'onboarding'],
+  ['onboarding', OnboardingPage, '', 'onboarding:steps.welcome.title', 'onboarding'],
 ];
 
 describe('key screens follow the display language without a reload', () => {

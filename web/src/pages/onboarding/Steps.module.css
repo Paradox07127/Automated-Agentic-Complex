@@ -5,6 +5,138 @@
   min-width: 0;
 }
 
+/* Titles and lines wrap whole: nothing here is cut short. */
+.frame [data-stub='SRow'] :is([id$='-title'], [id$='-desc']),
+.roll > [data-stub='SRow'] :is([id$='-title'], [id$='-desc']) {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.frame [data-stub='SRow'][data-row] [id$='-desc'][id],
+.roll > [data-stub='SRow'][data-row] [id$='-desc'][id] {
+  display: block;
+}
+
+/* A refusal wraps in its plate too. */
+.frame [data-stub='SRow'] [role='note'] {
+  height: auto;
+  min-height: 34px;
+  padding-top: var(--ef-sp-4);
+  padding-bottom: var(--ef-sp-4);
+  white-space: normal;
+}
+
+.frame [data-stub='SRow'] [role='note'] > span {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.media > [role='group']:first-child {
+  margin-top: 0;
+}
+
+/* One key size down the control column. */
+.frame [data-stub='SRow'] [data-stub='Btn'] {
+  flex: none;
+  min-width: 88px;
+}
+
+/* 模型 and 思考强度, side by side in the smallest window. */
+.pair {
+  min-width: 0;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ef-sp-8);
+  margin-bottom: var(--ef-sp-6);
+}
+
+.choice {
+  all: unset;
+  position: relative;
+  display: grid;
+  gap: var(--ef-sp-2);
+  align-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 56px;
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  background: var(--ef-plate-top);
+  box-shadow: inset 0 0 0 1px var(--ef-slab-rim);
+  cursor: pointer;
+}
+
+.choice b {
+  font-size: var(--ef-fs-text);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.choice:hover:enabled {
+  background: linear-gradient(var(--ef-overlay-hover) 0 0), var(--ef-plate-top);
+}
+
+.choice:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.choice:disabled {
+  cursor: default;
+}
+
+.choice:disabled b {
+  color: var(--ef-text-3);
+}
+
+.choice[aria-checked='true'] {
+  box-shadow: inset 0 0 0 2px var(--ef-accent);
+}
+
+.choice[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--ef-sp-16);
+  height: var(--ef-sp-16);
+  background: var(--ef-accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.choices[data-large] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: var(--ef-sp-4) 0 0;
+}
+
+.choices[data-large] .choice {
+  min-height: 104px;
+  padding: var(--ef-sp-16) var(--ef-sp-24);
+}
+
+.choices[data-large] b {
+  font-size: var(--ef-fs-title-1);
+  line-height: 26px;
+}
+
+/* The running download: the bar takes the column, the percentage its end. */
+.load {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  font: 500 var(--ef-fs-caption) / 1 var(--ef-font-num);
+}
+
+.load > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .media {
   display: grid;
   min-width: 0;
@@ -182,8 +314,19 @@
   min-width: 0;
 }
 
-/* The narrow column wraps her name and the line about her voice rather than cutting them; the lamp keeps its one line. */
-.picked [data-stub='SRow'] :not([data-stub='StatusLamp'], [data-stub='StatusLamp'] *) {
+/* The narrow column wraps her name and the line about her voice rather than cutting them, with the lamp under them. */
+.picked [data-stub='SRow'] {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--ef-sp-4);
+  padding-top: var(--ef-sp-12);
+  padding-bottom: var(--ef-sp-12);
+}
+
+.picked [data-stub='SRow'] > * {
+  justify-content: start;
+}
+
+.picked [data-stub='SRow'] :is([id$='-title'], [id$='-desc']) {
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -317,8 +460,51 @@
 
 /* The smallest window: the 230 control column, smaller figures and a 200×150 stage. */
 @container setp (max-width: 1040px) {
-  .frame {
-    --cw: 230px;
+  .frame > [data-variant='media'] {
+    padding: var(--ef-sp-24) var(--ef-sp-24) var(--ef-sp-8) var(--ef-sp-32);
+  }
+
+  .frame [data-stub='SRow'] {
+    min-height: 42px;
+    padding-top: var(--ef-sp-4);
+    padding-bottom: var(--ef-sp-4);
+    margin-bottom: var(--ef-sp-4);
+  }
+
+  .choices {
+    margin-bottom: var(--ef-sp-4);
+  }
+
+  .choice {
+    min-height: 50px;
+    padding-top: var(--ef-sp-4);
+    padding-bottom: var(--ef-sp-4);
+  }
+
+  .picked [data-stub='SRow'] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-top: var(--ef-sp-6);
+    padding-bottom: var(--ef-sp-6);
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ef-sp-6);
+
+  }
+
+  /* A short title beside a wide pick. */
+  .pair > [data-stub='SRow'] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .pair > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .choices[data-large] .choice {
+    min-height: 88px;
   }
 
   .rc {
