@@ -52,6 +52,7 @@ export class QuickInputHotkey {
       return;
     }
     this.held = accel;
+    this.ports.log(`QUICKINPUT registered ${name}`);
   }
 
   /** Registers `name` in place of the current hot key. */
@@ -67,7 +68,7 @@ export class QuickInputHotkey {
 }
 
 /** The desktop commands' hot key ids, which their log lines carry. */
-export const HOTKEY_IDS = { look: 3, toggleAvatar: 4, clickThrough: 5, radialMenu: 6, selection: 7 } as const;
+export const HOTKEY_IDS = { look: 3, toggleAvatar: 4, clickThrough: 5, radialMenu: 6, selection: 7, talk: 8 } as const;
 
 export class GlobalHotkeys {
   /** The names that did not register (no hot key, or another program holds it), by id. */

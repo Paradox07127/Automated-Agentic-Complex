@@ -516,7 +516,9 @@ const supervisor = config && new AgentdSupervisor({
     }
     desktop?.agentd(state.kind === 'running');
     // No 按住说话 while the character switches.
-    pushToTalk?.agentd(state.kind === 'running' && !switcher?.busy && plan().has('pushToTalk'));
+    const voiceOn = state.kind === 'running' && !switcher?.busy && plan().has('pushToTalk');
+    pushToTalk?.agentd(voiceOn);
+    hotkeys?.talk(voiceOn);
     syncAttentionDemand();
     // The context capture after the attention sampler.
     context?.agentd(state.kind === 'running' && plan().has('context'));
@@ -668,7 +670,9 @@ if (switcher) {
     runtime.send({ kind: 'character', view });
     titleOverlay?.view(view);
     void mmdSync?.sync.follow(view.current);
-    pushToTalk?.agentd(agentdState.kind === 'running' && !view.switching && plan().has('pushToTalk'));
+    const voiceOn = agentdState.kind === 'running' && !view.switching && plan().has('pushToTalk');
+    pushToTalk?.agentd(voiceOn);
+    hotkeys?.talk(voiceOn);
     menus.refreshIcon();
     desktop?.pushState();
   };
@@ -767,6 +771,12 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
       menus.refreshIcon();
     },
     onTrial: (trial) => voiceTrials.send(trial),
+    escape: {
+      hold: (pressed) => {
+        if (!globalShortcut.register('Escape', pressed)) appendLog(config!.supportDir, 'companion', 'VOICE escape_failed');
+      },
+      release: () => globalShortcut.unregister('Escape'),
+    },
     locale: () => replyLocale(client.json.bind(client), i18n.language as UiLanguage),
     micDevice: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.mic_device as string,
     now: Date.now,
@@ -1632,8 +1642,10 @@ function syncHotkeys(): void {
       desktop?.pushState();
     } },
     commandRing: () => desktop,
+    talk: () => (pushToTalk ? pushToTalk.tap() : appendLog(config!.supportDir, 'companion', 'VOICE tap no_push_to_talk')),
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   });
+  hotkeys?.talk(agentdState.kind === 'running' && plan().has('pushToTalk'));
 }
 
 let childrenStopped = false;

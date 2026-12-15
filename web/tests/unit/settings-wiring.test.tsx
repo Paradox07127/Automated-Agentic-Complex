@@ -284,6 +284,16 @@ describe('hot keys', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('按一下语音输入 sits under 按住语音输入 with its line, no key until one is set, and the status of a key the system refused', async () => {
+    const { container } = render(<Harness d={d}><KeysGroup /></Harness>);
+    const rows = [...container.querySelectorAll('[data-row^="hk_"]')].map((r) => r.getAttribute('data-row'));
+    expect(rows.slice(0, 3)).toEqual(['hk_ptt', 'hk_talk', 'hk_quick']);
+    const talk = container.querySelector('[data-row="hk_talk"]')!;
+    expect(talk.textContent).toContain('按一下语音输入');
+    expect(talk.textContent).toContain('按一下开始听，说完自动发给角色；听的时候再按一下立即发送，按 Esc 取消');
+    expect(within(talk as HTMLElement).queryByRole('button', { name: '清除' })).toBeNull();
+  });
+
   it('on Windows offers right Ctrl or right Alt alone for 按住说话 and refuses an invalid combo in Windows words; macOS keeps its own', async () => {
     const mac = render(<Harness d={d}><KeysGroup /></Harness>);
     expect(mac.container.querySelector('[data-row="hk_ptt"]')?.textContent).toContain('仅此项支持单独使用右 ⌥');

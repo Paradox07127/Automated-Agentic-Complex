@@ -70,6 +70,7 @@
   {"key": "desktop_bubble_opacity", "kind": "slider", "min": 0.6, "max": 1, "step": 0.05, "format": "percent", "default": 0.9, "restart": "none"},
   {"key": "desktop_hover_hints", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "voice_hotkey", "kind": "hotkey", "default": "right_option", "restart": "none"},
+  {"key": "hotkey_talk", "kind": "hotkey", "default": "", "restart": "none"},
   {"key": "mute", "kind": "toggle", "default": false, "restart": "none"},
   {"key": "voice_volume", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "format": "percent", "default": 1, "restart": "none"},
   {"key": "mic_device", "kind": "text", "default": "", "restart": "none"},

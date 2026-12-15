@@ -601,6 +601,12 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
+    "key": "hotkey_talk",
+    "kind": "hotkey",
+    "default": "",
+    "restart": "none"
+  },
+  {
     "key": "mute",
     "kind": "toggle",
     "default": false,

@@ -184,6 +184,7 @@ const RAW: Raw[] = [
   ['mocapToken', 'perm', 'create'],
   ['svc_llm', 'kernel', 'account'],
   ['hk_ptt', 'keys', 'globalShortcuts', 'settingsItems:items.voice_hotkey'],
+  ['hk_talk', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_talk'],
   ['hk_quick', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_quick_input'],
   ['hk_look', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_look'],
   ['hk_hide', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_toggle_avatar'],
@@ -382,7 +383,7 @@ type HelperBit = 'helperPushToTalk' | 'helperWindowText' | 'helperTypedText' | '
 
 /** Rows whose feature needs platform helper ops: the capability bit that says the running helper has them. */
 const ROW_HELPER: Readonly<Record<string, HelperBit>> = {
-  hk_ptt: 'helperPushToTalk', micDevice: 'helperPushToTalk', wintext: 'helperWindowText',
+  hk_ptt: 'helperPushToTalk', hk_talk: 'helperPushToTalk', micDevice: 'helperPushToTalk', wintext: 'helperWindowText',
   typing: 'helperTypedText', actions: 'helperActionTimeline', hk_sel: 'helperSelectedText',
 };
 

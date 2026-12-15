@@ -123,6 +123,7 @@
         "n_remind": "value",
         "avatar_click": "interact",
         "hk_ptt": "value",
+        "hk_talk": "value",
         "hk_quick": "value",
         "hk_look": "value",
         "hk_hide": "value",

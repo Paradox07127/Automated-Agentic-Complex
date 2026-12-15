@@ -265,6 +265,7 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
   'restart': 'none'},
  {'key': 'desktop_hover_hints', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'voice_hotkey', 'kind': 'hotkey', 'default': 'right_option', 'restart': 'none'},
+ {'key': 'hotkey_talk', 'kind': 'hotkey', 'default': '', 'restart': 'none'},
  {'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'voice_volume',
   'kind': 'slider',

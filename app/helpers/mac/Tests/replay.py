@@ -17,7 +17,8 @@ imported); this file holds the macOS replay of examples/ok-*.ndjson and its answ
   the Screen Recording and Input Monitoring grants the same way;
 - params checks, the absent-process and no-grant paths (the AC_HELPER_*_DENIED switches), cancel next to an AX request,
   the watches on and off, the media checks (one window captured at 64 px and dropped after its size and format are
-  checked, mic.start twice, mic.stop twice, the same combo twice and a combo another helper holds), and an op-table
+  checked, mic.start twice, mic.stop twice, the same combo twice and a combo another helper holds), mic.silence after
+  the tone stops (AC_HELPER_MIC_TONE_SECONDS) and without it, and an op-table
   sweep that knows which ops need the grant;
 - each watch's first event follows its answer (AC_HELPER_WATCH_PROBE); ptt.typed comes inside a right_option hold
   (AC_HELPER_PTT_PROBE, a scripted key state) and speech.download before speech.fetch's answer (AC_HELPER_DOWNLOAD_PROBE);
@@ -631,6 +632,42 @@ def first_capture_checks(exe, checks):
 
 
 DENIED = ('AC_HELPER_AX_DENIED', 'AC_HELPER_SCREEN_DENIED', 'AC_HELPER_MIC_DENIED', 'AC_HELPER_INPUT_DENIED')
+
+
+def silence_checks(exe, checks):
+    """mic.start's end_silence_ms and no_speech_ms on the synthetic tone stopped after a second (AC_HELPER_MIC_TONE_SECONDS),
+    and on silence from the start: one mic.silence, heard true once the tone has stopped for end_silence_ms, heard false
+    once no_speech_ms has gone by without it; the session records on until mic.stop, which answers no transcript."""
+    for tone, params, heard, within in (('1', {'end_silence_ms': 800, 'no_speech_ms': 8000}, True, (1.6, 3.5)),
+                                        ('0', {'end_silence_ms': 800, 'no_speech_ms': 1500}, False, (1.4, 3.0))):
+        os.environ['AC_HELPER_MIC_TONE_SECONDS'] = tone
+        try:
+            helper = Helper(exe)
+        finally:
+            del os.environ['AC_HELPER_MIC_TONE_SECONDS']
+        helper.request(win.HELLO)
+        session = f'silence-{tone}'
+        started = time.monotonic()
+        got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'mic.start',
+                              'params': dict(params, session=session, locale='en-US', transcribe=False)}) or {}
+        checks.expect(got.get('result', {}).get('session') == session, f'mic.start {session} records the tone',
+                      f'answer {shape(got)!r:.200}')
+        silences, at = [], None
+        while at is None and (left := started + within[1] - time.monotonic()) > 0:
+            line = helper.next_line(left)
+            if line and json.loads(line).get('event') == 'mic.silence':
+                silences.append(json.loads(line)['data'])
+                at = time.monotonic() - started
+        silences += helper.events_named('mic.silence', 0.6)
+        checks.expect(silences == [{'session': session, 'heard': heard}] and at is not None and at >= within[0],
+                      f'{session}: one mic.silence, heard {heard}, {within[0]}–{within[1]} s after the start',
+                      f'events {silences} at {at}')
+        got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'mic.stop', 'params': {'session': session}}) or {}
+        checks.expect(got.get('result', {}).get('text') == '' and got['result'].get('duration_ms', 0) >= within[0] * 1000,
+                      f'{session}: mic.stop after mic.silence answers the recording', f'answer {shape(got)!r:.200}')
+        checks.expect(helper.exit_code() == 0, f'{session} session exit', '')
+        problem = win.validate.check(helper.transcript, win.SPEC)
+        checks.expect(problem is None, f'{session} session validate.check', problem)
 
 
 def denied_checks(exe, checks):
@@ -1284,6 +1321,7 @@ def main(argv=None):
     session_checks(args.exe, checks, trusted)
     protocol_error_checks(args.exe, checks)
     media_checks(args.exe, checks)
+    silence_checks(args.exe, checks)
     first_capture_checks(args.exe, checks)
     denied_checks(args.exe, checks)
     watch_order_checks(args.exe, checks, trusted)

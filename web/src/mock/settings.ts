@@ -44,6 +44,7 @@ const ROWS: Row[] = [
   ['switchTitle', 'speak', 'switch_title', true, 'none'],
   ['avatar_click', '@character', 'avatar_click', 'interact', 'none', ['interact', 'quick_input']],
   ['hk_ptt', 'keys', 'voice_hotkey', '右⌥', 'none'],
+  ['hk_talk', 'keys', 'hotkey_talk', '', 'none'],
   ['hk_quick', 'keys', 'hotkey_quick_input', '⌃Space', 'none'],
   ['hk_look', 'keys', 'hotkey_look', '⌃⌥L', 'none'],
   ['hk_hide', 'keys', 'hotkey_toggle_avatar', '⌃⌥H', 'none'],

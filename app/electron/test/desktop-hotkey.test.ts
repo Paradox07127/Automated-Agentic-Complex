@@ -33,10 +33,10 @@ test('config.json names become Electron accelerators; right option and unknown k
   assert.equal(accelerator('hyper+k'), null);
 });
 
-test('a name registers its accelerator and a press opens 快速输入; an empty name registers nothing', () => {
+test('a name registers its accelerator, logs it, and a press opens 快速输入; an empty name registers nothing', () => {
   let { calls, hotkey } = setup();
   hotkey.register('control+option+space');
-  assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['show']]);
+  assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['show'], ['log', 'QUICKINPUT registered control+option+space']]);
   assert.equal(hotkey.failed, null);
   ({ calls, hotkey } = setup());
   hotkey.register('');
@@ -62,6 +62,7 @@ test('update unregisters the held key first, and stop leaves none registered', (
   hotkey.update('control+option+f9');
   hotkey.stop();
   hotkey.stop();
-  assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['show'], ['unregister', 'Control+Alt+Space'],
-    ['register', 'Control+Alt+F9'], ['show'], ['unregister', 'Control+Alt+F9']]);
+  assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['show'], ['log', 'QUICKINPUT registered control+option+space'],
+    ['unregister', 'Control+Alt+Space'], ['register', 'Control+Alt+F9'], ['show'], ['log', 'QUICKINPUT registered control+option+f9'],
+    ['unregister', 'Control+Alt+F9']]);
 });

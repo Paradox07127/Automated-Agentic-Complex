@@ -107,7 +107,7 @@ describe('settings on the Windows shell', () => {
     cleanup();
     await mount('&group=keys');
     await waitFor(() => expect(row('hk_quick')).not.toBeNull());
-    expect([unlinked('hk_ptt'), unlinked('hk_quick')]).toEqual(['unlinked', null]);
+    expect([unlinked('hk_ptt'), unlinked('hk_talk'), unlinked('hk_quick')]).toEqual(['unlinked', 'unlinked', null]);
   });
 
   it('lists no permission row in search before the shell has said which it reads', async () => {

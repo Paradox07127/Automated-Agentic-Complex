@@ -89,7 +89,8 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['n_appr', 'general', 'notify_approval'], ['n_err', 'general', 'notify_error'], ['n_brief', 'general', 'notify_brief'],
   ['n_remind', 'general', 'notify_reminder'],
   ['sysnotify', 'general', 'system_notifications'], ['capHide', 'speak', 'hide_on_screen_capture'], ['switchTitle', 'speak', 'switch_title'],
-  ['hk_ptt', 'keys', 'voice_hotkey'], ['hk_quick', 'keys', 'hotkey_quick_input'], ['hk_look', 'keys', 'hotkey_look'],
+  ['hk_ptt', 'keys', 'voice_hotkey'], ['hk_talk', 'keys', 'hotkey_talk'], ['hk_quick', 'keys', 'hotkey_quick_input'],
+  ['hk_look', 'keys', 'hotkey_look'],
   ['hk_hide', 'keys', 'hotkey_toggle_avatar'], ['hk_pass', 'keys', 'hotkey_click_through'],
   ['hk_wheel', 'keys', 'hotkey_radial_menu'], ['hk_sel', 'keys', 'hotkey_selection'],
   ['wintext', 'privacy', 'share_window_text'],
@@ -316,7 +317,7 @@ export interface Current {
 
 /** Every row's value by config key: a stored value the row accepts, else its default; the login item's system state when
  *  there is one; 更新渠道 never saved, `packed`, the channel the build was packed with. An empty hot key is no hot key, and so
- *  is one in `refused` (the names that did not register, by config key). */
+ *  is one in `refused` (the names that did not register, by config key), stored or the default. */
 export function current(saved: Record<string, SettingValue>, login: boolean | null, platform: ShellPlatform = 'mac',
   refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): Current {
   const values: Record<string, SettingValue> = {}, broken: Record<string, string> = {}, unregistered: Record<string, string> = {};
@@ -325,16 +326,13 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
     const stored: SettingValue | undefined = saved[key];
     if (isHotkey(row)) {
       const name = typeof stored === 'string' ? (stored === '' ? '' : storedHotkey(stored, allowsRightOption(row), platform)) : null;
-      if (name !== null) {
-        values[key] = name;
+      values[key] = name ?? fallback;
+      if (name === null && stored !== undefined) {
+        broken[row.id] = String(stored);
+      } else if (values[key] !== '' && refused[key] === values[key]) {
         // Saving the same name again then counts as a change, which registers it again.
-        if (name !== '' && refused[key] === name) {
-          values[key] = '';
-          unregistered[row.id] = name;
-        }
-      } else {
-        values[key] = fallback;
-        if (stored !== undefined) broken[row.id] = String(stored);
+        unregistered[row.id] = refused[key];
+        values[key] = '';
       }
     } else {
       values[key] = stored !== undefined && accepts(row.item, stored) ? stored : fallback;

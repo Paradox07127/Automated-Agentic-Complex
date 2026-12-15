@@ -111,6 +111,55 @@ final class MediaTests: XCTestCase {
         wait(for: [written], timeout: 1)
     }
 
+    /// end_silence_ms counts once speech lasted the shortest speech; no_speech_ms only while none did; one answer only.
+    func testSilenceEndsAfterSpeechOrWithoutAny() {
+        var watch = SilenceWatch(endSilence: 0.8, noSpeech: 8)
+        XCTAssertNil(watch.add(level: 0, seconds: 2), "silence before any speech")
+        XCTAssertNil(watch.add(level: 0.2, seconds: 0.1), "a click is no speech")
+        XCTAssertNil(watch.add(level: 0, seconds: 0.9))
+        XCTAssertNil(watch.add(level: 0.2, seconds: 0.3))
+        XCTAssertNil(watch.add(level: 0.005, seconds: 0.5), "a pause")
+        XCTAssertNil(watch.add(level: 0.05, seconds: 0.1))
+        XCTAssertNil(watch.add(level: 0, seconds: 0.7))
+        XCTAssertEqual(watch.add(level: 0, seconds: 0.1), true)
+        XCTAssertNil(watch.add(level: 0, seconds: 5), "it answers once")
+
+        var quiet = SilenceWatch(endSilence: 0.8, noSpeech: 8)
+        XCTAssertNil(quiet.add(level: 0.004, seconds: 7.9))
+        XCTAssertEqual(quiet.add(level: 0.004, seconds: 0.1), false)
+        XCTAssertNil(quiet.add(level: 0.3, seconds: 1))
+
+        var endOnly = SilenceWatch(endSilence: 0.8, noSpeech: nil)
+        XCTAssertNil(endOnly.add(level: 0, seconds: 30))
+        XCTAssertNil(SilenceWatch(["end_silence_ms": NSNull()]), "neither asked for")
+        XCTAssertNotNil(SilenceWatch(["no_speech_ms": 8000]))
+    }
+
+    /// The feeder sends mic.silence through the levels' writer once the tone has stopped for end_silence_ms.
+    @available(macOS 26, *)
+    func testTheFeederSendsSilenceAfterTheTone() throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-silence"))
+        defer { Mic.release(recording) }
+        Mic.answered(["session": "v-silence"])
+        let sent = expectation(description: "mic.silence")
+        let got = Recorder()
+        Events.connect { name, data, live in
+            guard name == "mic.silence", live() else { return }
+            got.add("\(data["session"]!) \(data["heard"]!)")
+            sent.fulfill()
+        }
+        defer { Events.connect { _, _, _ in } }
+        let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false, watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: Tone.format, frameCapacity: 1600))
+        buffer.frameLength = 1600
+        for k in 0..<1600 { buffer.floatChannelData![0][k] = 0.25 }
+        for _ in 0..<5 { feed(buffer) }
+        for k in 0..<1600 { buffer.floatChannelData![0][k] = 0 }
+        for _ in 0..<12 { feed(buffer) }
+        wait(for: [sent], timeout: 1)
+        XCTAssertEqual(got.names, ["v-silence true"])
+    }
+
     /// A mic.start that timed out or was cancelled has released its session; its start task opens no input after that.
     @available(macOS 26, *)
     func testAReleasedSessionOpensNoInput() throws {

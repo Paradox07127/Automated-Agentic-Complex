@@ -38,7 +38,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   for level_events. With an empty models directory speech.model says missing with the model's bytes (unsupported for a
   language SenseVoice lacks), mic.start answers model_missing and speech.fetch locale_unsupported for such a language. A Chinese and an English sentence spoken to 16 kHz WAVs by Windows' SAPI voices (System.Speech)
   go through the recognizer (ac-helper.exe --transcribe) and must come back with their words; the Chinese one played
-  as the microphone (AC_HELPER_MIC_WAV) must give mic.level, speech.partial and mic.stop's text. Every helper of the
+  as the microphone (AC_HELPER_MIC_WAV) must give mic.level, speech.partial and mic.stop's text, and with
+  end_silence_ms one mic.silence heard true after it; a silent WAV with no_speech_ms one heard false. Every helper of the
   replay keeps the model in MODELS (AC_HELPER_MODELS_DIR), under the checkout, so the first run downloads it.
 - input.watch with AC_HELPER_INPUT_PROBE: the helper feeds its Raw Input path control.act's click and wheel turn tagged
   INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
@@ -127,6 +128,7 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 import zlib
 
 HERE = Path(__file__).resolve().parent
@@ -1427,6 +1429,50 @@ def voice_spoken(exe, checks, wavs):
     culture, _, words = SPEECH[0]
     if culture in wavs:
         spoken_session(exe, checks, wavs[culture], words, os.environ, 'spoken')
+
+
+def voice_silence(exe, checks, wavs, scratch):
+    """mic.start's end_silence_ms and no_speech_ms: the Chinese sentence as the microphone, silence after it, gives one
+    mic.silence heard true once end_silence_ms of that silence has gone by, and mic.stop the words; a silent WAV gives
+    one heard false after no_speech_ms, and mic.stop no text. Both sessions record on after it until mic.stop."""
+    culture, _, words = SPEECH[0]
+    if culture not in wavs:
+        return
+    quiet = scratch / 'silence.wav'
+    with wave.open(str(quiet), 'wb') as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(16000)
+        out.writeframes(b'\0\0' * 16000)
+    with wave.open(str(wavs[culture]), 'rb') as spoken:
+        said = spoken.getnframes() / spoken.getframerate()
+    for wav, params, heard, earliest in ((wavs[culture], {'end_silence_ms': 800, 'no_speech_ms': 8000}, True, said + 0.5),
+                                         (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9)):
+        helper = Helper(exe, env=dict(os.environ, AC_HELPER_MIC_WAV=str(wav)))
+        helper.request(HELLO)
+        session = f'silence-{heard}'.lower()
+        started = time.monotonic()
+        got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'mic.start',
+                              'params': dict(params, session=session, locale='zh-CN')}) or {}
+        answered = time.monotonic()
+        if checks.expect((got.get('result') or {}).get('session') == session, f'voice silence mic.start {session}',
+                         f'answer {got!a:.300}'):
+            found = helper.wait_event(lambda e: e['event'] == 'mic.silence', earliest + 6)
+            at = time.monotonic() - started
+            helper.wait_event(lambda e: False, 1)
+            silences = [e['data'] for e in helper.events if e['event'] == 'mic.silence']
+            print(f'note: {session} mic.start took {answered - started:.1f} s, mic.silence at {at:.1f} s '
+                  f'(the WAV speaks {said if heard else 0:.1f} s)', flush=True)
+            checks.expect(found is not None and silences == [{'session': session, 'heard': heard}] and at >= earliest,
+                          f'voice {session}: one mic.silence, heard {heard}, after {earliest:.1f} s', f'events {silences} at {at:.1f} s')
+            stop = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'mic.stop', 'params': {'session': session}}) or {}
+            text = (stop.get('result') or {}).get('text')
+            checks.expect(text is not None and (all(w in text for w in words) if heard else text == ''),
+                          f'voice {session}: mic.stop after mic.silence answers {"the words" if heard else "no text"}',
+                          f'answer {stop!a:.300}')
+        checks.expect(helper.exit_code() == 0, f'voice {session} session exit', '')
+        problem = validate.check(helper.transcript, SPEC)
+        checks.expect(problem is None, f'voice {session} session validate.check', problem)
 
 
 def voice_cancel(exe, checks, wavs):
@@ -3097,6 +3143,7 @@ def main(argv=None):
         # Before replay_ok and voice_spoken, which then find the model in MODELS.
         recognizer(args.exe, checks, wavs)
         voice_spoken(args.exe, checks, wavs)
+        voice_silence(args.exe, checks, wavs, Path(scratch.name))
         voice_cancel(args.exe, checks, wavs)
         replay_ok(args.exe, checks, target, window)
         control_endpoint(args.exe, checks)

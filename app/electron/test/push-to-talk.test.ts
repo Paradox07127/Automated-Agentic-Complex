@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  type HelperAnswer, HINT, normalizeTranscript, PushToTalk, rejectedHint, replyLocale, speechLocale, type VoiceHint,
+  END_SILENCE_MS, type HelperAnswer, HINT, NO_SPEECH_MS, normalizeTranscript, PushToTalk, rejectedHint, replyLocale, speechLocale,
+  type VoiceHint,
 } from '../src/common/push-to-talk.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
 import { settle } from './wait.ts';
@@ -48,6 +49,8 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
   const stops: (number | undefined)[] = [];
   const hints: (VoiceHint | null)[] = [];
   const logs: string[] = [];
+  /** Esc's holds and releases, and the press of the one held. */
+  const escape = { calls: [] as string[], pressed: null as (() => void) | null };
   const helper: Record<string, Answer> = {
     'ptt.register': ok({ registered: true }), 'ptt.unregister': ok({ unregistered: true }),
     'permissions.status': ok({ microphone: 'granted' }),
@@ -93,12 +96,22 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
       return () => { t.live = false; };
     },
     log: (line) => logs.push(line),
+    escape: {
+      hold: (pressed) => {
+        escape.calls.push('hold');
+        escape.pressed = pressed;
+      },
+      release: () => {
+        escape.calls.push('release');
+        escape.pressed = null;
+      },
+    },
     ...(o.marks && { marks: o.marks }),
     ...(o.platform && { platform: o.platform }),
     ...(o.micDevice && { micDevice: o.micDevice }),
   });
   const s = {
-    ptt, requests, signals, posts, headers, stops, hints, logs, settle,
+    ptt, requests, signals, posts, headers, stops, hints, logs, settle, escape,
     ops: () => requests.map(([op]) => op),
     /** The hints so far as phases; a download has none. */
     states: () => hints.map(pushToTalkState),
@@ -374,6 +387,122 @@ test('说话 on the hover buttons: start records at once, without right Option\'
   assert.equal(s.ptt.held, false);
   assert.deepEqual(s.posts.find(([p]) => p === 'POST /say')?.[1], { text: '明天下午三点开会', source: 'voice',
     voice_timing: { pressed_ms: 1_800_000_000_000, released_ms: 1_800_000_000_900, final_ms: 1_800_000_000_900 } });
+});
+
+test('按一下说话: a tap records at once with the silence the helper ends on, holds Esc, and mic.silence after speech sends it', async () => {
+  const s = setup({ name: 'right_option' });
+  await s.up();
+  s.ptt.tap();
+  await s.settle(20);
+  const start = s.requests.find(([op]) => op === 'mic.start')!;
+  assert.deepEqual(start[1], { session: start[1].session, locale: 'zh-CN', level_events: true, end_silence_ms: END_SILENCE_MS,
+    no_speech_ms: NO_SPEECH_MS });
+  assert.deepEqual([END_SILENCE_MS, NO_SPEECH_MS], [800, 8000]);
+  assert.deepEqual(s.stops, [undefined, 7], 'a barge-in as a hold\'s');
+  assert.deepEqual(s.escape.calls, ['hold']);
+  assert.equal(s.ptt.held, true, 'the user speaks');
+  assert.deepEqual(s.last(), { phase: 'listening', partial: '' });
+  await s.advance(1400);
+  await s.event('mic.silence', { session: 'other', heard: true });
+  assert.ok(!s.ops().includes('mic.stop'), 'another session\'s');
+  await s.event('mic.silence', { session: start[1].session, heard: true });
+  assert.deepEqual(s.requests.find(([op]) => op === 'mic.stop')![1], { session: start[1].session });
+  const t = 1_800_000_000_000;
+  assert.deepEqual(s.posts.find(([p]) => p === 'POST /say')?.[1], { text: '明天下午三点开会', source: 'voice',
+    voice_timing: { pressed_ms: t, released_ms: t + 1400, final_ms: t + 1400 } });
+  assert.deepEqual(s.last(), { phase: 'sent', partial: '明天下午三点开会' });
+  assert.deepEqual(s.escape.calls, ['hold', 'release']);
+  assert.equal(s.ptt.held, false);
+});
+
+test('按一下说话: a second tap while listening sends at once; a tap while it stops or a hold records does nothing', async () => {
+  const s = setup();
+  await s.up();
+  s.ptt.tap();
+  await s.advance(900);
+  s.ptt.tap();
+  await s.settle(20);
+  assert.deepEqual(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p.discard), [undefined]);
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
+  assert.deepEqual(s.escape.calls, ['hold', 'release']);
+
+  const held = setup();
+  await held.up();
+  await held.event('ptt.down');
+  held.ptt.tap();
+  await held.settle(20);
+  assert.equal(held.ops().filter((op) => op === 'mic.start').length, 1);
+  assert.deepEqual(held.escape.calls, [], 'a hold holds no Esc');
+  assert.ok(held.logs.includes('VOICE tap busy'));
+});
+
+test('按一下说话: Esc drops the recording, sends nothing and takes the hint away at once; before the microphone opens it opens none', async () => {
+  const s = setup();
+  await s.up();
+  s.ptt.tap();
+  await s.advance(900);
+  s.escape.pressed!();
+  await s.settle(20);
+  const stop = s.requests.find(([op]) => op === 'mic.stop')!;
+  assert.equal(stop[1].discard, true);
+  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
+  assert.deepEqual(s.last(), { phase: 'idle' });
+  assert.deepEqual(s.escape.calls, ['hold', 'release']);
+  assert.ok(s.logs.includes('VOICE tap cancelled'));
+
+  let started = later<HelperAnswer>();
+  const early = setup({ helper: { 'mic.start': () => started.promise } });
+  await early.up();
+  early.ptt.tap();
+  await early.settle(20);
+  early.escape.pressed!();
+  started.resolve(ok({ session: 's', locale: 'zh-CN', sample_rate: 48000 }));
+  await early.settle(20);
+  assert.deepEqual(early.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p.discard), [true]);
+  assert.ok(!early.posts.some(([p]) => p === 'POST /say'));
+  assert.deepEqual(early.last(), { phase: 'idle' });
+
+  const locale = later<string>();
+  const before = setup({ locale: () => locale.promise });
+  await before.up();
+  before.ptt.tap();
+  await before.settle(20);
+  before.escape.pressed!();
+  locale.resolve('zh-CN');
+  await before.settle(20);
+  assert.ok(!before.ops().includes('mic.start'), 'cancelled while the locale was read');
+  assert.deepEqual(before.last(), { phase: 'idle' });
+  assert.deepEqual(before.escape.calls, ['hold', 'release']);
+});
+
+test('按一下说话: no speech by no_speech_ms (mic.silence unheard) drops the recording and shows 没听清', async () => {
+  const s = setup();
+  await s.up();
+  s.ptt.tap();
+  await s.advance(8000);
+  const start = s.requests.find(([op]) => op === 'mic.start')!;
+  await s.event('mic.silence', { session: start[1].session, heard: false });
+  assert.deepEqual(s.requests.find(([op]) => op === 'mic.stop')![1], { session: start[1].session, discard: true });
+  assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
+  assert.deepEqual(s.last(), { phase: 'error', error: HINT.nothingHeard });
+  assert.deepEqual(s.escape.calls, ['hold', 'release']);
+  assert.equal(s.ptt.held, false);
+});
+
+test('按一下说话 is unavailable while agentd or a capable helper is not running; a microphone that does not start lets Esc go', async () => {
+  const s = setup();
+  s.ptt.tap();
+  await s.settle(20);
+  assert.ok(!s.ops().includes('mic.start'));
+  assert.deepEqual(s.escape.calls, []);
+  assert.ok(s.logs.includes('VOICE tap unavailable'));
+  const busy = setup({ helper: { 'mic.start': err('mic_busy') } });
+  await busy.up();
+  busy.ptt.tap();
+  await busy.settle(20);
+  assert.deepEqual(busy.escape.calls, ['hold', 'release']);
+  assert.equal(busy.ptt.held, false);
+  assert.equal(busy.last()?.phase, 'error');
 });
 
 test('a hold under 0.3 s records but sends nothing and shows 按住不到 0.3 秒', async () => {

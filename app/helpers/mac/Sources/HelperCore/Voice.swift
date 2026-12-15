@@ -33,6 +33,57 @@ struct Transcript {
     }
 }
 
+/// mic.start's `end_silence_ms` and `no_speech_ms` over the input's buffers by their level: a buffer at `speechLevel` or
+/// louder is speech, and speech is heard once it has lasted `minSpeech` without a quieter buffer.
+struct SilenceWatch {
+    /// −40 dBFS RMS.
+    static let speechLevel = 0.01
+    /// The Windows helper's voice activity detector's shortest speech.
+    static let minSpeech: TimeInterval = 0.25
+    let endSilence: TimeInterval?
+    let noSpeech: TimeInterval?
+    private var elapsed: TimeInterval = 0
+    private var speech: TimeInterval = 0
+    private var quiet: TimeInterval = 0
+    private var heard = false
+    private var answered = false
+
+    init(endSilence: TimeInterval?, noSpeech: TimeInterval?) {
+        self.endSilence = endSilence
+        self.noSpeech = noSpeech
+    }
+
+    /// mic.start's; nil when it asks for neither.
+    init?(_ params: [String: Any]) {
+        let end = JSON.int(params["end_silence_ms"]), none = JSON.int(params["no_speech_ms"])
+        guard end != nil || none != nil else { return nil }
+        self.init(endSilence: end.map { Double($0) / 1000 }, noSpeech: none.map { Double($0) / 1000 })
+    }
+
+    /// mic.silence's `heard` once one is due; nil before it and ever after.
+    mutating func add(level: Double, seconds: TimeInterval) -> Bool? {
+        guard !answered else { return nil }
+        elapsed += seconds
+        if level >= Self.speechLevel {
+            speech += seconds
+            quiet = 0
+            if speech >= Self.minSpeech - 1e-9 { heard = true }
+        } else {
+            speech = 0
+            quiet += seconds
+        }
+        if heard, let endSilence, quiet >= endSilence - 1e-9 {
+            answered = true
+            return true
+        }
+        if !heard, let noSpeech, elapsed >= noSpeech - 1e-9 {
+            answered = true
+            return false
+        }
+        return nil
+    }
+}
+
 /// `mic.devices` and mic.start's `device`: the HAL's audio inputs by their UID, read without opening one.
 enum MicInputs {
     struct Input: Equatable {
@@ -102,6 +153,8 @@ enum Mic {
     /// The replay's switches: the no-grant path, and a synthetic tone in place of the microphone.
     private static let deniedForTests = environment["AC_HELPER_MIC_DENIED"] != nil
     static let synthetic = environment["AC_HELPER_MIC_SYNTHETIC"] != nil
+    /// With the synthetic tone, AC_HELPER_MIC_TONE_SECONDS stops it after that long; silence follows.
+    private static let toneSeconds = environment["AC_HELPER_MIC_TONE_SECONDS"].flatMap(Double.init)
     /// At most 20 mic.level a second.
     static let levelInterval: TimeInterval = 0.05
 
@@ -172,6 +225,7 @@ enum Mic {
     static func start(_ params: [String: Any], _ request: Request) -> Outcome {
         let id = params["session"] as! String, asked = params["locale"] as! String
         let transcribe = JSON.bool(params["transcribe"]) ?? true, levels = flag(params, "level_events")
+        let watch = SilenceWatch(params)
         guard let recording = reserve(id) else { return .failure(code: "mic_busy", message: "another session is recording") }
         var started = false
         defer {
@@ -190,7 +244,7 @@ enum Mic {
         if transcribe, !SpeechTranscriber.isAvailable { return asrUnavailable("SpeechTranscriber is not available") }
         let inputs = synthetic ? [] : MicInputs.list()
         let got = waitFor(115, cancelled: request.cancelled) {
-            try await begin(recording, locale: asked, transcribe: transcribe, levels: levels,
+            try await begin(recording, locale: asked, transcribe: transcribe, levels: levels, watch: watch,
                             input: MicInputs.choose(params["device"] as? String, from: inputs), inputs: inputs)
         }
         switch got {
@@ -230,8 +284,8 @@ enum Mic {
 
     /// Prepares the transcriber, whose assets only speech.fetch installs, and opens `input`, or the default one when the HAL
     /// refuses it.
-    private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool, levels: Bool, input: MicInputs.Input?,
-                              inputs: [MicInputs.Input]) async throws -> (locale: String, sampleRate: Int, device: String?) {
+    private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool, levels: Bool, watch: SilenceWatch?,
+                              input: MicInputs.Input?, inputs: [MicInputs.Input]) async throws -> (locale: String, sampleRate: Int, device: String?) {
         // A start that was cancelled or timed out meanwhile closes what this task opened, also when it then throws.
         defer { if !isCurrent(recording) { teardown(recording) } }
         var locale = Locale(identifier: asked).identifier(.bcp47)
@@ -287,9 +341,10 @@ enum Mic {
             made.primeMethod = .none
             converter = made
         }
-        let feed = feeder(recording, converter: converter, input: recording.lock.withLock { recording.input }, levels: levels)
+        let feed = feeder(recording, converter: converter, input: recording.lock.withLock { recording.input }, levels: levels,
+                          watch: watch)
         try open(recording) {
-            guard let engine else { return (nil, Tone.start(feed)) }
+            guard let engine else { return (nil, Tone.start(feed, seconds: toneSeconds)) }
             engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { buffer, _ in feed(buffer) }
             engine.prepare()
             try engine.start()
@@ -310,16 +365,24 @@ enum Mic {
         }
     }
 
-    /// Each input buffer's RMS for mic.level, and the buffer converted for the analyzer; runs on the audio thread. The
-    /// level waits for stdout on `levelWriter`, the newest replacing one not yet written.
+    /// Each input buffer's RMS for mic.level and `watch`, and the buffer converted for the analyzer; runs on the audio
+    /// thread. The level waits for stdout on `levelWriter`, the newest replacing one not yet written; mic.silence goes
+    /// out after the levels before it.
     static func feeder(_ recording: Recording, converter: AVAudioConverter?,
-                       input: AsyncStream<AnalyzerInput>.Continuation?, levels: Bool) -> (AVAudioPCMBuffer) -> Void {
+                       input: AsyncStream<AnalyzerInput>.Continuation?, levels: Bool,
+                       watch: SilenceWatch? = nil) -> (AVAudioPCMBuffer) -> Void {
         var limit = RateLimit(interval: levelInterval)
+        var watch = watch
         let waiting = LatestLevel()
         return { buffer in
-            if levels, let samples = buffer.floatChannelData?[0], buffer.frameLength > 0,
-               limit.allow(at: ProcessInfo.processInfo.systemUptime) {
-                let level = rms(samples, Int(buffer.frameLength))
+            let samples = buffer.floatChannelData?[0], count = Int(buffer.frameLength)
+            let measured = levels || watch != nil ? samples.flatMap { count > 0 ? rms($0, count) : nil } : nil
+            if let measured, let heard = watch?.add(level: measured, seconds: Double(count) / buffer.format.sampleRate) {
+                levelWriter.async {
+                    Events.emit("mic.silence", ["session": recording.id, "heard": heard], live: { live(recording) })
+                }
+            }
+            if levels, let level = measured, limit.allow(at: ProcessInfo.processInfo.systemUptime) {
                 if waiting.lock.withLock({ defer { waiting.value = level }; return waiting.value == nil }) {
                     levelWriter.async {
                         guard let level = waiting.lock.withLock({ defer { waiting.value = nil }; return waiting.value }) else { return }
@@ -513,23 +576,26 @@ enum SpeechModel {
     }
 }
 
-/// The replay's synthetic microphone (AC_HELPER_MIC_SYNTHETIC): a 440 Hz tone at amplitude 0.25 in 50 ms buffers.
+/// The replay's synthetic microphone (AC_HELPER_MIC_SYNTHETIC): a 440 Hz tone at amplitude 0.25 in 50 ms buffers, for
+/// `seconds` when given and then silence.
 enum Tone {
     static let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!
     static let amplitude: Float = 0.25
 
-    static func start(_ feed: @escaping (AVAudioPCMBuffer) -> Void) -> DispatchSourceTimer {
+    static func start(_ feed: @escaping (AVAudioPCMBuffer) -> Void, seconds: Double? = nil) -> DispatchSourceTimer {
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "ac-helper.tone"))
         let frames = AVAudioFrameCount(format.sampleRate / 20)
-        var phase = 0.0
+        let toneFrames = seconds.map { Int($0 * format.sampleRate) } ?? Int.max
+        var phase = 0.0, played = 0
         timer.schedule(deadline: .now(), repeating: .milliseconds(50))
         timer.setEventHandler {
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return }
             buffer.frameLength = frames
             let samples = buffer.floatChannelData![0]
             for k in 0..<Int(frames) {
-                samples[k] = amplitude * Float(sin(phase))
+                samples[k] = played < toneFrames ? amplitude * Float(sin(phase)) : 0
                 phase += 2 * Double.pi * 440 / format.sampleRate
+                played += 1
             }
             feed(buffer)
         }

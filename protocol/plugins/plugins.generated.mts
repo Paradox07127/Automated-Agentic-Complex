@@ -70,7 +70,8 @@ export const PLUGINS = [
         "perm.voice_volume",
         "perm.micDevice",
         "perm.tts",
-        "keys.hk_ptt"
+        "keys.hk_ptt",
+        "keys.hk_talk"
       ]
     }
   },

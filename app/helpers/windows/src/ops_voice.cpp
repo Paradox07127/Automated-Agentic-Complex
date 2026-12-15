@@ -46,6 +46,7 @@ using namespace win32;
 constexpr int kSampleRate = 16000;
 constexpr uint64_t kMaxSessionSamples = 60ull * kSampleRate;  // neither the contract nor the shell caps a session
 constexpr DWORD kLevelMs = 50;                                 // at most 20 mic.level a second
+constexpr DWORD kVadMs = 200;                                  // the VAD gets the new audio this often
 constexpr DWORD kPartialMs = 600;
 constexpr DWORD kDownloadMs = 250;
 
@@ -429,6 +430,7 @@ std::string transcribe(const Sherpa& api, const float* samples, size_t count) {
 // speech, so a one-word command is kept.
 constexpr int32_t kVadWindow = 512;
 constexpr float kMinSpeechSeconds = 0.25f;
+constexpr float kMinSilenceSeconds = 0.5f;
 // Where a segment starts before the VAD reports speech: sherpa-onnx's start, two windows and the shortest speech back.
 constexpr size_t kSpeechLead = 2 * kVadWindow + static_cast<size_t>(kMinSpeechSeconds * kSampleRate);
 
@@ -438,7 +440,7 @@ const SherpaOnnxVoiceActivityDetector* create_vad(const Sherpa& api, const std::
     SherpaOnnxVadModelConfig config{};
     config.silero_vad.model = model.c_str();
     config.silero_vad.threshold = 0.25f;
-    config.silero_vad.min_silence_duration = 0.5f;
+    config.silero_vad.min_silence_duration = kMinSilenceSeconds;
     config.silero_vad.min_speech_duration = kMinSpeechSeconds;
     config.silero_vad.max_speech_duration = 10.0f;
     config.silero_vad.window_size = kVadWindow;
@@ -458,6 +460,9 @@ public:
     Segments& operator=(const Segments&) = delete;
 
     size_t fed() const { return fed_; }
+    bool heard() const { return heard_; }
+    // The samples of silence since the speech heard last; 0 while speech goes on.
+    size_t quiet() const { return quiet_; }
 
     // Gives the VAD the samples after the ones it has, one window at a time (it takes a whole chunk as speech when
     // any window of it is), and decodes the segments that closed.
@@ -469,6 +474,11 @@ public:
             pending_.insert(pending_.end(), samples + at, samples + at + n);
             bool was = speaking_;
             speaking_ = api_.vad_detected(vad_) != 0;
+            heard_ = heard_ || speaking_;
+            // The VAD ends speech kMinSilenceSeconds into the silence after it.
+            if (speaking_) quiet_ = 0;
+            else if (was) quiet_ = static_cast<size_t>(kMinSilenceSeconds * kSampleRate);
+            else if (heard_) quiet_ += n;
             if (!was && pending_.size() > kSpeechLead) {
                 pending_.erase(pending_.begin(), pending_.end() - static_cast<ptrdiff_t>(kSpeechLead));
             }
@@ -515,6 +525,8 @@ private:
     const Sherpa& api_;
     const SherpaOnnxVoiceActivityDetector* vad_;
     size_t fed_ = 0;
+    size_t quiet_ = 0;
+    bool heard_ = false;          // the VAD has found speech
     bool speaking_ = false;       // the VAD is inside speech
     std::vector<float> pending_;  // the speech going on, else the last kSpeechLead samples
     std::string kept_;            // the closed segments' texts
@@ -569,6 +581,8 @@ struct Session {
     std::string id;
     std::string device;  // mic.start's device param, empty without one
     bool transcribe = true, levels = false;
+    size_t end_silence = 0, no_speech = 0;  // mic.start's end_silence_ms and no_speech_ms in samples, 0 without
+    bool silence_sent = false;              // partial_sender's: mic.silence went out
     std::atomic<bool> live{false};  // mic.start has answered; its events go out until mic.stop
     std::atomic<bool> stop{false};
     HANDLE go = CreateEventW(nullptr, TRUE, FALSE, nullptr);    // set when it may record, or with stop to end
@@ -732,12 +746,27 @@ void send_levels(std::shared_ptr<Session> s) {
     }
 }
 
-// SenseVoice does not stream: every 600 ms the VAD gets the new audio and the speech going on is decoded again; a
-// changed text is the partial.
+// mic.silence once the session's end_silence follows speech, or its no_speech has gone by without any.
+void send_silence(Session& s, const Segments& segments) {
+    bool heard = segments.heard();
+    if (s.silence_sent || !(heard ? s.end_silence && segments.quiet() >= s.end_silence
+                                  : s.no_speech && segments.fed() >= s.no_speech)) {
+        return;
+    }
+    s.silence_sent = true;
+    json::Value data = json::object();
+    data.set("session", json::str(s.id));
+    data.set("heard", json::boolean(heard));
+    send_event("mic.silence", std::move(data), s.live);
+}
+
+// SenseVoice does not stream: every kVadMs the VAD gets the new audio, and every kPartialMs the speech going on is
+// decoded again; a changed text is the partial.
 void send_partials(std::shared_ptr<Session> s) {
     Segments& segments = *s->segments;
     std::string said;
-    while (WaitForSingleObject(s->done, kPartialMs) == WAIT_TIMEOUT) {
+    ULONGLONG decoded = 0;
+    while (WaitForSingleObject(s->done, kVadMs) == WAIT_TIMEOUT) {
         if (!s->live) continue;
         std::vector<float> audio;
         {
@@ -746,6 +775,10 @@ void send_partials(std::shared_ptr<Session> s) {
             audio.assign(s->audio.begin() + static_cast<ptrdiff_t>(segments.fed()), s->audio.end());
         }
         segments.feed(audio.data(), audio.size());
+        send_silence(*s, segments);
+        ULONGLONG now = GetTickCount64();
+        if (now - decoded < kPartialMs) continue;
+        decoded = now;
         std::string text = segments.partial();
         if (text == said || s->stop) continue;
         said = text;
@@ -967,6 +1000,8 @@ Outcome mic_start(const json::Value& params) {
     s->transcribe = !transcribe_param || transcribe_param->b;
     s->levels = flag(params, "level_events");
     if (const json::Value* device = params.get("device")) s->device = device->s;
+    if (const json::Value* ms = params.get("end_silence_ms")) s->end_silence = static_cast<size_t>(ms->i * kSampleRate / 1000);
+    if (const json::Value* ms = params.get("no_speech_ms")) s->no_speech = static_cast<size_t>(ms->i * kSampleRate / 1000);
     std::string locale = match_locale(params.get("locale")->s);
     if (locale.empty()) return failure("locale_unsupported", "SenseVoice has no language like the locale");
     const Sherpa* api = s->transcribe ? sherpa() : nullptr;

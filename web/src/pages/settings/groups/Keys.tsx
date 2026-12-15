@@ -16,6 +16,7 @@ import styles from '../groups.module.css';
 /** Rows in schema order; the combos themselves come from settings.read() and the schema defaults. `windows` is the desc there. */
 const HOTKEYS: Array<{ id: string; desc: () => string; windows?: () => string }> = [
   { id: 'hk_ptt', desc: () => i18next.t('settingsGroups:keys.desc.ptt'), windows: () => i18next.t('settingsGroups:keys.desc.pttWindows') },
+  { id: 'hk_talk', desc: () => i18next.t('settings:rowDesc.hk_talk') },
   { id: 'hk_quick', desc: () => i18next.t('settings:rowDesc.hk_quick') },
   { id: 'hk_look', desc: () => i18next.t('settings:rowDesc.hk_look') },
   { id: 'hk_hide', desc: () => i18next.t('settings:rowDesc.hk_hide') },

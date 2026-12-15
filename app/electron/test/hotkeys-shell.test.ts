@@ -52,7 +52,7 @@ function sample(): AttentionSample {
 }
 
 function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<string, unknown>; desktop?: boolean; selected?: string | null; secure?: boolean;
-  look?: { status: number; body: Record<string, unknown> }; link?: boolean } = {}) {
+  look?: { status: number; body: Record<string, unknown> }; link?: boolean; talk?: () => void } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hotkeys-'));
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
   const shortcut = new Shortcut();
@@ -104,6 +104,7 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
       open: (mode) => { ring.push(`open ${mode}`); state.cmdMode = mode; },
       close: () => { ring.push('close'); state.cmdMode = null; },
     } : null),
+    talk: o.talk ?? (() => {}),
     log: (line) => logs.push(line),
   });
   return { dir, shortcut, requests, logs, opened, hidden, state, ring, stack, context, hotkeys,
@@ -154,6 +155,39 @@ test('setUpGlobalHotkeys: hotkey_look, hotkey_toggle_avatar, hotkey_click_throug
     t.hotkeys!.stop();
     assert.deepEqual(t.shortcut.calls.slice(2), ['unregister Shift+Command+L', 'unregister F6']);
   } finally { t.done(); }
+});
+
+test('hotkey_talk (按一下说话) has none by default and registers only while voice can record; a press taps, a save takes, a refusal is failed', () => {
+  const none = setup();
+  try {
+    none.hotkeys!.talk(true);
+    assert.ok(!none.shortcut.calls.some((c) => c.includes('Control+Alt+T')));
+    assert.equal(none.shortcut.calls.length, 5, 'only the five desktop commands');
+  } finally { none.done(); }
+  let taps = 0;
+  const s = setup({ settings: { hotkey_talk: 'control+option+t' }, talk: () => { taps += 1; } });
+  try {
+    assert.ok(!s.shortcut.calls.includes('register Control+Alt+T'), 'voice off at launch');
+    s.hotkeys!.talk(true);
+    assert.equal(s.shortcut.calls.at(-1), 'register Control+Alt+T');
+    s.shortcut.press('Control+Alt+T');
+    assert.equal(taps, 1);
+    s.hotkeys!.talk(true);
+    assert.equal(s.shortcut.calls.filter((c) => c === 'register Control+Alt+T').length, 1, 'once');
+    s.hotkeys!.saved('hotkey_talk', 'control+option+y');
+    assert.deepEqual(s.shortcut.calls.slice(-2), ['unregister Control+Alt+T', 'register Control+Alt+Y']);
+    assert.ok(s.logs.includes('HOTKEY updated 8 control+option+y'));
+    s.hotkeys!.talk(false);
+    assert.equal(s.shortcut.calls.at(-1), 'unregister Control+Alt+Y');
+    const calls = s.shortcut.calls.length;
+    s.hotkeys!.saved('hotkey_talk', 'control+option+u');
+    assert.equal(s.shortcut.calls.length, calls, 'voice off: the saved name waits');
+    s.shortcut.refuse.add('Control+Alt+U');
+    s.hotkeys!.talk(true);
+    assert.deepEqual(s.hotkeys!.failed(), { hotkey_talk: 'control+option+u' });
+    s.hotkeys!.talk(false);
+    assert.deepEqual(s.hotkeys!.failed(), {}, 'off is no failure');
+  } finally { s.done(); }
 });
 
 test('hotkey_click_through turns click-through all on and off as the hot key; without the avatar link it logs', () => {

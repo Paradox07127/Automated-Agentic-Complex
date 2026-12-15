@@ -1,5 +1,5 @@
 // The desktop commands' global hot keys as index.ts starts them:
-// 屏幕识读, 显示 / 隐藏角色, 临时全部点穿, 快捷轮盘 and 读取选中文字.
+// 屏幕识读, 显示 / 隐藏角色, 临时全部点穿, 快捷轮盘, 读取选中文字 and 按一下说话.
 // 快速输入's is the desktop panels' (desktop/assembly.ts), 按住说话's the helper's (common/push-to-talk.ts).
 import { current } from '../../common/settings.ts';
 import { shellPlatform } from '../platform/index.ts';
@@ -24,12 +24,16 @@ export interface ShellHotkeysOptions {
   clickThroughAll?: { on(): boolean; set(on: boolean): void } | null;
   /** The desktop panels' command layer; absent, or null, without the panels. */
   commandRing?(): { readonly cmdMode: CmdMode | null; open(mode: CmdMode): void; close(): void } | null;
+  /** 按一下说话's press. */
+  talk(): void;
   log(line: string): void;
 }
 
 export interface ShellHotkeys {
   /** Settings saved hot key `key` as `name`. */
   saved(key: string, name: string): void;
+  /** Voice can record now (its plug-in on and agentd running): 按一下说话's key is registered only then. */
+  talk(on: boolean): void;
   /** The names that did not register (no hot key, or another program holds it), by config.json key. */
   failed(): Record<string, string>;
   stop(): void;
@@ -77,10 +81,20 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys | null {
       void context.readSelection().then(({ decision, app }) => open(selectionCommand(decision, app)));
     });
   }
+  const talkSaved = saved.hotkey_talk;
+  let talkName = typeof talkSaved === 'string' ? talkSaved : DEFAULTS.hotkey_talk as string, talkOn = false;
+  keys.register('', HOTKEY_IDS.talk, () => o.talk());
+  ids.set('hotkey_talk', HOTKEY_IDS.talk);
   return {
     saved: (key, name) => {
+      if (key === 'hotkey_talk') talkName = name;
       const id = ids.get(key);
-      if (id !== undefined) keys.update(name, id);
+      if (id !== undefined && (id !== HOTKEY_IDS.talk || talkOn)) keys.update(name, id);
+    },
+    talk: (on) => {
+      if (on === talkOn) return;
+      talkOn = on;
+      keys.update(on ? talkName : '', HOTKEY_IDS.talk);
     },
     failed: () => Object.fromEntries([...ids].filter(([, id]) => keys.failed.has(id)).map(([key, id]) => [key, keys.failed.get(id)!])),
     stop: () => keys.stop(),

@@ -263,7 +263,7 @@ test('HotkeyRecorder.record attaches to an explicit target WebContents even when
   assert.equal(await pending, 'control+option+k');
 });
 
-test('settings: a stored hot key the system refused reads as none with a status, and saving it again registers it again', async () => {
+test('settings: a stored or default hot key the system refused reads as none with a status, and saving it again registers it again', async () => {
   const s = settings({ refused: { hotkey_click_through: 'control+option+p', hotkey_quick_input: 'control+option+space' } });
   try {
     writeFileSync(s.path, JSON.stringify({ hotkey_click_through: 'control+option+p' }));
@@ -272,9 +272,9 @@ test('settings: a stored hot key the system refused reads as none with a status,
     const value = read.value as { saved: Record<string, unknown>; statuses: Record<string, string> };
     assert.equal(value.saved.hk_pass, '');
     assert.equal(value.statuses.hk_pass, '快捷键「⌃⌥P」未能注册，可能已被其他应用占用，请更换');
-    // Only a name config.json stores is checked: the default stands without a status.
-    assert.equal(value.saved.hk_quick, '⌃⌥Space');
-    assert.equal(value.statuses.hk_quick, undefined);
+    // A default the system refused reads the same, though config.json does not store it.
+    assert.equal(value.saved.hk_quick, '');
+    assert.equal(value.statuses.hk_quick, '快捷键「⌃⌥Space」未能注册，可能已被其他应用占用，请更换');
     assert.equal(value.saved.hk_wheel, '⌃⌥R');
     assert.equal(value.statuses.hk_wheel, undefined);
     // The refused name is no one's: another row may take it.
