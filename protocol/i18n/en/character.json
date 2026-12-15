@@ -77,12 +77,16 @@
     "off": "Off"
   },
   "rows": {
-    "default": "Default: {{value}}",
     "reset": "Reset “{{label}}” to default",
     "light": {
       "title": "Key Light Direction",
-      "default": "Default: {{value}} (centered)",
       "desc": "Drag the dot to aim the key light; double-click to reset",
+      "yaw": "Horizontal",
+      "pitch": "Vertical"
+    },
+    "camera": {
+      "title": "Camera Angle",
+      "desc": "Drag the dot to turn the camera; double-click to face her again",
       "yaw": "Horizontal",
       "pitch": "Vertical"
     },

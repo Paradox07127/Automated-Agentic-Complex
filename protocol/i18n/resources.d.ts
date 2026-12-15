@@ -697,12 +697,16 @@ export interface Resources {
       "off": "关"
     },
     "rows": {
-      "default": "默认：{{value}}",
       "reset": "恢复「{{label}}」默认值",
       "light": {
         "title": "主光方向",
-        "default": "默认：{{value}}（正中）",
         "desc": "拖动圆点调整主光方向，双击归位",
+        "yaw": "水平",
+        "pitch": "俯仰"
+      },
+      "camera": {
+        "title": "镜头角度",
+        "desc": "拖动圆点转动镜头，双击回到正面",
         "yaw": "水平",
         "pitch": "俯仰"
       },
@@ -6424,8 +6428,7 @@ export interface Resources {
       "attention": "需要注意",
       "deletes": "关掉会删数据",
       "restart": "⟳ 重启后台服务后生效",
-      "draft": "未应用",
-      "modified": "已改动"
+      "draft": "未应用"
     },
     "helper": {
       "title": "系统辅助组件",
@@ -9867,9 +9870,6 @@ export interface Resources {
       "dataAt": "<num>{{time}}</num> 的数据",
       "cached": "之前读取的缓存数据",
       "unknownReason": "原因不明"
-    },
-    "sRow": {
-      "modified": "和默认不同"
     },
     "searchField": {
       "clear": "清除搜索"

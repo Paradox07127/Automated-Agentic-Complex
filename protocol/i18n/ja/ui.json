@@ -71,9 +71,6 @@
     "cached": "以前に読み込んだキャッシュデータ",
     "unknownReason": "原因不明"
   },
-  "sRow": {
-    "modified": "デフォルトから変更"
-  },
   "searchField": {
     "clear": "検索をクリア"
   },

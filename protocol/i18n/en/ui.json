@@ -72,9 +72,6 @@
     "cached": "Cached data from an earlier read",
     "unknownReason": "Unknown reason"
   },
-  "sRow": {
-    "modified": "Changed from default"
-  },
   "searchField": {
     "clear": "Clear search"
   },

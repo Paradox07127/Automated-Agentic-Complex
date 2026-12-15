@@ -136,7 +136,6 @@ describe(' 开发者模式 off', () => {
     const menu = await screen.findByRole('tablist', { name: '设置分组' });
     expect(within(menu).getByRole('tab', { name: /画面/ }).getAttribute('aria-selected')).toBe('true');
     expect((await screen.findAllByText('角色描边')).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: '自定义' }));
     expect((await screen.findAllByText('画面增强')).length).toBeGreaterThan(0);
   });
 });

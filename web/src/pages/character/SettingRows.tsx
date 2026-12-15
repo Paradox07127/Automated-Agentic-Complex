@@ -9,10 +9,9 @@ import { Btn, DevMark, EffectTag, Fold, OrbitPad, Pill, Select, SRow, Switch, ty
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
-import { ModMark } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
-import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, HIDDEN_ROWS, LIGHT_PAD, LOOK_SECTIONS, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS,
+import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, HIDDEN_ROWS, LOOK_SECTIONS, PADS, type Pad, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS,
   tabOf, TOUCH_PAIR, type CharTab } from './sections';
 import { gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
@@ -90,21 +89,17 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     const selected = n.saved['scn.mode'] === 'box' ? 'box/' + (n.saved['scn.id'] || scenes[0]?.value || '') : String(n.saved['scn.mode']);
     const unavailable = !choices.some((o) => o.value === selected);
     const small = n.saved['beh.range'] === 'window';
-    const changed = isChanged(n, mode.id);
     const choose = (v: string) => {
       const box = v.startsWith('box/');
       return setMany({ 'scn.mode': box ? 'box' : v, 'scn.id': box ? v.slice(4) : '' }, mode.label);
     };
     return (
       <SRow key={mode.id} id={mode.id} title={mode.label} data-row={mode.id} data-nav-target={'set-' + mode.id}
-        className={hl === mode.id ? rowStyles.hl : undefined} modified={changed}
+        className={hl === mode.id ? rowStyles.hl : undefined}
         desc={unavailable ? i18next.t('settingsItems:messages.sceneMissing') : small ? t('scene.requiresFull')
           : selected.startsWith('box/studio:') ? t('scene.interact') : t('scene.background')}
         descTone={unavailable ? 'bad' : undefined}
-        marks={<>
-          {pending.has(mode.id) && <EffectTag target="character" pending />}
-          {changed && <ModMark label={mode.label} onReset={() => choose('off')} />}
-        </>}
+        marks={pending.has(mode.id) && <EffectTag target="character" pending />}
         control={<Select label={mode.label} value={unavailable ? '—' : selected} options={choices} disabled={small} onChange={choose} />} />
     );
   };
@@ -118,7 +113,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     // A 关闭 / on row drawn as a switch keeps its on option's label (总览任务进行时) as the row's line.
     const when = sw && !(id in SWITCH_ROWS) ? n.rows[id]!.options?.find((o) => o.value === sw.on)?.label : undefined;
     const save = (v: SettingValue) => set(id, sw ? (v === true ? sw.on : sw.off) : v);
-    const changed = isChanged(n, id);
     const held = OFF_WHEN[id]?.(n.saved) ?? false;
     const off = held;
     const restarts = r.restart === 'avatar';
@@ -134,7 +128,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
           tip={tip || undefined}
           className={hl === id ? rowStyles.hl : undefined}
           disabled={held}
-          data-changed={changed || undefined}
           data-row={id}
           data-nav-target={`set-${id}`}
           marks={
@@ -144,12 +137,10 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
                   <EffectTag target="character" pending />
                 </span>
               )}
-              {changed && <ModMark label={r.label} was={t('rows.default', { value: valueText(r, r.default) })} disabled={off} onReset={() => set(id, n.rows[id]!.default)} />}
               {DEV_ROWS.has(id) && <DevMark />}
             </>
           }
           desc={n.statuses[id] ?? rowDesc(id) ?? when}
-          modified={changed}
           control={
             <>
               {cost && <Pill title={t('renderLoad.impactTip', { what: cost })}>{cost}</Pill>}
@@ -165,40 +156,34 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     );
   };
 
-  const pad = (lit: boolean) => {
-    const yaw = n.rows[LIGHT_PAD.yaw]!;
-    const pitch = n.rows[LIGHT_PAD.pitch]!;
-    const strength = lit ? n.rows[LIGHT_PAD.strength]! : null;
-    const ids = strength ? [yaw.id, pitch.id, strength.id] : [yaw.id, pitch.id];
-    const changed = ids.some((id) => isChanged(n, id));
+  const pad = (p: Pad, ids: string[]) => {
+    const yaw = n.rows[p.yaw]!;
+    const pitch = n.rows[p.pitch]!;
+    const sub = p.sub && ids.includes(p.sub) ? n.rows[p.sub]! : null;
+    const title = t(`rows.${p.text}.title`);
     return (
       <SRow
-        key="pad"
-        id={LIGHT_PAD.yaw}
-        title={t('rows.light.title')}
-        className={hl && (rowOf(hl) === LIGHT_PAD.yaw || hl === LIGHT_PAD.strength) ? rowStyles.hl : undefined}
-        data-changed={changed || undefined}
+        key={p.yaw}
+        id={p.yaw}
+        title={title}
+        className={hl && (rowOf(hl) === p.yaw || hl === p.sub) ? rowStyles.hl : undefined}
         data-pad=""
-        data-row={LIGHT_PAD.yaw}
-        data-nav-target={`set-${LIGHT_PAD.yaw}`}
-        desc={changed ? t('rows.light.default', { value: valueText(yaw, yaw.default) }) : t('rows.light.desc')}
-        modified={changed}
-        marks={changed && <ModMark label={t('rows.light.title')} onReset={() => setMany(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default as SettingValue])), t('rows.light.title'))} />}
+        data-row={p.yaw}
+        data-nav-target={`set-${p.yaw}`}
+        desc={t(`rows.${p.text}.desc`)}
         control={
-          <>
-            <OrbitPad
-              label={t('rows.light.title')}
-              x={axisOf(yaw, n.saved[LIGHT_PAD.yaw], t('rows.light.yaw'))}
-              y={axisOf(pitch, n.saved[LIGHT_PAD.pitch], t('rows.light.pitch'))}
-              onChange={(x, y) => setMany({ [LIGHT_PAD.yaw]: savedOf(yaw, x), [LIGHT_PAD.pitch]: savedOf(pitch, y) }, t('rows.light.title'))}
-            />
-          </>
+          <OrbitPad
+            label={title}
+            x={axisOf(yaw, n.saved[p.yaw], t(`rows.${p.text}.yaw`))}
+            y={axisOf(pitch, n.saved[p.pitch], t(`rows.${p.text}.pitch`))}
+            onChange={(x, y) => setMany({ [p.yaw]: savedOf(yaw, x), [p.pitch]: savedOf(pitch, y) }, title)}
+          />
         }
       >
-        {strength && (
-          <div id={`set-${strength.id}`} className={styles.sub} data-row={strength.id} data-changed={isChanged(n, strength.id) || undefined}>
-            <span className={styles.subLabel}>{strength.label}</span>
-            {gameControl(strength, n.saved[strength.id], false, (v) => set(strength.id, v))}
+        {sub && (
+          <div id={`set-${sub.id}`} className={styles.sub} data-row={sub.id}>
+            <span className={styles.subLabel}>{sub.label}</span>
+            {gameControl(sub, n.saved[sub.id], false, (v) => set(sub.id, v))}
           </div>
         )}
       </SRow>
@@ -208,7 +193,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
   const touch = () => {
     const ids = [TOUCH_PAIR.regions, TOUCH_PAIR.pat];
     const title = t('rows.touch.title');
-    const changed = ids.some((id) => isChanged(n, id));
     const write = (on: boolean) => setMany(Object.fromEntries(ids.map((id) => [id, on])), title);
     return (
       <SRow
@@ -216,12 +200,9 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
         id={TOUCH_PAIR.regions}
         title={title}
         className={hl && rowOf(hl) === TOUCH_PAIR.regions ? rowStyles.hl : undefined}
-        data-changed={changed || undefined}
         data-row={TOUCH_PAIR.regions}
         data-nav-target={`set-${TOUCH_PAIR.regions}`}
         desc={t('rows.touch.desc')}
-        modified={changed}
-        marks={changed && <ModMark label={title} onReset={() => setMany(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default as SettingValue])), title)} />}
         control={<Switch checked={ids.some((id) => n.saved[id] === true)} label={title} onChange={(on) => void write(on)} />}
       />
     );
@@ -234,12 +215,13 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     const ids = all.filter(shown);
     const camera = key === 'render/camera';
     if (ids.length === 0 && !first && !camera) return null;
-    const both = ids.includes(LIGHT_PAD.yaw) && ids.includes(LIGHT_PAD.pitch);
-    const lit = both && ids.includes(LIGHT_PAD.strength);
+    // A ball takes the place of its yaw row, and its pitch and sub rows are not drawn apart, while both its axes show.
+    const pads = PADS.filter((p) => ids.includes(p.yaw) && ids.includes(p.pitch));
+    const inPad = new Set(pads.flatMap((p) => [p.pitch, p.sub ?? '']));
     const pair = ids.includes(TOUCH_PAIR.regions) && ids.includes(TOUCH_PAIR.pat);
     const draw = (list: string[]) =>
       list.map((id) =>
-        both && id === LIGHT_PAD.yaw ? pad(lit) : (both && id === LIGHT_PAD.pitch) || (lit && id === LIGHT_PAD.strength) ? null
+        pads.some((p) => p.yaw === id) ? pad(pads.find((p) => p.yaw === id)!, ids) : inPad.has(id) ? null
           : pair && id === TOUCH_PAIR.regions ? touch() : pair && id === TOUCH_PAIR.pat ? null
           : id === CUSTOM_FOLD.tier && load ? [row(id), <Fragment key="load">{load}</Fragment>] : row(id),
       );
@@ -264,6 +246,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
           <Fold
             label={i18next.t('settingsItems:options.render_quality.custom')}
             right={!custom && tier ? valueText(tier, n.saved[CUSTOM_FOLD.tier]) : undefined}
+            defaultOpen
             autoOpen={custom || (hl != null && folded.includes(hl))}
           >
             {draw(folded)}

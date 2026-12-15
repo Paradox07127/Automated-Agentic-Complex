@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-// A settings row keeps its size while its switch flips: 已改动 and ↺, a state tag, a button beside the switch or a disabled switch's reason take no room from it.
+// A settings row keeps its size while its switch flips: a state tag, a button beside the switch or a disabled switch's reason take no room from it.
 
 const box = async (row: Locator) => {
   const [r, s] = [await row.boundingBox(), await row.getByRole('switch').first().boundingBox()];

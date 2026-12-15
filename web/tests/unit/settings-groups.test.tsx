@@ -202,7 +202,6 @@ describe('settings › 通用 › 通知方式', () => {
         <GeneralGroup />
       </Harness>,
     );
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /各类通知/ })));
     const row = screen.getByRole('radiogroup', { name: '提醒' });
     const companion = (await screen.findByRole('radiogroup', { name: '主动交互' })).closest('[data-row="speakWhen"]');
     expect(companion?.textContent).toContain('任务结果与已设提醒仍正常送达');

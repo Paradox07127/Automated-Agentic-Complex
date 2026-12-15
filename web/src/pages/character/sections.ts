@@ -59,8 +59,11 @@ export const HIDDEN_ROWS: ReadonlySet<string> = new Set(['scn.parallax', 'scn.id
 /** Option rows drawn as one switch titled by the `on` option's label: 场景模式 with 舞台盒 hidden is the 展示台 switch. */
 export const SWITCH_ROWS: Readonly<Record<string, { on: string; off: string }>> = { 'scn.mode': { on: 'stage', off: 'off' } };
 
-/** 主光方向: one direction ball for these two rows, and the `strength` row's slider under it in the same row. */
-export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch', strength: 'rnd.lightStrength' } as const;
+/** Rows drawn as one direction ball (`yaw` across, `pitch` up), with the `sub` row's slider under it in the same row;
+ *  `text` names its title and line under `character:rows`. 主光方向, and 镜头角度 for each framing. */
+export interface Pad { yaw: string; pitch: string; sub?: string; text: 'light' | 'camera' }
+export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch', sub: 'rnd.lightStrength', text: 'light' } as const satisfies Pad;
+export const PADS: readonly Pad[] = [LIGHT_PAD, { yaw: 'rnd.yaw', pitch: 'rnd.pitch', text: 'camera' }, { yaw: 'rnd.bustYaw', pitch: 'rnd.bustPitch', text: 'camera' }];
 
 /** 触碰互动: one switch for these two rows, on while either is; each works without the other (a click's region, a rub on her head). */
 export const TOUCH_PAIR = { regions: 'beh.touch', pat: 'beh.pat' } as const;

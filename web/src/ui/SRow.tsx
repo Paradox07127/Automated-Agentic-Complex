@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
 import { EffectTag } from './EffectTag';
 import { InfoTip } from './InfoTip';
 import styles from './SRow.module.css';
@@ -24,8 +23,6 @@ export interface SRowProps {
   effect?: 'now' | 'backend' | 'character';
   /** 已保存、未生效（⟳ 待应用） */
   pending?: boolean;
-  /** 值和默认不同：左侧一道缺电橙竖线 */
-  modified?: boolean | undefined;
   /** 上一行的子行，缩进 */
   indent?: boolean | undefined;
   /** 标题和控件顶端对齐，给说明里放列表的行 */
@@ -42,16 +39,14 @@ export interface SRowProps {
   [data: `data-${string}`]: string | boolean | undefined;
 }
 
-export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 'now', pending, modified, indent, tall, wrap, disabled, disabledReason, className, children, ...data }: SRowProps) {
+export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 'now', pending, indent, tall, wrap, disabled, disabledReason, className, children, ...data }: SRowProps) {
   const descId = `set-${id}-desc`;
-  const modId = `set-${id}-mod`;
-  const described = [desc != null ? descId : '', modified ? modId : ''].filter(Boolean).join(' ');
   return (
     <div
       id={`set-${id}`}
       role="group"
       aria-labelledby={`set-${id}-title`}
-      aria-describedby={described || undefined}
+      aria-describedby={desc != null ? descId : undefined}
       aria-disabled={disabled || undefined}
       title={disabled ? disabledReason : undefined}
       className={className ? `${styles.row} ${className}` : styles.row}
@@ -61,7 +56,6 @@ export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 
       {...data}
       data-sub={indent || undefined}
       data-tall={tall || undefined}
-      data-modified={modified || undefined}
     >
       <div className={styles.lab}>
         <div className={styles.tt}>
@@ -69,7 +63,6 @@ export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 
           {tip && <InfoTip>{tip}</InfoTip>}
           {effect !== 'now' && <EffectTag target={effect} pending={pending} />}
           {marks}
-          {modified && <ModLine id={modId} />}
         </div>
         {desc != null && (
           <div id={descId} className={styles.d} data-tone={descTone} title={typeof desc === 'string' ? desc : undefined}>
@@ -82,18 +75,5 @@ export function SRow({ id, title, desc, descTone, tip, marks, control, effect = 
       </div>
       {children != null && <div className={styles.extra}>{children}</div>}
     </div>
-  );
-}
-
-/** 和默认不同：行左缘一道 2 px 缺电橙竖线，读屏读「和默认不同」（`id` 给行的 aria-describedby）。放在 position: relative 的行里。 */
-function ModLine({ id }: { id: string }) {
-  const { t } = useTranslation('ui');
-  return (
-    <>
-      <i className={styles.mod} data-mod-line="" aria-hidden="true" />
-      <span id={id} className={styles.vh}>
-        {t('sRow.modified')}
-      </span>
-    </>
   );
 }

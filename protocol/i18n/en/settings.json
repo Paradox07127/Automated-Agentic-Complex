@@ -194,8 +194,7 @@
     "attention": "Needs Attention",
     "deletes": "Turning Off Deletes Data",
     "restart": "⟳ Applies After Restart",
-    "draft": "Not Applied",
-    "modified": "Changed"
+    "draft": "Not Applied"
   },
   "helper": {
     "title": "System Helper",

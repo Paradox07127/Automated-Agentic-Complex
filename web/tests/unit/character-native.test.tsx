@@ -34,11 +34,8 @@ async function mount(search = '', component: RouteComponent = CharacterPage) {
   await waitFor(() => expect(document.querySelector('[data-page], [data-group]')).not.toBeNull());
 }
 
-/** The developer quality rows live in 设置 › 画面's 自定义 (开发者模式 is on in tests). */
-const tune = async () => {
-  await mount('&group=render', SettingsPage);
-  await click(await screen.findByRole('button', { name: '自定义' }));
-};
+/** The developer quality rows live in 设置 › 画面's 自定义, open from the start (开发者模式 is on in tests). */
+const tune = () => mount('&group=render', SettingsPage);
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 /** 导入 opened from 动作's 「导入动作…」 imports motions only. */

@@ -138,14 +138,13 @@ describe('CharGroup', () => {
     expect(physics.textContent).toContain('修改后须重启角色生效');
   });
 
-  it('keeps 自定义 shut under a tier, naming the tier at its right, and open under 自定义 with each row\'s main cost', async () => {
+  it('opens 自定义 under a tier too, naming the tier at its right, with each row\'s main cost', async () => {
     setDevMode(false);
     view('render');
     const head = await screen.findByRole('button', { name: '自定义' });
-    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(head.getAttribute('aria-expanded')).toBe('true');
     expect(head.closest('[data-stub="Fold"]')!.textContent).toContain('高（精细阴影）');
-    expect(document.getElementById('set-rnd.texLimit')).toBeNull();
-    for (const id of ['rnd.quality', 'rnd.fps', 'rnd.batt']) expect(document.getElementById(`set-${id}`), id).not.toBeNull();
+    for (const id of ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.texLimit']) expect(document.getElementById(`set-${id}`), id).not.toBeNull();
     cleanup();
     await getBridge().settings.save({ 'rnd.quality': 'custom' });
     view('render');
@@ -177,7 +176,7 @@ describe('CharGroup', () => {
     fakeClock();
     view('render');
     await tick(0);
-    const yaw = screen.getByRole('slider', { name: '水平旋转' }) as HTMLInputElement;
+    const yaw = screen.getByRole('slider', { name: '镜头缩放' }) as HTMLInputElement;
     const save = vi.spyOn(getBridge().settings, 'save');
     const drag = async (values: string[]) => {
       fireEvent.pointerDown(yaw);
@@ -186,21 +185,21 @@ describe('CharGroup', () => {
       fireEvent.pointerUp(window);
     };
     try {
-      await drag(['10', '20', '30.5']);
+      await drag(['150', '200', '250']);
       await tick(200);
       expect(save).not.toHaveBeenCalled();
-      expect(yaw.value).toBe('30.5');
+      expect(yaw.value).toBe('250');
       await tick(100);
-      expect(save.mock.calls).toEqual([[{ 'rnd.yaw': 30.5 }]]);
+      expect(save.mock.calls).toEqual([[{ 'rnd.zoom': 2.5 }]]);
       expect(toast).toHaveBeenCalledTimes(1);
       expect(toast.mock.calls[0]![0]).toBe('已保存 │ 立即生效');
       save.mockRejectedValue(new Error('down'));
-      await drag(['40', '50']);
+      await drag(['280', '300']);
       await tick(300);
-      expect(save).toHaveBeenLastCalledWith({ 'rnd.yaw': 50 });
+      expect(save).toHaveBeenLastCalledWith({ 'rnd.zoom': 3 });
       expect(toast).toHaveBeenCalledTimes(2);
-      expect(toast.mock.calls[1]![0]).toBe('未能保存「水平旋转」：应用设置服务无响应');
-      expect(yaw.value).toBe('30.5');
+      expect(toast.mock.calls[1]![0]).toBe('未能保存「镜头缩放」：应用设置服务无响应');
+      expect(yaw.value).toBe('250');
     } finally {
       save.mockRestore();
     }
@@ -208,13 +207,13 @@ describe('CharGroup', () => {
 
   it('puts a slider back on the stored value when the shell refuses the value it was moved to', async () => {
     view('render');
-    const pitch = (await screen.findByRole('slider', { name: '俯仰角度' })) as HTMLInputElement;
+    const pitch = (await screen.findByRole('slider', { name: '镜头缩放' })) as HTMLInputElement;
     const stored = pitch.value;
     const save = vi.spyOn(getBridge().settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'refused' });
     try {
-      fireEvent.change(pitch, { target: { value: '15' } });
-      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.pitch': 15 }));
-      await waitFor(() => expect(toast).toHaveBeenCalledWith('未能保存「俯仰角度」：桌面端没有接受这次修改', expect.anything()));
+      fireEvent.change(pitch, { target: { value: '150' } });
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.zoom': 1.5 }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith('未能保存「镜头缩放」：桌面端没有接受这次修改', expect.anything()));
       await waitFor(() => expect(pitch.value).toBe(stored));
     } finally {
       save.mockRestore();

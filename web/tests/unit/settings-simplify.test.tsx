@@ -46,7 +46,7 @@ describe('rows only a developer needs', () => {
     for (const id of ['beh.inertia', 'beh.bubbleOpacity', 'beh.watch', 'beh.face', 'beh.mood']) expect(row(id), id).not.toBeNull();
     cleanup();
     await draw('render', undefined, { 'rnd.quality': 'custom' });
-    for (const id of ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']) expect(row(id), id).not.toBeNull();
+    for (const id of ['rnd.yaw', 'rnd.zoom', 'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']) expect(row(id), id).not.toBeNull();
     expect(screen.getByRole('button', { name: '调整镜头' })).toBeTruthy();
   });
 });

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { CHAR_SECTIONS, CUSTOM_FOLD, LIGHT_PAD, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from '../../src/pages/character/sections';
+import { CHAR_SECTIONS, PADS, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from '../../src/pages/character/sections';
 import { SETTING_GROUPS } from '../../src/domain/pageTabs';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { REGISTRY } from '../../src/pages/settings/registry';
@@ -27,14 +27,11 @@ function mount(component: RouteComponent, search: string) {
   return router;
 }
 
-/** Row ids CHAR_SECTIONS puts in this group's section, as drawn for these saved values: the light pad is one row under 主光源水平角度's id, and
- *  自定义 is shut under a preset. */
+/** Row ids CHAR_SECTIONS puts in this group's section, as drawn for these saved values: each direction ball is one row under its yaw row's id. */
 function expected(tab: CharTab, saved: Record<string, unknown>, rows: Record<string, unknown>) {
-  const shut = saved[CUSTOM_FOLD.tier] !== 'custom';
   return CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => [
     s.title(),
-    s.rows.filter((id) => id in rows && id !== LIGHT_PAD.pitch && id !== LIGHT_PAD.strength && id !== TOUCH_PAIR.pat && (SHOWN_WHEN[id]?.(saved) ?? true)
-      && !(shut && id in CUSTOM_FOLD.rows)),
+    s.rows.filter((id) => id in rows && !PADS.some((p) => id === p.pitch || id === p.sub) && id !== TOUCH_PAIR.pat && (SHOWN_WHEN[id]?.(saved) ?? true)),
   ]);
 }
 
@@ -83,12 +80,9 @@ describe('settings 行为 and 画面', () => {
     });
   }
 
-  it('keeps the individual render controls in 自定义, shut under a preset and open under 自定义', async () => {
+  it('draws the individual render controls in 自定义, open under a preset too', async () => {
     const ids = async () => (await drawn('render')).flatMap(([, rows]) => rows as string[]);
     const custom = ['rnd.sharpen', 'rnd.detail', 'rnd.scale', 'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.particles', 'rnd.bloom'];
-    expect((await ids()).filter((id) => custom.includes(id))).toEqual([]);
-    cleanup();
-    await bridge.settings.save({ 'rnd.quality': 'custom' });
     expect(await ids()).toEqual(expect.arrayContaining(custom));
   });
 

@@ -73,12 +73,16 @@
     "off": "关"
   },
   "rows": {
-    "default": "默认：{{value}}",
     "reset": "恢复「{{label}}」默认值",
     "light": {
       "title": "主光方向",
-      "default": "默认：{{value}}（正中）",
       "desc": "拖动圆点调整主光方向，双击归位",
+      "yaw": "水平",
+      "pitch": "俯仰"
+    },
+    "camera": {
+      "title": "镜头角度",
+      "desc": "拖动圆点转动镜头，双击回到正面",
       "yaw": "水平",
       "pitch": "俯仰"
     },

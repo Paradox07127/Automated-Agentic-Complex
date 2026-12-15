@@ -71,9 +71,6 @@
     "cached": "之前读取的缓存数据",
     "unknownReason": "原因不明"
   },
-  "sRow": {
-    "modified": "和默认不同"
-  },
   "searchField": {
     "clear": "清除搜索"
   },

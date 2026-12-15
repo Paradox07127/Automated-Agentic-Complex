@@ -227,7 +227,7 @@ describe('内核 rows only troubleshooting needs', () => {
 describe('通知方式', () => {
   const same = (level: string) => ({ ...native, saved: { ...native.saved, n_done: level, n_appr: level, n_err: level, n_brief: level, n_remind: level } });
 
-  it('is one row whose line names the one way every kind arrives, the kinds folded under it', () => {
+  it('is one row whose line names the one way every kind arrives, each kind open under it', () => {
     pluginsOn('personal_agent');
     native = same('card');
     render(
@@ -237,7 +237,7 @@ describe('通知方式', () => {
     );
     expect(within(row('n_done')!).getByText('所有通知：仅显示卡片')).toBeTruthy();
     expect(within(row('n_done')!).getByText('通知方式')).toBeTruthy();
-    expect(screen.queryByRole('radiogroup', { name: '待批准' })).toBeNull();
+    expect(screen.getByRole('radiogroup', { name: '待批准' })).toBeTruthy();
   });
 
   it('says 按类型分别设置 once one kind differs, and writes that kind only', async () => {
@@ -248,7 +248,6 @@ describe('通知方式', () => {
         <GeneralGroup />
       </Host>,
     );
-    await click(screen.getByRole('button', { name: /各类通知/ }));
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     await click(within(screen.getByRole('radiogroup', { name: '待批准' })).getByRole('radio', { name: '待批准：卡片并提示音' }));
     expect(save).toHaveBeenCalledWith({ n_appr: 'sound' });
@@ -269,7 +268,6 @@ describe('通知方式', () => {
 
 describe('通知方式 kinds whose source is off', () => {
   const kinds = () => [...document.querySelectorAll('[role="radiogroup"][data-row^="n_"]')].map((g) => g.getAttribute('aria-label'));
-  const open = () => click(screen.getByRole('button', { name: /各类通知/ }));
 
   it('fold into one line while their feature is off; 完成, 简短消息 and 提醒 stay', async () => {
     render(
@@ -277,7 +275,6 @@ describe('通知方式 kinds whose source is off', () => {
         <GeneralGroup />
       </Host>,
     );
-    await open();
     expect(kinds()).toEqual(['完成', '简短消息', '提醒']);
     expect(screen.getByText('另有 2 类在对应功能开启后可设置')).toBeTruthy();
   });
@@ -289,7 +286,6 @@ describe('通知方式 kinds whose source is off', () => {
         <GeneralGroup />
       </Host>,
     );
-    await open();
     expect(kinds()).toEqual(['完成', '待批准', '出错', '简短消息', '提醒']);
     expect(screen.queryByText(/在对应功能开启后可设置/)).toBeNull();
     cleanup();
@@ -311,7 +307,6 @@ describe('通知方式 kinds whose source is off', () => {
         <GeneralGroup />
       </Host>,
     );
-    await open();
     expect(kinds()).toEqual(['完成', '待批准', '出错', '简短消息', '提醒']);
   });
 });

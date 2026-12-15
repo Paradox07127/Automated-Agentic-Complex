@@ -185,11 +185,11 @@ describe('角色页 · 模组设置', () => {
     expect(shown('配色')).toBe('白');
   });
 
-  it('marks a row whose value is not its default, with its default in words', async () => {
+  it('keeps a row off its default without a 默认 line', async () => {
     await bridge.avatar.modSettings.set({ character: 'si', appearance: 'imported_field', values: { tint: 2 } });
     await wear('imported_field');
     expect(row('tint').hasAttribute('data-changed')).toBe(true);
-    expect(row('tint').textContent).toContain('默认：Black');
+    expect(row('tint').textContent).not.toContain('默认');
     for (const id of ['glow', 'jacket', 'bag', 'ponytail', 'gloves']) expect(row(id).hasAttribute('data-changed')).toBe(false);
     fireEvent.click(arrow('Hair Color', '上一个'));
     await settled('tint', () => expect(shown('Hair Color')).toBe('Red'));

@@ -86,17 +86,18 @@ describe('SettingRows', () => {
     const n = await demoNative(null);
     const setMany = vi.fn(async () => true);
     draw({ ...n, saved: { ...n.saved, 'rnd.lightPitch': 10 } }, 'render', { setMany });
-    fireEvent.click(screen.getByRole('button', { name: '水平：0°，点击输入' }));
+    const light = within(document.getElementById('set-rnd.lightYaw')!);
+    fireEvent.click(light.getByRole('button', { name: '水平：0°，点击输入' }));
     const yaw = screen.getByRole('spinbutton', { name: '水平（-180–180）' });
     fireEvent.change(yaw, { target: { value: '37.5' } });
     fireEvent.keyDown(yaw, { key: 'Enter' });
     expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 37.5, 'rnd.lightPitch': 10 }, '主光方向');
-    fireEvent.click(screen.getByRole('button', { name: '俯仰：10°，点击输入' }));
+    fireEvent.click(light.getByRole('button', { name: '俯仰：10°，点击输入' }));
     const pitch = screen.getByRole('spinbutton', { name: '俯仰（-60–60）' });
     fireEvent.change(pitch, { target: { value: '75' } });
     fireEvent.blur(pitch);
     expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 37.5, 'rnd.lightPitch': 60 }, '主光方向');
-    fireEvent.click(screen.getByRole('button', { name: '俯仰：60°，点击输入' }));
+    fireEvent.click(light.getByRole('button', { name: '俯仰：60°，点击输入' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: '俯仰（-60–60）' }), { target: { value: '5' } });
     fireEvent.keyDown(screen.getByRole('spinbutton', { name: '俯仰（-60–60）' }), { key: 'Escape' });
     expect(setMany).toHaveBeenCalledTimes(2);
@@ -123,31 +124,18 @@ describe('SettingRows', () => {
     expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 179, 'rnd.lightPitch': -60 }, '主光方向');
   });
 
-  it('marks a changed row: ↺ puts that row back, 主光方向\'s second line names the default; a row keeps its description, changed or not', async () => {
+  it('draws a row off its default like any other: its own line, no mark and no ↺', async () => {
     const n = await demoNative(null);
-    const set = vi.fn(async () => true);
-    const setMany = vi.fn(async () => true);
-    draw({ ...n, saved: { ...n.saved, 'rnd.lightStrength': 1.25 } }, 'render', { set, setMany });
+    draw({ ...n, saved: { ...n.saved, 'rnd.lightStrength': 1.25, 'rnd.dof': 'closeup' } }, 'render');
     const light = document.getElementById('set-rnd.lightYaw')!;
     const strength = document.getElementById('set-rnd.lightStrength')!;
     expect(light.contains(strength)).toBe(true);
-    expect(light.hasAttribute('data-changed')).toBe(true);
-    expect(strength.hasAttribute('data-changed')).toBe(true);
     expect((within(strength).getByRole('slider', { name: '主光源强度' }) as HTMLInputElement).value).toBe('125');
-    expect(within(strength).queryByRole('radiogroup')).toBeNull();
-    expect(within(light).getByText('默认：0°（正中）')).toBeTruthy();
-    fireEvent.click(within(light).getByRole('button', { name: '恢复「主光方向」默认值' }));
-    expect(setMany).toHaveBeenCalledWith({ 'rnd.lightYaw': 0, 'rnd.lightPitch': 0, 'rnd.lightStrength': 1 }, '主光方向');
+    expect(within(light).getByText('拖动圆点调整主光方向，双击归位')).toBeTruthy();
     const dof = document.getElementById('set-rnd.dof')!;
-    expect(dof.hasAttribute('data-changed')).toBe(false);
-    expect(within(dof).queryByRole('button', { name: /恢复/ })).toBeNull();
-    const line = '半身、近景或镜头放大到脚部出画时，虚化焦点外区域';
-    expect(within(dof).getByText(line)).toBeTruthy();
-    cleanup();
-    draw({ ...n, saved: { ...n.saved, 'rnd.dof': 'closeup' } }, 'render');
-    const changed = document.getElementById('set-rnd.dof')!;
-    expect(within(changed).getByText(line)).toBeTruthy();
-    expect(within(changed).getByText('已改动').title).toBe('默认：关');
+    expect(within(dof).getByText('半身、近景或镜头放大到脚部出画时，虚化焦点外区域')).toBeTruthy();
+    expect(screen.queryByText('已改动')).toBeNull();
+    expect(screen.queryByRole('button', { name: /恢复「/ })).toBeNull();
   });
 
   it('draws 主光源强度 as a 25–200 % slider by 5 % whose reading takes a typed value as typed, kept in range', async () => {
@@ -206,24 +194,19 @@ describe('SettingRows', () => {
     vi.useFakeTimers();
     try {
       render(<SettingRows n={n} tab="render" set={set} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} />);
-      const yaw = screen.getByRole('slider', { name: '水平旋转' }) as HTMLInputElement;
-      for (const v of ['10', '20', '30.5']) fireEvent.change(yaw, { target: { value: v } });
+      const zoom = screen.getByRole('slider', { name: '镜头缩放' }) as HTMLInputElement;
+      for (const v of ['150', '200', '250']) fireEvent.change(zoom, { target: { value: v } });
       vi.advanceTimersByTime(200);
       expect(set).not.toHaveBeenCalled();
-      expect(yaw.value).toBe('30.5');
-      expect(screen.getByRole('button', { name: '水平旋转：30.5°，点击输入' })).toBeTruthy();
+      expect(zoom.value).toBe('250');
       vi.advanceTimersByTime(300);
-      expect(set.mock.calls).toEqual([['rnd.yaw', 30.5]]);
-      const zoom = screen.getByRole('slider', { name: '镜头缩放' }) as HTMLInputElement;
-      fireEvent.change(zoom, { target: { value: '250' } });
-      vi.advanceTimersByTime(300);
-      expect(set).toHaveBeenLastCalledWith('rnd.zoom', 2.5);
+      expect(set.mock.calls).toEqual([['rnd.zoom', 2.5]]);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('puts 展示方式 under 行为 › 常用 and draws only the shown framing\'s camera rows under 镜头', async () => {
+  it('puts 展示方式 under 行为 › 常用 and draws only the shown framing\'s camera rows under 镜头, its angle as one direction ball', async () => {
     const n = await demoNative(null);
     const ids = () => [...screen.getByRole('region', { name: '镜头' }).querySelectorAll('[data-stub="SRow"]')].map((r) => r.id.slice(4));
     draw(n, 'behavior');
@@ -234,13 +217,16 @@ describe('SettingRows', () => {
     draw(n, 'render');
     expect(shown('展示方式')).toBe(false);
     expect(ids()).toContain('rnd.yaw');
+    expect(ids()).not.toContain('rnd.pitch');
+    expect(screen.getByRole('slider', { name: '镜头角度' }).getAttribute('aria-valuetext')).toBe('水平 0°，俯仰 0°');
     expect(ids().some((id) => id.startsWith('rnd.bust'))).toBe(false);
     cleanup();
     draw({ ...n, saved: { ...n.saved, 'beh.framing': 'bust' } }, 'render');
     expect(ids()).toContain('rnd.bustYaw');
     expect(ids()).toEqual(expect.arrayContaining(['rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustEdge']));
     expect(ids().every((id) => id.startsWith('rnd.bust'))).toBe(true);
-    expect(screen.getAllByRole('slider', { name: '水平旋转' })).toHaveLength(1);
+    expect(ids()).not.toContain('rnd.bustPitch');
+    expect(screen.getAllByRole('slider', { name: '镜头角度' })).toHaveLength(1);
     expect(shown('呼吸微动')).toBe(false);
     expect(shown('自动近景切换')).toBe(false);
   });
@@ -292,8 +278,7 @@ describe('SettingRows', () => {
     const setMany = vi.fn(async () => true);
     draw(n, 'render', { setMany });
     expect(screen.getByText('找不到所选场景，请重新选择')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '恢复「场景模式」默认值' }));
-    expect(setMany).toHaveBeenCalledWith({ 'scn.mode': 'off', 'scn.id': '' }, '场景模式');
+    expect(screen.getByRole('button', { name: '场景模式' }).hasAttribute('disabled')).toBe(false);
     cleanup();
     source.saved['beh.range'] = 'window';
     source.rows['scn.id'] = { ...source.rows['scn.id']!, kind: 'select', options: [{ value: 'gone', label: '后院' }] };
@@ -316,8 +301,6 @@ describe('SettingRows', () => {
     const on = document.getElementById('set-scn.mode')!;
     expect(within(on).getByRole('switch', { name: '展示台' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(within(on).getByRole('switch', { name: '展示台' }));
-    expect(set).toHaveBeenLastCalledWith('scn.mode', 'off');
-    fireEvent.click(within(on).getByRole('button', { name: '恢复「展示台」默认值' }));
     expect(set).toHaveBeenLastCalledWith('scn.mode', 'off');
   });
 

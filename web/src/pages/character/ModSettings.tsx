@@ -329,8 +329,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
                       id={`mod-${s.id}`}
                       title={s.name}
                       className={rowStyles.row}
-                      desc={busy ? t('mods.applying') : (note ?? (moved(s) ? t('rows.default', { value: nameOf(s, s.default) }) : undefined))}
-                      modified={moved(s)}
+                      desc={busy ? t('mods.applying') : note}
                       data-focused={focused === s.id || undefined}
                       data-state={busy ? 'busy' : fail ? 'fail' : undefined}
                       control={

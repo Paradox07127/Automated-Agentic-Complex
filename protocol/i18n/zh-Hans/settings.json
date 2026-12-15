@@ -194,8 +194,7 @@
     "attention": "需要注意",
     "deletes": "关掉会删数据",
     "restart": "⟳ 重启后台服务后生效",
-    "draft": "未应用",
-    "modified": "已改动"
+    "draft": "未应用"
   },
   "helper": {
     "title": "系统辅助组件",

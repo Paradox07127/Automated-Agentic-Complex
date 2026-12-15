@@ -34,7 +34,6 @@ describe('settings › 通用 › 通知送达', () => {
         <GeneralGroup />
       </Harness>,
     );
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: /各类通知/ })));
     const done = await screen.findByRole('radiogroup', { name: '完成' });
     const dots = () => within(done).getAllByRole('radio');
     expect(dots().filter((d) => d.tabIndex === 0)).toHaveLength(1);

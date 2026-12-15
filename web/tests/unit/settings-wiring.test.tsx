@@ -115,7 +115,6 @@ describe('native rows (settings.schema / read / save)', () => {
 
   it('marks a restart from the schema flag only (backend yes, notification routing no)', async () => {
     render(<Harness d={d}><GeneralGroup /><ActGroup /><ApplyBar /></Harness>);
-    await click(screen.getByRole('button', { name: /各类通知/ }));
     await click(screen.getByRole('radio', { name: '完成：不提示' }));
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
     await click(screen.getByRole('switch', { name: '外部智能体接入' }));
@@ -225,7 +224,6 @@ describe('native rows (settings.schema / read / save)', () => {
   it('marks a restart by each row\'s schema even when the shell answers restart=backend', async () => {
     vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'backend', notApplied: [] });
     render(<Harness d={d}><GeneralGroup /><ApplyBar /></Harness>);
-    await click(screen.getByRole('button', { name: /各类通知/ }));
     await click(screen.getByRole('radio', { name: '完成：不提示' }));
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
   });
