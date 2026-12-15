@@ -145,6 +145,9 @@
     "pitch": "Pitch",
     "zoom": "Zoom"
   },
+  "annotate": {
+    "close": "Close this mark"
+  },
   "photo": {
     "saved": "Saved",
     "failed": "Couldn't take the photo: {{reason}}",

@@ -243,5 +243,13 @@
       "scan_1"
     ],
     "kind": "undefined"
+  },
+  {
+    "op": "annotate.dismiss",
+    "surface": "stack",
+    "args": [
+      "a1"
+    ],
+    "kind": "undefined"
   }
 ]

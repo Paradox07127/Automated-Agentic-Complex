@@ -1,0 +1,102 @@
+/* The page covers her screen's visible frame and dims nothing; only a shown close button takes the pointer (data-region).
+   The line and glow are the page tours' frame; the dark edge keeps the white line seen over white windows. */
+.root {
+  --annotate-line: var(--ef-popup-band);
+  --annotate-glow: color-mix(in srgb, var(--ef-popup-band) 55%, transparent);
+  --annotate-edge: color-mix(in srgb, var(--ef-bg-canvas) 60%, transparent);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 1px var(--annotate-edge)) drop-shadow(0 0 6px var(--annotate-glow));
+}
+
+.line {
+  fill: none;
+  stroke: var(--annotate-line);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.box {
+  rx: var(--ef-r-card);
+}
+
+.dot {
+  fill: var(--annotate-line);
+  stroke: var(--annotate-edge);
+  stroke-width: 1px;
+}
+
+/* The line draws over the annotation's own time (pathLength 1). */
+.draw {
+  stroke-dasharray: 1;
+  animation: draw var(--draw-ms) var(--ef-ease-standard) both;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* The pointer flies in from `from` (--dx, --dy off its stop) and stays. */
+.fly {
+  animation: fly var(--draw-ms) var(--ef-ease-out-expo) both;
+}
+
+@keyframes fly {
+  from {
+    transform: translate(var(--dx), var(--dy));
+  }
+  to {
+    transform: none;
+  }
+}
+
+.label {
+  position: absolute;
+  max-width: min(320px, 40vw);
+  padding: var(--ef-sp-4) var(--ef-sp-12);
+  border: 1px solid var(--annotate-line);
+  border-radius: 100vmax;
+  background: var(--ef-surface-1);
+  color: var(--ef-text-1);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 0 6px var(--annotate-glow);
+}
+
+/* After the line is drawn. */
+.fade {
+  animation: fade var(--ef-dur-base) var(--ef-ease-standard) var(--draw-ms) both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Centred on the annotation's top right corner. */
+.close {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}

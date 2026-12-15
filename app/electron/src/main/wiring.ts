@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
+import { type Annotation, parseAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
 import type { Config } from '../common/config.ts';
@@ -10,6 +11,7 @@ import type { Point, Rect } from '../common/placement.ts';
 import { current, settingValues } from '../common/settings.ts';
 import type { NotifyMode } from '../common/stack-source.ts';
 import { readWindows } from '../common/surfaces.ts';
+import type { GoneReason } from './annotation-overlay.ts';
 import type { HelperReply } from './helper/client.ts';
 
 /** The Companion hello's `build`: `git` is the commit build.mjs put in, `unknown` without one. */
@@ -60,6 +62,32 @@ export async function handleNudge(e: StreamEvent,
     result = link?.sendPointAt(n.nudge_id, rect) ? `point_at rect=${shown}` : 'point_at no_avatar';
   }
   log(`NUDGE kind=${n.kind} target=${n.target ?? 'null'} speak=${n.speak} gate=${n.gate ?? 'null'} result=${result}`);
+}
+
+/** For a `/feed` event: `annotations` replaces the list her annotation overlay shows; what it drops is logged. */
+export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotation[]): void } | null, log: (line: string) => void): void {
+  if (e.event !== 'annotations') return;
+  let body: unknown;
+  try {
+    body = JSON.parse(e.data);
+  } catch {
+    log('ANNOTATIONS unreadable body');
+    return;
+  }
+  const { annotations, invalid, extra } = parseAnnotations(body);
+  if (invalid > 0 || extra > 0) log(`ANNOTATIONS shown=${annotations.length} invalid=${invalid} extra=${extra}`);
+  overlay?.set(annotations);
+}
+
+/** An annotation the user closed, whose window went or whose page was lost, told to agentd; a failure is only logged. */
+export async function postAnnotationGone(id: string, reason: GoneReason,
+  post: (path: string, body: unknown) => Promise<{ status: number }>, log: (line: string) => void): Promise<void> {
+  try {
+    const { status } = await post('/annotations/gone', { id, reason });
+    if (status < 200 || status >= 300) log(`ANNOTATIONS gone id=${id} reason=${reason} status=${status}`);
+  } catch (error) {
+    log(`ANNOTATIONS gone id=${id} reason=${reason} failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 /** CharacterView.current, which `desktop.onState` and the preview show; null for none. */

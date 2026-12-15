@@ -8699,6 +8699,9 @@ export interface Resources {
       "pitch": "俯仰",
       "zoom": "远近"
     },
+    "annotate": {
+      "close": "关闭标注"
+    },
     "photo": {
       "saved": "已保存",
       "failed": "拍摄失败：{{reason}}",

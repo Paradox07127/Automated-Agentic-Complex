@@ -31,6 +31,33 @@ export interface GlassRect {
   h: number;
 }
 
+export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer';
+
+/** One of her annotations over another app's window, in page px (top left of the page). */
+export interface PageAnnotation {
+  id: string;
+  kind: AnnotationKind;
+  rect: Rect;
+  /** arrow and pointer: where the arrow starts and the pointer flies from. */
+  from?: { x: number; y: number };
+  /** label always; the other kinds may have one. */
+  text?: string;
+  /** How long the line takes to draw. */
+  drawMs: number;
+}
+
+export interface AnnotateOverlayState {
+  annotations: PageAnnotation[];
+}
+
+/** `annotate.*`: the annotation overlay page's state and input; only that page is served. */
+export interface AnnotateOps {
+  /** The annotations now, again on every change. */
+  onState(cb: (s: AnnotateOverlayState) => void): Unsubscribe;
+  /** The user closed this annotation. */
+  dismiss(id: string): Promise<void>;
+}
+
 export type CmdMode = 'ring' | 'input';
 
 export type DesktopCommand =

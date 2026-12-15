@@ -140,6 +140,9 @@
     "pitch": "仰角",
     "zoom": "ズーム"
   },
+  "annotate": {
+    "close": "マークを閉じる"
+  },
   "photo": {
     "saved": "保存しました",
     "failed": "撮影失敗：{{reason}}",

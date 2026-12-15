@@ -1,9 +1,9 @@
-// What the fake bridge shows on the 调整镜头, 调整大小, 拍照 and 电脑操作 pages, which native fills with its own state.
+// What the fake bridge shows on the 调整镜头, 调整大小, 拍照, annotation and 电脑操作 pages, which native fills with its own state.
 // `demo=edge` stands her against the right edge of the page; `demo=bust` opens 调整镜头 in 半身.
 import type { CameraOps, CameraOverlayState, CameraValue } from '../camera';
 import type { ComputerUsePanel } from '../computerUse';
 import type { PhotoOverlayState } from '../photo';
-import type { Region } from '../desktop';
+import type { AnnotateOverlayState, Region } from '../desktop';
 import type { ResizeOps, ResizeOverlayState } from '../resize';
 
 /** Her frame on a 960×640 page. */
@@ -23,6 +23,17 @@ const CAMERA_DEMO: CameraOverlayState = {
 const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, ground: GROUND, fullscreen: true, maxPercent: 200 };
 
 export const PHOTO_DEMO: PhotoOverlayState = { anchor: FRAME, capture: true };
+
+/** One of each kind on a 960×640 page. */
+export const ANNOTATE_DEMO: AnnotateOverlayState = {
+  annotations: [
+    { id: 'box', kind: 'box', rect: { x: 60, y: 60, width: 220, height: 44 }, text: '在这里输入地址', drawMs: 300 },
+    { id: 'ring', kind: 'ring', rect: { x: 380, y: 70, width: 40, height: 24 }, drawMs: 300 },
+    { id: 'arrow', kind: 'arrow', rect: { x: 600, y: 240, width: 120, height: 32 }, from: { x: 460, y: 380 }, drawMs: 300 },
+    { id: 'label', kind: 'label', rect: { x: 820, y: 420, width: 100, height: 28 }, text: '保存', drawMs: 300 },
+    { id: 'pointer', kind: 'pointer', rect: { x: 120, y: 480, width: 80, height: 28 }, from: { x: 480, y: 320 }, drawMs: 300 },
+  ],
+};
 
 export const COMPUTER_DEMO: ComputerUsePanel = {
   phase: 'waitingPermission',

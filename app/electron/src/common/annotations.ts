@@ -1,0 +1,128 @@
+// The annotations she draws over other apps' windows (feed event `annotations`): the list read from agentd's body, each
+// annotation's global rect from the window it hangs on, and that rect in the annotation page's CSS px.
+import type { HelperY } from './attention.ts';
+import type { Box } from './c3.ts';
+import { placementToCss } from './desktop-layout.ts';
+import type { Point, Rect } from './placement.ts';
+import type { RawWindow } from './surfaces.ts';
+
+export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer';
+
+/** `rect` and `from` are in global points (top-left origin, y down, as `windows.list` bounds), or inside the window
+ *  `window_id` with its top left as origin. */
+export interface Annotation {
+  id: string;
+  kind: AnnotationKind;
+  rect: Box;
+  /** arrow and pointer only. */
+  from?: Point;
+  text?: string;
+  window_id?: number;
+  draw_ms: number;
+}
+
+/** An annotation as the page draws it: rects and points in its CSS px, top-left origin. */
+export interface PageAnnotation {
+  id: string;
+  kind: AnnotationKind;
+  rect: { x: number; y: number; width: number; height: number };
+  from?: Point;
+  text?: string;
+  drawMs: number;
+}
+
+export const MAX_ANNOTATIONS = 8;
+export const MAX_ID = 64;
+export const MAX_TEXT = 80;
+export const MAX_DRAW_MS = 2000;
+export const DEFAULT_DRAW_MS = 300;
+
+const KINDS: readonly string[] = ['box', 'ring', 'arrow', 'label', 'pointer'];
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const absent = (v: unknown) => v === undefined || v === null;
+
+function readOne(v: unknown): Annotation | null {
+  if (!isObject(v)) return null;
+  const { id, kind, rect: r, from: f, text, window_id: windowId, draw_ms: drawMs } = v;
+  if (typeof id !== 'string' || id.length === 0 || id.length > MAX_ID || typeof kind !== 'string' || !KINDS.includes(kind)) return null;
+  if (!isObject(r) || ![r.x, r.y, r.width, r.height].every(finite) || !((r.width as number) > 0 && (r.height as number) > 0)) return null;
+  const pointed = kind === 'arrow' || kind === 'pointer';
+  if (pointed && !(isObject(f) && finite(f.x) && finite(f.y))) return null;
+  if (absent(text) ? kind === 'label' : typeof text !== 'string' || text.length === 0 || [...text].length > MAX_TEXT) return null;
+  if (!absent(windowId) && !(Number.isInteger(windowId) && (windowId as number) > 0)) return null;
+  if (!absent(drawMs) && !(finite(drawMs) && drawMs >= 0 && drawMs <= MAX_DRAW_MS)) return null;
+  return {
+    id, kind: kind as AnnotationKind, rect: { x: r.x as number, y: r.y as number, w: r.width as number, h: r.height as number },
+    ...(pointed && { from: { x: (f as Point).x, y: (f as Point).y } }),
+    ...(typeof text === 'string' && { text }),
+    ...(!absent(windowId) && { window_id: windowId as number }),
+    draw_ms: absent(drawMs) ? DEFAULT_DRAW_MS : drawMs as number,
+  };
+}
+
+/** The `annotations` of `body` in order: an invalid one or a repeated id is dropped (`invalid`), those past
+ *  MAX_ANNOTATIONS too (`extra`). */
+export function parseAnnotations(body: unknown): { annotations: Annotation[]; invalid: number; extra: number } {
+  const list = isObject(body) && Array.isArray(body.annotations) ? body.annotations : [];
+  const annotations: Annotation[] = [];
+  let invalid = 0, extra = 0;
+  for (const v of list) {
+    const a = readOne(v);
+    if (a === null || annotations.some((b) => b.id === a.id)) invalid += 1;
+    else if (annotations.length === MAX_ANNOTATIONS) extra += 1;
+    else annotations.push(a);
+  }
+  return { annotations, invalid, extra };
+}
+
+/** `r` inside a window whose `windows.list` bounds are `bounds`, in global points. */
+export function windowToGlobal(r: Box, bounds: Box): Box {
+  return { x: bounds.x + r.x, y: bounds.y + r.y, w: r.w, h: r.h };
+}
+
+/** Each annotation's rect and `from` in global points over `windows` (the last `windows.list`; null before one): those whose
+ *  window it does not list are `gone`, and with no list yet an annotation on a window is neither. */
+export function placeAnnotations(list: readonly Annotation[], windows: readonly RawWindow[] | null):
+  { placed: Annotation[]; gone: string[] } {
+  const placed: Annotation[] = [], gone: string[] = [];
+  for (const a of list) {
+    if (a.window_id === undefined) {
+      placed.push(a);
+      continue;
+    }
+    if (windows === null) continue;
+    const w = windows.find((x) => x.id === a.window_id);
+    if (!w) {
+      gone.push(a.id);
+      continue;
+    }
+    const from = a.from && windowToGlobal({ ...a.from, w: 0, h: 0 }, w.bounds);
+    placed.push({ ...a, rect: windowToGlobal(a.rect, w.bounds), ...(from && { from: { x: from.x, y: from.y } }) });
+  }
+  return { placed, gone };
+}
+
+/** How the page's window lies: `visible` is the frame it covers in the placement space, `scale` placement units per CSS px. */
+export interface PageSpace {
+  helperY: HelperY;
+  mainHeight: number;
+  /** A C3 global rect in the placement space. */
+  fromC3(b: Box): Rect;
+  visible: Rect;
+  scale: number;
+}
+
+/** A global rect (top-left origin) in the page's CSS px, top-left origin of its visible frame. */
+export function globalToPage(r: Box, s: PageSpace): { x: number; y: number; width: number; height: number } {
+  const p = s.fromC3({ x: r.x, y: s.helperY(r.y, r.h, s.mainHeight), w: r.w, h: r.h });
+  const f = placementToCss(p, s.scale), vis = placementToCss(s.visible, s.scale);
+  return { x: f.x - vis.x, y: vis.y + vis.h - (f.y + f.h), width: f.w, height: f.h };
+}
+
+/** A placed annotation as the page draws it. */
+export function pageAnnotation(a: Annotation, s: PageSpace): PageAnnotation {
+  const from = a.from && globalToPage({ ...a.from, w: 0, h: 0 }, s);
+  return { id: a.id, kind: a.kind, rect: globalToPage(a.rect, s), ...(from && { from: { x: from.x, y: from.y } }),
+    ...(a.text !== undefined && { text: a.text }), drawMs: a.draw_ms };
+}

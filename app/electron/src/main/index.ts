@@ -51,6 +51,7 @@ import { AgentdClient, FeedClient } from './agentd/client.ts';
 import { agentdForwarding } from './agentd/forward.ts';
 import { AgentStore } from './agentd/store.ts';
 import { AgentdSupervisor } from './agentd/supervisor.ts';
+import { AnnotationOverlayWindow } from './annotation-overlay.ts';
 import { AxWatchMux } from './attention/ax-watch.ts';
 import { BlacklistFile } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
@@ -136,7 +137,7 @@ import { githubManager, packedChannel, type UpdateChannel, Updater, updatesEnabl
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
-import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, notifySettings, pagesRoot, refreshRoster, webMissing } from './wiring.ts';
+import { c3Cursor, currentCharacterOf, handleAnnotations, handleNudge, helloBuild, postAnnotationGone, notifySettings, pagesRoot, refreshRoster, webMissing } from './wiring.ts';
 
 // Before any other startup code: a Velopack hook run must exit without taking the lock, a window or a child.
 const windowsLauncher = installedWindowsLauncher();
@@ -437,6 +438,8 @@ let placer: AvatarPlacer | null = null;
 let resizeOverlay: ResizeOverlayWindow | null = null;
 /** 拍照's window, kept to end it at quit. */
 let photoOverlay: PhotoOverlayWindow | null = null;
+/** Her annotations' window, kept to end it at quit and when she hides. */
+let annotationOverlay: AnnotationOverlayWindow | null = null;
 const renderer = config && new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: () => readObject(configPath), state: () => readObject(join(config!.supportDir, 'state.json')),
   // The last character a switch remembered, as at the app's launch.
@@ -705,6 +708,7 @@ async function seedTts(run: ChildState, seed = true): Promise<void> {
 store?.subscribe((e) => turnMarks?.feed(e));
 store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   (line) => appendLog(config!.supportDir, 'companion', line)));
+store?.subscribe((e) => handleAnnotations(e, annotationOverlay, (line) => appendLog(config!.supportDir, 'companion', line)));
 const sharedBlacklist = config && !process.argv.includes('--no-attention')
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json')).watch()
   : null;
@@ -1105,7 +1109,7 @@ function surfaceOps(surface: Surface): ReadonlyMap<string, Handler<PageSession>>
 /** Each overlay's `stack` ops, made at its first open, once what they read is up, and kept for the window it makes again at
  *  each open: a registry's feed source stays subscribed to the store. */
 const overlayRegistries = new Map<string, ReadonlyMap<string, Handler<PageSession>>>();
-function overlayOps(overlay: 'camera' | 'resize' | 'photo'): ReadonlyMap<string, Handler<PageSession>> {
+function overlayOps(overlay: 'camera' | 'resize' | 'photo' | 'annotate'):ReadonlyMap<string, Handler<PageSession>> {
   let ops = overlayRegistries.get(overlay);
   if (ops === undefined) overlayRegistries.set(overlay, ops = surfaceOps('stack'));
   return ops;
@@ -1371,6 +1375,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   reports?.visibility(hidden, reason);
   if (!['fullscreen', 'fullscreen_exit'].includes(reason)) watchers?.userSetHidden();
   renderer?.setEnabled(!hidden);
+  if (hidden) annotationOverlay?.stop();
   syncAttentionDemand();
   // agentd's intake is off while she is hidden.
   if (hidden) attention?.pauseIntake();
@@ -1662,6 +1667,7 @@ app.on('will-quit', (e) => {
   cameraOverlay?.stop();
   resizeOverlay?.stop();
   photoOverlay?.stop();
+  annotationOverlay?.stop();
   titleOverlay?.stop();
   placer?.stop();
   sharedBlacklist?.stop();
@@ -1795,6 +1801,33 @@ void app.whenReady().then(async () => {
         return true;
       },
       revealCapture: (file) => shell.showItemInFolder(join(CAPTURE_DIR, file)),
+    });
+    // No press watch: a press outside the close buttons belongs to the app under them.
+    annotationOverlay = new AnnotationOverlayWindow({
+      url: `${ORIGIN}/stack.html#/annotate`,
+      makeWindow: () => {
+        const win = new BrowserWindow({ ...overlayOptions(), width: 100, height: 100,
+          webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+        makeOverlay(win, 'annotate', macAddon);
+        guardWebContents(win.webContents, 'stack', webGuard);
+        return win;
+      },
+      toDip: (r) => c3Dip(screen)(r), fromC3: (b) => space.rectFromC3(b), screens: () => space.screens(),
+      cursor: () => screen.getCursorScreenPoint(),
+      register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
+      unregister: (id) => pages.delete(id),
+      get baseOps() { return overlayOps('annotate'); },
+      figure: () => {
+        const s = p.anchorSample(), r = c3Rect(s.visual ?? s.body ?? null);
+        return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : hostLink.avatarBodyBox;
+      },
+      helper, helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height,
+      onGone: (id, reason) => {
+        const client = agentdClient;
+        if (client === null) return;
+        void postAnnotationGone(id, reason, (path, body) => client.request('POST', path, body),
+          (line) => appendLog(config!.supportDir, 'companion', line));
+      },
     });
     // The window goes to its place once the keys of the displays as they are now are read.
     const screensChanged = () => (screenKeys ? void screenKeys.read().then(() => p.screensChanged()) : p.screensChanged());

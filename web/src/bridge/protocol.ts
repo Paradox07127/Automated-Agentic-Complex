@@ -7,7 +7,7 @@ import type { CameraOps } from './camera';
 import type { CharacterOps, MocapOps, MotionOps, VoiceOps } from './character';
 import type { ComponentsOps } from './components';
 import type { ComputerUseOps } from './computerUse';
-import type { DesktopOps, DesktopWindowOps, GlassRect, Region } from './desktop';
+import type { AnnotateOps, DesktopOps, DesktopWindowOps, GlassRect, Region } from './desktop';
 import type { GuideOps } from './guide';
 import type { LogsOps } from './logs';
 import type { MmdOps } from './mmd';
@@ -279,6 +279,8 @@ export interface AgenticComplexBridge {
   camera: CameraOps;
   resize: ResizeOps;
   photo: PhotoOps;
+  /** Her annotations' overlay page. */
+  annotate: AnnotateOps;
   window: DesktopWindowOps & {
     /** `glass`: the page's card rects for native glass; a report without it removes the glass. */
     setInteractiveRegions(r: Region[], glass?: GlassRect[]): void;

@@ -1,0 +1,79 @@
+// Her annotations (src/common/annotations.ts): what of agentd's list is kept, and where each lands in the page.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { appKitY } from '../src/common/attention.ts';
+import { globalToPage, MAX_ANNOTATIONS, pageAnnotation, parseAnnotations, placeAnnotations } from '../src/common/annotations.ts';
+
+const rect = { x: 10, y: 20, width: 100, height: 40 };
+
+test('an invalid annotation is dropped whole and counted; the rest keep their order', () => {
+  const body = { annotations: [
+    { id: 'a1', kind: 'box', rect },
+    { id: '', kind: 'box', rect },
+    { id: 'x'.repeat(65), kind: 'box', rect },
+    { id: 'a2', kind: 'star', rect },
+    { id: 'a3', kind: 'box', rect: { ...rect, width: 0 } },
+    { id: 'a4', kind: 'box', rect: { ...rect, x: Number.NaN } },
+    { id: 'a5', kind: 'arrow', rect },
+    { id: 'a6', kind: 'label', rect },
+    { id: 'a7', kind: 'label', rect, text: '字'.repeat(81) },
+    { id: 'a8', kind: 'box', rect, window_id: 0 },
+    { id: 'a9', kind: 'box', rect, window_id: 1.5 },
+    { id: 'b1', kind: 'box', rect, draw_ms: 2001 },
+    { id: 'a1', kind: 'ring', rect },
+    'box',
+    { id: 'b2', kind: 'pointer', rect, from: { x: 1, y: 2 }, text: '字'.repeat(80), window_id: 7, draw_ms: 0 },
+    { id: 'b3', kind: 'ring', rect, from: { x: 1, y: 2 } },
+  ] };
+  const { annotations, invalid, extra } = parseAnnotations(body);
+  assert.deepEqual([invalid, extra], [13, 0]);
+  assert.deepEqual(annotations, [
+    { id: 'a1', kind: 'box', rect: { x: 10, y: 20, w: 100, h: 40 }, draw_ms: 300 },
+    { id: 'b2', kind: 'pointer', rect: { x: 10, y: 20, w: 100, h: 40 }, from: { x: 1, y: 2 }, text: '字'.repeat(80), window_id: 7, draw_ms: 0 },
+    // `from` only for arrow and pointer.
+    { id: 'b3', kind: 'ring', rect: { x: 10, y: 20, w: 100, h: 40 }, draw_ms: 300 },
+  ]);
+  assert.deepEqual(parseAnnotations({}), { annotations: [], invalid: 0, extra: 0 });
+});
+
+test(`past ${MAX_ANNOTATIONS} annotations the rest are cut`, () => {
+  const list = Array.from({ length: 11 }, (_, i) => ({ id: `a${i}`, kind: 'box', rect }));
+  const { annotations, invalid, extra } = parseAnnotations({ annotations: list });
+  assert.deepEqual(annotations.map((a) => a.id), ['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']);
+  assert.deepEqual([invalid, extra], [0, 3]);
+});
+
+const list = parseAnnotations({ annotations: [
+  { id: 'free', kind: 'box', rect },
+  { id: 'on7', kind: 'arrow', rect, from: { x: 5, y: 6 }, window_id: 7 },
+] }).annotations;
+const win = (id: number, x: number, y: number) => ({ id, pid: 1, layer: 0, alpha: 1, bounds: { x, y, w: 800, h: 600 } });
+
+test('an annotation on a window is in its window\'s coordinates and moves with it', () => {
+  const at = placeAnnotations(list, [win(7, 300, 200)]);
+  assert.deepEqual(at.gone, []);
+  assert.deepEqual(at.placed[0]!.rect, { x: 10, y: 20, w: 100, h: 40 });
+  assert.deepEqual([at.placed[1]!.rect, at.placed[1]!.from], [{ x: 310, y: 220, w: 100, h: 40 }, { x: 305, y: 206 }]);
+  const moved = placeAnnotations(list, [win(7, 500, 260)]);
+  assert.deepEqual([moved.placed[1]!.rect, moved.placed[1]!.from], [{ x: 510, y: 280, w: 100, h: 40 }, { x: 505, y: 266 }]);
+  // Before the first windows.list it is not shown, nor gone.
+  assert.deepEqual(placeAnnotations(list, null), { placed: [list[0]], gone: [] });
+});
+
+test('a window no longer listed takes its annotations with it', () => {
+  assert.deepEqual(placeAnnotations(list, [win(8, 0, 0)]), { placed: [list[0]], gone: ['on7'] });
+});
+
+test('in the page: CSS px from the top left of the covered visible frame', () => {
+  // macOS: a 1440×900 main display, visible frame below a 25 pt menu bar; the placement space is AppKit's, y up.
+  const space = { helperY: appKitY, mainHeight: 900, fromC3: (b: { x: number; y: number; w: number; h: number }) => b,
+    visible: { x: 0, y: 0, w: 1440, h: 875 }, scale: 1 };
+  assert.deepEqual(globalToPage({ x: 310, y: 220, w: 100, h: 40 }, space), { x: 310, y: 195, width: 100, height: 40 });
+  // At 2 placement units per CSS px (Windows at 200 %), helper y down.
+  const hi = { helperY: (top: number) => top, mainHeight: 1800, fromC3: (b: { x: number; y: number; w: number; h: number }) => ({ ...b, y: 1800 - b.y - b.h }),
+    visible: { x: 0, y: 80, w: 2880, h: 1720 }, scale: 2 };
+  assert.deepEqual(globalToPage({ x: 200, y: 100, w: 400, h: 60 }, hi), { x: 100, y: 50, width: 200, height: 30 });
+  const placed = placeAnnotations(list, [win(7, 300, 200)]).placed[1]!;
+  assert.deepEqual(pageAnnotation(placed, space),
+    { id: 'on7', kind: 'arrow', rect: { x: 310, y: 195, width: 100, height: 40 }, from: { x: 305, y: 181 }, drawMs: 300 });
+});
