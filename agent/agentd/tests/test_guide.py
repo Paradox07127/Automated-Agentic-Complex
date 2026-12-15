@@ -238,6 +238,61 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(self.shown(), [])
 
 
+class OnWayTest(unittest.TestCase):
+    """A place she set out for and has not got to outlasts LINGER: it lingers from her arrival, or goes ON_WAY_HOLD
+    seconds after she set out. A fake clock and timers fired by hand."""
+
+    def setUp(self):
+        FakeTimer.made = []
+        self.events, self.now = [], [0.0]
+        self.guide = Guide(lambda event, data: self.events.append(data["annotations"]), timer=FakeTimer,
+                           clock=lambda: self.now[0])
+        self.guide.client = FakeClient(observed())
+        self.changes = []
+        self.guide.on_change(self.changes.append)
+        self.guide.observe({"pid": 7, "window_id": 42})
+        self.guide.show("snap-1", "3")
+
+    def fire(self, at):
+        self.now[0] = at
+        live = [t for t in FakeTimer.made if not t.cancelled]
+        self.assertEqual(len(live), 1)
+        live[0].cancelled = True
+        live[0].fn()
+
+    def test_a_place_she_is_on_her_way_to_lingers_from_her_arrival(self):
+        self.now[0] = 1.0
+        self.guide.arrived(self.changes[-1], on_way=True)
+        self.now[0] = 2.0
+        self.guide.settle()
+        self.fire(8.0)
+        self.assertEqual([a["kind"] for a in self.events[-1]], ["box", "pointer"])
+        self.now[0] = 10.0
+        self.guide.arrived(self.changes[-1])
+        self.assertEqual(FakeTimer.made[-1].seconds, 6.0)
+        self.fire(16.0)
+        self.assertEqual(self.events[-1], [])
+
+    def test_a_place_she_never_gets_to_goes_fifteen_seconds_after_she_set_out(self):
+        self.guide.arrived(self.changes[-1], on_way=True)
+        self.guide.settle()
+        self.fire(6.0)
+        self.assertEqual(len(self.events[-1]), 2)
+        self.assertEqual(FakeTimer.made[-1].seconds, 9.0)
+        self.fire(15.0)
+        self.assertEqual(self.events[-1], [])
+
+    def test_a_place_the_user_closes_while_she_is_on_her_way_goes_at_once(self):
+        self.guide.arrived(self.changes[-1], on_way=True)
+        self.guide.settle()
+        box = self.events[-1][0]["id"]
+        self.assertTrue(self.guide.gone(box, "user"))
+        self.assertIsNone(self.changes[-1])
+        self.assertFalse(self.guide.gone(box, "user"))
+        self.fire(6.0)
+        self.assertEqual([t for t in FakeTimer.made if not t.cancelled], [], "nothing is held for it")
+
+
 class ActTest(unittest.TestCase):
     """before_act / after_act: the place of an act framed before it runs, held until she gets there or the wait ends,
     and taken down shortly after it ran. A fake clock: waits advance it and never sleep."""

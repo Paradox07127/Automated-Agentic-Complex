@@ -13,7 +13,8 @@ READ_WAIT = 2.5  # seconds a turn waits for its window's snapshot; a first read 
 MIN_LINES = 3  # a tree with fewer lines gives nothing to point at
 PLACES = 6  # boxes up at once; past it the oldest goes
 DRAW_MS = 350
-LINGER = 6.0  # seconds all stays up after the turn ends, or after the last place shown since
+LINGER = 6.0  # seconds all stays up after the turn ends, the last place shown since, or her arrival at it
+ON_WAY_HOLD = 15.0  # seconds from setting out a place she has not got to stays up at most: to stand up and walk, not forever
 MAX_TEXT = 80  # characters of a box's text the shell takes
 ACT_WAIT = 1.5  # seconds an act waits for her to get to its place
 ACT_ON_WAY = 6.0  # once she set out for its place (stands up, walks), an act waits this long, then goes as if she were there
@@ -34,6 +35,7 @@ class Guide:
         self._arrival = None  # {"window_id", "rect", "event"} of the place an act waits for her at
         self._here = None  # window id she last got to in this pointing
         self._on_way = None  # (window id, rect) of the place she last set out for and has not got to
+        self._held = None  # (window id, rect, when she set out) of that place while it outlasts LINGER
         self._acting = None  # n of the place of the act running now
         self._lock = threading.Lock()
         self._ids = itertools.count(1)
@@ -122,9 +124,14 @@ class Guide:
             there = arrival is not None and (arrival["window_id"], arrival["rect"]) == (place["window_id"], place["rect"])
             if on_way:
                 self._on_way = (place["window_id"], place["rect"])
+                self._held = (place["window_id"], place["rect"], self._clock())
                 if there:
                     arrival["seconds"] = ACT_ON_WAY
                 return
+            if self._held is not None and self._held[:2] == (place["window_id"], place["rect"]):
+                self._held = None
+                if self._settled:
+                    self._arm()
             if not unit:
                 self._here, self._on_way = place["window_id"], None
             if there:
@@ -236,7 +243,7 @@ class Guide:
         with self._lock:
             self._cues.clear()
             self._settled = False
-            self._here = self._on_way = None
+            self._here = self._on_way = self._held = None
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None
@@ -268,17 +275,24 @@ class Guide:
             self._changed(None)
         return True
 
-    def _arm(self):
-        """Under _lock: the LINGER timer starts again."""
+    def _arm(self, seconds=LINGER):
+        """Under _lock: the LINGER timer starts again, to fire in seconds."""
         if self._timer is not None:
             self._timer.cancel()
-        timer = self._timer = self._timer_factory(LINGER, lambda: self._expire(timer))
+        timer = self._timer = self._timer_factory(seconds, lambda: self._expire(timer))
         timer.daemon = True
         timer.start()
 
     def _expire(self, timer):
+        """All goes, unless the pointed place is one she is on her way to: then it waits for her, up to ON_WAY_HOLD."""
         with self._lock:
             if self._timer is not timer:
+                return
+            held = self._held
+            pointed = next(((p["window_id"], p["rect"]) for p in self._places if p["pointer"]), None)
+            left = held[2] + ON_WAY_HOLD - self._clock() if held is not None and pointed == held[:2] else 0
+            if left > 0:
+                self._arm(left)
                 return
         self.clear("turn_end")
 
