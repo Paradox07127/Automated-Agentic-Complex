@@ -143,6 +143,8 @@ final class AXReader {
         guard let position, CFGetTypeID(position) == AXValueGetTypeID(), let size, CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
         var origin = CGPoint.zero, dimensions = CGSize.zero
         guard AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(size as! AXValue, .cgSize, &dimensions) else { return nil }
+        // An app may report infinity or NaN, which the answer's JSON cannot hold.
+        guard origin.x.isFinite, origin.y.isFinite, dimensions.width.isFinite, dimensions.height.isFinite else { return nil }
         return CGRect(origin: origin, size: dimensions)
     }
 }

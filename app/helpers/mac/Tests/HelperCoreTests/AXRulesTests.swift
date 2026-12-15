@@ -87,4 +87,14 @@ final class AXRulesTests: XCTestCase {
         XCTAssertEqual(AXRules.doc("https://example.com/x"), "https://example.com/x")
         XCTAssertNil(AXRules.doc(nil))
     }
+
+    func testAFrameWithANonFiniteNumberIsNoFrame() {
+        func frame(_ origin: CGPoint, _ size: CGSize) -> CGRect? {
+            var origin = origin, size = size
+            return AXReader.rect(AXValueCreate(.cgPoint, &origin), AXValueCreate(.cgSize, &size))
+        }
+        XCTAssertEqual(frame(CGPoint(x: 1, y: 2), CGSize(width: 3, height: 4)), CGRect(x: 1, y: 2, width: 3, height: 4))
+        XCTAssertNil(frame(CGPoint(x: CGFloat.infinity, y: 2), CGSize(width: 3, height: 4)))
+        XCTAssertNil(frame(CGPoint(x: 1, y: 2), CGSize(width: 3, height: CGFloat.nan)))
+    }
 }
