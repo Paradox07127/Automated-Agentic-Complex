@@ -712,14 +712,15 @@ class WithCharacterTest(unittest.TestCase):
         self.assertEqual(secure["activity"], "unreadable")
 
     def test_the_shells_own_window_reaches_the_scene(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            now = [T0]
-            attention = AttentionStore(Path(tmp) / "attention.sqlite", Blacklist(deny_blacklist(Path(tmp) / "b.json")),
-                                       clock=lambda: now[0])
-            self.addCleanup(attention.close)
-            attention.ingest({"ts": T0, "front": {"app": "<hidden>", "own": True}, "mouse": None, "idle_s": 1.0})
-            registry = Registry(epoch=1, clock=lambda: now[0])
-            self.assertEqual(assemble(snapshot(attention, registry, None, None))["activity"], "with_character")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        now = [T0]
+        attention = AttentionStore(Path(tmp.name) / "attention.sqlite", Blacklist(deny_blacklist(Path(tmp.name) / "b.json")),
+                                   clock=lambda: now[0])
+        self.addCleanup(attention.close)
+        attention.ingest({"ts": T0, "front": {"app": "<hidden>", "own": True}, "mouse": None, "idle_s": 1.0})
+        registry = Registry(epoch=1, clock=lambda: now[0])
+        self.assertEqual(assemble(snapshot(attention, registry, None, None))["activity"], "with_character")
 
 
 class SessionAttributionTest(unittest.TestCase):

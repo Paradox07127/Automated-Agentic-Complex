@@ -165,7 +165,8 @@ def dev_catalog(platform=sys.platform):
 
 def worktrees():
     """[{path, branch, head}] of every checkout of this repository."""
-    out = subprocess.check_output(['git', '-C', str(MAIN), 'worktree', 'list', '--porcelain'], text=True, encoding='utf-8')
+    # From this checkout: MAIN is no repository when the common dir is a bare one, as on the build host.
+    out = subprocess.check_output(['git', '-C', str(ROOT), 'worktree', 'list', '--porcelain'], text=True, encoding='utf-8')
     trees = []
     for block in out.strip().split('\n\n'):
         fields = dict(line.split(' ', 1) if ' ' in line else (line, '') for line in block.splitlines())
