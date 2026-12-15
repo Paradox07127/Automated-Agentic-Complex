@@ -206,6 +206,8 @@ export const MODIFIERS = choices(ACT.params_optional.modifiers);
 export const SETTLE_STEP_MS = 300;
 export const SETTLE_MAX_MS = 1000;
 export const SETTLE_BUSY_MAX_MS = 5000;
+/** Before the second read of an app that did not answer AX in time: the Mac helper reads no AX of that app for 2 s after. */
+export const AX_RETRY_MS = 2200;
 /** An act is sent only once the user's keys, clicks and scrolls have been still this long. */
 export const USER_QUIET_MS = 800;
 export const WAIT_SECONDS = 180;

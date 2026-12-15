@@ -545,6 +545,22 @@ test('act: an app that does not answer the read right after the act (a context m
   } finally { h.cleanup(); }
 });
 
+test('observe: an app that does not answer in time is read once more after the helper reads it again', async () => {
+  const h = await setup();
+  try {
+    const tree = scripted(['window']);
+    let reads = 0;
+    h.helper['control.observe'] = (p) => (++reads === 1 ? err('ax_timeout') : tree(p));
+    assert.equal(await h.observe(), 'o-s-1');
+    assert.deepEqual([reads, h.sleeps], [2, [2200]]);
+    // One that still does not answer fails that read.
+    h.sleeps.length = 0;
+    h.helper['control.observe'] = err('ax_timeout');
+    assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'native_error');
+    assert.deepEqual(h.sleeps, [2200]);
+  } finally { h.cleanup(); }
+});
+
 test('act: a window gone while it settles is target_changed', async () => {
   const h = await setup();
   try {

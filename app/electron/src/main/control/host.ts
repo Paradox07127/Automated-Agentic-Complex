@@ -8,7 +8,7 @@ import {
   computerUseState, type ControlEnabled, ControlError, type ControlRequest, type ControlResponse, ControlSnapshots, type ControlTarget,
   decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, helperFailure, initialActivity, MESSAGES,
   observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, safeText, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
-  SETTLE_MAX_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, titleRefusal, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
+  SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, titleRefusal, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
 import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
@@ -318,7 +318,12 @@ export class ControlHost {
     const inputs = this.inputMonitorAvailable ? this.inputRevision : null;
     this.publish('observing', i18n.t('appMain:control.observing'));
     const previous = params.fresh === true ? undefined : this.previousSnapshot(session, target);
-    const result = await this.read(session, target, text, image, previous);
+    // An app just launched may not answer AX yet (the helper's `ax_timeout`): it is read once more.
+    const result = await this.read(session, target, text, image, previous).catch(async (e: unknown) => {
+      if (!(e instanceof ControlError && e.helperCode === 'ax_timeout')) throw e;
+      await this.ports.sleep(AX_RETRY_MS, new AbortController().signal);
+      return this.read(session, target, text, image, previous);
+    });
     this.publish('ready', i18n.t('appMain:control.observed', { count: (result.elements as unknown[]).length }));
     return { ...result, user_inputs: inputs };
   }
