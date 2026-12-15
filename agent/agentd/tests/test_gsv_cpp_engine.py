@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import struct
 import sys
 import tempfile
@@ -19,6 +20,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 import wave
 
 TESTS = Path(__file__).resolve().parent
@@ -116,12 +118,15 @@ class Server:
     """A gsv_server double on a loopback port: /set_gpt_weights answers 200, POST /tts streams tts (its first 44 bytes,
     then the rest), /health answers ready, /metrics its errors. While hold is set, /health and the stream after its
     first 44 bytes wait. With fail set a stream counts an error before it ends, as gsv_server's does when synthesis
-    fails. requests lists each (method, path)."""
+    fails. requests lists each (method, path); events each ("switch", voice), ("tts", voice) and ("end", voice);
+    connections counts the connections accepted, sockets holds them. /tts answers 500 for a voice it was never
+    switched to, as gsv_server's does without a rescan, and refusal's (status, body) instead of audio when set."""
 
     def __init__(self, test, tts=b""):
         self.tts, self.requests = tts, []
         self.hold, self.go = threading.Event(), threading.Event()
         self.errors, self.fail = 0, False
+        self.known, self.events, self.sockets, self.connections, self.refusal = set(), [], [], 0, None
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -130,12 +135,27 @@ class Server:
             def log_message(self, *args):
                 pass
 
+            def setup(self):
+                super().setup()
+                owner.connections += 1
+                owner.sockets.append(self.connection)
+
             def wait(self):
                 if owner.hold.is_set():
                     owner.go.wait(10)
 
+            def refuse(self, status, body):
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
             def do_GET(self):
                 owner.requests.append(("GET", self.path))
+                if self.path.startswith("/set_gpt_weights"):
+                    name = parse_qs(urlsplit(self.path).query)["weights_path"][0]
+                    owner.known.add(name)
+                    owner.events.append(("switch", name))
                 if self.path == "/health":
                     self.wait()
                 body = json.dumps({"errors": owner.errors} if self.path == "/metrics" else
@@ -147,7 +167,12 @@ class Server:
 
             def do_POST(self):
                 owner.requests.append(("POST", self.path))
-                self.rfile.read(int(self.headers["Content-Length"]))
+                voice = json.loads(self.rfile.read(int(self.headers["Content-Length"]))).get("voice")
+                if owner.refusal is not None:
+                    return self.refuse(*owner.refusal)
+                if voice not in owner.known:
+                    return self.refuse(500, json.dumps({"message": f"unknown voice: {voice}", "code": "engine"}).encode())
+                owner.events.append(("tts", voice))
                 self.send_response(200)
                 self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
@@ -162,6 +187,8 @@ class Server:
                     self.wfile.write(b"0\r\n\r\n")
                 except OSError:
                     pass
+                finally:
+                    owner.events.append(("end", voice))
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.httpd.handle_error = lambda request, address: None  # a client that leaves mid-stream
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
@@ -172,16 +199,16 @@ class Server:
 
 
 class Ready:
-    """A GsvCppProcesses double, ready at url; starts counts start()."""
+    """A GsvCppProcesses double, ready at url with server pid; starts counts start()."""
 
     def __init__(self, url):
-        self.url, self.starts = url, 0
+        self.url, self.starts, self.pid = url, 0, 1
 
     def start(self):
         self.starts += 1
 
     def status(self):
-        return GsvCppStatus(READY, None, self.url, None, "cpu", 1, 2)
+        return GsvCppStatus(READY, None, self.url, None, "cpu", self.pid, 2)
 
     def wait_for(self, predicate, timeout):
         return self.status() if predicate(self.status()) else None
@@ -625,6 +652,96 @@ class StreamTest(Case):
         asked = server.requests.count(("GET", "/health"))
         self.assertEqual(engine.health(), (True, None))
         self.assertEqual(server.requests.count(("GET", "/health")), asked, "an answer ends the asking")
+
+
+class ServerRequestsTest(Case):
+    """What one engine asks one gsv_server for over several clauses: "voiced" and "another" carry their own voice
+    models."""
+
+    def setUp(self):
+        super().setUp()
+
+        def another(definition, copy):
+            definition["id"] = definition["components"]["voice"]["character"] = "another"
+            definition["source_identity"]["character_id"] = "another"
+        self.install_copy(another)
+        self.server = Server(self, wav_header() + bytes(4800))
+        self.processes = Ready(self.server.url)
+        self.engine = GsvCppEngine(self.base, self.processes, self.repository, "v5turbo")
+
+    def stream(self, package):
+        stream = self.engine.synthesize_clause(ClauseRequest("你好。", package, "zh", {}, None,
+                                                             int(time.time() * 1000) + 60000, {}, package=package))
+        self.addCleanup(stream.close)
+        return stream
+
+    def speak(self, package="voiced", count=1):
+        for _ in range(count):
+            stream = self.stream(package)
+            self.assertEqual(b"".join(chunk.pcm for chunk in stream), bytes(4800))
+            stream.close()
+
+    def switches(self):
+        return [name for kind, name in self.server.events if kind == "switch"]
+
+    def test_five_clauses_in_one_voice_switch_once_and_send_their_small_requests_on_one_connection(self):
+        self.speak(count=5)
+        self.assertEqual(self.switches(), [self.voice_name()])
+        small = [request for request in self.server.requests if request != ("POST", "/tts")]
+        self.assertEqual((len(small), self.server.connections), (7, 6),
+                         "a switch, a /metrics before the first /tts and one after each, all on one connection")
+
+    def test_a_new_voice_and_a_restarted_server_switch_again(self):
+        self.speak(count=2)
+        self.speak("another", 2)
+        self.processes.pid = 3
+        self.speak("another")
+        self.assertEqual(self.switches(), [self.voice_name(), self.voice_name(cid="another"),
+                                           self.voice_name(cid="another")])
+
+    def test_a_server_that_never_saw_the_voice_is_switched_before_its_tts(self):
+        self.speak()
+        restarted = Server(self, wav_header() + bytes(4800))
+        self.processes.url = restarted.url
+        self.speak()
+        name = self.voice_name()
+        self.assertEqual(restarted.events, [("switch", name), ("tts", name), ("end", name)])
+
+    def test_a_kept_connection_the_server_closed_is_reconnected_once(self):
+        self.speak()
+        for sock in self.server.sockets:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        self.speak()
+        self.assertEqual(self.server.connections, 4, "the /tts and the kept connection again")
+
+    def test_a_warm_up_and_a_clause_in_another_voice_do_not_cross_on_the_server(self):
+        voiced, another = self.voice_name(), self.voice_name(cid="another")
+        self.server.hold.set()
+        warm = threading.Thread(target=self.engine.warm, args=("voiced", "zh", "voiced"), daemon=True)
+        warm.start()
+        support.until(self, lambda: ("tts", voiced) in self.server.events)
+        line = threading.Thread(target=list, args=(self.stream("another"),), daemon=True)
+        line.start()
+        time.sleep(0.5)  # long enough for the clause's switch to reach the server if nothing holds it
+        self.server.go.set()
+        for thread in (warm, line):
+            thread.join(10)
+        self.assertEqual(self.server.events, [("switch", voiced), ("tts", voiced), ("end", voiced),
+                                              ("switch", another), ("tts", another), ("end", another)])
+
+    def test_a_refused_tts_logs_the_start_of_the_server_s_reason_on_one_line(self):
+        self.server.refusal = (500, b'{"code": "engine", "message": "engine load failed\n' + b"x" * 300 + b'"}')
+        with self.assertLogs("voice.providers.gsv_cpp", "WARNING") as logs:
+            with self.assertRaises(EngineError) as caught:
+                list(self.stream("voiced"))
+        self.assertEqual(caught.exception.code, "http_500")
+        [line] = logs.output
+        body = " ".join(self.server.refusal[1].decode().split())
+        self.assertTrue(line.endswith(f"http_500 {body[:200]}"), line)
+        self.assertNotIn("\n", line)
 
 
 def without_model(cid):

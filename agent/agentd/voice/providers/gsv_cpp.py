@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import hashlib
 import http.client
 import json
+import logging
 from pathlib import Path, PurePosixPath
 import struct
 import threading
@@ -28,6 +29,10 @@ from voice.tuning import INFERENCE
 
 STREAM_S = 120  # seconds without a byte from gsv_server before its stream counts as lost; a voice switch loads models
 HEALTH_S = 3.0  # seconds for gsv_server's GET /health, which asks the text sidecar for up to 1 s
+# Seconds after a whole stream for which its /metrics count stands in for the next stream's own ask: gsv_server's
+# idle keep-alive (cpp-httplib's CPPHTTPLIB_KEEPALIVE_TIMEOUT_SECOND), so the kept connection is still open then.
+KEEP_S = 5.0
+REASON_CHARS = 200  # characters of a refusal's body logged
 WAV_HEADER = 44  # bytes a stream sends before its PCM (api.md:74-75)
 SAMPLE_RATE = 48000  # the stream's PCM is 48 kHz mono s16le (api.md:68)
 # The header's fmt chunk: its size, PCM, mono, the rate, byte rate, block align, 16 bits (gsv_server.cpp:1077-1084).
@@ -143,6 +148,25 @@ class GsvCppEngine:
         self._lock = threading.Lock()
         self._silent = None  # the URL of the ready gsv_server a request to which timed out, until its /health answers
         self._active = 0
+        # Held by a stream from its voice switch to its end, so warm, voice_test and the relay take turns: gsv_server
+        # synthesizes in whichever voice is current when it computes, after /tts answered (svc_core.h:1427-1520).
+        # The fields below are read and written only under it.
+        self._serial = threading.Lock()
+        self._server = None  # (url, token, pid) of the gsv_server the fields below are about
+        self._voice = None  # the voice it last switched to for this engine
+        self._counted = None  # (its /metrics errors after this engine's last whole stream, time.monotonic() then)
+        self._kept = None  # the connection the small requests to it reuse
+
+    def _attach(self, status):
+        server = (status.url, status.token, status.server_pid)
+        if server != self._server:
+            self._drop()
+            self._server, self._voice, self._counted = server, None, None
+
+    def _drop(self):
+        kept, self._kept = self._kept, None
+        if kept is not None:
+            kept.close()
 
     def _stream_entered(self):
         with self._lock:
@@ -243,6 +267,7 @@ class _Stream(ClauseStream):
         self._token = None  # its token
         self._errors = None  # its count of failed syntheses before this stream's /tts
         self._tracked = False
+        self._serialized = False  # it holds the engine's _serial
 
     def __next__(self):
         with self._lock:
@@ -258,11 +283,15 @@ class _Stream(ClauseStream):
                 if not data:
                     if self._odd and not self._closed:
                         raise EngineError(BAD_STREAM)
+                    counted = None
                     if not self._closed:
                         errors = self._server_errors(urlsplit(self._url), self._token)
                         if errors is not None and errors != self._errors:
                             raise EngineError("synthesis_failed")
+                        if errors is not None:
+                            counted = (errors, time.monotonic())
                     self._response = None
+                    self._unserialize(counted)
                     self._exit_activity()
                     break
                 pcm = self._odd + data
@@ -273,6 +302,7 @@ class _Stream(ClauseStream):
             self._exit_activity()
             raise StopIteration
         except OSError as e:
+            self._unserialize(failed=not self._closed)
             self._exit_activity()
             if self._closed:  # close() interrupted the read
                 raise StopIteration from None
@@ -280,11 +310,13 @@ class _Stream(ClauseStream):
                 self.engine._timed_out(self._url)
             raise EngineError(UNREACHABLE) from e
         except http.client.HTTPException as e:
+            self._unserialize(failed=not self._closed)
             self._exit_activity()
             if self._closed:
                 raise StopIteration from None
             raise EngineError(BAD_STREAM) from e
-        except BaseException:
+        except BaseException as e:
+            self._unserialize(failed=isinstance(e, EngineError))
             self._exit_activity()
             raise
         finally:
@@ -319,7 +351,30 @@ class _Stream(ClauseStream):
             conn, self._conn = self._conn, None
         if conn is not None:
             conn.close()
+        self._unserialize()
         self._exit_activity()
+
+    def _serialize(self):
+        """Takes the engine's _serial; False when closed first."""
+        while not self.engine._serial.acquire(timeout=CUT_POLL):
+            if self._closed:
+                return False
+        with self._lock:
+            self._serialized = True
+        return not self._closed
+
+    def _unserialize(self, counted=None, failed=False):
+        """Gives the engine's _serial back, if this stream holds it. counted: the engine's _counted after a whole
+        stream, else None; failed: the stream failed, so the server's voice is no longer taken as known."""
+        with self._lock:
+            held, self._serialized = self._serialized, False
+        if not held:
+            return
+        engine = self.engine
+        engine._counted = counted
+        if failed:
+            engine._voice = None
+        engine._serial.release()
 
     def _open(self):
         """The /tts stream past its WAV header, after the voice is registered, the processes are ready and gsv_server
@@ -343,14 +398,21 @@ class _Stream(ClauseStream):
             return None
         self._url, self._token = status.url, status.token
         server = urlsplit(status.url)
-        # An unknown name makes gsv_server scan voices/ again (gsv_server.cpp:987-1006); /tts would not.
-        response = self._send(server, status.token, "GET", f"/set_gpt_weights?weights_path={quote(name, safe='')}")
-        if response is None:
+        if not self._serialize():
             return None
-        response.read()
-        self._errors = self._server_errors(server, status.token)
-        if self._errors is None:
-            return None
+        engine._attach(status)
+        if engine._voice != name:
+            # An unknown name makes gsv_server scan voices/ again (gsv_server.cpp:987-1006); /tts would not.
+            if self._small(server, status.token, f"/set_gpt_weights?weights_path={quote(name, safe='')}") is None:
+                return None
+            engine._voice = name
+        counted = engine._counted
+        if counted is not None and time.monotonic() - counted[1] < KEEP_S:
+            self._errors = counted[0]
+        else:
+            self._errors = self._server_errors(server, status.token)
+            if self._errors is None:
+                return None
         # Request fields: gsv_server.cpp:213-218 (parse_params), stream at :1166.
         overrides = request.tuning.get("inference_overrides", {})
         body = json.dumps({"text": request.text, "text_lang": request.text_language or request.language, "voice": name,
@@ -374,11 +436,11 @@ class _Stream(ClauseStream):
     def _server_errors(self, server, token):
         """gsv_server's count of failed syntheses (GET /metrics), None when closed first. A stream whose synthesis
         fails counts it and then ends as a whole one does (gsv_server.cpp:1150-1157)."""
-        response = self._send(server, token, "GET", "/metrics")
-        if response is None:
+        body = self._small(server, token, "/metrics")
+        if body is None:
             return None
         try:
-            errors = json.loads(response.read()).get("errors")
+            errors = json.loads(body).get("errors")
         except (ValueError, AttributeError) as e:
             raise EngineError(BAD_STREAM) from e
         if type(errors) is not int:
@@ -401,6 +463,39 @@ class _Stream(ClauseStream):
             if time.time() * 1000 >= self.request.expires_at_ms:
                 raise EngineError("engine_not_ready")
 
+    def _small(self, server, token, path):
+        """The body of the 200 response to GET path on the engine's kept connection, on a new one once when the kept
+        one fails; None when closed first; EngineError http_<status> for any other status."""
+        engine = self.engine
+        reused = engine._kept is not None
+        while True:
+            if engine._kept is None:
+                conn = connect(server.scheme, server.hostname, server.port, CONNECT_S)
+                conn.connect()
+                conn.sock.settimeout(STREAM_S)
+                engine._kept = conn
+            conn = engine._kept
+            with self._lock:
+                self._sock = conn.sock
+                if self._closed:
+                    return None
+            try:
+                conn.request("GET", path, headers=auth_headers(token))
+                response = conn.getresponse()
+                body = response.read()
+            except (OSError, http.client.HTTPException) as e:
+                engine._drop()
+                if self._closed or not reused or isinstance(e, TimeoutError):
+                    raise
+                reused = False
+                continue
+            finally:
+                with self._lock:
+                    self._sock = None
+            if response.status != 200:
+                raise _refused("GET", path, response.status, body)
+            return body
+
     def _send(self, server, token, method, path, body=None):
         """The 200 response to one request on a new connection, None when closed first; EngineError http_<status>
         for any other status."""
@@ -421,5 +516,12 @@ class _Stream(ClauseStream):
         conn.request(method, path, body, headers)
         response = conn.getresponse()
         if response.status != 200:
-            raise EngineError(f"http_{response.status}")
+            raise _refused(method, path, response.status, response.read(4 * REASON_CHARS))
         return response
+
+
+def _refused(method, path, status, body):
+    """EngineError http_<status>, logged with the start of the reason gsv_server's body gives, on one line."""
+    reason = " ".join(body.decode("utf-8", "replace").split())[:REASON_CHARS]
+    logging.getLogger(__name__).warning("gsv_server %s %s: http_%d %s", method, urlsplit(path).path, status, reason)
+    return EngineError(f"http_{status}")
