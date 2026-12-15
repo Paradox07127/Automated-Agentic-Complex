@@ -116,13 +116,9 @@ export function VoiceBand({ children }: { children?: ReactNode }) {
         desc={muteNote ?? t('speak.muteDesc')}
         descTone={muteNote ? 'attention' : undefined}
         info={t('speak.muteInfo')}
+        state={diag.muted && <StatusTag state="waiting" label={t('speak.muted')} />}
         indent
-        control={
-          <>
-            {diag.muted && <StatusTag state="waiting" label={t('speak.muted')} />}
-            <Switch checked={mute === false} label={labelOf('mute')} disabled={groupRo || typeof mute !== 'boolean'} onChange={(on) => model.set('mute', !on)} />
-          </>
-        }
+        control={<Switch checked={mute === false} label={labelOf('mute')} disabled={groupRo || typeof mute !== 'boolean'} onChange={(on) => model.set('mute', !on)} />}
       />
       <SetRow
         id="voice_volume"

@@ -1,4 +1,4 @@
-// 行为, 画面, 关于 rows only a developer needs, 触碰互动, the camera's ↺ beside 调整镜头, the merged 关于 tab and the 外部内核 route.
+// The rows only a developer needs, 触碰互动, the merged 关于 tab and the 外部内核 route.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -10,8 +10,7 @@ import { setDevMode } from '../../src/shell/devMode';
 import { DEFAULT_PLUGINS } from '../../src/shell/plugins';
 import { switchRoute } from '../../src/shell/switches';
 
-const DEV = ['glassAlpha', 'beh.inertia', 'beh.bubbleOpacity', 'beh.watch', 'beh.face', 'beh.mood', 'maxCost', 'logdir',
-  'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov'];
+const DEV = ['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir'];
 
 beforeEach(() => {
   localStorage.clear();
@@ -24,36 +23,31 @@ afterEach(() => {
 
 const draw = async (tab: 'behavior' | 'render', setMany = vi.fn(async () => true), saved: Record<string, boolean | number | string> = {}) => {
   const n = await demoNative(null);
-  render(<SettingRows n={{ ...n, saved: { ...n.saved, ...saved } }} tab={tab} set={vi.fn(async () => true)} setMany={setMany} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} />);
+  render(<SettingRows n={{ ...n, saved: { ...n.saved, ...saved } }} tab={tab} set={vi.fn(async () => true)} setMany={setMany} pending={new Set()} offline={false} toast={vi.fn()} />);
   return setMany;
 };
 const row = (id: string) => document.getElementById(`set-${id}`);
 
 describe('rows only a developer needs', () => {
   it('hide outside 开发者模式 and leave the search, keeping their entries', () => {
+    const all = Object.fromEntries(Object.keys(DEFAULT_PLUGINS).map((p) => [p, true])) as typeof DEFAULT_PLUGINS;
     for (const id of DEV) {
-      expect(REGISTRY.find((r) => r.id === id)?.dev, id).toBe(true);
-      expect(rowShown(id, DEFAULT_PLUGINS, false), id).toBe(false);
-      expect(rowShown(id, DEFAULT_PLUGINS, true), id).toBe(true);
+      expect(rowShown(id, all, false), id).toBe(false);
+      expect(rowShown(id, all, true), id).toBe(true);
     }
-    expect(searchSettings('惯性').map((r) => r.id)).toContain('beh.inertia');
+    expect(searchSettings('日志目录').map((r) => r.id)).toContain('logdir');
   });
 
-  it('are not drawn on 行为 and 画面 outside 开发者模式; 调整镜头 stays', async () => {
+  it('are troubleshooting and engine wiring alone: every 外观, 角色与桌面 and 画面 row and the run\'s spending limit show to everyone', async () => {
     setDevMode(false);
+    expect(REGISTRY.filter((r) => r.dev).map((r) => r.id).sort()).toEqual([...DEV].sort());
+    for (const id of ['glassAlpha', 'maxCost']) expect(rowShown(id, DEFAULT_PLUGINS, false), id).toBe(true);
     await draw('behavior');
-    for (const id of ['beh.inertia', 'beh.bubbleOpacity', 'beh.watch', 'beh.face', 'beh.mood']) expect(row(id), id).toBeNull();
+    for (const id of ['beh.inertia', 'beh.bubbleOpacity', 'beh.watch', 'beh.face', 'beh.mood']) expect(row(id), id).not.toBeNull();
     cleanup();
-    await draw('render');
-    for (const id of ['rnd.yaw', 'rnd.pitch', 'rnd.zoom']) expect(row(id), id).toBeNull();
+    await draw('render', undefined, { 'rnd.quality': 'custom' });
+    for (const id of ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']) expect(row(id), id).not.toBeNull();
     expect(screen.getByRole('button', { name: '调整镜头' })).toBeTruthy();
-  });
-
-  it('give 镜头 one ↺ for the hidden values that are off their defaults', async () => {
-    setDevMode(false);
-    const setMany = await draw('render', undefined, { 'rnd.yaw': 30 });
-    fireEvent.click(screen.getByRole('button', { name: '恢复「镜头」默认值' }));
-    expect(setMany).toHaveBeenCalledWith({ 'rnd.yaw': 0 }, '镜头');
   });
 });
 

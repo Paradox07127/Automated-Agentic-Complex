@@ -60,6 +60,20 @@ describe('设置 › 通用 › 外观', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith({ uiZoom: 125 }));
   });
 
+  it('changes 磨砂强度 once, a moment after the drag ends: the window\'s frosted backing is not redrawn on the way', async () => {
+    await mount('&group=general');
+    const alpha = await screen.findByRole('slider', { name: '磨砂强度' });
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    fireEvent.pointerDown(alpha);
+    for (const v of ['56', '60', '68']) {
+      fireEvent.change(alpha, { target: { value: v } });
+      await act(() => new Promise((r) => setTimeout(r, 150)));
+    }
+    fireEvent.pointerUp(window);
+    expect(save).not.toHaveBeenCalled();
+    await waitFor(() => expect(save.mock.calls).toEqual([[{ glassAlpha: 68 }]]));
+  });
+
   it('where the system draws no glass, 窗口背景 offers only 不透明, locked, with the shell\'s reason', async () => {
     const settings = window.agenticComplex!.settings;
     const read = settings.read.bind(settings);

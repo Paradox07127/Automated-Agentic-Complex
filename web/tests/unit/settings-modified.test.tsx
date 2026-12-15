@@ -74,7 +74,7 @@ describe('a 角色与桌面 row off its default', () => {
   it('carries 已改动, and its ↺ saves that row only', async () => {
     const set = vi.fn(async () => true);
     render(
-      <SettingRows n={saved({ 'beh.sit': false })} tab="behavior" set={set} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} />,
+      <SettingRows n={saved({ 'beh.sit': false })} tab="behavior" set={set} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} />,
     );
     const sit = document.getElementById('set-beh.sit')!;
     expect(within(sit).getByText('已改动')).toBeTruthy();

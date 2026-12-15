@@ -49,12 +49,6 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
-    "key": "desktop_window_depth",
-    "kind": "toggle",
-    "default": true,
-    "restart": "none"
-  },
-  {
     "key": "allow_window_push",
     "kind": "toggle",
     "default": false,

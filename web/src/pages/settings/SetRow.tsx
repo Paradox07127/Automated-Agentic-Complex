@@ -15,6 +15,8 @@ export interface SetRowProps {
   descTone?: 'attention' | 'bad' | 'ok';
   /** ⓘ beside the title. */
   info?: string;
+  /** A state tag after the title, for a row whose control column its switch fills. */
+  state?: ReactNode;
   control: ReactNode;
   /** Child row of the row or band above, drawn indented. */
   indent?: boolean;
@@ -59,7 +61,7 @@ export function SetRow(p: SetRowProps) {
   );
 }
 
-function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, disabled, disabledReason, children }: SetRowProps) {
+function Row({ id, title, desc, descTone, info, state, control, indent, tall, wrap, disabled, disabledReason, children }: SetRowProps) {
   const { model, ro, hl, native, attention } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const off = disabled || ro;
@@ -76,6 +78,7 @@ function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, dis
       tip={info}
       marks={
         <>
+          {state}
           {attention?.[id] && (
             <span className={styles.mark} data-k="attn" title={attention[id]}>
               {t('marks.attention')}
@@ -122,12 +125,12 @@ function Row({ id, title, desc, descTone, info, control, indent, tall, wrap, dis
   );
 }
 
-/** 已改动 beside the title of a row off its default; its ↺, named with the row, shows while the row is hovered or holds focus. */
-export function ModMark({ label, disabled, onReset }: { label: string; disabled?: boolean | undefined; onReset: () => void }) {
+/** 已改动 beside the title of a row off its default, the default (`was`) in its tooltip; its ↺, named with the row, shows while the row is hovered or holds focus. */
+export function ModMark({ label, was, disabled, onReset }: { label: string; was?: string; disabled?: boolean | undefined; onReset: () => void }) {
   const { t } = useTranslation(['settings', 'character']);
   return (
     <>
-      <span className={styles.mark} data-k="mod">
+      <span className={styles.mark} data-k="mod" title={was}>
         {t('marks.modified')}
       </span>
       <span className={styles.reset} data-reset="">

@@ -217,7 +217,6 @@ const RAW: Raw[] = [
   ['rnd.fps', 'render', 'quality', 'settingsItems:items.render_fps'],
   ['scn.mode', 'render', 'scene', 'settingsItems:options.scene_mode.stage'],
   ['beh.sit', 'behavior', 'windowInteraction', 'settingsItems:items.sit_on_windows'],
-  ['beh.depth', 'behavior', 'windowInteraction', 'settingsItems:items.desktop_window_depth'],
   ['beh.push', 'behavior', 'windowInteraction', 'settingsItems:items.allow_window_push'],
   ['beh.lean', 'behavior', 'windowInteraction', 'settingsItems:items.lean_on_edges'],
   ['beh.inertia', 'behavior', 'windowInteraction', 'settingsItems:items.drag_inertia'],
@@ -280,11 +279,8 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
   ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
 };
 
-/** Rows only a developer needs. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut',
-  'glassAlpha', 'maxCost', 'logdir', 'beh.inertia', 'beh.watch', 'beh.face', 'beh.mood', 'beh.bubbleOpacity',
-  'rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov',
-  'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']);
+/** Troubleshooting tools and how the AI engine is wired up. A row whose effect the user sees, hears or pays for is not one of them. */
+export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];

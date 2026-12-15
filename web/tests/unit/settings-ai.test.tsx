@@ -287,7 +287,7 @@ describe('settings › 应用', () => {
     await act(async () => void (applied = m.applyAll()));
     expect(m.applying).toBe(true);
     await act(async () => void (await m.applyAll()));
-    act(() => m.set('chatModel', 'claude-sonnet-5'));
+    act(() => void m.set('chatModel', 'claude-sonnet-5'));
     act(() => m.setDraft((d) => ({ ...d, svc_motion: JSON.stringify({ ...JSON.parse(OFF_CARD), mode: 'url', url: 'http://10.0.0.5:7860' }) })));
     await act(async () => {
       release();

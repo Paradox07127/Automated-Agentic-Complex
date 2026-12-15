@@ -106,7 +106,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     const t = seconds();
     if (t >= playChecked + 0.5) {
       const settings = o.saved();
-      playEnabled = settings?.desktop_window_depth !== false && settings?.scene_mode !== 'box' && settings?.scene_mode !== 'stage';
+      playEnabled = settings?.scene_mode !== 'box' && settings?.scene_mode !== 'stage';
       playChecked = t;
     }
     return playEnabled;

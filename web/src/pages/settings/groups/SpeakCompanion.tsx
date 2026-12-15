@@ -45,7 +45,7 @@ export type ProactiveState = ReturnType<typeof useProactiveSettings>;
 /** agentd takes at most this many quiet ranges. */
 const MAX_RANGES = 8;
 
-/** 免打扰时段: a switch under 主动; while on, 添加时段 beside it and one row per range with its hours. */
+/** 免打扰时段: a switch under 主动 with 添加时段 beside it; while on, one row per range with its hours. */
 export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
@@ -80,11 +80,9 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
         indent
         control={
           <>
-            {quiet.enabled && ranges.length < MAX_RANGES && (
-              <Btn disabled={disabled} onClick={() => save({ quiet_ranges: [...ranges, [12 * 60, 13 * 60]] })}>
-                {t('quiet.add')}
-              </Btn>
-            )}
+            <Btn disabled={disabled || !quiet.enabled || ranges.length >= MAX_RANGES} onClick={() => save({ quiet_ranges: [...ranges, [12 * 60, 13 * 60]] })}>
+              {t('quiet.add')}
+            </Btn>
             <Switch checked={quiet.enabled} label={labelOf('quiet_hours')} disabled={disabled} onChange={(on) => save({ quiet_enabled: on })} />
           </>
         }

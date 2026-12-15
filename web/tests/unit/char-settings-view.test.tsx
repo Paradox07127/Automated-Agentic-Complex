@@ -157,74 +157,53 @@ describe('CharGroup', () => {
     expect(screen.getByRole('region', { name: '阴影与景深' }).querySelector('#set-rnd\\.ground')).toBeNull();
   });
 
-  it('draws 附加灯光, 角色自阴影, 自阴影精度, 纹理过滤 and 锐化 only in developer mode, at the end of 自定义', async () => {
-    const dev = ['rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen'];
-    await getBridge().settings.save({ 'rnd.quality': 'custom' });
-    const folded = () => [...document.querySelectorAll('[data-stub="Fold"] [data-stub="SRow"]')].map((r) => r.id.slice(4));
+  it('ends 自定义 with 附加灯光, 角色自阴影, 自阴影精度, 纹理过滤 and 锐化, outside developer mode too', async () => {
     setDevMode(false);
+    await getBridge().settings.save({ 'rnd.quality': 'custom' });
     view('render');
     await waitFor(() => expect(document.getElementById('set-rnd.texLimit')).not.toBeNull());
-    for (const id of dev) expect(document.getElementById(`set-${id}`), id).toBeNull();
-    cleanup();
-    setDevMode(true);
-    view('render');
-    await waitFor(() => expect(document.getElementById('set-rnd.texLimit')).not.toBeNull());
-    expect(folded().slice(-5).sort()).toEqual([...dev].sort());
-    for (const id of dev) expect(document.getElementById(`set-${id}`)!.querySelector('[data-stub="DevMark"]'), id).not.toBeNull();
+    const folded = [...document.querySelectorAll('[data-stub="Fold"] [data-stub="SRow"]')].map((r) => r.id.slice(4));
+    expect(folded.slice(-5)).toEqual(['rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']);
   });
 
-  it('counts a changed row inside the shut 自定义 and a hidden developer row in 恢复本页默认', async () => {
+  it('counts the changed rows inside the shut 自定义 in 恢复本页默认', async () => {
     setDevMode(false);
     await getBridge().settings.save({ 'rnd.texLimit': '512', 'rnd.sharpen': 0.3 });
     view('render');
     await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复本页默认（2）'));
   });
 
-  it('saves a dragged slider without toasts and toasts once for the value it is released at', async () => {
+  it('saves and toasts a dragged slider once, a moment after its release, and puts it back when the save fails', async () => {
     fakeClock();
     view('render');
     await tick(0);
-    const yaw = screen.getByRole('slider', { name: '水平旋转' });
+    const yaw = screen.getByRole('slider', { name: '水平旋转' }) as HTMLInputElement;
     const save = vi.spyOn(getBridge().settings, 'save');
     const drag = async (values: string[]) => {
       fireEvent.pointerDown(yaw);
       for (const v of values) fireEvent.change(yaw, { target: { value: v } });
-      await tick(60);
+      await tick(1000);
       fireEvent.pointerUp(window);
     };
     try {
       await drag(['10', '20', '30.5']);
-      expect(save.mock.calls.length).toBeGreaterThan(1);
-      await tick(0);
+      await tick(200);
+      expect(save).not.toHaveBeenCalled();
+      expect(yaw.value).toBe('30.5');
+      await tick(100);
+      expect(save.mock.calls).toEqual([[{ 'rnd.yaw': 30.5 }]]);
       expect(toast).toHaveBeenCalledTimes(1);
-      expect(save).toHaveBeenLastCalledWith({ 'rnd.yaw': 30.5 });
       expect(toast.mock.calls[0]![0]).toBe('已保存 │ 立即生效');
       save.mockRejectedValue(new Error('down'));
       await drag(['40', '50']);
-      await tick(0);
-      expect(toast).toHaveBeenCalledTimes(2);
+      await tick(300);
       expect(save).toHaveBeenLastCalledWith({ 'rnd.yaw': 50 });
-      expect(toast.mock.calls[1]![0]).toBe('未能保存「水平旋转」：应用设置服务无响应');
-      await tick(60);
       expect(toast).toHaveBeenCalledTimes(2);
+      expect(toast.mock.calls[1]![0]).toBe('未能保存「水平旋转」：应用设置服务无响应');
+      expect(yaw.value).toBe('30.5');
     } finally {
       save.mockRestore();
     }
-  });
-
-  it('writes a save that fails mid-drag on its row, and clears it once a save of the row goes through', async () => {
-    view('render');
-    const yaw = await screen.findByRole('slider', { name: '水平旋转' });
-    const row = document.getElementById('set-rnd.yaw')!;
-    const save = vi.spyOn(getBridge().settings, 'save').mockRejectedValue(new Error('down'));
-    fireEvent.pointerDown(yaw);
-    fireEvent.change(yaw, { target: { value: '10' } });
-    expect(await within(row).findByText('未能保存「水平旋转」：应用设置服务无响应')).toBeTruthy();
-    expect(toast).not.toHaveBeenCalled();
-    save.mockRestore();
-    fireEvent.pointerUp(window);
-    await waitFor(() => expect(within(row).queryByText('未能保存「水平旋转」：应用设置服务无响应')).toBeNull());
-    expect(toast).toHaveBeenCalledWith('已保存 │ 立即生效', { action: expect.objectContaining({ label: '撤销' }) });
   });
 
   it('puts a slider back on the stored value when the shell refuses the value it was moved to', async () => {
@@ -375,34 +354,48 @@ describe('展示台 follows the character', () => {
   });
 });
 
-describe('a slider row that reloads her', () => {
+describe('a settings slider', () => {
   const row = { id: 'rnd.sharpen', label: '锐化', kind: 'slider', min: 0, max: 1, step: 0.05, format: 'percent', default: 0, restart: 'avatar' } as SchemaRow;
-  it('sends nothing while a pointer drags it and once on release', async () => {
+  const slider = () => screen.getByRole('slider', { name: '锐化' });
+
+  it('waits again when it is grabbed before the last value was sent', async () => {
     fakeClock();
     const send = vi.fn(async () => true);
     render(<>{gameControl(row, 0, false, send)}</>);
-    const slider = screen.getByRole('slider', { name: '锐化' });
-    fireEvent.pointerDown(slider);
-    for (const v of ['10', '20', '35']) fireEvent.change(slider, { target: { value: v } });
+    fireEvent.pointerDown(slider());
+    fireEvent.change(slider(), { target: { value: '10' } });
+    fireEvent.pointerUp(window);
+    await tick(200);
+    fireEvent.pointerDown(slider());
     await tick(1000);
     expect(send).not.toHaveBeenCalled();
+    fireEvent.change(slider(), { target: { value: '35' } });
     fireEvent.pointerUp(window);
-    expect(send.mock.calls).toEqual([[0.35, false]]);
+    await tick(300);
+    expect(send.mock.calls).toEqual([[0.35]]);
   });
 
-  it('sends the keyboard\'s steps once, on keyup or after a short pause', async () => {
+  it('sends the keyboard\'s steps once, after a short pause', async () => {
     fakeClock();
     const send = vi.fn(async () => true);
     render(<>{gameControl(row, 0, false, send)}</>);
-    const slider = screen.getByRole('slider', { name: '锐化' });
-    for (let i = 0; i < 3; i++) fireEvent.keyDown(slider, { key: 'ArrowRight' });
-    await tick(80);
+    for (let i = 0; i < 3; i++) {
+      fireEvent.keyDown(slider(), { key: 'ArrowRight' });
+      await tick(80);
+    }
     expect(send).not.toHaveBeenCalled();
-    fireEvent.keyUp(slider, { key: 'ArrowRight' });
-    expect(send.mock.calls).toEqual([[0.15, false]]);
-    fireEvent.keyDown(slider, { key: 'ArrowRight' });
-    await tick(2000);
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[1]).toEqual([0.2, false]);
+    await tick(300);
+    expect(send.mock.calls).toEqual([[0.15]]);
+  });
+
+  it('sends what still waits when the page is left', async () => {
+    fakeClock();
+    const send = vi.fn(async () => true);
+    render(<>{gameControl(row, 0, false, send)}</>);
+    fireEvent.change(slider(), { target: { value: '20' } });
+    cleanup();
+    expect(send.mock.calls).toEqual([[0.2]]);
+    await tick(1000);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

@@ -733,7 +733,6 @@ export interface Resources {
     "rowDesc": {
       "beh": {
         "sit": "坐在窗口顶部边缘",
-        "depth": "走过窗边时进到窗后一小段，可从窗边探身",
         "push": "拖至窗边松手，Mac 需辅助功能权限",
         "lean": "靠近窗口边缘时扶住窗口",
         "mouse": "视线跟随光标",
@@ -8137,7 +8136,6 @@ export interface Resources {
       "stay_mode": "活动模式",
       "framing": "展示方式",
       "sit_on_windows": "允许坐在窗口顶部",
-      "desktop_window_depth": "窗口遮挡与探身",
       "allow_window_push": "允许角色轻推窗口",
       "lean_on_edges": "允许扶靠窗口边缘",
       "look_at_cursor": "注视鼠标指针",

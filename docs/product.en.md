@@ -42,12 +42,12 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 | **角色与桌面 (Character & Desktop)** | Character movement & framing (full/bust, roam range, click action), window interaction, touch & gaze, expression/physics toggles, and desktop overlays (shared across characters) |
 | **画面 (Render)** | Quality presets, FPS and battery limits, anti-aliasing (SSAA / temporal TAA / SMAA / off), key light & outline, ground shadow & depth of field, camera, weather, and showcase stage (shared across characters) |
 | **功能 (Features)** | Question card toggle, web access mode & search backend, voice (plug-in toggle, Read Replies Aloud, global speech volume, TTS status), proactive interaction (Only When Asked or one proactive level) and quiet hours, screen awareness / screen reading / agent sessions / daily brief, and computer use / tasks / external access / motion generation / video mocap plug-ins |
-| **AI 引擎 (AI Engine)** | Light AI & External AI Engines plug-ins, accounts & API keys, OpenAI-compatible LLM service, model & per-purpose routing (developer mode), Pi per-run cap (developer mode), and global daily usage caps |
+| **AI 引擎 (AI Engine)** | Light AI & External AI Engines plug-ins, accounts & API keys, OpenAI-compatible LLM service, model & per-purpose routing (developer mode), Pi per-run cap, and global daily usage caps |
 | **隐私与数据 (Privacy & Data)** | Outbound data overview, system permissions, sensitive redaction, allow/exclude lists, retention periods and the data folder, and local data cleanup and reset to defaults |
 | **快捷键 (Shortcuts)** | Global shortcut bindings and conflict indicators |
 | **关于 (About)** | Version info and updates, downloadable components, copy structured diagnostic summary, re-run first-run setup, font licenses, and developer mode toggle |
 
-Some rows show only in developer mode: Frosted Glass Strength under General; Drag Inertia, Facing, Expressions Synced with Voice, Operator State Affects Behavior and Bubble Opacity under Character & Desktop; Extra Lights, Self Shadows, Shadow Quality, Texture Filtering and Sharpening under Graphics; Spending Limit per Run and the AI Engine troubleshooting rows (run source, executable, provider, API address) under AI Engine; and Log Folder under About. Turn developer mode on under **Settings › 关于 › 排障**.
+Only troubleshooting rows show in developer mode alone: the AI Engine troubleshooting rows (run source, executable, provider, API address, unpriced model rates) under AI Engine, the test notification card under General, and Log Folder, the background service and the developer parameters under About. Turn developer mode on under **Settings › 关于 › 排障**.
 
 ---
 
@@ -83,7 +83,7 @@ Configure online access under **Settings › 功能 › 联网**:
 
 Background observation, daily/weekly briefings, proactive speech, background tasks, and computer use trigger recurring model requests:
 
-- Set daily cost and token caps for all model calls under **Settings › AI Engine › 用量上限**; when using Pi, developer mode also offers the per-run cost cap under **Settings › AI Engine › Pi 运行**.
+- Set daily cost and token caps for all model calls under **Settings › AI Engine › 用量上限**; when using Pi, **Settings › AI Engine › Pi 运行** also offers the per-run cost cap.
 - Review today's call counts, verifiable estimated costs, and turn context sizes in **Diagnostics** (developer mode).
 - Route lighter jobs (proactive judge, screen understanding) to smaller models or lower reasoning effort, and turn off unused plug-ins.
 

@@ -880,7 +880,9 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
       const range = screen.getByRole('slider', { name: '角色大小' }) as HTMLInputElement;
       await waitFor(() => expect(range.value).toBe('100'));
       fireEvent.change(range, { target: { value: '120' } });
+      await waitFor(() => expect(asks).toHaveLength(1));
       fireEvent.change(range, { target: { value: '140' } });
+      await waitFor(() => expect(asks).toHaveLength(2));
       await act(async () => asks[0]!.reject({ code: 'failed' }));
       expect(range.value).toBe('140');
       await act(async () => asks[1]!.reject({ code: 'failed' }));

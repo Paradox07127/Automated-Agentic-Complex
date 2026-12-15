@@ -6,7 +6,6 @@
     "stay_mode": "行動モード",
     "framing": "表示方式",
     "sit_on_windows": "ウィンドウの上に座る",
-    "desktop_window_depth": "ウィンドウの陰に隠れて覗く",
     "allow_window_push": "オペレーターがウィンドウを軽く押す",
     "lean_on_edges": "ウィンドウの端にもたれる",
     "look_at_cursor": "マウスポインターを見る",

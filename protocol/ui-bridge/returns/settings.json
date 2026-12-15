@@ -96,7 +96,6 @@
         "plugins.scene_studio": false,
         "beh.sit": false,
         "beh.lean": false,
-        "beh.depth": true,
         "beh.push": false,
         "beh.mouse": false,
         "beh.touch": false,

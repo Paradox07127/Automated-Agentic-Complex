@@ -212,15 +212,15 @@ describe('Switch', () => {
     const demo = await demoNative(null);
     const n = { ...demo, saved: { ...demo.saved, 'beh.range': 'window' } };
     const set = vi.fn(async () => true);
-    render(<SettingRows n={n} tab="render" set={set} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} />);
+    render(<SettingRows n={n} tab="render" set={set} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} />);
     const dof = screen.getByRole('switch', { name: '景深效果' });
     expect(dof.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(dof);
-    expect(set).toHaveBeenLastCalledWith('rnd.dof', 'closeup', undefined);
+    expect(set).toHaveBeenLastCalledWith('rnd.dof', 'closeup');
     expect(screen.getByRole('switch', { name: '自动近景切换' })).toBeTruthy();
     expect(screen.getByText('总览任务进行时')).toBeTruthy();
     cleanup();
-    render(<SettingRows n={n} tab="behavior" set={set} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} />);
+    render(<SettingRows n={n} tab="behavior" set={set} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} />);
     expect(screen.getByRole('radiogroup', { name: '活动范围' })).toBeTruthy();
   });
 });

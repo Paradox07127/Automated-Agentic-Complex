@@ -23,7 +23,7 @@ type SectionKey = Dotted<SectionId>;
 
 export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/common', ['beh.stay', 'beh.framing', 'beh.range', 'avatar_click']),
-  section('behavior', 'behavior/window', ['beh.depth', 'beh.sit', 'beh.lean', 'beh.push', 'beh.inertia']),
+  section('behavior', 'behavior/window', ['beh.sit', 'beh.lean', 'beh.push', 'beh.inertia']),
   section('behavior', 'behavior/touch', ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse']),
   section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood']),
   section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint']),
@@ -90,7 +90,7 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'beh.stay': bust,
 };
 
-const DESC_ROWS = ['beh.sit', 'beh.depth', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
+const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
 
 export const rowDesc = (id: string): string | undefined =>
   (DESC_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowDesc.${id as (typeof DESC_ROWS)[number]}`) : undefined;

@@ -221,26 +221,28 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   // 撤销 goes through `set`, which asks before a destructive switch goes off.
   const setLatest = useRef<(id: string, v: SettingValue, extra?: Vals) => void>(() => {});
   const write = useCallback(
-    async (id: string, v: SettingValue, old: SettingValue | undefined, extra?: Vals) => {
+    async (id: string, v: SettingValue, old: SettingValue | undefined, extra?: Vals): Promise<boolean> => {
       // What 撤销 puts back for the values saved with it.
       const extraOld = extra && Object.fromEntries(Object.keys(extra).map((k) => [k, now.current[k] ?? null]));
       const r = await commit({ ...extra, [id]: v }, labelOf(id));
-      if (!r.saved) return;
+      if (!r.saved) return false;
       flash(id);
       // The warning that it did not take stays on screen.
-      if (r.notApplied) return;
+      if (r.notApplied) return true;
       const undo = () => {
         if (now.current[id] === v) setLatest.current(id, old ?? null, extraOld);
         else setToast({ message: i18next.t('settings:model.undoStale', { label: labelOf(id) }) });
       };
       setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), action: { label: i18next.t('common:actions.undo'), onClick: undo } });
+      return true;
     },
     [commit, flash],
   );
 
-  /** Writes one setting: drafts stay local, a destructive switch going off asks first. `extra`: values saved with it, undone without it. */
+  /** Writes one setting: drafts stay local, a destructive switch going off asks first. `extra`: values saved with it, undone without it.
+   *  A write sent at once resolves false when it was not saved. */
   const set = useCallback(
-    (id: string, v: SettingValue, extra?: Vals) => {
+    (id: string, v: SettingValue, extra?: Vals): void | Promise<boolean> => {
       if (DRAFT_SECTION[id]) {
         setDraft((d) => {
           const next = { ...d };
@@ -276,11 +278,11 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
           () => false,
         ).then((slow) => {
           if (!slow) return void write(id, v, old);
-          setConfirm({ title: i18next.t('settings:voiceSlow.title'), note: i18next.t('settings:voiceSlow.note'), confirmLabel: i18next.t('settings:voiceSlow.confirm'), onConfirm: () => write(id, v, old) });
+          setConfirm({ title: i18next.t('settings:voiceSlow.title'), note: i18next.t('settings:voiceSlow.note'), confirmLabel: i18next.t('settings:voiceSlow.confirm'), onConfirm: async () => void (await write(id, v, old)) });
         });
         return;
       }
-      void write(id, v, old, extra);
+      return write(id, v, old, extra);
     },
     [bridge, vals, write],
   );

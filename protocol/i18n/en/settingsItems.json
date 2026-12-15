@@ -6,7 +6,6 @@
     "stay_mode": "Movement Mode",
     "framing": "Framing",
     "sit_on_windows": "Allow Sitting on Window Tops",
-    "desktop_window_depth": "Hide Behind Windows and Peek Out",
     "allow_window_push": "Allow Operator to Nudge Windows",
     "lean_on_edges": "Allow Leaning on Window Edges",
     "look_at_cursor": "Look at the Mouse Pointer",

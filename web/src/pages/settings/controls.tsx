@@ -1,4 +1,4 @@
-import { Field, NumberField, parseTime, PresetField, Select, Slider, Switch, TimeField, timeText, type TimePrecision } from '../../ui';
+import { Field, NumberField, parseTime, PresetField, Select, Switch, TimeField, timeText, type TimePrecision } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
@@ -6,6 +6,7 @@ import { useSettings } from './ctx';
 import { targetOf, type Opt } from './fields';
 import { optionsOf } from './native';
 import { labelOf, pluginOffText } from './registry';
+import { SettleSlider } from './SettleSlider';
 import styles from './groups.module.css';
 
 /** A slider row's unit by its schema format. */
@@ -101,7 +102,7 @@ export function useControls() {
       const k = row?.format === 'percent' ? 100 : 1;
       const at = (n: unknown) => Number((Number(n) * k).toFixed(6));
       return (
-        <Slider
+        <SettleSlider
           label={label}
           value={at(v(id) ?? row?.default ?? row?.min ?? 0)}
           min={at(row?.min ?? 0)}
@@ -110,7 +111,7 @@ export function useControls() {
           defaultValue={row?.default == null ? undefined : at(row.default)}
           unit={UNIT[row?.format ?? '']}
           disabled={lock(id) || dis}
-          onChange={(n) => model.set(id, Number((n / k).toFixed(6)))}
+          onSettle={(n) => model.set(id, Number((n / k).toFixed(6)))}
         />
       );
     },

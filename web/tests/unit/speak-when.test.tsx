@@ -208,13 +208,14 @@ describe('a level and the rows under it', () => {
     expect(off).toBe(0);
   });
 
-  it('免打扰时段 is a switch; its ranges show only while it is on', async () => {
+  it('免打扰时段 is a switch; its ranges show and 添加时段 works only while it is on', async () => {
     await start(false, true, true);
     expect(screen.getByRole('switch', { name: '免打扰时段' }).getAttribute('aria-checked')).toBe('false');
     expect(screen.queryByRole('group', { name: '时段 1 开始' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '添加时段' })).toBeNull();
+    expect(screen.getByRole('button', { name: '添加时段' }).getAttribute('aria-disabled')).toBe('true');
     await click(screen.getByRole('switch', { name: '免打扰时段' }));
     expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_enabled: true });
+    expect(screen.getByRole('button', { name: '添加时段' }).getAttribute('aria-disabled')).toBeNull();
     expect(screen.getByRole('group', { name: '时段 1 开始' }).textContent).toContain('22:00');
     expect(screen.getByRole('group', { name: '时段 1 结束' }).textContent).toContain('08:00');
   });

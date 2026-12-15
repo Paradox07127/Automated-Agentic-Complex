@@ -74,7 +74,7 @@ const ROWS: Row[] = [
   ['beh.framing', '@character', 'framing', 'full', 'none', ['full', 'bust']],
   ['beh.range', '@character', 'viewport', 'fullscreen', 'avatar', ['window', 'fullscreen']],
   ['rnd.fps', '@character', 'render_fps', '60', 'none', ['60', '45', '30']],
-  ['beh.sit', '@character', 'sit_on_windows', true, 'none'], ['beh.depth', '@character', 'desktop_window_depth', true, 'none'], ['beh.push', '@character', 'allow_window_push', false, 'none'], ['beh.lean', '@character', 'lean_on_edges', true, 'none'], ['beh.mouse', '@character', 'look_at_cursor', true, 'none'],
+  ['beh.sit', '@character', 'sit_on_windows', true, 'none'], ['beh.push', '@character', 'allow_window_push', false, 'none'], ['beh.lean', '@character', 'lean_on_edges', true, 'none'], ['beh.mouse', '@character', 'look_at_cursor', true, 'none'],
   ['beh.touch', '@character', 'touch_regions', true, 'none'], ['beh.pat', '@character', 'head_pat', true, 'none'],
   ['beh.pinch', '@character', 'cheek_pinch', false, 'none'], ['beh.greet', '@character', 'greet_on_resume', true, 'none'],
   ['beh.inertia', '@character', 'drag_inertia', true, 'none'], ['beh.physics', '@character', 'render_secondary_motion', true, 'avatar'],

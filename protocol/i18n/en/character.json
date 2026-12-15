@@ -113,7 +113,6 @@
   "rowDesc": {
     "beh": {
       "sit": "Sits on the top edge of windows",
-      "depth": "Steps a little behind a window when passing its edge, and can lean out from it",
       "push": "Drag to a window edge and let go; on Mac this needs Accessibility permission",
       "lean": "Holds onto a window when near its edge",
       "mouse": "Eyes follow the pointer",

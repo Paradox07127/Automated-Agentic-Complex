@@ -10,7 +10,7 @@ In the app, import motion from 角色 › 导入 (Character › Import), or drop
 
 ## Desktop window motion
 
-Select the full-screen activity area and turn off the stage. In Character › Behavior › Window interaction, enable window occlusion. Moving a regular window across the character hides the overlapping parts and gives the pointer to that window. Picking up the character and placing them in front changes their depth. Dragging the character along an exposed side alternates the limbs. An autonomous climb also needs locomotion, a window-top seat in the character pack, a side within reach and a clear landing.
+Select the full-screen activity area and turn off the stage. Moving a regular window across the character hides the overlapping parts and gives the pointer to that window. Picking up the character and placing them in front changes their depth. Dragging the character along an exposed side alternates the limbs. An autonomous climb also needs locomotion, a window-top seat in the character pack, a side within reach and a clear landing.
 
 Pushing real windows is off by default. When enabled, drop the character at an exposed side of a normal window to trigger a short push. macOS requires Accessibility access. The helper checks window identity, current bounds and the work area before the move. Reducing motion preserves occlusion and suppresses the additional contact gestures.
 

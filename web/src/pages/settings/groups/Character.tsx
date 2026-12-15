@@ -5,7 +5,7 @@ import { getBridge, type SettingValue } from '../../../bridge';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
 import i18next from '../../../i18n';
 import { toast, type PushToast } from '../../../shell/toast';
-import { ErrBar, Skel, Slider, SRow } from '../../../ui';
+import { ErrBar, Skel, SRow } from '../../../ui';
 import { PowerState } from '../../../ui/game';
 import type { Toast } from '../../../shell/feedback';
 import type { CharTab } from '../../character/sections';
@@ -14,13 +14,14 @@ import { readFail, saveSettings, useCharSettings } from '../../character/setting
 import { useLook } from '../../character/useLook';
 import { SettingsCtx } from '../ctx';
 import { rowOf } from '../registry';
+import { SettleSlider } from '../SettleSlider';
 import styles from './Character.module.css';
 import { RenderLoad } from './RenderLoad';
 
 const QUALITY = 'rnd.quality';
 const TIER_ROWS = Object.keys(QUALITY_ROWS);
 
-/** 画面's 角色大小, atop 画质与性能: her size on the desktop, sent as the slider moves; only the newest request rolls back when it fails.
+/** 画面's 角色大小, atop 画质与性能: her size on the desktop, sent once the slider rests; only the newest request rolls back when it fails.
  *  Held while she is not running: the size goes to the running renderer only, and she comes back at the size she last reported. */
 export function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) {
   const { t } = useTranslation('settingsGroups');
@@ -30,13 +31,17 @@ export function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) 
     const was = look.scale;
     const k = ++asked.current;
     look.setScale(v);
-    void getBridge()
+    return getBridge()
       .avatar.setScale(v / 100)
-      .catch((e: unknown) => {
-        if (k === asked.current) look.setScale(was);
-        const code = (e as { code?: string } | null)?.code;
-        toast(code === 'not_implemented' ? t('character.scaleUnsupported') : t('character.scaleNoReply'), { severity: 'danger' });
-      });
+      .then(
+        () => true,
+        (e: unknown) => {
+          if (k === asked.current) look.setScale(was);
+          const code = (e as { code?: string } | null)?.code;
+          toast(code === 'not_implemented' ? t('character.scaleUnsupported') : t('character.scaleNoReply'), { severity: 'danger' });
+          return false;
+        },
+      );
   };
   return (
     <SRow
@@ -44,7 +49,7 @@ export function SizeRow({ toast, offline }: { toast: Toast; offline: boolean }) 
       title={t('character.size')}
       desc={i18next.t('settings:rowDesc.lookScale')}
       data-size-row=""
-      control={<Slider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onChange={setSize} />}
+      control={<SettleSlider label={t('character.size')} min={50} max={200} step={5} value={look.scale} defaultValue={100} unit="%" disabled={offline} onSettle={setSize} />}
     />
   );
 }
@@ -73,7 +78,6 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   // Restart rows saved, each true once she has left `running` since its save: the next `running` drops it.
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const up = useRef(true);
-  const [failed, setFailed] = useState<Record<string, string>>({});
   // Saves still out: 恢复默认 waits for them, as it builds its payload from the merged values.
   const [saving, setSaving] = useState(0);
   // Per row, the newest save merged: an older answer does not land over a newer one.
@@ -131,8 +135,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         () => toast(t('character.restarting')),
         () => toast(t('character.restartFailed'), { severity: 'danger' }),
       );
-  // `quiet`: a slider value sent mid-drag; the released value is saved again with its toast, a failure stays on the row.
-  const save = (changes: Record<string, SettingValue>, fail: string, quiet = false, say: PushToast = toast) => {
+  const save = (changes: Record<string, SettingValue>, fail: string, say: PushToast = toast) => {
     // Merge the complete preset at once, including the restart badges of the rows that changed.
     const preset = qualityPreset(changes[QUALITY]);
     const applied = { ...changes };
@@ -143,12 +146,10 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     }
     const ids = Object.keys(applied);
     const k = ++sent.current;
-    const onRow = (message: string) => setFailed((f) => ({ ...f, ...Object.fromEntries(ids.map((id) => [id, message])) }));
     setSaving((c) => c + 1);
-    return saveSettings(changes, { ok: t('common:status.saved'), fail }, n.rows, quiet ? (message, o) => o?.severity === 'danger' && onRow(message) : say).then((ok) => {
+    return saveSettings(changes, { ok: t('common:status.saved'), fail }, n.rows, say).then((ok) => {
       setSaving((c) => c - 1);
       if (!ok) return false;
-      setFailed((f) => Object.fromEntries(Object.entries(f).filter(([id]) => !ids.includes(id))));
       const fresh = ids.filter((id) => k > (merged.current[id] ?? 0));
       for (const id of fresh) merged.current[id] = k;
       merge(Object.fromEntries(fresh.map((id) => [id, applied[id]!])));
@@ -157,7 +158,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
       return true;
     });
   };
-  const set = (id: string, v: SettingValue, quiet?: boolean): Promise<boolean> => {
+  const set = (id: string, v: SettingValue): Promise<boolean> => {
     const label = n.rows[id]?.label ?? id;
     const was = (k: string) => n.saved[k] ?? n.rows[k]!.default;
     const old = was(id);
@@ -168,7 +169,7 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         : void set(id, old);
     const undo = () => (now.current?.saved[id] === v ? back() : toast(t('character.changedAgain', { label })));
     const say: PushToast = (message, o) => (o?.severity ? toast(message, o) : toast(message, { action: { label: t('common:actions.undo'), onClick: undo } }));
-    return save({ [id]: v }, t('character.saveFailed', { label }), quiet, say);
+    return save({ [id]: v }, t('character.saveFailed', { label }), say);
   };
   const changed = ids.filter((id) => isChanged(n, id));
   if (changed.includes('scn.mode') && n.rows['scn.id']) changed.push('scn.id');
@@ -189,7 +190,6 @@ export function CharGroup({ tab }: { tab: CharTab }) {
         set={set}
         setMany={(changes, label) => save(changes, t('character.saveFailed', { label }))}
         pending={new Set(Object.keys(pending))}
-        failed={failed}
         offline={offline}
         toast={toast}
       />

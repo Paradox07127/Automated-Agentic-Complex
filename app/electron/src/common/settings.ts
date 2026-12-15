@@ -109,7 +109,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
 ];
 
 const CHARACTER_ROWS: [string, string][] = [
-  ['beh.sit', 'sit_on_windows'], ['beh.lean', 'lean_on_edges'], ['beh.depth', 'desktop_window_depth'], ['beh.push', 'allow_window_push'], ['beh.mouse', 'look_at_cursor'],
+  ['beh.sit', 'sit_on_windows'], ['beh.lean', 'lean_on_edges'], ['beh.push', 'allow_window_push'], ['beh.mouse', 'look_at_cursor'],
   ['beh.touch', 'touch_regions'], ['beh.pat', 'head_pat'], ['beh.pinch', 'cheek_pinch'], ['beh.greet', 'greet_on_resume'],
   ['beh.inertia', 'drag_inertia'], ['beh.mood', 'state_affects_behavior'], ['beh.face', 'speech_expressions'], ['beh.watch', 'render_facing_mode'],
   ['beh.rail', 'desktop_presence'], ['beh.bubble', 'desktop_bubble'], ['beh.bubbleOpacity', 'desktop_bubble_opacity'],

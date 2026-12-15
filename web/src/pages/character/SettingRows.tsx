@@ -5,7 +5,7 @@ import type { SettingValue } from '../../bridge';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { Toast } from '../../shell/feedback';
-import { Btn, DevMark, EffectTag, Fold, IconBtn, OrbitPad, Pill, Select, SRow, Switch, type OrbitAxis } from '../../ui';
+import { Btn, DevMark, EffectTag, Fold, OrbitPad, Pill, Select, SRow, Switch, type OrbitAxis } from '../../ui';
 import type { Native, SchemaRow } from '../settings/native';
 import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
@@ -22,12 +22,10 @@ export interface SettingRowsProps {
   n: Native;
   tab: CharTab;
   /** Resolves false when the save failed. */
-  set: (id: string, v: SettingValue, quiet?: boolean) => Promise<boolean>;
+  set: (id: string, v: SettingValue) => Promise<boolean>;
   /** Several rows in one save (主光方向's two values), named `label` in a failure. */
   setMany: (changes: Record<string, SettingValue>, label: string) => Promise<boolean>;
   pending: Set<string>;
-  /** Per row: why its last mid-drag save failed. */
-  failed: Readonly<Record<string, string>>;
   offline: boolean;
   /** Reports 调整镜头's refusal. */
   toast: Toast;
@@ -79,7 +77,7 @@ function axisOf(r: SchemaRow, v: SettingValue | undefined, label: string): Orbit
 /** What a row saves for an axis value: the option whose value it is, or the number. */
 const savedOf = (r: SchemaRow, x: number): SettingValue => (r.kind === 'slider' ? x : (r.options?.find((o) => Number(o.value) === x)?.value ?? String(x)));
 
-export function SettingRows({ n, tab, set, setMany, pending, failed, offline, toast, lead, load }: SettingRowsProps) {
+export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lead, load }: SettingRowsProps) {
   // The row a settings search or link landed on flashes, as on the page's other groups.
   const { t } = useTranslation('character');
   const hl = useContext(SettingsCtx)?.hl;
@@ -119,7 +117,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     const value = sw ? n.saved[id] === sw.on : n.saved[id];
     // A 关闭 / on row drawn as a switch keeps its on option's label (总览任务进行时) as the row's line.
     const when = sw && !(id in SWITCH_ROWS) ? n.rows[id]!.options?.find((o) => o.value === sw.on)?.label : undefined;
-    const save = (v: SettingValue, quiet?: boolean) => set(id, sw ? (v === true ? sw.on : sw.off) : v, quiet);
+    const save = (v: SettingValue) => set(id, sw ? (v === true ? sw.on : sw.off) : v);
     const changed = isChanged(n, id);
     const held = OFF_WHEN[id]?.(n.saved) ?? false;
     const off = held;
@@ -129,7 +127,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
     const impact = CUSTOM_FOLD.rows[id];
     const cost = impact && t(`renderLoad.impact.${impact}`);
     return (
-      <div key={id} className={styles.item} title={changed ? rowDesc(id) : undefined}>
+      <div key={id} className={styles.item}>
         <SRow
           id={id}
           title={r.label}
@@ -146,12 +144,11 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
                   <EffectTag target="character" pending />
                 </span>
               )}
-              {changed && <ModMark label={r.label} disabled={off} onReset={() => set(id, n.rows[id]!.default)} />}
+              {changed && <ModMark label={r.label} was={t('rows.default', { value: valueText(r, r.default) })} disabled={off} onReset={() => set(id, n.rows[id]!.default)} />}
               {DEV_ROWS.has(id) && <DevMark />}
             </>
           }
-          desc={failed[id] ?? n.statuses[id] ?? (changed && !['rnd.quality', 'rnd.detail', 'rnd.texLimit', 'rnd.scale', 'rnd.particles', 'rnd.lights', 'rnd.selfShadow', 'rnd.bloom'].includes(id) ? t('rows.default', { value: valueText(r, r.default) }) : (rowDesc(id) ?? when))}
-          descTone={failed[id] ? 'bad' : undefined}
+          desc={n.statuses[id] ?? rowDesc(id) ?? when}
           modified={changed}
           control={
             <>
@@ -184,8 +181,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         data-pad=""
         data-row={LIGHT_PAD.yaw}
         data-nav-target={`set-${LIGHT_PAD.yaw}`}
-        desc={failed[LIGHT_PAD.strength] ?? (changed ? t('rows.light.default', { value: valueText(yaw, yaw.default) }) : t('rows.light.desc'))}
-        descTone={failed[LIGHT_PAD.strength] ? 'bad' : undefined}
+        desc={changed ? t('rows.light.default', { value: valueText(yaw, yaw.default) }) : t('rows.light.desc')}
         modified={changed}
         marks={changed && <ModMark label={t('rows.light.title')} onReset={() => setMany(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default as SettingValue])), t('rows.light.title'))} />}
         control={
@@ -202,7 +198,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         {strength && (
           <div id={`set-${strength.id}`} className={styles.sub} data-row={strength.id} data-changed={isChanged(n, strength.id) || undefined}>
             <span className={styles.subLabel}>{strength.label}</span>
-            {gameControl(strength, n.saved[strength.id], false, (v, quiet) => set(strength.id, v, quiet))}
+            {gameControl(strength, n.saved[strength.id], false, (v) => set(strength.id, v))}
           </div>
         )}
       </SRow>
@@ -236,9 +232,7 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
 
   const section = (key: string, title: string, all: string[], first?: ReactNode) => {
     const ids = all.filter(shown);
-    // 调整镜头 is the camera's one control outside 开发者模式: its ↺ puts back the values the hidden sliders hold.
     const camera = key === 'render/camera';
-    const held = camera ? all.filter((id) => !shown(id) && isChanged(n, id)) : [];
     if (ids.length === 0 && !first && !camera) return null;
     const both = ids.includes(LIGHT_PAD.yaw) && ids.includes(LIGHT_PAD.pitch);
     const lit = both && ids.includes(LIGHT_PAD.strength);
@@ -258,14 +252,9 @@ export function SettingRows({ n, tab, set, setMany, pending, failed, offline, to
         title={title}
         right={
           camera && (
-            <>
-              {held.length > 0 && (
-                <IconBtn icon="refresh" size="sm" label={t('rows.reset', { label: title })} onClick={() => setMany(Object.fromEntries(held.map((id) => [id, n.rows[id]!.default as SettingValue])), title)} />
-              )}
-              <Btn size="sm" disabled={offline} onClick={adjustCamera}>
-                {t('rows.adjustView')}
-              </Btn>
-            </>
+            <Btn size="sm" disabled={offline} onClick={adjustCamera}>
+              {t('rows.adjustView')}
+            </Btn>
           )
         }
       >

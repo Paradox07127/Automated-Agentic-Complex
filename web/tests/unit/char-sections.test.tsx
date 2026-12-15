@@ -15,7 +15,7 @@ import { setDevMode } from '../../src/shell/devMode';
 afterEach(cleanup);
 
 const draw = (n: Native, tab: CharTab, over: Partial<Parameters<typeof SettingRows>[0]> = {}) =>
-  render(<SettingRows n={n} tab={tab} set={vi.fn()} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} {...over} />);
+  render(<SettingRows n={n} tab={tab} set={vi.fn()} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} {...over} />);
 
 const shown = (text: string) => screen.queryAllByText(text).length > 0;
 
@@ -123,7 +123,7 @@ describe('SettingRows', () => {
     expect(setMany).toHaveBeenLastCalledWith({ 'rnd.lightYaw': 179, 'rnd.lightPitch': -60 }, '主光方向');
   });
 
-  it('marks a changed row: ↺ puts that row back, the second line names the default; an unchanged row keeps its description', async () => {
+  it('marks a changed row: ↺ puts that row back, 主光方向\'s second line names the default; a row keeps its description, changed or not', async () => {
     const n = await demoNative(null);
     const set = vi.fn(async () => true);
     const setMany = vi.fn(async () => true);
@@ -141,7 +141,13 @@ describe('SettingRows', () => {
     const dof = document.getElementById('set-rnd.dof')!;
     expect(dof.hasAttribute('data-changed')).toBe(false);
     expect(within(dof).queryByRole('button', { name: /恢复/ })).toBeNull();
-    expect(within(dof).getByText('半身、近景或镜头放大到脚部出画时，虚化焦点外区域')).toBeTruthy();
+    const line = '半身、近景或镜头放大到脚部出画时，虚化焦点外区域';
+    expect(within(dof).getByText(line)).toBeTruthy();
+    cleanup();
+    draw({ ...n, saved: { ...n.saved, 'rnd.dof': 'closeup' } }, 'render');
+    const changed = document.getElementById('set-rnd.dof')!;
+    expect(within(changed).getByText(line)).toBeTruthy();
+    expect(within(changed).getByText('已改动').title).toBe('默认：关');
   });
 
   it('draws 主光源强度 as a 25–200 % slider by 5 % whose reading takes a typed value as typed, kept in range', async () => {
@@ -158,28 +164,26 @@ describe('SettingRows', () => {
       fireEvent.keyDown(box, { key: 'Enter' });
     };
     type('137');
-    expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 1.37, false);
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 1.37));
     type('250');
-    await waitFor(() => expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 2, false));
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('rnd.lightStrength', 2));
   });
 
-  it('tags a row that brings her back with ⟳ 角色 only while its save waits, says it in the ⓘ, and writes a failed save on its row', async () => {
+  it('tags a row that brings her back with ⟳ 角色 only while its save waits, and says it in the ⓘ', async () => {
     const n = await demoNative(null);
-    draw(n, 'behavior', { pending: new Set(['beh.face']), failed: { 'beh.sit': '没有保存「坐在窗口顶上」：原生设置服务没有响应' } });
+    draw(n, 'behavior', { pending: new Set(['beh.face']) });
     expect(document.getElementById('set-beh.physics')!.querySelector('[data-stub="EffectTag"]')).toBeNull();
     expect(document.getElementById('set-beh.physics')!.textContent).toContain('修改后须重启角色生效');
     expect(within(document.getElementById('set-beh.face')!).getByText('│ 重启后生效')).toBeTruthy();
-    expect(within(document.getElementById('set-beh.sit')!).getByText('没有保存「坐在窗口顶上」：原生设置服务没有响应')).toBeTruthy();
   });
 
-  it('keeps 画质总档 and 自定义\'s rows on 画面 outside developer mode, without its developer rows, and 舞蹈播放 off it', async () => {
+  it('keeps 画质总档 and all of 自定义\'s rows on 画面 outside developer mode, and 舞蹈播放 off it', async () => {
     setDevMode(false);
     const n = await demoNative(null);
     draw({ ...n, saved: { ...n.saved, 'rnd.quality': 'custom' } }, 'render');
     expect(shown('舞蹈播放')).toBe(false);
     expect(shown('角色描边')).toBe(true);
-    for (const label of ['画质总档', '画面增强', '贴图分辨率']) expect(shown(label), label).toBe(true);
-    for (const label of ['自阴影精度', '纹理过滤']) expect(shown(label), label).toBe(false);
+    for (const label of ['画质总档', '画面增强', '贴图分辨率', '自阴影精度', '纹理过滤']) expect(shown(label), label).toBe(true);
   });
 
   it('draws no row the schema lacks', async () => {
@@ -196,23 +200,24 @@ describe('SettingRows', () => {
     expect(within(screen.getByRole('region', { name: '其他' })).getAllByText('测试行').length).toBeGreaterThan(0);
   });
 
-  it('draws slider rows in their format and sends at most one change per 1/30 s', async () => {
+  it('draws slider rows in their format and sends the value a slider rests at, once', async () => {
     const n = await demoNative(null);
     const set = vi.fn(async () => true);
-    setDevMode(true);
     vi.useFakeTimers();
     try {
-      render(<SettingRows n={n} tab="render" set={set} setMany={vi.fn(async () => true)} pending={new Set()} failed={{}} offline={false} toast={vi.fn()} />);
+      render(<SettingRows n={n} tab="render" set={set} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} />);
       const yaw = screen.getByRole('slider', { name: '水平旋转' }) as HTMLInputElement;
       for (const v of ['10', '20', '30.5']) fireEvent.change(yaw, { target: { value: v } });
-      expect(set.mock.calls).toEqual([['rnd.yaw', 10, false]]);
+      vi.advanceTimersByTime(200);
+      expect(set).not.toHaveBeenCalled();
       expect(yaw.value).toBe('30.5');
       expect(screen.getByRole('button', { name: '水平旋转：30.5°，点击输入' })).toBeTruthy();
-      vi.advanceTimersByTime(40);
-      expect(set.mock.calls).toEqual([['rnd.yaw', 10, false], ['rnd.yaw', 30.5, false]]);
+      vi.advanceTimersByTime(300);
+      expect(set.mock.calls).toEqual([['rnd.yaw', 30.5]]);
       const zoom = screen.getByRole('slider', { name: '镜头缩放' }) as HTMLInputElement;
       fireEvent.change(zoom, { target: { value: '250' } });
-      expect(set).toHaveBeenLastCalledWith('rnd.zoom', 2.5, false);
+      vi.advanceTimersByTime(300);
+      expect(set).toHaveBeenLastCalledWith('rnd.zoom', 2.5);
     } finally {
       vi.useRealTimers();
     }
@@ -304,13 +309,13 @@ describe('SettingRows', () => {
     expect(within(screen.getByRole('group', { name: '外观' })).getByRole('region', { name: '场景' }).contains(stage)).toBe(true);
     expect(within(stage).queryAllByRole('radio')).toHaveLength(0);
     fireEvent.click(within(stage).getByRole('switch', { name: '展示台' }));
-    expect(set).toHaveBeenLastCalledWith('scn.mode', 'stage', undefined);
+    expect(set).toHaveBeenLastCalledWith('scn.mode', 'stage');
     cleanup();
     draw({ ...n, saved: { ...n.saved, 'scn.mode': 'stage' } }, 'render', { set });
     const on = document.getElementById('set-scn.mode')!;
     expect(within(on).getByRole('switch', { name: '展示台' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(within(on).getByRole('switch', { name: '展示台' }));
-    expect(set).toHaveBeenLastCalledWith('scn.mode', 'off', undefined);
+    expect(set).toHaveBeenLastCalledWith('scn.mode', 'off');
     fireEvent.click(within(on).getByRole('button', { name: '恢复「展示台」默认值' }));
     expect(set).toHaveBeenLastCalledWith('scn.mode', 'off');
   });

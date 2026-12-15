@@ -29,7 +29,7 @@ export function Switch({ checked, label, disabled, disabledReason, size = 'norma
   const flip = () => {
     if (!disabled) setOn(!on);
   };
-  const control = (
+  return (
     <button
       ref={ref}
       type="button"
@@ -60,15 +60,12 @@ export function Switch({ checked, label, disabled, disabledReason, size = 'norma
         <span className={styles.side} data-t={t('switch.on')} />
         <span className={styles.side} data-t={t('switch.off')} />
       </span>
+      {/* Inside the button: a page sizes a switch that is alone in its column, so it has no sibling. */}
+      {disabled && disabledReason && (
+        <span id={reasonId} hidden>
+          {disabledReason}
+        </span>
+      )}
     </button>
-  );
-  if (!(disabled && disabledReason)) return control;
-  return (
-    <>
-      {control}
-      <span id={reasonId} hidden>
-        {disabledReason}
-      </span>
-    </>
   );
 }

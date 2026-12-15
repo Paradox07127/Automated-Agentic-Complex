@@ -80,11 +80,13 @@
   min-width: 0;
 }
 
+/* A fixed line: a mark or ↺ that comes and goes after the title does not resize the row. */
 .tt {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-8);
   min-width: 0;
+  height: 22px;
   font: 500 var(--ef-fs-title-2)/22px var(--ef-font-sans);
 }
 

@@ -189,14 +189,14 @@ describe('设置 · 画面 · 大小', () => {
     render(<SizeRow toast={vi.fn()} offline={false} />);
     await waitFor(() => expect(slider().value).toBe('100'));
     fireEvent.change(slider(), { target: { value: '125' } });
-    expect(set).toHaveBeenLastCalledWith(1.25);
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith(1.25));
     const row = document.querySelector('[data-size-row]')!;
     expect(row.querySelector('output')).toBeNull();
     fireEvent.click(within(row as HTMLElement).getByRole('button', { name: '角色大小：125%，点击输入' }));
     const typed = screen.getByRole('spinbutton', { name: '角色大小（50–200）' });
     fireEvent.change(typed, { target: { value: '150' } });
     fireEvent.blur(typed);
-    expect(set).toHaveBeenLastCalledWith(1.5);
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith(1.5));
     expect(slider().value).toBe('150');
   });
 

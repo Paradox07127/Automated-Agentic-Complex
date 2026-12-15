@@ -9,7 +9,6 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
  {'key': 'stay_mode', 'kind': 'choice', 'options': ['stay', 'roam'], 'default': 'roam', 'restart': 'none'},
  {'key': 'framing', 'kind': 'choice', 'options': ['full', 'bust'], 'default': 'full', 'restart': 'none'},
  {'key': 'sit_on_windows', 'kind': 'toggle', 'default': True, 'restart': 'none'},
- {'key': 'desktop_window_depth', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'allow_window_push', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'lean_on_edges', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'look_at_cursor', 'kind': 'toggle', 'default': True, 'restart': 'none'},
