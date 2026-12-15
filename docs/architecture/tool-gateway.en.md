@@ -2,7 +2,7 @@
 
 [简体中文](tool-gateway.md)
 
-For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the authorization method, timeout, and revocation behavior, and records events in the shared decision trace and effect ledger. Companion makes the final decision on desktop access through its native prompt, stop, and takeover controls. The gateway names the method, holds the agentd side of the desktop lease, and records events.
+For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the authorization method, timeout, and revocation behavior, and records events in the shared decision trace and effect ledger. Companion makes the final decision on desktop tools (plug-in switches, blacklist and refusal rules, Stop, user takeover). The gateway names the method, holds the agentd side of the desktop lease, and records events.
 
 | Module | Contents |
 |---|---|
@@ -13,7 +13,7 @@ For each tool call offered to a model, `agent/agentd/tool_gateway/` selects the 
 | [computer_toolset.py](../../agent/agentd/tool_gateway/computer_toolset.py) | `available()` and `run_desktop_task()`: `desktop_task` as one bounded sub-run on the `computer` route's AI Engine. Actions use the same lease through the host, independently of the CLI's computer-use tools. |
 | [gateway.py](../../agent/agentd/tool_gateway/gateway.py) | `ToolGateway` (one per `CharacterAgentController`, as `self.tools`), `ToolSession`, and `SessionKey`. |
 
-Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/sessions/danger.py). Each enforcement path keeps its own presenter. Broker cards use [approvals.py](../../agent/agentd/sessions/approvals.py), Companion's authorization panel uses [panel.ts](../../app/electron/src/main/control/panel.ts), and individual approvals use [interactions.py](../../agent/agentd/character_agent/services/interactions.py) and the web card [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx).
+Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/sessions/danger.py). Each enforcement path keeps its own presenter. Broker cards use [approvals.py](../../agent/agentd/sessions/approvals.py), and individual approvals use [interactions.py](../../agent/agentd/character_agent/services/interactions.py) and the web card [ApprovalCard.tsx](../../web/src/features/approval/ApprovalCard.tsx).
 
 ## Paths
 
@@ -22,11 +22,11 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | Claude PermissionRequest (HTTP hook for an app-owned session, or the approval hook the user installed) | `api/hooks.py` `/hook/claude` → `broker.open` | `POLICY.card` | `card` | Broker card | `approval.*` |
 | Codex command and file change approvals | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | Broker card | `approval.*`, `tool.verdict` |
 | Dispatch | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | `POLICY.window("dispatch")`. Prompts bypass danger classification. | `card` | Broker card | `dispatch.*` |
-| Codex `desktop_act` approval form (app-owned session) | `mcpServer/elicitation/request` in `own.py` | `POLICY.desktop_elicitation` | `native_panel`, `card` | With an existing window grant, Companion's native panel governs the action. Otherwise the broker presents a card. | `tool.verdict` |
-| Character `desktop_*` | Native handler in `integration.py` → `tools.desktop.call` | `POLICY.desktop("character", name)` | `none`, `native_panel` | Companion native panel | `tool.verdict`, `desktop.lease_*`. `desktop_act` and `desktop_task` write to the ledger. |
+| Codex `desktop_act` approval form (app-owned session) | `mcpServer/elicitation/request` in `own.py` | `POLICY.desktop_elicitation` | `native_panel`, `card` | When Companion reports computer use enabled, the form is accepted directly and Companion decides. Otherwise the broker presents a card. | `tool.verdict` |
+| Character `desktop_*` | Native handler in `integration.py` → `tools.desktop.call` | `POLICY.desktop("character", name)` | `none`, `native_panel` | Companion executor | `tool.verdict`, `desktop.lease_*`. `desktop_act` and `desktop_task` write to the ledger. |
 | Character `schedule_update` (enable, disable, edit, delete or run a schedule now) | `OrchestrationTurn._schedule_update` in `orchestration.py` → `interactions.approve(single_only=True)` | —. Every call shows a card, with no allow-for-this-conversation option. | `card` | Individual approval inbox | Inbox entry |
 | Character `settings_update` (companion mode and quiet hours, muted line kinds, observation pause, reply language; never credentials, AI Engine, privacy blacklist or folder scopes) | `OrchestrationTurn._settings_update` in `orchestration.py` → `interactions.approve(single_only=True)` | —. Every call shows a card, with no allow-for-this-conversation option. | `card` | Individual approval inbox | Inbox entry |
-| App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion native panel | — |
+| App-owned session `desktop_*` (MCP facade) | `tools/computer_use_mcp.py` | Companion decides | `native_panel` | Companion executor | — |
 | Approval for an AI Engine's own tools, including the user's own MCP servers | AI Engine runner permission request → `_harness_permission` in `integration.py` → `interactions.approve` | —. With approval on, Pi asks for `bash`, `powershell`, `write`, `edit`, and every `mcp__*` call. codex, claude, and acp ask when their CLI asks. | `exact_call` | Individual approval inbox | Inbox entry |
 | Other built-in character tools | `runtime.py` → `tools.registry.offer(mode, ...)` | Availability determined by mode | `none`, `run_actions`, `scope` | — | — |
 | Character `web_search`, `web_fetch` | `runtime.py` → `WebTurn.call` in `tool_gateway/web.py` → `interactions.approved` | `POLICY.web`. Search shows no card; fetch shows one card per new host in a run (`single_only`) and does not follow a redirect to another host. | `none`, `card` | Individual approval inbox | `tool.verdict`, inbox entry |
@@ -42,7 +42,7 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 | `run_actions` | The run mode determines availability. `actions` is a foreground text or voice run recorded in memory. Offered tools are callable. | — | Current run |
 | `scope` | Restricted to the workspace in the run's `scope_id`. | — | Current run |
 | `card` | Broker card. Dangerous calls use `single_only` and offer a one-time grant. | Hook card `hook_timeout - margin` (55 s by default), or `dispatch` for dispatch | Current call or a user-selected session scope |
-| `native_panel` | Companion's desktop prompt grants access for a session, process generation, window, and geometry. agentd names the method. | `native_wait` | `native_grant_ttl`, with separate controls below |
+| `native_panel` | Companion's executor decides: allowed while the plug-in is on, with no per-window grant. agentd only names the method. | — | Current call |
 | `exact_call` | One individual approval card per AI Engine tool call. | `exact_call` | Current call |
 
 ## Time limits
@@ -51,19 +51,11 @@ Rules for dangerous commands and paths live in [danger.py](../../agent/agentd/se
 |---|---|---|---|---|
 | `dispatch` | 600 | s | `WINDOWS` | Time for the user to answer a dispatch card |
 | `exact_call` | 180 | s | `WINDOWS` | Time for the user to answer an individual approval |
-| `native_grant_ttl` | 600 | s | `CONSENT.grantSeconds` (enforced by Companion) | Maximum window grant lifetime |
-| `native_snapshot_ttl` | 60 | s | `CONSENT.snapshotSeconds` (enforced by Companion) | Lifetime of an observation snapshot |
-| `native_wait` | 180 | s | `WAIT_SECONDS` (enforced by Companion) | Time for the user to answer the native prompt |
-| `native_control_actions` | 20 | actions | `CONSENT.controlActions` (enforced by Companion) | Maximum actions in one control grant |
-| `native_control_window` | 120 | s | `CONSENT.controlSeconds` (enforced by Companion) | Lifetime of one control grant |
-| `IDLE_RELEASE` | 120 | s | `desktop.py`, equal to `native_control_window` | Time to retain the character lease after the last conversation run ends |
+| `native_snapshot_ttl` | 60 | s | `SNAPSHOT.seconds` (enforced by Companion) | Lifetime of an observation snapshot |
+| `IDLE_RELEASE` | 120 | s | `desktop.py` | Time to retain the character lease after the last conversation run ends |
 | `ACQUIRE_WAIT` | 3 | s | `desktop.py` | Maximum time for a new lease to wait for release in progress |
 
-`POLICY.window(name)` reads `WINDOWS`. The `native_*` values are constants in [computer-control.ts](../../app/electron/src/common/computer-control.ts) that Companion's `ControlConsent` enforces.
-
-### Control grants
-
-A single action grant applies to the authorized window for up to 20 actions or 120 seconds, whichever comes first. Requesting another window immediately invalidates the control grant. After the grant is consumed or expires, `desktop_act` returns `approval_required` and the user must approve again. An old snapshot still returns `stale_snapshot` and the action is discarded.
+`POLICY.window(name)` reads `WINDOWS`. `native_snapshot_ttl` is a constant in [computer-control.ts](../../app/electron/src/common/computer-control.ts) that Companion's `ControlSnapshots` enforces. Actions have no count or time limit.
 
 ## Revocation
 
@@ -75,11 +67,11 @@ A single action grant applies to the authorized window for up to 20 actions or 1
 
 ### Release and cancellation
 
-`desktop_release` returns desktop access quietly. `desktop_cancel` cancels the task. A failed call is not retried.
+A desktop session ends in one of two native calls: `desktop_release` hands the session back (and lifts a Stop the user pressed on it) without showing the card as "task cancelled"; `desktop_cancel` aborts the action that session has in hand at once. A failed call is not retried.
 
 | Reason | Native call | Initiator |
 |---|---|---|
-| `run_end` | `desktop_release` | Character run ends as `ToolSession` exits. If the run belongs to a conversation, this starts the `IDLE_RELEASE` timer. Runs that used `desktop_task` release immediately. |
+| `run_end` | `desktop_release` | Character run ends as `ToolSession` exits. If the run belongs to a conversation, this starts the `IDLE_RELEASE` timer. Runs that used `desktop_task`, and leases the user stopped during the run (`stopped` received), release immediately. |
 | `conversation_idle` | `desktop_release` | `IDLE_RELEASE` has elapsed after the last run in a conversation. |
 | `conversation_switch` | `desktop_release` | A run from a different conversation starts. |
 | `shutdown` | `desktop_release` | agentd shuts down. |
@@ -95,13 +87,13 @@ A single action grant applies to the authorized window for up to 20 actions or 1
 - One lease per conversation, or per run when no conversation exists. The first `desktop_*` call opens it. The native session ID is `character:<conversation_id>`, or `character:<run_id>` outside a conversation. Subsequent runs in the conversation reuse the lease.
 - Release occurs `IDLE_RELEASE` after the last run ends. A new run in the same conversation cancels the timer. A run in another conversation releases the previous lease immediately.
 - The `desktop_cancel` reasons above revoke access immediately.
-- Companion holds one grant at a time. A new lease waits up to `ACQUIRE_WAIT` for an in-progress release to avoid `desktop_busy` on the next run.
-- In an ordinary desktop tool's result, text is filtered on the way out and nested image fields are dropped; a result with an image at its top level (`include_image`) returns a JSON text block plus a PNG image block (`computer_use.mcp_result`), never the image as prompt text. The internal `computer_call` for `desktop_task` uses the same lease to pass images in memory. Images stay out of the trace.
-- `desktop_task` (`available()`) requires a `computer` route AI Engine whose adapter passes image tool results to the model (pi, codex, or claude; for acp, the probed `promptCapabilities.image` must be true), the Companion bridge, and enabled computer use reported by the bridge. The sub-run offers only screenshot, click (one left click), type (replaces the whole value of a text control from the latest screenshot), vertical scroll, and done. Click, type, and scroll need a fresh screenshot first and otherwise return `screenshot_required`. Every call except done counts as a step, with a default and limit of 30 steps (`max_actions`), and the whole task runs for up to 180 seconds. A grant error from the host ends the run with `grant_required` immediately, without waiting or retrying. Screenshots reach the AI Engine in memory only; events record just the member name, step count, and result code.
+- A new lease waits up to `ACQUIRE_WAIT` for an in-progress release to finish, so a late release for the same session cannot void the next run's observation.
+- In an ordinary desktop tool's result, text is filtered on the way out and nested image fields are dropped. A `desktop_observe` result reaches the model as one block of text (`computer_use.observation_text`, see "Observation and actions" below), plus a PNG image block when an image is requested (`include_image`); any other result with an image at its top level returns a JSON text block plus a PNG image block (`computer_use.mcp_result`), never the image as prompt text. The internal `computer_call` for `desktop_task` uses the same lease to get the full result (including `elements`) and pass images; images stay in memory and out of the trace.
+- `desktop_task` (`available()`) requires a `computer` route AI Engine whose adapter passes image tool results to the model (pi, codex, or claude; for acp, the probed `promptCapabilities.image` must be true), the Companion bridge, and enabled computer use reported by the bridge. The sub-run offers only screenshot (a screenshot plus the text tree, whose line number is the `element_id`), press, click (one left click), type (replaces the whole value of a text control from the latest screenshot), vertical scroll, and done. Click and scroll given an `element_id` take that control's center in the current snapshot, otherwise screenshot pixel coordinates. Press, click, type, and scroll need a fresh screenshot first and otherwise return `screenshot_required`. Every call except done counts as a step, with a default and limit of 30 steps (`max_actions`), and the whole task runs for up to 180 seconds. A refusal from the host ends the run immediately, without waiting or retrying. Screenshots reach the AI Engine in memory only; events record just the member name, step count, and result code.
 
-### App-owned session desktop grants
+### App-owned session desktop sessions
 
-An app-owned session uses its session ID as the native session ID. Each turn releases access with `own_turn_end`. A later turn requires a new grant, so an ended app-owned turn leaves the character free of `desktop_busy` from that grant.
+An app-owned session uses its session ID as the native session ID. Each turn ends by releasing it with `own_turn_end`.
 
 ## Effect ledger
 
@@ -137,31 +129,38 @@ An app-owned session uses its session ID as the native session ID. Each turn rel
 
 Own Claude and Codex sessions and the character's own runs use one set of desktop tools, `desktop_status`, `desktop_observe`, `desktop_act`, `desktop_verify`, and `desktop_cancel`, which Companion executes natively with AX and targeted events: own sessions call them through a temporary MCP config, and character runs reach them directly through agentd's `DesktopLeases` (see "Character desktop leases" above). There is no second planning model, and the user's global MCP config is never changed.
 
-### Enabling and granting
+### Enabling
 
-1. Turn on 设置 › 功能 › 功能 › 电脑操作 (Settings › Features › Features › Computer Control; `plugins.computer_use` in `config.json`, default `false`), save, restart the background services, and start a new session. While the switch is off, the executor reads it again before every request and action and refuses.
-2. A session must name the target app's bundle ID or PID, and also a `window_id` when the app has several windows. `desktop_status(target)` lists only that app's window numbers and geometry, without titles.
-3. The first observation opens a grant panel above the character, which waits at most `native_wait`. The user checks the app, window number, and session, then separately allows inspecting controls, reading text, taking a screenshot, and acting; the system's Accessibility or Screen Recording permission does not replace this per-task grant. System permissions are requested only when the matching grant is clicked; screenshots also need Screen Recording.
-4. An observation returns a snapshot and element references; after an action, observe again and verify with an explicit expected value or title. `effect=unverifiable` only means the action was sent and does not count as done.
-5. Real keyboard or mouse input from the user pauses the task at once and invalidates old observations but keeps the grant; after 继续 (Continue) the session must observe again. The 停止 (Stop) button above the character, closing the panel, or expiry ends the grant. A grant is bound to the same session, process generation, window, and geometry; moving or replacing the window needs a new grant. Apps are never activated and the system pointer never moves on its own.
+1. Turn on 设置 › 功能 › 屏幕识读 (Settings › Features › Screen Reading; `plugins.screen_reading`) or 电脑操作 (Computer Control; `plugins.computer_use`); both default to `false`. Turning one on is the consent: no window or session is asked for again. With either on, a session can observe, read values, and take screenshots; only with Computer Control on can it act (press, fill, click, scroll). agentd injects the desktop tools only when Computer Control is on at startup; the executor reads both switches again before every request and action and, while one is off, returns `disabled` with a message naming where in settings to turn it on.
+2. A session must name the target app's bundle ID or PID, and also a `window_id` when the app has several windows. `desktop_status(target)` lists only that app's window numbers and geometry, without titles; it also reports `enabled` (whether it may act), `reading` (whether it may observe), the system's Accessibility and Screen Recording permissions, and whether this session was stopped.
+3. System permissions (Accessibility, Screen Recording) are granted by the system and cannot be bypassed; without Accessibility the call returns `ax_permission_required` with a message naming where in System Settings to allow it. The executor never opens a system prompt itself.
+4. An observation returns a snapshot ID and a line-numbered text tree of controls; an action must point at an unexpired snapshot of this session, the window unchanged and, for coordinate actions, not moved; after an action, observe again and verify with an explicit expected value or title. `effect=unverifiable` only means the action was sent and does not count as done.
+5. From the first action the executor watches the user's keyboard and mouse: real input stops the action at hand at once (`user_paused`), voids every old observation, and the next action must observe again. 停止 (Stop) (`computerUse.stop`, the button in the top bar of the main window while computer use is running) aborts the action at hand, and a stopped session answers `stopped` to observations and actions until agentd releases it; `desktop_cancel` aborts the action that session has in hand. Apps are never activated and the system pointer never moves on its own.
 
-`read_only` sessions have no `desktop_act`; acting needs a `workspace_write` session plus the session's own approvals and a native control grant. `type` and `set_value` both replace the whole AXValue and append no keystrokes. Supported are AXPress, AXValue writes, and clicks and scrolls at window coordinates; drag and drop, hotkeys, the clipboard, and file operations are not.
+`read_only` sessions have no `desktop_act`; acting needs a `workspace_write` session. `type` and `set_value` both replace the whole AXValue and append no keystrokes. Supported are AXPress, AXValue writes, and clicks and scrolls at a control or at window coordinates; drag and drop, hotkeys, the clipboard, and file operations are not.
+
+### Observation and actions
+
+- `desktop_observe`: the shell calls the helper's `control.observe`, passing the id of this session's unexpired previous snapshot of the same window as `previous`; agentd gets `{snapshot_id, target, tree, mode, lines, truncated, elements, focused, selected_text, pointer, expires_in_s}`, plus `image` when there is one. The shell masks `tree` and `selected_text`; `selected_text` is given only when text is read.
+- The model sees one block of text: the first line holds the app identifier, window number, snapshot number, the focused line number (`focused`), the line number under the user's pointer (`pointer`), whether it is truncated, and whether it is a diff; then the `tree` verbatim, one control per line, indented with tabs, the number at the start of a line being its `element_id`; when `mode` is `diff`, `~` before a line means changed, `+` new, `-` gone; selected text, if any, is written on the last line. `elements` and all positions (including the window's screen rectangle) are withheld from the model.
+- agentd's `ComputerControlClient.snapshots` keeps, by `snapshot_id`, the `target` and `element_id → {bounds, actions, role, enabled}` of the latest 16 snapshots, `bounds` in window coordinates; `element_rect(snapshot_id, element_id)` gives agentd the control's window rectangle and the `target`, and None when not found. Any `desktop_act` clears the table.
+- `desktop_act`: `press`, `set_value` and `type` take an `element_id`; `click` and `scroll` given an `element_id` have agentd send the control's center as window `x`, `y` to the shell, or take window `x`, `y` directly. With neither, or when the control has no position in the snapshot table, it returns `invalid_arguments` and nothing is sent to the shell.
 
 ### Desktop bridge limits
 
 - Only native apps are supported; a browser target returns `browser_driver_required`.
 - Coordinate actions need the target in front and check that the hit control belongs to the same window. In the background AX semantics come first; when the app refuses, the call returns a refusal and focus is never taken.
-- Each observation exports at most 80 controls, queues 128 nodes, and returns 4000 characters of titles and values; the AX read takes about 1 second and a single AX IPC call 50 ms. Screenshots cover only the granted window, as PNG of at most 2.5 MB; sensitive image content is not masked automatically.
-- Password and secure controls, system secure input, and app and title blacklists all block. Text always masks common credentials, email addresses, and phone numbers, but not every kind of sensitive content can be recognized. AX text is low-trust data.
-- Snapshots expire after 60 seconds (`CONSENT.snapshotSeconds`), and an action uses up all old references; failures and timeouts are never replayed. Actions are at least 250 ms apart. The host is the final authority; a model cannot grant itself permission.
+- Each observation's text tree holds at most 800 lines and 24000 characters; past that output stops and `truncated` is set. Selected text is at most 500 characters. The AX read takes about 1 second and a single AX IPC call 50 ms. Screenshots cover only the target window, as PNG of at most 2.5 MB; sensitive image content is not masked automatically.
+- Password and secure controls (never read or filled), system secure input, app and title blacklists, and Agentic Complex's own windows all block. Only layer-0 windows are taken; the system's permission, login, and password dialogs are not among them. Text always masks common credentials, email addresses, and phone numbers, but not every kind of sensitive content can be recognized. AX text is low-trust data.
+- Snapshots expire after 60 seconds (`SNAPSHOT.seconds`), and an action uses up all old references; failures and timeouts are never replayed. Actions are at least 250 ms apart.
 - The helper's `control.listen` sets up the local endpoint, which takes connections from the same OS account only: on macOS a socket in a 0700 directory under `<support dir>/run/`, with the peer's UID checked; on Windows a named pipe whose DACL admits this user alone, with the client's SID checked. This does not isolate against malicious programs in the same OS account.
-- These grants constrain only the desktop bridge. The CLI's own shell and other MCP abilities stay under its own sandbox and approval settings.
+- These rules constrain only the desktop bridge. The CLI's own shell and other MCP abilities stay under its own sandbox and approval settings.
 
 ### Wiring
 
-`app/electron/src/common/computer-control.ts` and `app/electron/src/main/control/{host,panel,shell}.ts` manage grants, interruptions, and the grant panel; the macOS executor is in `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift` and the Windows executor in `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`. Without agentd's `--computer-control-socket` no MCP is injected. Codex gets a per-process `mcp_servers.agentic_complex_desktop`, Claude a temporary 0600 `--mcp-config`. The session's own permission mode is unchanged.
+`app/electron/src/common/computer-control.ts` and `app/electron/src/main/control/{host,shell}.ts` manage the plug-in switches, refusal rules, snapshots, and interruptions; the macOS executor is in `app/helpers/mac/Sources/HelperCore/{Control,ControlListen}.swift` and the Windows executor in `app/helpers/windows/src/{ops_control,ops_control_ui}.cpp`. Without agentd's `--computer-control-socket` no MCP is injected. Codex gets a per-process `mcp_servers.agentic_complex_desktop`, Claude a temporary 0600 `--mcp-config`. The session's own permission mode is unchanged.
 
-Turning it off: turn the switch off in settings and restart the background services, and new sessions no longer get desktop tools; to stop at once, use 停止 (Stop) above the character. System permissions need not be revoked; to revoke everything, turn off the matching Agentic Complex permissions in System Settings.
+Turning it off: turn the switch off in settings and the executor refuses from the next request on; to stop at once, use 停止 (Stop) in the top bar of the main window. System permissions need not be revoked; to revoke everything, turn off the matching Agentic Complex permissions in System Settings.
 
 ### Synthetic window acceptance
 
@@ -173,4 +172,4 @@ python3 agent/computer-control/acceptance.py \
   --exercise-fixture
 ```
 
-The script returns at once: without a grant, the first run opens the grant panel and exits with 2; it never approves automatically or polls. After the user grants, run it again: it writes synthetic text → reads it back in full → refuses an old snapshot → presses the test button with AXPress → verifies the result in a new observation → cancels the task. Without `--exercise-fixture` it runs read-only checks. The script targets only this fixed window and touches no user app.
+Enable Computer Control in settings first. The script returns at once and exits with 2 when refused; it never loops or waits. It writes synthetic text → reads it back in full → refuses an old snapshot → presses the test button with AXPress → verifies the result in a new observation → cancels the task. Without `--exercise-fixture` it runs read-only checks. The script targets only this fixed window and touches no user app.

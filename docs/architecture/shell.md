@@ -55,13 +55,12 @@
 
 ## 桌面浮层
 
-桌面浮层是六个透明、无边框、无阴影的面板窗口，都加载 `stack.html` 的一个路由（`src/main/desktop/assembly.ts`）：
+桌面浮层是五个透明、无边框、无阴影的面板窗口，都加载 `stack.html` 的一个路由（`src/main/desktop/assembly.ts`）：
 
 | 面板 | 路由 | 层级（高于角色窗口） | 内容 |
 |---|---|---|---|
 | 气泡 | `#/bubble` | 1 | 她的话、快速输入；她隐藏或被全屏挡住时改成菜单栏下的字幕条 |
-| hud | `#/hud` | 2 | 卡片栈 |
-| 图标环 | `#/ring` | 3 | 指针停在她身上时展开的一行图标 |
+| 悬停按钮 | `#/dock` | 2 | 指针停在她身上时出现在她身侧的按钮 |
 | 命令层 | `#/cmd` | 弹出菜单一级 | 命令环、镜头与动作，一次一层 |
 | 控制台 | `#/console` | 弹出菜单一级 | 菜单栏图标下的卡片 |
 | 状态小图标 | `#/chip` | 1 | 气泡旁的圆点；她隐藏或「状态图标」关着时不建 |
@@ -125,13 +124,13 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 
 ## 电脑控制
 
-`src/common/computer-control.ts` 是授权、次数和时限、请求检查的纯规则，`src/main/control/` 调 helper。授权的寿命和次数见[工具网关](tool-gateway.md)。外壳一侧的规则：
+`src/common/computer-control.ts` 是插件开关、快照和请求检查的纯规则，`src/main/control/` 调 helper。agentd 一侧的租约和撤销见[工具网关](tool-gateway.md)。外壳一侧的规则：
 
-- 每个会话、一个精确的窗口（进程代际和几何）、四种权限分别授权；授权只来自授权小窗上用户点的按钮。没授权时回 `permission_required`，另一个会话占着时回 `desktop_busy`。
-- 快照 15 s 过期，每次动作后全部作废，两次动作至少隔 250 ms。
+- 打开「屏幕识读」或「电脑操作」就是同意，不逐窗口或逐会话授权：任一项开着就能读（观察、读值、截图），「电脑操作」开着才能动手。功能关着时回 `disabled`，文案说明去「设置 › 功能」打开哪一项；同时在执行的请求超过 4 个时回 `bridge_busy`。
+- 快照 60 s 过期、最多留 16 张，绑定会话和窗口，每次动作后全部作废，两次动作至少隔 250 ms。
 - 浏览器回 `browser_driver_required`。黑名单里的 app 和窗口标题回 `blacklisted`；有标题规则而读不到标题时也回 `blacklisted`。外壳自己的进程不能当目标。窗口变了回 `target_changed`。
-- 用户自己按键、点击或滚动时任务暂停、快照作废，点「继续」后要重新观察。helper 不给输入监控时不执行动作（`input_monitor_unavailable`）。密码控件、安全输入、前台和遮挡由 helper 判断。
-- 停止、取消、撤销授权和用户接管立即打断：在途请求回 `stopped`，已发给 helper 的 `control.act` 收到 C12 `cancel`。
+- 用户自己按键、点击或滚动时手上的动作立即中止（`user_paused`）、快照作废，下一次动作要先重新观察。helper 不给输入监控时不执行动作（`input_monitor_unavailable`）。密码控件、安全输入、前台和遮挡由 helper 判断。
+- 停止（主窗口顶栏的「停止」）、agentd 的 `desktop_cancel` 和用户接管立即打断：在途请求回 `stopped`，已发给 helper 的 `control.act` 收到 C12 `cancel`；被停止的会话在 agentd 释放它之前一律回 `stopped`。
 
 ## 全局热键
 

@@ -55,13 +55,12 @@ A `Contents/Resources/distribution.json` means a launch from the app bundle (`sr
 
 ## Desktop panels
 
-The desktop layer is six transparent, frameless, shadowless panel windows, each loading one route of `stack.html` (`src/main/desktop/assembly.ts`):
+The desktop layer is five transparent, frameless, shadowless panel windows, each loading one route of `stack.html` (`src/main/desktop/assembly.ts`):
 
 | Panel | Route | Level (above the character window) | Contents |
 |---|---|---|---|
 | Bubble | `#/bubble` | 1 | Her lines and quick input; a subtitle strip under the menu bar while she is hidden or covered by a full-screen app |
-| HUD | `#/hud` | 2 | The card stack |
-| Icon ring | `#/ring` | 3 | A row of icons that opens while the pointer rests on her |
+| Hover buttons | `#/dock` | 2 | The buttons beside her while the pointer rests on her |
 | Command layer | `#/cmd` | Pop-up menu level | The command ring, or camera and motion, one layer at a time |
 | Console | `#/console` | Pop-up menu level | The card under the menu bar icon |
 | Status chip | `#/chip` | 1 | The dot beside the bubble; not built while she is hidden or 状态图标 is off |
@@ -125,13 +124,13 @@ With `--no-attention` none of these samplers is built, and the helper gets no wi
 
 ## Computer control
 
-`src/common/computer-control.ts` holds the pure rules for grants, counts and time limits, and request checks; `src/main/control/` calls the helper. Grant lifetimes and counts are in the [tool gateway](tool-gateway.en.md). The shell-side rules:
+`src/common/computer-control.ts` holds the pure rules for plug-in switches, snapshots, and request checks; `src/main/control/` calls the helper. The agentd-side lease and revocation are in the [tool gateway](tool-gateway.en.md). The shell-side rules:
 
-- Grants are per session, per exact window (process generation and geometry), and per each of four permissions; they come only from the user's button presses in the authorization panel. Without a grant a request answers `permission_required`; while another session holds the desktop it answers `desktop_busy`.
-- A snapshot expires after 15 s and every action voids all snapshots; two actions are at least 250 ms apart.
+- Turning on 屏幕识读 (Screen Reading) or 电脑操作 (Computer Control) is the consent; no window or session is asked for again. With either on a request may read (observe, read values, screenshots); only with 电脑操作 on may it act. While the plug-in is off a request answers `disabled`, with text naming which item to turn on under 设置 › 功能 (Settings › Features); with more than 4 requests executing at once it answers `bridge_busy`.
+- A snapshot expires after 60 s, at most 16 are kept, each is bound to its session and window, and every action voids all snapshots; two actions are at least 250 ms apart.
 - Browsers answer `browser_driver_required`. Blacklisted apps and window titles answer `blacklisted`, also when the blacklist has title rules and the title cannot be read. The shell's own processes cannot be targets. A changed window answers `target_changed`.
-- The user's own key presses, clicks or scrolls pause the task and void snapshots; after 继续 (Continue) the session must observe again. Without input monitoring from the helper no action runs (`input_monitor_unavailable`). The helper judges password fields, secure input, the front window and occlusion.
-- Stop, cancel, revoking a grant and user takeover interrupt at once: requests in flight answer `stopped`, and a `control.act` already sent to the helper gets a C12 `cancel`.
+- The user's own key presses, clicks or scrolls stop the action at hand at once (`user_paused`) and void snapshots; the next action must observe again. Without input monitoring from the helper no action runs (`input_monitor_unavailable`). The helper judges password fields, secure input, the front window and occlusion.
+- 停止 (Stop) in the top bar of the main window, agentd's `desktop_cancel`, and user takeover interrupt at once: requests in flight answer `stopped`, and a `control.act` already sent to the helper gets a C12 `cancel`; a stopped session answers `stopped` until agentd releases it.
 
 ## Global hot keys
 
