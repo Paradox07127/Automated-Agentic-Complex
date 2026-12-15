@@ -61,6 +61,7 @@ import { GrantGuide } from './grant/guide.ts';
 import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
+import { sceneReporter, stationCommands } from './commands/stations.ts';
 import { composedConfig, type Composition, prepareComponents } from './components.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
@@ -375,7 +376,7 @@ const hostLink = config && new HostLink({
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   remembered: config ? rememberedLooks(config.supportDir, configPath) : undefined,
   ...surfaceOptions,
-  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose'],
+  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'stations'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
@@ -443,6 +444,10 @@ let photoOverlay: PhotoOverlayWindow | null = null;
 let annotationOverlay: AnnotationOverlayWindow | null = null;
 /** 拖进系统设置's window (macOS with the helper), kept to end it at quit. */
 let grantGuide: GrantGuide | null = null;
+/** The room scene the renderer runs, reported to agentd, which decides her stations in it. */
+const sceneReports = agentdClient && sceneReporter({ post: (path, body) => agentdClient.request('POST', path, body),
+  log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) });
+hostLink?.on((e) => { if (e.kind === 'hello') sceneReports?.connected(); });
 const renderer = config && new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: () => readObject(configPath), state: () => readObject(join(config!.supportDir, 'state.json')),
   // The last character a switch remembered, as at the app's launch.
@@ -455,6 +460,7 @@ const renderer = config && new RendererSupervisor({
     runtimeChanged();
   },
   onLoading: (loading) => showAvatarLoading(loading),
+  onRoom: (room) => sceneReports?.launched(room),
 });
 // The watchdog's kill goes to the process whose hello it watched.
 hostLink?.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer?.pid) renderer.kill(e.reason); });
@@ -492,6 +498,7 @@ const supervisor = config && new AgentdSupervisor({
     runtimeChanged();
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
+      sceneReports?.again();
       setAppMenu();
       void syncBrowserHost(supervisor!.plugins.screen_awareness, { supportDir: config.supportDir, agentdStateDir: config.agentdStateDir,
         python: config.python, pythonFlags: PYTHON_FLAGS, script: resolve(config.agentdDir, '..', 'browser', 'native_host.py'),
@@ -1942,6 +1949,12 @@ void app.whenReady().then(async () => {
   if (looks && hostLink && agentdClient !== null) {
     const client = agentdClient;
     store?.subscribe(looksCommands({ looks, link: hostLink, post: (path, body) => client.request('POST', path, body),
+      log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) }));
+  }
+  // agentd's choice of her station in the room scene, sent to the renderer and answered with a receipt.
+  if (hostLink && agentdClient !== null) {
+    const client = agentdClient;
+    store?.subscribe(stationCommands({ link: hostLink, post: (path, body) => client.request('POST', path, body),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) }));
   }
   store?.subscribe((e) => recent.receive(e, Date.now()));

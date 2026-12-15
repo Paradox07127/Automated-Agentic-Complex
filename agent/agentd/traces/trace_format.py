@@ -171,6 +171,9 @@ KINDS = {
     "stage.changed": {"from": _enum(*STAGES), "to": _enum(*STAGES), "revision": _int},
     # the Director's level (director.LEVELS) changed; from is null at the first poll
     "director.level": {"from": _opt_str, "to": _str, "reason": _str},
+    # her station in the room scene went out (character/stations.py); situation is null before the first poll
+    "scene.station": {"situation": _opt_str, "from": _opt_str, "to": _str, "camera": _opt_str,
+                      "reason": _enum("auto", "named")},
     "motion.chosen": {"clip": _str, "why": _str, "layer": lambda v: v is None or v in ("base", "overlay"),
                       "behavior_id": _opt_str, "t_s": lambda v: _number(v) and v >= 0},
     # the chooser's move between pose families or stances without a path: a blend over the gap, or skipped (she stays)

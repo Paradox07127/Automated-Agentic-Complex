@@ -278,6 +278,8 @@ export interface RendererOptions {
   prefix?: string[];
   onStatus?: (state: ChildState) => void;
   onLoading?: (loading: Loading) => void;
+  /** At each launch: the room package it runs (the scene project's id and the directory), or null without one. */
+  onRoom?: (room: { id: string; dir: string } | null) => void;
   /** Scales the backoff and the startup poll; tests shorten the backoff with it. */
   timeScale?: number;
   /** Scales the startup deadline alone, for the test that waits it out: a renderer starting slowly under load must not
@@ -517,9 +519,10 @@ export class RendererSupervisor {
     } catch { /* the log then does not open either */ }
     let logStart = 0;
     const began = performance.now();
+    const env = rendererEnvironment(args, this.config.supportDir, process.env, studio);
+    this.options.onRoom?.(studio && env.AAC_ROOM_PACKAGE !== undefined ? { id: studio.id, dir: env.AAC_ROOM_PACKAGE } : null);
     const child = spawnWithLog(avatarLog, (fd, size) => {
       logStart = size;
-      const env = rendererEnvironment(args, this.config.supportDir, process.env, studio);
       return spawn(executable, args, { windowsHide: true, env, stdio: ['ignore', fd, fd] });
     });
     if (typeof child === 'string') {

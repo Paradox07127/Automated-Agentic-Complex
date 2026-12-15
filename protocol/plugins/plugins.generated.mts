@@ -446,7 +446,9 @@ export const PLUGINS = [
     "cost": "local",
     "outbound": [],
     "agentd": {
-      "routes": []
+      "routes": [
+        "/scene"
+      ]
     },
     "shell": {
       "subsystems": []

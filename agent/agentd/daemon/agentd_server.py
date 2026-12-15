@@ -32,6 +32,7 @@ from character.interactions import preset
 from character.proactive import WANT_COMMENT
 from character.returning import Return
 from character.routine import Routine
+from character.stations import Stations
 from sessions.day_summary import DEFAULT_ROOT
 from observation.desktop_presence import PresenceFeed
 from observation.privacy import ConsentPolicy, saved_switch
@@ -349,6 +350,10 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.motion = None  # Performer, once main() builds it; None drops a line's motion markers
         self.mocap = None  # MocapService while the motion capture plug-in is on
         self.card_table = Table()  # the game of twenty-one the /play routes serve while card_game is on
+        # her station in the room scene the /scene routes serve while scene_studio is on; each spatial poll ticks it
+        self.stations = Stations(lambda data: self.feed.publish("station", data),
+                                 lambda attrs: self.motion_lane.write("scene.station", self.spatial.trace_id(), None, attrs))
+        self.spatial.polled = lambda: self.stations.tick(self.spatial.director.level, self.card_table.game is not None)
         self.session_logs = None  # SessionLogs: the coding-session log tailer main() builds
         self.spatial_thread = None  # the thread running spatial's poll, once main() starts it
         self._line_cancel = threading.Event()

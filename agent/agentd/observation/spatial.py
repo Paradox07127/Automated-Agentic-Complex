@@ -290,6 +290,7 @@ class Spatial:
         self._wake = threading.Event()
         self._motion_wake = threading.Event()
         self.avatar_visible = lambda: True
+        self.polled = lambda: None  # called after each poll, outside the lock
         self.window_scene = WindowScene(self, monotonic)
 
     def run(self, stop, skip=lambda: False):
@@ -394,6 +395,7 @@ class Spatial:
                     self._give_way(now, "fullscreen" if s["fullscreen"] else SEAT_COVERED)
             self.director.poll(s, now, give_way, facts)
             self._exit(s)
+        self.polled()
 
     def _covered(self):
         """Whether a window covers her: window_scene asks the renderer to give way to it, or the body_state's holder
