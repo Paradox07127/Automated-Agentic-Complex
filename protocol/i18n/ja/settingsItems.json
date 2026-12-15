@@ -68,7 +68,6 @@
     "voice_volume": "ボイス音量",
     "mic_device": "マイク",
     "proactive_speech": "自発的な交流",
-    "proxy_url": "プロキシ",
     "voice_provider": "音声合成",
     "gsv_variant": "合成モード",
     "screen_context_level": "画面読み取りの詳しさ",

@@ -655,16 +655,6 @@
     "same": "All notices: {{level}}",
     "mixed": "Set per type"
   },
-  "network": {
-    "invalid": {
-      "scheme": "Must start with http://, https://, socks5:// or socks5h://",
-      "credentials": "Can’t contain a user name or password",
-      "form": "Must contain only the host and port, without a path, query or spaces"
-    },
-    "section": "Network",
-    "descOn": "The background service and the Pi, Codex and Claude Code engines reach the internet through this proxy",
-    "info": "The background service and the Pi, Codex and Claude Code it starts use this HTTP(S) proxy to reach model services; loopback addresses and the service hosts above connect directly. Enter only the host and port (a user name or password isn’t supported)."
-  },
   "see": {
     "keysDesc": "Counts presses only, not which keys",
     "notSaved": "Didn’t save “{{label}}”: {{error}}",

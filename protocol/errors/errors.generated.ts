@@ -122,7 +122,6 @@ export type FailureActionId =
   | 'open_import'
   | 'open_kernel'
   | 'open_voice_settings'
-  | 'open_proxy'
   | 'open_permissions'
   | 'open_exclude_list'
   | 'open_data_settings'

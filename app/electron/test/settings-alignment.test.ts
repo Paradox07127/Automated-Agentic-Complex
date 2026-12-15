@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { noteContent } from '../src/common/notify.ts';
 import {
-  current, desktopBubble, parseChanges, planSave, proxyUrlProblem, Rejection, rowById, ROWS, schema, type SettingValue, snapshot, validProxyUrl,
+  current, desktopBubble, parseChanges, planSave, rowById, ROWS, schema, type SettingValue, snapshot,
 } from '../src/common/settings.ts';
 import type { AnnounceKind } from '../src/common/stack-source.ts';
 
@@ -39,30 +39,6 @@ test('the notify rows are general', () => {
     assert.equal(rows.find((r) => r.id === id)!.group, 'general', id);
   }
   assert.equal(rows.find((r) => r.id === 'n_brief')!.label, '简短消息');
-});
-
-test('代理 is empty, or an http(s)/socks5(h) proxy URL with host and port, no credentials', () => {
-  for (const [given, kept] of [['', ''], ['http://127.0.0.1:7890', 'http://127.0.0.1:7890'], ['https://Proxy.Corp:8443', 'https://proxy.corp:8443'],
-    ['http://proxy.corp:8080/', 'http://proxy.corp:8080'], ['http://proxy.corp:80', 'http://proxy.corp'],
-    ['socks5://127.0.0.1:1080', 'socks5://127.0.0.1:1080'], ['socks5h://Proxy.Corp:1080/', 'socks5h://proxy.corp:1080']]) {
-    assert.deepEqual(parseChanges({ proxy: given }, () => {}), { proxy_url: kept }, given);
-  }
-  for (const bad of ['ftp://127.0.0.1:21', '127.0.0.1:7890', 'http://proxy:1/path', 'http://proxy:1?x=1', ' http://proxy:1', 'http://', 'http://pro xy:1',
-    'http://h\\p', 'http://h:1\\', 'http://a:b@h:8080', 'socks5h://u:p@proxy:1080', 'http://u@h:1', 'http://@h:1']) {
-    assert.throws(() => parseChanges({ proxy: bad }, () => {}), (e: unknown) => e instanceof Rejection && /http:\/\/、https:\/\/、socks5:\/\/ 或 socks5h:\/\//.test(e.message), bad);
-  }
-  assert.equal(validProxyUrl('http://h\\p'), false);
-  assert.equal(current({ proxy_url: 'socks5://x:1' }, null).values.proxy_url, 'socks5://x:1');
-  assert.equal(current({ proxy_url: 'http://x:1' }, null).values.proxy_url, 'http://x:1');
-  assert.equal((snapshot({ proxy_url: 'http://alice:s3cret@proxy.example:8080' }, null, true).saved as Record<string, unknown>).proxy, '');
-});
-
-test('a refused 代理 names why: the scheme, a user or password, or more than host and port', () => {
-  const why = Object.fromEntries(['', 'socks5h://Proxy.Corp:1080/', 'ftp://127.0.0.1:21', '127.0.0.1:7890', 'http://a:b@h:8080', 'http://@h:1',
-    'http://proxy:1/path', 'http://proxy:1?x=1', ' http://proxy:1', 'http://', 'http://h\\p'].map((v) => [v, proxyUrlProblem(v)]));
-  assert.deepEqual(why, { '': null, 'socks5h://Proxy.Corp:1080/': null, 'ftp://127.0.0.1:21': 'scheme', '127.0.0.1:7890': 'scheme',
-    'http://a:b@h:8080': 'credentials', 'http://@h:1': 'credentials', 'http://proxy:1/path': 'form', 'http://proxy:1?x=1': 'form',
-    ' http://proxy:1': 'form', 'http://': 'form', 'http://h\\p': 'form' });
 });
 
 test('a change of any avatar-restart row restarts the renderer; viewport only when where she may go changes', () => {

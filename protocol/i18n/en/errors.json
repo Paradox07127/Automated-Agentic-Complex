@@ -269,7 +269,7 @@
   },
   "network": {
     "reason": "Can’t reach a network service it needs",
-    "next": "Check the network and proxy settings, then try again"
+    "next": "Check the network and the system proxy settings, then try again"
   },
   "cli_exit_": {
     "reason": "The program that runs the chat quit unexpectedly",

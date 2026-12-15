@@ -100,7 +100,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['mask', 'privacy', 'redact_sensitive'],
   ['login', 'about', 'launch_at_login'],
   ['update', 'about', 'auto_update_check'], ['updateChannel', 'about', 'update_channel'],
-  ['proxy', 'services', 'proxy_url'], ['voiceProvider', 'services', 'voice_provider'], ['gsvVariant', 'services', 'gsv_variant'],
+  ['voiceProvider', 'services', 'voice_provider'], ['gsvVariant', 'services', 'gsv_variant'],
   ['appTheme', 'display', 'app_theme'], ['winBg', 'display', 'window_background'], ['glassAlpha', 'display', 'window_glass_alpha'],
   ['reduceMotion', 'display', 'reduce_motion'], ['uiZoom', 'display', 'ui_zoom'], ['uiLang', 'general', 'ui_language'],
   ['beh.stay', '@character', 'stay_mode'], ['beh.framing', '@character', 'framing'], ['beh.range', '@character', 'viewport'], ['rnd.fps', '@character', 'render_fps'],
@@ -278,7 +278,6 @@ function accepts(item: Item, value: SettingValue): boolean {
     case 'toggle': return typeof value === 'boolean';
     case 'choice': case 'dropdown': return typeof value === 'string' && c.options.includes(value);
     case 'slider': return typeof value === 'number' && value >= c.min && value <= c.max;
-    case 'text': return typeof value === 'string' && (item.key !== 'proxy_url' || validProxyUrl(value));
     default: return typeof value === 'string';
   }
 }
@@ -373,33 +372,6 @@ function describe(raw: unknown): string {
   return JSON.stringify(raw) ?? String(raw);
 }
 
-/** protocol.ts `ProxyCheck` `reason`. */
-export type ProxyProblem = 'scheme' | 'credentials' | 'form';
-
-/** Why `v` is no config.json `proxy_url`, null when it is one: empty for none, or `(http|https|socks5|socks5h)://host[:port]`
- *  with nothing after it but a slash; no user or password. */
-export function proxyUrlProblem(v: string): ProxyProblem | null {
-  if (v === '') return null;
-  if (v.includes('@')) return 'credentials';
-  // eslint-disable-next-line no-control-regex
-  if (/[?#\\\s\u0000-\u001f\u007f-\u009f]/.test(v)) return 'form';
-  const url = URL.parse(v);
-  if (url === null) return /^(https?|socks5h?):/i.test(v) ? 'form' : 'scheme';
-  if (!['http:', 'https:', 'socks5:', 'socks5h:'].includes(url.protocol)) return 'scheme';
-  return url.hostname !== '' && (url.pathname === '' || url.pathname === '/') && url.search === '' && url.hash === '' ? null : 'form';
-}
-
-export function validProxyUrl(v: string): boolean {
-  return proxyUrlProblem(v) === null;
-}
-
-/** A valid `proxy_url` as it is kept: `scheme://host[:port]` in lower case, without the default port or a slash. */
-export function canonicalProxyUrl(v: string): string {
-  if (v === '') return '';
-  const u = new URL(v);
-  return `${u.protocol}//${u.hostname.toLowerCase()}${u.port !== '' ? `:${u.port}` : ''}`;
-}
-
 /** A `services` `ssh_host` ssh would read as an option, or one with a space or control character. */
 export const unsafeSshHost = (host: string) => /^-|[\s\p{Cc}]/u.test(host);
 
@@ -436,7 +408,7 @@ function parseValue(raw: unknown, row: Row, platform: ShellPlatform): SettingVal
         if (name !== null) return name;
       }
     } else if (accepts(row.item, value)) {
-      return row.item.key === 'proxy_url' ? canonicalProxyUrl(value as string) : value;
+      return value;
     }
   }
   const key = row.item.key;

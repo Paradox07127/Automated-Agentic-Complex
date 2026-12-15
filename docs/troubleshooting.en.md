@@ -177,7 +177,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | `retest_model` |
 | `auth_expired` | agentd | 对话用的模型账号登录已过期 | 在设置的「AI 引擎」页重新登录后再试 | `open_kernel`, `retest_model` |
 | `rate_limited` | agentd | 向模型发得太频繁，被暂时限制了 | 等一会儿再发 | — |
-| `network` | agentd | 连不上需要的网络服务 | 检查网络和代理设置后重试 | `open_proxy`, `retest_model` |
+| `network` | agentd | 连不上需要的网络服务 | 检查网络和系统的代理设置后重试 | `retest_model` |
 | `cli_exit_<n>` | agentd | 负责对话的程序意外退出了 | 再发一次；反复出现时在设置的「AI 引擎」页重新检测 | `open_kernel`, `reveal_logs` |
 | `quota_exhausted` | agentd | 模型账号余额不足或可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「AI 引擎」页重新检测 | `open_kernel` |
 | `refusal` | agentd | 模型拒绝回答这次的内容 | 换个说法再试 | — |

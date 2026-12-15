@@ -276,7 +276,6 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
   'restart': 'none'},
  {'key': 'mic_device', 'kind': 'text', 'default': '', 'restart': 'none'},
  {'key': 'proactive_speech', 'kind': 'toggle', 'default': True, 'restart': 'none'},
- {'key': 'proxy_url', 'kind': 'text', 'default': '', 'restart': 'backend'},
  {'key': 'voice_provider',
   'kind': 'choice',
   'options': ['gsv_cpp', 'gsv_api', 'openai_speech', 'gsv_remote'],

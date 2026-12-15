@@ -8,7 +8,7 @@ import { constants } from 'node:os';
 import { join } from 'node:path';
 import {
   agentdArguments, agentdEnv, Backoff, type ChildState, contractFailure, crashState, failureReason, HealthWatch, launchFailure, preflightFailure,
-  restartDelay, sameState, stateText, TIMING,
+  restartDelay, sameState, stateText, systemProxyUrl, TIMING,
 } from '../../common/agentd.ts';
 import type { Failure } from '../../common/c3.ts';
 import { type Config, launchAgentdDir } from '../../common/config.ts';
@@ -84,6 +84,8 @@ export interface SupervisorOptions {
   /** /health's stage and degraded subsystems while starting, each time either changes;
    *  then, just after `running`, a null stage with the ready reply's degraded list. */
   onHealth?: (stage: string | null, degraded: string[]) => void;
+  /** Electron `session.resolveProxy`, asked before each launch; absent: agentd keeps the inherited proxy variables. */
+  resolveProxy?: (url: string) => Promise<string>;
 }
 
 export class AgentdSupervisor {
@@ -163,8 +165,15 @@ export class AgentdSupervisor {
 
   /** agentd's `--reset-local-data` (daemon/lifecycle.py reset_local_data) with the launcher and arguments agentd starts
    *  with; it does not stop agentd, `whileStopped` does. `run` stands in for the process in tests. */
-  resetLocalData(run: Runner = (file, args) => runToEnd(file, args, agentdEnv(this.config, process.env))): Promise<CommandResult> {
-    return run(this.config.python, [...this.arguments(), '--reset-local-data']);
+  async resetLocalData(run?: Runner): Promise<CommandResult> {
+    const env = await this.env();
+    return (run ?? ((file, args) => runToEnd(file, args, env)))(this.config.python, [...this.arguments(), '--reset-local-data']);
+  }
+
+  /** agentdEnv with the system's proxy for the model services agentd and its kernels reach. */
+  private async env(): Promise<Record<string, string | undefined>> {
+    const resolved = await this.options.resolveProxy?.('https://api.anthropic.com') ?? '';
+    return agentdEnv(this.config, process.env, systemProxyUrl(resolved));
   }
 
   /** The shell's quit: SIGTERM (on Windows: closing agentd's stdin), then SIGKILL after 6 s; resolves once agentd is
@@ -229,10 +238,11 @@ export class AgentdSupervisor {
       });
       return;
     }
+    const env = await this.env();
     if (gen !== this.generation) return;
     const args = this.arguments();
     this.writeBinScripts();
-    if (!(await this.launch(this.config.python, args, 'agentd'))) return;
+    if (!(await this.launch(this.config.python, args, env, 'agentd'))) return;
     const launchGen = this.generation, watch = new HealthWatch(seconds());
     let stage: string | null = null, degraded: string[] = [];
     const probe = async () => {
@@ -287,7 +297,7 @@ export class AgentdSupervisor {
   }
 
   /** Spawns with stdout and stderr appended to the log of `log`; false (and failed) when it cannot. */
-  private async launch(executable: string, args: string[], log: LogSourceId): Promise<boolean> {
+  private async launch(executable: string, args: string[], env: Record<string, string | undefined>, log: LogSourceId): Promise<boolean> {
     this.setState({ kind: 'starting' });
     this.generation += 1;
     const gen = this.generation;
@@ -297,7 +307,7 @@ export class AgentdSupervisor {
     const child = spawnWithLog(output, (fd, size) => {
       logStart = size;
       return spawn(executable, args,
-        { env: agentdEnv(this.config, process.env), windowsHide: true, stdio: [agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore', fd, fd] });
+        { env, windowsHide: true, stdio: [agentdStopRequest() === 'stdin' ? 'pipe' : 'ignore', fd, fd] });
     });
     if (typeof child === 'string') {
       this.setState({ kind: 'failed', reason: child });

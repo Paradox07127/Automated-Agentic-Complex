@@ -2,7 +2,7 @@
 // agentic-complex-ui://app/, opens the main window, keeps a tray icon.
 import {
   app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, systemPreferences, net, Notification, powerMonitor, protocol, screen,
-  shell, Tray, webContents,
+  session, shell, Tray, webContents,
   type NativeImage, type Rectangle, type WebContents,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
@@ -482,7 +482,7 @@ const supervisor = config && new AgentdSupervisor({
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/latest/download/components-index.json` }),
   // Read at each start: a switch or the first import changes it.
   character: (c) => activatingAgentdRole ?? childCharacter(c),
-  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, onStatus: (state) => {
+  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url), onStatus: (state) => {
     agentdState = state;
     // Another run or none: its voice engine's pids are no longer known.
     voicePids = null;

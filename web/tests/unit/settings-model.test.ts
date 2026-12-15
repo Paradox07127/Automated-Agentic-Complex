@@ -32,7 +32,7 @@ describe('settings: registry and search', () => {
     // 智能体会话's reading has no row: its band saves it on.
     for (const id of destructive.filter((x) => x !== 'agent_sessions')) expect(REGISTRY.find((r) => r.id === id)?.deletesData, id).toBe(true);
     expect(DEMO_SCHEMA.filter((r) => r.restart === 'backend').map((r) => r.id)).toEqual(
-      expect.arrayContaining(['proxy', ...PLUGINS.map((p) => `plugins.${p.id}`)]),
+      expect.arrayContaining(['gsvVariant', ...PLUGINS.map((p) => `plugins.${p.id}`)]),
     );
     expect(DEMO_SCHEMA.filter((r) => r.restart === 'backend').map((r) => r.id)).not.toContain('mute');
   });

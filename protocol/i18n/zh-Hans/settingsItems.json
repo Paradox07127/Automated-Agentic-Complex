@@ -68,7 +68,6 @@
     "voice_volume": "语音音量",
     "mic_device": "麦克风",
     "proactive_speech": "主动交互",
-    "proxy_url": "代理",
     "voice_provider": "语音合成",
     "gsv_variant": "合成档位",
     "screen_context_level": "屏幕读取粒度",

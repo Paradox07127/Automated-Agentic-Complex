@@ -106,19 +106,6 @@ for (const lang of LANGS) for (const [w, h] of [[800, 600], [1280, 800]] as cons
   }
 }
 
-test('800: 已保存 after a text row saves leaves the field its width', async ({ page }) => {
-  await open(page, 800, 600, 'settings?plugins=all&group=general&item=proxy');
-  const row = page.locator('[data-row="proxy"]');
-  const field = row.getByRole('textbox');
-  await field.scrollIntoViewIfNeeded();
-  const before = (await field.boundingBox())!.width;
-  await field.fill('http://proxy-gateway.internal.example.com:31280');
-  await field.press('Enter');
-  await expect(row.getByText('已保存')).toBeVisible();
-  expect((await field.boundingBox())!.width).toBe(before);
-  expect(await faults(page)).toEqual([]);
-});
-
 test('800: a long 当前状态 on 总览 stays on one line inside its tag', async ({ page }) => {
   await open(page, 800, 600, 'character?pane=overview');
   const tag = page.locator('[data-g="tags"] > span').first();

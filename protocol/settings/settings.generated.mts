@@ -629,12 +629,6 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
-    "key": "proxy_url",
-    "kind": "text",
-    "default": "",
-    "restart": "backend"
-  },
-  {
     "key": "voice_provider",
     "kind": "choice",
     "options": [

@@ -706,48 +706,6 @@ describe('rows for 简报时间 and 代理', () => {
       expect(searchSettings('时间').map((r) => r.id)).toContain('briefHour');
     });
   });
-
-  describe('通用 › 网络 › 代理', () => {
-    it('saves a proxy the shell takes on blur as a backend setting, and says why the shell would refuse another instead', async () => {
-      await mount('&group=general');
-      const field = await screen.findByRole('textbox', { name: '代理' });
-      const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-      const check = vi.spyOn(window.agenticComplex!.settings, 'validateProxy');
-      fireEvent.change(field, { target: { value: 'http://u:p@127.0.0.1:7890' } });
-      await act(async () => void fireEvent.blur(field));
-      expect(save).not.toHaveBeenCalled();
-      expect(row('proxy').textContent).toContain('不可携带用户名或密码');
-      check.mockResolvedValueOnce({ ok: false, reason: 'scheme' });
-      fireEvent.change(field, { target: { value: 'ftp://127.0.0.1:21' } });
-      await act(async () => void fireEvent.blur(field));
-      expect(row('proxy').textContent).toContain('须以 http://、https://、socks5:// 或 socks5h:// 开头');
-      fireEvent.change(field, { target: { value: ' socks5://127.0.0.1:1080 ' } });
-      await act(async () => void fireEvent.blur(field));
-      expect(check).toHaveBeenLastCalledWith('socks5://127.0.0.1:1080');
-      await waitFor(() => expect(save).toHaveBeenCalledWith({ proxy: 'socks5://127.0.0.1:1080' }));
-      await waitFor(() => expect(row('proxy').textContent).toContain('重启后台服务后生效'));
-      expect(row('proxy').textContent).not.toContain('须以 http://');
-    });
-
-    it('has an ⓘ, is found by search, and 恢复默认 leaves it', async () => {
-      await mount('&group=general');
-      await screen.findByRole('textbox', { name: '代理' });
-      expect(tip('proxy').length).toBeGreaterThan(20);
-      expect(searchSettings('代理').map((r) => r.id)).toContain('proxy');
-      expect(searchSettings('proxy').map((r) => r.id)).toContain('proxy');
-      const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-      const field = screen.getByRole('textbox', { name: '代理' });
-      fireEvent.change(field, { target: { value: 'http://127.0.0.1:7890' } });
-      await act(async () => void fireEvent.blur(field));
-      await waitFor(() => expect(save).toHaveBeenCalledWith({ proxy: 'http://127.0.0.1:7890' }));
-      cleanup();
-      await mount('&group=about');
-      await click(await screen.findByRole('button', { name: '恢复默认' }));
-      await click(within(await screen.findByRole('dialog')).getByRole('button', { name: '恢复默认' }));
-      await waitFor(() => expect(save.mock.calls.length).toBeGreaterThan(1));
-      for (const [changes] of save.mock.calls.slice(1)) expect(Object.keys(changes)).not.toContain('proxy');
-    });
-  });
 });
 
 describe('groups follow live state and the agentd-off lock', () => {

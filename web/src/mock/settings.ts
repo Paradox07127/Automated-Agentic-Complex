@@ -62,7 +62,6 @@ const ROWS: Row[] = [
   ['login', 'about', 'launch_at_login', true, 'none'],
   ['update', 'about', 'auto_update_check', true, 'none'],
   ['updateChannel', 'about', 'update_channel', 'stable', 'none', ['stable', 'beta']],
-  ['proxy', 'services', 'proxy_url', '', 'backend'],
   ['voiceProvider', 'services', 'voice_provider', 'gsv_cpp', 'backend', VOICE_PROVIDERS.map((p) => p.value)],
   ['gsvVariant', 'services', 'gsv_variant', 'v5turbo', 'backend', ['v5turbo', 'v5dev']],
   ['appTheme', 'display', 'app_theme', 'system', 'none', ['system', 'light', 'dark']],
@@ -117,7 +116,7 @@ const ROWS: Row[] = [
 
 const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions']);
 /** Rows typed as text; another string row without options is a hot key. */
-const TEXT = new Set(['proxy', 'scn.id']);
+const TEXT = new Set(['scn.id']);
 
 /** A row's name and an option's in the display language, as app/electron/src/common/settings.ts reads them. */
 const itemLabel = (key: string) => tKey(key.startsWith('plugins.') ? `plugins:${key.slice('plugins.'.length)}` : `settingsItems:items.${key}`);

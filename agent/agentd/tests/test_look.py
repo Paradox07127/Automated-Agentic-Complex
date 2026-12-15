@@ -126,7 +126,7 @@ class LookRouteTest(unittest.TestCase):
     def test_look_output_check_refuses_unknown_and_too_many_actions(self):
         _, semantic = self.look({"code": "x", "items": []})
         check = semantic.calls[0]["validate_output"]
-        for actions in (["format_disk"], ["reveal_logs", "open_kernel", "retest_model", "open_proxy"],
+        for actions in (["format_disk"], ["reveal_logs", "open_kernel", "retest_model", "open_tasks"],
                         ["reveal_logs", "reveal_logs"]):
             with self.subTest(actions=actions), self.assertRaises(ValueError):
                 check({"text": "Try this.", "actions": actions})

@@ -12,7 +12,6 @@ import { labelOf, usePluginsOn, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
-import { NetworkSection } from './Network';
 import band from '../band.module.css';
 import styles from '../groups.module.css';
 import rows from '../rows.module.css';
@@ -26,8 +25,8 @@ const NOTIFY_SOURCE: Partial<Record<(typeof NOTIFY)[number], readonly PluginId[]
   n_err: ['coding_sessions', 'personal_agent'],
 };
 
-/** 通用: how the app's own windows look (外观), the reply language, how the character shows on the desktop, the login item, the
- *  proxy (网络), and how notices reach you. */
+/** 通用: how the app's own windows look (外观), the reply language, how the character shows on the desktop, the login item and how
+ *  notices reach you. */
 export function GeneralGroup() {
   const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
   const { model, ro, native, perms, recheckPerms, item, hl } = useSettings();
@@ -142,8 +141,6 @@ export function GeneralGroup() {
               onChange={(on) => void changeDesktopShortcut(on)} />} />
         )}
       </SetSection>
-
-      <NetworkSection />
 
       <SetSection title={t('general.notifications')}>
         <Slab id="n_done" title={t('notifyTable.title')} desc={notifySummary}>

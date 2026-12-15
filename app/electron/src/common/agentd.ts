@@ -271,15 +271,24 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
 
 const PROXY_VARS = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'];
 
-/** agentd's environment: `base`, or with config `proxy_url` that as HTTP_PROXY and HTTPS_PROXY in place of the inherited
+const PROXY_SCHEMES: Record<string, string> = { PROXY: 'http', HTTPS: 'https', SOCKS: 'socks5', SOCKS5: 'socks5' };
+
+/** Electron `session.resolveProxy`'s answer (`PROXY h:p; DIRECT`) as the URL of its first entry; '' for DIRECT, none or an
+ *  entry of another kind. */
+export function systemProxyUrl(resolved: string): string {
+  const [kind = '', hostPort = ''] = (resolved.split(';')[0] ?? '').trim().split(/\s+/);
+  const scheme = PROXY_SCHEMES[kind.toUpperCase()];
+  return scheme === undefined || hostPort === '' ? '' : `${scheme}://${hostPort}`;
+}
+
+/** agentd's environment: `base`, or with `proxy` (systemProxyUrl's) that as HTTP_PROXY and HTTPS_PROXY in place of the inherited
  *  proxy variables of any case. NO_PROXY keeps its hosts and adds loopback and the hosts of the services that are on, which
  *  agentd reaches directly. Caps OpenBLAS/OMP thread pools unless already set so high-core hosts do not reserve excess commit. */
-export function agentdEnv(config: Config, base: Record<string, string | undefined>): Record<string, string | undefined> {
+export function agentdEnv(config: Config, base: Record<string, string | undefined>, proxy: string): Record<string, string | undefined> {
   const caps = {
     OPENBLAS_NUM_THREADS: base.OPENBLAS_NUM_THREADS ?? '1',
     OMP_NUM_THREADS: base.OMP_NUM_THREADS ?? '2',
   };
-  const proxy = config.proxyUrl;
   if (proxy === '') return { ...base, ...caps };
   const kept = Object.entries(base).filter(([k]) => k.toUpperCase() === 'NO_PROXY').flatMap(([, v]) => (v ?? '').split(','));
   const services = SERVICE_IDS.map((id) => config.services[id]).filter((s) => s.mode !== 'off').map((s) => URL.parse(s.url)?.hostname.replace(/^\[|\]$/g, '') ?? '');

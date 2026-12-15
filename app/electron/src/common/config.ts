@@ -2,7 +2,7 @@
 import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
-import { canonicalProxyUrl, current, unsafeSshHost, validProxyUrl } from './settings.ts';
+import { current, unsafeSshHost } from './settings.ts';
 
 /** Paths under the home directory. */
 export const IDS = {
@@ -211,8 +211,6 @@ export interface Config {
   /** `plugins`, each id it leaves out at the registry's default. */
   plugins: Plugins;
   shareActions: boolean;
-  /** agentd's HTTP(S) proxy (agentd.ts agentdEnv); '' leaves the inherited environment. */
-  proxyUrl: string;
   /** agentd's `--voice-provider`, the TTS engine every character speaks through. */
   voiceProvider: VoiceProvider;
   /** The base model the built-in engine runs every voice on: v5turbo (4 steps) or v5dev (32 steps). */
@@ -369,8 +367,6 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const supportDir = optional(o, 'support_dir', str, warnings) ?? ctx.supportDir;
   const pluginsOn = optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS;
   const shareActions = optional(o, 'share_actions', bool, warnings) ?? DEFAULTS.share_actions as boolean;
-  const proxy = optional(o, 'proxy_url', str, warnings) ?? '';
-  const proxyUrl = validProxyUrl(proxy) ? canonicalProxyUrl(proxy) : '';
   const voiceProviderOn = optional(o, 'voice_provider', voiceProvider, warnings) ?? DEFAULTS.voice_provider as VoiceProvider;
   const gsvVariantOn = optional(o, 'gsv_variant', gsvVariant, warnings) ?? DEFAULTS.gsv_variant as GsvVariant;
   const agentdStateDir = optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir;
@@ -382,7 +378,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     ...(damagedCharacters !== undefined && { damagedCharacters }),
     ...(damagedStartup !== undefined && { damagedStartup }),
     missingComponents, characterLibraryMissing, agentdPort, supportDir, plugins: pluginsOn,
-    shareActions, proxyUrl, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
+    shareActions, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
   };
 }
 

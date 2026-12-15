@@ -38,7 +38,7 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 
 | Group | What It Controls |
 | --- | --- |
-| **通用 (General)** | Light/dark theme, reduce motion, UI zoom, reply language, desktop display (hide while recording, switch banner), launch at login, notification delivery, and network (proxy) |
+| **通用 (General)** | Light/dark theme, reduce motion, UI zoom, reply language, desktop display (hide while recording, switch banner), launch at login, and notification delivery (the app uses the system proxy settings) |
 | **角色与桌面 (Character & Desktop)** | Character movement & framing (full/bust, roam range, click action), window interaction, touch & gaze, expression/physics toggles, and desktop overlays (shared across characters) |
 | **画面 (Render)** | Quality presets, FPS and battery limits, anti-aliasing (SSAA / temporal TAA / SMAA / off), key light & outline, ground shadow & depth of field, camera, weather, and showcase stage (shared across characters) |
 | **功能 (Features)** | Question card toggle, web access mode & search backend, voice (plug-in toggle, Operator Voice Output, global speech volume, TTS status), proactive interaction (Only When Asked or one proactive level) and quiet hours, screen awareness / screen reading / agent sessions / daily brief, and computer use / tasks / external access / motion generation / video mocap plug-ins |

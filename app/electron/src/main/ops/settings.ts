@@ -8,7 +8,7 @@ import { storedSwitches, withSwitches } from '../../common/looks.ts';
 import { GUIDE_SETTINGS } from '../../common/onboarding.ts';
 import { agentdError } from '../../common/routes.ts';
 import {
-  allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, proxyUrlProblem, Rejection, REVOKE_KINDS, rowById, schema,
+  allowsRightOption, behaviorSwitches, idsOfKeys, isHotkeyRow, parseChanges, planSave, Rejection, REVOKE_KINDS, rowById, schema,
   type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
 import { asObject } from '../../common/json.ts';
@@ -313,12 +313,6 @@ export function settingsOps(ctx: OpsContext): Ops {
       const check = validateHotkey(id, combo, load, ctx.loginItem.enabled(), platform, refused());
       if ('error' in check) throw new BridgeFailure('invalid_hotkey', String(combo));
       return check;
-    },
-    /** protocol.ts `ProxyCheck`: whether a save would take `url` as 代理, and why not. */
-    'settings.validateProxy': ([url]) => {
-      if (typeof url !== 'string') throw new BridgeFailure('invalid_args', 'url must be a string');
-      const reason = proxyUrlProblem(url);
-      return reason === null ? { ok: true } : { ok: false, reason };
     },
     /** protocol.ts `MicDevice[]`: the helper's `mic.devices`, which opens no input; none while the helper does not answer. */
     'settings.microphones': async () => {

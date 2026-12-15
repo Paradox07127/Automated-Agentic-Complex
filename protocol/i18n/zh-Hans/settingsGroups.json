@@ -651,16 +651,6 @@
     "same": "所有通知：{{level}}",
     "mixed": "按类型分别设置"
   },
-  "network": {
-    "invalid": {
-      "scheme": "须以 http://、https://、socks5:// 或 socks5h:// 开头",
-      "credentials": "不可携带用户名或密码",
-      "form": "仅包含主机与端口，不可包含路径、参数或空格"
-    },
-    "section": "网络",
-    "descOn": "后台服务及 Pi、Codex、Claude Code 内核通过此代理连接外网",
-    "info": "后台服务及其启动的 Pi、Codex、Claude Code 连接模型服务时将使用此 HTTP(S) 代理；本机回环地址与上方服务主机保持直连。仅支持填写主机与端口（不支持携带用户名或密码）。"
-  },
   "see": {
     "keysDesc": "只计次数，不记按了什么",
     "notSaved": "没有保存「{{label}}」：{{error}}",

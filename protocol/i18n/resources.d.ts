@@ -3151,7 +3151,7 @@ export interface Resources {
     },
     "network": {
       "reason": "连不上需要的网络服务",
-      "next": "检查网络和代理设置后重试"
+      "next": "检查网络和系统的代理设置后重试"
     },
     "cli_exit_": {
       "reason": "负责对话的程序意外退出了",
@@ -3879,7 +3879,6 @@ export interface Resources {
         "open_import": "导入角色包",
         "open_kernel": "打开内核设置",
         "open_voice_settings": "打开语音合成设置",
-        "open_proxy": "打开代理设置",
         "open_permissions": "打开系统权限",
         "open_exclude_list": "打开排除名单",
         "open_data_settings": "打开数据设置",
@@ -6721,7 +6720,6 @@ export interface Resources {
       "model": "模型",
       "usageLimit": "用量上限",
       "run": "运行",
-      "network": "网络",
       "globalShortcuts": "全局快捷键",
       "inWindow": "主窗口内",
       "retention": "保留",
@@ -7888,16 +7886,6 @@ export interface Resources {
       "same": "所有通知：{{level}}",
       "mixed": "按类型分别设置"
     },
-    "network": {
-      "invalid": {
-        "scheme": "须以 http://、https://、socks5:// 或 socks5h:// 开头",
-        "credentials": "不可携带用户名或密码",
-        "form": "仅包含主机与端口，不可包含路径、参数或空格"
-      },
-      "section": "网络",
-      "descOn": "后台服务及 Pi、Codex、Claude Code 内核通过此代理连接外网",
-      "info": "后台服务及其启动的 Pi、Codex、Claude Code 连接模型服务时将使用此 HTTP(S) 代理；本机回环地址与上方服务主机保持直连。仅支持填写主机与端口（不支持携带用户名或密码）。"
-    },
     "see": {
       "keysDesc": "只计次数，不记按了什么",
       "notSaved": "没有保存「{{label}}」：{{error}}",
@@ -8216,7 +8204,6 @@ export interface Resources {
       "voice_volume": "语音音量",
       "mic_device": "麦克风",
       "proactive_speech": "主动交互",
-      "proxy_url": "代理",
       "voice_provider": "语音合成",
       "gsv_variant": "合成档位",
       "screen_context_level": "屏幕读取粒度",

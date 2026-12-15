@@ -182,7 +182,6 @@ const RAW: Raw[] = [
   ['motionToken', 'perm', 'create'],
   ['svc_mocap', 'perm', 'create'],
   ['mocapToken', 'perm', 'create'],
-  ['proxy', 'general', 'network', 'settingsItems:items.proxy_url'],
   ['svc_llm', 'kernel', 'account'],
   ['hk_ptt', 'keys', 'globalShortcuts', 'settingsItems:items.voice_hotkey'],
   ['hk_quick', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_quick_input'],
