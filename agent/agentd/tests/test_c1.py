@@ -811,7 +811,6 @@ class DispatchUnitTest(unittest.TestCase):
 
 PLAYER = FIXTURES / "player"
 INVALID = FIXTURES / "invalid"
-PENDING = FIXTURES / "pending"
 
 
 class PlayerFixtureTest(unittest.TestCase):
@@ -842,33 +841,14 @@ class InvalidFixtureTest(unittest.TestCase):
                  "snapshot-hold-s-on-the-hold": "hold_s", "snapshot-hold-s-not-positive": "hold_s",
                  "receipt-user-play-not-cancelled": "user_play", "perform-chain-on-overlay": "chain",
                  "perform-chain-within": "within", "perform-chain-hold-not-in-chain": "hold",
-                 "cancel-request-end-not-in-exit": "request_end"}
+                 "cancel-request-end-not-in-exit": "request_end", "dispatch-unit-unknown-act": "act",
+                 "dispatch-unit-hold-s-too-short": "hold_s", "dispatch-unit-ttl-s-over-30": "ttl_s",
+                 "dispatch-unit-returns-not-bool": "returns", "dispatch-unit-rect-zero-width": "rect",
+                 "dispatch-unit-window-target": "target", "dispatch-unit-on-full-body": "companion",
+                 "observe-on-companion": "companion", "observe-with-act": "dispatch_unit"}
         for name, word in words.items():
             with self.subTest(name):
                 problems = c1_files.check_file(json.loads((INVALID / f"{name}.json").read_text(encoding="utf-8")))
-                self.assertEqual(len(problems), 1, problems)
-                self.assertIn(word, problems[0])
-
-
-class PendingFixtureTest(unittest.TestCase):
-    """pending/: fixtures of behaviors the renderers do not play yet, so no renderer test reads them."""
-    def test_every_pending_fixture_is_valid(self):
-        files = sorted(PENDING.glob("*.json"))
-        self.assertGreaterEqual(len(files), 1)
-        for path in files:
-            with self.subTest(path.name):
-                self.assertEqual(c1_files.check_file(json.loads(path.read_text(encoding="utf-8"))), [])
-
-    def test_each_pending_invalid_fixture_fails_on_its_rule(self):
-        words = {"dispatch-unit-unknown-act": "act", "dispatch-unit-hold-s-too-short": "hold_s",
-                 "dispatch-unit-ttl-s-over-30": "ttl_s", "dispatch-unit-returns-not-bool": "returns",
-                 "dispatch-unit-rect-zero-width": "rect", "dispatch-unit-window-target": "target",
-                 "dispatch-unit-on-full-body": "companion", "observe-on-companion": "companion",
-                 "observe-with-act": "dispatch_unit"}
-        self.assertEqual(sorted(p.stem for p in (PENDING / "invalid").glob("*.json")), sorted(words))
-        for name, word in words.items():
-            with self.subTest(name):
-                problems = c1_files.check_file(json.loads((PENDING / "invalid" / f"{name}.json").read_text(encoding="utf-8")))
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(word, problems[0])
 
