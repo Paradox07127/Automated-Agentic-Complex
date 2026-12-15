@@ -66,31 +66,30 @@ class SettingsMixin:
             return self._json(502, {"error": "provider_request_failed"})
 
     def _model_test(self):
-        """Pi: one call on its main connection, the one the settings page shows. Other kernels: a review task."""
+        """One call on the main kernel with its model and effort, the ones the settings page shows; it needs no character."""
         import time
+        import uuid
         from types import SimpleNamespace
         from character_agent.harness.transport import HarnessError
         from character_agent.services.semantic import failure_code
+        from character_agent.services.settings import RuntimeSettings
         agent = self.server.character_agent
         prompt = '<ping>\nThis is a connection test. Reply with only {"ok":true}.\n</ping>'
         started = time.monotonic()
-        config = agent.settings.snapshot()
-        if config["backend"] != "pi":
-            ping = agent.semantic.run("review", prompt, {})
-            return {"ok": True, "kernel": ping["backend"], "provider": None, "model": ping["model"],
-                    "elapsed_ms": round((time.monotonic() - started) * 1000), "tokens": None, "cost_usd": None}
+        config = RuntimeSettings.route({**agent.settings.snapshot(), "routes": {}}, "chat")
         error = agent.route_error(config)
         if error:
             raise ValueError(error)
-        provider = agent._pi_connection(config)["provider"]
-        session = agent._session_factory([], config, native_tools=False)
+        kernel = config["backend"]
+        provider = agent._pi_connection(config)["provider"] if kernel == "pi" else None
+        session = agent._session_factory([], config, actor_id="test-" + uuid.uuid4().hex, native_tools=False)
         result = {}
         try:
             for event in session.stream(prompt, system_prompt="只返回一个 JSON 对象。", timeout=120):
                 if event.get("type") == "result":
                     result = event
                 elif event.get("type") == "error":
-                    raise ValueError(failure_code(event, event.get("code", "pi_runner_error")))
+                    raise ValueError(failure_code(event, event.get("code", "provider_request_failed")))
         except HarnessError as failure:
             raise ValueError(failure_code({"failure": failure.failure}, failure.code)) from None
         finally:
@@ -99,12 +98,13 @@ class SettingsMixin:
         meter = self.server.usage or agent.semantic.usage
         if meter and result:
             meter.record(model, "review", SimpleNamespace(**(result.get("usage") or {})),
-                         status="completed" if result.get("success") else "failed", provider=provider,
-                         channel="pi_" + config["auth_source"], cost_usd=result.get("cost_usd"),
+                         status="completed" if result.get("success") else "failed",
+                         provider=provider or {"codex": "openai", "claude": "anthropic"}.get(kernel, config["acp_agent"]),
+                         channel=kernel + "_" + config["auth_source"], cost_usd=result.get("cost_usd"),
                          cost_source="sdk_estimate" if result.get("cost_usd") is not None else None)
         if not result.get("success"):
             raise ValueError(failure_code(result, result.get("error") or "semantic_incomplete"))
-        return {"ok": True, "kernel": "pi", "provider": provider, "model": model,
+        return {"ok": True, "kernel": kernel, "provider": provider, "model": model,
                 "elapsed_ms": round((time.monotonic() - started) * 1000),
                 "tokens": result.get("usage"), "cost_usd": result.get("cost_usd")}
 

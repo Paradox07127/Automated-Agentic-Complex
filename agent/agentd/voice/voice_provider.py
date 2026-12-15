@@ -179,6 +179,21 @@ class NoVoice(VoiceProvider):
         return VoiceState(self.name, "off", self.reason, now, None, None)
 
 
+class BaseOnlyVoice(NoVoice):
+    """gsv_cpp without a character: nothing to voice yet, but its base model, the same for every character, can already
+    be downloaded or imported; GET /voice/base reads how far it is."""
+
+    def __init__(self, base):
+        super().__init__()
+        self.base = base
+
+    def retry_base(self):
+        self.base.start()
+
+    def import_base(self, folder):
+        self.base.start(source=folder)
+
+
 class EngineVoice(VoiceProvider):
     """A TTS engine behind a SpeechRelay, plus the ServiceEnsurer that starts it on demand when one is given; named
     after its engine's wire_provider."""
@@ -472,6 +487,22 @@ def _base(root, manifest):
         return _BASES[root, manifest]
 
 
+def _gsv_configured(args):
+    return bool(args.gsv_server and args.gsv_sidecar_python and args.gsv_sidecar_script)
+
+
+def _gsv_base(args):
+    manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()), args.gsv_variant)
+    return _base(root_for(paths.local_support_dir(args.state_dir), manifest), manifest)
+
+
+def without_character(args):
+    """The provider while the library has no character."""
+    if args.voice_provider == "gsv_cpp" and _gsv_configured(args):
+        return BaseOnlyVoice(_gsv_base(args))
+    return NoVoice()
+
+
 def make_provider(args, bindings, character, epoch, token, *, muted=False, local_idle=LOCAL_IDLE):
     """The provider agentd's arguments and the global --voice-provider ask for: a provider ENGINES lacks means
     NoVoice("unknown_provider:<provider>"); gsv_cpp without --gsv-server, --gsv-sidecar-python and
@@ -484,7 +515,7 @@ def make_provider(args, bindings, character, epoch, token, *, muted=False, local
         return NoVoice(f"unknown_provider:{provider}")
     local = ENGINES[provider] is GsvCppEngine
     service = SERVICES.get(provider)
-    if local and not (args.gsv_server and args.gsv_sidecar_python and args.gsv_sidecar_script):
+    if local and not _gsv_configured(args):
         return NoVoice(NOT_CONFIGURED_GSV_CPP)
     if not local and not getattr(args, f"{service}_url"):
         return NoVoice({"gsv_remote": NOT_CONFIGURED, "gsv_api": NOT_CONFIGURED_GSV_API,
@@ -497,10 +528,7 @@ def make_provider(args, bindings, character, epoch, token, *, muted=False, local
     if not local and getattr(args, f"{service}_ensure_host") and getattr(args, f"{service}_ensure_script"):
         ensurer = ServiceEnsurer(service, getattr(args, f"{service}_ensure_host"),
                                  getattr(args, f"{service}_ensure_script"))
-    base = None
-    if local:
-        manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()), args.gsv_variant)
-        base = _base(root_for(paths.local_support_dir(args.state_dir), manifest), manifest)
+    base = _gsv_base(args) if local else None
     engine, processes = ENGINES[provider], None
     if local:
         repository = bindings.repository

@@ -27,7 +27,9 @@ class NoCharacterTest(unittest.TestCase):
         ledger.mkdir()
         self.proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
                                       "--ledger-root", str(ledger), "--character-catalog", str(root / "library/current.json"),
-                                      *support.saved_config(root, proactive_speech=False), "--plugin-on", "screen_reading", "--plugin-on", "motion_generation"],
+                                      *support.saved_config(root, proactive_speech=False), "--plugin-on", "screen_reading", "--plugin-on", "motion_generation",
+                                      "--gsv-server", str(root / "gsv_server"), "--gsv-sidecar-python", sys.executable,
+                                      "--gsv-sidecar-script", str(root / "text_sidecar.py")],
                                      # Windows agentd stops at its stdin's EOF: the shell gives it a pipe.
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD))
         self.addCleanup(self.stop)
@@ -71,6 +73,11 @@ class NoCharacterTest(unittest.TestCase):
             with self.subTest(route=f"{method} {path}"):
                 self.assertEqual(self.request(method, path, None if method in ("GET", "DELETE") else {}),
                                  (409, {"error": "no_character"}))
+
+    def test_the_voice_base_model_can_be_downloaded_before_the_first_character(self):
+        status, base = self.request("GET", "/voice/base")
+        self.assertEqual((status, base.get("state")), (200, "absent"))
+        self.assertGreater(base["bytes_total"], 0)
 
     def test_a_conversation_needs_a_character(self):
         self.assertEqual(self.request("POST", "/conversations", {}),

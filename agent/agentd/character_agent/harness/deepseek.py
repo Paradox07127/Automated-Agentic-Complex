@@ -69,11 +69,10 @@ def login_action(action, config, agent, logins):
 
 
 def local_kernel_row(local_agents, *, signed_in_fn):
-    """Local-kernel discovery entry for DeepSeek Harness when its desktop client is signed in."""
+    """DeepSeek Harness's GET /character/local-kernels row; its sign-in is its desktop client's."""
     dsh = next((a for a in local_agents if a["id"] == AGENT_ID), None)
-    if dsh and signed_in_fn(account_command(dsh)):
-        return {"backend": "acp", "acp_agent": dsh["id"], "name": dsh["name"], "version": None}
-    return None
+    state = "missing" if dsh is None else "ready" if signed_in_fn(account_command(dsh)) else "signed_out"
+    return {"backend": "acp", "acp_agent": AGENT_ID, "name": "DeepSeek Harness", "version": None, "state": state}
 
 
 async def _account_models(command, timeout, agent_cls, env):

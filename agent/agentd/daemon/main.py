@@ -64,7 +64,7 @@ from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.reasons_generated import PLUGIN_OFF, START_FAILED
 from voice.speech import TEXT_LANGUAGES
 from voice.tuning import VoiceTuning, request_fields, speech_gain
-from voice.voice_provider import SERVICES, NoVoice, EngineVoice, make_provider
+from voice.voice_provider import SERVICES, NoVoice, EngineVoice, make_provider, without_character
 
 LOG = logging.getLogger(__name__)
 
@@ -639,6 +639,8 @@ def main(secret_store=None):
     if voice_on and args.character is not None:
         use_voice(server, args, args.character)
         server.rebuild_voice = lambda cid: use_voice(server, args, cid)
+    elif voice_on:
+        server.voice = without_character(args)
     server.startup_stage = "recovery"
     if server.tasks is not None:
         start_optional(server, "recover_tasks", server.recover_tasks)  # once the voice is set up, so its announcements can be spoken

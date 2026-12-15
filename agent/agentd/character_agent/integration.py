@@ -51,6 +51,7 @@ from traces.trace_store import TURN_TRACE, new_span_id, new_trace_id
 JOB_FAILURE_REASONS = frozenset({'auth_expired', 'rate_limited', 'quota_exhausted', 'native_login_required'})
 # A model span's model while the harness runs its own default: the trace format refuses an empty one.
 DEFAULT_MODEL = "default"
+NO_CHARACTER_CONTEXT = "character_context_unavailable"
 _INFER_CONVERSATION = object()
 
 
@@ -626,20 +627,20 @@ class CharacterAgentController:
 
     def route_error(self, config):
         """The readiness error of a routed kernel config (RuntimeSettings.route) for a run that keeps the harness's own
-        tools off; None when it can run."""
+        tools off and needs no character; None when it can run."""
         available = [self._pi_backend()] if config["backend"] == "pi" else self.available_backends()
-        return self._readiness(config, available, False, True)[0]
+        error = self._readiness(config, available, False, True)[0]
+        return None if error == NO_CHARACTER_CONTEXT else error
 
     def _readiness(self, config, available, pending, wait, error=None):
-        """(error, selected runtime) of a kernel config as /character/runtime reports them; error None is ready."""
+        """(error, selected runtime) of a kernel config as /character/runtime reports them; error None is ready. A missing
+        character is reported only once the kernel itself can run."""
         selected = None
         h = harness(config["backend"])
         if h:
             entry = next(row for row in available if row["id"] == config["backend"])
             if not entry["available"]:
                 error = 'runtime_discovery_pending' if pending and entry['reason'] != 'plugin_off' else entry["reason"]
-            elif self.server.no_character or plugins.on("light_ai") and self.server.mouth is None:
-                error = "character_context_unavailable"
             elif not self.session_factory_override:
                 if h.discovery_name:
                     selected = self._selected_runtime(config, wait=wait)
@@ -674,6 +675,8 @@ class CharacterAgentController:
                         self._credential(config)
                     except ValueError as failure:
                         error = str(failure)
+            if error is None and (self.server.no_character or plugins.on("light_ai") and self.server.mouth is None):
+                error = NO_CHARACTER_CONTEXT
         return error, selected
 
     def _acp_error(self, config, wait):
@@ -735,20 +738,21 @@ class CharacterAgentController:
         return self.logins.start(config["backend"], selected["path"])
 
     def local_kernels(self):
-        """{kernels}: Codex and Claude Code whose CLI login is signed in, and DeepSeek Harness whose desktop client is,
-        one row per kernel. With harness_bridge off it probes once here, for the first-run guide to offer them."""
+        """{kernels}: one row each for Codex, Claude Code and DeepSeek Harness, `state` the best of its installs: ready
+        (signed in), signed_out, unsupported (its version has no protocol agentd speaks) or missing. With harness_bridge
+        off it probes once here, for the first-run guide to offer them."""
         from character_agent.harness import acp_agents
         discovery = self.discovery or DiscoveryService(path=self.state_dir / "runtime-discovery.json")
-        rows = {}
+        rows = {backend: {"backend": backend, "acp_agent": None, "name": HARNESSES[backend].title, "version": None,
+                          "state": "missing"} for backend in ("codex", "claude")}
+        order = ("missing", "unsupported", "signed_out", "ready")
         for row in discovery.scan(refresh=True)["runtimes"]:
-            backend = DISCOVERED.get(row["backend"], row["backend"])
-            if backend in HARNESSES and row["entry_supported"] and row["authenticated"]:
-                rows.setdefault(backend, {"backend": backend, "acp_agent": None, "name": HARNESSES[backend].title,
-                                          "version": row["version"]})
-        dsh_row = deepseek.local_kernel_row(acp_agents.find_local(), signed_in_fn=acp_agents.deepseek_signed_in)
-        if dsh_row is not None:
-            rows["acp"] = dsh_row
-        return {"kernels": list(rows.values())}
+            kept = rows.get(DISCOVERED.get(row["backend"], row["backend"]))
+            state = "unsupported" if not row["entry_supported"] else "ready" if row["authenticated"] else "signed_out"
+            if kept is not None and order.index(state) > order.index(kept["state"]):
+                kept.update(version=row["version"], state=state)
+        dsh = deepseek.local_kernel_row(acp_agents.find_local(), signed_in_fn=acp_agents.deepseek_signed_in)
+        return {"kernels": [*rows.values(), dsh]}
 
     def acp_agents(self, refresh=False):
         """Local ACP agents (initialize-probed on refresh) and the registry's npx/uvx ones, which are never run here."""

@@ -186,6 +186,15 @@ class RuntimeRouteTests(unittest.TestCase):
         self.assertEqual({key: reply['routes']['memory'][key] for key in ('follows_main', 'ready', 'error')},
                          {'follows_main': True, **ready})
 
+    def test_without_a_character_the_kernel_itself_is_checked_first(self):
+        self.controller.server.no_character = True
+        self.put({'backend': 'codex', 'runtime_source': 'local', 'routes': {}})
+        self.assertEqual(self.request('GET')[1]['error'], 'character_context_unavailable')
+        self.assertIsNone(self.controller.route_error(self.controller.settings.snapshot()))
+        self.rows[:] = [self.found('codex', False)]
+        self.assertEqual(self.request('GET')[1]['error'], 'native_login_required')
+        self.assertEqual(self.controller.route_error(self.controller.settings.snapshot()), 'native_login_required')
+
     def test_a_background_job_waits_for_the_background_route_not_the_main_kernel(self):
         self.rows.append(self.found('claude', True))
         self.put({'backend': 'codex', 'runtime_source': 'local', 'routes': {'background': route('claude')}})

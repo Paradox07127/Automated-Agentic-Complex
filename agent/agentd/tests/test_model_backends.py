@@ -505,10 +505,18 @@ class ModelEndpointsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             server = AgentdServer(("127.0.0.1", 0), "hook", "ui", events_token="events")
             server.models = ModelSettings(directory, MemorySecrets())
-            pings = []
-            server.character_agent = NS(semantic=NS(run=lambda purpose, prompt, context: pings.append(purpose) or {
-                "backend": "codex", "model": "kernel-model"}), settings=NS(snapshot=lambda: {"backend": "codex", "provider": "", "routes": {}}),
-                cancel=lambda reason: None, close=lambda: None)
+            used = []
+            main = {"backend": "codex", "provider": "", "model": "kernel-model", "effort": "high", "auth_source": "product_login",
+                    "routes": {"judge": {"backend": "pi", "acp_agent": None, "model": None, "effort": None}}}
+
+            class Session:
+                def stream(self, prompt, **options):
+                    yield {"type": "result", "success": True, "model": "kernel-model"}
+                def close(self): pass
+            server.character_agent = NS(
+                semantic=NS(usage=None), settings=NS(snapshot=lambda: main), route_error=lambda config: None,
+                _session_factory=lambda definitions, config, **options: used.append((definitions, config, options)) or Session(),
+                _model=lambda config: config["model"], cancel=lambda reason: None, close=lambda: None)
             thread = serve_in_thread(server)
             try:
                 def call(method, path, token, body=None):
@@ -529,10 +537,13 @@ class ModelEndpointsTest(unittest.TestCase):
                                  (200, {"ok": True, "kernel": "codex", "provider": None, "model": "kernel-model",
                                         "tokens": None, "cost_usd": None}))
                 self.assertIsInstance(data["elapsed_ms"], int)
-                self.assertEqual(pings, ["review"])
-                with patch.object(server.character_agent.semantic, "run", side_effect=ValueError("unsupported_harness")):
-                    self.assertEqual(call("POST", "/model/test", "ui", {}), (400, {"error": "unsupported_harness"}))
-                with patch.object(server.character_agent.semantic, "run", side_effect=RuntimeError("private request body")):
+                [(definitions, config, options)] = used
+                self.assertEqual((definitions, options["native_tools"]), ([], False))
+                self.assertEqual({key: config[key] for key in ("backend", "model", "_turn_effort")},
+                                 {"backend": "codex", "model": "kernel-model", "_turn_effort": "high"})
+                with patch.object(server.character_agent, "route_error", lambda config: "product_login_required"):
+                    self.assertEqual(call("POST", "/model/test", "ui", {}), (400, {"error": "product_login_required"}))
+                with patch.object(server.character_agent, "_session_factory", side_effect=RuntimeError("private request body")):
                     self.assertEqual(call("POST", "/model/test", "ui", {}), (502, {"error": "provider_request_failed"}))
             finally:
                 server.shutdown(); server.server_close(); server.models.auth.cancel()
@@ -591,7 +602,7 @@ class ModelEndpointsTest(unittest.TestCase):
         self.assertEqual(failure, (400, {"error": "pi_runtime_unavailable"}))
 
     def test_pi_test_runs_the_main_connection_and_reports_what_it_used(self):
-        main = {"backend": "pi", "provider": "", "model": "", "auth_source": "existing_login",
+        main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "existing_login",
                 "routes": {"judge": {"backend": "codex", "acp_agent": None, "model": None, "effort": None}}}
         used, recorded = [], []
 
@@ -610,7 +621,7 @@ class ModelEndpointsTest(unittest.TestCase):
                 semantic=NS(run=lambda *args: self.fail("the Pi test must not take a semantic route"), usage=None),
                 settings=NS(snapshot=lambda: main), route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
-                _session_factory=lambda definitions, config, native_tools: used.append((definitions, config, native_tools)) or Session(),
+                _session_factory=lambda definitions, config, actor_id, native_tools: used.append((definitions, config, native_tools)) or Session(),
                 _model=lambda config: "", cancel=lambda reason: None, close=lambda: None)
             serve_in_thread(server)
             try:
@@ -621,7 +632,7 @@ class ModelEndpointsTest(unittest.TestCase):
             finally:
                 server.shutdown(); server.server_close(); server.models.auth.cancel()
         self.assertEqual(status, 200, data)
-        self.assertEqual(used, [([], main, False)])
+        self.assertEqual(used, [([], {**main, "routes": {}, "_turn_effort": None}, False)])
         self.assertEqual({k: v for k, v in data.items() if k != "elapsed_ms"},
                          {"ok": True, "kernel": "pi", "provider": "deepseek", "model": "deepseek-flash",
                           "tokens": {"input_tokens": 12, "output_tokens": 3, "cache_read_input_tokens": 0,
@@ -648,7 +659,7 @@ class ModelEndpointsTest(unittest.TestCase):
 
     def test_a_pi_test_the_provider_refuses_reports_its_class(self):
         from character_agent.harness.transport import HarnessError
-        main = {"backend": "pi", "provider": "", "model": "", "auth_source": "api_key", "routes": {}}
+        main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "api_key", "routes": {}}
 
         class Session:
             def stream(self, prompt, **options):
@@ -662,7 +673,7 @@ class ModelEndpointsTest(unittest.TestCase):
             server.character_agent = NS(
                 settings=NS(snapshot=lambda: main), route_error=lambda config: None,
                 _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
-                _session_factory=lambda definitions, config, native_tools: Session(),
+                _session_factory=lambda definitions, config, actor_id, native_tools: Session(),
                 cancel=lambda reason: None, close=lambda: None)
             serve_in_thread(server)
             try:
