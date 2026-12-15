@@ -229,7 +229,105 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(self.shown(), [])
 
 
-REPLY = ["[intent:explain]先看左边的列表。", "[point:#3]点这里就能取消。"]
+class ActTest(unittest.TestCase):
+    """before_act / after_act: the place of an act framed before it runs, held until she gets there or the wait ends,
+    and taken down shortly after it ran. A fake clock: waits advance it and never sleep."""
+
+    def setUp(self):
+        FakeTimer.made = []
+        self.events, self.now, self.waits, self.hooks = [], [0.0], [], []
+        self.guide = Guide(lambda event, data: self.events.append(data["annotations"]), timer=FakeTimer,
+                           clock=lambda: self.now[0], wait=self.wait)
+        self.guide.client = FakeClient(observed())
+        self.changes = []
+        self.guide.on_change(self.changes.append)
+        self.guide.observe({"pid": 7, "window_id": 42})
+
+    def wait(self, event, seconds):
+        self.waits.append(seconds)
+        if self.hooks:
+            self.hooks.pop(0)()
+        if event.is_set():
+            return True
+        self.now[0] += seconds
+        return False
+
+    def arrive(self):
+        self.hooks.append(lambda: self.guide.arrived(self.changes[-1]))
+
+    def test_an_acts_control_or_spot_is_framed_without_text_and_the_pointer_flies_to_it(self):
+        self.assertTrue(self.guide.before_act("snap-1", "3"))
+        rect = {"x": 10, "y": 90, "width": 80, "height": 24}
+        self.assertEqual([(a["kind"], a["rect"], a["window_id"], a.get("text")) for a in self.events[-1]],
+                         [("box", rect, 42, None), ("pointer", rect, 42, None)])
+        self.assertEqual(self.changes[-1]["rect"], rect)
+        self.guide.after_act()
+        self.assertTrue(self.guide.before_act("snap-1", point=(50, 100)))
+        spot = {"x": 38, "y": 88, "width": 24, "height": 24}
+        self.assertEqual([(a["kind"], a["rect"]) for a in self.events[-1]][-2:], [("box", spot), ("pointer", spot)])
+        self.assertEqual(shell_accepts({"annotations": self.events[-1]})[1:], (0, 0))
+
+    def test_her_arrival_ends_the_wait_at_once(self):
+        self.guide.attend(lambda: True)
+        self.arrive()
+        self.assertTrue(self.guide.before_act("snap-1", "3"))
+        self.assertEqual((self.now[0], len(self.waits)), (0.0, 1))
+
+    def test_without_her_arrival_the_act_waits_one_and_a_half_seconds(self):
+        self.guide.attend(lambda: True)
+        self.assertTrue(self.guide.before_act("snap-1", "3"))
+        self.assertAlmostEqual(self.now[0], 1.5)
+
+    def test_with_no_one_to_arrive_or_her_hidden_it_waits_for_the_pointers_flight_alone(self):
+        self.assertTrue(self.guide.before_act("snap-1", "3"))
+        self.assertAlmostEqual(self.now[0], 0.35)
+        self.guide.attend(lambda: False)
+        self.now[0] = 0.0
+        self.assertTrue(self.guide.before_act("snap-1", "4"))
+        self.assertAlmostEqual(self.now[0], 0.35)
+
+    def test_once_she_got_to_a_window_its_next_act_waits_for_the_pointers_flight_alone(self):
+        self.guide.attend(lambda: True)
+        self.arrive()
+        self.guide.before_act("snap-1", "3")
+        self.guide.after_act()
+        self.assertTrue(self.guide.before_act("snap-1", "4"))
+        self.assertAlmostEqual(self.now[0], 0.35)
+        self.guide.after_act()
+        self.guide.clear("guide_end")
+        self.now[0] = 0.0
+        self.guide.before_act("snap-1", "2")
+        self.assertAlmostEqual(self.now[0], 1.5, msg="a new pointing waits for her again")
+
+    def test_a_gone_snapshot_or_a_line_without_a_place_frames_nothing_and_waits_not(self):
+        self.guide.attend(lambda: True)
+        self.assertFalse(self.guide.before_act("gone", "3"))
+        self.assertFalse(self.guide.before_act("snap-1", "99"))
+        self.assertFalse(self.guide.before_act("gone", point=(5, 5)))
+        self.assertEqual((self.events, self.waits), ([], []))
+        self.guide.after_act()
+        self.assertEqual(FakeTimer.made, [])
+
+    def test_a_turn_that_ends_while_she_goes_ends_the_wait_at_once(self):
+        self.guide.attend(lambda: True)
+        current = [True]
+        self.hooks.append(lambda: current.__setitem__(0, False))
+        self.assertTrue(self.guide.before_act("snap-1", "3", is_current=lambda: current[0]))
+        self.assertLess(self.now[0], 0.1)
+
+    def test_after_the_act_its_place_alone_goes_shortly_after(self):
+        self.guide.show("snap-1", "2", "先看这里")
+        self.guide.before_act("snap-1", "4")
+        self.guide.after_act()
+        timer = FakeTimer.made[-1]
+        self.assertEqual(timer.seconds, 0.6)
+        self.assertEqual(len(self.events[-1]), 3, "it stays until then")
+        timer.fn()
+        self.assertEqual([(a["kind"], a["rect"]["y"]) for a in self.events[-1]], [("box", 60)])
+        self.assertIsNone(self.changes[-1])
+
+
+REPLY =["[intent:explain]先看左边的列表。", "[point:#3]点这里就能取消。"]
 
 
 class PlayedRelay(test_server.FakeRelay):

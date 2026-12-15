@@ -3,6 +3,7 @@ event `annotations` (its body the whole list, which replaces the shell's)."""
 import itertools
 import logging
 import threading
+import time
 
 from tool_gateway.computer_use import ComputerUseError, observation_text
 
@@ -14,14 +15,24 @@ PLACES = 6  # boxes up at once; past it the oldest goes
 DRAW_MS = 350
 LINGER = 6.0  # seconds all stays up after the turn ends, or after the last place shown since
 MAX_TEXT = 80  # characters of a box's text the shell takes
+ACT_WAIT = 1.5  # seconds an act waits for her to get to its place
+ACT_POLL = 0.05  # seconds between looks at whether the turn still runs while an act waits
+ACT_LINGER = 0.6  # seconds an act's place stays up after the act
+ACT_SPOT = 24  # points of the box around an act's x, y
 
 
 class Guide:
-    """publish(event, data): the feed's. client: a ComputerControlClient on SESSION, None without a desktop endpoint."""
+    """publish(event, data): the feed's. client: a ComputerControlClient on SESSION, None without a desktop endpoint.
+    clock, wait(event, seconds): what an act's wait for her reads and blocks on."""
 
-    def __init__(self, publish, timer=threading.Timer):
+    def __init__(self, publish, timer=threading.Timer, clock=time.monotonic, wait=threading.Event.wait):
         self.client = None
         self._publish, self._timer_factory = publish, timer
+        self._clock, self._wait = clock, wait
+        self._present = None  # attend's; None: no one tells her arrival
+        self._arrival = None  # {"window_id", "rect", "event"} of the place an act waits for her at
+        self._here = None  # window id she last got to in this pointing
+        self._acting = None  # n of the place of the act running now
         self._lock = threading.Lock()
         self._ids = itertools.count(1)
         self._places = []  # {"n", "window_id", "rect", "target", "text", "pointer"}, oldest first
@@ -81,13 +92,78 @@ class Guide:
         gone or the line has no place. client: the ComputerControlClient whose snapshot it is, the guide's own by default."""
         client = client or self.client
         found = client.element_rect(snapshot_id, element_id) if client is not None else None
-        if found is None or not (found[0]["width"] > 0 and found[0]["height"] > 0):
+        return self._frame(found, text, snapshot_id, element_id) is not None
+
+    def attend(self, present):
+        """present() -> whether she is on stage to go to a place; from then on an act waits for her arrival there."""
+        self._present = present
+
+    def arrived(self, place):
+        """The Director's: she stands looking at place, as on_change gave it."""
+        with self._lock:
+            self._here = place["window_id"]
+            arrival = self._arrival
+            if arrival is not None and (arrival["window_id"], arrival["rect"]) == (place["window_id"], place["rect"]):
+                arrival["event"].set()
+
+    def before_act(self, snapshot_id, element_id=None, client=None, point=None, is_current=lambda: True):
+        """Frames an act's place, element_id's control or the ACT_SPOT box around point (window-local x, y), and moves
+        the pointer to it; returns once she got there, after ACT_WAIT, or once is_current() is False. It waits DRAW_MS
+        alone when no one tells her arrival, she is hidden or she got to this window before in this pointing. False,
+        framing nothing and at once, when the snapshot is gone or the line has no place."""
+        client = client or self.client
+        if client is None:
+            found = None
+        elif element_id is not None:
+            found = client.element_rect(snapshot_id, element_id)
+        else:
+            snapshot = client.snapshots.get(snapshot_id)
+            found = ({"x": point[0] - ACT_SPOT / 2, "y": point[1] - ACT_SPOT / 2, "width": ACT_SPOT,
+                      "height": ACT_SPOT}, snapshot["target"]) if snapshot else None
+        arrival = {"event": threading.Event()}
+        place = self._frame(found, None, snapshot_id, element_id, arrival)
+        if place is None:
             return False
+        try:
+            deadline = self._clock() + arrival["seconds"]
+            while not arrival["event"].is_set() and is_current():
+                left = deadline - self._clock()
+                if left <= 0:
+                    break
+                self._wait(arrival["event"], min(left, ACT_POLL))
+        finally:
+            with self._lock:
+                if self._arrival is arrival:
+                    self._arrival = None
+        return True
+
+    def after_act(self):
+        """The act before_act framed ran: its place alone goes ACT_LINGER seconds from now."""
+        with self._lock:
+            n, self._acting = self._acting, None
+        if n is None:
+            return
+        timer = self._timer_factory(ACT_LINGER, lambda: self._unframe(n))
+        timer.daemon = True
+        timer.start()
+
+    def _frame(self, found, text, snapshot_id, element_id, arrival=None):
+        """Frames found, (window-local rect, target) or None, and moves the pointer to it; the place, or None when it has
+        no place. arrival: an act's, which waits at this place."""
+        if found is None or not (found[0]["width"] > 0 and found[0]["height"] > 0):
+            return None
         rect, target = found
         place = {"n": next(self._ids), "window_id": target["window_id"], "rect": rect, "target": target,
                  "text": text[:MAX_TEXT] if text else None, "pointer": True, "snapshot_id": snapshot_id,
                  "element_id": element_id}
+        present = arrival is not None and self._present is not None and self._present()
         with self._lock:
+            if arrival is not None:
+                self._acting = place["n"]
+                arrival.update(window_id=place["window_id"], rect=dict(rect), seconds=DRAW_MS / 1000)
+                if present and self._here != place["window_id"]:
+                    arrival["seconds"] = ACT_WAIT
+                    self._arrival = arrival
             for older in self._places:
                 older["pointer"] = False
             self._places = (self._places + [place])[-PLACES:]
@@ -95,7 +171,17 @@ class Guide:
                 self._arm()
             self._send()
         self._changed({"window_id": place["window_id"], "rect": dict(rect), "target": target})
-        return True
+        return place
+
+    def _unframe(self, n):
+        with self._lock:
+            place = next((p for p in self._places if p["n"] == n), None)
+            if place is None:
+                return
+            self._places.remove(place)
+            self._send()
+        if place["pointer"]:
+            self._changed(None)
 
     def cue(self, speech_id, snapshot_id, elements):
         """Shows elements of snapshot_id, in order, once the clause speech_id starts playing (started)."""
@@ -119,6 +205,7 @@ class Guide:
         with self._lock:
             self._cues.clear()
             self._settled = False
+            self._here = None
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None

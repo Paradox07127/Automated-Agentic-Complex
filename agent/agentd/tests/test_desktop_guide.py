@@ -4,6 +4,7 @@ from pathlib import Path
 import queue
 import sys
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -205,6 +206,107 @@ class LeaseTest(unittest.TestCase):
         self.assertEqual((done[0]["outcome"], done[0]["element_id"], done[0]["mode"]), ("target", "3", "diff"))
         self.assertNotIn("elements", done[0])
         self.assertFalse(self.guide.pressed(box), "the wait stopped listening")
+
+
+class Acting(Leased):
+    """The lease's client for desktop_act: each call goes in the shared log; refuse: the code the shell answers with."""
+
+    log, refuse = [], None
+
+    def call(self, method, params, *, timeout=None):
+        Acting.log.append(("shell", method, params))
+        if Acting.refuse:
+            raise ComputerUseError(Acting.refuse, "no")
+        return {"effect": "changed"}
+
+
+class Pointing:
+    """Guide.before_act and after_act into the shared log; current: what is_current reads once before_act ran."""
+
+    def __init__(self, current=True):
+        self.current, self.on = [True], current
+
+    def before_act(self, snapshot_id, element_id=None, client=None, point=None, is_current=lambda: True):
+        Acting.log.append(("before_act", snapshot_id, element_id, point, isinstance(client, Acting)))
+        self.current[0] = self.on
+        return True
+
+    def after_act(self):
+        Acting.log.append(("after_act",))
+
+
+class ActLeaseTest(unittest.TestCase):
+    """desktop_act through a guide: framed and waited for first, its place taken down after the shell answered."""
+
+    def setUp(self):
+        Acting.log, Acting.refuse = [], None
+        self.leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        patcher = patch("tool_gateway.desktop.ComputerControlClient", side_effect=Acting)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.key = SessionKey("character", "run-1", None)
+
+    def act(self, args, guide, task=False):
+        if task:
+            return self.leases.computer_call(self.key, "desktop_act", args, timeout=30, guide=guide,
+                                             is_current=lambda: guide.current[0])
+        return self.leases.call(self.key, "desktop_act", args, guide=guide,
+                                is_current=lambda: guide.current[0] if guide else True)
+
+    def test_an_act_on_a_control_or_a_spot_is_framed_then_sent_then_taken_down(self):
+        for task in (False, True):
+            with self.subTest(task=task):
+                Acting.log = []
+                press = {"snapshot_id": "s0", "action": "press", "element_id": "3"}
+                click = {"snapshot_id": "s0", "action": "click", "x": 50, "y": 60}
+                self.assertEqual(self.act(press, Pointing(), task), {"effect": "changed"})
+                self.act(click, Pointing(), task)
+                self.assertEqual(Acting.log, [("before_act", "s0", "3", None, True), ("shell", "desktop_act", press),
+                                              ("after_act",), ("before_act", "s0", None, (50, 60), True),
+                                              ("shell", "desktop_act", click), ("after_act",)])
+
+    def test_a_refused_act_still_takes_its_place_down(self):
+        Acting.refuse = "user_paused"
+        result = self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, Pointing())
+        self.assertEqual(result["error"]["code"], "user_paused")
+        self.assertEqual([entry[0] for entry in Acting.log], ["before_act", "shell", "after_act"])
+
+    def test_a_turn_that_ended_while_she_went_sends_no_act(self):
+        result = self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, Pointing(current=False))
+        self.assertEqual(result["error"]["code"], "run_cancelled")
+        self.assertEqual([entry[0] for entry in Acting.log], ["before_act", "after_act"])
+
+    def test_without_a_guide_the_act_goes_as_before(self):
+        args = {"snapshot_id": "s0", "action": "press", "element_id": "3"}
+        self.assertEqual(self.act(args, None), {"effect": "changed"})
+        self.assertEqual(Acting.log, [("shell", "desktop_act", args)])
+
+    def test_an_act_with_no_place_on_screen_is_not_framed(self):
+        args = {"snapshot_id": "s0", "action": "key", "keys": "cmd+s"}  # a keyboard act still to come in validate
+        with patch("tool_gateway.desktop.validate"):
+            self.act(args, Pointing())
+        self.assertEqual(Acting.log, [("shell", "desktop_act", args)])
+
+    def test_with_the_real_guide_the_control_is_framed_and_goes_after_the_act(self):
+        timers, now = [], [0.0]
+
+        def timer(seconds, fn):
+            made = SimpleNamespace(seconds=seconds, fn=fn, daemon=False, start=lambda: None, cancel=lambda: None)
+            timers.append(made)
+            return made
+
+        def wait(event, seconds):
+            now[0] += seconds
+            return False
+
+        events = []
+        guide = Guide(lambda event, data: events.append(data["annotations"]), timer=timer, clock=lambda: now[0], wait=wait)
+        self.leases.call(self.key, "desktop_act", {"snapshot_id": "s0", "action": "press", "element_id": "2"}, guide=guide)
+        rect = {"x": 10, "y": 60, "width": 80, "height": 24}
+        self.assertEqual([(a["kind"], a["rect"]) for a in events[-1]], [("box", rect), ("pointer", rect)])
+        self.assertAlmostEqual(now[0], 0.35)
+        timers[-1].fn()
+        self.assertEqual(events[-1], [])
 
 
 class InjectionTest(integration.IntegrationFixture):

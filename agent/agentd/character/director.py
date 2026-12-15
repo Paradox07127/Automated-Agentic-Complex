@@ -262,6 +262,7 @@ class Director:
         self.interaction = preset(interaction_preset)
         self.state = state
         self.parked = lambda on: None  # told True when she becomes parked at an edge, False when that ends
+        self.arrived = lambda place: None  # told once per pointed place (guided's) when she stands looking at it
         self._rows = set()  # behavior ids the event rows sent and that still run
         # {name, ids, end}: the routine activity she plays, the behaviors it sent for it and, once its time is up, the
         # clock time of the loop boundary it ends at
@@ -811,7 +812,8 @@ class Director:
     def _guide(self, s, now):
         """The guide level: her eyes and head on the pointed place, at its window's middle when her window scene does
         not list that window; a walk to its window's side (_guide_walk); once she stands there looking, her pack's
-        flat point, once for the place, which nothing of this level cuts."""
+        flat point, once for the place, which nothing of this level cuts; as it goes out, or then without one, she has
+        arrived. In a seat she stays there and has arrived once she looks."""
         guiding = self._guiding
         scene = self.port.window_scene.last
         found = _spot(scene, guiding["place"])
@@ -822,15 +824,23 @@ class Director:
         if any(_guided(r) and r["behavior"]["type"] == "perform" for r in self.port.active.values()):
             return
         stands = found is None or self._guide_walk(s, now, scene, *found)
-        if stands and not guiding["pointed"] and self.port.running_key(_key(look)):
+        if guiding["pointed"] or not self.port.running_key(_key(look)):
+            return
+        if stands:
             self._point(s, now)
+        elif stands is None:
+            guiding["pointed"] = True
+        if guiding["pointed"]:
+            self.arrived(guiding["place"])
 
     def _guide_walk(self, s, now, scene, spot, window):
         """Sends her walk to the side of the pointed place's window when it is on her screen, in her reach (NEAR, FAR,
         STAY) and none of hers went for this place yet: the side she stands on, else, in front of the window, the side
-        nearer the place, so that she crosses no side of it. Whether she stands where she stays."""
+        nearer the place, so that she crosses no side of it. Whether she stands where she stays; None in a seat."""
         guiding, active = self._guiding, self.port.active.values()
-        if self.port.posture() in SEATED_POSTURES or any(r["behavior"]["type"] in PARKED + SEATED for r in active):
+        if self.port.posture() in SEATED_POSTURES:
+            return None
+        if any(r["behavior"]["type"] in PARKED + SEATED for r in active):
             return False
         places = self.port.body_state.places
         span = places and places["walk"]["right_pt"] - places["walk"]["left_pt"]

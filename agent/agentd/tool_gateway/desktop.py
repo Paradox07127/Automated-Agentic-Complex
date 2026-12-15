@@ -39,6 +39,18 @@ def _lease(key):
     return key.conversation_id or key.run_id
 
 
+def _point_at(guide, client, args, is_current):
+    """guide.before_act on a valid act's control, else its window-local x, y; False for an act with no place on screen,
+    which is not framed."""
+    if "element_id" in args:
+        guide.before_act(args["snapshot_id"], args["element_id"], client=client, is_current=is_current)
+    elif "x" in args and "y" in args:
+        guide.before_act(args["snapshot_id"], client=client, point=(args["x"], args["y"]), is_current=is_current)
+    else:
+        return False
+    return True
+
+
 class DesktopLeases:
     """Character runs: one lease per conversation (per run_id without one), opened by its first desktop_* call."""
 
@@ -76,7 +88,8 @@ class DesktopLeases:
 
     def call(self, key, name, args, *, computer_task=False, timeout=None, guide=None, is_current=lambda: True):
         """guide (character.guide.Guide) shows and hears the presses of desktop_show and desktop_wait_user, which wait_user
-        ends early once is_current() is False."""
+        ends early once is_current() is False, and frames each desktop_act's place before it goes to the shell; an act
+        whose turn ended while it waited for her is not sent."""
         task_deadline = time.monotonic() + timeout if computer_task else None
         config = self._config()
         if config is None:
@@ -97,11 +110,17 @@ class DesktopLeases:
             for done in pending:
                 done.wait(max(0.0, deadline - time.monotonic()))
             self._report("desktop.lease_opened", {"run_id": key.run_id, "session_id": key.native_session}, key.run_id)
+        pointing = False
         try:
             if name == "desktop_show":
                 validate(name, args)
                 shown = guide.show(args["snapshot_id"], args["element_id"], args["text"][:SHOW_TEXT], client=client)
                 return {"shown": True} if shown else tool_error("stale_snapshot")
+            if name == "desktop_act" and guide is not None:
+                validate(name, args)
+                pointing = _point_at(guide, client, args, is_current)
+                if pointing and not is_current():
+                    return tool_error("run_cancelled")
             if name == "desktop_wait_user":
                 presses = queue.Queue()
                 unlisten = guide.listen(presses.put)
@@ -124,6 +143,9 @@ class DesktopLeases:
                 with self._lock:
                     self._stopped.add(_lease(key))
             return tool_error(error.code)
+        finally:
+            if pointing:
+                guide.after_act()
         egress = self._egress()
         def clean(value):
             if isinstance(value, str):

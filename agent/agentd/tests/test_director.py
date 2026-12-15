@@ -1668,5 +1668,80 @@ class GuideTest(DirectedCase):
         self.assertEqual([m["type"] for m in self.guided()], ["observe"])
 
 
+class ArrivedTest(DirectedCase):
+    """Director.arrived: told once per place, when she stands where she stays looking at it, so an act waits for her."""
+
+    scene, point, guided = GuideTest.scene, GuideTest.point, GuideTest.guided
+
+    def setUp(self):
+        super().setUp()
+        self.spatial.body_state.update(body())
+        self.seq = 0
+        self.scene(510)
+        self.arrivals = []
+        self.spatial.director.arrived = self.arrivals.append
+
+    def place(self, window_id=101, rect=CONTROL):
+        return {"window_id": window_id, "rect": dict(rect), "target": {"pid": 4, "window_id": window_id}}
+
+    def test_standing_near_and_looking_she_arrives_once_for_the_place(self):
+        self.scene(150)
+        self.point()
+        self.step()
+        self.assertEqual(self.arrivals, [self.place()])
+        self.point()
+        self.step()
+        self.step()
+        self.assertEqual(len(self.arrivals), 1)
+        self.point(rect={**CONTROL, "y": 90})
+        self.step()
+        self.assertEqual(self.arrivals[1:], [self.place(rect={**CONTROL, "y": 90})])
+
+    def test_seated_she_arrives_once_she_looks_from_her_seat(self):
+        self.spatial.posture = lambda: "sit"
+        self.point()
+        self.step()
+        self.step()
+        self.assertEqual(self.arrivals, [self.place()])
+
+    def test_with_a_walk_she_arrives_once_it_ends(self):
+        self.point()
+        self.step()
+        walk = self.guided()[1]
+        self.step()
+        self.assertEqual(self.arrivals, [], "not while she walks")
+        self.receipt(walk["behavior_id"], "completed")
+        self.step()
+        self.assertEqual(self.arrivals, [self.place()])
+
+    def test_with_her_packs_point_she_arrives_as_it_goes_out(self):
+        self.spatial.use_motion(MotionChooser(PACK))
+        self.spatial._enter = False
+        self.scene(150)
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            self.point()
+            self.step()
+            self.assertEqual(([m["type"] for m in self.guided()], self.arrivals), (["observe", "perform"], [self.place()]))
+
+    def test_held_given_way_or_hidden_she_never_arrives(self):
+        def held():
+            self.spatial.body_state.update(body("drag", rev=2))
+            return {}
+
+        def hidden():
+            self.stage = "offstage"
+            return {}
+
+        for case, arrange in (("held", held), ("give_way", lambda: {"fullscreen": True}), ("offstage", hidden)):
+            with self.subTest(case=case):
+                self.setUp()
+                self.scene(150)
+                over = arrange()
+                self.point()
+                self.step(**over)
+                self.step(**over)
+                self.assertEqual(self.arrivals, [])
+
+
 if __name__ == "__main__":
     unittest.main()
