@@ -105,7 +105,7 @@ export class PreviewController implements PreviewHost {
   /** The generated clip playing in place of the action, until the page shows another action or revision. */
   private generated: (GeneratedFiles & { character: string; take: number }) | null = null;
   private takes = 0;
-  /** Where `station` last moved her in the room `dir`; a later show of that room opens there. */
+  /** Where `station` last moved her in the room `dir`; a later show of that room that names no station opens there. */
   private at: PreviewRoom | null = null;
 
   constructor(options: PreviewControllerOptions) {
@@ -176,15 +176,23 @@ export class PreviewController implements PreviewHost {
     const expression = this.expression?.character === id ? this.expression.id : null;
     const launched = want === null ? null : this.options.room?.() ?? null;
     if (launched === null || this.at?.dir !== launched.dir) this.at = null;
-    const opening = this.at ?? (launched === null ? null : { dir: launched.dir, ...(want?.station !== undefined && { station: want.station }),
-      ...(want?.camera !== undefined && { camera: want.camera }) });
-    return this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
+    // The station this show asks for wins over where she was moved last; a show without one opens where she is.
+    const asked = launched === null || want?.station === undefined ? null
+      : { dir: launched.dir, station: want.station, ...(want.camera !== undefined && { camera: want.camera }) };
+    const opening = asked ?? this.at ?? (launched === null ? null : { dir: launched.dir, ...(want?.camera !== undefined && { camera: want.camera }) });
+    const drew = await this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
       rate: 1, appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
       loop: loop && clip !== null, ...(renderArgs && { renderArgs }),
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(stage && action !== null && generated === null ? { stage: true, action } : {}),
       ...(generated ? { generated: { meta: generated.meta, keys: generated.keys, take: generated.take } } : {}),
       ...(opening !== null && { room: opening }) });
+    const drawn = this.options.view.room ?? null;
+    if (!drew || asked === null || this.request !== expected || drawn?.dir !== asked.dir) return drew;
+    // A load of the room already drawn leaves her where she stood: `station` moves her to the asked one.
+    this.at = drawn;
+    if (this.roomState().station !== asked.station) await this.station(asked);
+    return drew;
   }
 
   /** Moves her to `r.station` in the drawn room preview; `unavailable` without one, the service's error for a station it lacks. */

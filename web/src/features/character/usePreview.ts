@@ -11,6 +11,8 @@ export const PREVIEW_LAYER = '[data-preview-layer]';
 
 let lookRevision = 0;
 const lookListeners = new Set<() => void>();
+/** The stage whose show the shell's one preview answers now: a stage that leaves after another showed hides nothing. */
+let owner: object | null = null;
 
 /** Her look changed where the stage's props do not say (a mod switch was accepted): a shown preview shows again, and the shell
  *  reads her look anew. */
@@ -152,12 +154,15 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     let failed = '';
     let active = '';
     let seq = 0;
+    const self = {};
     const hide = (failure?: Failure) => {
       seq++;
       active = '';
       setStatus(failure ? { phase: 'failed', message: failureLine(failure, 'preview'), failure } : { phase: 'idle' });
       if (!sent) return;
       sent = '';
+      if (owner !== self) return;
+      owner = null;
       void preview.hide().catch(() => {});
     };
     const report = () => {
@@ -196,6 +201,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
         setReport((r) => ({ ...r, seen: false }));
       }
       const n = ++seq;
+      owner = self;
       const reject = (e?: unknown) => {
         if (n !== seq) return;
         failed = drawing;

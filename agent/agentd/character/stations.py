@@ -17,6 +17,7 @@ SITUATIONS = ("default", "greet", "talk", "rest", "play")
 LEVEL_SITUATIONS = {"held": None, "give_way": None, "offstage": None, "returned": "greet", "speech": "talk",
                     "attend": "talk", "quiet": "rest", "hard": "rest", "routine": "default", "idle": "default"}
 AUTO_GAP = 20.0  # seconds between two switches of her own
+STARTED_BY_USER = ("talk", "play")  # entering these goes to their station past AUTO_GAP
 NAMED_HOLD = 60.0  # seconds a named station holds her own switches back
 DEFAULT_TURN = 240.0  # seconds she stays at one default station before she turns to another
 HALTING = ("unsupported", "no_capability")  # receipts after which this scene gets no more switches of her own
@@ -122,12 +123,14 @@ class Stations:
             if self.scene is None:
                 return
             now = self.clock()
-            self.situation = now_in = situation(level, playing)
+            before, self.situation = self.situation, situation(level, playing)
+            now_in = self.situation
             if now_in is None or self._halted:
                 return
             if self._hold_until is not None and now < self._hold_until:
                 return
-            if self._last_auto is not None and now - self._last_auto < AUTO_GAP:
+            entering = now_in in STARTED_BY_USER and now_in != before
+            if not entering and self._last_auto is not None and now - self._last_auto < AUTO_GAP:
                 return
             at = self._at()
             fits = [row["id"] for row in self.scene["stations"] if now_in in row["when"]]

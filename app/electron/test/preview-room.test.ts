@@ -146,8 +146,8 @@ test('the controller shows the selected room at the asked station, keeps where s
     await c.station({ station: 'chat', camera: 'close' });
     assert.deepEqual(view.stations, [{ station: 'chat', camera: 'close' }]);
     assert.deepEqual([c.roomState().station, c.roomState().camera], ['chat', 'close']);
-    // A show after the move opens where she is, not at the page's opening station.
-    await c.show({ ...rect, w: 1920, h: 1080 }, null, false, 0, false, { station: 'hall' });
+    // A show after the move that names no station opens where she is.
+    await c.show({ ...rect, w: 1920, h: 1080 }, null, false, 0, false, {});
     assert.deepEqual(view.loads[1]!.room, { dir, station: 'chat', camera: 'close' });
     await c.show(rect, null, false, 0, false, null);
     assert.equal(view.loads[2]!.room, undefined);
@@ -155,6 +155,49 @@ test('the controller shows the selected room at the asked station, keeps where s
     room = null;
     await assert.rejects(c.station({ station: 'chat' }), { code: 'unavailable' });
     assert.deepEqual(c.roomState(), { scene: null, on: false, station: null, camera: null, default: null, stations: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** Like the session: a load of the room already drawn, at another station, loads nothing and leaves her where she stands. */
+class KeepingRoomView extends RoomView {
+  override async load(s: PreviewSelection): Promise<boolean> {
+    this.loads.push(s);
+    if (this.room === null || s.room?.dir !== this.room.dir) this.room = s.room ?? null;
+    return true;
+  }
+  override async station(r: StationRequest): Promise<void> {
+    this.stations.push(r);
+    this.room = { dir: this.room!.dir, station: r.station, ...(r.camera !== undefined && { camera: r.camera }) };
+  }
+}
+
+test('a show that asks a station puts her there, over where an earlier page moved her; one without keeps her place', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-room-'));
+  try {
+    writeFileSync(join(dir, 'stations.json'), JSON.stringify({ default: 'hall', stations: [
+      { id: 'hall', cameras: [{ id: 'main' }], when: ['default'], side: 'right' },
+      { id: 'cards', cameras: [{ id: 'main' }], when: ['play'], side: 'left' }] }));
+    const view = new KeepingRoomView();
+    const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), room: () => ({ id: 'inn', dir }),
+      library: async () => ({ package: '/b.acchar', overlay: null, character: 'si', clips: [] }) });
+    const rect = { x: 0, y: 0, w: 1280, h: 720 };
+    // The play page's backdrop: opens at hall, then moves her to the card table.
+    await c.show(rect, null, false, 0, false, { station: 'hall', camera: 'main' });
+    await c.station({ station: 'cards', camera: 'main' });
+    // The backdrop's next show at the station it moved her to moves nothing.
+    await c.show(rect, null, false, 0, false, { station: 'cards', camera: 'main' });
+    assert.deepEqual(view.stations, [{ station: 'cards', camera: 'main' }]);
+    // The character page's stage asks for its own station.
+    await c.show(rect, null, false, 0, false, { station: 'hall', camera: 'main' });
+    assert.equal(c.roomState().station, 'hall');
+    assert.equal(view.room?.station, 'hall');
+    assert.equal(view.stations.length, 2);
+    // A show that names no station leaves her where she is.
+    await c.show(rect, null, false, 0, false, {});
+    assert.equal(c.roomState().station, 'hall');
+    assert.equal(view.stations.length, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

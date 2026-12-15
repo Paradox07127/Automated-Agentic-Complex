@@ -7,11 +7,12 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { PreviewControl, PreviewPlacement, PreviewRoomState } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { useLivePreview } from '../../src/features/character/usePreview';
 import { ChatPage } from '../../src/pages/chat/Page';
 import chatStyles from '../../src/pages/chat/Chat.module.css';
 import { HomePage } from '../../src/pages/home/Page';
@@ -108,7 +109,7 @@ describe('the shell\'s scene backdrop', () => {
     const full = { x: 0, y: 0, width: 960, height: 540, top: 0, left: 0, right: 960, bottom: 540, toJSON: () => ({}) } as DOMRect;
     const none = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) } as DOMRect;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute('data-scene-backdrop') ? full : none;
+      return this.hasAttribute('data-scene-backdrop') || this.hasAttribute('data-own-stage') ? full : none;
     });
   });
 
@@ -119,10 +120,24 @@ describe('the shell\'s scene backdrop', () => {
     delete window.agenticComplex;
   });
 
-  function mount(path: string) {
+  /** The character page's own stage: it draws her in the room through the same live preview. */
+  function OwnStage() {
+    const [el, setEl] = useState<HTMLDivElement | null>(null);
+    useLivePreview(el, { character: 'endministrator', action: undefined, blocked: false, room: {} });
+    return <div ref={setEl} data-own-stage="" data-preview-layer="" />;
+  }
+
+  function mount(path: string, own?: { stage?: boolean; loading?: () => Promise<void> }) {
     const root = createRootRoute({ component: Layout });
     // The pages themselves stay out: the backdrop is the shell's.
-    const pages = ['/home', '/chat', '/play', '/character', '/settings'].map((p) => createRoute({ getParentRoute: () => root, path: p, component: () => null }));
+    const pages = ['/home', '/chat', '/play', '/character', '/settings'].map((p) =>
+      createRoute({
+        getParentRoute: () => root,
+        path: p,
+        component: own?.stage && p === '/character' ? OwnStage : () => null,
+        ...(own?.loading && p !== '/character' ? { beforeLoad: own.loading } : {}),
+      }),
+    );
     const router = createRouter({ routeTree: root.addChildren(pages), history: createMemoryHistory({ initialEntries: [path] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
@@ -210,6 +225,26 @@ describe('the shell\'s scene backdrop', () => {
     mount('/character');
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(backdrop()).toBeNull();
+  });
+
+  it('keeps the room shown when the character page\'s stage leaves after the next page\'s backdrop showed it', async () => {
+    // The next page loads a while: the shell already lays its backdrop while the character page is still mounted.
+    let loaded = () => {};
+    const router = mount('/character', { stage: true, loading: () => new Promise<void>((r) => (loaded = r)) });
+    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
+    let navigated: Promise<void> = Promise.resolve();
+    await act(async () => {
+      navigated = router.navigate({ to: '/play' });
+    });
+    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+    expect(backdrop()).not.toBeNull();
+    await act(async () => {
+      loaded();
+      await navigated;
+    });
+    await waitFor(() => expect(document.querySelector('[data-own-stage]')).toBeNull());
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(state.on).toBe(true);
   });
 });
 

@@ -128,6 +128,31 @@ class ChoiceTest(unittest.TestCase):
         h.tick("quiet", after=1)
         self.assertEqual([d["station"] for d in h.sent], ["desk", "sofa"])
 
+    def test_talk_and_play_go_to_their_station_within_the_gap_and_leaving_them_waits_for_it(self):
+        for level, playing in (("speech", False), ("routine", True)):
+            with self.subTest(level=level, playing=playing):
+                h = Harness(self)
+                h.stations.report(ROOM)
+                h.tick("quiet")
+                h.receipt()
+                h.tick(level, playing=playing, after=5)
+                self.assertEqual([d["station"] for d in h.sent], ["sofa", "desk"])
+                h.receipt()
+                # The move to her talk or play station was hers: going back waits the gap from it.
+                h.tick("routine", after=AUTO_GAP - 1)
+                self.assertEqual(len(h.sent), 2)
+                h.tick("routine", after=1)
+                self.assertEqual(len(h.sent), 3)
+                self.assertIn(h.sent[-1]["station"], ("counter", "window"))
+
+    def test_a_named_station_still_holds_talk_back(self):
+        h = self.h
+        self.assertEqual(h.stations.name("shelf")[0], 200)
+        h.tick("speech", after=5)
+        self.assertEqual([d["station"] for d in h.sent], ["shelf"])
+        h.tick("speech", after=NAMED_HOLD)
+        self.assertEqual([d["station"] for d in h.sent], ["shelf", "desk"])
+
     def test_greet_holds_while_the_return_plays_and_play_goes_to_the_table(self):
         h = self.h
         h.tick("quiet")
