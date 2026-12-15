@@ -859,8 +859,8 @@ def window_checks(exe, checks, trusted):
     """control.observe, control.act and control.read on the replay's own window (ac-helper-testwindow, a panel that
     never takes focus): its text field and button, set_value read back, press, snapshots made stale by an action and
     unknown to another helper, an element the snapshot lacks, a point outside the window, a drag that ends outside it,
-    click, scroll, right_click, double_click, drag and key on a window that is not in front under AC_HELPER_INPUT_RECORD
-    (nothing posted, nothing recorded), select on the button (unsupported_action) and of a text the field lacks, key and
+    press, click, scroll, right_click, double_click, drag and key on a window that does not come to the front under
+    AC_HELPER_INPUT_RECORD (its raise recorded, not made; nothing posted), select on the button (unsupported_action) and of a text the field lacks, key and
     insert_text with the focus on its password field (secure_element), select of the field's text read back as its
     selection and insert_text replacing it, the empty diff against an unchanged snapshot and the
     one changed line against an ended one, the lines without text, target_changed once the window moved, an act cancelled during its cooldown and one whose window moved during it. Needs the Accessibility grant; prints a note and checks nothing without."""
@@ -872,6 +872,11 @@ def window_checks(exe, checks, trusted):
     def window_line():
         ready, _, _ = select.select([window.stdout], [], [], 10)
         return window.stdout.readline().strip() if ready else ''
+
+    def tell(line):
+        window.stdin.write(line + '\n')
+        window.stdin.flush()
+        window_line()
 
     os.environ['AC_HELPER_INPUT_RECORD'] = '1'
     try:
@@ -945,11 +950,13 @@ def window_checks(exe, checks, trusted):
         checks.expect(result.get('mode') == 'diff' and len(changed) == 1 and changed[0].startswith('~')
                       and changed[0].endswith('Value: set'), 'a new observation against the stale snapshot gives the text set as one changed line',
                       f'answer {shape(got)!r:.200}')
-        got = ask('control.act', {'snapshot_id': result.get('snapshot_id', 'none'), 'action': 'press',
-                                  'element_id': find(result, 'AXButton').get('element_id', '1')})
-        checks.expect(got.get('result') == {'effect': 'unverifiable'}, 'control.act press', f'answer {got!r:.200}')
+        press = {'snapshot_id': result.get('snapshot_id', 'none'), 'action': 'press', 'element_id': find(result, 'AXButton').get('element_id', '1')}
+        got = ask('control.act', press)
+        checks.expect(code(got) == 'foreground_required', 'control.act press on a window that does not come to the front answers '
+                      'foreground_required', f'answer {got!r:.200}')
+        # The press that reached the button is checked on a real app (the panel never comes to the front); its text is set here.
+        tell('value pressed')
         result, got = observe()
-        checks.expect(line(result, 'AXTextField').endswith('Value: pressed'), 'the press reached the button', f'answer {shape(got)!r:.200}')
         snapshot = result.get('snapshot_id', 'none')
         field = find(result, 'AXTextField')
         refusals = [({'action': 'press', 'element_id': '999'}, 'element_gone', 'an element the snapshot lacks'),
@@ -1062,6 +1069,10 @@ def window_checks(exe, checks, trusted):
     checks.expect(status == 0, 'control window session exit', '')
     recorded = [l for l in helper.stderr if b'recorded input' in l]
     checks.expect(recorded == [], 'nothing reached the point of posting input', f'{len(recorded)} recorded')
+    raised = [l for l in helper.stderr if b'recorded raise' in l]
+    checks.expect(len(raised) == 7 and all(f'pid={pid} window={wid}'.encode() in l for l in raised),
+                  'each action that needs the front raised the window first, the press and the six of the refusals',
+                  f'{len(raised)} raises recorded')
     problem = win.validate.check(helper.transcript, win.SPEC)
     checks.expect(problem is None, 'control window session validate.check', problem)
 

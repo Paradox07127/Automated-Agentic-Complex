@@ -381,7 +381,7 @@ final class ControlTests: XCTestCase {
     }
 
     func testClickIsADownAndAnUpAtThePointWithTheMarker() throws {
-        let events = try XCTUnwrap(ControlInput.events("click", at: CGPoint(x: 112.5, y: 90)))
+        let events = try XCTUnwrap(ControlInput.events("click", at: CGPoint(x: 112.5, y: 90), window: 7, origin: .zero))
         XCTAssertEqual(events.map(\.type), [.leftMouseDown, .leftMouseUp])
         for event in events {
             XCTAssertEqual(event.location, CGPoint(x: 112.5, y: 90))
@@ -389,9 +389,86 @@ final class ControlTests: XCTestCase {
         }
     }
 
+    func testMouseEventsCarryTheirWindowAndTheirPointInIt() throws {
+        typealias Getter = @convention(c) (CGEvent) -> CGPoint
+        let location = try XCTUnwrap(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventGetWindowLocation"))
+        let windowLocation = unsafeBitCast(location, to: Getter.self)
+        let point = CGPoint(x: 130, y: 90), origin = CGPoint(x: 100, y: 50)
+        var events: [CGEvent] = []
+        for action in ["click", "right_click", "double_click", "scroll"] {
+            events += try XCTUnwrap(ControlInput.events(action, at: point, deltaY: 5, window: 4321, origin: origin))
+        }
+        events += try XCTUnwrap(ControlInput.drag(from: point, to: point, window: 4321, origin: origin))
+        for event in events {
+            XCTAssertEqual(event.getIntegerValueField(ControlInput.windowNumberField), 4321, "\(event.type)")
+            XCTAssertEqual(windowLocation(event), CGPoint(x: 30, y: 40), "\(event.type)")
+        }
+    }
+
+    /// `Foreground` with `inFront` answering `front` (given how many raises were made) and raises counted.
+    private func foreground(wait: TimeInterval = 1, front: @escaping (Int) -> Bool, _ body: (() -> Int) -> Void) {
+        let was = (Foreground.inFront, Foreground.raise, Foreground.wait)
+        defer { (Foreground.inFront, Foreground.raise, Foreground.wait) = was }
+        var raised = 0
+        Foreground.inFront = { _, _ in front(raised) }
+        Foreground.raise = { _, _ in raised += 1 }
+        Foreground.wait = wait
+        body { raised }
+    }
+
+    func testAWindowInFrontIsActedOnWithoutARaise() {
+        foreground(front: { _ in true }) { raised in
+            XCTAssertTrue(Foreground.bring(target, element))
+            XCTAssertEqual(raised(), 0)
+        }
+    }
+
+    func testAWindowBehindIsRaisedOnceAndActedOnOnceInFront() {
+        foreground(front: { $0 > 0 }) { raised in
+            XCTAssertTrue(Foreground.bring(target, element))
+            XCTAssertEqual(raised(), 1)
+        }
+    }
+
+    func testAWindowThatStaysBehindIsRefusedAfterTheWait() {
+        foreground(wait: 0.1, front: { _ in false }) { raised in
+            let start = Date()
+            XCTAssertFalse(Foreground.bring(target, element))
+            XCTAssertEqual(raised(), 1)
+            XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.1)
+        }
+    }
+
+    func testRecordingRaisesNothing() {
+        let was = ControlInput.record
+        ControlInput.record = true
+        defer { ControlInput.record = was }
+        foreground(front: { _ in false }) { raised in
+            XCTAssertFalse(Foreground.bring(target, element))
+            XCTAssertEqual(raised(), 0)
+        }
+    }
+
+    func testOnlyAComboBoxThatConfirmsIsConfirmedOnceItsValueIsSet() {
+        XCTAssertTrue(Control.confirms(role: "AXComboBox", actions: ["AXConfirm", "AXShowMenu"]))
+        XCTAssertFalse(Control.confirms(role: "AXComboBox", actions: ["AXShowMenu"]))
+        XCTAssertFalse(Control.confirms(role: "AXTextField", actions: ["AXConfirm"]))
+        XCTAssertFalse(Control.confirms(role: "AXTextArea", actions: ["AXConfirm"]))
+        XCTAssertFalse(Control.confirms(role: nil, actions: ["AXConfirm"]))
+    }
+
+    func testAKeyForAnElementNeedsTheFocusOnItOrInsideIt() {
+        let editor = Fake(TreeNode(role: "AXTextField")), field = Fake(TreeNode(role: "AXComboBox"), [editor])
+        let other = Fake(TreeNode(role: "AXTextArea"))
+        XCTAssertEqual(Control.line(of: field, in: [field: 0], parent: { $0.parent }), 0)
+        XCTAssertEqual(Control.line(of: editor, in: [field: 0], parent: { $0.parent }), 0)
+        XCTAssertNil(Control.line(of: other, in: [field: 0], parent: { $0.parent }))
+        XCTAssertNil(Control.line(of: nil, in: [field: 0], parent: { $0.parent }))
+    }
+
     func testScrollIsClampedToSixHundredAndMarked() throws {
         for (asked, sent) in [(5000, 600), (-5000, -600), (30, 30)] {
-            let events = try XCTUnwrap(ControlInput.events("scroll", at: CGPoint(x: 10, y: 20), deltaY: asked))
+            let events = try XCTUnwrap(ControlInput.events("scroll", at: CGPoint(x: 10, y: 20), deltaY: asked, window: 7, origin: .zero))
             XCTAssertEqual(events.map(\.type), [.scrollWheel])
             XCTAssertEqual(events[0].location, CGPoint(x: 10, y: 20))
             XCTAssertEqual(events[0].getIntegerValueField(.scrollWheelEventPointDeltaAxis1), Int64(sent))
@@ -404,7 +481,7 @@ final class ControlTests: XCTestCase {
         ControlInput.record = true
         defer { ControlInput.record = was }
         let before = ControlInput.recorded.count
-        ControlInput.post(try XCTUnwrap(ControlInput.events("click", at: CGPoint(x: -100000, y: -100000))), to: getpid())
+        ControlInput.post(try XCTUnwrap(ControlInput.events("click", at: CGPoint(x: -100000, y: -100000), window: 7, origin: .zero)), to: getpid())
         let recorded = ControlInput.recorded.dropFirst(before)
         XCTAssertEqual(recorded.map(\.type), [.leftMouseDown, .leftMouseUp])
         XCTAssertTrue(recorded.allSatisfy { $0.getIntegerValueField(.eventSourceUserData) == InputWatch.marker })
@@ -489,9 +566,9 @@ final class ControlTests: XCTestCase {
     }
 
     func testRightAndDoubleClicksAreDownsAndUpsAtThePointWithTheMarker() throws {
-        let right = try XCTUnwrap(ControlInput.events("right_click", at: CGPoint(x: 30, y: 40)))
+        let right = try XCTUnwrap(ControlInput.events("right_click", at: CGPoint(x: 30, y: 40), window: 7, origin: .zero))
         XCTAssertEqual(right.map(\.type), [.rightMouseDown, .rightMouseUp])
-        let double = try XCTUnwrap(ControlInput.events("double_click", at: CGPoint(x: 30, y: 40)))
+        let double = try XCTUnwrap(ControlInput.events("double_click", at: CGPoint(x: 30, y: 40), window: 7, origin: .zero))
         XCTAssertEqual(double.map(\.type), [.leftMouseDown, .leftMouseUp, .leftMouseDown, .leftMouseUp])
         XCTAssertEqual(double.map { $0.getIntegerValueField(.mouseEventClickState) }, [1, 1, 2, 2])
         for event in right + double {
@@ -501,7 +578,7 @@ final class ControlTests: XCTestCase {
     }
 
     func testADragGoesDownMovesInStepsAndComesUpAtTheEnd() throws {
-        let events = try XCTUnwrap(ControlInput.drag(from: CGPoint(x: 10, y: 20), to: CGPoint(x: 90, y: 60)))
+        let events = try XCTUnwrap(ControlInput.drag(from: CGPoint(x: 10, y: 20), to: CGPoint(x: 90, y: 60), window: 7, origin: .zero))
         let steps = C12Ops.Limits.controlActDragSteps
         XCTAssertEqual(events.map(\.type), [.leftMouseDown] + Array(repeating: .leftMouseDragged, count: steps) + [.leftMouseUp])
         XCTAssertEqual(events.first?.location, CGPoint(x: 10, y: 20))

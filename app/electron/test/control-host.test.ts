@@ -87,7 +87,8 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
       const text = p.include_text === true;
       return ok({ snapshot_id: `o-t-${observed}`, target: { pid: p.pid, app_id: 'com.apple.TextEdit', window_id: p.window_id,
         bounds: WINDOWS[0].bounds, launched_at: 1000 },
-      tree: text ? 'e0 window notes.txt\n\te1 text field To = write to a@b.com' : 'e0 window\n\te1 text field',
+      // Against a previous snapshot the window has not changed.
+      tree: typeof p.previous === 'string' ? '' : text ? 'e0 window notes.txt\n\te1 text field To = write to a@b.com' : 'e0 window\n\te1 text field',
       mode: typeof p.previous === 'string' ? 'diff' : 'full', lines: 2, truncated: false,
       elements: [
         { element_id: 'e0', role: 'AXWindow', native_role: 'AXWindow', enabled: true, actions: [] },
@@ -305,7 +306,7 @@ test('observe passes the last live snapshot as previous and returns the helper\'
     const r = await h.ask('desktop_observe', TARGET);
     assert.deepEqual(h.sent('control.observe')[1][1], { pid: 702, window_id: 640, include_text: false, include_image: false, previous: first });
     assert.deepEqual(r.result, { snapshot_id: 'o-t-2', target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640,
-      process_generation: 1000, bounds: WINDOWS[0].bounds }, tree: 'e0 window\n\te1 text field', mode: 'diff', lines: 2, truncated: false,
+      process_generation: 1000, bounds: WINDOWS[0].bounds }, tree: '', mode: 'diff', lines: 2, truncated: false,
     elements: [{ element_id: 'e0', role: 'AXWindow', enabled: true, actions: [] },
       { element_id: 'e1', role: 'AXTextField', enabled: true, bounds: { x: 10, y: 10, width: 100, height: 20 }, actions: ['AXPress'] }],
     focused: 'e1', selected_text: null, pointer: null, expires_in_s: 60 });
@@ -343,14 +344,15 @@ test('act: an old snapshot is stale after an action, and the next act goes on th
   } finally { h.cleanup(); }
 });
 
-/** A `control.observe` that answers `trees` in turn (the last one again once they run out), each as a diff. */
-const scripted = (trees: string[]) => {
+/** A `control.observe` that answers `trees` in turn (the last one again once they run out), each as a diff, or whole when
+ *  `truncated`. */
+const scripted = (trees: string[], truncated = false) => {
   let n = 0;
   return (p: Record<string, unknown>) => {
     n += 1;
     return ok({ snapshot_id: `o-s-${n}`, target: { pid: p.pid, app_id: 'com.apple.TextEdit', window_id: p.window_id, bounds: WINDOWS[0].bounds,
-      launched_at: 1000 }, tree: trees[Math.min(n, trees.length) - 1], mode: typeof p.previous === 'string' ? 'diff' : 'full', lines: 3,
-    truncated: false, elements: [{ element_id: '2', role: 'AXButton', native_role: 'AXButton', enabled: true, actions: ['AXPress'] }],
+      launched_at: 1000 }, tree: trees[Math.min(n, trees.length) - 1], mode: typeof p.previous === 'string' && !truncated ? 'diff' : 'full',
+    lines: 3, truncated, elements: [{ element_id: '2', role: 'AXButton', native_role: 'AXButton', enabled: true, actions: ['AXPress'] }],
     focused: '2', selected_text: null, pointer: null });
   };
 };
@@ -373,6 +375,32 @@ test('act: the window is read again until two reads in a row match; the act retu
     assert.equal('requires_fresh_observation' in r.result!, false);
     // The returned snapshot is the live one: an act on it needs no observation first.
     assert.ok((await h.ask('desktop_act', { snapshot_id: 'o-s-3', action: 'press', element_id: '2' })).result);
+  } finally { h.cleanup(); }
+});
+
+test('act: a window that changed against the snapshot acted on makes the effect confirmed, though the helper could not tell', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe({ ...TARGET, include_text: true });
+    h.helper['control.observe'] = scripted(['~\t\t19 check box bold, Value: 1']);
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.deepEqual([r.result?.effect, r.result?.verified, r.result?.tree], ['confirmed', true, '~\t\t19 check box bold, Value: 1']);
+  } finally { h.cleanup(); }
+});
+
+test('act: without a change in the window or the helper\'s confirmation the effect is unverifiable', async () => {
+  const h = await setup();
+  try {
+    let id = await h.observe();
+    h.helper['control.observe'] = scripted(['']);
+    let r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.deepEqual([r.result?.effect, r.result?.verified, r.result?.mode], ['unverifiable', false, 'diff']);
+    await h.advance(1000);
+    // A truncated window is read back whole: no diff tells whether it changed.
+    h.helper['control.observe'] = scripted(['e0 window\n\te1 text field'], true);
+    id = await h.observe();
+    r = await h.ask('desktop_act', { snapshot_id: id, action: 'press', element_id: '2' });
+    assert.deepEqual([r.result?.effect, r.result?.mode], ['unverifiable', 'full']);
   } finally { h.cleanup(); }
 });
 

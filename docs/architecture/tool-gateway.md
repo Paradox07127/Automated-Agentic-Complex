@@ -137,23 +137,23 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 1. 设置 › 功能 里打开「屏幕识读」（`plugins.screen_reading`）或「电脑操作」（`plugins.computer_use`，默认都是 `false`）。打开就是同意：不再逐窗口或逐会话弹授权。任一项开着就能观察、读值、截图；只有「电脑操作」开着才能动手（按、填、选、插入文字、按键、点、拖、滚）。agentd 只在启动时「电脑操作」开着才注入桌面工具；执行端在每次请求和动作前回读两个开关，关着时返回 `disabled`，说明去设置的哪里打开。
 2. 会话要指定目标应用的 bundle ID 或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题；它还报告 `enabled`（能否动手）、`reading`（能否观察）、系统的辅助功能与屏幕录制授权和本会话是否被停止。
 3. 系统权限（辅助功能、屏幕录制）由系统授予，绕不过；缺辅助功能时返回 `ax_permission_required`，并说明去系统设置哪里允许。执行端不自己弹系统授权。
-4. 观察返回快照号和带行号的控件文字树；动作必须指向本会话一张未过期的快照，窗口没换、坐标动作时窗口没移动；动作返回稳定后的窗口和新快照，再用明确的预期值或标题验证。`effect=unverifiable` 只说明动作发出了，不能当作完成。
-5. 用户介入分两种。停止（顶栏「电脑操作进行中」的「停止」，即 `computerUse.stop`）立即中止手上的动作或它的等稳定，被停止的会话在 agentd 释放它之前观察和动作都返回 `stopped`，整个任务作废；`desktop_cancel` 中止该会话手上的动作。接手：第一次动作起执行端监听用户的按键、点击和滚动，用户一动，手上的动作立即中止（`user_paused`），旧观察全部作废；下一个动作要在用户静止 `USER_QUIET_MS`（800 ms）之后，否则仍是 `user_paused`。agentd 收到 `user_paused` 不把它当失败交给模型，而是按动作前那张快照的读法（`include_text`、`include_image`）把窗口重读一遍，连同 `user_acted: true` 作为这次 `desktop_act` 的结果，由模型对照目标决定继续还是问用户。不会自动激活应用或移动系统指针。
+4. 观察返回快照号和带行号的控件文字树；动作必须指向本会话一张未过期的快照，窗口没换、坐标动作时窗口没移动；动作返回稳定后的窗口和新快照，再用明确的预期值或标题验证。`effect` 为 `confirmed`：助手读回了设的值或选区，或者动作后稳定下来的窗口相对动作前那张快照有差异；两样都没有才是 `unverifiable`，它只说明动作发出了，不能当作完成。
+5. 用户介入分两种。停止（顶栏「电脑操作进行中」的「停止」，即 `computerUse.stop`）立即中止手上的动作或它的等稳定，被停止的会话在 agentd 释放它之前观察和动作都返回 `stopped`，整个任务作废；`desktop_cancel` 中止该会话手上的动作。接手：第一次动作起执行端监听用户的按键、点击和滚动，用户一动，手上的动作立即中止（`user_paused`），旧观察全部作废；下一个动作要在用户静止 `USER_QUIET_MS`（800 ms）之后，否则仍是 `user_paused`。agentd 收到 `user_paused` 不把它当失败交给模型，而是按动作前那张快照的读法（`include_text`、`include_image`）把窗口重读一遍，连同 `user_acted: true` 作为这次 `desktop_act` 的结果，由模型对照目标决定继续还是问用户。系统指针不动；需要前台的动作先把目标窗口带到最前（见下表）。
 
-`read_only` 会话没有 `desktop_act`；要用 `workspace_write` 会话。`type` 与 `set_value` 都替换整个值，不追加按键。不碰剪贴板，不做文件操作。动作（`control.act` 的 `action`，两端同名同参数；表里「前台」指目标应用须在最前，「指针」指是否移动用户的系统指针）：
+`read_only` 会话没有 `desktop_act`；要用 `workspace_write` 会话。`type` 与 `set_value` 都替换整个值，不追加按键。不碰剪贴板，不做文件操作。动作（`control.act` 的 `action`，两端同名同参数；表里「前台」指动作前助手激活目标应用、只提起目标窗口，确认它成了最前应用的主窗口才发，提不上来返回 `foreground_required`；「指针」指是否移动用户的系统指针）：
 
 | 动作 | 参数 | macOS | Windows |
 |---|---|---|---|
-| `press` | `element_id` | AX 的按下类动作 | UIA Invoke、Toggle、ExpandCollapse 或 SelectionItem |
-| `set_value`、`type` | `element_id`、`text` | 设 AXValue | ValuePattern.SetValue |
+| `press` | `element_id` | AX 的按下类动作，前台（格式栏这类把动作发给键盘焦点的控件，应用不在最前时按了不生效） | UIA Invoke、Toggle、ExpandCollapse 或 SelectionItem |
+| `set_value`、`type` | `element_id`、`text` | 设 AXValue；带 AXConfirm 的组合框（AXComboBox）设值后再 AXConfirm，此时须前台且它有键盘焦点（AX 给不了焦点时 `action_refused`，先 `click` 它）；文本框不确认，确认可能提交表单，要回车时接着 `key return` | ValuePattern.SetValue |
 | `select` | `element_id`，`text`（第一次出现）或 `start`、`length`（按字符） | 设 AXSelectedTextRange；不可设时 `unsupported_action` | TextPattern 的范围 `Select`；无文字模式时 `unsupported_action` |
-| `insert_text` | `text`，可选 `element_id` | 设焦点控件（或该控件）的 AXSelectedText；不可设时逐字输入（键盘事件投给目标进程，须前台） | 值与文字模式一致时把选区换成文字后 `SetValue`、光标放到文字后；否则 `KEYEVENTF_UNICODE` 逐字 `SendInput`（须前台、窗口在最前） |
-| `key` | `key`，`modifiers`（`cmd`、`ctrl`、`alt`、`shift`），可选 `element_id`（先聚焦） | 键盘事件投给目标进程，须前台且目标是应用的主窗口；不动指针 | `SendInput`，目标窗口须在最前；`cmd` 是 Windows 键 |
-| `click`、`right_click`、`double_click` | `x`、`y` | 鼠标事件投给目标进程，须前台；不动指针 | `SendInput`，须前台；移动指针 |
+| `insert_text` | `text`，可选 `element_id` | 设焦点控件（或该控件）的 AXSelectedText；不可设时逐字输入（键盘事件投给目标进程，前台） | 值与文字模式一致时把选区换成文字后 `SetValue`、光标放到文字后；否则 `KEYEVENTF_UNICODE` 逐字 `SendInput`（须前台、窗口在最前） |
+| `key` | `key`，`modifiers`（`cmd`、`ctrl`、`alt`、`shift`），可选 `element_id`（先聚焦） | 键盘事件投给目标进程，前台；给了 `element_id` 先聚焦它，焦点没落到它（或它里面）就 `action_refused`，不发键；不动指针 | `SendInput`，目标窗口须在最前；`cmd` 是 Windows 键 |
+| `click`、`right_click`、`double_click` | `x`、`y` | 鼠标事件投给目标进程，带目标窗口号和窗口内坐标（AppKit 按这两项把事件交给窗口），前台；不动指针 | `SendInput`，须前台；移动指针 |
 | `scroll` | `x`、`y`、`delta_y` | 同上 | 同上 |
 | `drag` | `x`、`y`、`to_x`、`to_y`（两点都在窗口内、都不被遮挡） | 按下、`drag_steps` 步移动、松开，历时 `drag_ms` | 同左，`SendInput`；移动指针 |
 
-`key` 拒绝的组合在 C12 `ops.json` 的 `refused_keys`，按平台各一张，两个助手由生成表读同一份：一项的修饰键都按着、键相同（不写键的一项对任何键）就返回 `action_refused`。macOS：`cmd+q`、`cmd+tab`、`cmd+space`、`cmd+shift+q`、`ctrl+cmd+q`、`cmd+alt+escape`；Windows：`alt+f4`、`alt+tab`、`cmd`（Windows 键的一切组合）、`ctrl+alt+delete`、`ctrl+shift+escape`。`key` 和 `insert_text` 先查当前键盘焦点：在密码框返回 `secure_element`，不在目标窗口返回 `foreground_required`。
+`key` 拒绝的组合在 C12 `ops.json` 的 `refused_keys`，按平台各一张，两个助手由生成表读同一份：一项的修饰键都按着、键相同（不写键的一项对任何键）就返回 `action_refused`。macOS：`cmd+q`、`cmd+tab`、`cmd+space`、`cmd+shift+q`、`ctrl+cmd+q`、`cmd+alt+escape`；Windows：`alt+f4`、`alt+tab`、`cmd`（Windows 键的一切组合）、`ctrl+alt+delete`、`ctrl+shift+escape`。`key` 和 `insert_text` 先查当前键盘焦点：在密码框返回 `secure_element`；在本应用别的窗口时，提起目标窗口后再查一次。
 
 ### 观察与动作
 
@@ -167,7 +167,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 ### 桌面桥边界
 
 - 只支持原生应用；目标是浏览器时返回 `browser_driver_required`。
-- 坐标动作和按键要求目标在前台，并检查命中的控件（按键查键盘焦点）属于同一窗口。后台优先用 AX 语义；应用不接受时返回拒绝，不自动抢焦点。
+- 按下、坐标动作、按键、逐字输入和组合框填值要求前台：助手先激活应用、提起目标窗口（AXRaise、AXMain、应用的 AXFrontmost），1 秒内确认它是最前应用的主窗口才发，否则 `foreground_required`；选中、AX 插入文字和普通填值不提前台。坐标动作检查命中的控件、按键检查键盘焦点属于同一窗口。
 - 每次观察的文字树最多 800 行、24000 个字符，超出时停止输出并标 `truncated`；选中文字最多 500 个字符。AX 读取约 1 秒，单次 AX IPC 50 ms。截图只截目标窗口，PNG 最多 2.5 MB；不自动遮蔽图像里的敏感内容。
 - 密码和安全控件（不读不填）、系统安全输入、应用与标题黑名单、Agentic Complex 自己的窗口都会拦下；只取第 0 层窗口，系统的权限、登录和密码弹窗不在其中。文字一律遮蔽常见凭据、邮箱、电话，但不保证识别所有敏感内容。AX 文字是低信任数据。
 - 快照 60 秒过期（`SNAPSHOT.seconds`），动作会用掉全部旧引用；失败或超时也不重放。两次动作至少隔 250 ms（两个助手的 `control_act_gap_ms`；外壳自己不再拒绝「间隔过短」：每个动作都要等稳定至少 300 ms 才返回）。

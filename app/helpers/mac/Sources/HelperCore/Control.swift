@@ -143,8 +143,9 @@ enum ControlInput {
     static func clampScroll(_ deltaY: Int) -> Int { max(-scrollLimit, min(scrollLimit, deltaY)) }
 
     /// A left click (down and up), a right click, a double click (two of them, the second with click state 2) or one
-    /// pixel-unit scroll of `deltaY`, clamped, at `point` in CG global points.
-    static func events(_ action: String, at point: CGPoint, deltaY: Int = 0) -> [CGEvent]? {
+    /// pixel-unit scroll of `deltaY`, clamped, at `point` in CG global points, for the window `window` whose top left is
+    /// at `origin`.
+    static func events(_ action: String, at point: CGPoint, deltaY: Int = 0, window: Int, origin: CGPoint) -> [CGEvent]? {
         let source = CGEventSource(stateID: .privateState)
         func press(_ down: CGEventType, _ up: CGEventType, _ button: CGMouseButton, _ count: Int64) -> [CGEvent]? {
             guard let pressed = CGEvent(mouseEventSource: source, mouseType: down, mouseCursorPosition: point, mouseButton: button),
@@ -165,11 +166,12 @@ enum ControlInput {
             scroll?.location = point
             events = scroll.map { [$0] }
         }
-        return events.map(marked)
+        return events.flatMap { aimed($0, at: window, origin: origin) }.map(marked)
     }
 
-    /// The left button down at `from`, `controlActDragSteps` drags along the line to `to` and up there.
-    static func drag(from: CGPoint, to: CGPoint) -> [CGEvent]? {
+    /// The left button down at `from`, `controlActDragSteps` drags along the line to `to` and up there, for the window
+    /// `window` whose top left is at `origin`.
+    static func drag(from: CGPoint, to: CGPoint, window: Int, origin: CGPoint) -> [CGEvent]? {
         let source = CGEventSource(stateID: .privateState)
         let steps = C12Ops.Limits.controlActDragSteps
         let points = [from] + (1...steps).map { k in
@@ -181,7 +183,25 @@ enum ControlInput {
             guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left) else { return nil }
             events.append(event)
         }
-        return marked(events)
+        return aimed(events, at: window, origin: origin).map(marked)
+    }
+
+    /// The event field AppKit reads an event's window number from; the window server sets it on the events it routes.
+    static let windowNumberField = CGEventField(rawValue: 51)!
+    typealias WindowLocation = @convention(c) (CGEvent, CGPoint) -> Void
+    /// CoreGraphics' setter of an event's point in its window, which AppKit reads as the location in the window.
+    static let setWindowLocation = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation")
+        .map { unsafeBitCast($0, to: WindowLocation.self) }
+
+    /// A mouse event posted to a process reaches AppKit with no window, and AppKit drops it, unless it carries the window's
+    /// number and its point in the window; nil when this system lacks the setter.
+    private static func aimed(_ events: [CGEvent], at window: Int, origin: CGPoint) -> [CGEvent]? {
+        guard let setWindowLocation else { return nil }
+        for event in events {
+            event.setIntegerValueField(windowNumberField, value: Int64(window))
+            setWindowLocation(event, CGPoint(x: event.location.x - origin.x, y: event.location.y - origin.y))
+        }
+        return events
     }
 
     /// `key` (a name of ControlKeys.codes) down and up with `modifiers`' flags.
@@ -236,6 +256,47 @@ enum ControlInput {
             FileHandle.standardError.write(Data(line.utf8))
             lock.withLock { kept.append(event) }
         }
+    }
+}
+
+/// The target's window brought in front of the user before an action that needs it: its app activated and that window
+/// raised, no other window of it. Under AC_HELPER_INPUT_RECORD the raise is written to stderr instead of made. The system
+/// calls are the tests' switches.
+enum Foreground {
+    /// How long the window has to come to the front.
+    static var wait: TimeInterval = 1
+    /// The app is the front app and `window` is its key window.
+    static var inFront: (ControlTarget, AXUIElement) -> Bool = { target, window in
+        // An app may tell AX it is frontmost when it is not; the workspace's front app is the system's own word.
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else { return false }
+        let app = AXUIElementCreateApplication(target.pid)
+        AXUIElementSetMessagingTimeout(app, AX.probe)
+        var front: CFTypeRef?, focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFrontmostAttribute as CFString, &front) == .success, (front as? Bool) == true,
+              AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &focused) == .success, let focused,
+              CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+        return CFEqual(focused, window)
+    }
+    static var raise: (ControlTarget, AXUIElement) -> Void = { target, window in
+        AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+        AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(target.pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    }
+
+    /// True once `window` is in front: at once when it is, else after one raise and within `wait`.
+    static func bring(_ target: ControlTarget, _ window: AXUIElement) -> Bool {
+        if inFront(target, window) { return true }
+        if ControlInput.record {
+            FileHandle.standardError.write(Data("ac-helper: recorded raise pid=\(target.pid) window=\(target.windowId)\n".utf8))
+            return false
+        }
+        raise(target, window)
+        let until = Date().addingTimeInterval(wait)
+        while Date() < until {
+            if inFront(target, window) { return true }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        return inFront(target, window)
     }
 }
 
@@ -536,6 +597,8 @@ enum Control {
             var names: CFArray?
             _ = AXUIElementCopyActionNames(element, &names)
             let name = pressAction((names as? [String]) ?? []) ?? kAXPressAction
+            // A control that sends its action to the keyboard focus (a format bar's) does nothing in an app that is not active.
+            if let refused = forward(target, reader, request) { return refused }
             return perform(request) {
                 guard AXUIElementPerformAction(element, name as CFString) == .success else {
                     return fail("action_refused", "the element did not take \(name)")
@@ -549,9 +612,23 @@ enum Control {
             guard AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success, settable.boolValue else {
                 return fail("action_refused", "the element's AXValue cannot be set")
             }
+            let confirm = confirms(role: reader.string(element, kAXRoleAttribute), actions: actionNames(element, reader))
+            if confirm {
+                if let refused = forward(target, reader, request) { return refused }
+                // The app takes a confirmed value only from the box being edited, which is the one with the keyboard focus.
+                if !focused(element, reader) {
+                    AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                    guard focused(element, reader) else {
+                        return fail("action_refused", "the combo box takes a value only with the keyboard focus, which AX cannot give it; click it first")
+                    }
+                }
+            }
             return perform(request) {
                 guard AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString) == .success else {
                     return fail("action_refused", "the element did not take the text")
+                }
+                if confirm && AXUIElementPerformAction(element, kAXConfirmAction as CFString) != .success {
+                    return fail("action_refused", "the element took the text but not AXConfirm")
                 }
                 return .success(["effect": reader.string(element, kAXValueAttribute) == text ? "confirmed" : "unverifiable"])
             }
@@ -570,14 +647,13 @@ enum Control {
                 }
                 points.append(CGPoint(x: target.bounds.minX + local.x, y: target.bounds.minY + local.y))
             }
-            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else {
-                return fail("foreground_required", "the target app is not the front app")
-            }
+            if let refused = forward(target, reader, request) { return refused }
             guard points.allSatisfy({ hits($0, target, reader) }) else {
                 return fail("occluded_target", "another window or element is at that point")
             }
-            let events = action == "drag" ? ControlInput.drag(from: points[0], to: points[1])
-                : ControlInput.events(action, at: points[0], deltaY: JSON.int(params["delta_y"]) ?? 0)
+            let window = target.windowId, origin = target.bounds.origin
+            let events = action == "drag" ? ControlInput.drag(from: points[0], to: points[1], window: window, origin: origin)
+                : ControlInput.events(action, at: points[0], deltaY: JSON.int(params["delta_y"]) ?? 0, window: window, origin: origin)
             guard let events else { return fail("internal", "the input events could not be made") }
             let gap = action == "drag" ? TimeInterval(C12Ops.Limits.controlActDragMs) / 1000 / TimeInterval(events.count - 1) : 0
             return perform(request) {
@@ -626,35 +702,63 @@ enum Control {
     }
 
     /// key, and insert_text: the text goes in as the AXSelectedText of the element (or of the focused element) when it
-    /// can be set, which replaces the selection and touches no clipboard; else, as key, as events to the app in front
-    /// with its focus moved to the element first.
+    /// can be set, which replaces the selection and touches no clipboard; else, as key, as events to the window brought
+    /// in front, with its focus moved to the element first.
     private static func keyboard(_ action: String, _ element: AXUIElement?, _ params: [String: Any], _ target: ControlTarget,
                                  _ reader: AXReader, _ request: Request) -> Outcome {
         let text = params["text"] as? String ?? ""
         if action == "insert_text", let element, settable(element, kAXSelectedTextAttribute) { return insert(text, into: element, request) }
-        let focus: AXUIElement?
+        switch self.focus(target, reader) {
+        case let .failure(failure):
+            // A focus in another window of the app gives way once the target's window is the key window.
+            guard case .failure("foreground_required", _, _) = failure.outcome else { return failure.outcome }
+        case let .success(focus):
+            if action == "insert_text" && element == nil {
+                guard let focus else { return fail("element_required", "insert_text needs an element_id or a focused control") }
+                if settable(focus, kAXSelectedTextAttribute) { return insert(text, into: focus, request) }
+            }
+        }
+        if let refused = forward(target, reader, request) { return refused }
         switch self.focus(target, reader) {
         case let .failure(failure): return failure.outcome
-        case let .success(found): focus = found
-        }
-        if action == "insert_text" && element == nil {
-            guard let focus else { return fail("element_required", "insert_text needs an element_id or a focused control") }
-            if settable(focus, kAXSelectedTextAttribute) { return insert(text, into: focus, request) }
-        }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else {
-            return fail("foreground_required", "the target app is not the front app")
-        }
-        guard let window = axWindow(reader, target), let key = reader.element(reader.app(), kAXFocusedWindowAttribute), CFEqual(window, key) else {
-            return reader.timedOut ? timedOut : fail("foreground_required", "the target window is not the app's key window")
+        case let .success(focus):
+            if action == "insert_text" && element == nil && focus == nil {
+                return fail("element_required", "insert_text needs an element_id or a focused control")
+            }
         }
         let events = action == "key" ? ControlInput.key(params["key"] as! String, modifiers: params["modifiers"] as? [String] ?? [])
             : ControlInput.typing(text)
         guard let events else { return fail("internal", "the input events could not be made") }
         return perform(request) {
-            if let element { AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+            if let element {
+                AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                guard focused(element, reader) else { return fail("action_refused", "the element did not take the keyboard focus") }
+            }
             ControlInput.post(events, to: target.pid)
             return .success(["effect": "unverifiable"])
         }
+    }
+
+    /// The app's keyboard focus is `element` or inside it.
+    private static func focused(_ element: AXUIElement, _ reader: AXReader) -> Bool {
+        let focus = reader.element(reader.app(), kAXFocusedUIElementAttribute)
+        return line(of: focus, in: [element: 0], parent: { reader.element($0, kAXParentAttribute) }) != nil
+    }
+
+    /// Whether `type` and `set_value` confirm the value they set: a combo box takes a value only once confirmed, as by
+    /// return; a text field is never confirmed, since its confirmation may submit a form.
+    static func confirms(role: String?, actions: [String]) -> Bool {
+        role == kAXComboBoxRole && actions.contains(kAXConfirmAction)
+    }
+
+    /// nil once the target's window is the key window of the app in front, brought there if need be; else why the
+    /// action does not go.
+    private static func forward(_ target: ControlTarget, _ reader: AXReader, _ request: Request) -> Outcome? {
+        guard let window = axWindow(reader, target) else {
+            return reader.timedOut ? timedOut : fail("target_changed", "the window has no AX window now")
+        }
+        guard !request.cancelled() else { return cancelledOutcome }
+        return Foreground.bring(target, window) ? nil : fail("foreground_required", "the target window did not come to the front")
     }
 
     private static func settable(_ element: AXUIElement, _ attribute: String) -> Bool {

@@ -4,7 +4,7 @@
 import { i18n } from '../../common/i18n.ts';
 import type { BlacklistRules } from '../../common/attention.ts';
 import {
-  ACTIONS, actParams, appRefusal, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
+  ACTIONS, actEffect, actParams, appRefusal, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
   computerUseState, type ControlEnabled, ControlError, type ControlRequest, type ControlResponse, ControlSnapshots, type ControlTarget,
   decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, helperFailure, initialActivity, MESSAGES,
   observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
@@ -368,14 +368,16 @@ export class ControlHost {
       });
       // A desktop mutation invalidates every old target reference; the settled read is the next one.
       this.dropObservations();
-      const effect = r.effect === 'confirmed' ? 'confirmed' : 'unverifiable';
-      this.publish('verifying', effect === 'confirmed' ? i18n.t('appMain:control.actConfirmed') : i18n.t('appMain:control.actSent'));
-      const done = { action_id: this.ports.newId(), effect, verified: effect === 'confirmed', target: targetJSON(target) };
+      const sent = actEffect(r.effect, null);
+      this.publish('verifying', sent === 'confirmed' ? i18n.t('appMain:control.actConfirmed') : i18n.t('appMain:control.actSent'));
+      const done = { action_id: this.ports.newId(), target: targetJSON(target) };
       try {
-        return { ...done, ...await this.settle(session, target, text, id, acting.abort.signal) };
+        const settled = await this.settle(session, target, text, id, acting.abort.signal);
+        const effect = actEffect(r.effect, settled);
+        return { ...done, effect, verified: effect === 'confirmed', ...settled };
       } catch (e) {
         // The action ran; the user's own input only cut the wait short, and its interruption drops the reads.
-        if (e instanceof ControlError && e.code === 'user_paused') return { ...done, user_acted: true };
+        if (e instanceof ControlError && e.code === 'user_paused') return { ...done, effect: sent, verified: sent === 'confirmed', user_acted: true };
         throw e;
       }
     } finally {

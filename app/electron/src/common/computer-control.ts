@@ -204,6 +204,14 @@ export const WAIT_SECONDS = 180;
 export const TEXT_BYTES = 4096;
 export const DRIVER = 'endfield-native-ax-v1';
 
+/** An act's effect: `confirmed` when the helper confirmed it (a value or selection read back), or when the settled read of
+ *  the window is a non-empty diff against the snapshot acted on; else `unverifiable`. A whole tree (a truncated window) shows
+ *  no change. */
+export function actEffect(helper: unknown, settled: Record<string, unknown> | null): 'confirmed' | 'unverifiable' {
+  if (helper === 'confirmed') return 'confirmed';
+  return settled?.mode === 'diff' && typeof settled.tree === 'string' && settled.tree !== '' ? 'confirmed' : 'unverifiable';
+}
+
 /** `control.act`'s params for a checked `desktop_act`; throws the code a refusal before acting gives. */
 export function actParams(snapshotId: string, params: Record<string, unknown>, frame: Rect, elementKnown: boolean): Record<string, unknown> {
   const action = params.action;

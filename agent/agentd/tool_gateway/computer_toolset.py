@@ -36,7 +36,8 @@ TOOLS = [
     {'name': 'click', 'description': 'Left click once at a control (element_id) of the latest tree or a point (x, y) of the latest screenshot.',
      'input_schema': schema(POINT)},
     {'name': 'type', 'description': 'Replace the whole value of one text control from the latest tree with text. '
-        'It does not press keys or append.',
+        'It does not press keys or append. A combo box (such as a font size box) takes the value only while it has the '
+        'keyboard focus: click it first. In a field that waits for return, follow with key return.',
      'input_schema': schema({'element_id': ID, 'text': TEXT}, ('element_id', 'text'))},
     {'name': 'scroll', 'description': 'Scroll vertically at a control (element_id) of the latest tree or a point (x, y) of the latest screenshot.',
      'input_schema': schema({**POINT, 'direction': {'type': 'string', 'enum': ['up', 'down']},
