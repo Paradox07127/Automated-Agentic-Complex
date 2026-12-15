@@ -151,6 +151,36 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual((result['code'], result['result']), ('completed', 'The tab is open.'))
         self.assertEqual(self.session.results[-1], ('done', {'ok': True}))
 
+    def test_done_seen_by_the_stream_s_cancel_check_halfway_through_its_answer_is_no_error(self):
+        errors = []
+        class Checking(Session):
+            """Calls the stream's cancelled() before every bytecode of the done call, as the stream thread may."""
+            def stream(self, prompt, *, system_prompt, history, cancelled, tool_handler, run_id=None):
+                def check(code, offset):
+                    try:
+                        cancelled()
+                    except Exception as error:
+                        errors.append(error)
+                monitoring = sys.monitoring
+                monitoring.use_tool_id(monitoring.DEBUGGER_ID, 'done race')
+                monitoring.register_callback(monitoring.DEBUGGER_ID, monitoring.events.INSTRUCTION, check)
+                def handler(name, args):
+                    if name != 'done':
+                        return tool_handler(name, args)
+                    monitoring.set_local_events(monitoring.DEBUGGER_ID, tool_handler.__code__, monitoring.events.INSTRUCTION)
+                    try:
+                        return tool_handler(name, args)
+                    finally:
+                        monitoring.set_local_events(monitoring.DEBUGGER_ID, tool_handler.__code__, 0)
+                try:
+                    yield from super().stream(prompt, system_prompt=system_prompt, history=history, cancelled=cancelled,
+                                              tool_handler=handler)
+                finally:
+                    monitoring.register_callback(monitoring.DEBUGGER_ID, monitoring.events.INSTRUCTION, None)
+                    monitoring.free_tool_id(monitoring.DEBUGGER_ID)
+        result = self.run_task(('done', {'result': 'The tab is open.'}), kernel=Checking)
+        self.assertEqual((result['code'], errors), ('completed', []))
+
     def test_a_kernel_that_goes_on_after_done_is_cut_shortly_after(self):
         with patch.object(self.module(), 'DONE_LINGER', 0.05):
             result = self.run_task(('screenshot', {}), ('done', {'result': 'The tab is open.'}), loop=True, kernel=Transport)
@@ -176,8 +206,10 @@ class DesktopTaskTests(unittest.TestCase):
 
     def test_keys_right_and_double_clicks_drags_selections_and_inserted_text_map_to_bridge_actions(self):
         result = self.run_task(('screenshot', {}), ('key', {'key': 's', 'modifiers': ['cmd']}), ('right_click', {'element_id': 'e1'}),
-                               ('double_click', {'x': 200, 'y': 100}), ('drag', {'element_id': 'e0', 'to_x': 400, 'to_y': 300}),
-                               ('drag', {'x': 0, 'y': 0, 'to_x': 100, 'to_y': 50}), ('select', {'element_id': 'e1', 'text': 'hello'}),
+                               ('screenshot', {}), ('double_click', {'x': 200, 'y': 100}),
+                               ('screenshot', {}), ('drag', {'element_id': 'e0', 'to_x': 400, 'to_y': 300}),
+                               ('screenshot', {}), ('drag', {'x': 0, 'y': 0, 'to_x': 100, 'to_y': 50}),
+                               ('select', {'element_id': 'e1', 'text': 'hello'}),
                                ('select', {'element_id': 'e1', 'start': 0, 'length': 2}), ('insert_text', {'text': 'bread'}),
                                ('insert_text', {'element_id': 'e1', 'text': 'x'}), ('key', {'key': 'return', 'element_id': 'e1'}),
                                ('done', {'result': 'ok'}))
@@ -185,14 +217,14 @@ class DesktopTaskTests(unittest.TestCase):
         acts = [c[1] for c in self.bridge.calls if c[0] == 'desktop_act']
         self.assertEqual(acts, [{'snapshot_id': 's2', 'action': 'key', 'key': 's', 'modifiers': ['cmd']},
                                 {'snapshot_id': 's3', 'action': 'right_click', 'x': 150, 'y': 70},
-                                {'snapshot_id': 's4', 'action': 'double_click', 'x': 100, 'y': 50},
-                                {'snapshot_id': 's5', 'action': 'drag', 'x': 60, 'y': 35, 'to_x': 200, 'to_y': 150},
-                                {'snapshot_id': 's6', 'action': 'drag', 'x': 0, 'y': 0, 'to_x': 50, 'to_y': 25},
-                                {'snapshot_id': 's7', 'action': 'select', 'element_id': 'e1', 'text': 'hello'},
-                                {'snapshot_id': 's8', 'action': 'select', 'element_id': 'e1', 'start': 0, 'length': 2},
-                                {'snapshot_id': 's9', 'action': 'insert_text', 'text': 'bread'},
-                                {'snapshot_id': 's10', 'action': 'insert_text', 'element_id': 'e1', 'text': 'x'},
-                                {'snapshot_id': 's11', 'action': 'key', 'key': 'return', 'element_id': 'e1'}])
+                                {'snapshot_id': 's5', 'action': 'double_click', 'x': 100, 'y': 50},
+                                {'snapshot_id': 's7', 'action': 'drag', 'x': 60, 'y': 35, 'to_x': 200, 'to_y': 150},
+                                {'snapshot_id': 's9', 'action': 'drag', 'x': 0, 'y': 0, 'to_x': 50, 'to_y': 25},
+                                {'snapshot_id': 's10', 'action': 'select', 'element_id': 'e1', 'text': 'hello'},
+                                {'snapshot_id': 's11', 'action': 'select', 'element_id': 'e1', 'start': 0, 'length': 2},
+                                {'snapshot_id': 's12', 'action': 'insert_text', 'text': 'bread'},
+                                {'snapshot_id': 's13', 'action': 'insert_text', 'element_id': 'e1', 'text': 'x'},
+                                {'snapshot_id': 's14', 'action': 'key', 'key': 'return', 'element_id': 'e1'}])
 
     def test_the_run_starts_with_the_window_read_and_only_an_action_at_a_point_needs_a_screenshot(self):
         result = self.run_task(('press', {'element_id': 'e0'}), ('click', {'x': 1, 'y': 1}), ('screenshot', {}),
@@ -225,9 +257,16 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual(self.session.results[1][1], {'content': [{'type': 'text', 'text':
             'effect unverifiable\napp test.app | window 7 | snapshot s3 | focused e1 | pointer none | truncated no | diff yes\n'
             '~\t1 text field'}]})
-        # A click at x, y still maps through the last screenshot's size.
-        self.run_task(('screenshot', {}), ('press', {'element_id': 'e0'}), ('click', {'x': 400, 'y': 150}))
-        self.assertEqual(self.bridge.calls[3][1], {'snapshot_id': 's3', 'action': 'click', 'x': 200, 'y': 75})
+
+    def test_a_point_is_taken_only_against_the_screenshot_of_the_latest_snapshot(self):
+        result = self.run_task(('screenshot', {}), ('press', {'element_id': 'e0'}), ('click', {'x': 400, 'y': 150}),
+                               ('screenshot', {}), ('click', {'x': 400, 'y': 150}), ('done', {'result': 'x'}))
+        self.assertEqual(result['code'], 'completed')
+        self.assertEqual(self.session.results[2][1]['error']['code'], 'screenshot_required',
+                         "the act's settled window comes without an image")
+        self.assertEqual([c[0] for c in self.bridge.calls],
+                         ['desktop_observe', 'desktop_observe', 'desktop_act', 'desktop_observe', 'desktop_act'])
+        self.assertEqual(self.bridge.calls[4][1], {'snapshot_id': 's4', 'action': 'click', 'x': 200, 'y': 75})
 
     def test_the_user_s_own_input_comes_back_as_the_window_now_and_the_run_goes_on(self):
         bridge = Bridge()
@@ -248,7 +287,7 @@ class DesktopTaskTests(unittest.TestCase):
     def test_three_takeovers_in_a_row_end_the_run_and_an_ordinary_action_starts_the_count_again(self):
         bridge = Bridge()
         bridge.acted = {'user_acted': True}
-        click = ('click', {'x': 1, 'y': 1})
+        click = ('click', {'element_id': 'e0'})
         result = self.run_task(('screenshot', {}), click, click, click, click, bridge=bridge)
         self.assertEqual((result['code'], result['actions']), ('user_acted', 4))
         self.assertIn('mouse or keyboard', result['result'])

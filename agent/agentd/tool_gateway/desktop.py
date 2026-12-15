@@ -178,6 +178,8 @@ class DesktopLeases:
         try:
             if name == "desktop_show":
                 validate(name, args)
+                if not live():
+                    return tool_error("stopped" if is_current() else "run_cancelled")
                 shown = guide.show(args["snapshot_id"], args["element_id"], args["text"][:SHOW_TEXT], client=client)
                 return {"shown": True} if shown else tool_error("stale_snapshot")
             if name == "desktop_act" and guide is not None:

@@ -230,7 +230,7 @@ class SnapshotTests(unittest.TestCase):
             sent.append(method)
             return {'snapshot_id': f's{len(sent)}', 'target': {'pid': 7, 'window_id': 42}, 'tree': '1 checkbox 粗体',
                     'mode': 'full', 'lines': 1, 'truncated': False, 'elements': [{'element_id': '1', 'actions': ['AXPress']}],
-                    **({'effect': 'unverifiable'} if method == 'desktop_act' else {})}
+                    'expires_in_s': 60, **({'effect': 'unverifiable'} if method == 'desktop_act' else {})}
         leases = desktop.DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
         key = SessionKey('character', 'run-1', None)
         with patch.object(ComputerControlClient, '_exchange', exchange):
@@ -250,7 +250,7 @@ class SnapshotTests(unittest.TestCase):
             sent.append(params)
             return {'snapshot_id': f's{len(sent)}', 'target': {'bundle_id': 'test.app', 'pid': 7, 'window_id': 42},
                     'tree': '1 checkbox 粗体', 'mode': 'full' if params.get('fresh') or len(sent) == 1 else 'diff',
-                    'lines': 1, 'truncated': False, 'elements': []}
+                    'lines': 1, 'truncated': False, 'elements': [], 'expires_in_s': 60}
         leases = desktop.DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
         key = SessionKey('character', 'run-1', None)
         observe = {'target': {'pid': 7}, 'include_text': True}

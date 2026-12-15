@@ -68,10 +68,13 @@ class Window:
     def __init__(self, clock, *reads, inputs=()):
         self.clock, self.reads, self.reads_at, self.inputs = clock, list(reads), [], list(inputs)
         self.snapshots = {"s0": {"target": observed("s0")["target"], "elements": snapshot_elements(observed("s0")["elements"]),
-                                 "user_inputs": self.count(0)}}
+                                 "user_inputs": self.count(0), "tree": TREE}}
 
     def count(self, n):
         return self.inputs[min(n, len(self.inputs) - 1)] if self.inputs else None
+
+    def snapshot(self, snapshot_id):
+        return self.snapshots.get(snapshot_id)
 
     def call(self, method, params, *, timeout=None):
         assert (method, params) == ("desktop_observe", {"target": {"pid": 7, "window_id": 42}, "include_text": True,
@@ -135,7 +138,8 @@ class WaitUserTest(unittest.TestCase):
         result = self.wait(title, timeout_s=2, inputs=[5], active=lambda: True)  # the mouse only moves
         self.assertEqual((result["outcome"], result["element_id"], self.window.reads_at), ("timeout", "3", [0.7, 1.4]))
         result = self.wait(("-\t3 button Export\n+\t3 sheet Export as PDF", "diff"), inputs=[5])
-        self.assertEqual((result["outcome"], result["element_id"]), ("target", None), "a line gone leaves nothing to wait on")
+        self.assertEqual((result["outcome"], result["element_id"]), ("elsewhere", None),
+                         "a line gone leaves nothing to wait on, but the user did no step")
 
     def test_a_count_that_grew_reads_the_window_settle_after_not_at_the_next_poll(self):
         result = self.wait(("", "diff"), ("~\t3 button Export, Expanded", "diff"), inputs=[5, 6], active=lambda: False)
@@ -190,6 +194,40 @@ class WaitUserTest(unittest.TestCase):
         result = self.wait((TREE, "full"), (shifted, "full"))
         self.assertEqual((result["outcome"], result["element_id"]), ("elsewhere", "4"))
 
+    def test_the_first_whole_tree_is_compared_with_the_snapshot_waited_on(self):
+        changed = TREE.replace("4 text field Name", "4 text field Name, Value: Ann")
+        result = self.wait((changed, "full"), (changed, "full"), **{"element_id": "4"})
+        self.assertEqual((result["outcome"], result["element_id"], self.window.reads_at), ("target", "4", [0.7]))
+        shifted = TREE.replace("\t1 menu bar", "\t1 sheet Print\n\t2 menu bar").replace("\t2 button File", "\t3 button File") \
+            .replace("\t3 button Export", "\t4 button Export").replace("\t4 text", "\t5 text").replace("\t5 button", "\t6 button")
+        result = self.wait((shifted, "full"), (shifted, "full"))
+        self.assertEqual((result["outcome"], result["element_id"], self.window.reads_at), ("elsewhere", "4", [0.7]))
+
+    def test_the_tree_it_returns_holds_every_change_its_reads_saw_since_the_snapshot(self):
+        result = self.wait(("+\t1 sheet Print", "diff"), inputs=[5, 6])
+        self.assertEqual((result["outcome"], result["element_id"], result["snapshot_id"], result["mode"], result["tree"]),
+                         ("elsewhere", "4", "s2", "diff", "+\t1 sheet Print"), "the settling read found nothing new")
+        result = self.wait(("~\t0 window Untitled 2", "diff"), ("~\t3 button Export, Expanded", "diff"), inputs=[5, 5, 6])
+        self.assertEqual((result["outcome"], result["snapshot_id"], result["tree"]),
+                         ("target", "s3", "~\t0 window Untitled 2\nthen\n~\t3 button Export, Expanded"))
+        result = self.wait(("+\t1 sheet Print", "diff"), (TREE, "full"), ("~\t3 button Export, Expanded", "diff"), timeout_s=3,
+                           inputs=[5])
+        self.assertEqual((result["outcome"], result["mode"], result["tree"]), ("timeout", "full", TREE + "\nthen\n~\t3 button Export, Expanded"))
+
+    def test_a_press_that_comes_after_its_line_went_is_still_the_step(self):
+        result = self.wait(("-\t3 button Export", "diff"), presses=[(100.8, press("3"))], inputs=[5, 6])
+        self.assertEqual((result["outcome"], result["element_id"]), ("target", None))
+
+    def test_a_clock_past_the_settle_end_between_two_looks_does_not_break_the_wait(self):
+        class Stepping(Clock):
+            def __call__(self):
+                self.now += 0.25
+                return self.now
+        clock, presses = Stepping(), queue.Queue()
+        presses.put(press("3"))
+        result = wait_user(Window(clock), {"snapshot_id": "s0", "element_id": "3"}, presses, is_current=lambda: True, clock=clock)
+        self.assertEqual(result["outcome"], "target")
+
     def test_a_gone_snapshot_or_line_and_bad_bounds_are_refused(self):
         for params, code in (({"snapshot_id": "gone"}, "stale_snapshot"), ({"element_id": "99"}, "stale_snapshot"),
                              ({"timeout_s": 0}, "invalid_arguments"), ({"timeout_s": 121}, "invalid_arguments"),
@@ -211,6 +249,9 @@ class Leased:
         snapshot = self.snapshots.get(snapshot_id)
         place = snapshot["elements"].get(element_id, {}).get("bounds") if snapshot else None
         return (dict(place), snapshot["target"]) if place else None
+
+    def snapshot(self, snapshot_id):
+        return self.snapshots.get(snapshot_id)
 
     def call(self, method, params, *, timeout=None, seen=None):
         self.reads += 1
@@ -238,6 +279,25 @@ class LeaseTest(unittest.TestCase):
             self.assertEqual(self.leases.call(self.key, "desktop_show", args, guide=self.guide)["error"]["code"], "stale_snapshot")
         self.assertEqual(self.leases.call(self.key, "desktop_show", {"snapshot_id": "s0", "element_id": "2"},
                                           guide=self.guide)["error"]["code"], "invalid_arguments")
+
+    def test_desktop_show_of_a_turn_that_ended_or_was_stopped_while_it_waited_for_its_lease_shows_nothing(self):
+        args = {"snapshot_id": "s0", "element_id": "2", "text": "点这里"}
+        self.assertEqual(self.leases.call(self.key, "desktop_show", args, guide=self.guide, is_current=lambda: False)
+                         .get("error", {}).get("code"), "run_cancelled")
+        key = SessionKey("character", "run-2", None)
+        self.leases.enter(key)
+        released = threading.Event()
+        self.leases._releasing.add(released)  # a release still in flight: the call waits for it
+
+        def stop():
+            support.until(self, lambda: "run-2" in self.leases.held(), timeout=3)
+            self.leases.stop("user_stop")
+            released.set()
+        stopper = threading.Thread(target=stop)
+        stopper.start()
+        self.assertEqual(self.leases.call(key, "desktop_show", args, guide=self.guide).get("error", {}).get("code"), "stopped")
+        stopper.join(3)
+        self.assertEqual(self.events, [])
 
     def test_desktop_wait_user_hears_the_shells_press_on_the_box_it_waits_for(self):
         self.leases.call(self.key, "desktop_show", {"snapshot_id": "s0", "element_id": "3", "text": "点导出"}, guide=self.guide)

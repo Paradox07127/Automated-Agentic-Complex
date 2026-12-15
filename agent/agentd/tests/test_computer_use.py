@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import secrets
 import socket
@@ -25,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import until  # noqa: E402
 from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import (ACTIONS, ComputerControlConfig, ComputerControlClient, ComputerUseError, KEYS, MODIFIERS,
-                                       SERVER_NAME, TOOLS, check_endpoint, endpoint_path, mcp_result, validate)
+                                       SERVER_NAME, TOOLS, check_endpoint, endpoint_path, mcp_result, validate, wait_user)
 from daemon.main import parse_args
 from infra.platform import windows_pipe_name
 from sessions.lifecycle import SessionRun
@@ -118,7 +119,7 @@ class ComputerControlGrantTest(unittest.TestCase):
             if self.code:
                 reply = {"id": request["id"], "error": {"code": self.code, "message": "Grant this action in Companion"}}
             else:
-                reply = {"id": request["id"], "result": {"snapshot_id": "s", "target": TARGET}}
+                reply = {"id": request["id"], "result": {"snapshot_id": "s", "target": TARGET, "expires_in_s": 60}}
             self.connection.recv.return_value = json.dumps(reply).encode() + b"\n"
         self.connection.sendall.side_effect = send
         for replacement in (patch("infra.platform.posix.os.lstat", return_value=types.SimpleNamespace(st_mode=stat.S_IFSOCK, st_uid=os.getuid())),
@@ -268,6 +269,30 @@ class ComputerUseTest(unittest.TestCase):
         self.assertIsNone(self.client.element_rect("snap-17", "9"))
         self.assertEqual(self.client.snapshots["snap-17"]["elements"]["3"],
                          {"bounds": None, "actions": ["AXPress"], "role": "AXButton", "enabled": True})
+
+    @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
+    def test_a_snapshot_a_later_read_of_its_window_replaced_or_that_expired_has_no_place_and_cannot_be_waited_on(self):
+        self.client.call("desktop_observe", OBSERVE)
+        self.client.call("desktop_observe", OBSERVE)
+        self.assertIsNone(self.client.element_rect("snap-1", "2"), "the shell diffs and acts on the newer read")
+        with self.assertRaises(ComputerUseError) as error:
+            wait_user(self.client, {"snapshot_id": "snap-1", "element_id": "2", "timeout_s": 1}, queue.Queue(), is_current=lambda: True)
+        self.assertEqual((error.exception.code, len(self.native.requests)), ("stale_snapshot", 2))
+        other = {**OBSERVED["target"], "window_id": 8}
+        self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-8", **OBSERVED, "target": other}}
+        self.client.call("desktop_observe", {"target": {"pid": 1234, "window_id": 8}})
+        self.assertIsNotNone(self.client.element_rect("snap-2", "2"), "a read of another window replaces nothing")
+        self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-9", **OBSERVED, "expires_in_s": 0}}
+        self.client.call("desktop_observe", OBSERVE)
+        self.assertIsNone(self.client.element_rect("snap-9", "2"), "expired")
+        with self.assertRaises(ComputerUseError) as error:
+            wait_user(self.client, {"snapshot_id": "snap-9", "element_id": "2", "timeout_s": 1}, queue.Queue(), is_current=lambda: True)
+        self.assertEqual(error.exception.code, "stale_snapshot")
+        self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-10", **{
+            k: v for k, v in OBSERVED.items() if k != "expires_in_s"}}}
+        with self.assertRaises(ComputerUseError) as error:
+            self.client.call("desktop_observe", OBSERVE)
+        self.assertEqual(error.exception.code, "bridge_protocol", "a snapshot whose life the shell does not say")
 
     @unittest.skipIf(sys.platform == "win32", "the computer-use desktop endpoint is a unix socket served by the macOS app; its Windows side is not built")
     def test_status_discovery_is_scoped_to_one_explicit_app(self):

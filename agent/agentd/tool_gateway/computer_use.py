@@ -151,10 +151,12 @@ GUIDE_TOOLS = [
                            ("snapshot_id", "element_id", "text"))},
     {"name": "desktop_wait_user", "description": "Wait for the user to do one step themselves on a control of an observed snapshot, usually the one desktop_show framed. "
      "outcome is target (the user pressed inside that control, or its value, selection or expansion changed, or it disappeared while the window stayed), "
-     "elsewhere (the user used the keyboard or mouse and something else in the window changed, or pressed another framed control), timeout, "
-     "stopped (the user pressed stop or the turn ended) or window_gone. What the window changes by itself while the user does not touch "
+     "elsewhere (the user used the keyboard or mouse and something else in the window changed, or pressed another framed control, "
+     "or the control disappeared while the user did not touch the keyboard or mouse), timeout, "
+     "stopped (the user pressed stop or the turn ended) or window_gone. What else the window changes by itself while the user does not touch "
      "the keyboard or mouse does not end the wait. With it comes a new snapshot of the same window: snapshot_id, the tree as a diff against "
-     "the last read, and element_id, the control's line in it (null once it is gone). It never acts.",
+     "the snapshot waited on (when the window changed at several reads, their diffs in order, each against the one before, "
+     "with a line `then` between them), and element_id, the control's line in it (null once it is gone). It never acts.",
      "inputSchema": schema({"snapshot_id": ID, "element_id": {**ID, "description": "The line number of the control in the snapshot's tree."},
                             "timeout_s": {"type": "integer", "minimum": 1, "maximum": WAIT_MAX, "default": WAIT_DEFAULT,
                                           "description": f"Seconds to wait; default {WAIT_DEFAULT}."}}, ("snapshot_id", "element_id"))},
@@ -293,17 +295,24 @@ class ComputerControlClient:
     def __init__(self, config, session_id, allow_control=False, timeout=TIMEOUT):
         self.config, self.session_id, self.allow_control, self.timeout = config, session_id, allow_control, timeout
         # snapshot_id -> {"target", "elements": snapshot_elements(...), "flags": the observe's include_text/include_image,
-        # "user_inputs": user_inputs(...)}, the newest 16; an act's settled window is one too, with the flags of the
-        # snapshot acted on
+        # "user_inputs": user_inputs(...), "tree": the whole tree when the shell gave it whole, else None, "expires":
+        # monotonic time its expires_in_s ends, or the next read of its window}, the newest 16; an act's settled window is
+        # one too, with the flags of the snapshot acted on
         self.snapshots = OrderedDict()
         # (snapshot_id, target) of this session's last read of a window, the one the shell diffs that window's next read
         # against; an act does not end it
         self.last_read = None
 
+    def snapshot(self, snapshot_id):
+        """snapshot_id's entry while the shell still takes it, else None: gone from the table (consumed by an act),
+        expired, or replaced by a later read of its window."""
+        snapshot = self.snapshots.get(snapshot_id)
+        return snapshot if snapshot is not None and time.monotonic() < snapshot["expires"] else None
+
     def element_rect(self, snapshot_id: str, element_id: str) -> tuple[dict, dict] | None:
         """(window-local {x, y, width, height} of one control, the observed target) for agentd's own use;
-        None when the snapshot is gone (expired from the table, or consumed by an act) or the control has no place."""
-        snapshot = self.snapshots.get(snapshot_id)
+        None when the snapshot is not live (snapshot()) or the control has no place."""
+        snapshot = self.snapshot(snapshot_id)
         place = snapshot["elements"].get(element_id, {}).get("bounds") if snapshot else None
         return (dict(place), snapshot["target"]) if place else None
 
@@ -318,7 +327,7 @@ class ComputerControlClient:
         effective_timeout = self.timeout if timeout is None else timeout
         if method == "desktop_act" and not self.allow_control:
             raise ComputerUseError("task_read_only", "This task is read-only; start an action-capable task")
-        if method in ("desktop_act", "desktop_verify") and params["snapshot_id"] not in self.snapshots:
+        if method in ("desktop_act", "desktop_verify") and self.snapshot(params["snapshot_id"]) is None:
             raise ComputerUseError("unknown_snapshot", "Observe this target in the current task before acting or verifying")
         if method == "desktop_act" and params["action"] in POINT_ACTIONS and "element_id" in params:
             found = self.element_rect(params["snapshot_id"], params["element_id"])
@@ -350,9 +359,18 @@ class ComputerControlClient:
                 raise ComputerUseError("bridge_protocol", "Observation did not pin a process and window")
             if any(target.get(k) != v for k, v in wanted.items()):
                 raise ComputerUseError("target_changed", "Observed target differs from the explicitly requested app/window")
+            lifetime = result.get("expires_in_s")
+            if type(lifetime) not in (int, float) or not math.isfinite(lifetime) or lifetime < 0:
+                raise ComputerUseError("bridge_protocol", "Observation did not say how long its snapshot lives")
+            now = time.monotonic()
+            for kept in self.snapshots.values():  # the shell diffs and acts on a window's latest read alone
+                if all(kept["target"][k] == target[k] for k in ("pid", "window_id")):
+                    kept["expires"] = min(kept["expires"], now)
             flags = {k: params[k] for k in ("include_text", "include_image") if k in params} if acted_on is None else acted_on["flags"]
             self.snapshots[result["snapshot_id"]] = {"target": target, "elements": snapshot_elements(result.get("elements")),
-                                                     "flags": flags, "user_inputs": user_inputs(result)}
+                                                     "flags": flags, "user_inputs": user_inputs(result),
+                                                     "tree": result.get("tree") if result.get("mode") == "full" else None,
+                                                     "expires": now + lifetime}
             self.last_read = (result["snapshot_id"], target)
             while len(self.snapshots) > 16:
                 self.snapshots.popitem(last=False)
@@ -445,18 +463,22 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
     """desktop_wait_user: client is the ComputerControlClient whose snapshot table holds params' snapshot; presses a
     queue.Queue the guide puts each press of one of her boxes on ({"window_id", "snapshot_id", "element_id"}). The window
     is read every POLL seconds and SETTLE seconds after a press on it, whichever tells first; it never waits past deadline
-    (monotonic). Each read is a diff against the one before (the shell's `previous`).
+    (monotonic). Each read is a diff against the one before (the shell's `previous`), so the outcome's tree is every
+    change the reads saw since the snapshot.
     What the window changes by itself (a new document's title) is no step of the user's. Each read asks the shell to count
     the user's keys, clicks and scrolls (user_inputs): a change between two reads the count did not grow between is the
     window's own, and a read that finds the count grown is read again SETTLE seconds later and the step told from both.
     Without a count, active() tells: whether the user used the keyboard or mouse lately, None when nothing tells; while it
-    is False the polls do not read, and a read when the wait times out shows the change. A line gone always ends the wait."""
+    is False the polls do not read, and a read when the wait times out shows the change. A line gone always ends the wait,
+    as elsewhere when the count says the user did nothing."""
     validate("desktop_wait_user", params)
-    snapshot = client.snapshots.get(params["snapshot_id"])
+    snapshot = client.snapshot(params["snapshot_id"])
     if snapshot is None or params["element_id"] not in snapshot["elements"]:
         raise ComputerUseError("stale_snapshot", "That snapshot or line is gone; observe the window again")
     target = {k: snapshot["target"][k] for k in ("pid", "window_id")}
-    element, whole, latest = params["element_id"], None, None  # whole: the last whole tree's lines, to compare the next with
+    element, latest = params["element_id"], None
+    whole = _tree_keys(snapshot["tree"]) if snapshot.get("tree") is not None else None  # the last whole tree's lines
+    unseen = []  # (mode, tree) of each read since the snapshot that changed the window; a whole tree starts it again
     skipped = False  # a poll went unread since the last read
     inputs = snapshot.get("user_inputs")  # the shell's count at the last read
     settling, found = False, None  # the last read found the count grown, and what changed in it
@@ -467,20 +489,28 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
     def outcome(kind, result=None):
         if result is None:
             return {"outcome": kind}
-        return {"outcome": kind, "element_id": element, **{k: result.get(k) for k in (
-            "snapshot_id", "target", "mode", "tree", "lines", "truncated", "focused", "pointer", "selected_text")}}
+        told = {k: result.get(k) for k in (
+            "snapshot_id", "target", "mode", "tree", "lines", "truncated", "focused", "pointer", "selected_text")}
+        if unseen:
+            told["mode"], told["tree"] = unseen[0][0], "\nthen\n".join(tree for _, tree in unseen)
+        return {"outcome": kind, "element_id": element, **told}
 
     def read():
         """(the window's new snapshot, None) or (None, window_gone or stopped)."""
         try:
-            return client.call("desktop_observe", {"target": target, "include_text": True, "watch_input": True},
-                               timeout=TIMEOUT), None
+            result = client.call("desktop_observe", {"target": target, "include_text": True, "watch_input": True},
+                                 timeout=TIMEOUT)
         except ComputerUseError as error:
             if error.code in WINDOW_GONE:
                 return None, "window_gone"
             if error.code == "stopped":
                 return None, "stopped"
             raise
+        if result.get("mode") != "diff":
+            unseen[:] = [(result.get("mode"), result.get("tree") or "")]
+        elif result.get("tree"):
+            unseen.append(("diff", result["tree"]))
+        return result, None
 
     def take(result):
         """What changed in result: element follows its line into it."""
@@ -518,13 +548,14 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
                 if not is_current():
                     return outcome("stopped")
                 try:
-                    presses.get(timeout=min(TICK, settled - clock()))
+                    presses.get(timeout=min(TICK, max(0.0, settled - clock())))
                 except queue.Empty:
                     pass
             result, ended = read()
             if ended:
                 return outcome(ended)
-            take(result)
+            if element is not None:
+                take(result)
             return outcome("target" if hit else "elsewhere", result)
         if clock() >= next_read and inputs is None and active() is False:
             skipped, next_read = True, clock() + TICK
@@ -536,10 +567,12 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
             grew = before is not None and inputs is not None and inputs > before
             change = "target" if element is None else take(result)  # None: its line went at the read before
             latest, skipped = result, False
-            if settling or before is None or inputs is None or element is None and not grew:
+            if settling or before is None or inputs is None:
                 change = "target" if "target" in (found, change) else found or change
                 if change:
                     return outcome(change, result)
+            elif element is None and not grew:  # its line went while the user did nothing: no step of theirs
+                return outcome("elsewhere", result)
             settling, found = grew, change if grew else None
             next_read = clock() + (SETTLE if grew else POLL)
 

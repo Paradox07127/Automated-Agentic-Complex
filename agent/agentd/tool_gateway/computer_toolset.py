@@ -109,9 +109,11 @@ GUIDE_TOOLS = [
      'input_schema': schema({'element_id': ID, 'text': {**TEXT, 'minLength': 1}}, ('element_id', 'text'))},
     {'name': 'desktop_wait_user', 'description': 'Wait for the user to use a control of the latest tree. outcome: target (they pressed it, '
         'or its value, selection or expansion changed, or it went while the window stayed), elsewhere (they used the keyboard '
-        'or mouse and something else in the window changed), timeout, stopped or window_gone; with a new tree of the window '
-        'as a diff, which is now the latest, and element_id, that control\'s line in it. What the window changes by itself '
-        'while the user does not touch the keyboard or mouse does not end the wait.',
+        'or mouse and something else in the window changed, or the control went while they did not), timeout, stopped or '
+        'window_gone; with a new tree of the window as a diff, which is now the latest (when the window changed at several '
+        'reads, their diffs in order, each against the one before, with a line `then` between them), and element_id, that '
+        'control\'s line in it. What else the window changes by itself while the user does not touch the keyboard or mouse '
+        'does not end the wait.',
      'input_schema': schema({'element_id': ID, 'timeout_s': {'type': 'integer', 'minimum': 1, 'maximum': WAIT_MAX,
                                                              'description': f'Seconds; default {WAIT_DEFAULT}.'}}, ('element_id',))},
     TOOLS[-1],
@@ -312,6 +314,7 @@ class _Window:
         self.pressable = frozenset(k for k, c in controls.items()
                                    if 'AXPress' in (c['actions'] or ()) and c['enabled'] is not False)
         if image is None:
+            self.image_size = self.window_size = None  # a point is of the image of this snapshot alone
             return {'content': [{'type': 'text', 'text': text}]}
         self.image_size, self.window_size = (width, height), window_size
         return {'content': [{'type': 'text', 'text': text},
@@ -418,7 +421,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
                     if not isinstance(params, dict) or set(params) != {'result'} or not isinstance(result, str) \
                             or not 1 <= len(result) <= MAX_RESULT:
                         return {'error': {'code': 'invalid_action', 'message': 'done requires a non-empty result string.'}}
-                    answer, stop, done_at = result, 'completed', time.monotonic()
+                    answer, done_at, stop = result, time.monotonic(), 'completed'  # done_at first: ended() reads both unlocked
                     return {'ok': True}
                 if steps >= maximum:
                     stop = 'action_limit'
