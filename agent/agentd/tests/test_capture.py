@@ -595,6 +595,34 @@ class CaptureTest(unittest.TestCase):
                     self.assertEqual(m.text(text(page2, LONG, source="ocr", request_id=ocr["request_id"])),
                                      {"accepted": True})
 
+    def test_a_held_back_ocr_waits_out_a_short_focus_elsewhere(self):
+        page2 = {**CODE, "title": "client.py"}
+        m = self.manager()
+        m.text(text(CODE, "a" * 70))
+        [first] = self.requests()
+        m.text(text(CODE, LONG, source="ocr", request_id=first["request_id"]))
+        self.now += 10
+        m.text(text(page2, "b" * 38))
+        self.now = T0 + OCR_GAP + 1
+        self.focus = {**CODE, "window_id": 3}
+        m.tick()
+        self.assertEqual(len(self.requests()), 1)
+        self.focus = dict(CODE)
+        self.now += 1
+        m.tick()
+        self.assertEqual([(r["window_id"], r["mode"]) for r in self.requests()[1:]], [(2, "ocr")])
+
+    def test_withdrawn_ocr_does_not_free_its_held_decision(self):
+        m = CaptureManager(self.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / 'blacklist.json')), lambda:self.focus,
+                           self.log, clock=lambda:self.now, vision=FakeVision())
+        m.text(text(CODE, 'a'*100))
+        ocr = self.requests()[-1]
+        m.withdraw("paused")
+        self.assertEqual(m.result(ocr['request_id']), 'cancelled')
+        self.now += OCR_TTL + 0.01
+        m.tick()
+        self.assertFalse(any(r['mode']=='image' for r in self.requests()))
+
     def test_unchanged_text_is_not_judged_again(self):
         m = self.manager()
         m.text(text(CODE, LONG))

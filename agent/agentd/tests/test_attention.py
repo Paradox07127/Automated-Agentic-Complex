@@ -168,6 +168,17 @@ class AttentionTest(unittest.TestCase):
         self.feed(T0 + 13, 2, SAFARI)
         self.assertEqual(self.store.dwell()[:2], (T0, 15.0))
 
+    def test_a_system_popup_in_front_does_not_refresh_when_the_window_under_it_was_observed(self):
+        self.feed(T0, 10, SAFARI)
+        control = {"app": "Control Center", "bundle_id": "com.apple.controlcenter", "pid": 98, "window_id": 8}
+        self.feed(T0 + 11, 2, control)
+        self.assertEqual(self.store.focus_snapshot()["observed_at"], T0 + 10)
+        self.feed(T0 + 14, 40, control)
+        self.assertIsNone(self.store.focus_snapshot())
+        self.assertEqual(self.store.dwell()[0], T0)
+        self.feed(T0 + 55, 1, SAFARI)
+        self.assertEqual(self.store.focus_snapshot()["observed_at"], T0 + 56)
+
     def test_away_is_user_nows_judgment_when_it_is_given(self):
         # Watching a video without input: user_now says present, so the focus run goes on and no AFK starts.
         t = T0

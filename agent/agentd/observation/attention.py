@@ -76,6 +76,7 @@ class AttentionStore:
         self._closed = False
         self._open = {}  # bucket -> [rowid, start, duration, data, dirty] buffered in memory between flushes
         self._gaze_since = None  # when the focus spans of the current window began, titles changing or not
+        self._gaze_seen = None  # the last beat that showed the focus window itself, not a system popup over it
         self._open_flush_ts = float("-inf")
         self._has_pending_raw_near = bool(self.db.execute("SELECT 1 FROM events_raw WHERE input_near IS NULL LIMIT 1").fetchone())
 
@@ -234,6 +235,8 @@ class AttentionStore:
                 gaze = mouse if gaze_moved else front
                 if overlay(front) and contiguous:  # a system popup took the front: the run before it goes on
                     gaze = last[3]
+                else:
+                    self._gaze_seen = ts
                 if not contiguous or _window(last[3]) != _window(gaze):
                     self._gaze_since = ts
                 self._heartbeat("focus", ts, gaze)
@@ -584,10 +587,11 @@ class AttentionStore:
         """Current focus plus the observed heartbeat time, without inventing freshness."""
         with self.lock:
             last = self._last("focus")
+            seen = self._gaze_seen
         if last is None:
             return None
         _, start, duration, data = last
-        observed_at = start + duration
+        observed_at = start + duration if seen is None else min(start + duration, seen)
         if duration < GAZE_MIN or not 0 <= self.clock() - observed_at <= PULSE:
             return None
         return {"focus": data, "observed_at": observed_at}

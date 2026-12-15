@@ -116,6 +116,23 @@ class UserNowTest(unittest.TestCase):
         self.now.user_turn(lambda: True)
         self.assertEqual(self.now.snapshot()["stage"], "offstage")
 
+    def test_the_absence_after_a_turn_starts_no_earlier_than_the_turn_held_them_present(self):
+        start = self.ts
+        for idle in range(0, AWAY):
+            first = self.beat(1, idle_s=idle)
+        self.assertEqual(first["absence"]["since"], start + 1)
+        live = [True]
+        self.now.user_turn(lambda: live[0])
+        while self.ts < start + 340:
+            self.beat(1, idle_s=self.ts - start)
+        live[0] = False
+        ended = self.ts + 1
+        while self.ts < ended + user_now.TURN_PRESENT + 10:
+            state = self.beat(1, idle_s=self.ts - start)
+        self.assertEqual(state["presence"], "away")
+        self.assertNotEqual(state["absence"]["id"], first["absence"]["id"])
+        self.assertGreaterEqual(state["absence"]["since"], ended + user_now.TURN_PRESENT)
+
     def test_ten_second_lock_is_one_short_absence(self):
         self.beat(edge="lock")
         self.beats(9, locked=True)

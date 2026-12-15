@@ -86,6 +86,7 @@ class UserNow:
         self._focus_doing = None
         self._returned_at = None
         self._turn = None  # [live() of the latest turn the user started, ts it was first seen over or None]
+        self._turned_at = float("-inf")  # the latest ts a turn held the user present; no absence starts before it
         self._paused_until = self._dnd_until = None
         self._meeting_manual = self._focus_timer = self._hidden = False
         self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": False,
@@ -277,6 +278,8 @@ class UserNow:
             occupied = flag("front_video") or flag("camera_active") or flag("mic_active") or \
                 flag("fullscreen") and sum(self._gpu) >= GPU_MIN or mode == "exclusive"
             turning = self._turning(ts)
+            if turning:
+                self._turned_at = ts
             raw = "asleep" if self._asleep else "locked" if self._locked else \
                 "away" if idle is not None and idle >= AWAY_AFTER and not occupied and not turning else "present"
             if turning and raw == "present":  # the user speaks or writes to her: no hold
@@ -287,7 +290,8 @@ class UserNow:
             if presence in ABSENT and state["absence"] is None:
                 self._absences += 1
                 # The absence began at the last input, idle_s before the beat that showed it.
-                state["absence"] = {"id": f"{self._boot}-{self._absences}", "since": beat["ts"] - (idle or 0)}
+                state["absence"] = {"id": f"{self._boot}-{self._absences}",
+                                    "since": max(beat["ts"] - (idle or 0), self._turned_at)}
             elif presence == "present" and state["absence"] is not None:
                 state["absence"], self._returned_at = None, ts
         if presence_only:

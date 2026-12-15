@@ -204,8 +204,9 @@ class Timeline:
                                      (segment, segment - 3600)).fetchone()
             windows = {tuple(w) for w in self.db.execute("SELECT DISTINCT app, bundle_id, url_host FROM timeline"
                                                          " WHERE segment = ?", (segment,))}
-            for earlier, in self.db.execute("SELECT windows FROM summaries WHERE rowid < ? AND rowid >= ?",
-                                            (segment, segment - 3600)):
+            # Only the summaries the model could read: a hidden one would hide every summary after it.
+            for earlier, in self._shown(self.db.execute("SELECT windows, windows FROM summaries"
+                                                        " WHERE rowid < ? AND rowid >= ?", (segment, segment - 3600))):
                 windows.update(tuple(w) for w in json.loads(earlier))
             with self.db:
                 self.db.execute("DELETE FROM summaries WHERE rowid = ?", (segment,))

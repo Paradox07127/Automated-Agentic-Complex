@@ -776,8 +776,8 @@ class Spatial:
                 return False, "typing"
             if speaking and not renewal and _autonomous(spec):
                 return False, "speech"
-            if speaking and source in SPOKEN and body \
-                    and any(r["behavior"]["type"] in HELD for r in self.active.values()):
+            if speaking and source in SPOKEN and body and (self.body_state.holder in SEATS
+                                                           or any(r["behavior"]["type"] in HELD for r in self.active.values())):
                 return False, "posture"
             if self._contended(spec, lapsed) or self.busy_on(kind, target, now, _key(spec)):
                 return False, "busy"
@@ -1412,7 +1412,7 @@ class Spatial:
             posture = self._body_posture if self._seated else self.chooser.pack.posture(self._user_clip or self._played()[0])
             # running only: a snapshot that lists a behavior the renderer rejected meanwhile would resume it; so a sent
             # sit decides once it runs, not the chooser that plays her seat from the start
-            standing = (self._seated or posture == "stand") \
+            standing = (self._seated or posture == "stand") and self.body_state.holder not in SEATS \
                 and not any(r["phase"] == "running" and r["behavior"]["type"] in HELD for r in self.active.values())
             if (standing, posture) != (self._standing, self._body_posture):
                 self._standing, self._body_posture = standing, posture

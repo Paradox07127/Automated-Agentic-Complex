@@ -1396,6 +1396,12 @@ class AdmitTest(SpatialCase):
         self.assertEqual(self.cancels(), [])
         self.assertEqual(self.spatial.diag()["refused"], {"posture": 1})
 
+    def test_while_she_speaks_in_a_seat_the_renderer_took_her_body_stays_seated(self):
+        self.spatial.body_report({**BODY, "rev": 1, "holder": "window_seat"})
+        body = {**spatial._spec("perform", None, "agent", None, 1, ("full_body",), (), 1.0, 5.0),
+                "action": {"id": "dialog_single_wave1", "length_s": 2.0}}
+        self.assertEqual(self.spatial.admit(body, dict(self.s, speaking=True), self.now), (False, "posture"))
+
 
 EDGE = {"kind": "edge", "side": "nearest"}
 
@@ -3334,6 +3340,22 @@ class LocalMotionsTest(SpatialCase):
         for trigger, used in layers().items():
             self.assertEqual(used, {"base" if trigger in spatial.BASE_REACTIONS else "overlay"}, trigger)
         self.receipt(sit["behavior_id"], "completed")
+        self.run_clock(1)
+        self.assertEqual(set().union(*layers().values()), {"base"})
+        self.assertValid()
+
+    def test_reactions_play_on_her_upper_body_in_a_seat_the_renderer_took_on_its_own(self):
+        self.start(enter=False)
+        layers = lambda: {t: {e["layer"] for e in rows} for t, rows in self.spatial.reactions().items()}  # noqa: E731
+        [loop] = self.performs()
+        self.spatial.body_report({**BODY, "rev": 1, "holder": "drag"})
+        self.receipt(loop["behavior_id"], "cancelled", "user_drag")
+        self.spatial.body_report({**BODY, "rev": 2, "holder": "window_seat"})
+        self.run_clock(1)
+        self.assertEqual(self.spatial.posture(), "sit")
+        for trigger, used in layers().items():
+            self.assertEqual(used, {"base" if trigger in spatial.BASE_REACTIONS else "overlay"}, trigger)
+        self.spatial.body_report({**BODY, "rev": 3})
         self.run_clock(1)
         self.assertEqual(set().union(*layers().values()), {"base"})
         self.assertValid()

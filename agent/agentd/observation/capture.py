@@ -513,12 +513,13 @@ class CaptureManager:
                     pending[1]()
                 retry = state.get("ocr_retry")
                 if retry is not None and retry[0] <= now:
-                    state["ocr_retry"] = None
                     _, digest, period, epoch = retry
                     focus = self.focus()
-                    if not self._blocked(window_id) and epoch == self.policy_epoch and state["period"] == period \
-                            and state["ax_hash"] == digest and state["ocr_for"] != digest and focus is not None \
-                            and focus.get("window_id") == window_id:
+                    if self._blocked(window_id) or epoch != self.policy_epoch or state["period"] != period \
+                            or state["ax_hash"] != digest or state["ocr_for"] == digest:
+                        state["ocr_retry"] = None
+                    elif focus is not None and focus.get("window_id") == window_id:
+                        state["ocr_retry"] = None
                         self._ask_ocr(window_id, state, digest, now)
 
     def secure_input(self, on):
@@ -650,6 +651,9 @@ class CaptureManager:
                 self.cancel(request_id, reason)
             for request_id, record in self.observations.items():
                 if record["mode"] == "ocr":
+                    state = self.windows.get(record["window_id"])
+                    if record["status"] == "pending" and state is not None and state.get("ocr_request") == request_id:
+                        state["ocr_decision"] = None
                     self._settle(request_id, "cancelled", reason)
 
     def clear(self):

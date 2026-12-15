@@ -139,6 +139,15 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(self.timeline.delete_hidden(lambda window: window["app"] == "Notes"), 1)
         self.assertEqual([r["app"] for r in self.timeline.records(int(T0))], ["Code"])
 
+    def test_a_summary_takes_no_window_from_a_hidden_summary_before_it(self):
+        self.timeline.ingest([row(T0 + 1, app="Notes", bundle_id="com.apple.Notes")])
+        self.assertTrue(self.timeline.add_summary(int(T0), "记笔记", self.timeline.revision))
+        self.timeline.blacklist.add("app_names", "Notes")
+        self.timeline.ingest([row(T0 + 601), row(T0 + 1201)])
+        self.assertTrue(self.timeline.add_summary(int(T0) + 600, "写代码", self.timeline.revision))
+        self.assertTrue(self.timeline.add_summary(int(T0) + 1200, "跑测试", self.timeline.revision))
+        self.assertEqual([s["text"] for s in self.timeline.summaries()], ["跑测试", "写代码"])
+
     def test_clear_trees(self):
         self.timeline.ingest([row(T0 + 1), row(T0 + 2, tree=None)])
         self.timeline.clear_trees()
