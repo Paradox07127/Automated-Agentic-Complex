@@ -35,6 +35,7 @@ BODY_BLOCKS = {"local_holds", "body_locked:pose", "body_locked:give_way", "user_
 BODY_ACTION_KINDS = {"seat", "window_seat", "climb", "edge_hold", "walk", "walk_back", "give_way", "give_way_stand", "peek",
                      "turn", "auto_facing"}
 BODY_ACTION_PHASES = {"started", "ended", "refused"}
+UNIT_PHASES = {"arrived", "acted"}
 MAX_TRACE_EVENTS = 50
 MAX_ACTIONS = 192
 ACTION_SECTIONS = {"talk", "react", "idle", "move", "touch", "battle"}
@@ -1244,6 +1245,20 @@ def check_action_progress(m, _):
     return errors
 
 
+def check_unit_state(m, _):
+    """Where a C1 dispatch_unit's floating unit stands: arrived at its target, or did its act there."""
+    if set(m) != {"v", "type", "behavior_id", "phase", "at_ms", "point"}:
+        return ["unit_state has exactly v, type, behavior_id, phase, at_ms and point"]
+    errors = [] if is_str(m["behavior_id"]) else ["unit_state.behavior_id must be a non-empty string"]
+    if m["phase"] not in UNIT_PHASES:
+        errors.append(f"unit_state.phase must be one of {sorted(UNIT_PHASES)}")
+    if not (is_int(m["at_ms"]) and m["at_ms"] >= 0):
+        errors.append("unit_state.at_ms must be an integer >= 0")
+    if not (point(m["point"]) and all(is_coord(c) for c in m["point"])):
+        errors.append("unit_state.point must be [x, y] within the coordinate limit")
+    return errors
+
+
 def check_attention_side(m, _):
     errors = [] if m.get("source") in ATTENTION_SOURCES else [f"attention_side.source must be one of {sorted(ATTENTION_SOURCES)}"]
     if not is_str(m.get("kind")):
@@ -1304,7 +1319,7 @@ CAPABILITY_OF = {("c2a", "window_play"): "window_play", ("a2c", "attach"): "laye
                  ("c2a", "play_chain"): "play_chain", ("c2a", "set_mod_settings"): "mod_settings",
                  ("a2c", "mod_settings"): "mod_settings", ("a2c", "right_drag"): "right_drag", ("a2c", "moving"): "moving",
                  ("c2a", "control_action"): "action_transport", ("a2c", "action_progress"): "action_transport",
-                 ("c2a", "live_pose"): "live_pose"}
+                 ("c2a", "live_pose"): "live_pose", ("a2c", "unit_state"): "dispatch_unit"}
 
 
 def check_capability(m, direction, caps):
@@ -1499,7 +1514,8 @@ CHECKS = {
             "layers_changed": check_layers_changed, "layers_change_failed": check_layers_change_failed,
             "pose_state": check_pose_state, "captured": check_captured, "camera_gesture": check_camera_gesture,
             "motion_overrides": check_motion_overrides, "mod_settings": check_mod_settings, "reaction": check_reaction,
-            "right_drag": check_right_drag, "moving": check_moving, "action_progress": check_action_progress},
+            "right_drag": check_right_drag, "moving": check_moving, "action_progress": check_action_progress,
+            "unit_state": check_unit_state},
     "c2a": {"hello": check_hello, "cursor": check_cursor, "fps_tier": check_fps_tier, "quit": check_quit,
             "stop_speech": check_stop_speech, "point_at": check_point_at,
             "move_window": check_move_window, "set_visible": check_set_visible,

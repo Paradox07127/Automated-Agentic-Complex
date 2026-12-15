@@ -1,0 +1,2 @@
+{"v":1,"type":"hello","role":"avatar","pid":4711,"protocol":1,"capabilities":["ack","behavior_receipt"]}
+{"v":1,"type":"unit_state","behavior_id":"b-u1-1","phase":"arrived","at_ms":1763700000900,"point":[812.5,344]}

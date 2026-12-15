@@ -4,8 +4,9 @@ import math
 import re
 
 TYPES = ("idle", "observe", "short_walk", "sit", "hold_window_edge", "climb_window_top", "attend_session",
-         "accompany", "listen", "think", "face", "perform")
-CHANNELS = ("voice", "mouth", "eyes", "head", "left_hand", "right_hand", "full_body", "contact")
+         "accompany", "listen", "think", "face", "perform", "dispatch_unit")
+# companion: a dispatch_unit's floating unit, not her body
+CHANNELS = ("voice", "mouth", "eyes", "head", "left_hand", "right_hand", "full_body", "contact", "companion")
 EXITS = ("focus_change", "session_state", "speech_start", "speech_end", "user_typing", "target_gone", "user_drag",
          "request_end")
 TRIGGERS = ("tick", "session", "user", "speech", "receipt", "agent", "decision")
@@ -17,7 +18,7 @@ EXIT_RECEIPTS = {"speech_start": "cancelled", "speech_end": "completed", "sessio
 PHASES = ("prepared", "rejected", "running", "completed", "blocked", "cancelled", "expired")
 ENDED = ("rejected", "completed", "blocked", "cancelled", "expired")  # phases after which a behavior no longer runs
 PHASE_REASONS = {"rejected": ("stale", "busy", "unsupported", "switch_off", "target_gone"),
-                 "blocked": ("target_gone", "no_room", "path_blocked")}
+                 "blocked": ("target_gone", "no_room", "path_blocked", "no_unit", "other_screen", "occluded")}
 SWITCHES = ("stay_in_place", "sit_window_top", "hold_window_edge")  # PUT /behavior/switches
 # PUT /behavior/switches may add these; absent is false
 OPTIONAL_SWITCHES = ("bust_framing", "hold_free_walks", "reduce_motion", "window_push")
@@ -27,7 +28,7 @@ TYPING_MAX = 0.3  # intensity cap while the user types
 TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step"),
            "sit": ("window", "object", None), "hold_window_edge": ("window",), "climb_window_top": ("window",),
            "attend_session": ("session",), "accompany": (None,), "listen": ("user", None), "think": (None,), "face": (None,),
-           "perform": (None,)}
+           "perform": (None,), "dispatch_unit": ("point", "rect")}
 MOVING = ("short_walk", "climb_window_top")  # never sent while the user types
 VARIANTS = ("still", "read", "tea", "ground", "rest")  # sit only; null or absent is the plain sit
 TEXT_HOLD_MAX = 3000  # ms: the longest hold_ms of an ended text_line
@@ -43,6 +44,10 @@ EDGE_SIDES = ("nearest", "left", "right")  # a short_walk's edge target
 STEP_SIDES = ("left", "right")  # a short_walk's step target
 PAYLOADS = ("motion", "action", "clip")  # a perform carries exactly one
 PLAY_FIELDS = ("layer", "start", "blend_s", "loop", "ttl_s", "within")  # how a perform plays; only on perform
+UNIT_FIELDS = ("act", "hold_s", "returns")  # a dispatch_unit's, with its ttl_s; only on dispatch_unit
+UNIT_ACTS = ("point", "press", "hover")
+UNIT_HOLD_S = (0.3, 10)
+UNIT_TTL_S = (0.5, 30)
 LAYER_CHANNELS = {"base": ["full_body"], "overlay": ["head", "left_hand", "right_hand"]}
 # behaviors that drive the whole body themselves; a clip perform (`perform` with `clip`) shares channels with every
 # other behavior, which only aims her (v2.7)
@@ -126,6 +131,11 @@ def _target(message):
             if not all(isinstance(target.get(k), (int, float)) and not isinstance(target.get(k), bool)
                        and math.isfinite(target.get(k)) for k in ("x", "y")) or not _int(target.get("display_id")):
                 problems.append("point target needs x, y and display_id")
+        elif kind == "rect":
+            if not all(isinstance(target.get(k), (int, float)) and not isinstance(target.get(k), bool)
+                       and math.isfinite(target.get(k)) for k in ("x", "y", "w", "h")) \
+                    or not _int(target.get("display_id")) or target["w"] <= 0 or target["h"] <= 0:
+                problems.append("rect target needs x, y, w and h above 0, and display_id")
         elif kind == "object":
             if not _str_or_none(target.get("object_id", 0)):
                 problems.append("object target needs object_id (string, or null: the host picks)")
@@ -246,6 +256,22 @@ def _motion_event(m):
     return problems
 
 
+def _unit(m):
+    """Problems with a dispatch_unit's act, hold_s, returns and ttl_s, and its channel."""
+    problems = []
+    if m.get("act") not in UNIT_ACTS:
+        problems.append(f"act is one of {UNIT_ACTS}")
+    if not _number_in(m.get("hold_s"), UNIT_HOLD_S):
+        problems.append(f"hold_s is a number in {UNIT_HOLD_S[0]}-{UNIT_HOLD_S[1]}")
+    if not isinstance(m.get("returns"), bool):
+        problems.append("returns is true or false")
+    if not _number_in(m.get("ttl_s"), UNIT_TTL_S):
+        problems.append(f"a dispatch_unit's ttl_s is a number in {UNIT_TTL_S[0]}-{UNIT_TTL_S[1]}")
+    if m.get("channels") != ["companion"]:
+        problems.append("a dispatch_unit uses channels ['companion']")
+    return problems
+
+
 def _behavior(m):
     problems = []
     if m.get("type") not in TYPES:
@@ -269,8 +295,12 @@ def _behavior(m):
         else:
             problems += _motion(m.get("motion"))
         problems += _play(m)
-    elif any(k in m for k in PAYLOADS + PLAY_FIELDS):
-        problems.append(f"{PAYLOADS + PLAY_FIELDS} are only valid on perform")
+    elif any(k in m for k in PAYLOADS + PLAY_FIELDS if not (k == "ttl_s" and m["type"] == "dispatch_unit")):
+        problems.append(f"{PAYLOADS + PLAY_FIELDS} are only valid on perform, but a dispatch_unit's ttl_s")
+    if m["type"] == "dispatch_unit":
+        problems += _unit(m)
+    elif any(k in m for k in UNIT_FIELDS):
+        problems.append(f"{UNIT_FIELDS} are only valid on dispatch_unit")
     if not isinstance(m.get("behavior_id"), str) or not m["behavior_id"]:
         problems.append("behavior_id")
     problems += _target(m)
@@ -294,6 +324,8 @@ def _behavior(m):
     if not isinstance(channels, list) or not channels or any(c not in CHANNELS for c in channels) \
             or len(set(channels)) != len(channels):
         problems.append("channels: a non-empty list of known channels, each once")
+    elif m["type"] != "dispatch_unit" and "companion" in channels:
+        problems.append("the companion channel is a dispatch_unit's only")
     exits = m.get("exit")
     if not isinstance(exits, list) or any(e not in EXITS for e in exits):
         problems.append("exit: a list of known exit conditions")

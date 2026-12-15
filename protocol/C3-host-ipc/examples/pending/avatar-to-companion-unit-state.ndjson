@@ -1,0 +1,6 @@
+{"v":1,"type":"hello","role":"avatar","pid":4711,"protocol":1,"character":"aster","capabilities":["ack","behavior_receipt","dispatch_unit"]}
+{"v":1,"type":"behavior_receipt","behavior_id":"b-u1-1","phase":"running","reason":null,"at_ms":1763700000060,"turn_generation":3}
+{"v":1,"type":"unit_state","behavior_id":"b-u1-1","phase":"arrived","at_ms":1763700000900,"point":[812.5,344]}
+{"v":1,"type":"unit_state","behavior_id":"b-u1-1","phase":"acted","at_ms":1763700002100,"point":[812.5,344]}
+{"v":1,"type":"behavior_receipt","behavior_id":"b-u1-1","phase":"completed","reason":null,"at_ms":1763700003400,"turn_generation":3}
+{"v":1,"type":"behavior_receipt","behavior_id":"b-u1-2","phase":"blocked","reason":"occluded","at_ms":1763700003600,"turn_generation":3}

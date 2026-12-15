@@ -727,8 +727,91 @@ class ChainPerformTest(unittest.TestCase):
         self.assertEqual(self.file(self.CHAIN, running, self.RELEASE, rest, cancelled), [])
 
 
+class DispatchUnitTest(unittest.TestCase):
+    """dispatch_unit: a floating unit flies to a point or rect on her screen, acts there and may fly back; it holds the
+    companion channel only, beside whatever her body does."""
+    UNIT = {"event": "behavior", "seq": 9, "behavior_id": "b-u1-1", "type": "dispatch_unit",
+            "target": {"kind": "point", "x": 812.5, "y": 344, "display_id": 1},
+            "act": "point", "hold_s": 1.2, "returns": True, "ttl_s": 8,
+            "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": "turn-7",
+            "turn_generation": 3, "priority": 1, "expires_at_ms": 1760900030000, "intensity": 0.5,
+            "channels": ["companion"], "exit": ["target_gone"], "replaces": None, "trace_id": "t-1"}
+    RECT = {"kind": "rect", "x": 700, "y": 300, "w": 120, "h": 32, "display_id": 1}
+
+    def broken(self, change):
+        bad = copy.deepcopy(self.UNIT)
+        change(bad)
+        return c1.check_message(bad)
+
+    def test_a_point_and_a_rect_dispatch_pass(self):
+        self.assertEqual(c1.check_message(self.UNIT), [])
+        for act in ("point", "press", "hover"):
+            with self.subTest(act):
+                self.assertEqual(c1.check_message({**self.UNIT, "target": self.RECT, "act": act, "returns": False}), [])
+        for hold in (0.3, 10):
+            self.assertEqual(c1.check_message({**self.UNIT, "hold_s": hold}), [], hold)
+        self.assertEqual(c1.check_message({**self.UNIT, "ttl_s": 30}), [])
+
+    def test_its_fields_follow_the_contract(self):
+        for change, word in [(lambda m: m.update(act="wave"), "act"), (lambda m: m.pop("act"), "act"),
+                             (lambda m: m.update(hold_s=0.2), "hold_s"), (lambda m: m.update(hold_s=10.5), "hold_s"),
+                             (lambda m: m.update(hold_s=True), "hold_s"), (lambda m: m.update(hold_s=math.inf), "hold_s"),
+                             (lambda m: m.update(ttl_s=30.5), "ttl_s"), (lambda m: m.update(ttl_s=0), "ttl_s"),
+                             (lambda m: m.pop("ttl_s"), "ttl_s"), (lambda m: m.update(returns=1), "returns"),
+                             (lambda m: m.pop("returns"), "returns")]:
+            with self.subTest(word=word):
+                problems = self.broken(change)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(word, problems[0])
+
+    def test_its_target_is_a_point_or_a_rect(self):
+        for target in (None, {"kind": "window", "window_id": 7, "side": None}, {"kind": "user"}):
+            with self.subTest(target=target):
+                self.assertTrue(self.broken(lambda m: m.update(target=target)))
+        for patch in ({"w": 0}, {"h": -4}, {"w": "120"}, {"display_id": None}, {"x": math.nan}):
+            with self.subTest(patch=patch):
+                problems = self.broken(lambda m: m.update(target={**self.RECT, **patch}))
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("rect", problems[0])
+
+    def test_a_rect_target_is_a_dispatch_units_only(self):
+        observe = {**self.UNIT, "type": "observe", "channels": ["eyes", "head"], "target": self.RECT}
+        for key in ("act", "hold_s", "returns", "ttl_s"):
+            observe.pop(key)
+        self.assertTrue(c1.check_message(observe))
+
+    def test_it_holds_the_companion_channel_alone(self):
+        self.assertTrue(self.broken(lambda m: m.update(channels=["companion", "right_hand"])))
+        self.assertTrue(self.broken(lambda m: m.update(channels=["full_body"])))
+        self.assertNotIn("dispatch_unit", c1.EXECUTORS)
+        problems = c1.check_message({**HOLD, "channels": ["full_body", "companion"]})
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("companion", problems[0])
+
+    def test_its_fields_are_a_dispatch_units_only(self):
+        for key, value in (("act", "point"), ("hold_s", 1), ("returns", True)):
+            with self.subTest(key):
+                problems = c1.check_message({**HOLD, key: value})
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("dispatch_unit", problems[0])
+
+    def test_it_runs_beside_a_walk(self):
+        walk = {**HOLD, "seq": 8, "behavior_id": "b-w1-1", "type": "short_walk", "target": STEP, "channels": ["full_body"],
+                "exit": ["user_drag"]}
+        self.assertEqual(c1_files.check_file({"description": "d", "messages": [walk, self.UNIT]}), [])
+
+    def test_a_unit_that_cannot_go_is_blocked_with_its_reason(self):
+        receipt = {"event": "receipt", "behavior_id": "b-u1-1", "phase": "blocked", "at_ms": 1760900000100,
+                   "turn_generation": 3}
+        for reason in ("no_unit", "other_screen", "occluded"):
+            with self.subTest(reason):
+                self.assertEqual(c1.check_message({**receipt, "reason": reason}), [])
+                self.assertTrue(c1.check_message({**receipt, "phase": "rejected", "reason": reason}))
+
+
 PLAYER = FIXTURES / "player"
 INVALID = FIXTURES / "invalid"
+PENDING = FIXTURES / "pending"
 
 
 class PlayerFixtureTest(unittest.TestCase):
@@ -763,6 +846,29 @@ class InvalidFixtureTest(unittest.TestCase):
         for name, word in words.items():
             with self.subTest(name):
                 problems = c1_files.check_file(json.loads((INVALID / f"{name}.json").read_text(encoding="utf-8")))
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(word, problems[0])
+
+
+class PendingFixtureTest(unittest.TestCase):
+    """pending/: fixtures of behaviors the renderers do not play yet, so no renderer test reads them."""
+    def test_every_pending_fixture_is_valid(self):
+        files = sorted(PENDING.glob("*.json"))
+        self.assertGreaterEqual(len(files), 1)
+        for path in files:
+            with self.subTest(path.name):
+                self.assertEqual(c1_files.check_file(json.loads(path.read_text(encoding="utf-8"))), [])
+
+    def test_each_pending_invalid_fixture_fails_on_its_rule(self):
+        words = {"dispatch-unit-unknown-act": "act", "dispatch-unit-hold-s-too-short": "hold_s",
+                 "dispatch-unit-ttl-s-over-30": "ttl_s", "dispatch-unit-returns-not-bool": "returns",
+                 "dispatch-unit-rect-zero-width": "rect", "dispatch-unit-window-target": "target",
+                 "dispatch-unit-on-full-body": "companion", "observe-on-companion": "companion",
+                 "observe-with-act": "dispatch_unit"}
+        self.assertEqual(sorted(p.stem for p in (PENDING / "invalid").glob("*.json")), sorted(words))
+        for name, word in words.items():
+            with self.subTest(name):
+                problems = c1_files.check_file(json.loads((PENDING / "invalid" / f"{name}.json").read_text(encoding="utf-8")))
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(word, problems[0])
 

@@ -1,0 +1,153 @@
+{
+ "description": "派出浮游单位：dispatch_unit 只占 companion 通道，和她的短走同时进行。单位出发时 running，飞回后 completed（returns 为假时做完 act 就 completed）；目标被挡住、在另一块屏幕上或她没有单位时 blocked（occluded、other_screen、no_unit）。到位和做完 act 走 C3 unit_state",
+ "messages": [
+  {
+   "event": "behavior",
+   "seq": 1,
+   "behavior_id": "b-w1-1",
+   "type": "short_walk",
+   "target": {
+    "kind": "step",
+    "side": "right",
+    "strides": 1,
+    "returns": true
+   },
+   "trigger": {
+    "source": "tick",
+    "event": null
+   },
+   "display_session": null,
+   "turn_id": null,
+   "turn_generation": 3,
+   "priority": 0,
+   "expires_at_ms": 1760900060000,
+   "intensity": 0.5,
+   "channels": [
+    "full_body"
+   ],
+   "exit": [
+    "user_drag"
+   ],
+   "replaces": null,
+   "trace_id": "t-1"
+  },
+  {
+   "event": "behavior",
+   "seq": 2,
+   "behavior_id": "b-u1-1",
+   "type": "dispatch_unit",
+   "target": {
+    "kind": "point",
+    "x": 812.5,
+    "y": 344,
+    "display_id": 1
+   },
+   "act": "point",
+   "hold_s": 1.2,
+   "returns": true,
+   "ttl_s": 8,
+   "trigger": {
+    "source": "agent",
+    "event": null
+   },
+   "display_session": null,
+   "turn_id": "turn-7",
+   "turn_generation": 3,
+   "priority": 1,
+   "expires_at_ms": 1760900030000,
+   "intensity": 0.5,
+   "channels": [
+    "companion"
+   ],
+   "exit": [
+    "target_gone"
+   ],
+   "replaces": null,
+   "trace_id": "t-2"
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-w1-1",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1760900000040,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-u1-1",
+   "phase": "running",
+   "reason": null,
+   "at_ms": 1760900000060,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-u1-1",
+   "phase": "completed",
+   "reason": null,
+   "at_ms": 1760900003400,
+   "turn_generation": 3
+  },
+  {
+   "event": "behavior",
+   "seq": 3,
+   "behavior_id": "b-u1-2",
+   "type": "dispatch_unit",
+   "target": {
+    "kind": "rect",
+    "x": 700,
+    "y": 300,
+    "w": 120,
+    "h": 32,
+    "display_id": 1
+   },
+   "act": "press",
+   "hold_s": 0.3,
+   "returns": false,
+   "ttl_s": 30,
+   "trigger": {
+    "source": "agent",
+    "event": null
+   },
+   "display_session": null,
+   "turn_id": "turn-7",
+   "turn_generation": 3,
+   "priority": 1,
+   "expires_at_ms": 1760900040000,
+   "intensity": 0.5,
+   "channels": [
+    "companion"
+   ],
+   "exit": [
+    "target_gone"
+   ],
+   "replaces": null,
+   "trace_id": "t-3"
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-u1-2",
+   "phase": "prepared",
+   "reason": null,
+   "at_ms": 1760900003500,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-u1-2",
+   "phase": "blocked",
+   "reason": "occluded",
+   "at_ms": 1760900003600,
+   "turn_generation": 3
+  },
+  {
+   "event": "receipt",
+   "behavior_id": "b-w1-1",
+   "phase": "completed",
+   "reason": null,
+   "at_ms": 1760900006000,
+   "turn_generation": 3
+  }
+ ]
+}
