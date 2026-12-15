@@ -275,6 +275,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                                trace_epoch=self._trace_epoch, routine=Routine(state=self.state_view),
                                lane=self.motion_lane)
         self.body_state = self.spatial.body_state  # the renderer's latest body_state, which the Director reads
+        self.guide.on_change(self.spatial.director.guided)
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent
         self.spatial.use_motion(self.motion_chooser(self.character))

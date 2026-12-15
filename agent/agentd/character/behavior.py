@@ -7,6 +7,9 @@ import time
 
 LOG = logging.getLogger(__name__)
 ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep", "fly", "guard")
+# How a pack's clip name ends when it starts a chain that points with the arm held out forward at shoulder height; no
+# pack table marks a point. The Director's guide level plays the first such clip the loaded pack has, as its chain runs.
+POINTS = ("_state_pointfront_start", "_state_point3_start", "_state_pointsword_start")
 RECORD_AGAIN = 1800.0  # seconds after which an unchanged behavior.ticked is recorded again
 EVENT_FRESH = 60.0  # seconds a result may still cause a react
 HAPPY = {"dispatch_done", "session_done", "job_done"}

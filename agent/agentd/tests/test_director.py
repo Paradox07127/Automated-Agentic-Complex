@@ -1495,5 +1495,178 @@ class TypingNodTest(DirectedCase):
                 self.assertEqual(self.nods(), [])
 
 
+# a control at window-local (20, 30), 40 x 20 points: its middle at (140, 140) on the screen in window 101's frame
+CONTROL = {"x": 20, "y": 30, "width": 40, "height": 20}
+FRAMES = {101: {"x": 100, "y": 100, "w": 300, "h": 400}, 202: {"x": 700, "y": 100, "w": 250, "h": 400}}
+
+
+class GuideTest(DirectedCase):
+    """A place on a window she points the user to: her eyes and head go to it, she walks to the side of its window when
+    it is on her screen and in her reach, and her pack's flat point plays once she stands there; her speech, the user's
+    typing and a focus change end none of it."""
+
+    def setUp(self):
+        super().setUp()
+        self.spatial.body_state.update(body())  # she walks on 1000 points of her screen
+        self.seq = 0
+        self.scene(510)
+
+    def scene(self, middle, display_id=1, displays=None):
+        """The shell's window scene: her body 60 points wide around x middle, on display_id; windows 101 and 202 on
+        the displays `displays` names, else on hers."""
+        self.seq += 1
+        her = {"x": middle - 30, "y": 600, "w": 60, "h": 160}
+        windows = [{"window_id": w, "generation": 1, "display_id": (displays or {}).get(w, display_id), "order": i,
+                    "frame": dict(frame), "edges": []} for i, (w, frame) in enumerate(FRAMES.items())]
+        self.spatial.window_scene.post(self.seq, {"display_id": display_id, "y_down": True, "play": False, "body": her,
+                                                  "visual": dict(her), "her": "free", "attached_visible": None,
+                                                  "window_drag": False, "front": None, "windows": windows}, "shell")
+
+    def point(self, window_id=101, rect=CONTROL):
+        self.spatial.director.guided({"window_id": window_id, "rect": dict(rect),
+                                      "target": {"pid": 4, "window_id": window_id}})
+
+    def guided(self):
+        return [m for m in self.sent if m["trigger"] == {"source": "user", "event": "guide"}]
+
+    def test_a_pointed_place_takes_the_guide_level_her_eyes_go_to_it_and_she_walks_to_its_window(self):
+        self.point()
+        self.step()
+        self.assertEqual(self.spatial.director.level, "guide")
+        look, walk = self.guided()
+        self.assertEqual((look["type"], look["target"], look["channels"]),
+                         ("observe", {"kind": "point", "x": 140, "y": 140, "display_id": 1}, ["eyes", "head"]))
+        # she stands right of window 101: she walks to its right side, the one she reaches without crossing it
+        self.assertEqual((walk["type"], walk["target"]), ("short_walk", {"kind": "point", "x": 400, "y": 140,
+                                                                         "display_id": 1}))
+        self.assertEqual([sorted(m["exit"]) for m in (look, walk)], [["target_gone", "user_drag"]] * 2)
+        self.step()
+        self.assertEqual(len(self.sent), 2, "nothing goes out again while the pointed place stays")
+        self.assertValid()
+
+    def test_a_place_within_a_body_width_of_her_or_half_her_screen_away_takes_her_eyes_only(self):
+        for middle, rect in ((150, CONTROL), (680, CONTROL)):  # 10 points from her; 540 of 1000 points away
+            with self.subTest(middle=middle):
+                self.setUp()
+                self.scene(middle)
+                self.point(rect=rect)
+                self.step()
+                self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+
+    def test_inside_its_window_she_walks_to_the_side_nearer_the_place(self):
+        self.scene(300)  # in front of window 101, 160 points right of the place
+        self.point()
+        self.step()
+        self.assertEqual([m["target"]["x"] for m in self.guided() if m["type"] == "short_walk"], [100])
+
+    def test_a_place_on_another_screen_takes_her_eyes_only(self):
+        self.scene(510, displays={101: 2})
+        self.point()
+        self.step()
+        [look] = self.guided()
+        self.assertEqual((look["type"], look["target"]["display_id"]), ("observe", 2))
+
+    def test_a_window_outside_her_scene_takes_her_eyes_to_the_window(self):
+        self.point(window_id=303)
+        self.step()
+        [look] = self.guided()
+        self.assertEqual((look["type"], look["target"]), ("observe", {"kind": "window", "window_id": 303,
+                                                                       "side": None}))
+
+    def test_her_speech_the_users_typing_and_a_focus_change_end_none_of_it(self):
+        self.point()
+        self.step()
+        ids = [m["behavior_id"] for m in self.guided()]
+        self.step(user_speaking=True)
+        self.step(user_speaking=False, speaking=True, voicing=True, voice_started=True, line_id="l-1")
+        self.spatial.user_typing()
+        self.flush()
+        self.step(typing=True)
+        self.step(window_id=202)
+        self.assertEqual([c for c in self.cancels() if c[0] in ids], [])
+        self.assertEqual(self.spatial.director.level, "guide")
+        self.assertEqual(set(ids) <= set(self.spatial.active), True)
+        self.assertEqual(len(self.sent), 2, "no listen, think, accompany or typing glance takes her eyes")
+
+    def test_once_the_pointing_clears_its_behaviors_end_and_the_level_before_it_holds_again(self):
+        self.step(user_speaking=True)
+        self.assertEqual(self.spatial.director.level, "speech")
+        self.point()
+        self.step()
+        self.assertEqual(self.spatial.director.level, "guide")
+        ids = [m["behavior_id"] for m in self.guided()]
+        self.spatial.director.guided(None)
+        self.step()
+        self.assertEqual(sorted(c[0] for c in self.cancels()), sorted(ids))
+        self.assertEqual(self.spatial.director.level, "speech")
+        self.assertValid()
+
+    def test_held_given_way_or_hidden_she_takes_no_guide_level(self):
+        def held():
+            self.spatial.body_state.update(body("drag", rev=2))
+            return {}
+
+        def hidden():
+            self.stage = "offstage"
+            return {}
+
+        for case, arrange in (("held", held), ("give_way", lambda: {"fullscreen": True}), ("offstage", hidden)):
+            with self.subTest(case=case):
+                self.setUp()
+                over = arrange()
+                self.point()
+                self.step(**over)
+                self.assertEqual((self.spatial.director.level, self.guided()), (case, []))
+
+    def test_on_the_quiet_stage_she_still_looks_and_walks(self):
+        self.enter("quiet")
+        self.point()
+        self.step()
+        self.assertEqual([m["type"] for m in self.guided()], ["observe", "short_walk"])
+
+    def test_a_next_place_within_a_quarter_of_her_screen_of_her_turns_her_head_only(self):
+        self.point()
+        self.step()
+        walk = self.guided()[1]
+        self.receipt(walk["behavior_id"], "completed")
+        self.scene(400)
+        self.point(rect={**CONTROL, "x": 120})  # its middle 160 points from her
+        self.step()
+        self.assertEqual([m["type"] for m in self.guided()[2:]], ["observe"])
+        self.point(window_id=202)  # 340 points from her
+        self.step()
+        self.assertEqual([(m["type"], m["target"]["x"]) for m in self.guided()[3:]],
+                         [("observe", 740), ("short_walk", 700)])
+
+    def test_once_she_stands_and_looks_her_packs_flat_point_plays_once(self):
+        self.spatial.use_motion(MotionChooser(PACK))
+        self.spatial._enter = False
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            self.point()
+            self.step()
+            self.assertEqual([m["type"] for m in self.guided()], ["observe", "short_walk"])
+            self.step()
+            self.assertEqual(len(self.guided()), 2, "no point while she walks")
+            self.receipt(self.guided()[1]["behavior_id"], "completed")
+            self.step()
+            point = self.guided()[2]
+            self.assertEqual((point["type"], point["clip"], point["layer"], point["channels"]),
+                             ("perform", {"id": "point"}, "base", ["full_body"]))
+            self.step()
+            self.receipt(point["behavior_id"], "completed")
+            self.step()
+            self.assertEqual(len(self.guided()), 3, "one point for one place")
+        self.assertValid()
+
+    def test_a_pack_without_a_flat_point_plays_none(self):
+        self.spatial.use_motion(MotionChooser(PACK))
+        self.spatial._enter = False
+        self.scene(150)
+        self.point()
+        for _ in range(3):
+            self.step()
+        self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+
+
 if __name__ == "__main__":
     unittest.main()

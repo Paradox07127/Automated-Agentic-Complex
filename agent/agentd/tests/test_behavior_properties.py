@@ -1,8 +1,9 @@
 """Properties of her behavior state machine, the Director's levels over Spatial, on random but repeatable sequences of
 what happens around her: windows that cover her, fullscreen, the user's typing, speech and drags, her own lines, hiding,
-do-not-disturb, session events and the user's absences, against a fake renderer that answers every behavior. Each
-outside condition but the cover changes at most twice in WINDOW seconds, so a pair of levels that switches more often
-does so of agentd's own accord; the cover comes and goes within seconds, as windows do."""
+do-not-disturb, session events, the user's absences and the places she points the user to, against a fake renderer that
+answers every behavior. Each outside condition but the cover changes at most twice in WINDOW seconds, so a pair of
+levels that switches more often does so of agentd's own accord; the cover comes and goes within seconds, as windows do,
+and a pointing moves from place to place within seconds."""
 import datetime
 import random
 import unittest
@@ -32,6 +33,9 @@ NOON = datetime.datetime(2026, 12, 15, 12, 0)  # the gate's clock: outside quiet
 EDGE = {"kind": "edge", "side": "nearest"}  # the quiet stage's walk to the edge, a task behavior on her body
 PLACES = {"floor_seat": True, "window_tops": [], "edges": [],
           "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}
+HER = {"x": 480, "y": 600, "w": 60, "h": 160}  # her body in the shell's window scene
+# the focus windows in that scene; 303, which the scene does not list, is out of her reach
+FRAMES = {101: {"x": 100, "y": 100, "w": 300, "h": 400}, 202: {"x": 700, "y": 100, "w": 250, "h": 400}}
 
 
 class World(SpatialCase):
@@ -60,6 +64,15 @@ class World(SpatialCase):
         self.spatial.director.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
         self.covered = False
         self.spatial.window_scene.covering = lambda: self.covered
+        self.spatial.window_scene.post(1, {
+            "display_id": 1, "y_down": True, "play": False, "body": dict(HER), "visual": dict(HER), "her": "free",
+            "attached_visible": None, "window_drag": False, "front": None,
+            "windows": [{"window_id": w, "generation": 1, "display_id": 1, "order": i, "frame": dict(frame), "edges": []}
+                        for i, (w, frame) in enumerate(FRAMES.items())]}, "shell")
+        self.pointing = False  # a place she points the user to holds
+        # (clock time, how, her level, whether the pointing held, whether the user held her body) of each guide
+        # behavior cut short
+        self.cuts = []
         self.rev = 0
         self.body(None)
         self.polls = []  # one entry per poll of the sequence
@@ -92,7 +105,17 @@ class World(SpatialCase):
             SpatialCase.flush(self)
         finally:
             self.flushing = False
-        for message in self.log[self.noted:]:
+        level, held = self.spatial.director.level, self.spatial.body_taken()
+        for i, message in enumerate(self.log[self.noted:], self.noted):
+            guided = (self.notes.get(message.get("behavior_id")) or {}).get("guide")
+            # _send cancels what a behavior replaces just before it sends that behavior
+            by = next((m for m in self.log[i:] if m["event"] == "behavior"), None) \
+                if message["event"] == "behavior_cancel" and message["reason"] == "replaced" else None
+            if message["event"] == "behavior_cancel" and guided and not (by is not None and _guide(by)):
+                self.cuts.append((self.now, message["reason"], level, self.pointing, held))
+            elif message["event"] == "behavior" and not _guide(message) \
+                    and (self.notes.get(message["replaces"]) or {}).get("guide"):
+                self.cuts.append((self.now, "replaced by " + message["type"], level, self.pointing, held))
             if message["event"] == "behavior_cancel":
                 self.cancelled.add(message["behavior_id"])
             elif message["event"] == "behavior" and message["behavior_id"] not in self.notes:
@@ -103,6 +126,7 @@ class World(SpatialCase):
                     "message": message, "at": self.now, "level": self.spatial.director.level, "stage": self.stage,
                     "holder": self.spatial.body_state.holder, "chosen": bool(spec.get("chosen")),
                     "rest": bool(spec.get("rest")), "consumed": bool(self.dones) and not self.dones[-1][1],
+                    "guide": _guide(message),
                     "renewal": old is not None and all(old["message"].get(k) == message.get(k)
                                                        for k in ("type", "target", "trigger", "clip", "variant"))}
         self.noted = len(self.log)
@@ -146,6 +170,11 @@ class World(SpatialCase):
                     self.receipt(behavior_id, "cancelled", "user_drag")
         self.body("drag" if on else None, ["dragging"] if on else ())
 
+    def point(self, place):
+        """Guide's pointing: a place {window_id, rect} or None."""
+        self.pointing = place is not None
+        self.spatial.director.guided(place and {**place, "target": {"pid": 4, "window_id": place["window_id"]}})
+
     def speak(self, user, own):
         """The user's speech, and her voice: her reply or a line of her own."""
         voice = user is None and own is not None
@@ -179,7 +208,8 @@ class World(SpatialCase):
         self.polls.append({"at": self.now, "level": self.spatial.director.level, "stage": self.stage,
                            "settled": self.now - neutral_since, "one_shot": self.spatial.director._one_shot is not None,
                            "user_turn": world.user_turn,
-                           "line_before": world.line_stage})
+                           "line_before": world.line_stage, "pointing": self.pointing, "typing": self.s["typing"],
+                           "talk": world.on["talk"]})
         running = {i for i, r in self.spatial.active.items() if not r.get("exiting")}
         for behavior_id in running - set(self.unity):
             self.dangling.append((self.now, behavior_id, "agentd"))
@@ -192,6 +222,11 @@ def _identity(message):
         str(message.get("clip"))
 
 
+def _guide(message):
+    """Whether a behavior message is one of the guide level's."""
+    return (message["trigger"]["source"], message["trigger"]["event"]) == director.GUIDE
+
+
 class Conditions:
     """The outside conditions of one sequence: each runs on and off for random spells of its own."""
 
@@ -199,8 +234,9 @@ class Conditions:
         self.rng = rng
         self.until = {}  # condition -> clock second its current spell ends
         self.on = {name: False for name in ("cover", "fullscreen", "typing", "quiet", "offstage", "hold", "talk",
-                                            "focus")}
+                                            "focus", "guide")}
         self.hold = self.away = None  # the kind of hold; the second the absence began
+        self.move_at = 0  # the second a pointing moves to its next place
         self.session, self.session_until = "idle", 0
         self.user_turn = False  # the talk is the user's: their speech and her reply
         self.line_stage = None  # the stage a line of her own started on, while it plays
@@ -212,7 +248,7 @@ class Conditions:
         her body that the renderer backs; a play asked for that nothing backs holds only at the second it is asked."""
         asked, self.asked = self.asked, False
         return not (asked or self.on["cover"] or self.on["fullscreen"] or self.on["quiet"] or self.on["offstage"]
-                    or self.on["talk"] or self.session in ("awaiting_approval",)
+                    or self.on["talk"] or self.on["guide"] or self.session in ("awaiting_approval",)
                     or self.on["hold"] and self.hold in ("drag", "play"))
 
     def spell(self, name, second, on, off):
@@ -227,7 +263,7 @@ class Conditions:
     def advance(self, w, second, last):
         r = self.rng
         if last:  # every outside condition clears
-            for name in ("cover", "fullscreen", "typing", "quiet", "offstage", "hold", "talk"):
+            for name in ("cover", "fullscreen", "typing", "quiet", "offstage", "hold", "talk", "guide"):
                 if self.on[name]:
                     self.toggle(w, name, second)
             if self.session != "idle":
@@ -242,6 +278,12 @@ class Conditions:
                               ("hold", (1, 12), (20, 120)), ("talk", (5, 18), (7, 60))):
             if self.spell(name, second, on, off):
                 self.toggle(w, name, second)
+        # a pointing moves from place to place within seconds while it holds
+        if self.spell("guide", second, (5, 40), (5, 90)):
+            self.toggle(w, "guide", second)
+        elif self.on["guide"] and second >= self.move_at:
+            self.move_at = second + r.randint(2, 8)
+            w.point(self.place())
         # hidden for a while, or the user away long enough for a return
         if self.spell("offstage", second, (150, 300) if r.random() < 0.3 else (10, 60), (30, 150)):
             self.toggle(w, "offstage", second)
@@ -256,6 +298,12 @@ class Conditions:
                                                       "awaiting_approval": (5, 40)}[self.session])
             w.set_session(self.session)
 
+    def place(self):
+        """A place on one of the windows, the one out of her reach too."""
+        r = self.rng
+        return {"window_id": r.choice((101, 202, 303)),
+                "rect": {"x": r.randint(0, 200), "y": r.randint(0, 300), "width": 40, "height": 20}}
+
     def toggle(self, w, name, second):
         on = self.on[name] = not self.on[name]
         r = self.rng
@@ -267,6 +315,9 @@ class Conditions:
             w.s["typing"] = w.gate.typing = w.facts["typing"] = on
         elif name == "focus":
             w.s["window_id"] = 202 if w.s["window_id"] == 101 else 101
+        elif name == "guide":
+            self.move_at = second + r.randint(2, 8)
+            w.point(self.place() if on else None)
         elif name in ("quiet", "offstage"):
             if name == "offstage" and on and self.until["offstage"] - second >= 150:  # the user is away
                 self.away = w.now
@@ -457,9 +508,24 @@ class BehaviorPropertyTest(unittest.TestCase):
                                   if n["message"]["trigger"]["source"] == "tick" and not n["chosen"]
                                   and not n["renewal"] and n["level"] not in ("routine", "idle")], [])
 
-    @unittest.skipUnless("guide" in director.LEVELS, "LEVELS has no guide level yet")
     def test_a_guide_walk_and_point_go_on_while_the_user_types_or_she_speaks(self):
-        self.fail("write this property against the guide level: typing and her speech cancel none of its behaviors")
+        """While a place is pointed to and her level is guide, nothing but the user taking her body cuts a look, walk or
+        point of the guide level; no exit condition of agentd's cuts one ever; once the pointing and all else from
+        outside cleared, she is on her own schedule within SETTLE."""
+        busy = cleared = 0
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual([cut for cut in w.cuts if cut[3] and cut[2] == "guide" and not cut[4]
+                                  or cut[1] == "exit"], [])
+                after = [p for p, before in zip(w.polls[1:], w.polls) if before["pointing"] and not p["pointing"]]
+                self.assertEqual([(p["at"], p["level"]) for p in w.polls
+                                  if p["settled"] >= SETTLE and p["level"] not in OWN], [])
+                busy += sum(1 for p in w.polls if p["level"] == "guide" and (p["typing"] or p["talk"]))
+                cleared += len(after)
+        self.assertGreater(busy, 0, "the user never typed and no one spoke at the guide level")
+        self.assertGreater(cleared, 0, "no pointing ever cleared")
+        self.assertGreater(sum(1 for _, w in worlds() for n in w.notes.values()
+                               if n["guide"] and n["message"]["type"] == "short_walk"), 0, "no guide walk went out")
 
 
 if __name__ == "__main__":

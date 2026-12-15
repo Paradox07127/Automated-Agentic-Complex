@@ -1,6 +1,7 @@
 """The Director: what her body does of her own accord. At each of Spatial's polls it finds the first level of LEVELS that
 holds and acts on that level alone: the execution layer holds her body; the fullscreen give-way; the offstage stage,
-where she rests as she is; the return greeting; speech; a session that needs the user; the quiet stage's one walk to the
+where she rests as she is; the return greeting; a place she points the user to (Guide); speech; a session that needs
+the user; the quiet stage's one walk to the
 edge; the hard schedule, whose sleep is her rest; her routine with its answers to the user's activity, focus walks,
 climbs and a nod now and then while the user types on; else idle. What it sends goes through its BodyPort, which Spatial
 implements, and an intent that runs or was refused is not sent again while what decided it holds (_offer); her routine,
@@ -13,6 +14,7 @@ import math
 from typing import Protocol
 
 import c1
+from character.behavior import POINTS
 from character.interactions import preset
 from character.routine import ACTS, Routine
 from observation.body_state import BodyState, settled
@@ -23,7 +25,7 @@ SEATED = ("sit", "climb_window_top")  # types she sits in
 # the window_id of the Dock or taskbar seat the shell lists (protocol/ids.json surfaces.dock_window_id)
 DOCK_WINDOW_ID = 2147483647
 # the priority table, highest first: each poll acts on the first level that holds (routine and idle share one row)
-LEVELS = ("held", "give_way", "offstage", "returned", "speech", "attend", "quiet", "hard", "routine", "idle")
+LEVELS = ("held", "give_way", "offstage", "returned", "guide", "speech", "attend", "quiet", "hard", "routine", "idle")
 MOVES = ("attend", "quiet", "hard", "routine", "idle")  # levels at which her body may take up another activity
 SHOTS = ("quiet", "routine", "idle")  # levels at which a one-shot may show over her activity
 FACING = ("speech", "attend", "hard", "routine")  # levels at which a face toward the user that is due goes out
@@ -75,6 +77,18 @@ REST_SPELL = (90.0, 180.0)  # seconds she relaxes between two think spells of a 
 # return row -> (she faces the user, the welcome: "small", "full" or None, the report gesture)
 RETURN_ROWS = {"look_welcome": (True, "small", False), "look_report": (True, None, True),
                "welcome": (False, "full", False), "welcome_report": (False, "full", True)}
+GUIDE = ("user", "guide")  # trigger of the guide level's behaviors: not a task's, so the quiet stage lets them on her body
+GUIDE_PRIORITY = 2  # above her routine, the typing glance and any event row that ran before the guide level took over
+GUIDE_EXITS = ("target_gone", "user_drag")  # her speech, the user's typing and a focus change end none of them
+GUIDE_LOOK = 600.0  # seconds a look at the pointed place lasts; one that ran out goes again while the place holds
+GUIDE_WALK = 60.0  # seconds a walk to the pointed window's side lasts at most
+# Her walk to the pointed place's window, in her body widths and in shares of the width she walks on her screen (the
+# body_state's walk ends): none to a place nearer than NEAR, nor to one FAR or farther, nor, within one pointing, to a
+# place nearer than STAY to where she stands; none either to where she would stand when that is within NEAR of her.
+NEAR = 1.0
+FAR = 0.5
+STAY = 0.25
+POINT_WAIT = 6.0  # seconds past its clips' length her point still counts as playing, as Spatial's ONE_SHOT_WAIT
 
 
 def _spec(kind, target, source, event, priority, channels, exits, intensity, lifetime, display_session=None,
@@ -137,6 +151,25 @@ def _relocates(kind, target):
     return kind in PARKED or kind == "sit" and target is not None
 
 
+def _guided(record):
+    """Whether record's behavior is one the guide level sent."""
+    trigger = record["spec"]["trigger"]
+    return (trigger["source"], trigger["event"]) == GUIDE
+
+
+def _spot(scene, place):
+    """Where a pointed place is: (its middle {x, y, display_id} in the scene's global points, its window in the scene),
+    or None when the scene does not list its window. The place's rect is window-local from the window's top left."""
+    window = next((w for w in (scene or {}).get("windows", ()) if w["window_id"] == place["window_id"]), None)
+    if window is None:
+        return None
+    frame, rect = window["frame"], place["rect"]
+    down = rect["y"] + rect["height"] / 2
+    return {"x": round(frame["x"] + rect["x"] + rect["width"] / 2, 1),
+            "y": round(frame["y"] + (down if scene["y_down"] else frame["h"] - down), 1),
+            "display_id": window["display_id"]}, window
+
+
 class BodyPort(Protocol):
     """What the Director reads of the behaviors that run and how it sends and ends them; Spatial implements it."""
     active: dict  # behavior_id -> record of a behavior that still runs, oldest first; read only
@@ -144,6 +177,8 @@ class BodyPort(Protocol):
     capabilities: dict | None  # the host's report; None before the first one
     switches: dict  # the behavior switches
     body_state: BodyState  # the renderer's latest body_state, whose places her routine's targets are drawn among
+    window_scene: "WindowScene"  # its last scene: her body and the windows near her; read only
+    chooser: "MotionChooser | None"  # the current character's, whose pack her point is read from; read only
 
     def stage(self):
         """user_now's stage: offstage, quiet, normal or engaged."""
@@ -265,6 +300,15 @@ class Director:
         self._spell = None  # {name: think or relax, until} while a session works
         self._asleep = False  # the last poll's hard schedule was sleep
         self._meeting = False  # the last poll's facts had the user in a meeting or sharing their screen
+        self._asked = None  # the place Guide last said she points the user to, or None
+        # while she points: {place, first: no place came before it in this pointing, walked, pointed: her walk and her
+        # point went out for it}
+        self._guiding = None
+
+    def guided(self, place):
+        """Guide.on_change, from its thread: the place she points the user to, {window_id, rect (window-local),
+        target}, or None once there is none; the next poll acts on it."""
+        self._asked = place
 
     def set_interaction(self, interaction_preset):
         """The preset of the random tick, wandering and focus walks from now on; False when it is already the one."""
@@ -412,6 +456,7 @@ class Director:
         since the last poll as she spent it."""
         self._loop_end = None
         self._track(s, now)
+        self._follow_guide()
         sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
         self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
                              rate=self.interaction.need_rate, typing=s["typing"])
@@ -444,6 +489,9 @@ class Director:
             self._row(event, s, now)
         elif level in ("give_way", "offstage"):  # her seat holds, and nothing else is sent or renewed
             self._renew(s, now, (rest,), seated)
+        elif level == "guide":
+            self._renew(s, now, (rest,), seated)
+            self._guide(s, now)
         elif level == "speech":
             self._renew(s, now, (event, rest), seated)
             self._row(event, s, now)
@@ -504,6 +552,8 @@ class Director:
             return "offstage"
         if self.port.returning():
             return "returned"
+        if self._guiding is not None:
+            return "guide"
         if _speech(s) or s["speaking"]:
             return "speech"
         if _needs_user(s):
@@ -523,7 +573,7 @@ class Director:
             return f"{hard[0]}:{hard[1]}"
         if level == "routine":
             return "routine" if self._plan is None else "routine:" + self._plan["name"]
-        return {"held": "body_taken", "offstage": "stage", "quiet": "stage", "returned": "return",
+        return {"held": "body_taken", "offstage": "stage", "quiet": "stage", "returned": "return", "guide": "pointing",
                 "attend": "needs_user", "idle": "nothing_runs"}[level]
 
     def _row(self, event, s, now):
@@ -744,6 +794,87 @@ class Director:
             edge["told"].add(why)
             self.port.trace_refused(spec, why)
 
+    def _follow_guide(self):
+        """The pointing as Guide last told it: a new place gets its own look, walk and point; once there is none, the
+        guide level's look and walk end, and a point that plays plays to its end."""
+        place, guiding = self._asked, self._guiding
+        if place == (guiding and guiding["place"]):
+            return
+        if place is not None:
+            self._guiding = {"place": place, "first": guiding is None, "walked": False, "pointed": False}
+            return
+        self._guiding = None
+        for record in list(self.port.active.values()):
+            if _guided(record) and record["behavior"]["type"] != "perform" and not record.get("exiting"):
+                self.port.cancel(record, "expired", "_follow_guide")
+
+    def _guide(self, s, now):
+        """The guide level: her eyes and head on the pointed place, at its window's middle when her window scene does
+        not list that window; a walk to its window's side (_guide_walk); once she stands there looking, her pack's
+        flat point, once for the place, which nothing of this level cuts."""
+        guiding = self._guiding
+        scene = self.port.window_scene.last
+        found = _spot(scene, guiding["place"])
+        target = {"kind": "point", **found[0]} if found is not None \
+            else {"kind": "window", "window_id": guiding["place"]["window_id"], "side": None}
+        look = _spec("observe", target, *GUIDE, GUIDE_PRIORITY, EYES, GUIDE_EXITS, 0.3, GUIDE_LOOK)
+        self._offer(look, s, now)
+        if any(_guided(r) and r["behavior"]["type"] == "perform" for r in self.port.active.values()):
+            return
+        stands = found is None or self._guide_walk(s, now, scene, *found)
+        if stands and not guiding["pointed"] and self.port.running_key(_key(look)):
+            self._point(s, now)
+
+    def _guide_walk(self, s, now, scene, spot, window):
+        """Sends her walk to the side of the pointed place's window when it is on her screen, in her reach (NEAR, FAR,
+        STAY) and none of hers went for this place yet: the side she stands on, else, in front of the window, the side
+        nearer the place, so that she crosses no side of it. Whether she stands where she stays."""
+        guiding, active = self._guiding, self.port.active.values()
+        if self.port.posture() in SEATED_POSTURES or any(r["behavior"]["type"] in PARKED + SEATED for r in active):
+            return False
+        places = self.port.body_state.places
+        span = places and places["walk"]["right_pt"] - places["walk"]["left_pt"]
+        if guiding["walked"] or not span or window["display_id"] != scene["display_id"] or scene["her"] != "free":
+            return True
+        body, frame = scene["body"], window["frame"]
+        here, left, right = body["x"] + body["w"] / 2, frame["x"], frame["x"] + frame["w"]
+        stand = left if here < left else right if here > right else left if spot["x"] - left < right - spot["x"] \
+            else right
+        least = body["w"] * NEAR if guiding["first"] else span * STAY
+        if not least < abs(spot["x"] - here) < span * FAR or abs(stand - here) <= body["w"] * NEAR:
+            return True
+        target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": scene["display_id"]}
+        if not self.port.capable("short_walk", target) or self.port.forbidden("short_walk", target, False):
+            return True
+        if s["typing"]:  # no walk starts while the user types: she waits for it to point from where she will stand
+            return False
+        admitted, reason, _ = self._offer(_spec("short_walk", target, *GUIDE, GUIDE_PRIORITY, ("full_body",),
+                                                GUIDE_EXITS, 0.5, GUIDE_WALK), s, now)
+        guiding["walked"] = admitted
+        return reason == "unsupported"
+
+    def _point(self, s, now):
+        """Her pack's flat point (POINTS) on her base layer, its chain as the pack runs it; the place counts as pointed
+        to when the pack has none."""
+        guiding, chooser = self._guiding, self.port.chooser
+        pack = chooser and chooser.pack
+        start = next((clip for ending in POINTS for clip in sorted(pack.lengths) if clip.endswith(ending)), None) \
+            if pack is not None else None
+        if start is None:
+            guiding["pointed"] = True
+            return
+        if self.port.posture() != "stand":
+            return
+        chain, _, timed = pack.reaction_chain(start, False)
+        clip = {"id": start, **({"chain": chain} if chain else {}),
+                **({"hold_s": {c: round(t, 3) for c, t in timed.items()}} if timed else {})}
+        lifetime = sum(pack.lengths[c] + timed.get(c, 0.0) for c in [start] + chain) + POINT_WAIT
+        spec = _spec("perform", None, *GUIDE, GUIDE_PRIORITY, c1.LAYER_CHANNELS["base"], ("user_drag",), 0.5,
+                     lifetime)
+        spec.update(clip=clip, layer="base",
+                    blend_s=round(min(pack.blend_in.get(start, pack.crossfade), c1.BLEND_S[1]), 3))
+        guiding["pointed"] = self._offer(spec, s, now)[0]
+
     def _track(self, s, now):
         """How long the user's activity has held."""
         if self._activity_run is None or self._activity_run["activity"] != s.get("activity"):
@@ -767,8 +898,8 @@ class Director:
 
     def typing(self, s, now):
         """The user starts typing: one short glance of her eyes and head at the focus window, which the renderer runs as
-        a user trigger's glance; none without a focus window."""
-        if s["window_id"] is None:
+        a user trigger's glance; none without a focus window, nor while she points the user to a place."""
+        if s["window_id"] is None or self.level == "guide":
             return
         target = {"kind": "window", "window_id": s["window_id"], "side": None}
         self._offer(_spec("observe", target, "user", "typing", 1, EYES, ("focus_change", "target_gone"), 0.3,

@@ -119,6 +119,7 @@ class WindowScene:
         self._sent = None  # window id of the last reply's covered
         self._sent_at = None  # clock time since which _sent waits for the renderer's answer
         self._answer = None  # the renderer's last give-way report for _sent: {phase, at}
+        self.last = None  # the last scene taken, which the Director's guide level reads; read only
         self.reset()
 
     def reset(self):
@@ -190,6 +191,7 @@ class WindowScene:
             if session == self._session and seq < self._seq:
                 return None
             self._session, self._seq = session, seq
+            self.last = scene
             self._stop_walk = False
             reply, climb, end_seat = self._decide(scene, ctx, now)
             stop_walk = self._stop_walk
