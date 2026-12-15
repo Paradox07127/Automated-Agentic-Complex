@@ -406,6 +406,24 @@ class ActTest(unittest.TestCase):
         self.assertAlmostEqual(self.now[0], 0.05)
         self.assertEqual(logged.output, ["INFO:character.guide:guide act: her unit does not get there: occluded"])
 
+    def test_a_unit_called_back_from_the_place_it_got_to_is_logged_apart_from_one_that_did_not_get_there(self):
+        self.guide.attend(lambda: True)
+        self.hooks += [lambda: self.guide.arrived(self.changes[-1], on_way=True),
+                       lambda: self.guide.arrived(self.changes[-1], unit=True)]
+        self.assertTrue(self.guide.before_act("snap-1", "3"))
+        with self.assertLogs("character.guide", "INFO") as logged:
+            self.guide.arrived(self.changes[-1], unit=True, why="interrupted")
+        self.assertEqual(logged.output, ["INFO:character.guide:guide act: her unit is called back from there: interrupted"])
+
+    def test_an_act_that_did_not_run_calls_her_unit_back_at_once(self):
+        self.guide.show("snap-1", "2", "先看这里")
+        self.guide.before_act("snap-1", "4")
+        self.guide.after_act(ran=False)
+        self.assertIsNone(self.changes[-1], "the pointing ends now, which calls her unit back")
+        self.assertEqual(len(self.events[-1]), 3, "the boxes stay as after an act that ran")
+        FakeTimer.made[-1].fn()
+        self.assertEqual([(a["kind"], a["rect"]["y"]) for a in self.events[-1]], [("box", 60)])
+
     def test_an_arrival_that_does_not_come_in_time_is_logged_and_the_act_goes(self):
         self.guide.attend(lambda: True)
         self.hooks.append(lambda: self.guide.arrived(self.changes[-1], on_way=True))

@@ -81,6 +81,7 @@ class DesktopLeases:
         self._stopped = set()  # leases the user stopped in Companion: released at run_end, so the next run is not refused
         self._halted = set()  # run ids stop() took off the desktop, until their run_end
         self._tasks = collections.Counter()  # run_id -> its desktop_task runs going on now
+        self._seen = {}  # run_id -> the snapshot ids its own turn got back, until its run_end
 
     def enter(self, key):
         """Binds the run's calls to its conversation's lease; leases of other conversations are released."""
@@ -138,10 +139,11 @@ class DesktopLeases:
         leases = {_lease(self._runs[run_id]) for run_id in run_ids if run_id in self._runs}
         return [client for lease, client in self._held.items() if lease in leases]
 
-    def call(self, key, name, args, *, computer_task=False, timeout=None, guide=None, is_current=lambda: True):
+    def call(self, key, name, args, *, computer_task=False, timeout=None, guide=None, is_current=lambda: True, seen=None):
         """guide (character.guide.Guide) shows and hears the presses of desktop_show and desktop_wait_user, which wait_user
         ends early once is_current() is False or the run is stopped, and frames each desktop_act's place before it goes
-        to the shell; an act whose turn ended or was stopped while it waited for her is not sent."""
+        to the shell; an act whose turn ended or was stopped while it waited for her is not sent. seen: the snapshot ids a
+        desktop_task run has read (ComputerControlClient.call); the run's own turn has its own, kept here."""
         task_deadline = time.monotonic() + timeout if computer_task else None
         config = self._config()
         if config is None:
@@ -167,7 +169,12 @@ class DesktopLeases:
 
         def live():
             return key.run_id not in self._halted and is_current()
-        pointing = False
+        own = seen is None and not computer_task
+        if own:
+            with self._lock:
+                seen = self._seen.setdefault(key.run_id, set())
+        reading = {"seen": seen} if name == "desktop_observe" and seen is not None else {}
+        pointing = ran = False
         try:
             if name == "desktop_show":
                 validate(name, args)
@@ -191,11 +198,14 @@ class DesktopLeases:
                 if remaining <= 0:
                     return tool_error("bridge_timeout")
                 base_timeout = client.timeout if isinstance(client.timeout, (int, float)) else 195
-                result = client.call(name, args, timeout=min(base_timeout, remaining))
+                result = client.call(name, args, timeout=min(base_timeout, remaining), **reading)
             elif timeout is not None:
-                result = client.call(name, args, timeout=timeout)
+                result = client.call(name, args, timeout=timeout, **reading)
             else:
-                result = client.call(name, args)
+                result = client.call(name, args, **reading)
+            ran = not result.get("user_acted")
+            if own and isinstance(result.get("snapshot_id"), str):
+                seen.add(result["snapshot_id"])
         except ComputerUseError as error:
             if error.code == "stopped":
                 with self._lock:
@@ -205,12 +215,14 @@ class DesktopLeases:
                     return {"error": {**tool_error(error.code)["error"], "effect_may_have_completed": True}}
             if error.code == "unknown_snapshot":
                 return {"error": {**tool_error(error.code)["error"], "message": OBSERVE_AGAIN}}
+            if error.code == "invalid_arguments":  # what the call lacks or has too much of
+                return {"error": {**tool_error(error.code)["error"], "message": error.message}}
             if name == "desktop_act":  # why the executor would not act, e.g. the helper's "click it first"
                 return {"error": {**tool_error(error.code)["error"], "message": error.message}}
             return tool_error(error.code)
         finally:
             if pointing:
-                guide.after_act()
+                guide.after_act(ran)
         egress = self._egress()
         def clean(value):
             if isinstance(value, str):
@@ -242,6 +254,7 @@ class DesktopLeases:
             halted = run_id in self._halted
             if reason == "run_end":
                 self._halted.discard(run_id)
+                self._seen.pop(run_id, None)
             key = self._runs.pop(run_id, None) if reason == "run_end" else self._runs.get(run_id)
             lease = _lease(key) if key else run_id
             if lease not in self._held:

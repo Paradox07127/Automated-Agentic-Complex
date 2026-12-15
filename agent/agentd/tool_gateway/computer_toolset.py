@@ -193,6 +193,7 @@ class _Window:
         self.snapshot_id, self.image_size, self.window_size, self.elements, self.pressable = None, None, None, (), ()
         self.acted = False
         self.user_acted = 0  # the actions in a row the user's own input cut short
+        self.seen = set()  # snapshot ids of the window this run read: a read after one it did not is the whole tree
         # What a stale snapshot asks of the model.
         self.again = ('observe_required', 'The window changed; observe it again.') if guide else \
             ('screenshot_required', 'The window changed; take a new screenshot.')
@@ -206,7 +207,7 @@ class _Window:
     def _host(self, name, args):
         self.check()
         try:
-            result = self.bridge(name, args, timeout=max(.001, self.deadline - time.monotonic()))
+            result = self.bridge(name, args, timeout=max(.001, self.deadline - time.monotonic()), seen=self.seen)
         except ComputerUseError as error:
             raise _Stop(error.code if error.code in USER_CODES else 'bridge_failed') from None
         self.check()
@@ -232,6 +233,7 @@ class _Window:
         except (KeyError, ValueError, TypeError, AttributeError, ComputerUseError):
             raise _Stop('invalid_observation') from None
         self.target, self.snapshot_id = pinned, result['snapshot_id']
+        self.seen.add(self.snapshot_id)
         return text
 
     def observe(self):
@@ -305,6 +307,7 @@ class _Window:
         except (KeyError, ValueError, TypeError, AttributeError, ComputerUseError):
             raise _Stop('invalid_observation') from None
         self.target, self.snapshot_id = pinned, snapshot_id
+        self.seen.add(snapshot_id)
         self.elements = controls
         self.pressable = frozenset(k for k, c in controls.items()
                                    if 'AXPress' in (c['actions'] or ()) and c['enabled'] is not False)

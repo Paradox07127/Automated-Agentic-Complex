@@ -1503,6 +1503,18 @@ class TypingNodTest(DirectedCase):
 # a control at window-local (20, 30), 40 x 20 points: its middle at (140, 140) on the screen in window 101's frame
 CONTROL = {"x": 20, "y": 30, "width": 40, "height": 20}
 FRAMES = {101: {"x": 100, "y": 100, "w": 300, "h": 400}, 202: {"x": 700, "y": 100, "w": 250, "h": 400}}
+CLEAR = 30 + director.GUIDE_GAP  # her middle line beside a window's side: half her 60-point body and the gap
+RIGHT_OF_101, LEFT_OF_101, LEFT_OF_202 = 400 + CLEAR, 100 - CLEAR, 700 - CLEAR  # where she stands beside them
+
+
+def declared_point_pack(root):
+    """The demo pack in root whose intent-motion-map.json declares wave as the clip her point starts with."""
+    pack = Path(root) / "declared"
+    shutil.copytree(PACK, pack)
+    path = pack / "animation" / "intent-motion-map.json"
+    table = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**table, "point_clip": "wave"}), encoding="utf-8")
+    return pack
 
 
 class GuideTest(DirectedCase):
@@ -1546,7 +1558,7 @@ class GuideTest(DirectedCase):
         self.assertEqual((look["type"], look["target"], look["channels"]),
                          ("observe", {"kind": "point", "x": 140, "y": 140, "display_id": 1}, ["eyes", "head"]))
         # she stands right of window 101: she walks to its right side, the one she reaches without crossing it
-        self.assertEqual((walk["type"], walk["target"]), ("short_walk", {"kind": "point", "x": 400, "y": 140,
+        self.assertEqual((walk["type"], walk["target"]), ("short_walk", {"kind": "point", "x": RIGHT_OF_101, "y": 140,
                                                                          "display_id": 1}))
         self.assertEqual([sorted(m["exit"]) for m in (look, walk)], [["target_gone", "user_drag"]] * 2)
         self.step()
@@ -1562,11 +1574,23 @@ class GuideTest(DirectedCase):
                 self.step()
                 self.assertEqual([m["type"] for m in self.guided()], ["observe"])
 
+    def test_she_stands_outside_its_windows_side_her_body_and_a_gap_clear_of_it(self):
+        frame = FRAMES[101]
+        for middle in (510, 300):  # right of window 101; in front of it, nearer its left side
+            with self.subTest(middle=middle):
+                self.setUp()
+                self.scene(middle)
+                self.point()
+                self.step()
+                [walk] = [m for m in self.guided() if m["type"] == "short_walk"]
+                left, right = walk["target"]["x"] - 30, walk["target"]["x"] + 30  # her body, 60 points wide
+                self.assertTrue(left > frame["x"] + frame["w"] or right < frame["x"], (left, right))
+
     def test_inside_its_window_she_walks_to_the_side_nearer_the_place(self):
         self.scene(300)  # in front of window 101, 160 points right of the place
         self.point()
         self.step()
-        self.assertEqual([m["target"]["x"] for m in self.guided() if m["type"] == "short_walk"], [100])
+        self.assertEqual([m["target"]["x"] for m in self.guided() if m["type"] == "short_walk"], [LEFT_OF_101])
 
     def test_a_place_on_another_screen_takes_her_eyes_only(self):
         self.scene(510, displays={101: 2})
@@ -1588,7 +1612,7 @@ class GuideTest(DirectedCase):
         self.step()
         look, walk = self.guided()
         self.assertEqual(look["target"], {"kind": "point", "x": 140, "y": 140, "display_id": 1})
-        self.assertEqual((walk["type"], walk["target"]["x"]), ("short_walk", 400))
+        self.assertEqual((walk["type"], walk["target"]["x"]), ("short_walk", RIGHT_OF_101))
 
     def pointing_pack(self):
         """Her pack with a flat point; the places she arrives at, in self.arrivals."""
@@ -1616,7 +1640,7 @@ class GuideTest(DirectedCase):
             self.scene(510, pointed={303: FRAMES[101]})
             self.step(director.GUIDE_SCENE / 2)
         moves = [m for m in self.guided() if m["type"] != "observe"]
-        self.assertEqual([(m["type"], (m["target"] or {}).get("x")) for m in moves], [("short_walk", 400)])
+        self.assertEqual([(m["type"], (m["target"] or {}).get("x")) for m in moves], [("short_walk", RIGHT_OF_101)])
         self.assertEqual(self.arrivals, [])
 
     def test_her_routines_walk_gives_way_to_the_pointing(self):
@@ -1697,7 +1721,7 @@ class GuideTest(DirectedCase):
         self.point(window_id=202)  # 340 points from her
         self.step()
         self.assertEqual([(m["type"], m["target"]["x"]) for m in self.guided()[3:]],
-                         [("observe", 740), ("short_walk", 700)])
+                         [("observe", 740), ("short_walk", LEFT_OF_202)])
 
     def test_once_she_stands_and_looks_her_packs_flat_point_plays_once(self):
         self.spatial.use_motion(MotionChooser(PACK))
@@ -1727,6 +1751,18 @@ class GuideTest(DirectedCase):
         for _ in range(3):
             self.step()
         self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+
+    def test_a_pack_whose_clips_have_no_flat_point_plays_the_point_it_declares(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.use_motion(MotionChooser(declared_point_pack(root)))
+        self.spatial._enter = False
+        self.scene(150)
+        with unittest.mock.patch.object(director, "POINTS", ("absent",)):
+            self.point()
+            self.step()
+        point = self.guided()[1]
+        self.assertEqual((point["type"], point["clip"], point["layer"]), ("perform", {"id": "wave"}, "base"))
 
 
 class ArrivedTest(DirectedCase):
@@ -1881,7 +1917,7 @@ class GuideRiseTest(DirectedCase):
             self.receipt(sit, "cancelled")
             self.step(0)
             walk = self.guided()[1]
-            self.assertEqual((walk["type"], walk["target"]["x"]), ("short_walk", 400))
+            self.assertEqual((walk["type"], walk["target"]["x"]), ("short_walk", RIGHT_OF_101))
             self.assertEqual(self.arrivals, [], "not while she walks")
             self.receipt(walk["behavior_id"], "completed")
             self.step()
@@ -2308,6 +2344,14 @@ class UnitTest(DirectedCase):
                     self.step()
                     self.assertEqual([m["type"] for m in self.guided()], sent)
 
+    def test_where_she_would_stand_beside_its_window_is_out_of_her_walk_it_goes_in_her_place(self):
+        self.scene(300)  # in front of window 101: she would stand left of it, past where she may walk
+        self.spatial.body_state.update(body(rev=2, walk=(60, 1000)))
+        self.point()
+        self.step()
+        self.step()
+        self.assertEqual([m["type"] for m in self.guided()], ["observe", "dispatch_unit"])
+
     def test_dragged_or_just_dropped_none_goes(self):
         for her in ("dragging", "dropped"):
             with self.subTest(her=her):
@@ -2363,6 +2407,25 @@ class UnitTest(DirectedCase):
         [press] = self.units()
         self.assertEqual(press["act"], "press")
         self.assertAlmostEqual(self.now - start, 1.0 + FLIGHT_S, places=3)
+
+    def test_an_act_that_did_not_run_calls_its_unit_back_at_once(self):
+        for ran in (True, False):
+            with self.subTest(ran=ran):
+                self.setUp()
+                FakeTimer.made = []
+                guide = Guide(lambda event, data: None, timer=FakeTimer, clock=lambda: self.now, wait=self.wait)
+                guide.client = FakeClient(observed(window_id=101))
+                guide.observe({"pid": 4, "window_id": 101})
+                guide.on_change(self.spatial.director.guided)
+                self.spatial.director.arrived = guide.arrived
+                guide.attend(lambda: True)
+                self.polled = self.now
+                guide.before_act("snap-1", "3")
+                [press] = self.units()
+                guide.after_act(ran)
+                self.flush()
+                called = [c for c in self.cancels() if c[0] == press["behavior_id"]]
+                self.assertEqual(called, [] if ran else [(press["behavior_id"], "expired", None)])
 
     def wait(self, event, seconds):
         """Guide's wait on the test clock: a poll each second, and the renderer's unit arrives FLIGHT_S after it went."""

@@ -321,6 +321,8 @@ class Pack:
         self.fidget = ([c for c in m["idle_fidget"]["clips"] if keep(c)], _floats(m["idle_fidget"]["interval_seconds"]))
         self.click_reactions = None if m.get("click_reactions") is None else [
             c for c in m["click_reactions"] if keep(c)]
+        # the clip the pack declares her point starts with; None when it declares none it has
+        self.point_clip = m.get("point_clip") if keep(m.get("point_clip")) else None
         self.excluded = self._excluded(m)
         self.actions, self.missing = self._actions(root)
         # motion-graph.json's chain keys (without it any clip of the archive starts a chain) and its edges, from -> to ->

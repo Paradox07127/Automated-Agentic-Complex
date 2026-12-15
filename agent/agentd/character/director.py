@@ -91,6 +91,9 @@ GUIDE_SCENE = 1.0
 NEAR = 1.0
 FAR = 0.5
 STAY = 0.25
+# points between her body and the side of the pointed place's window she stands by: none of her is over the window, whose
+# controls the shell asks her to keep clear of
+GUIDE_GAP = 16
 POINT_WAIT = 6.0  # seconds past its clips' length her point still counts as playing, as Spatial's ONE_SHOT_WAIT
 # seconds after a pointing she stood up for ends in which no seated behavior starts: the next place of the same task, a
 # model's step later, finds her standing
@@ -897,7 +900,7 @@ class Director:
         """The guide level: her eyes and head on the pointed place, at its window's middle when her window scene does
         not list that window, and then for GUIDE_SCENE nothing more; a walk to its window's side (_guide_walk); once she
         stands there looking, her pack's
-        flat point, once for the place, which nothing of this level cuts; as it goes out, or then without one, she has
+        point (_point), once for the place, which nothing of this level cuts; as it goes out, or then without one, she has
         arrived. Seated where she would walk she stands up first (_guide_walk); in a seat she stays in she has arrived
         once she looks. Where she cannot get to it herself her unit goes in place of her walk and point (_send_unit)
         while she looks; one that ends while the place holds leaves the place to her as without it."""
@@ -926,14 +929,15 @@ class Director:
             self.arrived(guiding["place"])
 
     def _guide_walk(self, s, now, scene, spot, window):
-        """Sends her walk to the side of the pointed place's window when it is on her screen, in her reach (NEAR, FAR,
-        STAY) and none of hers went for this place yet: the side she stands on, else, in front of the window, the side
-        nearer the place, so that she crosses no side of it. Seated where she would walk, she first stands up from a seat
-        she can leave (_leavable), once per pointing, and walks once the renderer's receipt ended that seat, which it
-        sends once she stood, and her posture stands. Guide hears she set out as her seat or her walk goes. A place FAR
-        or farther is beyond her; so is one she would walk to but cannot, as she stands: on a window, kept in place,
-        with no room to walk or in a seat she stays in. Her own walk of another level gives way: what this level sends
-        replaces it. Whether she stands where she stays; None in a seat she stays in."""
+        """Sends her walk to beside the pointed place's window, her body GUIDE_GAP outside its side, when it is on her
+        screen, in her reach (NEAR, FAR, STAY) and none of hers went for this place yet: the side she stands on, else, in
+        front of the window, the side nearer the place, so that she crosses no side of it. Seated where she would walk,
+        she first stands up from a seat she can leave (_leavable), once per pointing, and walks once the renderer's
+        receipt ended that seat, which it sends once she stood, and her posture stands. Guide hears she set out as her
+        seat or her walk goes. A place FAR or farther is beyond her; so is one she would walk to but cannot, as she
+        stands: on a window, kept in place, with no room to walk, beside the window past the ends of her walk, or in a
+        seat she stays in. Her own walk of another level gives way: what this level sends replaces it. Whether she
+        stands where she stays; None in a seat she stays in."""
         guiding, active, rose = self._guiding, self.port.active.values(), self._rose
         seated = self.port.posture() in SEATED_POSTURES
         if rose is not None and not rose["stood"]:
@@ -943,8 +947,9 @@ class Director:
         stays = None if seated else True
         body, frame = scene["body"], window["frame"]
         here, left, right = body["x"] + body["w"] / 2, frame["x"], frame["x"] + frame["w"]
-        stand = left if here < left else right if here > right else left if spot["x"] - left < right - spot["x"] \
-            else right
+        clear = body["w"] / 2 + GUIDE_GAP  # her middle line's distance from the side she stands by
+        stand = left - clear if here < left else right + clear if here > right \
+            else left - clear if spot["x"] - left < right - spot["x"] else right + clear
         places = self.port.body_state.places
         span = places and places["walk"]["right_pt"] - places["walk"]["left_pt"]
         mine = not guiding["walked"] and window["display_id"] == scene["display_id"]
@@ -968,6 +973,9 @@ class Director:
         least = body["w"] * NEAR if guiding["first"] else span * STAY
         if not least < abs(spot["x"] - here) < span * FAR or abs(stand - here) <= body["w"] * NEAR:
             guiding["beyond"] = abs(spot["x"] - here) >= span * FAR
+            return stays
+        if not places["walk"]["left_pt"] <= stand <= places["walk"]["right_pt"]:
+            guiding["beyond"] = away
             return stays
         if s["typing"]:  # no walk starts while the user types: she waits for it to point from where she will stand
             return False
@@ -1029,12 +1037,12 @@ class Director:
             guiding["unit"] = renewal
 
     def _point(self, s, now):
-        """Her pack's flat point (POINTS) on her base layer, its chain as the pack runs it; the place counts as pointed
-        to when the pack has none."""
+        """Her pack's flat point (POINTS), else the point its intent-motion-map declares (point_clip), on her base layer,
+        its chain as the pack runs it; the place counts as pointed to when the pack has neither."""
         guiding, chooser = self._guiding, self.port.chooser
         pack = chooser and chooser.pack
-        start = next((clip for ending in POINTS for clip in sorted(pack.lengths) if clip.endswith(ending)), None) \
-            if pack is not None else None
+        start = next((clip for ending in POINTS for clip in sorted(pack.lengths) if clip.endswith(ending)),
+                     pack.point_clip) if pack is not None else None
         if start is None:
             guiding["pointed"] = True
             return

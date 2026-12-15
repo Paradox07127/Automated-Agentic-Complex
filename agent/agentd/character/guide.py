@@ -36,6 +36,7 @@ class Guide:
         self._arrival = None  # {"window_id", "rect", "event"} of the place an act waits for her at
         self._here = None  # window id she last got to in this pointing
         self._on_way = None  # (window id, rect) of the place she last set out for and has not got to
+        self._unit_at = None  # (window id, rect) of the place her unit got to since she or it last set out
         self._held = None  # (window id, rect, when she set out) of that place while it outlasts LINGER
         self._acting = None  # n of the place of the act running now
         self._lock = threading.Lock()
@@ -120,16 +121,19 @@ class Guide:
 
     def arrived(self, place, on_way=False, unit=False, why=None):
         """The Director's: she stands looking at place, as on_change gave it; on_way: she only set out for it, or sent
-        her unit there. unit: her unit stands there in her place, or with why will not get there, which is logged;
-        either way an act waiting there goes, but she has not been to its window."""
-        if why is not None:
-            LOG.info("guide act: her unit does not get there: %s", why)
+        her unit there. unit: her unit stands there in her place, or with why ended, which is logged as called back
+        once it got there, else as not getting there; either way an act waiting there goes, but she has not been to
+        its window."""
         with self._lock:
+            if why is not None:
+                back = self._unit_at == (place["window_id"], place["rect"])
+                LOG.info("guide act: her unit %s: %s", "is called back from there" if back else "does not get there", why)
             arrival = self._arrival
             there = arrival is not None and (arrival["window_id"], arrival["rect"]) == (place["window_id"], place["rect"])
             if on_way:
                 self._on_way = (place["window_id"], place["rect"])
                 self._held = (place["window_id"], place["rect"], self._clock())
+                self._unit_at = None
                 if there:
                     arrival["seconds"] = ACT_ON_WAY
                 return
@@ -139,6 +143,8 @@ class Guide:
                     self._arm()
             if not unit:
                 self._here, self._on_way = place["window_id"], None
+            elif why is None:
+                self._unit_at = (place["window_id"], place["rect"])
             if there:
                 arrival["event"].set()
 
@@ -177,12 +183,16 @@ class Guide:
             LOG.info("guide act: no arrival in %.1f s", arrival["seconds"])
         return True
 
-    def after_act(self):
-        """The act before_act framed ran: its place alone goes ACT_LINGER seconds from now."""
+    def after_act(self, ran=True):
+        """The act before_act framed is over: its place alone goes ACT_LINGER seconds from now. ran False: it failed,
+        was refused or the user's own input cut it short; the pointing ends at once, which calls her unit back before
+        its press plays out."""
         with self._lock:
             n, self._acting = self._acting, None
         if n is None:
             return
+        if not ran:
+            self._changed(None)
         timer = self._timer_factory(ACT_LINGER, lambda: self._unframe(n))
         timer.daemon = True
         timer.start()

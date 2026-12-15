@@ -206,6 +206,13 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual(self.session.prompt, 'Open the tab\n\n<window>\napp test.app | window 7 | snapshot s1 | focused e1 | '
                                               'pointer none | truncated no | diff no\ne0 button\n\te1 text field\n</window>')
 
+    def test_each_call_tells_the_lease_every_snapshot_the_run_has_seen(self):
+        self.run_task(('screenshot', {}), ('click', {'x': 1, 'y': 1}), ('screenshot', {}), ('done', {'result': 'x'}))
+        seen = [c[2].get('seen') for c in self.bridge.calls]
+        self.assertEqual(len(seen), 4)
+        self.assertTrue(all(s is seen[0] for s in seen), 'one record for the run')
+        self.assertEqual(seen[0], {'s1', 's2', 's3', 's4'}, "the start read, the screenshots and the act's settled window")
+
     def test_an_action_returns_the_settled_window_and_the_next_action_goes_on_it_without_another_observe(self):
         result = self.run_task(('screenshot', {}), ('click', {'x': 1, 'y': 1}), ('press', {'element_id': 'e0'}),
                                ('click', {'element_id': 'e1'}), ('done', {'result': 'Done.'}))

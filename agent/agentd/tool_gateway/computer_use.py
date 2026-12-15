@@ -178,8 +178,11 @@ def validate(method, params):
         raise ComputerUseError("invalid_arguments", "Unknown desktop tool or non-object arguments")
     spec = next(t["inputSchema"] for t in TOOLS + GUIDE_TOOLS if t["name"] == method)
     own = OWN_OBSERVE_FLAGS if method == "desktop_observe" else ()
-    if set(params) - set(spec["properties"]) - set(own) or set(spec["required"]) - set(params):
-        raise ComputerUseError("invalid_arguments", "Missing required or unsupported desktop arguments")
+    missing, extra = sorted(set(spec["required"]) - set(params)), sorted(set(params) - set(spec["properties"]) - set(own))
+    if missing or extra:
+        said = [f"{method} needs {key}" + (f" ({spec['properties'][key]['description']})"
+                                           if "description" in spec["properties"][key] else "") for key in missing]
+        raise ComputerUseError("invalid_arguments", "; ".join(said + [f"{method} takes no {key}" for key in extra]))
     for key, value in params.items():
         if key in ("snapshot_id", "element_id") and (not isinstance(value, str) or not 0 < len(value) <= MAX_ID):
             raise ComputerUseError("invalid_arguments", "Invalid snapshot/element identity")
@@ -293,6 +296,9 @@ class ComputerControlClient:
         # "user_inputs": user_inputs(...)}, the newest 16; an act's settled window is one too, with the flags of the
         # snapshot acted on
         self.snapshots = OrderedDict()
+        # (snapshot_id, target) of this session's last read of a window, the one the shell diffs that window's next read
+        # against; an act does not end it
+        self.last_read = None
 
     def element_rect(self, snapshot_id: str, element_id: str) -> tuple[dict, dict] | None:
         """(window-local {x, y, width, height} of one control, the observed target) for agentd's own use;
@@ -301,8 +307,14 @@ class ComputerControlClient:
         place = snapshot["elements"].get(element_id, {}).get("bounds") if snapshot else None
         return (dict(place), snapshot["target"]) if place else None
 
-    def call(self, method, params, *, timeout=None):
+    def call(self, method, params, *, timeout=None, seen=None):
+        """seen: the snapshot ids the caller has read; a desktop_observe of the window whose last read in this session is
+        none of them asks for the whole tree (fresh), as a diff against a read the caller never saw tells it nothing."""
         validate(method, params)
+        last = self.last_read
+        if method == "desktop_observe" and seen is not None and last is not None and last[0] not in seen \
+                and all(last[1].get(k) == v for k, v in params["target"].items()):
+            params = {**params, "fresh": True}
         effective_timeout = self.timeout if timeout is None else timeout
         if method == "desktop_act" and not self.allow_control:
             raise ComputerUseError("task_read_only", "This task is read-only; start an action-capable task")
@@ -341,6 +353,7 @@ class ComputerControlClient:
             flags = {k: params[k] for k in ("include_text", "include_image") if k in params} if acted_on is None else acted_on["flags"]
             self.snapshots[result["snapshot_id"]] = {"target": target, "elements": snapshot_elements(result.get("elements")),
                                                      "flags": flags, "user_inputs": user_inputs(result)}
+            self.last_read = (result["snapshot_id"], target)
             while len(self.snapshots) > 16:
                 self.snapshots.popitem(last=False)
         if method in ("desktop_cancel", "desktop_release"):

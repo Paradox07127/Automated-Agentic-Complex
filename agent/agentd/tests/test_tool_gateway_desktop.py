@@ -29,7 +29,7 @@ def fake_bridge(test, *, block=None, refuse=()):
     calls = []
     def make(config, session_id, **kwargs):
         client = SimpleNamespace(config=config, session_id=session_id, kwargs=kwargs)
-        def call(name, args):
+        def call(name, args, **options):
             if block is not None and name in ('desktop_release', 'desktop_cancel'):
                 block.wait(5)
             calls.append((session_id, name))
@@ -241,6 +241,35 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(sent, ['desktop_observe', 'desktop_act'])
         self.assertEqual(result['error']['code'], 'unknown_snapshot')
         self.assertIn('desktop_observe', result['error'].get('message', ''))
+
+    def test_a_read_of_a_window_last_read_by_someone_else_is_the_whole_tree(self):
+        from tool_gateway.computer_use import ComputerControlClient
+        sent = []
+
+        def exchange(client, method, params, timeout):
+            sent.append(params)
+            return {'snapshot_id': f's{len(sent)}', 'target': {'bundle_id': 'test.app', 'pid': 7, 'window_id': 42},
+                    'tree': '1 checkbox 粗体', 'mode': 'full' if params.get('fresh') or len(sent) == 1 else 'diff',
+                    'lines': 1, 'truncated': False, 'elements': []}
+        leases = desktop.DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        key = SessionKey('character', 'run-1', None)
+        observe = {'target': {'pid': 7}, 'include_text': True}
+        with patch.object(ComputerControlClient, '_exchange', exchange):
+            leases.call(key, 'desktop_observe', observe)
+            leases.call(key, 'desktop_observe', observe)  # the turn saw the read before: a diff against it
+            task = set()  # a desktop_task run's own reads
+            leases.computer_call(key, 'desktop_observe', {'target': {'pid': 7, 'window_id': 42}}, timeout=30, seen=task)
+            leases.computer_call(key, 'desktop_observe', {'target': {'pid': 7, 'window_id': 42}}, timeout=30, seen=task | {'s3'})
+            leases.call(key, 'desktop_observe', observe)  # the turn has not seen the run's reads
+        self.assertEqual([bool(p.get('fresh')) for p in sent], [False, False, True, False, True])
+
+    def test_an_observe_without_its_target_says_what_is_missing(self):
+        from tool_gateway.computer_use import ComputerControlClient
+        leases = desktop.DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        with patch.object(ComputerControlClient, '_exchange', side_effect=AssertionError('nothing is sent')):
+            error = leases.call(SessionKey('character', 'run-1', None), 'desktop_observe', {})['error']
+        self.assertEqual(error['code'], 'invalid_arguments')
+        self.assertIn('target', error.get('message', ''))
 
 
 class CharacterDesktopTests(test_server.FeedServerCase):

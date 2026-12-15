@@ -1459,5 +1459,18 @@ class AbsentClipsLogTest(unittest.TestCase):
         self.assertEqual([r.levelname for r in logged.records], ["WARNING"])
 
 
+class PointClipTest(unittest.TestCase):
+    """The clip her point starts with, as the pack's intent-motion-map.json declares it (point_clip)."""
+
+    pack = AbsentClipsLogTest.pack
+
+    def test_a_declared_point_clip_the_pack_has_is_kept_and_any_other_is_none(self):
+        cases = {"wave": "wave", "ghost": None, None: None}  # one of its clips, one its manifest lacks, none declared
+        for declared, kept in cases.items():
+            with self.subTest(declared=declared):
+                change = (lambda table: table.update(point_clip=declared)) if declared else (lambda table: None)
+                self.assertEqual(Pack(self.pack(f"point-{declared}", change)).point_clip, kept)
+
+
 if __name__ == "__main__":
     unittest.main()

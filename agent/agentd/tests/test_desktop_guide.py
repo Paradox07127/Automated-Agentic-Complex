@@ -212,7 +212,7 @@ class Leased:
         place = snapshot["elements"].get(element_id, {}).get("bounds") if snapshot else None
         return (dict(place), snapshot["target"]) if place else None
 
-    def call(self, method, params, *, timeout=None):
+    def call(self, method, params, *, timeout=None, seen=None):
         self.reads += 1
         return observed(f"r{self.reads}", "", "diff")
 
@@ -283,7 +283,7 @@ class Logged(Leased):
 
     log = []
 
-    def call(self, method, params, *, timeout=None):
+    def call(self, method, params, *, timeout=None, seen=None):
         Logged.log.append(method)
         return super().call(method, params, timeout=timeout)
 
@@ -362,8 +362,8 @@ class Pointing:
         self.current[0] = self.on
         return True
 
-    def after_act(self):
-        Acting.log.append(("after_act",))
+    def after_act(self, ran=True):
+        Acting.log.append(("after_act", ran))
 
 
 class ActLeaseTest(unittest.TestCase):
@@ -393,8 +393,8 @@ class ActLeaseTest(unittest.TestCase):
                 self.assertEqual(self.act(press, Pointing(), task), {"effect": "changed"})
                 self.act(click, Pointing(), task)
                 self.assertEqual(Acting.log, [("before_act", "s0", "3", None, True), ("shell", "desktop_act", press),
-                                              ("after_act",), ("before_act", "s0", None, (50, 60), True),
-                                              ("shell", "desktop_act", click), ("after_act",)])
+                                              ("after_act", True), ("before_act", "s0", None, (50, 60), True),
+                                              ("shell", "desktop_act", click), ("after_act", True)])
 
     def test_her_own_act_that_returns_the_window_keeps_its_effect_beside_the_text(self):
         settled = {"effect": "confirmed", "snapshot_id": "s1", "target": {"pid": 4, "window_id": 42}, "tree": "1 window",
@@ -409,11 +409,17 @@ class ActLeaseTest(unittest.TestCase):
         result = self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, Pointing())
         self.assertEqual(result["error"]["code"], "user_paused")
         self.assertEqual([entry[0] for entry in Acting.log], ["before_act", "shell", "after_act"])
+        self.assertEqual(Acting.log[-1], ("after_act", False), "an act that did not run")
+
+    def test_an_act_the_users_own_input_cut_short_did_not_run(self):
+        with patch.object(Acting, "answer", {"user_acted": True}):
+            self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, Pointing())
+        self.assertEqual(Acting.log[-1], ("after_act", False))
 
     def test_a_turn_that_ended_while_she_went_sends_no_act(self):
         result = self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, Pointing(current=False))
         self.assertEqual(result["error"]["code"], "run_cancelled")
-        self.assertEqual([entry[0] for entry in Acting.log], ["before_act", "after_act"])
+        self.assertEqual(Acting.log, [("before_act", "s0", "3", None, True), ("after_act", False)])
 
     def test_a_stop_while_she_goes_to_the_place_sends_no_act(self):
         leases = self.leases
@@ -426,6 +432,7 @@ class ActLeaseTest(unittest.TestCase):
         result = self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, Stopping())
         self.assertEqual(result["error"]["code"], "stopped")
         self.assertEqual([entry[0] for entry in Acting.log if entry[:2] != ("shell", "desktop_cancel")], ["before_act", "after_act"])
+        self.assertEqual(Acting.log[-1], ("after_act", False))
 
     def test_an_act_the_shell_cut_short_for_a_stop_says_it_may_have_run(self):
         leases = self.leases
@@ -466,7 +473,7 @@ class ActLeaseTest(unittest.TestCase):
                 args = {"snapshot_id": "s0", **args}
                 self.act(args, Pointing())
                 self.assertEqual(Acting.log, [("before_act", "s0", element, point, True), ("shell", "desktop_act", args),
-                                              ("after_act",)])
+                                              ("after_act", True)])
 
     def test_with_the_real_guide_the_control_is_framed_and_goes_after_the_act(self):
         timers, now = [], [0.0]
