@@ -167,6 +167,7 @@ class TurnsMixin:
                 except sqlite3.Error:
                     trace["conversation_id"] = None  # a store error must not refuse the input
                 self._live_lines.add(cancel)
+                self.user_now.user_turn(lambda: cancel in self._live_lines)
                 self.feed.publish("turn_accepted", {"line_id": line_id, "conversation_id": trace["conversation_id"],
                                                     "source": source, "trace_id": trace["trace_id"], "side": side})
                 self.spatial.wake()  # its next poll sends the think of a speaking line now

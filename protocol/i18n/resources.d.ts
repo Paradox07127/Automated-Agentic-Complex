@@ -9546,7 +9546,8 @@ export interface Resources {
           "present": "展示",
           "touch": "触碰",
           "override": "手动",
-          "pause": "暂停"
+          "pause": "暂停",
+          "turn": "用户发起"
         },
         "stage": "舞台",
         "decide": "决定",

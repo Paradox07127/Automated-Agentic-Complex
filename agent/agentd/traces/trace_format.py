@@ -27,7 +27,7 @@ UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 SPAN = re.compile(r"^[0-9a-f]{16}$")
 WALL = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(Z|[+-]\d{2}:\d{2})$")
 OBSERVATION_STATES = ("ready", "declined", "unavailable", "expired", "cancelled", "failed")
-SIGNAL_SOURCES = ("coarse", "content", "pointer", "attention", "present", "touch", "override", "pause")
+SIGNAL_SOURCES = ("coarse", "content", "pointer", "attention", "present", "touch", "override", "pause", "turn")
 SIGNAL_WORD = re.compile(r"[a-z][a-z0-9_]{0,31}")
 STAGES = ("offstage", "quiet", "normal", "engaged")
 
@@ -164,6 +164,8 @@ KINDS = {
     "behavior.refused_repeats": {"behavior_type": _str, "trigger_event": _opt_str, "reason": _str,
                                  "count": lambda v: _int(v) and v >= 1},
     "behavior.cancelled": {"behavior_id": _str, "behavior_type": _str, "reason": _str, "source": _str},
+    # the renderer's unit_state of a dispatch_unit, and whether Spatial took it (why: unknown_behavior, after_terminal)
+    "behavior.unit_state": {"behavior_id": _str, "phase": _str, "applied": _bool, "why": _opt_str},
     "signal.changed": {"source": _enum(*SIGNAL_SOURCES), "key": _str, "value": _signal_value,
                        "revision": lambda v: v is None or _int(v)},
     "stage.changed": {"from": _enum(*STAGES), "to": _enum(*STAGES), "revision": _int},

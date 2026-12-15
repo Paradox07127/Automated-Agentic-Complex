@@ -176,7 +176,8 @@
         "present": "Present",
         "touch": "Touch",
         "override": "Manual",
-        "pause": "Pause"
+        "pause": "Pause",
+        "turn": "User turn"
       },
       "stage": "Stage",
       "decide": "Decide",

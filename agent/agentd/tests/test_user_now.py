@@ -85,6 +85,37 @@ class UserNowTest(unittest.TestCase):
         self.assertEqual((back["presence"], back["absence"]), ("present", None))
         self.assertEqual(self.returns(), [{"absence_id": locked["absence"]["id"], "away_s": self.ts - start}])
 
+    def test_a_turn_the_user_starts_keeps_them_present_while_it_runs_and_a_while_after_it(self):
+        live = [True]
+        self.beat()
+        self.now.user_turn(lambda: live[0])
+        for idle in range(1, 300):
+            state = self.beat(1, idle_s=idle)
+        self.assertEqual((state["presence"], state["stage"]), ("present", "normal"))
+        live[0] = False
+        ended = self.ts + 1
+        while self.ts < ended + user_now.TURN_PRESENT:
+            state = self.beat(1, idle_s=self.ts - ended + 300)
+            self.assertEqual(state["presence"], "present", self.ts - ended)
+        state = self.beats(4, idle_s=400)
+        self.assertEqual((state["presence"], state["stage"]), ("away", "offstage"))
+
+    def test_a_turn_the_user_starts_while_away_brings_them_back_at_once_but_not_out_of_a_lock_or_hiding(self):
+        for idle in range(0, AWAY):
+            state = self.beat(1, idle_s=idle)
+        self.assertEqual((state["presence"], state["stage"]), ("away", "offstage"))
+        self.now.user_turn(lambda: True)
+        state = self.now.snapshot()
+        self.assertEqual((state["presence"], state["absence"]), ("present", None))
+        self.assertNotEqual(state["stage"], "offstage")
+        self.assertEqual(len(self.returns()), 1)
+        self.assertEqual(self.beat(1, idle_s=AWAY + 1)["presence"], "present")
+        self.assertEqual(self.beat(1, idle_s=AWAY + 2, edge="lock")["stage"], "offstage")
+        self.beat(1, edge="unlock")
+        self.now.set_overrides(hidden=True)
+        self.now.user_turn(lambda: True)
+        self.assertEqual(self.now.snapshot()["stage"], "offstage")
+
     def test_ten_second_lock_is_one_short_absence(self):
         self.beat(edge="lock")
         self.beats(9, locked=True)

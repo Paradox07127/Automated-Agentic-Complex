@@ -479,19 +479,22 @@ class Director:
 
     def _unit_ended(self, record, reason):
         """The renderer ended record's dispatch_unit: no_unit keeps every unit back until the next chooser; the one out
-        for the pointed place that ended but done, or its renewal the renderer rejected, which leaves it out, leaves the
-        place to her as without a unit, and an act waiting there goes."""
+        for the pointed place that ended, or its renewal the renderer rejected, which leaves it out, leaves the place to
+        her as without a unit; but done, an act waiting there goes."""
         outcome, guiding = record["outcome"], self._guiding
         if outcome == "blocked" and reason == "no_unit":
             self._no_unit = True
-        if outcome == "done" or guiding is None or guiding["unit"] != record["behavior"]["behavior_id"]:
+        if guiding is None or guiding["unit"] != record["behavior"]["behavior_id"]:
             return
         renewed = record["behavior"]["replaces"]
         if outcome == "rejected" and renewed in self.port.active:
             guiding["unit"] = renewed
             return
         guiding["unit"] = False
-        self.arrived(guiding["place"], unit=True, why=reason or outcome)
+        if outcome != "done":
+            self.arrived(guiding["place"], unit=True, why=reason or outcome)
+        elif guiding["place"].get("act"):  # its press was her part of the act: she adds no walk or point while the box lingers
+            guiding["walked"] = guiding["pointed"] = True
 
     def on_unit(self, record, phase):
         """The renderer's unit_state of record's dispatch_unit: once the one out for the pointed place arrived there, an
@@ -897,7 +900,7 @@ class Director:
         flat point, once for the place, which nothing of this level cuts; as it goes out, or then without one, she has
         arrived. Seated where she would walk she stands up first (_guide_walk); in a seat she stays in she has arrived
         once she looks. Where she cannot get to it herself her unit goes in place of her walk and point (_send_unit)
-        while she looks; one that does not get there leaves the place to her as without it."""
+        while she looks; one that ends while the place holds leaves the place to her as without it."""
         guiding = self._guiding
         scene = self.port.window_scene.last
         found = _spot(scene, guiding["place"])
@@ -928,8 +931,9 @@ class Director:
         nearer the place, so that she crosses no side of it. Seated where she would walk, she first stands up from a seat
         she can leave (_leavable), once per pointing, and walks once the renderer's receipt ended that seat, which it
         sends once she stood, and her posture stands. Guide hears she set out as her seat or her walk goes. A place FAR
-        or farther, or one she would walk to but cannot walk or stand up for, is beyond her. Whether she stands where
-        she stays; None in a seat she stays in."""
+        or farther is beyond her; so is one she would walk to but cannot, as she stands: on a window, kept in place,
+        with no room to walk or in a seat she stays in. Her own walk of another level gives way: what this level sends
+        replaces it. Whether she stands where she stays; None in a seat she stays in."""
         guiding, active, rose = self._guiding, self.port.active.values(), self._rose
         seated = self.port.posture() in SEATED_POSTURES
         if rose is not None and not rose["stood"]:
@@ -937,28 +941,34 @@ class Director:
                 return False
             rose["stood"] = True
         stays = None if seated else True
-        if not seated and any(r["behavior"]["type"] in PARKED + SEATED for r in active):
-            return False
-        places = self.port.body_state.places
-        span = places and places["walk"]["right_pt"] - places["walk"]["left_pt"]
-        if guiding["walked"] or not span or window["display_id"] != scene["display_id"] or scene["her"] != "free":
-            return stays
         body, frame = scene["body"], window["frame"]
         here, left, right = body["x"] + body["w"] / 2, frame["x"], frame["x"] + frame["w"]
         stand = left if here < left else right if here > right else left if spot["x"] - left < right - spot["x"] \
             else right
+        places = self.port.body_state.places
+        span = places and places["walk"]["right_pt"] - places["walk"]["left_pt"]
+        mine = not guiding["walked"] and window["display_id"] == scene["display_id"]
+        # out of her reach from where she is: she would have to walk to point there
+        away = abs(spot["x"] - here) > body["w"] * NEAR and abs(stand - here) > body["w"] * NEAR \
+            or bool(span) and abs(spot["x"] - here) >= span * FAR
+        if not seated and any(r["behavior"]["type"] in PARKED + SEATED
+                              and (_guided(r) or r["behavior"]["type"] != "short_walk") for r in active):
+            if mine and away and any(r["behavior"]["type"] in ("hold_window_edge", "climb_window_top")
+                                     for r in active):
+                guiding["beyond"] = True
+            return False
+        if not mine or scene["her"] not in ("free", "attached"):
+            return stays
+        target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": scene["display_id"]}
+        seat = self._leavable() if seated else None
+        if not span or scene["her"] == "attached" or seated and seat is None \
+                or not self.port.capable("short_walk", target) or self.port.forbidden("short_walk", target, False):
+            guiding["beyond"] = away
+            return stays
         least = body["w"] * NEAR if guiding["first"] else span * STAY
         if not least < abs(spot["x"] - here) < span * FAR or abs(stand - here) <= body["w"] * NEAR:
             guiding["beyond"] = abs(spot["x"] - here) >= span * FAR
             return stays
-        target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": scene["display_id"]}
-        if not self.port.capable("short_walk", target) or self.port.forbidden("short_walk", target, False):
-            guiding["beyond"] = True
-            return stays
-        seat = self._leavable() if seated else None
-        if seated and seat is None:
-            guiding["beyond"] = True
-            return None
         if s["typing"]:  # no walk starts while the user types: she waits for it to point from where she will stand
             return False
         if seat is not None:  # the renderer stands her up through her seat's exit as the sit ends

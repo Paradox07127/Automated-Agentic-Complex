@@ -21,6 +21,7 @@ ABSENT = ("asleep", "locked", "away")
 HOLD = {"default": (3, 5), "sharing": (0, 0), "meeting": (0, 0), "locked": (0, 0), "asleep": (0, 0),
         "focused": (600, 60)}
 AWAY_AFTER = 180.0  # HID idle seconds
+TURN_PRESENT = 60.0  # seconds past the end of a turn the user started in which HID idle alone is not away
 GAP = 5.0  # beats further apart than this leave presence unknown, unless a lock or sleep edge came first
 GPU_BUSY, GPU_MIN, GPU_BEATS = 0.2, 3, 5  # gaming: fullscreen and front_gpu >= GPU_BUSY in GPU_MIN of GPU_BEATS beats (a saturating Metal loop reads ~0.4)
 # Typing with key counts: TYPING_KEYS keys in 10 s with the keyboard idle at most TYPING_IDLE start it; the keyboard
@@ -84,6 +85,7 @@ class UserNow:
         self._stage_hard = False  # the stage in effect came from an immediate row
         self._focus_doing = None
         self._returned_at = None
+        self._turn = None  # [live() of the latest turn the user started, ts it was first seen over or None]
         self._paused_until = self._dnd_until = None
         self._meeting_manual = self._focus_timer = self._hidden = False
         self._state = {"revision": 0, "presence": "unknown", "doing": "idle", "input_active": False, "typing": False,
@@ -187,6 +189,23 @@ class UserNow:
             events = self._judge(deepcopy(self._state), self.clock())
         self._notify(events)
 
+    def user_turn(self, live):
+        """The user started a turn by voice or text; live() -> whether it still runs. While it runs and TURN_PRESENT
+        seconds past it HID idle alone is not away, and an absence it finds ends at once."""
+        with self._lock:
+            self._turn = [live, None]
+            events = self._judge(deepcopy(self._state), self.clock(), "turn")
+        self._notify(events)
+
+    def _turning(self, ts):
+        """Whether the user's latest turn holds them present at ts."""
+        turn = self._turn
+        if turn is None:
+            return False
+        if turn[1] is None and not turn[0]():
+            turn[1] = ts
+        return turn[1] is None or ts - turn[1] <= TURN_PRESENT
+
     def pause(self, until):
         """The observation pause (clock time or None): until then beats judge presence alone and the rest of the
         observed state holds."""
@@ -257,9 +276,14 @@ class UserNow:
             # Watching, a call or a fullscreen game needs no keyboard or mouse; HID idle alone is not away then.
             occupied = flag("front_video") or flag("camera_active") or flag("mic_active") or \
                 flag("fullscreen") and sum(self._gpu) >= GPU_MIN or mode == "exclusive"
+            turning = self._turning(ts)
             raw = "asleep" if self._asleep else "locked" if self._locked else \
-                "away" if idle is not None and idle >= AWAY_AFTER and not occupied else "present"
-            presence = state["presence"] = self._move("presence", PRESENCE, state["presence"], raw, ts)
+                "away" if idle is not None and idle >= AWAY_AFTER and not occupied and not turning else "present"
+            if turning and raw == "present":  # the user speaks or writes to her: no hold
+                self._pending.pop("presence", None)
+                presence = state["presence"] = raw
+            else:
+                presence = state["presence"] = self._move("presence", PRESENCE, state["presence"], raw, ts)
             if presence in ABSENT and state["absence"] is None:
                 self._absences += 1
                 # The absence began at the last input, idle_s before the beat that showed it.

@@ -20,7 +20,7 @@ export interface LaneEvent {
 }
 
 /** `signal.changed` sources, in lane order. */
-export const SOURCES = ['coarse', 'content', 'pointer', 'attention', 'present', 'touch', 'override', 'pause'] as const;
+export const SOURCES = ['coarse', 'content', 'pointer', 'attention', 'present', 'touch', 'override', 'pause', 'turn'] as const;
 export type Source = (typeof SOURCES)[number];
 export type LaneId = `in.${Source}` | 'stage' | 'decide' | 'body' | 'speech';
 const LANE_ORDER: LaneId[] = [...SOURCES.map((s): LaneId => `in.${s}`), 'stage', 'decide', 'body', 'speech'];

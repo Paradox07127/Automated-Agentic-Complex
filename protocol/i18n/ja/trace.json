@@ -169,7 +169,8 @@
         "present": "表示",
         "touch": "タッチ",
         "override": "手動",
-        "pause": "一時停止"
+        "pause": "一時停止",
+        "turn": "ユーザー発話"
       },
       "stage": "ステージ",
       "decide": "決定",

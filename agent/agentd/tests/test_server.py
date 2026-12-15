@@ -2236,6 +2236,33 @@ class AnnounceSlotTest(unittest.TestCase):
         self.assertEqual(self.spoken(), [(f"announce-{a['seq']}", "A 门禁失败")])
 
 
+class UserTurnPresenceTest(FeedServerCase):
+    """A turn the user starts keeps them present without keyboard or mouse input; a line she starts does not."""
+    request = SayTest.request
+
+    def setUp(self):
+        super().setUp()
+        self.server.mouth = FakeMouth(["你来了", "，管理员。"])
+        self.server.history = SimpleNamespace(record=lambda **row: None, conversations=SimpleNamespace(active=None))
+        now = time.time()
+        for back in (6, 3, 0):  # idle past the away threshold for its enter hold
+            self.server.user_now.coarse({"ts": now - back, "idle_s": 400.0 - back})
+        self.assertEqual(self.server.user_now.snapshot()["stage"], "offstage")
+
+    def test_a_line_she_starts_leaves_the_user_away(self):
+        self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+        self.assertEqual(self.server.user_now.snapshot()["presence"], "away")
+
+    def test_the_users_say_brings_them_back(self):
+        status, _ = self.request("POST", "/say", {"text": "你好", "source": "voice"})
+        self.assertEqual(status, 202)
+        snapshot = self.server.user_now.snapshot()
+        self.assertEqual(snapshot["presence"], "present")
+        self.assertNotEqual(snapshot["stage"], "offstage")
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+
+
 class AvatarVisibilityTest(FeedServerCase):
     """While the character is hidden only lines the user started are voiced; the rest are text only."""
     say, request, lines_until_final = SayTest.say, SayTest.request, SayTest.lines_until_final

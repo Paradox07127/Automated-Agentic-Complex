@@ -662,15 +662,21 @@ class Spatial:
 
     def unit_state(self, body):
         """POST /behavior/unit_states (body checked by the route): where a dispatch_unit's unit stands, which the
-        Director hears. (applied, why); why is None, unknown_behavior or after_terminal."""
+        Director hears, traced as behavior.unit_state. (applied, why); why is None, unknown_behavior or after_terminal."""
         with self._lock:
             record = self.records.get(body["behavior_id"])
             if record is None or record["behavior"]["type"] != "dispatch_unit":
-                return False, "unknown_behavior"
-            if record["phase"] in c1.ENDED:
-                return False, "after_terminal"
-            self.director.on_unit(record, body["phase"])
-            return True, None
+                applied, why = False, "unknown_behavior"
+            elif record["phase"] in c1.ENDED:
+                applied, why = False, "after_terminal"
+            else:
+                self.director.on_unit(record, body["phase"])
+                applied, why = True, None
+            trace_id, cause = (self.trace_id(), None) if why == "unknown_behavior" \
+                else (record["behavior"]["trace_id"], record.get("dispatched"))
+            self.lane.write("behavior.unit_state", trace_id, cause, {
+                "behavior_id": body["behavior_id"], "phase": body["phase"], "applied": applied, "why": why})
+            return applied, why
 
     def end_units(self):
         with self._lock:

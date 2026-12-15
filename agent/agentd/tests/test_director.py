@@ -585,15 +585,16 @@ class RefusalTest(unittest.TestCase):
         self.assertEqual(self.poll(user_speaking=False), 3, "the row that holds again is a new run of it")
 
 
-def body(holder=None, floor_seat=True, tops=(), edges=(), rev=1):
-    """A renderer's body_state for window 101: tops (window_id, sit, climb), edges (window_id, side, reach)."""
+def body(holder=None, floor_seat=True, tops=(), edges=(), rev=1, walk=(0, 1000)):
+    """A renderer's body_state for window 101: tops (window_id, sit, climb), edges (window_id, side, reach), walk the
+    (left, right) ends she walks between."""
     return {"rev": rev, "at_ms": rev, "holder": holder, "blocks": [],
             "places": {"floor_seat": floor_seat,
                        "window_tops": [{"window_id": w, "generation": 1, "sit": sit, "climb": climb, "why": None}
                                        for w, sit, climb in tops],
                        "edges": [{"window_id": w, "generation": 1, "side": side, "reach": reach, "why": None}
                                  for w, side, reach in edges],
-                       "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}}
+                       "walk": {"left_pt": walk[0], "right_pt": walk[1], "free_left": 100, "free_right": 100}}}
 
 
 class BodyStateTest(DirectedCase):
@@ -1514,18 +1515,18 @@ class GuideTest(DirectedCase):
         self.seq = 0
         self.scene(510)
 
-    def scene(self, middle, display_id=1, displays=None, pointed=None):
+    def scene(self, middle, display_id=1, displays=None, pointed=None, her="free"):
         """The shell's window scene: her body 60 points wide around x middle, on display_id; windows 101 and 202 on
         the displays `displays` names, else on hers; pointed: {window id: frame} of the windows only her annotations
-        bring into it, on her display."""
+        bring into it, on her display; her: free, dragging, dropped or attached."""
         self.seq += 1
-        her = {"x": middle - 30, "y": 600, "w": 60, "h": 160}
-        windows = [{"window_id": w, "generation": 1, "display_id": (displays or {}).get(w, display_id), "order": i,
+        box = {"x": middle - 30, "y": 600, "w": 60, "h": 160}
+        windows =[{"window_id": w, "generation": 1, "display_id": (displays or {}).get(w, display_id), "order": i,
                     "frame": dict(frame), "edges": []} for i, (w, frame) in enumerate(FRAMES.items())]
         far = [{"window_id": w, "generation": 1, "display_id": display_id, "order": len(windows) + i,
                 "frame": dict(frame), "edges": []} for i, (w, frame) in enumerate((pointed or {}).items())]
-        self.spatial.window_scene.post(self.seq, {"display_id": display_id, "y_down": True, "play": False, "body": her,
-                                                  "visual": dict(her), "her": "free", "attached_visible": None,
+        self.spatial.window_scene.post(self.seq, {"display_id": display_id, "y_down": True, "play": False, "body": box,
+                                                  "visual": dict(box), "her": her, "attached_visible": None,
                                                   "window_drag": False, "front": None, "windows": windows,
                                                   "pointed": far}, "shell")
 
@@ -1616,6 +1617,21 @@ class GuideTest(DirectedCase):
         moves = [m for m in self.guided() if m["type"] != "observe"]
         self.assertEqual([(m["type"], (m["target"] or {}).get("x")) for m in moves], [("short_walk", 400)])
         self.assertEqual(self.arrivals, [])
+
+    def test_her_routines_walk_gives_way_to_the_pointing(self):
+        for middle, kind in ((510, "short_walk"), (150, "perform")):
+            with self.subTest(middle=middle):
+                self.setUp()
+                self.scene(middle)
+                with self.pointing_pack():
+                    self.do("walk")
+                    [walk] = [m for m in self.sent if m["type"] == "short_walk"]
+                    self.point()
+                    self.step()
+                    taken = [m for m in self.guided() if m["type"] != "observe"]
+                self.assertEqual([(m["type"], m["replaces"]) for m in taken], [(kind, walk["behavior_id"])])
+                self.assertNotIn(walk["behavior_id"], self.spatial.active)
+                self.assertEqual(self.arrivals, [] if kind == "short_walk" else [ArrivedTest.place(self)])
 
     def test_her_speech_the_users_typing_and_a_focus_change_end_none_of_it(self):
         self.point()
@@ -2224,6 +2240,99 @@ class UnitTest(DirectedCase):
             self.step()
         self.assertEqual([m["type"] for m in self.guided()], ["observe", "dispatch_unit", "perform"])
         self.assertEqual(self.heard[-1], (self.place(), False, False, None))
+
+    def test_one_done_while_the_place_holds_leaves_it_to_her_and_she_points_herself(self):
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            self.point()
+            self.step()
+            [unit] = self.units()
+            self.step(director.UNIT_TTL - director.UNIT_RENEW)
+            renewal = self.units()[1]
+            self.receipt(renewal["behavior_id"], "completed")  # the renderer let its renewal end early
+            self.step()
+            self.step()
+        self.assertEqual([m["type"] for m in self.guided()], ["observe", "dispatch_unit", "dispatch_unit", "perform"])
+        self.assertEqual(self.heard[-1], (self.place(), False, False, None), "she arrives as she points")
+        self.assertEqual([h for h in self.heard if h[2]], [], "a unit that was done tells no act it did not get there")
+
+    def test_an_acts_unit_done_once_its_place_is_gone_leaves_nothing_to_send(self):
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            self.spatial.director.guided({**self.place(), "act": True})
+            self.step()
+            [press] = self.units()
+            self.spatial.director.guided(None)  # the act ran; its done comes before the next poll
+            self.receipt(press["behavior_id"], "completed")
+            count = len(self.sent)
+            self.step()
+            self.step()
+        self.assertEqual(self.sent[count:], [])
+
+    def test_an_acts_unit_done_while_its_place_still_holds_sends_her_nowhere(self):
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            self.spatial.director.guided({**self.place(), "act": True})
+            self.step()
+            [press] = self.units()
+            self.receipt(press["behavior_id"], "completed")  # it pressed and flew back; the act's box lingers
+            count = len(self.sent)
+            self.step()
+            self.step()
+        self.assertEqual([m["type"] for m in self.sent[count:] if m["type"] != "observe"], [])
+
+    def test_where_she_cannot_walk_as_she_stands_one_goes_to_a_place_out_of_her_reach(self):
+        def no_room(middle):
+            self.spatial.body_state.update(body(rev=2, walk=(middle, middle)))
+
+        def kept_in_place(middle):
+            self.spatial.set_switches({**spatial.DEFAULT_SWITCHES, "stay_in_place": True})
+            self.flush()
+
+        def on_a_window(middle):
+            self.scene(middle, her="attached")
+
+        def seated_for_good(middle):
+            self.use(Prefer())
+            self.do("quiet_sit")
+            self.run_clock(2)
+            self.step(0)
+            self.assertEqual(self.spatial.posture(), "sit")
+
+        for arrange in (no_room, kept_in_place, on_a_window, seated_for_good):
+            for middle, sent in ((510, ["observe", "dispatch_unit"]), (150, ["observe"])):
+                with self.subTest(case=arrange.__name__, middle=middle):
+                    self.setUp()
+                    self.scene(middle)
+                    arrange(middle)
+                    self.point()
+                    self.step()
+                    self.step()
+                    self.assertEqual([m["type"] for m in self.guided()], sent)
+
+    def test_dragged_or_just_dropped_none_goes(self):
+        for her in ("dragging", "dropped"):
+            with self.subTest(her=her):
+                self.setUp()
+                self.spatial.set_switches({**spatial.DEFAULT_SWITCHES, "stay_in_place": True})
+                self.scene(510, her=her)
+                self.point()
+                self.step()
+                self.step()
+                self.assertEqual(self.units(), [])
+
+    def test_each_unit_state_is_traced_with_whether_it_was_taken(self):
+        written = traced(self.spatial)
+        self.point()
+        self.step()
+        [unit] = self.units()
+        self.unit_state(unit["behavior_id"])
+        self.unit_state("b-0-0", "acted")
+        events = [e for e in written if e["kind"] == "behavior.unit_state"]
+        self.assertEqual([e["attrs"] for e in events],
+                         [{"behavior_id": unit["behavior_id"], "phase": "arrived", "applied": True, "why": None},
+                          {"behavior_id": "b-0-0", "phase": "acted", "applied": False, "why": "unknown_behavior"}])
+        self.assertEqual(events[0]["trace_id"], self.spatial.records[unit["behavior_id"]]["behavior"]["trace_id"])
+        base = {k: v for k, v in sample()[16].items() if k != "text"}
+        for event in events:
+            self.assertEqual(validate_event({**base, "kind": event["kind"], "attrs": event["attrs"]}), [])
 
     def test_after_a_no_unit_answer_none_goes_again_until_a_character_is_loaded(self):
         self.point()
