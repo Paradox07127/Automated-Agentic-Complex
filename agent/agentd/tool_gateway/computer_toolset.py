@@ -14,6 +14,7 @@ from infra.platform import USER_MACHINE
 log = logging.getLogger(__name__)
 
 MAX_SECONDS = 180
+GUIDE_SECONDS = 600  # mode guide: each step waits for the user's own hand
 MAX_RESULT = 2000  # characters of the one-sentence result
 # Kernels whose adapters pass image tool results to the model; acp depends on the agent.
 IMAGE_KERNELS = frozenset({'pi', 'codex', 'claude'})
@@ -319,7 +320,8 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
     except (ComputerUseError, KeyError, ValueError, TypeError):
         code = 'invalid_arguments'
         return progress()
-    deadline = time.monotonic() + MAX_SECONDS
+    seconds = GUIDE_SECONDS if guide else MAX_SECONDS
+    deadline = time.monotonic() + seconds
     window = _Window(bridge, args['target'], deadline=deadline, is_current=is_current, guide=guide)
     lock, stop = threading.Lock(), None
 
@@ -379,7 +381,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
     try:
         window.check()
         session = session_factory(GUIDE_TOOLS if guide else TOOLS,
-                                  {**config, 'timeout_seconds': MAX_SECONDS, 'max_turns': maximum + 2})
+                                  {**config, 'timeout_seconds': seconds, 'max_turns': maximum + 2})
         for event in session.stream(args['goal'], system_prompt=GUIDE_SYSTEM if guide else SYSTEM, history=[],
                                     cancelled=ended, tool_handler=call):
             if event.get('type') == 'text_delta':

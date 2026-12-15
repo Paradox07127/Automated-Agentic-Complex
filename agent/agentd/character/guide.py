@@ -37,9 +37,12 @@ class Guide:
 
     def listen(self, callback):
         """callback({"window_id", "snapshot_id", "element_id"}) for each press the shell reports inside one of her boxes,
-        until the returned function is called."""
+        until the returned function is called; first for the presses that came while no one listened."""
         with self._lock:
             self._pressed.append(callback)
+            early = [p for p in self._places if p.pop("early", False)]
+        for place in early:
+            callback({"window_id": place["window_id"], "snapshot_id": place["snapshot_id"], "element_id": place["element_id"]})
 
         def stop():
             with self._lock:
@@ -52,6 +55,8 @@ class Guide:
         with self._lock:
             place = next((p for p in self._places if annotation_id == f"g{p['n']}-box"), None)
             heard = list(self._pressed) if place else []
+            if place and not heard:
+                place["early"] = True  # she showed it and has not started waiting: the next listener hears it
         for callback in heard:
             callback({"window_id": place["window_id"], "snapshot_id": place["snapshot_id"], "element_id": place["element_id"]})
         return bool(heard)

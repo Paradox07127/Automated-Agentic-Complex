@@ -207,6 +207,16 @@ class GuideTest(unittest.TestCase):
         self.assertFalse(self.guide.pressed(box))
         self.assertEqual(len(heard), 1)
 
+    def test_a_press_before_anyone_listens_is_kept_for_the_next_listener_of_that_box(self):
+        self.guide.show("snap-1", "3")
+        box = self.shown()[0]["id"]
+        self.assertFalse(self.guide.pressed(box))
+        heard, later = [], []
+        self.guide.listen(heard.append)
+        self.assertEqual(heard, [{"window_id": 42, "snapshot_id": "snap-1", "element_id": "3"}])
+        self.guide.listen(later.append)
+        self.assertEqual(later, [])
+
     def test_after_the_turn_ends_all_goes_six_seconds_after_the_last_place_shown(self):
         self.guide.show("snap-1", "2")
         self.guide.settle()
