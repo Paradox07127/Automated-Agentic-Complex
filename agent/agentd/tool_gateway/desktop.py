@@ -1,4 +1,4 @@
-"""agentd's side of Companion's desktop sessions. The only constructor of ComputerControlClient."""
+"""agentd's side of Companion's desktop sessions: the sessions' ComputerControlClient (the guide has its own, daemon.main)."""
 import threading
 import time
 
