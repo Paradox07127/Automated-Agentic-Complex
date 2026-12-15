@@ -132,7 +132,7 @@ test('No first heartbeat for 10 s, 8.0 s silent while taking the mouse, 10 s whi
   assert.equal(hidden.check(5, true), null, 'hidden counts as clicked through');
 });
 
-test('In the first 60 s after the renderer process started, the first-heartbeat, receiving and render-stall limits are 3x; then as before', () => {
+test('In the first 60 s after the renderer process started, the first-heartbeat and receiving limits are 3x; then as before', () => {
   // Process started at 0, hello at 5.
   const first = new Watchdog(5, 0);
   assert.equal(first.check(5 + 29.9, false), null);
@@ -149,14 +149,15 @@ test('In the first 60 s after the renderer process started, the first-heartbeat,
   through.check(6.5, false);
   assert.deepEqual(through.check(6 + 10.1, false), { kill: 'heartbeat_timeout' }, 'clicked through keeps 10 s');
 
+  // A renderer that presented frames and then stops is hung, not slow to start: render_stall keeps 4 s.
   const stall = new Watchdog(5, 0);
   stall.heartbeat(beat(true, { frames: 60, render: 'active' }), 6);
-  for (let t = 6.1; t < 6 + 11.9; t += 0.1) {
+  for (let t = 6.1; t < 6 + 3.9; t += 0.1) {
     stall.heartbeat(beat(true, { frames: 60, render: 'active' }), t);
     assert.equal(stall.check(t, false), null, `${t}`);
   }
-  stall.heartbeat(beat(true, { frames: 60, render: 'active' }), 6 + 12.1);
-  assert.deepEqual(stall.check(6 + 12.1, false), { kill: 'render_stall' });
+  stall.heartbeat(beat(true, { frames: 60, render: 'active' }), 6 + 4.1);
+  assert.deepEqual(stall.check(6 + 4.1, false), { kill: 'render_stall' });
 
   // Past the window the limits are the plain ones, though the hello came late.
   const late = new Watchdog(70, 0);

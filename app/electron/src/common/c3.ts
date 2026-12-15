@@ -172,8 +172,8 @@ export function touchSettings(saved: Record<string, unknown>): { regions: boolea
   return { regions: bool('touch_regions'), pat: bool('head_pat'), pinch: bool('cheek_pinch'), greet: bool('greet_on_resume') };
 }
 
-/** Heartbeat watchdog thresholds in seconds; for `startupGrace` after the renderer process started, firstHeartbeat, receiving
- *  and renderStall are `startupScale` times as long. */
+/** Heartbeat watchdog thresholds in seconds; for `startupGrace` after the renderer process started, firstHeartbeat and receiving
+ *  are `startupScale` times as long. */
 export const WATCHDOG = { firstHeartbeat: 10, receiving: 8.0, clickThrough: 10, stale: 0.3, renderStall: 4, startupGrace: 60, startupScale: 3 } as const;
 
 export type WatchdogVerdict = { kill: 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' } | { log: 'stale' | 'resumed' } | null;
@@ -222,7 +222,8 @@ export class Watchdog {
       this.stale = true;
       return { log: 'stale' };
     }
-    if (this.active && now - this.progressAt > WATCHDOG.renderStall * grace) return { kill: 'render_stall' };
+    // Not scaled: progress is counted from the hello, which comes after the first frame, so a stall is a hang, not a slow start.
+    if (this.active && now - this.progressAt > WATCHDOG.renderStall) return { kill: 'render_stall' };
     return null;
   }
 }
