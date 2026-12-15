@@ -11,8 +11,9 @@ const LOOK_BASE = ['--agentic-complex-ssaa', '1', '--agentic-complex-temporal-aa
   '--agentic-complex-bloom', '1', '--agentic-complex-character-particles', '1', '--agentic-complex-spatial-aa', '1',
   '--agentic-complex-texture-anisotropy', '4', '--agentic-complex-outline', 'original',
   '--agentic-complex-light-yaw', '0', '--agentic-complex-light-pitch', '0', '--agentic-complex-light-strength', '1',
-  '--agentic-complex-secondary-motion', '1', '--agentic-complex-ground-shadow', 'cast', '--agentic-complex-dof', 'off'];
-const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-render-scale', '100', '--agentic-complex-render-fps', '60',
+  '--agentic-complex-secondary-motion', '1', '--agentic-complex-ground-shadow', 'cast', '--agentic-complex-dof', 'off',
+  '--agentic-complex-render-scale', '100'];
+const RENDER_BASE = [...LOOK_BASE, '--agentic-complex-render-fps', '60',
   '--agentic-complex-sharpen', '0', '--agentic-complex-camera-yaw', '0', '--agentic-complex-camera-pitch', '0',
   '--agentic-complex-facing-mode', 'auto',
   '--agentic-complex-speech-expressions', 'on', '--agentic-complex-camera-zoom', '1', '--agentic-complex-camera-sway', '0',
@@ -24,7 +25,7 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
   [{}, {}, {}],
   [{ render_aa: 'off' }, { 'temporal-aa': '0', 'spatial-aa': '0' }, { 'temporal-aa': '0', 'spatial-aa': '0' }],
   [{ render_aa: 'smaa' }, { 'temporal-aa': '0' }, { 'temporal-aa': '0' }],
-  [{ render_scale: 0.63 }, {}, { 'render-scale': '63' }],
+  [{ render_scale: 0.63 }, { 'render-scale': '63' }, { 'render-scale': '63' }],
   [{ render_aa: 'ssaa' }, { 'ssaa': '2', 'temporal-aa': '0' }, { 'ssaa': '2', 'temporal-aa': '0' }],
   [{ render_extra_lights: false, render_self_shadow: false }, { 'self-shadow': '0', 'extra-lights': '0' }, { 'self-shadow': '0', 'extra-lights': '0' }],
   [{ render_shadow: '512' }, { 'shadow-resolution': '512' }, { 'shadow-resolution': '512' }],
@@ -152,7 +153,7 @@ test('presets reach both the desktop and preview, preserving independent frame a
           assert.deepEqual(['model-detail', 'texture-limit', 'bloom', 'character-particles', 'spatial-aa', 'self-shadow', 'extra-lights'].map((k) => read(args, k)),
             light ? ['50', '512', '0', '0', '0', '1', '1'] : ['100', '0', '1', '1', '1', '1', '1']);
         }
-        assert.equal(read(desktop, 'render-scale'), light ? '50' : '100');
+        for (const args of [desktop, lookArguments(saved)]) assert.equal(read(args, 'render-scale'), light ? '50' : '100');
       }
       assert.equal(read(desktop, 'render-fps'), '120');
       assert.equal(read(desktop, 'sharpen'), '0');

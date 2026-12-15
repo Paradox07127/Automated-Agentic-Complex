@@ -684,7 +684,7 @@ test('the show a settings save brings answers the page: a failed load rejects it
   await assert.rejects(c.show(rect, null, false, 0), new PreviewFailure('preview_first_frame_timeout'));
   fail = false;
   assert.equal(await c.show(rect, null, false, 0), true);
-  assert.deepEqual(view.loads.map((s) => s.renderArgs?.at(-3)), ['cast', 'contact', 'contact']);
+  assert.deepEqual(view.loads.map((s) => s.renderArgs?.[s.renderArgs.indexOf('--agentic-complex-ground-shadow') + 1]), ['cast', 'contact', 'contact']);
 });
 
 test('a selection with render arguments and an output sends them as render_args and output; one without sends neither', async () => {

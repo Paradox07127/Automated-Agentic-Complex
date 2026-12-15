@@ -84,6 +84,7 @@ export function lookArguments(s: Record<string, unknown>): string[] {
     '--agentic-complex-secondary-motion', flag('render_secondary_motion') ? '1' : '0',
     '--agentic-complex-ground-shadow', option('render_ground_shadow'),
     '--agentic-complex-dof', option('render_dof'),
+    '--agentic-complex-render-scale', String(Math.round(Number(option('render_scale')) * 100)),
   ];
 }
 
@@ -98,7 +99,6 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
   const bust = option('framing') === 'bust', camera = (key: string) => option(bust ? `bust_camera_${key}` : `render_camera_${key}`);
   return [
     ...lookArguments(s),
-    '--agentic-complex-render-scale', String(Math.round(Number(option('render_scale')) * 100)),
     '--agentic-complex-render-fps', option('render_fps'),
     '--agentic-complex-sharpen', option('render_sharpen'),
     '--agentic-complex-camera-yaw', camera('yaw'),
