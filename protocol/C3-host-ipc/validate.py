@@ -22,7 +22,8 @@ MAX_DETAIL = ERRORS["detail_max"]
 # A failure's detail is bounded by MAX_DETAIL characters, not MAX_STRING.
 DETAIL_PATHS = {"character_change_failed.detail", "hello.fallback.detail"}
 APPEARANCE_CHANGE_FAILED_REASONS = {"superseded", "switching", "unknown_appearance", "load_failed"}
-ACK_ERRORS = {"invalid", "busy", "unsupported", "failed"}
+# unknown_station answers only a station.
+ACK_ERRORS = {"invalid", "busy", "unsupported", "failed", "unknown_station"}
 PLACEMENT_REASONS = {"start", "drag", "behavior", "set_placement"}
 PLAYBACK_STATES = {"started", "buffering", "resumed", "ended", "interrupted", "failed", "degraded"}
 BEHAVIOR_PHASES = {"prepared", "rejected", "running", "completed", "blocked", "cancelled", "expired"}
@@ -114,6 +115,8 @@ MAX_MOD_VALUE = 255
 MAX_MOD_SETTINGS = 64
 MOD_ADJUSTED_REASONS = {"defaulted", "unsupported"}
 REACTION_TRIGGERS = ("pat", "pinch", "greet")
+# A room's station and camera ids, as a display stage id.
+STATION_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 
 
 def is_num(x):
@@ -734,6 +737,21 @@ def check_play_action(m, _):
     return errors
 
 
+def check_station(m, _):
+    """Rule 59 (v30, `stations`): her station in the room scene and the camera that frames it, the station's first without
+    `camera`; `skip` true goes there without the transition. The ack answers it: ok once the host takes it, unknown_station
+    for a station or camera the room does not have, unsupported outside a room scene or from a host that does not list
+    `stations`, busy for one a newer station replaced before the host took it."""
+    errors = check_req(m, required=True)
+    if not (isinstance(m.get("station"), str) and STATION_ID_RE.fullmatch(m["station"])):
+        errors.append(f"station.station must match {STATION_ID_RE.pattern}")
+    if "camera" in m and not (isinstance(m["camera"], str) and STATION_ID_RE.fullmatch(m["camera"])):
+        errors.append(f"station.camera must match {STATION_ID_RE.pattern}")
+    if "skip" in m and not isinstance(m["skip"], bool):
+        errors.append("station.skip must be a boolean")
+    return errors
+
+
 def is_motion_key(x):
     """A chain key, pool key or clip name of the pack's motion-graph.json."""
     return isinstance(x, str) and 1 <= len(x.encode("utf-8")) <= MAX_MOTION_KEY
@@ -1319,7 +1337,7 @@ CAPABILITY_OF = {("c2a", "window_play"): "window_play", ("a2c", "attach"): "laye
                  ("c2a", "play_chain"): "play_chain", ("c2a", "set_mod_settings"): "mod_settings",
                  ("a2c", "mod_settings"): "mod_settings", ("a2c", "right_drag"): "right_drag", ("a2c", "moving"): "moving",
                  ("c2a", "control_action"): "action_transport", ("a2c", "action_progress"): "action_transport",
-                 ("c2a", "live_pose"): "live_pose", ("a2c", "unit_state"): "dispatch_unit"}
+                 ("c2a", "live_pose"): "live_pose", ("a2c", "unit_state"): "dispatch_unit", ("c2a", "station"): "stations"}
 
 
 def check_capability(m, direction, caps):
@@ -1529,7 +1547,8 @@ CHECKS = {
             "keep_clear": check_keep_clear, "set_render": check_set_render, "live_pose": check_live_pose,
             "touch_settings": check_touch_settings, "stop_action": check_stop_action, "set_layers": check_set_layers,
             "set_pose": check_set_pose, "capture": check_capture, "set_motion_overrides": check_set_motion_overrides,
-            "play_chain": check_play_chain, "set_mod_settings": check_set_mod_settings, "control_action": check_control_action},
+            "play_chain": check_play_chain, "set_mod_settings": check_set_mod_settings, "control_action": check_control_action,
+            "station": check_station},
 }
 
 

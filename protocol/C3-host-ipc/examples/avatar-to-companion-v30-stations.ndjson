@@ -1,0 +1,5 @@
+{"v":1,"type":"hello","role":"avatar","pid":4242,"protocol":1,"character":"aster","capabilities":["heartbeat","ack","stations"],"build":{"git":"51d7141e","renderer":"metal"}}
+{"v":1,"type":"ack","req":1,"ok":true}
+{"v":1,"type":"ack","req":2,"ok":false,"error":"busy"}
+{"v":1,"type":"ack","req":3,"ok":false,"error":"unknown_station"}
+{"v":1,"type":"ack","req":4,"ok":false,"error":"unsupported"}

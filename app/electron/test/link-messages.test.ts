@@ -414,6 +414,45 @@ test('outbound gates: both sides list the capability', async () => {
   });
 });
 
+test('station: each example goes out as written when both sides list stations, its ack the result; else nothing goes out', async () => {
+  await withLink({ offers: ['stations'] }, async (link, log) => {
+    const a = await attach(link, { pid: 99, capabilities: ['ack', 'stations'] });
+    assert.ok((a.got[0]!.capabilities as string[]).includes('stations'));
+    const valid = examples('companion-to-avatar', ['station']);
+    assert.ok(valid.length >= 4, `${valid.length} examples`);
+    for (const { file, m } of valid) {
+      const before = a.got.length;
+      const { v: _v, type: _t, req: _r, ...body } = m;
+      assert.ok(link.sendStation(body as never), `${file} ${log.at(-1)}`);
+      assert.ok(await until(1, () => a.got.slice(before).some((g) => g.type === 'station')), file);
+      const out = a.got.slice(before).find((g) => g.type === 'station')!;
+      assert.deepEqual(withoutReq(out), withoutReq(m), file);
+      assert.ok(Number.isInteger(out.req), file);
+    }
+    const results: unknown[] = [];
+    assert.ok(link.sendStation({ station: 'greet', camera: 'counter' }, (r) => results.push(r)));
+    assert.ok(link.sendStation({ station: 'hall', skip: true }, (r) => results.push(r)));
+    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'station').length === valid.length + 2));
+    const [first, second] = a.got.filter((m) => m.type === 'station').slice(-2);
+    a.send({ type: 'ack', req: first!.req, ok: true });
+    a.send({ type: 'ack', req: second!.req, ok: false, error: 'unknown_station' });
+    assert.ok(await until(1, () => results.length === 2));
+    assert.deepEqual(results, [{ ok: true }, { ok: false, reason: 'unknown_station' }]);
+    a.close();
+  });
+  for (const [offers, listed] of [[['stations'], ['ack']], [[], ['ack', 'stations']]] as [OfferedCapability[], string[]][]) {
+    await withLink({ offers }, async (link) => {
+      const a = await attach(link, { pid: 99, capabilities: listed });
+      assert.equal((a.got[0]!.capabilities as string[]).includes('stations'), offers.length > 0);
+      assert.equal(link.sendStation({ station: 'hall' }), false, `offers ${offers} avatar ${listed}`);
+      link.sendPresent('t', 'left', 'open');
+      assert.ok(await until(1, () => a.got.some((m) => m.type === 'present')));
+      assert.ok(!a.got.some((m) => m.type === 'station'));
+      a.close();
+    });
+  }
+});
+
 const FRAME = { type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' };
 const CAPSULES = { type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] };
 
