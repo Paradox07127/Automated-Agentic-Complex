@@ -179,15 +179,16 @@ class Performer:
         except Exception:  # this runs on the turn's thread, like _gestures
             return []
 
-    def play_action(self, action_id, *, generation, trace_id, trace_turn_id=None, trace_epoch=None):
+    def play_action(self, action_id, *, generation, trace_id, trace_turn_id=None, trace_epoch=None, group="tool"):
         """avatar_motion: offers the motions() row action_id at its own length, never generated. Returns
         {accepted, behavior_id, length_s}, or {accepted: False, reason}: unknown_action or Spatial.offer's refusal.
-        trace_turn_id, trace_epoch: the turn that records its behavior.dispatched, as Spatial.request_facing takes them."""
+        trace_turn_id, trace_epoch: the turn that records its behavior.dispatched, as Spatial.request_facing takes them.
+        group: motion.matched's group, the caller that asked."""
         row = next((r for r in self.motions() if r["id"] == action_id), None)
         if row is None:
             return {"accepted": False, "reason": "unknown_action"}
         linkage = {"trace_turn_id": trace_turn_id, "trace_epoch": trace_epoch} if trace_turn_id else {}
-        behavior_id, reason = self._play(action_id, "tool", row["length_s"], row["length_s"], generation, trace_id, {},
+        behavior_id, reason = self._play(action_id, group, row["length_s"], row["length_s"], generation, trace_id, {},
                                          linkage)
         if behavior_id is None:
             return {"accepted": False, "reason": reason}
