@@ -36,6 +36,8 @@ export interface WindowScene {
   /** The front app's frontmost listed window and the share of her body it covers. */
   front: { window_id: number; generation: number; fraction: number } | null;
   windows: SceneWindow[];
+  /** The listed windows her annotations are on that `windows` leaves out; only agentd's guide reads them. */
+  pointed: SceneWindow[];
 }
 
 export interface WindowDecision {
@@ -51,10 +53,11 @@ export interface WindowDecision {
 export const restDecision: WindowDecision = { mask: [], pose: { peek: 0, push: 0 }, drag_gesture: false, covered: null, push: null,
   recheck_s: null, why: 'rest' };
 
-/** `maxWindows` in a scene; seconds: `heartbeat` between posts of a scene, `gap` at least between posts of a changed one,
- *  `walkGap` when only she moved, `answer` without a reply after which she rests, `maskedRead` at most between reads
- *  while she is masked. */
-export const SCENE = { maxWindows: 16, heartbeat: 2, gap: 0.1, walkGap: 0.25, answer: 1, maskedRead: 0.25, keyGrid: 4 } as const;
+/** `maxWindows` and `maxPointed` in a scene; seconds: `heartbeat` between posts of a scene, `gap` at least between posts
+ *  of a changed one, `walkGap` when only she moved or her annotations changed, `answer` without a reply after which she
+ *  rests, `maskedRead` at most between reads while she is masked. */
+export const SCENE = { maxWindows: 16, maxPointed: 4, heartbeat: 2, gap: 0.1, walkGap: 0.25, answer: 1, maskedRead: 0.25,
+  keyGrid: 4 } as const;
 
 /** The exposed side alongside the upper body, in desktop coordinates on either platform. */
 export function sideContact(body: Box, window: SurfaceWindow) {
@@ -101,11 +104,19 @@ export function visibleShare(body: Box, rects: readonly Box[]): number {
   return Math.min(1, Math.max(0, 1 - unionArea(parts) / (body.w * body.h)));
 }
 
+const sceneWindow = (w: SurfaceWindow): SceneWindow => ({
+  window_id: w.window_id, generation: w.generation, display_id: w.display_id, order: w.order, frame: w.frame, edges: w.edges });
+
 /** The listed windows near her, front to back, at most SCENE.maxWindows. */
 export function sceneWindows(windows: readonly SurfaceWindow[], body: Box, visual: Box): SceneWindow[] {
   const reach = boxGrow(boxUnion(body, visual), 0.7 * body.w);
-  return windows.filter(w => boxIntersection(w.frame, reach)).slice(0, SCENE.maxWindows).map(w => ({
-    window_id: w.window_id, generation: w.generation, display_id: w.display_id, order: w.order, frame: w.frame, edges: w.edges }));
+  return windows.filter(w => boxIntersection(w.frame, reach)).slice(0, SCENE.maxWindows).map(sceneWindow);
+}
+
+/** The listed windows of `ids` (newest annotation first) that `near` leaves out, in that order, at most SCENE.maxPointed. */
+export function pointedWindows(windows: readonly SurfaceWindow[], ids: readonly number[], near: readonly SceneWindow[]): SceneWindow[] {
+  return ids.flatMap(id => (near.some(w => w.window_id === id) ? [] : windows.filter(w => w.window_id === id)))
+    .slice(0, SCENE.maxPointed).map(sceneWindow);
 }
 
 /** What decides whether a scene changed: geometry on a SCENE.keyGrid grid; only `her` while she is dragged. */

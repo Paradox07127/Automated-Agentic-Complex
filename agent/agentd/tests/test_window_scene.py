@@ -35,9 +35,10 @@ def window(wid, x, y, w, h, order=0, generation=1, display=1, edges=None):
 
 
 def scene(windows, her="free", body=BODY, front=None, window_drag=False, play=True, attached_visible=None, display=1,
-          y_down=False):
+          y_down=False, pointed=()):
     return {"display_id": display, "y_down": y_down, "play": play, "body": dict(body), "visual": dict(body), "her": her,
-            "attached_visible": attached_visible, "window_drag": window_drag, "front": front, "windows": windows}
+            "attached_visible": attached_visible, "window_drag": window_drag, "front": front, "windows": windows,
+            "pointed": list(pointed)}
 
 
 COVER = window(640, 100, 0, 200, 800)  # over all of her, no side within her reach, its left side 1.66 widths' walk away
@@ -695,8 +696,13 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(set(reply), {"seq", "mask", "pose", "drag_gesture", "covered", "push", "recheck_s", "why"})
         self.assertEqual(self.request("POST", "/behavior/window_scene", {"session": "a", "seq": 6, "scene": None})[0], 200)
+        far = [window(700 + n, 2000, 0, 200, 300, order=n + 1) for n in range(4)]
+        self.assertEqual(self.request("POST", "/behavior/window_scene", {"session": "a", "seq": 7,
+                                                                         "scene": {**good, "pointed": far}})[0], 200)
         bad_window = lambda **over: {**good, "windows": [{**good["windows"][0], **over}]}  # noqa: E731
-        posted = lambda **over: {"session": "a", "seq": 7, **over}  # noqa: E731
+        posted = lambda **over: {"session": "a", "seq": 8, **over}  # noqa: E731
+        unpointed = {k: v for k, v in good.items() if k != "pointed"}
+        keyless = {k: v for k, v in far[0].items() if k != "edges"}
         bad = [[], {"seq": 7}, {"seq": 7, "scene": None}, posted(session="", scene=None), posted(session=7, scene=None),
                posted(session="a" * 65, scene=None), posted(seq=-1, scene=None), posted(seq=7.0, scene=None),
                posted(seq=True, scene=None), posted(scene={**good, "extra": 1}), posted(scene={**good, "her": "flying"}),
@@ -708,7 +714,10 @@ class RouteTest(unittest.TestCase):
                posted(scene={**good, "windows": [good["windows"][0]] * 17}),
                posted(scene=bad_window(window_id=0)), posted(scene=bad_window(window_id=2**31)),
                posted(scene=bad_window(edges=[{"side": "bottom", "segments": []}])),
-               posted(scene=bad_window(edges=[{"side": "top", "segments": [[0, 1]] * 9}]))]
+               posted(scene=bad_window(edges=[{"side": "top", "segments": [[0, 1]] * 9}])),
+               posted(scene=unpointed), posted(scene={**good, "pointed": None}),
+               posted(scene={**good, "pointed": far + [window(704, 2000, 0, 200, 300)]}),
+               posted(scene={**good, "pointed": [keyless]}), posted(scene={**good, "pointed": [{**far[0], "window_id": 0}]})]
         for body in bad:
             with self.subTest(body=body):
                 self.assertEqual(self.request("POST", "/behavior/window_scene", body), (400, {"error": "invalid_scene"}))

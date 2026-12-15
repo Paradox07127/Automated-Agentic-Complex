@@ -693,7 +693,7 @@ def scene(x=400, front=None, her="free"):
                 "frame": {"x": x if w == 101 else 1200, "y": 0, "w": 300, "h": 200}} for n, w in enumerate((101, 202))]
     her_box = {"x": 2000, "y": 350, "w": 100, "h": 300}
     return {"display_id": 1, "y_down": False, "play": True, "body": dict(her_box), "visual": dict(her_box), "her": her,
-            "attached_visible": None, "window_drag": False, "windows": windows,
+            "attached_visible": None, "window_drag": False, "windows": windows, "pointed": [],
             "front": front and {"window_id": front, "generation": 1, "fraction": 0.0}}
 
 
@@ -1514,16 +1514,20 @@ class GuideTest(DirectedCase):
         self.seq = 0
         self.scene(510)
 
-    def scene(self, middle, display_id=1, displays=None):
+    def scene(self, middle, display_id=1, displays=None, pointed=None):
         """The shell's window scene: her body 60 points wide around x middle, on display_id; windows 101 and 202 on
-        the displays `displays` names, else on hers."""
+        the displays `displays` names, else on hers; pointed: {window id: frame} of the windows only her annotations
+        bring into it, on her display."""
         self.seq += 1
         her = {"x": middle - 30, "y": 600, "w": 60, "h": 160}
         windows = [{"window_id": w, "generation": 1, "display_id": (displays or {}).get(w, display_id), "order": i,
                     "frame": dict(frame), "edges": []} for i, (w, frame) in enumerate(FRAMES.items())]
+        far = [{"window_id": w, "generation": 1, "display_id": display_id, "order": len(windows) + i,
+                "frame": dict(frame), "edges": []} for i, (w, frame) in enumerate((pointed or {}).items())]
         self.spatial.window_scene.post(self.seq, {"display_id": display_id, "y_down": True, "play": False, "body": her,
                                                   "visual": dict(her), "her": "free", "attached_visible": None,
-                                                  "window_drag": False, "front": None, "windows": windows}, "shell")
+                                                  "window_drag": False, "front": None, "windows": windows,
+                                                  "pointed": far}, "shell")
 
     def point(self, window_id=101, rect=CONTROL):
         self.spatial.director.guided({"window_id": window_id, "rect": dict(rect),
@@ -1575,6 +1579,43 @@ class GuideTest(DirectedCase):
         [look] = self.guided()
         self.assertEqual((look["type"], look["target"]), ("observe", {"kind": "window", "window_id": 303,
                                                                        "side": None}))
+
+    def test_a_window_only_her_annotations_bring_into_the_scene_is_walked_to(self):
+        self.scene(510, pointed={303: FRAMES[101]})
+        self.point(window_id=303)
+        self.step()
+        look, walk = self.guided()
+        self.assertEqual(look["target"], {"kind": "point", "x": 140, "y": 140, "display_id": 1})
+        self.assertEqual((walk["type"], walk["target"]["x"]), ("short_walk", 400))
+
+    def pointing_pack(self):
+        """Her pack with a flat point; the places she arrives at, in self.arrivals."""
+        self.spatial.use_motion(MotionChooser(PACK))
+        self.spatial._enter = False
+        self.arrivals = []
+        self.spatial.director.arrived = lambda place, on_way=False, unit=False, why=None: None if on_way \
+            else self.arrivals.append(place)
+        return unittest.mock.patch.object(director, "POINTS", ("absent", "point"))
+
+    def test_a_window_the_scene_does_not_list_takes_her_eyes_only_until_the_scene_had_time_to_bring_it(self):
+        with self.pointing_pack():
+            self.point(window_id=303)
+            self.step()
+            self.step(director.GUIDE_SCENE / 2)
+            self.assertEqual(([m["type"] for m in self.guided()], self.arrivals), (["observe"], []))
+            self.step(director.GUIDE_SCENE / 2)
+            self.assertEqual([m["type"] for m in self.guided()], ["observe", "perform"])
+            self.assertEqual(len(self.arrivals), 1)
+
+    def test_a_window_the_scene_brings_while_she_waits_is_walked_to_with_no_point_first(self):
+        with self.pointing_pack():
+            self.point(window_id=303)
+            self.step()
+            self.scene(510, pointed={303: FRAMES[101]})
+            self.step(director.GUIDE_SCENE / 2)
+        moves = [m for m in self.guided() if m["type"] != "observe"]
+        self.assertEqual([(m["type"], (m["target"] or {}).get("x")) for m in moves], [("short_walk", 400)])
+        self.assertEqual(self.arrivals, [])
 
     def test_her_speech_the_users_typing_and_a_focus_change_end_none_of_it(self):
         self.point()
@@ -2051,6 +2092,14 @@ class UnitTest(DirectedCase):
         self.assertEqual(c1.check_message(unit), [])
         self.assertEqual(self.heard, [(self.place(), True, False, None)], "Guide hears she set out, not that she arrived")
         self.assertValid()
+
+    def test_out_of_her_walk_on_a_window_only_her_annotations_bring_into_the_scene_it_flies_there(self):
+        self.scene(680, pointed={303: FRAMES[101]})
+        self.point(window_id=303)
+        self.step()
+        self.step()
+        [unit] = self.units()
+        self.assertEqual(unit["target"], UNIT_RECT)
 
     def sent_at(self, message):
         return self.spatial.records[message["behavior_id"]]["since"]

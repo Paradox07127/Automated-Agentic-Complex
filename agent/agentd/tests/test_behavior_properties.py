@@ -83,7 +83,7 @@ class World(SpatialCase):
             "display_id": 1, "y_down": True, "play": False, "body": dict(HER), "visual": dict(HER), "her": "free",
             "attached_visible": None, "window_drag": False, "front": None,
             "windows": [{"window_id": w, "generation": 1, "display_id": 1, "order": i, "frame": dict(frame), "edges": []}
-                        for i, (w, frame) in enumerate(FRAMES.items())]}, "shell")
+                        for i, (w, frame) in enumerate(FRAMES.items())], "pointed": []}, "shell")
         self.pointing = False  # a place she points the user to holds
         # (clock time, how, her level, whether the pointing held, whether the user held her body) of each guide
         # behavior cut short

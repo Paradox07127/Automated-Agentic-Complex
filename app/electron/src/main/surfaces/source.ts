@@ -3,8 +3,8 @@
 // and answers `track_surface`, `untrack_surface` and `attach`. `workspace.watch` events ask for a fresh read. What she does
 // among the windows is agentd's: the source posts what it observes (`POST /behavior/window_scene`) and applies the reply.
 import {
-  applyDecision, dragPhase, type Her, readDecision, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows, visibleShare,
-  type WindowChange, type WindowDecision, type WindowPose, type WindowScene,
+  applyDecision, dragPhase, type Her, pointedWindows, readDecision, restDecision, restWindowPose, SCENE, sceneKey, sceneWindows,
+  visibleShare, type WindowChange, type WindowDecision, type WindowPose, type WindowScene,
 } from '../../common/window-scene.ts';
 import type { AttentionSample, HelperY } from '../../common/attention.ts';
 import {
@@ -155,6 +155,8 @@ export class SurfaceSource {
   /** The last scene queued: its key, when, and her state in it. */
   private sceneQueued: { key: string; at: number; her: Her | null } = { key: '', at: -Infinity, her: null };
   private sceneStatus = '200';
+  /** The windows her annotations are on, newest first (`point`). */
+  private pointedIds: readonly number[] = [];
 
   constructor(ports: SurfacePorts) {
     this.ports = ports;
@@ -180,6 +182,12 @@ export class SurfaceSource {
       this.frontKey = key;
       this.changed();
     }
+  }
+
+  /** The windows her annotations are on, newest first, each time agentd replaces them; [] once there are none. The scene,
+   *  built each tick, names them in `pointed` and goes out within SCENE.walkGap and a tick. */
+  point(windowIds: readonly number[]): void {
+    this.pointedIds = [...windowIds];
   }
 
   /** The helper said hello (true) or went (false). */
@@ -436,13 +444,16 @@ export class SurfaceSource {
     const her: Her = attached ? 'attached' : c.dragging ? 'dragging' : c.dropped ? 'dropped' : 'free';
     const y = this.ports.helperY;
     const pressed = play ? this.pressedWindow(c, body) : null;
+    // The Dock is a seat only: no window agentd covers her with, masks or pushes.
+    const listed = c.coverSurfaces.all.filter((w) => !w.dock);
+    const windows = sceneWindows(listed, body, visual);
     return {
       display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), play, body, visual, her,
       attached_visible: attached ? visibleShare(body, c.tracking?.attachedAbove ?? []) : null,
       window_drag: pressed !== null && c.pressMoved,
       front: this.front(c, input, body),
-      // The Dock is a seat only: no window agentd covers her with, masks or pushes.
-      windows: sceneWindows(c.coverSurfaces.all.filter((w) => !w.dock), body, visual),
+      windows,
+      pointed: pointedWindows(listed, this.pointedIds, windows),
     };
   }
 

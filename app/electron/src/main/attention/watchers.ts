@@ -73,6 +73,8 @@ interface ShellWatchers {
   sampled(s: AttentionSample, freshWorkspace?: boolean): void;
   /** LinkOptions.onSurfaceTrack. */
   track(e: SurfaceTrackEvent): void;
+  /** SurfaceSource.point: the windows her annotations are on. */
+  point(windowIds: readonly number[]): void;
   /** The user's screen targets as last read, taken into the placement space by `fromC3`. */
   keepClear(fromC3: (r: Rect) => Rect): KeepClearRect[];
   /** The attention sampler's last sample is fullscreen. */
@@ -222,6 +224,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       surfaces.sampled(s, freshWorkspace);
     },
     track: (e) => surfaces.track(e),
+    point: (ids) => surfaces.point(ids),
     // The screen targets, then the controls, then the near click cells.
     keepClear: (fromC3) => [...rects, ...controls.rects.map((frame) => ({ kind: 'control' as const, frame })),
       ...cells.rects(seconds()).map((frame) => ({ kind: 'near_clicks' as const, frame }))].map((k) => ({ kind: k.kind, frame: fromC3(k.frame) })),

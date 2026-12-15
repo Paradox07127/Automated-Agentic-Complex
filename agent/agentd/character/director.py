@@ -82,6 +82,9 @@ GUIDE_PRIORITY = 2  # above her routine, the typing glance and any event row tha
 GUIDE_EXITS = ("target_gone", "user_drag")  # her speech, the user's typing and a focus change end none of them
 GUIDE_LOOK = 600.0  # seconds a look at the pointed place lasts; one that ran out goes again while the place holds
 GUIDE_WALK = 60.0  # seconds a walk to the pointed window's side lasts at most
+# seconds a new place's window may stay out of her window scene before she points from where she is: the shell adds it
+# (its `pointed`) only once the annotation reached it
+GUIDE_SCENE = 1.0
 # Her walk to the pointed place's window, in her body widths and in shares of the width she walks on her screen (the
 # body_state's walk ends): none to a place nearer than NEAR, nor to one FAR or farther, nor, within one pointing, to a
 # place nearer than STAY to where she stands; none either to where she would stand when that is within NEAR of her.
@@ -169,8 +172,10 @@ def _guided(record):
 
 def _spot(scene, place):
     """Where a pointed place is: (its middle {x, y, display_id} in the scene's global points, its window in the scene),
-    or None when the scene does not list its window. The place's rect is window-local from the window's top left."""
-    window = next((w for w in (scene or {}).get("windows", ()) if w["window_id"] == place["window_id"]), None)
+    or None when the scene does not list its window, near her or pointed. The place's rect is window-local from the
+    window's top left."""
+    listed = [*(scene or {}).get("windows", ()), *(scene or {}).get("pointed", ())]
+    window = next((w for w in listed if w["window_id"] == place["window_id"]), None)
     if window is None:
         return None
     frame, rect = window["frame"], place["rect"]
@@ -331,9 +336,9 @@ class Director:
         self._asleep = False  # the last poll's hard schedule was sleep
         self._meeting = False  # the last poll's facts had the user in a meeting or sharing their screen
         self._asked = None  # the place Guide last said she points the user to, or None
-        # while she points: {place, first: no place came before it in this pointing, walked, pointed: her walk and her
-        # point went out for it, beyond: she cannot get there herself, unit: None until her unit is tried for it, then
-        # the behavior id of the one that went, or False for none}
+        # while she points: {place, since: clock time it came, first: no place came before it in this pointing, walked,
+        # pointed: her walk and her point went out for it, beyond: she cannot get there herself, unit: None until her
+        # unit is tried for it, then the behavior id of the one that went, or False for none}
         self._guiding = None
         self._no_unit = False  # the renderer answered no_unit since the chooser came: no unit goes
         # {sit: the record of the seat the guide level ended, stood: she stands since} while places are pointed to
@@ -875,8 +880,8 @@ class Director:
             if guiding is not None and _same_place(place, guiding["place"]):
                 guiding.update(place=place, unit=guiding["unit"] and None)
                 return
-            self._guiding = {"place": place, "first": guiding is None, "walked": False, "pointed": False,
-                             "beyond": False, "unit": None}
+            self._guiding = {"place": place, "since": now, "first": guiding is None, "walked": False,
+                             "pointed": False, "beyond": False, "unit": None}
             return
         self._guiding = None
         if self._rose is not None:
@@ -887,7 +892,8 @@ class Director:
 
     def _guide(self, s, now):
         """The guide level: her eyes and head on the pointed place, at its window's middle when her window scene does
-        not list that window; a walk to its window's side (_guide_walk); once she stands there looking, her pack's
+        not list that window, and then for GUIDE_SCENE nothing more; a walk to its window's side (_guide_walk); once she
+        stands there looking, her pack's
         flat point, once for the place, which nothing of this level cuts; as it goes out, or then without one, she has
         arrived. Seated where she would walk she stands up first (_guide_walk); in a seat she stays in she has arrived
         once she looks. Where she cannot get to it herself her unit goes in place of her walk and point (_send_unit)
@@ -900,6 +906,8 @@ class Director:
         look = _spec("observe", target, *GUIDE, GUIDE_PRIORITY, EYES, GUIDE_EXITS, 0.3, GUIDE_LOOK)
         self._offer(look, s, now)
         if any(_guided(r) and r["behavior"]["type"] == "perform" for r in self.port.active.values()):
+            return
+        if found is None and now - guiding["since"] < GUIDE_SCENE:
             return
         stands = found is None or self._guide_walk(s, now, scene, *found)
         if guiding["beyond"] and guiding["unit"] is None:

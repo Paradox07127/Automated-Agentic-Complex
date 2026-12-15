@@ -107,8 +107,9 @@ def _motion_prefs_ok(body):
 
 
 MAX_COORDINATE = 100000  # C3's bound on a global point
-SCENE_WINDOWS, SCENE_SEGMENTS = 16, 8
-SCENE_KEYS = {"display_id", "y_down", "play", "body", "visual", "her", "attached_visible", "window_drag", "front", "windows"}
+SCENE_WINDOWS, SCENE_POINTED, SCENE_SEGMENTS = 16, 4, 8
+SCENE_KEYS = {"display_id", "y_down", "play", "body", "visual", "her", "attached_visible", "window_drag", "front", "windows",
+              "pointed"}
 WINDOW_KEYS = {"window_id", "generation", "display_id", "order", "frame", "edges"}
 
 
@@ -137,13 +138,22 @@ def _edges_ok(edges):
                 for g in e["segments"]) for e in edges)
 
 
+def _windows_ok(windows, most):
+    return isinstance(windows, list) and len(windows) <= most and all(
+        isinstance(w, dict) and set(w) == WINDOW_KEYS and _id31(w["window_id"]) and _id31(w["generation"])
+        and type(w["display_id"]) is int and 0 <= w["display_id"] < 2**32
+        and type(w["order"]) is int and 0 <= w["order"] < 2**31 and _box_ok(w["frame"]) and _edges_ok(w["edges"])
+        for w in windows)
+
+
 def _scene_ok(scene):
-    """A POST /behavior/window_scene `scene`: null, or the observation observation/window_scene.py reads."""
+    """A POST /behavior/window_scene `scene`: null, or the observation observation/window_scene.py reads; `pointed`,
+    the windows her annotations are on outside `windows`, only the guide reads."""
     if scene is None:
         return True
     if not isinstance(scene, dict) or set(scene) != SCENE_KEYS:
         return False
-    front, windows = scene["front"], scene["windows"]
+    front = scene["front"]
     return (scene["display_id"] is None or type(scene["display_id"]) is int and 0 <= scene["display_id"] < 2**32) \
         and all(isinstance(scene[k], bool) for k in ("y_down", "play", "window_drag")) \
         and _box_ok(scene["body"]) and _box_ok(scene["visual"]) \
@@ -151,10 +161,7 @@ def _scene_ok(scene):
         and (scene["attached_visible"] is None or _fraction(scene["attached_visible"])) \
         and (front is None or isinstance(front, dict) and set(front) == {"window_id", "generation", "fraction"}
              and _id31(front["window_id"]) and _id31(front["generation"]) and _fraction(front["fraction"])) \
-        and isinstance(windows, list) and len(windows) <= SCENE_WINDOWS and all(
-            isinstance(w, dict) and set(w) == WINDOW_KEYS and _id31(w["window_id"]) and _id31(w["generation"])
-            and type(w["display_id"]) is int and 0 <= w["display_id"] < 2**32
-            and type(w["order"]) is int and 0 <= w["order"] < 2**31 and _box_ok(w["frame"]) and _edges_ok(w["edges"]) for w in windows)
+        and _windows_ok(scene["windows"], SCENE_WINDOWS) and _windows_ok(scene["pointed"], SCENE_POINTED)
 
 
 class CharacterMixin:

@@ -715,7 +715,8 @@ async function seedTts(run: ChildState, seed = true): Promise<void> {
 store?.subscribe((e) => turnMarks?.feed(e));
 store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   (line) => appendLog(config!.supportDir, 'companion', line)));
-store?.subscribe((e) => handleAnnotations(e, annotationOverlay, (line) => appendLog(config!.supportDir, 'companion', line)));
+store?.subscribe((e) => handleAnnotations(e, annotationOverlay, (ids) => watchers?.point(ids),
+  (line) => appendLog(config!.supportDir, 'companion', line)));
 const sharedBlacklist = config && (!process.argv.includes('--no-attention') || process.argv.includes('--control'))
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json')).watch()
   : null;

@@ -352,6 +352,28 @@ test('y-down helper (Windows): scene geometry stays in helper pixels and a push 
   assert.deepEqual(s.requests.filter(([op]) => op === 'windows.nudge').map(([, p]) => [p.window_id, p.direction, p.contact_y]), [[640, -1, 590]]);
 });
 
+test('a far window her annotations are on goes out in the scene\'s pointed within 0.3 s, never in windows nor twice', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }, { id: 650, x: 1100, y: 100, w: 300, h: 200 }]);
+  playing(s);
+  await s.step(200);
+  await s.step(200);
+  const ids = (key: 'windows' | 'pointed') => s.scenes.at(-1)?.scene?.[key].map((w) => w.window_id);
+  assert.deepEqual([ids('windows'), ids('pointed')], [[640], []]);
+  const within = async (what: string, wanted: number[]) => {
+    const posted = s.scenes.length;
+    for (let ms = 0; ms < 300 && s.scenes.length === posted; ms += 1000 / 60) await s.step(1000 / 60);
+    assert.deepEqual([ids('windows'), ids('pointed')], [[640], wanted], what);
+  };
+  s.source.point([650, 640]);
+  await within('pointed', [650]);
+  const far = s.scenes.at(-1)?.scene?.pointed[0];
+  assert.deepEqual([far?.display_id, far?.frame, Object.keys(far ?? {}).sort()],
+    [1, { x: 1100, y: 600, w: 300, h: 200 }, ['display_id', 'edges', 'frame', 'generation', 'order', 'window_id']]);
+  s.source.point([]);
+  await within('cleared', []);
+});
+
 test('scenes go out on a change and every 2 s while there is one; stop posts null', async () => {
   const s = setup({ capabilities: ['surfaces', 'window_play'] });
   s.setWindows([{ id: 640, x: 342, y: 270, w: 600, h: 600 }]);

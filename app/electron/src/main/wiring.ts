@@ -64,8 +64,10 @@ export async function handleNudge(e: StreamEvent,
   log(`NUDGE kind=${n.kind} target=${n.target ?? 'null'} speak=${n.speak} gate=${n.gate ?? 'null'} result=${result}`);
 }
 
-/** For a `/feed` event: `annotations` replaces the list her annotation overlay shows; what it drops is logged. */
-export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotation[]): void } | null, log: (line: string) => void): void {
+/** For a `/feed` event: `annotations` replaces the list her annotation overlay shows, and `point` hears the windows of
+ *  that list, newest annotation first; what it drops is logged. */
+export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotation[]): void } | null,
+  point: (windowIds: number[]) => void, log: (line: string) => void): void {
   if (e.event !== 'annotations') return;
   let body: unknown;
   try {
@@ -77,6 +79,7 @@ export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotatio
   const { annotations, invalid, extra } = parseAnnotations(body);
   if (invalid > 0 || extra > 0) log(`ANNOTATIONS shown=${annotations.length} invalid=${invalid} extra=${extra}`);
   overlay?.set(annotations);
+  point([...new Set(annotations.flatMap((a) => (a.window_id === undefined ? [] : [a.window_id])).reverse())]);
 }
 
 /** An annotation the user closed, whose window went or whose page was lost, told to agentd; a failure is only logged. */
