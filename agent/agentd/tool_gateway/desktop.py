@@ -162,7 +162,9 @@ class DesktopLeases:
             return cleaned
         if name != "desktop_wait_user" and ("tree" in result or result.get("image") is not None):
             try:
-                return {"content": mcp_result({**cleaned, "image": result.get("image")})["content"]}
+                content = {"content": mcp_result({**cleaned, "image": result.get("image")})["content"]}
+                # an act's effect stays beside the text: the run's ledger reads it (character_agent.runtime)
+                return {**content, "effect": cleaned["effect"]} if "effect" in cleaned else content
             except ComputerUseError as error:
                 return tool_error(error.code)
         return cleaned

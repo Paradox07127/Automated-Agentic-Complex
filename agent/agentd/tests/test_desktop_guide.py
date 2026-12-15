@@ -211,13 +211,13 @@ class LeaseTest(unittest.TestCase):
 class Acting(Leased):
     """The lease's client for desktop_act: each call goes in the shared log; refuse: the code the shell answers with."""
 
-    log, refuse = [], None
+    log, refuse, answer = [], None, {"effect": "changed"}
 
     def call(self, method, params, *, timeout=None):
         Acting.log.append(("shell", method, params))
         if Acting.refuse:
             raise ComputerUseError(Acting.refuse, "no")
-        return {"effect": "changed"}
+        return dict(Acting.answer)
 
 
 class Pointing:
@@ -264,6 +264,14 @@ class ActLeaseTest(unittest.TestCase):
                 self.assertEqual(Acting.log, [("before_act", "s0", "3", None, True), ("shell", "desktop_act", press),
                                               ("after_act",), ("before_act", "s0", None, (50, 60), True),
                                               ("shell", "desktop_act", click), ("after_act",)])
+
+    def test_her_own_act_that_returns_the_window_keeps_its_effect_beside_the_text(self):
+        settled = {"effect": "confirmed", "snapshot_id": "s1", "target": {"pid": 4, "window_id": 42}, "tree": "1 window",
+                   "mode": "diff", "lines": 1, "truncated": False, "elements": []}
+        with patch.object(Acting, "answer", settled):
+            result = self.act({"snapshot_id": "s0", "action": "press", "element_id": "3"}, None)
+        self.assertEqual(result["effect"], "confirmed")
+        self.assertIn("1 window", result["content"][0]["text"])
 
     def test_a_refused_act_still_takes_its_place_down(self):
         Acting.refuse = "user_paused"
