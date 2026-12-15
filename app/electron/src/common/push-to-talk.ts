@@ -322,7 +322,15 @@ export class PushToTalk {
   /** Push-to-talk is on while agentd runs. */
   agentd(running: boolean): void {
     this.agentdRunning = running;
-    if (!running) this.dropAsk();
+    if (!running) {
+      this.dropAsk();
+      // A recording of 按一下说话 or 说话 ends without /say, and before the hot key's unregistering could send it.
+      if (this.phase !== 'idle') {
+        this.ports.log('VOICE dropped: voice off');
+        this.dropAs = '';
+        this.released();
+      }
+    }
     this.sync();
   }
 
@@ -618,9 +626,9 @@ export class PushToTalk {
   /** Nothing records; 按一下说话 gives Esc back. */
   private idle(): void {
     this.phase = 'idle';
+    this.dropAs = null;
     if (!this.tapping) return;
     this.tapping = false;
-    this.dropAs = null;
     this._held = false;
     this.ports.escape?.release();
   }

@@ -50,7 +50,7 @@ import { AgentdClient, FeedClient } from './agentd/client.ts';
 import { agentdForwarding } from './agentd/forward.ts';
 import { AgentStore } from './agentd/store.ts';
 import { AgentdSupervisor } from './agentd/supervisor.ts';
-import { AnnotationOverlayWindow } from './annotation-overlay.ts';
+import { annotationFeed, AnnotationOverlayWindow } from './annotation-overlay.ts';
 import { AxWatchMux } from './attention/ax-watch.ts';
 import { BlacklistFile } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
@@ -138,7 +138,7 @@ import { githubManager, packedChannel, type UpdateChannel, Updater, updatesEnabl
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
-import { c3Cursor, currentCharacterOf, handleAnnotations, handleNudge, helloBuild, postAnnotationGone, postAnnotationPressed, notifySettings, pagesRoot,
+import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, postAnnotationGone, postAnnotationPressed, notifySettings, pagesRoot,
   refreshRoster, webMissing } from './wiring.ts';
 
 // Before any other startup code: a Velopack hook run must exit without taking the lock, a window or a child.
@@ -443,6 +443,9 @@ let resizeOverlay: ResizeOverlayWindow | null = null;
 let photoOverlay: PhotoOverlayWindow | null = null;
 /** Her annotations' window, kept to end it at quit and when she hides. */
 let annotationOverlay: AnnotationOverlayWindow | null = null;
+/** Her annotations from `/feed` and the windows they point at, taken down when she hides and when agentd stops. */
+const annotations = annotationFeed({ hidden: () => hostLink?.hidden === true, overlay: () => annotationOverlay,
+  point: (ids) => watchers?.point(ids), log: (line) => appendLog(config!.supportDir, 'companion', line) });
 /** 拖进系统设置's window (macOS with the helper), kept to end it at quit. */
 let grantGuide: GrantGuide | null = null;
 /** The room scene the renderer runs, reported to agentd, which decides her stations in it. */
@@ -525,6 +528,7 @@ const supervisor = config && new AgentdSupervisor({
       }
     }
     desktop?.agentd(state.kind === 'running');
+    if (state.kind !== 'running') annotations.clear();
     // No 按住说话 while the character switches.
     const voiceOn = state.kind === 'running' && !switcher?.busy && plan().has('pushToTalk');
     pushToTalk?.agentd(voiceOn);
@@ -724,8 +728,7 @@ async function seedTts(run: ChildState, seed = true): Promise<void> {
 store?.subscribe((e) => turnMarks?.feed(e));
 store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   (line) => appendLog(config!.supportDir, 'companion', line)));
-store?.subscribe((e) => handleAnnotations(e, annotationOverlay, (ids) => watchers?.point(ids),
-  (line) => appendLog(config!.supportDir, 'companion', line)));
+store?.subscribe(annotations.receive);
 const sharedBlacklist = config && (!process.argv.includes('--no-attention') || process.argv.includes('--control'))
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json')).watch()
   : null;
@@ -1399,7 +1402,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   reports?.visibility(hidden, reason);
   if (!['fullscreen', 'fullscreen_exit'].includes(reason)) watchers?.userSetHidden();
   renderer?.setEnabled(!hidden);
-  if (hidden) annotationOverlay?.stop();
+  if (hidden) annotations.clear();
   syncAttentionDemand();
   // agentd's intake is off while she is hidden.
   if (hidden) attention?.pauseIntake();

@@ -1023,3 +1023,43 @@ test('ptt.typed counts for right Option only: a hot key with a key of its own is
   await s.event('ptt.up');
   assert.ok(s.posts.some(([p]) => p === 'POST /say'));
 });
+
+test('voice off or agentd gone ends a 按一下说话 or 说话 recording and drops it, with or without a hold key: nothing sent, Esc given back', async () => {
+  for (const [start, hold] of [['tap', false], ['talk', false], ['tap', true], ['talk', true]] as const) {
+    const s = setup();
+    const name = `${start}${hold ? ' with a hold key' : ''}`;
+    await s.up();
+    if (!hold) s.ptt.hotkeySaved('');
+    await s.settle(20);
+    if (start === 'tap') s.ptt.tap();
+    else s.ptt.talk('start');
+    await s.advance(900);
+    assert.ok(s.ops().includes('mic.start'), name);
+    s.ptt.agentd(false);
+    await s.settle(20);
+    assert.deepEqual(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p.discard), [true], name);
+    assert.ok(!s.posts.some(([p]) => p === 'POST /say'), name);
+    assert.deepEqual(s.last(), { phase: 'idle' }, name);
+    assert.deepEqual(s.escape.calls, start === 'tap' ? ['hold', 'release'] : [], name);
+    assert.equal(s.ptt.held, false, name);
+  }
+  // Before the microphone opened, it opens none.
+  const locale = later<string>();
+  const before = setup({ locale: () => locale.promise });
+  await before.up();
+  before.ptt.hotkeySaved('');
+  before.ptt.tap();
+  await before.settle(20);
+  before.ptt.agentd(false);
+  locale.resolve('zh-CN');
+  await before.settle(20);
+  assert.ok(!before.ops().includes('mic.start'));
+  assert.deepEqual([before.last(), before.escape.calls], [{ phase: 'idle' }, ['hold', 'release']]);
+  // The next recording is sent as before.
+  before.ptt.agentd(true);
+  before.ptt.talk('start');
+  await before.advance(900);
+  before.ptt.talk('stop');
+  await before.settle(20);
+  assert.ok(before.posts.some(([p]) => p === 'POST /say'));
+});

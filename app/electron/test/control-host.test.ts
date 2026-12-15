@@ -241,7 +241,7 @@ test('with computer use on, observe and act go through at once: no grant is aske
     assert.deepEqual(h.sent('control.act')[0][1], { snapshot_id: 'o-t-1', action: 'set_value', element_id: 'e1', text: 'hi' });
     assert.deepEqual(h.sent('permissions.request'), []);
     assert.ok(!h.phases.includes('waitingPermission'), h.phases.join());
-    assert.deepEqual(h.states.at(-1), { granted: ['observation', 'text', 'image', 'control'], active: true });
+    assert.deepEqual(h.states.at(-1), { granted: ['observation', 'text', 'image', 'control'], active: false });
   } finally { h.cleanup(); }
 });
 
@@ -335,7 +335,7 @@ test('observe with fresh: the whole tree, not a diff against the session\'s last
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true, fresh: true });
     assert.deepEqual(h.sent('control.observe')[1][1], { pid: 702, window_id: 640, include_text: true, include_image: false });
     assert.deepEqual([r.result?.mode, r.result?.tree], ['full', 'e0 window notes.txt\n\te1 text field To = write to [邮箱已遮蔽]']);
-    await h.ask('desktop_observe', TARGET);
+    await h.ask('desktop_observe', { ...TARGET, include_text: true });
     assert.equal(h.sent('control.observe')[2][1].previous, r.result?.snapshot_id);
   } finally { h.cleanup(); }
 });
@@ -943,7 +943,7 @@ test('an input that cut the act at hand short is told by that act alone, and one
   } finally { h.cleanup(); }
 });
 
-test('without the input monitor nothing is acted on; retrying dynamically succeeds once input.watch works', async () => {
+test('without the input monitor nothing is acted on; once input.watch works, an act needs a look read while it watched', async () => {
   let watchOk = false;
   const h = await setup({ helper: { 'input.watch': () => (watchOk ? ok({ watching: true }) : err('permission_denied')) } });
   try {
@@ -954,7 +954,23 @@ test('without the input monitor nothing is acted on; retrying dynamically succee
     assert.ok(h.logs.includes('computer control: user input detection unavailable: input.watch failed code=permission_denied'), h.logs.join('\n'));
     assert.deepEqual(h.sent('control.act'), []);
     watchOk = true;
-    assert.ok((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).result);
+    // Input before the watch started was never counted: that look cannot show the user did nothing since.
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
+    assert.deepEqual(h.sent('control.act'), []);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+  } finally { h.cleanup(); }
+});
+
+test('a look whose input watch stopped before the act is not acted on, though the watch is on again', async () => {
+  const h = await setup({ plugins: { read: true, act: false } });
+  try {
+    await h.observe({ ...TARGET, watch_input: true }, { session_id: 'guide' });
+    const id = await h.observe();
+    assert.deepEqual((await h.ask('desktop_release', {}, { session_id: 'guide' })).result, { released: true });
+    assert.deepEqual(h.sent('input.watch').map(([, p]) => p), [{ enabled: true }, { enabled: false }]);
+    h.state.plugins = { read: true, act: true };
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
+    assert.deepEqual(h.sent('control.act'), []);
   } finally { h.cleanup(); }
 });
 
@@ -1175,4 +1191,168 @@ test('the host publishes display text and the window and session it works on', a
   } finally {
     h.cleanup();
   }
+});
+
+const GUIDE = { session_id: 'guide' };
+const NOTES = { pid: 800, window_id: 77 };
+/** desktop_verify of `id`: an error code, or 'ok'. */
+const verified = async (h: Awaited<ReturnType<typeof setup>>, id: string, extra: Record<string, unknown> = {}) => {
+  const r = await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: 'hello' }, extra);
+  return r.error?.code ?? 'ok';
+};
+
+test('each session keeps its own observations: another session\'s read, cancel or release leaves them', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    await h.observe(TARGET, GUIDE);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).result, 'after another session read the window');
+    const next = await h.observe();
+    await h.observe(TARGET, GUIDE);
+    assert.deepEqual((await h.ask('desktop_cancel', {}, GUIDE)).result, { cancelled: true, cleanup_pending: true });
+    assert.deepEqual((await h.ask('desktop_release', {}, GUIDE)).result, { released: true });
+    await h.advance(0);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: next, ...PRESS })).result, 'after another session cancelled and released');
+  } finally { h.cleanup(); }
+});
+
+test('a read ends only its session\'s last read of that window', async () => {
+  const h = await setup();
+  try {
+    const first = await h.observe(), notes = await h.observe(NOTES);
+    assert.equal(await verified(h, first), 'ok');
+    await h.observe();
+    assert.deepEqual([await verified(h, first), await verified(h, notes)], ['stale_snapshot', 'ok']);
+  } finally { h.cleanup(); }
+});
+
+test('an act ends every look of its session and every session\'s look at that window, not another session\'s at another window', async () => {
+  const h = await setup();
+  try {
+    const mine = await h.observe(NOTES), id = await h.observe();
+    const theirs = await h.observe(TARGET, GUIDE), theirsElsewhere = await h.observe(NOTES, GUIDE);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).result);
+    assert.deepEqual([await verified(h, mine), await verified(h, theirs, GUIDE), await verified(h, theirsElsewhere, GUIDE)],
+      ['stale_snapshot', 'stale_snapshot', 'ok']);
+  } finally { h.cleanup(); }
+});
+
+for (const method of ['desktop_cancel', 'desktop_release']) {
+  test(`${method} while an act still checks its window: the act sends nothing, and the session's next request goes on`, async () => {
+    let release: () => void = () => {};
+    const h = await setup();
+    try {
+      const id = await h.observe(), listed = h.helper['windows.list'] as (p: Record<string, unknown>) => HelperAnswer;
+      h.helper['windows.list'] = (p) => new Promise((resolve) => { release = () => resolve(listed(p)); });
+      const before = h.sent('windows.list').length;
+      const acting = h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+      for (let i = 0; i < 50 && h.sent('windows.list').length === before; i += 1) await new Promise((r) => setTimeout(r, 5));
+      void h.ask(method);
+      h.helper['windows.list'] = listed;
+      release();
+      assert.equal((await acting).error?.code, 'stopped');
+      assert.deepEqual(h.sent('control.act'), []);
+      assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+    } finally {
+      release();
+      h.cleanup();
+    }
+  });
+
+  test(`${method} while a look starts the input watch: nothing is read after it`, async () => {
+    let release: () => void = () => {};
+    const h = await setup({ helper: { 'input.watch': () => new Promise((resolve) => { release = () => resolve(ok({ watching: true })); }) } });
+    try {
+      const looking = h.ask('desktop_observe', TARGET);
+      for (let i = 0; i < 50 && h.sent('input.watch').length === 0; i += 1) await new Promise((r) => setTimeout(r, 5));
+      void h.ask(method);
+      release();
+      assert.equal((await looking).error?.code, 'stopped');
+      assert.deepEqual(h.sent('control.observe'), []);
+    } finally {
+      release();
+      h.cleanup();
+    }
+  });
+}
+
+test('desktop_cancel while a look waits to read an app again that did not answer: it is not read again', async () => {
+  const h = await setup();
+  try {
+    h.helper['control.observe'] = err('ax_timeout');
+    h.hooks.onSleep = () => void h.ask('desktop_cancel');
+    assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'stopped');
+    assert.equal(h.sent('control.observe').length, 1);
+  } finally { h.cleanup(); }
+});
+
+/** windows.list that runs `then` at its `n`th call from now, before it answers. */
+const atListing = (h: Awaited<ReturnType<typeof setup>>, n: number, then: () => void) => {
+  const listed = h.helper['windows.list'] as (p: Record<string, unknown>) => HelperAnswer;
+  let calls = 0;
+  h.helper['windows.list'] = (p) => {
+    calls += 1;
+    if (calls === n) then();
+    return listed(p);
+  };
+};
+
+test('the user\'s input while the settling window is checked: no read is sent after it', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 2', '~1 text 3']);
+    // The act's own check of its window, then the first settle read's.
+    atListing(h, 2, () => h.host.event('input.activity', { kind: 'key' }));
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.equal(r.result?.user_acted, true);
+    assert.equal(h.sent('control.observe').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('the user\'s input while a settled read is matched to its window: the act says the user acted', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 1']);
+    // The act's check; each settle read checks the window before and after it: the second read's check after.
+    atListing(h, 5, () => h.host.event('input.activity', { kind: 'key' }));
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.equal(r.result?.user_acted, true, JSON.stringify(r));
+  } finally { h.cleanup(); }
+});
+
+test('an act that settled leaves the card at what it did, and computer use is not active', async () => {
+  const h = await setup();
+  try {
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+    assert.deepEqual([h.host.state.phase, h.host.state.action, h.host.computerUse.active], ['ready', '操作已发送，结果待验证，请重新观察确认', false]);
+    await h.advance(300);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'set_value', element_id: 'e1', text: 'x' })).result);
+    assert.deepEqual([h.host.state.phase, h.host.state.action, h.host.computerUse.active], ['completed', '已读回确认结果，后续操作需重新观察', false]);
+  } finally { h.cleanup(); }
+});
+
+test('a look without text is never a diff against one with text, nor the other way', async () => {
+  const h = await setup();
+  try {
+    await h.observe({ ...TARGET, include_text: true });
+    const plain = await h.observe();
+    await h.observe();
+    await h.observe({ ...TARGET, include_text: true });
+    assert.deepEqual(h.sent('control.observe').map(([, p]) => p.previous), [undefined, undefined, plain, undefined]);
+  } finally { h.cleanup(); }
+});
+
+test('a helper that went gives the input watch up, so that no new helper is asked for it; a read there asks again', async () => {
+  const h = await setup();
+  try {
+    await h.observe();
+    h.host.helper(false);
+    assert.deepEqual(h.sent('input.watch').map(([, p]) => p), [{ enabled: true }, { enabled: false }]);
+    h.host.helper(true);
+    await h.advance(0);
+    await h.observe();
+    assert.deepEqual(h.sent('input.watch').map(([, p]) => p), [{ enabled: true }, { enabled: false }, { enabled: true }]);
+  } finally { h.cleanup(); }
 });

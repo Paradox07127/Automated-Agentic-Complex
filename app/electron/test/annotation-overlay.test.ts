@@ -7,7 +7,7 @@ import { appKitY } from '../src/common/attention.ts';
 import { type Annotation, parseAnnotations } from '../src/common/annotations.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
-import { AnnotationOverlayWindow, type GoneReason } from '../src/main/annotation-overlay.ts';
+import { annotationFeed, AnnotationOverlayWindow, type GoneReason } from '../src/main/annotation-overlay.ts';
 import type { HelperReply } from '../src/main/helper/client.ts';
 
 type Handler = (...args: never[]) => void;
@@ -40,7 +40,8 @@ const read = (annotations: unknown[]): Annotation[] => parseAnnotations({ annota
 const BOX = read([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, height: 50 } }]);
 const ON_WINDOW = read([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
 
-function overlayWith() {
+/** `screens`: the displays, MAIN by default; `listed`: windows.list's answer in place of the windows set. */
+function overlayWith(o: { screens?: ScreenInfo[]; listed?: () => Promise<HelperReply> } = {}) {
   const calls: string[] = [];
   const handlers = new Map<string, Handler>();
   let made = 0;
@@ -59,12 +60,12 @@ function overlayWith() {
     },
     // Main screen 900 high, y down.
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
-    fromC3: (b) => b, screens: () => [MAIN], cursor: () => cursor,
+    fromC3: (b) => b, screens: () => o.screens ?? [MAIN], cursor: () => cursor,
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     figure: () => ({ x: 700, y: 300, w: 180, h: 280 }),
     helper: { request: async (op: string, params?: Record<string, unknown>): Promise<HelperReply> => {
       requests.push({ op, params });
-      return { ok: true, result: { windows } };
+      return o.listed ? o.listed() : { ok: true, result: { windows } };
     } },
     helperY: appKitY, mainHeight: () => 900,
     onGone: (id, reason) => gone.push([id, reason]),
@@ -229,4 +230,87 @@ test('a page that is gone or hung takes every annotation down and tells agentd `
     o.emit(event);
     assert.deepEqual([o.overlay.open, o.calls.at(-1), o.gone], [false, 'destroy', [['a1', 'overlay_lost'], ['w1', 'overlay_lost']]], event);
   }
+});
+
+test('a press on a close button over its box is the button\'s: agentd is not told of the box', () => {
+  const o = overlayWith();
+  o.overlay.set(BOX);
+  o.call('window.setInteractiveRegions', [{ x: 290, y: 90, width: 24, height: 24 }]);
+  // Page 295,105 is global 295,130 (AppKit y 770): inside the box and its close button.
+  o.pressAt({ x: 295, y: 770 });
+  assert.deepEqual(o.pressed, []);
+  o.pressAt({ x: 150, y: 750 });
+  assert.deepEqual(o.pressed, ['a1']);
+  o.overlay.stop();
+});
+
+/** A display right of the main one, its top 180 points above the main display's. */
+const RIGHT: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1080 } };
+const rects = (state: unknown) => (state as { annotations: Array<{ rect: unknown }> }).annotations.map((a) => a.rect);
+const lastBounds = (calls: string[]) => calls.filter((c) => c.startsWith('bounds')).at(-1);
+
+test('the overlay is on the display of what it annotates, not hers, and follows a window to another display', async () => {
+  const global = overlayWith({ screens: [MAIN, RIGHT] });
+  global.overlay.set(read([{ id: 'r1', kind: 'box', rect: { x: 1600, y: 100, width: 200, height: 50 } }]));
+  assert.equal(lastBounds(global.calls), 'bounds 1440,-180 1920x1080');
+  global.call('annotate.onState', 1);
+  assert.deepEqual(rects(global.pushed.at(-1)), [{ x: 160, y: 280, width: 200, height: 50 }]);
+  global.overlay.stop();
+
+  const o = overlayWith({ screens: [MAIN, RIGHT] });
+  o.overlay.set(ON_WINDOW);
+  await o.overlay.readWindows();
+  assert.equal(lastBounds(o.calls), 'bounds 0,25 1440x875');
+  o.setWindows([{ window_id: 7, pid: 9, bounds: { x: 1600, y: 100, width: 800, height: 600 } }]);
+  await o.overlay.readWindows();
+  assert.equal(lastBounds(o.calls), 'bounds 1440,-180 1920x1080');
+  o.call('annotate.onState', 1);
+  assert.deepEqual(rects(o.pushed.at(-1)), [{ x: 170, y: 300, width: 100, height: 40 }]);
+  o.overlay.stop();
+});
+
+test('a windows.list answer that comes after the list was replaced is not applied to the new list', async () => {
+  let answer: (r: HelperReply) => void = () => {};
+  const o = overlayWith({ listed: () => new Promise((resolve) => { answer = resolve; }) });
+  o.overlay.set(ON_WINDOW);
+  o.overlay.set(read([{ id: 'w8', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 8 }]));
+  answer({ ok: true, result: { windows: [{ window_id: 7, pid: 9, bounds: { x: 300, y: 200, width: 800, height: 600 } }] } });
+  await settle();
+  assert.deepEqual([o.gone, o.overlay.open], [[], true]);
+  o.overlay.stop();
+});
+
+test('the windows.list poll ends with the last annotation on a window, though one on no window stays', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const o = overlayWith();
+  o.overlay.set([...BOX, ...ON_WINDOW]);
+  await settle();
+  o.call('annotate.dismiss', 'w1');
+  const asked = o.requests.length;
+  t.mock.timers.tick(5000);
+  await settle();
+  assert.deepEqual([o.requests.length, o.overlay.open], [asked, true]);
+  o.overlay.stop();
+});
+
+test('the feed\'s annotations reach the overlay and pointing only while she is shown; a gap or reset clears both', () => {
+  let hidden = false;
+  const o = overlayWith(), pointed: number[][] = [], logs: string[] = [];
+  const feed = annotationFeed({ hidden: () => hidden, overlay: () => o.overlay, point: (ids) => pointed.push(ids), log: (l) => logs.push(l) });
+  const annotations = (list: unknown[]) => feed.receive({ event: 'annotations', id: null, data: JSON.stringify({ annotations: list }) });
+  annotations([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
+  assert.deepEqual([o.overlay.open, pointed], [true, [[7]]]);
+  for (const event of ['gap', 'reset']) {
+    annotations([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
+    feed.receive({ event, id: null, data: '{}' });
+    assert.deepEqual([o.overlay.open, pointed.at(-1)], [false, []], event);
+  }
+  hidden = true;
+  const made = o.made();
+  annotations([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, height: 50 }, window_id: 7 }]);
+  assert.deepEqual([o.overlay.open, o.made(), pointed.at(-1), o.listening()], [false, made, [], 0]);
+  hidden = false;
+  annotations([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, height: 50 } }]);
+  feed.clear();
+  assert.deepEqual([o.overlay.open, pointed.at(-1)], [false, []]);
 });

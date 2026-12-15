@@ -38,6 +38,11 @@ export interface ControlPorts {
 /** Concurrent executions: ordinary requests at once; cancel and release always get through. */
 const EXECUTIONS = 4;
 
+/** An interrupted request ends with its interruption's refusal. */
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw signal.reason instanceof ControlError ? signal.reason : new ControlError('stopped', 'actionStopped');
+}
+
 export class ControlHost {
   /** `computerUse.onState`: protocol.ts `ComputerUseState` on every published state, none replayed. */
   readonly events = new PushSource('state', { replay: false });
@@ -45,9 +50,12 @@ export class ControlHost {
   onState: (state: ComputerUseActivity) => void = () => {};
   private readonly ports: ControlPorts;
   private readonly snapshots = new ControlSnapshots();
-  /** The live observation: the helper's snapshot id, its target, its element ids, whether it was read with text and the
-   *  `inputRevision` its read began at. */
-  private observed = new Map<string, { target: ControlTarget; elements: Set<string>; text: boolean; input: number }>();
+  /** The live observations, one per session and window: by the helper's snapshot id, its session, its target, its element
+   *  ids, whether it was read with text and the `inputRevision` its read began at, null when no input was watched since. */
+  private readonly observed = new Map<string, { session: string; target: ControlTarget; elements: Set<string>; text: boolean;
+    input: number | null }>();
+  /** Per session, aborted by its cancel or release and by a Stop: every request it sent before stops at its next step. */
+  private readonly cancels = new Map<string, AbortController>();
   /** Sessions that observed, acted or verified since agentd last released them. */
   private readonly sessions = new Set<string>();
   /** Sessions that acted since agentd last released them: while there are any, the user's input is watched. */
@@ -99,6 +107,8 @@ export class ControlHost {
       return;
     }
     this.inputMonitorAvailable = false;
+    // The supervisor would ask the next helper for the watch with no session left to give it up; a read there asks again.
+    if (this.watching.size > 0 || this.acted.size > 0) void this.watchInput(false);
     this.watching.clear();
     this.helperGeneration += 1;
     void this.enqueue(() => this.dropObservations());
@@ -116,6 +126,7 @@ export class ControlHost {
   /** `computerUse.stop`: the act at hand is cancelled, and every session at work is refused until agentd releases it. */
   stopControl(): Promise<void> {
     for (const session of this.sessions) this.stopped.add(session);
+    for (const session of [...this.cancels.keys()]) this.cancel(session, new ControlError('stopped', 'userStopped'));
     return this.interruptAll(new ControlError('stopped', 'userStopped'), MESSAGES.stopped);
   }
 
@@ -123,6 +134,7 @@ export class ControlHost {
   stop(): Promise<void> {
     this.closed = true;
     if (this.acted.size > 0 || this.watching.size > 0) void this.watchInput(false);
+    for (const session of [...this.cancels.keys()]) this.cancel(session, new ControlError('stopped', 'userStopped'));
     return this.interruptAll(new ControlError('stopped', 'userStopped'), MESSAGES.closed);
   }
 
@@ -170,11 +182,11 @@ export class ControlHost {
     if (request.method === 'desktop_cancel') {
       if (!validSession(session)) return Promise.resolve(errorResponse(id, 'invalid_request', '请求缺少会话或方法', false));
       const known = this.sessions.has(session);
-      if (this.acting?.session === session) this.acting.abort.abort(new ControlError('stopped', 'actionStopped'));
+      this.cancel(session, new ControlError('stopped', 'actionStopped'));
       // The interruption is at once; the cleanup waits for the request in flight.
       if (known) {
         void this.enqueue(() => {
-          this.dropObservations();
+          this.dropObservations((o) => o.session === session);
           this.publish('paused', i18n.t('appMain:control.cancelled'));
         });
       }
@@ -182,7 +194,7 @@ export class ControlHost {
     }
     if (request.method === 'desktop_release') {
       if (!validSession(session)) return Promise.resolve(errorResponse(id, 'invalid_request', '请求缺少会话或方法', false));
-      if (this.acting?.session === session) this.acting.abort.abort(new ControlError('stopped', 'actionStopped'));
+      this.cancel(session, new ControlError('stopped', 'actionStopped'));
       return this.enqueue(async () => {
         const known = this.sessions.delete(session);
         this.stopped.delete(session);
@@ -190,23 +202,24 @@ export class ControlHost {
         const watched = [this.acted.delete(session), this.watching.delete(session)].includes(true);
         if (watched && this.acted.size === 0 && this.watching.size === 0) await this.watchInput(false);
         if (!known) return okResponse(id, { released: false });
-        this.dropObservations();
+        this.dropObservations((o) => o.session === session);
         if (this.shown.phase === 'completed' || this.shown.phase === 'failed') this.publish(this.shown.phase, this.shown.action);
         else this.publish('ready', defaultAction());
         return okResponse(id, { released: true });
       });
     }
+    const signal = validSession(session) ? this.signalOf(session) : undefined;
     return this.enqueue(async () => {
       try {
         const method = request.method;
-        if (!validSession(session) || method === null) throw new ControlError('invalid_request', 'invalidRequest');
+        if (!validSession(session) || method === null || signal === undefined) throw new ControlError('invalid_request', 'invalidRequest');
         const params = request.params;
         if (method === 'desktop_status') return okResponse(id, await this.status(session, params));
         if (!['desktop_observe', 'desktop_act', 'desktop_verify'].includes(method)) throw new ControlError('unknown_method', 'unknownMethod');
         this.allowed(method === 'desktop_act' ? 'act' : 'read', session);
-        if (method === 'desktop_observe') return okResponse(id, await this.observe(session, params));
-        if (method === 'desktop_act') return okResponse(id, await this.act(session, params));
-        return okResponse(id, await this.verify(session, params));
+        if (method === 'desktop_observe') return okResponse(id, await this.observe(session, params, signal));
+        if (method === 'desktop_act') return okResponse(id, await this.act(session, params, signal));
+        return okResponse(id, await this.verify(session, params, signal));
       } catch (e) {
         if (e instanceof ControlError) {
           if (e.code !== 'user_paused') this.publish('failed', e.shown());
@@ -256,14 +269,14 @@ export class ControlHost {
 
   /** The one running app and its one visible window the request names, or why not. Every
    *  observe, act and verify passes the title rules here. */
-  private async resolve(raw: Record<string, unknown>): Promise<{ target: ControlTarget }> {
+  private async resolve(raw: Record<string, unknown>, signal: AbortSignal): Promise<{ target: ControlTarget }> {
     const pid = requestedInteger(raw, 'pid', PID_MAX), bundle = typeof raw.bundle_id === 'string' ? raw.bundle_id : null;
     const ownPids = this.ports.ownPids();
-    const app = chooseApp(decodeApps(await this.call('apps.running', {})), pid, bundle, ownPids);
+    const app = chooseApp(decodeApps(await this.call('apps.running', {}, signal)), pid, bundle, ownPids);
     const refusal = appRefusal(app, this.ports.blacklist(), ownPids);
     if (refusal) throw refusal;
     // Layer 0 only: system permission, login and password dialogs sit above it and are never a target.
-    const windows = decodeWindows(await this.call('windows.list', { pid: app.pid, layer0_only: true, include_titles: true }))
+    const windows = decodeWindows(await this.call('windows.list', { pid: app.pid, layer0_only: true, include_titles: true }, signal))
       .filter((w) => w.pid === app.pid);
     const requested = requestedInteger(raw, 'window_id', WINDOW_ID_MAX);
     const candidates = windows.filter((w) => requested === null || w.windowId === requested);
@@ -275,8 +288,8 @@ export class ControlHost {
     return { target: { bundleId: app.appId, pid: app.pid, windowId: w.windowId, launchedAt: app.launchedAt, frame: w.bounds } };
   }
 
-  private async current(target: ControlTarget): Promise<ControlTarget> {
-    const fresh = await this.resolve({ pid: target.pid, window_id: target.windowId });
+  private async current(target: ControlTarget, signal: AbortSignal): Promise<ControlTarget> {
+    const fresh = await this.resolve({ pid: target.pid, window_id: target.windowId }, signal);
     if (!sameTarget(fresh.target, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     return fresh.target;
   }
@@ -310,38 +323,40 @@ export class ControlHost {
     }
   }
 
-  private async observe(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const { target } = await this.resolve(asObject(params.target) ?? params);
+  private async observe(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
+    const { target } = await this.resolve(asObject(params.target) ?? params, signal);
     await this.require('read', session, target, params.watch_input === true);
     const text = params.include_text === true, image = params.include_image === true;
     // The user's inputs counted before the read, so that one during it shows at the next.
     const inputs = this.inputMonitorAvailable ? this.inputRevision : null;
     this.publish('observing', i18n.t('appMain:control.observing'));
-    const previous = params.fresh === true ? undefined : this.previousSnapshot(session, target);
+    const previous = params.fresh === true ? undefined : this.previousSnapshot(session, target, text);
     // An app just launched may not answer AX yet (the helper's `ax_timeout`): it is read once more.
-    const result = await this.read(session, target, text, image, previous).catch(async (e: unknown) => {
+    const result = await this.read(session, target, text, image, previous, signal).catch(async (e: unknown) => {
       if (!(e instanceof ControlError && e.helperCode === 'ax_timeout')) throw e;
-      await this.ports.sleep(AX_RETRY_MS, new AbortController().signal);
-      return this.read(session, target, text, image, previous);
+      await this.ports.sleep(AX_RETRY_MS, signal);
+      return this.read(session, target, text, image, previous, signal);
     });
     this.publish('ready', i18n.t('appMain:control.observed', { count: (result.elements as unknown[]).length }));
     return { ...result, user_inputs: inputs };
   }
 
-  /** One `control.observe` of `target`, a diff against `previous` when the helper still has it; it is the live observation
-   *  after. */
+  /** One `control.observe` of `target`, a diff against `previous` when the helper still has it; it is the session's live
+   *  observation of that window after. */
   private async read(session: string, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
-    signal?: AbortSignal): Promise<Record<string, unknown>> {
-    const input = this.inputRevision;
+    signal: AbortSignal): Promise<Record<string, unknown>> {
+    const input = this.inputMonitorAvailable ? this.inputRevision : null;
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, include_text: text, include_image: image,
       ...(previous !== undefined && { previous }) }, signal);
-    await this.current(target);
+    await this.current(target, signal);
     await this.require('read', session, target);
+    throwIfAborted(signal);
     const snapshotId = typeof r.snapshot_id === 'string' ? r.snapshot_id : '';
     if (snapshotId === '') throw new ControlError('native_error', 'toolFailed');
+    this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
     this.snapshots.add(session, target, this.now(), snapshotId);
     const elements = observedElements(r.elements);
-    this.observed = new Map([[snapshotId, { target, elements: new Set(elements.map((e) => e.element_id as string)), text, input }]]);
+    this.observed.set(snapshotId, { session, target, elements: new Set(elements.map((e) => e.element_id as string)), text, input });
     const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
@@ -352,9 +367,11 @@ export class ControlHost {
     return result;
   }
 
-  /** This session's last snapshot of `target` while it is still valid, for the helper to answer with a diff. */
-  private previousSnapshot(session: string, target: ControlTarget): string | undefined {
-    for (const id of this.observed.keys()) {
+  /** This session's last snapshot of `target` while it is still valid and was read with text as this read is (a diff would
+   *  carry the lines it removed), for the helper to answer with a diff. */
+  private previousSnapshot(session: string, target: ControlTarget, text: boolean): string | undefined {
+    for (const [id, o] of this.observed) {
+      if (o.text !== text) continue;
       try {
         this.snapshots.validate(id, session, target, this.now());
         return id;
@@ -365,19 +382,19 @@ export class ControlHost {
     return undefined;
   }
 
-  private async valid(session: string, params: Record<string, unknown>, need: 'read' | 'act') {
+  private async valid(session: string, params: Record<string, unknown>, need: 'read' | 'act', signal: AbortSignal) {
     const id = params.snapshot_id;
     const snap = typeof id === 'string' ? this.observed.get(id) : undefined;
     if (typeof id !== 'string' || snap === undefined) throw new ControlError('stale_snapshot', 'windowStale');
-    const freshTarget = await this.current(snap.target);
+    const freshTarget = await this.current(snap.target, signal);
     await this.require(need, session, snap.target);
     this.snapshots.validate(id, session, snap.target, this.now());
     return { id, ...snap, freshTarget };
   }
 
-  private async act(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+  private async act(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
-    const { id, target, elements, text, input, freshTarget } = await this.valid(session, params, 'act');
+    const { id, target, elements, text, input, freshTarget } = await this.valid(session, params, 'act', signal);
     const action = params.action;
     if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
     if (!ACTIONS.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: ACTIONS.join(' / ') });
@@ -388,16 +405,22 @@ export class ControlHost {
     const elementId = params.element_id;
     const helperParams = actParams(id, params, target.frame, typeof elementId === 'string' && elements.has(elementId));
     if (this.stopped.has(session)) throw new ControlError('stopped', 'userStopped');
+    // Input while nobody watched was never counted: such a look cannot show that the user did nothing since.
+    if (input === null) throw new ControlError('stale_snapshot', 'observationInvalid');
     if (this.inputRevision !== input || this.ports.now() - this.lastInputAt < USER_QUIET_MS) {
       this.intervened.delete(session);
       this.ports.log(`computer control: user input pauses this act session=${session}`);
       throw new ControlError('user_paused', 'userTookInput');
     }
     const acting = this.acting = { session, abort: new AbortController() };
+    const stop = AbortSignal.any([signal, acting.abort.signal]);
+    // A desktop mutation invalidates every old reference of the acting session and every session's to this window; the
+    // settled read is the next one.
+    const mutated = (o: { session: string; target: ControlTarget }) => o.session === session || sameTarget(o.target, target);
     try {
-      const r = await this.call('control.act', helperParams, acting.abort.signal).catch((e: unknown) => {
+      const r = await this.call('control.act', helperParams, stop).catch((e: unknown) => {
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
-        if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations();
+        if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations(mutated);
         if (e instanceof ControlError && action === 'key' && e.code === 'action_refused') {
           throw new ControlError(e.code, 'keyRefused', {}, e.helperCode, e.detail);
         }
@@ -406,14 +429,15 @@ export class ControlHost {
         }
         throw e;
       });
-      // A desktop mutation invalidates every old target reference; the settled read is the next one.
-      this.dropObservations();
+      this.dropObservations(mutated);
+      const said = (effect: string) => (effect === 'confirmed' ? i18n.t('appMain:control.actConfirmed') : i18n.t('appMain:control.actSent'));
       const sent = actEffect(r.effect, null);
-      this.publish('verifying', sent === 'confirmed' ? i18n.t('appMain:control.actConfirmed') : i18n.t('appMain:control.actSent'));
+      this.publish('verifying', said(sent));
       const done = { action_id: this.ports.newId(), target: targetJSON(target) };
       try {
-        const settled = await this.settle(session, target, text, id, acting.abort.signal);
+        const settled = await this.settle(session, target, text, id, stop);
         const effect = actEffect(r.effect, settled);
+        this.publish(effect === 'confirmed' ? 'completed' : 'ready', said(effect));
         return { ...done, effect, verified: effect === 'confirmed', ...settled };
       } catch (e) {
         // The action ran; the user's own input only cut the wait short, and its interruption drops the reads.
@@ -433,7 +457,7 @@ export class ControlHost {
     const read = async () => {
       let fresh: ControlTarget;
       try {
-        fresh = await this.current(target);
+        fresh = await this.current(target, signal);
       } catch (e) {
         if (e instanceof ControlError && e.code === 'target_ambiguous') throw new ControlError('target_changed', 'targetMoved');
         throw e;
@@ -458,7 +482,7 @@ export class ControlHost {
         return last;
       }
       await this.ports.sleep(wait, signal);
-      if (signal.aborted) throw signal.reason instanceof ControlError ? signal.reason : new ControlError('stopped', 'actionStopped');
+      throwIfAborted(signal);
       got = await attempt();
       const next = got.read;
       if (next === null) continue;
@@ -467,20 +491,20 @@ export class ControlHost {
     }
   }
 
-  private async verify(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const { id, target, elements, text } = await this.valid(session, params, 'read');
+  private async verify(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
+    const { id, target, elements, text } = await this.valid(session, params, 'read', signal);
     this.publish('verifying', i18n.t('appMain:control.verifying'));
     const ref = params.element_id;
     if (typeof ref !== 'string' || !elements.has(ref)) throw new ControlError('element_required', 'verifyNeedsElement');
     const expectedValue = typeof params.expected_value === 'string' ? params.expected_value : null;
     const expectedTitle = typeof params.expected_title === 'string' ? params.expected_title : null;
     if (expectedValue === null && expectedTitle === null) return { effect: 'unknown', verified: false, reason: '需要明确预期值或标题' };
-    const r = await this.call('control.read', { snapshot_id: id, element_id: ref });
+    const r = await this.call('control.read', { snapshot_id: id, element_id: ref }, signal);
     // A switch's value may come as a number or a boolean; the model names it as text, as the tree shows it.
     const asText = (v: unknown) => (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : null);
     const value = asText(r.value), title = asText(r.title);
     const ok = (expectedValue === null || value === expectedValue) && (expectedTitle === null || title === expectedTitle);
-    await this.current(target);
+    await this.current(target, signal);
     await this.require('read', session, target);
     this.publish(ok ? 'completed' : 'ready', ok ? i18n.t('appMain:control.verified') : i18n.t('appMain:control.unsatisfied'));
     // What was read goes back only to a session that observed the window with its text.
@@ -488,9 +512,23 @@ export class ControlHost {
       ...(text && { value: value === null ? null : safeText(value), title: title === null ? null : safeText(title) }) };
   }
 
-  private dropObservations(): void {
-    this.snapshots.invalidate();
-    this.observed.clear();
+  /** Ends the observations `which` picks, all of them by default. */
+  private dropObservations(which: (o: { session: string; target: ControlTarget }) => boolean = () => true): void {
+    this.snapshots.invalidate(which);
+    for (const [id, o] of this.observed) if (which(o)) this.observed.delete(id);
+  }
+
+  /** The signal `session`'s requests from now until its next cancel carry. */
+  private signalOf(session: string): AbortSignal {
+    let c = this.cancels.get(session);
+    if (c === undefined) this.cancels.set(session, c = new AbortController());
+    return c.signal;
+  }
+
+  /** Every request `session` sent so far stops with `why` at its next step, the act at hand at once. */
+  private cancel(session: string, why: ControlError): void {
+    this.cancels.get(session)?.abort(why);
+    this.cancels.delete(session);
   }
 
   /** Aborts the act at the helper with `why` at once; then, after the request in flight, drops the observations. */
@@ -531,9 +569,10 @@ export class ControlHost {
   }
 
   private async call(op: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+    throwIfAborted(signal);
     const r = await this.ports.helper.request(op, params, signal);
     // The helper may have acted before the cancel reached it; an interrupted request's success is not one.
-    if (signal?.aborted) throw signal.reason instanceof ControlError ? signal.reason : new ControlError('stopped', 'actionStopped');
+    throwIfAborted(signal);
     if (r.ok) return r.result;
     this.ports.log(`computer control: ${op} failed code=${r.error.code}`);
     throw helperFailure(r.error.code, 'message' in r.error ? r.error.message : undefined);
@@ -549,6 +588,7 @@ export class ControlHost {
   /** Only the latest ask's answer counts. */
   private async watchInput(on: boolean): Promise<void> {
     this.inputMonitorAvailable = false;
+    for (const o of this.observed.values()) o.input = null;
     const ask = ++this.inputAsk;
     const r = await this.ports.helper.request('input.watch', { enabled: on }, undefined, 'control');
     if (!r.ok) this.ports.log(`computer control: ${on ? 'user input detection unavailable: ' : ''}input.watch failed code=${r.error.code}`);

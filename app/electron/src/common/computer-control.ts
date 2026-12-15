@@ -58,7 +58,7 @@ export class ControlError extends Error {
 export const SNAPSHOT = { seconds: 60, kept: 16 } as const;
 
 /** The observations an act or a verify may point at: each of one session and one exact window, valid for `SNAPSHOT.seconds`
- *  and until `invalidate` (every act, the user's input, a Stop). Ids are the helper's snapshot ids. */
+ *  and until `invalidate` takes it (an act, the user's input, a Stop). Ids are the helper's snapshot ids. */
 export class ControlSnapshots {
   private snapshots = new Map<string, { session: string; target: ControlTarget; at: number }>();
 
@@ -79,8 +79,9 @@ export class ControlSnapshots {
     }
   }
 
-  invalidate(): void {
-    this.snapshots.clear();
+  /** Ends the snapshots `which` picks, all of them by default. */
+  invalidate(which: (s: { session: string; target: ControlTarget }) => boolean = () => true): void {
+    for (const [id, s] of this.snapshots) if (which(s)) this.snapshots.delete(id);
   }
 }
 
