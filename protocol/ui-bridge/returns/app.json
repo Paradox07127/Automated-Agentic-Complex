@@ -259,6 +259,15 @@
     "value": "granted"
   },
   {
+    "op": "permissions.guide",
+    "surface": "main",
+    "args": [
+      "accessibility",
+      {"x": 0, "y": 0, "width": 100, "height": 32}
+    ],
+    "value": "granted"
+  },
+  {
     "op": "computerUse.state",
     "surface": "main",
     "value": {

@@ -24,5 +24,17 @@
     "surface": "stack",
     "args": [],
     "kind": "undefined"
+  },
+  {
+    "op": "grant.drag",
+    "surface": "stack",
+    "args": [],
+    "kind": "undefined"
+  },
+  {
+    "op": "grant.close",
+    "surface": "stack",
+    "args": [],
+    "kind": "undefined"
   }
 ]
