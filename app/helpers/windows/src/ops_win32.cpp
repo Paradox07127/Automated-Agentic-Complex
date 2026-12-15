@@ -584,19 +584,7 @@ Outcome console_focus(const json::Value& params) {
     result.set("tab_selected", terminal ? json::boolean(select_tab(window, title)) : json::null());
     bool activated = false;
     if (window) {
-        if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
-        if (!SetForegroundWindow(window) || GetForegroundWindow() != window) {
-            // The foreground lock refuses a process that had no recent input; one joined to the input of the
-            // foreground window's thread may take it. Not of a thread that answers no message: the switch would wait
-            // on it.
-            HWND front = GetForegroundWindow();
-            DWORD theirs = front ? GetWindowThreadProcessId(front, nullptr) : 0, mine = GetCurrentThreadId();
-            bool joined = theirs && theirs != mine && uia::answers(front) && AttachThreadInput(mine, theirs, TRUE);
-            BringWindowToTop(window);
-            SetForegroundWindow(window);
-            if (joined) AttachThreadInput(mine, theirs, FALSE);
-        }
-        // The switch can land a moment after the call.
+        uia::bring_front(window);
         for (int wait = 0; wait < 10 && GetForegroundWindow() != window; ++wait) Sleep(20);
         activated = GetForegroundWindow() == window;
     }

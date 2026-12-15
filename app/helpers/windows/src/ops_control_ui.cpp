@@ -49,13 +49,16 @@ constexpr size_t kKept = limits::control_observe_snapshots_kept;
 constexpr ULONGLONG kWalkMs = limits::control_observe_walk_ms;  // after it the values are not asked for
 // After it no more of a window's subtrees read one at a time (look) are asked for.
 constexpr ULONGLONG kSplitMs = 1500;
-// The waits for the UIA thread: the walk leaves control.observe's 5000 ms room for the image; act and read stay inside
-// their 3000 ms (after the 250 ms gap) and 2000 ms.
+// The waits for the UIA thread: the walk leaves control.observe's 5000 ms room for the image; act (with kFrontMs) and
+// read stay inside their 3000 ms (after the 250 ms gap) and 2000 ms.
 constexpr DWORD kObserveMs = 2500, kActMs = 1500, kReadMs = 1500;
 // Between a Chromium process's first read and the one observe answers.
 constexpr DWORD kSettleMs = 1000;
 constexpr auto kActionGap = std::chrono::milliseconds(limits::control_act_gap_ms);
 constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window or line
+// How long an action waits for its window to come to the front and uncovered, as on macOS, and for the keyboard focus
+// to land on the element it was given to.
+constexpr DWORD kFrontMs = 1000, kFocusMs = 200;
 constexpr int64_t kScrollLimit = 600;  // |delta_y| in pixels, as on macOS
 // Pixels a wheel line scrolls, as Chromium and Edge scroll a page; a notch (120) scrolls the user's wheel-scroll lines.
 constexpr double kLinePixels = 100.0 / 3.0;
@@ -358,7 +361,7 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
         if (!item.has_bounds && !item.press) continue;
         json::Value entry = json::object();
         entry.set("element_id", json::str(element_id));
-        entry.set("role", json::str(uia::role(item.type)));
+        entry.set("role", json::str(item.node.role));
         entry.set("native_role", json::str(uia::native_role(item.type)));
         entry.set("enabled", json::boolean(!item.node.disabled));
         json::Value actions = json::array();
@@ -484,6 +487,14 @@ ComPtr<IUIAutomationElement> checked(IUIAutomation* automation, const Snapshot& 
 Outcome effect(const char* name) { return success(uia::result_with("effect", json::str(name))); }
 // A cancel, the shutdown or the handler's own timeout answered the request first; nobody reads this.
 Outcome answered_before() { return failure("cancelled", "the request was answered before its action went out"); }
+Outcome occluded() { return failure("occluded_target", "another window or element is at that point"); }
+Outcome not_in_front() { return failure("foreground_required", "the target window did not come to the front"); }
+
+// The foreground window is the target's window, or a part of it.
+bool in_front(const Target& target) {
+    HWND front = GetForegroundWindow();
+    return front && GetAncestor(front, GA_ROOT) == target.hwnd;
+}
 
 // press is the element's tree::press_pattern: Invoke, Toggle, Expand or Collapse (whichever changes its state), or
 // Select; unverifiable. set_value and type are ValuePattern.SetValue, confirmed when the value reads back the same.
@@ -496,6 +507,8 @@ Outcome act_on(IUIAutomation* automation, const Snapshot& snapshot, const std::s
     ComPtr<IUIAutomationElement> element = checked(automation, snapshot, id, reads, why);
     if (!element) return why;
     if (press) {
+        // A control that acts on the keyboard focus (a toolbar's) does nothing to a window that is not in front.
+        if (!in_front(snapshot.target)) return not_in_front();
         PATTERNID kind = tree::press_pattern(element.Get());
         ComPtr<IUIAutomationInvokePattern> invoke;
         ComPtr<IUIAutomationTogglePattern> toggle;
@@ -559,6 +572,14 @@ Outcome read_on(IUIAutomation* automation, const Snapshot& snapshot, const std::
     bool is_text = i.type == UIA_TextControlTypeId;
     json::Value value =
         is_text ? json::str(uia::utf8(i.name)) : uia::value_text(element.Get(), i, uia::kMaxTextUnits, reads);
+    // A check box's, switch's or radio button's value is its state, as its line shows it.
+    ComPtr<IUIAutomationCacheRequest> states = tree::cache_request(automation, false, TreeScope_Element);
+    ComPtr<IUIAutomationElement> stated;
+    if (value.type == json::Type::Null && !reads.timed_out && states &&
+        reads.ok(element->BuildUpdatedCache(states.Get(), &stated)) && stated) {
+        std::string state = tree::state(stated.Get(), i.type);
+        if (!state.empty()) value = json::str(state);
+    }
     if (reads.timed_out) return late(true);
     json::Value result = json::object();
     result.set("value", std::move(value));
@@ -754,11 +775,27 @@ UINT send_input(std::vector<INPUT>& records, DWORD pid, DWORD gap_ms = 0) {
     return sent;
 }
 
-Outcome occluded() { return failure("occluded_target", "another window or element is at that point"); }
-Outcome not_in_front() { return failure("foreground_required", "the target app is not the front app"); }
+// nullopt once the target's window is in front and the top-level window at each of at is it: at once when both hold,
+// else once bring_front has made them hold, within kFrontMs (Windows names the new foreground window a moment before it
+// is over the windows that covered it); else why the action does not go.
+std::optional<Outcome> forward(const Target& target, const std::vector<POINT>& at) {
+    auto ready = [&] {
+        for (POINT p : at) {
+            HWND hit = WindowFromPoint(p);
+            if (!hit || GetAncestor(hit, GA_ROOT) != target.hwnd) return false;
+        }
+        return in_front(target);
+    };
+    if (ready()) return std::nullopt;
+    uia::bring_front(target.hwnd);
+    for (ULONGLONG until = GetTickCount64() + kFrontMs; !ready(); Sleep(20)) {
+        if (GetTickCount64() >= until) return in_front(target) ? occluded() : not_in_front();
+    }
+    return std::nullopt;
+}
 
 // A pointer action at the points (x, y) of the snapshot's window (one, or a drag's two), as on macOS: the window has
-// not moved or changed, each point is in it, its app is in front, and at each point the top-level window is the
+// not moved or changed, each point is in it, it is in front, and at each point the top-level window is the
 // snapshot's and the element no password control. The input goes to whatever is at the point, so its effect is
 // unverifiable.
 Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer kind,
@@ -774,8 +811,7 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
         }
         at.push_back(p);
     }
-    HWND front = GetForegroundWindow();
-    if (!front || win32::owner_pid(front) != target.pid) return not_in_front();
+    if (!in_front(target)) return not_in_front();
     Reads reads;
     reads.pid = target.pid;
     IUIAutomationCacheRequest* cache = control_cache(automation);
@@ -958,6 +994,25 @@ bool focus_in(IUIAutomation* automation, const Target& target, Reads& reads, Com
     return true;
 }
 
+// The keyboard focus is element or inside it, within kFocusMs: a provider may move the focus a moment after SetFocus.
+bool holds_focus(IUIAutomation* automation, IUIAutomationElement* element, Reads& reads) {
+    IUIAutomationCacheRequest* cache = control_cache(automation);
+    ComPtr<IUIAutomationTreeWalker> walker;
+    if (!cache || FAILED(automation->get_ControlViewWalker(&walker))) return false;
+    for (ULONGLONG until = GetTickCount64() + kFocusMs;; Sleep(20)) {
+        ComPtr<IUIAutomationElement> at;
+        if (!reads.ok(automation->GetFocusedElementBuildCache(cache, &at))) return false;
+        for (int depth = 0; at && depth < kOwnerDepth; ++depth) {
+            BOOL same = FALSE;
+            if (SUCCEEDED(automation->CompareElements(at.Get(), element, &same)) && same) return true;
+            ComPtr<IUIAutomationElement> parent;
+            if (!reads.ok(walker->GetParentElementBuildCache(at.Get(), cache, &parent))) return false;
+            at = parent;
+        }
+        if (GetTickCount64() >= until) return false;
+    }
+}
+
 // key, and insert_text: the text goes in by splice into the element (or the focused control) when it can, else, as
 // key, by SendInput to the snapshot's window, which must be in front, its focus first moved to the element by SetFocus.
 // The focus must be in that window and no password control.
@@ -978,9 +1033,8 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
     }
     Outcome spliced;
     if (!key && element && splice(element.Get(), text, reads, request, spliced)) return spliced;
-    // Before the focus is read: the app in front may answer no UIA call.
-    HWND front = GetForegroundWindow();
-    if (!front || GetAncestor(front, GA_ROOT) != target.hwnd) return not_in_front();
+    // Before the focus is read: UIA's focus is the foreground window's, and the app in front may answer no UIA call.
+    if (!in_front(target)) return not_in_front();
     ComPtr<IUIAutomationElement> focus;
     if (!focus_in(automation, target, reads, focus, why)) return why;
     if (!key && !element && splice(focus.Get(), text, reads, request, spliced)) return spliced;
@@ -989,7 +1043,7 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
     if (key && !key_records(name, modifiers, records)) return failure("internal", "the key has no virtual key");
     if (!commit(request)) return answered_before();
     action_out();
-    if (element && !reads.ok(element->SetFocus())) {
+    if (element && (!reads.ok(element->SetFocus()) || !holds_focus(automation, element.Get(), reads))) {
         return reads.timed_out ? late(false) : failure("action_refused", "the element did not take the focus");
     }
     if (send_input(records, target.pid) != records.size()) {
@@ -1132,9 +1186,10 @@ Outcome control_act(const json::Value& params) {
     auto out = std::make_shared<Outcome>();
     std::shared_ptr<Request> request = this_request();
     std::function<void(IUIAutomation*)> work;
+    std::vector<std::pair<double, double>> points;
     if (pointer != kPointers.end()) {
         Pointer kind = pointer->second;
-        std::vector<std::pair<double, double>> points = {{x->n, y->n}};
+        points = {{x->n, y->n}};
         if (kind == Pointer::drag) points.emplace_back(to_x->n, to_y->n);
         int64_t turn = delta_y ? delta_y->i : 0;
         work = [=](IUIAutomation* automation) { *out = input_on(automation, *snapshot, kind, points, turn, *request); };
@@ -1158,7 +1213,22 @@ Outcome control_act(const json::Value& params) {
         std::wstring value = press ? std::wstring() : wide(text->s);
         work = [=](IUIAutomation* automation) { *out = act_on(automation, *snapshot, id, press, value, *request); };
     }
+    ULONGLONG started = GetTickCount64();
     if (!uia::call(kActMs, snapshot->target.pid, work)) return late(false);
+    // These refusals come before anything went out; with the window brought to the front the action is tried again.
+    // On the caller's thread: the wait holds no UIA call up.
+    if (!out->ok && (out->code == "foreground_required" || out->code == "occluded_target")) {
+        std::vector<POINT> at;
+        for (const auto& point : points) {
+            POINT p{};
+            if (screen_point(snapshot->target.bounds, point.first, point.second, p)) at.push_back(p);
+        }
+        if (std::optional<Outcome> refused = forward(snapshot->target, at)) return *refused;
+        ULONGLONG spent = GetTickCount64() - started;
+        DWORD left = spent < kActMs + kFrontMs ? static_cast<DWORD>(kActMs + kFrontMs - spent) : 0;
+        if (!left) return late(true);
+        if (!uia::call(left, snapshot->target.pid, work)) return late(false);
+    }
     return *out;
 }
 

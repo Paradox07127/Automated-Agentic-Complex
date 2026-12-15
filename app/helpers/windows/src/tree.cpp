@@ -177,13 +177,13 @@ Node tree_node(IUIAutomationElement* element, const std::map<std::string, std::s
     }
     int state = 0;
     bool selected = false;
-    if (type == UIA_CheckBoxControlTypeId && cached_int(element, UIA_ToggleToggleStatePropertyId, state)) {
-        node.value = std::to_string(state);
-    }
-    if (cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, selected)) {
-        // A radio button's or tab's selection is its value, as AppKit's.
-        if (type == UIA_RadioButtonControlTypeId || type == UIA_TabItemControlTypeId) node.value = selected ? "1" : "0";
-        else node.selected = selected;
+    std::string switched = tree::state(element, type);
+    if (!switched.empty()) node.value = switched;
+    // A toggle button or switch, which UIA calls a Button, is AppKit's check box.
+    if (!switched.empty() && type == UIA_ButtonControlTypeId) node.role = "AXCheckBox";
+    if (type != UIA_RadioButtonControlTypeId && type != UIA_TabItemControlTypeId &&
+        cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, selected)) {
+        node.selected = selected;
     }
     if (cached_int(element, UIA_ExpandCollapseExpandCollapseStatePropertyId, state) &&
         state != ExpandCollapseState_LeafNode) {
@@ -274,6 +274,21 @@ std::vector<std::pair<size_t, size_t>> common_lines(const std::vector<std::strin
 
 }  // namespace
 
+std::string state(IUIAutomationElement* element, CONTROLTYPEID type) {
+    int toggled = 0;
+    bool selected = false;
+    // An element without the pattern may still answer the property's default, indeterminate.
+    if (uia::cached_flag(element, UIA_IsTogglePatternAvailablePropertyId) &&
+        cached_int(element, UIA_ToggleToggleStatePropertyId, toggled)) {
+        return std::to_string(toggled);
+    }
+    if ((type == UIA_RadioButtonControlTypeId || type == UIA_TabItemControlTypeId) &&
+        cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, selected)) {
+        return selected ? "1" : "0";
+    }
+    return {};
+}
+
 ComPtr<IUIAutomationCacheRequest> cache_request(IUIAutomation* automation, bool observe, TreeScope scope) {
     ComPtr<IUIAutomationCacheRequest> cache;
     if (FAILED(automation->CreateCacheRequest(&cache))) return nullptr;
@@ -281,12 +296,13 @@ ComPtr<IUIAutomationCacheRequest> cache_request(IUIAutomation* automation, bool 
     for (PROPERTYID id : {UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId,
                           UIA_ClassNamePropertyId, UIA_IsPasswordPropertyId, UIA_IsEnabledPropertyId,
                           UIA_IsOffscreenPropertyId, UIA_RuntimeIdPropertyId, UIA_ToggleToggleStatePropertyId,
-                          UIA_SelectionItemIsSelectedPropertyId, UIA_ExpandCollapseExpandCollapseStatePropertyId}) {
+                          UIA_IsTogglePatternAvailablePropertyId, UIA_SelectionItemIsSelectedPropertyId,
+                          UIA_ExpandCollapseExpandCollapseStatePropertyId}) {
         cache->AddProperty(id);
     }
     if (observe) {
         for (PROPERTYID id : {UIA_BoundingRectanglePropertyId, UIA_IsInvokePatternAvailablePropertyId,
-                              UIA_IsTogglePatternAvailablePropertyId, UIA_IsExpandCollapsePatternAvailablePropertyId,
+                              UIA_IsExpandCollapsePatternAvailablePropertyId,
                               UIA_IsSelectionItemPatternAvailablePropertyId}) {
             cache->AddProperty(id);
         }

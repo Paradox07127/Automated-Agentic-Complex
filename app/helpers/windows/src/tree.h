@@ -99,6 +99,9 @@ ComPtr<IUIAutomationCacheRequest> cache_request(IUIAutomation* automation, bool 
 std::vector<ComPtr<IUIAutomationElement>> children(IUIAutomationElement* element);
 // The cached RuntimeId's parts in hex; empty without one.
 std::string key(IUIAutomationElement* element);
+// A toggle's state ("0", "1", or "2" for mixed) and a radio button's or tab's selection ("1" or "0") from the cache, as
+// AppKit's AXValue of a check box, switch or radio button reads; empty for other elements.
+std::string state(IUIAutomationElement* element, CONTROLTYPEID type);
 // What control.act's press performs, the first pattern the cache shows: Invoke, Toggle, ExpandCollapse (not of a
 // leaf), SelectionItem; 0 for none.
 PATTERNID press_pattern(IUIAutomationElement* element);

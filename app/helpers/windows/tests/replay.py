@@ -68,8 +68,8 @@ ax.hit_chain at its centre starts with it, ax.dialog_buttons is empty, attention
 and its window's and its secure_input (also with signals_only) false, true with the password edit focused; ax.watch answers the edit with its value and selection and sends a focus ax.notification when the
 focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and both
 edits, secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
-the test window's thread asleep ax.overlays leaves it out and answers at once and ax.focused answers ax_timeout at
-once, and once it wakes ax.focused reads the edit again; no
+the test window's thread asleep ax.overlays leaves it out and answers at once, ax.focused answers ax_timeout at
+once and control.observe ax_timeout, and once it wakes ax.focused reads the edit again; no
 line of that session holds the password edit's text. control.observe pins the test window and answers its tree of
 numbered lines from the window's: the edit's line with its text and the button's, both with elements (line numbers,
 no title or value) inside the window, the button's and the check box's with AXPress, no line for the password edit
@@ -80,8 +80,9 @@ include_text the same lines without names, values or selection; with the passwor
 focused and no selection. control.read reads the edit; a click outside the window is invalid_point and voids nothing; with the edit made a
 password edit (ES_PASSWORD) after the snapshot set_value and read are secure_element; set_value is confirmed, a second
 act right after it waits out the 250 ms and finds its snapshot stale, as does a read, a new snapshot reads the new
-text back and, against the snapshot the action ended, is one ~ line with it; press on the button is confirmed or
-unverifiable and the window gets its WM_COMMAND, press on the check box checks it; select by text and by start and
+text back and, against the snapshot the action ended, is one ~ line with it; press on the button with PUMPING_APP in
+front brings the test window to the front, is confirmed or unverifiable and the window gets its WM_COMMAND, press on
+the check box checks it, and control.read reads the check box as 0 before and 1 after; select by text and by start and
 length is confirmed and is the edit's selection, of a text the edit lacks or past its end invalid_range, on the button
 unsupported_action; insert_text by element_id and at the focus replaces the edit's selection by its value, confirmed;
 a second helper finds a live snapshot id stale; no line holds the password edit's text. control.observe of the crowd window, its buttons' lines
@@ -91,13 +92,18 @@ lines focused and pointer name; with the second window over the cursor pointer i
 the budget, nothing left out. Every helper that is asked for a click or scroll there
 runs with AC_HELPER_INPUT_RECORD, under which it writes the SendInput records it would send to stderr and sends none:
 a click or scroll without x and y, a scroll without delta_y, a point outside the window and a stale snapshot are
-refused; one on the password edit, under the second window moved over the first, or with a window of another process
-(OTHER_APP) in front is occluded_target or foreground_required; after those refusals the same snapshot's click in the window's middle is
+refused; one on the password edit is occluded_target, one under the second window made always on top over the first
+occluded_target after waiting a second for it, and one with LOCKED_APP in front foreground_required; after those
+refusals the same snapshot's click in the window's middle is
 unverifiable and records an absolute move there (virtual desktop, normalized) and the primary button's down and up, and
 ends the snapshot; a scroll records the move and a wheel turn of delta_y pixels, clamped to 600, at 100/3 px a line
-and the user's wheel-scroll lines a notch of 120; a drag ending outside the window, alt+f4, the Windows key (cmd), a
+and the user's wheel-scroll lines a notch of 120; a click under the second window moved over the first raises the test
+window over it and records, and a scroll with PUMPING_APP in front brings the test window to the front and records; a
+drag ending outside the window, alt+f4, the Windows key (cmd), a
 modifier twice and an empty insert_text are refused, key and insert_text with the password edit focused are
-secure_element and a key with OTHER_APP in front foreground_required, all recording nothing; right_click records the
+secure_element, a key with LOCKED_APP in front foreground_required and a key on the Send button while it hands the
+focus on to the edit action_refused, all recording nothing; a key with PUMPING_APP in front brings the test window to
+the front and records; right_click records the
 move and the secondary button, double_click the primary twice, drag the primary down, drag_steps moves to its end
 and the up there over drag_ms, key ctrl+shift+a the modifiers down, the key down and up and the modifiers up, key
 right an extended key, and insert_text into the button, which has no text value, KEYEVENTF_UNICODE units; every
@@ -225,6 +231,13 @@ threading.Thread(target=lambda: (sys.stdin.read(), user.PostThreadMessageW(threa
 message = wintypes.MSG()
 while user.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
     user.DispatchMessageW(ctypes.byref(message))
+''')
+# OTHER_APP that, in front, locks the foreground (LockSetForegroundWindow) until its stdin closes: no other process's
+# SetForegroundWindow takes it, and its thread answers no message to join.
+LOCKED_APP = OTHER_APP.replace('print(os.getpid(), flush=True)\nsys.stdin.read()\n', '''user.LockSetForegroundWindow(1)
+print(os.getpid(), flush=True)
+sys.stdin.read()
+user.LockSetForegroundWindow(2)
 ''')
 
 
@@ -406,6 +419,22 @@ def under_cursor():
         user.SetThreadDpiAwarenessContext(old)
 
 
+def window_at(point):
+    """The top-level window (GA_ROOT of WindowFromPoint) at point, in physical pixels as the helper reads them."""
+    from ctypes import wintypes
+    user = user32()
+    user.WindowFromPoint.argtypes = [wintypes.POINT]
+    user.WindowFromPoint.restype = wintypes.HWND
+    user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    user.GetAncestor.restype = wintypes.HWND
+    old = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    try:
+        under = user.WindowFromPoint(wintypes.POINT(*point))
+        return user.GetAncestor(under, 2) if under else None
+    finally:
+        user.SetThreadDpiAwarenessContext(old)
+
+
 def place(hwnd, x, y):
     """Moves hwnd's top left to (x, y) in physical pixels, shown, on top and not activated."""
     user = user32()
@@ -439,6 +468,7 @@ class TestWindow:
         self.crowd_buttons = []
         self.clicks = 0
         self.slow_change = 0  # seconds the window's thread sleeps on each change of the edit's text
+        self.bounce = False  # send hands the keyboard focus on to edit as it takes it
         self.gone = None  # the id of a window created and destroyed at once
         self.text = None  # lines label paints over the first window, black on white
         self.ready = threading.Event()
@@ -484,6 +514,9 @@ class TestWindow:
                 return 0
             if msg == 0x0111 and hwnd == self.hwnd and wparam == BUTTON_ID:  # WM_COMMAND, BN_CLICKED (0) << 16
                 self.clicks += 1
+            if msg == 0x0111 and hwnd == self.pane and wparam == 6 << 16 | SEND_ID and self.bounce:  # BN_SETFOCUS
+                user32.SetFocus(self.edit)
+                return 0
             if msg == 0x0111 and hwnd == self.hwnd and wparam == 0x0300 << 16 | EDIT_ID and self.slow_change:
                 time.sleep(self.slow_change)  # EN_CHANGE: the edit's WM_SETTEXT returns after this
             if msg == WM_HANG and hwnd == self.hwnd:
@@ -551,8 +584,9 @@ class TestWindow:
                                            self.hwnd, PANE_ID, instance, None)
         self.check = user32.CreateWindowExW(0, 'BUTTON', CHECK_TEXT, 0x40000000 | 0x10000000 | 0x00010000 | 0x0003, 4,
                                             4, 120, 24, self.pane, CHECK_ID, instance, None)
-        self.send = user32.CreateWindowExW(0, 'BUTTON', SEND_TEXT, 0x40000000 | 0x10000000 | 0x00010000, 132, 4, 96,
-                                           24, self.pane, SEND_ID, instance, None)
+        # BS_NOTIFY: its BN_SETFOCUS lets bounce move the focus on.
+        self.send = user32.CreateWindowExW(0, 'BUTTON', SEND_TEXT, 0x40000000 | 0x10000000 | 0x00010000 | 0x4000, 132,
+                                           4, 96, 24, self.pane, SEND_ID, instance, None)
         user32.CreateWindowExW(0, 'STATIC', SEND_TEXT, 0x40000000 | 0x10000000, 8, 4, 48, 16, self.send,
                                SEND_LABEL_ID, instance, None)
         # Not ShowWindow: its first call in a process takes the launcher's STARTUPINFO, which ssh sets to hidden.
@@ -643,13 +677,15 @@ class TestWindow:
         invalidate.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
         invalidate(self.hwnd, None, True)
 
-    def cover(self, on):
-        """Puts the second window over the middle of the first, above it and not activated, or back at SECOND_RECT."""
+    def cover(self, on, topmost=False):
+        """Puts the second window over the middle of the first, above it (topmost: above every window that is not
+        always on top) and not activated, or back at SECOND_RECT, no longer always on top."""
         r = WINDOW_RECT if on else SECOND_RECT
         x, y = (r['x'] + r['width'] // 2 - 60, r['y'] + r['height'] // 2 - 40) if on else (r['x'], r['y'])
-        # HWND_TOP and SWP_SHOWWINDOW | SWP_NOACTIVATE, or SWP_NOACTIVATE | SWP_NOZORDER
-        user32().SetWindowPos(self.second, None, x, y, 120 if on else r['width'], 80 if on else r['height'],
-                              0x0040 | 0x0010 if on else 0x0010 | 0x0004)
+        # HWND_TOP or HWND_TOPMOST and SWP_SHOWWINDOW | SWP_NOACTIVATE, or HWND_NOTOPMOST and SWP_NOACTIVATE
+        after = (-1 if topmost else None) if on else -2
+        user32().SetWindowPos(self.second, ctypes.c_void_p(after) if after else None, x, y, 120 if on else r['width'],
+                              80 if on else r['height'], 0x0040 | 0x0010 if on else 0x0010)
 
     def show_crowd(self, on):
         """Shows the crowd window at CROWD_RECT, on top and not activated, or hides it."""
@@ -1938,6 +1974,10 @@ def hung_window(ask, checks, window, me):
         checks.expect(code == wanted and took < 0.5,
                       f'desktop {op} with the front window hung answers {wanted or "success"} at once',
                       f'{took * 1000:.0f} ms, answer {got!r:.300}')
+    # As while an app opens a context menu: the shell waits such a read out as a busy window.
+    got = ask('control.observe', pid=me, window_id=window.hwnd)
+    checks.expect(got.get('error', {}).get('code') == 'ax_timeout',
+                  'desktop control.observe of the hung window answers ax_timeout', f'answer {got!r:.300}')
     time.sleep(3)
     got = ask('ax.focused')
     focus = (got.get('result') or {}).get('focus') or {}
@@ -2133,25 +2173,40 @@ def desktop_control(exe, checks, window, target):
     _, result = observe()
     button = element(result, window.button)
     before = window.clicks
-    got = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='press',
-              element_id=button.get('element_id', 'e-missing'))
-    deadline = time.monotonic() + 2
-    while window.clicks == before and time.monotonic() < deadline:
-        time.sleep(0.05)
-    checks.expect((got.get('result') or {}).get('effect') in ('confirmed', 'unverifiable') and window.clicks > before,
-                  'desktop control.act press on the button reaches the window as WM_COMMAND',
-                  f'answer {got!r:.300}, clicks {before} -> {window.clicks}')
+    with other_app_in_front(PUMPING_APP) as other:
+        got = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='press',
+                  element_id=button.get('element_id', 'e-missing'))
+        deadline = time.monotonic() + 2
+        while window.clicks == before and time.monotonic() < deadline:
+            time.sleep(0.05)
+        front = user32().GetForegroundWindow() == window.hwnd
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    checks.expect((got.get('result') or {}).get('effect') in ('confirmed', 'unverifiable') and window.clicks > before
+                  and other and front,
+                  'desktop control.act press on the button with another app in front brings the test window to the front '
+                  'and reaches it as WM_COMMAND',
+                  f'answer {got!r:.300}, clicks {before} -> {window.clicks}, other app in front {other}, test window '
+                  f'in front {front}')
     _, result = observe()
     check = element(result, window.check)
     try:
+        unchecked = ask('control.read', snapshot_id=result.get('snapshot_id', 'o-missing'),
+                        element_id=check.get('element_id', 'e-missing'))
         got = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='press',
                   element_id=check.get('element_id', 'e-missing'))
         time.sleep(0.3)
         state = window.checked()
+        _, result = observe()
+        checked = ask('control.read', snapshot_id=result.get('snapshot_id', 'o-missing'),
+                      element_id=element(result, window.check).get('element_id', 'e-missing'))
     finally:
         window.uncheck()
     checks.expect((got.get('result') or {}).get('effect') == 'unverifiable' and state == 1,
                   'desktop control.act press on the check box checks it', f'answer {got!r:.300}, state {state}')
+    checks.expect([(r.get('result') or {}).get('value') for r in (unchecked, checked)] == ['0', '1'],
+                  'desktop control.read of the check box reads its state as 0, then 1', f'answers {unchecked!r:.200}, '
+                  f'{checked!r:.200}')
     cancel_act(helper, checks, ids, window, observe, element)
     select_and_insert(checks, ask, code, window, observe, element)
     _, result = observe()
@@ -2368,19 +2423,22 @@ def desktop_input(exe, checks, window, target):
                  y=r['y'] - bounds['y'] + r['height'] // 2)
     checks.expect(code(secret) == 'occluded_target', 'desktop control.act click on the password edit is occluded_target',
                   f'answer {secret!r:.300}')
-    window.cover(True)
+    window.cover(True, topmost=True)
     try:
         time.sleep(0.2)
+        started = time.monotonic()
         covered = ask('control.act', snapshot_id=snap, action='click', **middle)
+        waited = time.monotonic() - started
     finally:
         window.cover(False)
-    checks.expect(code(covered) == 'occluded_target',
-                  'desktop control.act click under another window is occluded_target', f'answer {covered!r:.300}')
-    with other_app_in_front() as other:
+    checks.expect(code(covered) == 'occluded_target' and waited >= 0.9,
+                  'desktop control.act click under an always-on-top window waits a second for it and is occluded_target',
+                  f'answer {covered!r:.300}, {waited:.3f} s')
+    with other_app_in_front(LOCKED_APP) as other:
         behind = ask('control.act', snapshot_id=snap, action='scroll', delta_y=-3, **middle)
     took = window.focus_first() and took
     checks.expect(other and took and code(behind) == 'foreground_required',
-                  'desktop control.act scroll with another app in front is foreground_required',
+                  'desktop control.act scroll with another app in front that locks the foreground is foreground_required',
                   f'other app in front {other}, test window back in front {took}, answer {behind!r:.300}')
     refusals = sent(0)
     checks.expect(refusals == [], 'desktop control.act refusals record no input', f'stderr {refusals!r:.300}')
@@ -2406,6 +2464,24 @@ def desktop_input(exe, checks, window, target):
                       and scroll[1] == (0x0800, 0, 0, turned),  # MOUSEEVENTF_WHEEL
                       f'desktop control.act scroll of {asked} records a move to the point and a wheel turn of {turned}',
                       f'answer {got!r:.300}, records {scroll!r:.400}')
+    window.cover(True)
+    try:
+        time.sleep(0.2)
+        got = ask('control.act', snapshot_id=snapshot(), action='click', **middle)
+        click, on_top = sent(3), window_at(at) == window.hwnd
+    finally:
+        window.cover(False)
+    checks.expect(got.get('result') == {'effect': 'unverifiable'} and len(click) == 3 and on_top,
+                  'desktop control.act click under another window raises the test window over it and clicks',
+                  f'answer {got!r:.300}, records {click!r:.300}, test window on top at the point {on_top}')
+    with other_app_in_front(PUMPING_APP) as other:
+        got = ask('control.act', snapshot_id=snapshot(), action='scroll', delta_y=-80, **middle)
+        front = user32().GetForegroundWindow() == window.hwnd
+    scroll = sent(2)
+    checks.expect(other and front and got.get('result') == {'effect': 'unverifiable'} and len(scroll) == 2,
+                  'desktop control.act scroll with another app in front brings the test window to the front and scrolls',
+                  f'other app in front {other}, test window in front {front}, answer {got!r:.300}, records {scroll!r:.300}')
+    window.focus_first()
     desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, middle, buttons, bounds)
     checks.expect(helper.exit_code() == 0, 'desktop input session exit', '')
     problem = validate.check(helper.transcript, SPEC)
@@ -2434,15 +2510,37 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     checks.expect([code(g) for g in secret] == ['secure_element', 'secure_element'],
                   'desktop control.act key and insert_text with the password edit focused are secure_element',
                   f'answers {secret!r:.300}')
-    with other_app_in_front() as other:
+    with other_app_in_front(LOCKED_APP) as other:
         behind = ask('control.act', snapshot_id=snapshot(), action='key', key='return')
     took = window.focus_first()
     window.focus_control(EDIT_ID)
     checks.expect(other and took and code(behind) == 'foreground_required',
-                  'desktop control.act key with another app in front is foreground_required',
+                  'desktop control.act key with another app in front that locks the foreground is foreground_required',
                   f'other app in front {other}, test window back in front {took}, answer {behind!r:.300}')
+    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+    r = physical_rect(window.send)
+    send = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
+    window.bounce = True
+    try:
+        bounced = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='key', key='return',
+                      element_id=send.get('element_id', 'e-missing'))
+    finally:
+        window.bounce = False
+        window.focus_control(EDIT_ID)
+    checks.expect(code(bounced) == 'action_refused',
+                  'desktop control.act key on a button that hands the focus on is action_refused',
+                  f'answer {bounced!r:.300}')
     refusals = sent(0)
     checks.expect(refusals == [], 'desktop control.act refusals of the new actions record no input', f'stderr {refusals!r:.300}')
+    with other_app_in_front(PUMPING_APP) as other:
+        got = ask('control.act', snapshot_id=snapshot(), action='key', key='right')
+        front = user32().GetForegroundWindow() == window.hwnd
+    arrow = keys(sent(2))
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    checks.expect(other and front and got.get('result') == {'effect': 'unverifiable'} and len(arrow) == 2,
+                  'desktop control.act key with another app in front brings the test window to the front and sends it',
+                  f'other app in front {other}, test window in front {front}, answer {got!r:.300}, records {arrow!r:.300}')
 
     secondary = [0x0002, 0x0004] if buttons == [0x0008, 0x0010] else [0x0008, 0x0010]
     got = ask('control.act', snapshot_id=snapshot(), action='right_click', **middle)

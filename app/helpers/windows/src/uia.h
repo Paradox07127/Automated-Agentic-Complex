@@ -340,13 +340,14 @@ inline std::wstring exe_name(DWORD pid) {
     return name;
 }
 
-// The foreground window when pid owns it, else pid's front-most window on screen, else nullptr.
+// The foreground window when pid owns it, else pid's front-most normal window on screen, else nullptr: an always-on-top
+// popup of it (a fullscreen browser's exit hint) is not the window the user looks at.
 inline HWND front_window(DWORD pid) {
     HWND front = GetForegroundWindow();
     HWND root = front ? GetAncestor(front, GA_ROOT) : nullptr;
     if (root && win32::owner_pid(root) == pid) return root;
     for (const win32::Window& w : win32::screen_windows()) {
-        if (w.pid == pid) return w.hwnd;
+        if (w.pid == pid && w.layer == 0) return w.hwnd;
     }
     return nullptr;
 }
@@ -357,6 +358,25 @@ inline bool answers(HWND hwnd) {
     SetLastError(ERROR_SUCCESS);
     if (SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 50, nullptr)) return true;
     return GetLastError() == ERROR_ACCESS_DENIED;
+}
+
+// Asks for window, restored when minimized, as the foreground window and on top of the others; the switch may land a
+// moment later. Windows' foreground lock refuses SetForegroundWindow to a process without the user's last input, which
+// the shell's helper never has; the same call from this thread joined to the input of the foreground window's thread
+// passes it. That join shares the two threads' key state and focus for this call only; the other ways past the lock
+// send input (a synthetic Alt press), change a system setting (SPI_SETFOREGROUNDLOCKTIMEOUT) or minimize and restore
+// the window. No join with a thread that answers no message: the switch would wait on it.
+inline void bring_front(HWND window) {
+    if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+    if (GetForegroundWindow() != window && (!SetForegroundWindow(window) || GetForegroundWindow() != window)) {
+        HWND front = GetForegroundWindow();
+        DWORD theirs = front ? GetWindowThreadProcessId(front, nullptr) : 0, mine = GetCurrentThreadId();
+        bool joined = theirs && theirs != mine && answers(front) && AttachThreadInput(mine, theirs, TRUE);
+        BringWindowToTop(window);
+        SetForegroundWindow(window);
+        if (joined) AttachThreadInput(mine, theirs, FALSE);
+    }
+    BringWindowToTop(window);
 }
 
 // Without a message to the window, so that a hung one cannot block.

@@ -145,11 +145,11 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 
 | 动作 | 参数 | macOS | Windows |
 |---|---|---|---|
-| `press` | `element_id` | AX 的按下类动作，前台（格式栏这类把动作发给键盘焦点的控件，应用不在最前时按了不生效） | UIA Invoke、Toggle、ExpandCollapse 或 SelectionItem |
+| `press` | `element_id` | AX 的按下类动作，前台（格式栏这类把动作发给键盘焦点的控件，应用不在最前时按了不生效） | UIA Invoke、Toggle、ExpandCollapse 或 SelectionItem，前台 |
 | `set_value`、`type` | `element_id`、`text` | 设 AXValue；带 AXConfirm 的组合框（AXComboBox）设值后再 AXConfirm，此时须前台且它有键盘焦点（AX 给不了焦点时 `action_refused`，先 `click` 它）；文本框不确认，确认可能提交表单，要回车时接着 `key return` | ValuePattern.SetValue |
 | `select` | `element_id`，`text`（第一次出现）或 `start`、`length`（按字符） | 设 AXSelectedTextRange；不可设时 `unsupported_action` | TextPattern 的范围 `Select`；无文字模式时 `unsupported_action` |
 | `insert_text` | `text`，可选 `element_id` | 设焦点控件（或该控件）的 AXSelectedText；不可设时逐字输入（键盘事件投给目标进程，前台） | 值与文字模式一致时把选区换成文字后 `SetValue`、光标放到文字后；否则 `KEYEVENTF_UNICODE` 逐字 `SendInput`（须前台、窗口在最前） |
-| `key` | `key`，`modifiers`（`cmd`、`ctrl`、`alt`、`shift`），可选 `element_id`（先聚焦） | 键盘事件投给目标进程，前台；给了 `element_id` 先聚焦它，焦点没落到它（或它里面）就 `action_refused`，不发键；不动指针 | `SendInput`，目标窗口须在最前；`cmd` 是 Windows 键 |
+| `key` | `key`，`modifiers`（`cmd`、`ctrl`、`alt`、`shift`），可选 `element_id`（先聚焦） | 键盘事件投给目标进程，前台；给了 `element_id` 先聚焦它，焦点没落到它（或它里面）就 `action_refused`，不发键；不动指针 | `SendInput`，前台；给了 `element_id` 先 UIA `SetFocus`，200 ms 内焦点没落到它（或它里面）就 `action_refused`，不发键；`cmd` 是 Windows 键 |
 | `click`、`right_click`、`double_click` | `x`、`y` | 鼠标事件投给目标进程，带目标窗口号和窗口内坐标（AppKit 按这两项把事件交给窗口），前台；不动指针 | `SendInput`，须前台；移动指针 |
 | `scroll` | `x`、`y`、`delta_y` | 同上 | 同上 |
 | `drag` | `x`、`y`、`to_x`、`to_y`（两点都在窗口内、都不被遮挡） | 按下、`drag_steps` 步移动、松开，历时 `drag_ms` | 同左，`SendInput`；移动指针 |
@@ -169,7 +169,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 ### 桌面桥边界
 
 - 只支持原生应用；目标是浏览器时返回 `browser_driver_required`。
-- 按下、坐标动作、按键、逐字输入和组合框填值要求前台：助手先激活应用、提起目标窗口（AXRaise、AXMain、应用的 AXFrontmost），1 秒内确认它是最前应用的主窗口才发，否则 `foreground_required`；坐标动作还要在这 1 秒内等到各点命中的控件属于目标窗口（AX 先认它为焦点窗口，窗口服务器稍后才把它叠到上面），提上来后仍被盖住才 `occluded_target`；选中、AX 插入文字和普通填值不提前台。坐标动作检查命中的控件、按键检查键盘焦点属于同一窗口。
+- 按下、坐标动作、按键、逐字输入和组合框填值要求前台：助手先激活应用、提起目标窗口（AXRaise、AXMain、应用的 AXFrontmost），1 秒内确认它是最前应用的主窗口才发，否则 `foreground_required`；坐标动作还要在这 1 秒内等到各点命中的控件属于目标窗口（AX 先认它为焦点窗口，窗口服务器稍后才把它叠到上面），提上来后仍被盖住才 `occluded_target`；选中、AX 插入文字和普通填值不提前台。坐标动作检查命中的控件、按键检查键盘焦点属于同一窗口。Windows 上同样只提目标窗口：`SetForegroundWindow`，系统的前台锁拒绝时（助手由外壳启动，从没有用户的最后一次输入，实测总被拒）改由助手线程临时接到当前前台窗口线程的输入上（`AttachThreadInput`）再调一次，并 `BringWindowToTop`；前台窗口的线程不应答消息时不接（切换会卡在它上面），前台应用用 `LockSetForegroundWindow` 锁住前台时也提不上来，都如实返回 `foreground_required`。不用合成 Alt 键、不改 `SPI_SETFOREGROUNDLOCKTIMEOUT`、不最小化再还原。之后 1 秒内等它成为前台窗口、坐标动作的各点上最上层的顶层窗口是它（`WindowFromPoint`），再查命中的 UIA 控件；总在最上层的窗口盖着就 `occluded_target`。UIA 的键盘焦点是前台窗口的，所以 Windows 先提前台再查焦点（密码框 `secure_element`）。
 - 每次观察的文字树最多 800 行、24000 个字符，超出时停止输出并标 `truncated`；选中文字最多 500 个字符。AX 读取约 1 秒，单次 AX IPC 50 ms。截图只截目标窗口，PNG 最多 2.5 MB；不自动遮蔽图像里的敏感内容。
 - 密码和安全控件（不读不填）、系统安全输入、应用与标题黑名单、Agentic Complex 自己的窗口都会拦下；只取第 0 层窗口，系统的权限、登录和密码弹窗不在其中。文字一律遮蔽常见凭据、邮箱、电话，但不保证识别所有敏感内容。AX 文字是低信任数据。
 - 快照 60 秒过期（`SNAPSHOT.seconds`），动作会用掉全部旧引用；失败或超时也不重放。两次动作至少隔 250 ms（两个助手的 `control_act_gap_ms`；外壳自己不再拒绝「间隔过短」：每个动作都要等稳定至少 300 ms 才返回）。
