@@ -273,6 +273,31 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertEqual(self.whos(), ["list-devices", "server", "sidecar"], "gsv_server does not wait for the sidecar")
         self.assertTrue(gone_within([self.started("sidecar")["pid"], self.started("server")["pid"]], 5))
 
+    def test_a_dead_sidecar_warm_up_fails_at_once_with_its_exception(self):
+        procs = self.make(FAKE_GSV_SIDECAR_WARM_FAIL="1")
+        started = time.monotonic()
+        procs.start()
+        status = self.wait_state(procs, FAILED)
+        self.assertLess(time.monotonic() - started, 5, "not after SIDECAR_READY_S")
+        self.assertEqual(status.reason, "sidecar_not_ready: ModuleNotFoundError: No module named 'cn2an'")
+        # gsv_server may be ended before it records its start.
+        self.assertTrue(gone_within([start["pid"] for start in self.starts()], 5))
+
+        # The next line's start() runs both again and fails as fast.
+        started = time.monotonic()
+        procs.start()
+        status = self.wait_state(procs, FAILED)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(status.reason, "sidecar_not_ready: ModuleNotFoundError: No module named 'cn2an'")
+
+    def test_a_traceback_an_earlier_run_logged_does_not_fail_the_next(self):
+        failing = self.make(FAKE_GSV_SIDECAR_WARM_FAIL="1")
+        failing.start()
+        self.wait_state(failing, FAILED)
+        mended = self.make()
+        mended.start()
+        self.wait_state(mended, READY)
+
     def test_server_crash_restarts_both(self):
         procs = self.make()
         procs.start()

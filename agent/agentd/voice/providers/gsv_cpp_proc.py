@@ -303,6 +303,7 @@ class GsvCppProcesses:
         try:
             if os.fstat(fd).st_size > self.OUT_CAP:
                 os.ftruncate(fd, 0)
+            start = os.fstat(fd).st_size
             try:
                 proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=fd, stderr=subprocess.STDOUT,
                                         env=self._environment(), cwd=self.root / "work", close_fds=True,
@@ -311,7 +312,7 @@ class GsvCppProcesses:
                 raise _Ended(f"{name}_unavailable: {type(error).__name__}", final=True) from error
         finally:
             os.close(fd)
-        proc.out_path = out
+        proc.out_path, proc.out_start = out, start
         try:
             track_group(proc)
         except BaseException:
@@ -327,8 +328,10 @@ class GsvCppProcesses:
             body = self._health(port)
             if body is not None and ready(body):
                 return
-            if time.monotonic() >= deadline:
-                raise _Ended(f"{name}_not_ready{_tail(procs[name].out_path)}", final=True)
+            lines = _output(procs[name])
+            # The sidecar listens before it warms up, so a warm-up that died leaves it up and never ready.
+            if time.monotonic() >= deadline or _thread_died(lines):
+                raise _Ended(f"{name}_not_ready{_cause(lines)}", final=True)
             if stop.wait(self.READY_POLL_S):
                 raise _Stopped
 
@@ -336,7 +339,7 @@ class GsvCppProcesses:
         for name, proc in procs.items():
             code = proc.poll()
             if code is not None:
-                raise _Ended(f"{name}_exited: {code}{_tail(proc.out_path)}")
+                raise _Ended(f"{name}_exited: {code}{_cause(_output(proc))}")
 
     def _health(self, port):
         """The JSON body of GET /health, or None when it does not answer 200 with an object."""
@@ -360,15 +363,35 @@ def _free_port():
         return sock.getsockname()[1]
 
 
-def _tail(path):
-    """': <the last line the process wrote>', or '' when it wrote none."""
+def _output(proc):
+    """The lines proc wrote since it started, at most the last OUT_CAP bytes of them."""
     try:
-        with open(path, "rb") as file:
-            file.seek(max(0, file.seek(0, os.SEEK_END) - 4096))
-            lines = file.read().decode("utf-8", "replace").splitlines()
+        with open(proc.out_path, "rb") as file:
+            file.seek(max(proc.out_start, file.seek(0, os.SEEK_END) - GsvCppProcesses.OUT_CAP))
+            return file.read().decode("utf-8", "replace").splitlines()
     except OSError:
-        return ""
-    last = next((line.strip() for line in reversed(lines) if line.strip()), "")
+        return []
+
+
+def _thread_died(lines):
+    """Whether a Python thread ended in an exception, which Python logs as 'Exception in thread <name>:' and its
+    traceback, and the exception's line is written yet."""
+    starts = [i for i, line in enumerate(lines) if line.startswith("Exception in thread ")]
+    return bool(starts) and _exception(lines[starts[0]:]) is not None
+
+
+def _exception(lines):
+    """The exception line ('ModuleNotFoundError: No module named ...') of the last traceback in lines, None without
+    one: the first unindented line after its 'Traceback (most recent call last):'."""
+    starts = [i for i, line in enumerate(lines) if line.startswith("Traceback (most recent call last):")]
+    if not starts:
+        return None
+    return next((line.strip() for line in lines[starts[-1] + 1:] if line.strip() and not line[0].isspace()), None)
+
+
+def _cause(lines):
+    """': <the exception line of the last traceback in lines, else their last line>', or '' when they are empty."""
+    last = _exception(lines) or next((line.strip() for line in reversed(lines) if line.strip()), "")
     return f": {last[:200]}" if last else ""
 
 
