@@ -37,7 +37,8 @@ function later<T>() {
 }
 
 function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
-  marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows'; micDevice?: () => string } = {}) {
+  marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows'; micDevice?: () => string;
+  frontWindow?: () => { windowId: number; pid: number } | null } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -109,6 +110,7 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
     ...(o.marks && { marks: o.marks }),
     ...(o.platform && { platform: o.platform }),
     ...(o.micDevice && { micDevice: o.micDevice }),
+    ...(o.frontWindow && { frontWindow: o.frontWindow }),
   });
   const s = {
     ptt, requests, signals, posts, headers, stops, hints, logs, settle, escape,
@@ -342,6 +344,46 @@ test('a hold barges in, records and sends the transcript to POST /say as voice w
   assert.equal(s.last()?.phase, 'sent');
   await s.advance(1);
   assert.deepEqual(s.last(), { phase: 'idle' });
+});
+
+test('a hold sends the window in front at its press as look_window, though another came to the front before the release', async () => {
+  let front: { windowId: number; pid: number } | null = { windowId: 77, pid: 501 };
+  const s = setup({ frontWindow: () => front });
+  await s.up();
+  await s.event('ptt.down');
+  front = { windowId: 90, pid: 600 };
+  await s.advance(900);
+  await s.event('ptt.up');
+  assert.deepEqual(s.posts.find(([p]) => p === 'POST /say')?.[1], { text: '明天下午三点开会', source: 'voice',
+    voice_timing: { pressed_ms: 1_800_000_000_000, released_ms: 1_800_000_000_900, final_ms: 1_800_000_000_900 },
+    look_window: { window_id: 77, pid: 501 } });
+  front = null;
+  await s.advance(2000);
+  await s.hold(900);
+  assert.ok(!('look_window' in (s.posts.filter(([p]) => p === 'POST /say')[1]![1] as Record<string, unknown>)), 'none in front');
+});
+
+test('按一下说话 sends the window in front at its first tap, not at the tap or silence that ends it', async () => {
+  let front: { windowId: number; pid: number } | null = { windowId: 77, pid: 501 };
+  const s = setup({ name: 'right_option', frontWindow: () => front });
+  await s.up();
+  s.ptt.tap();
+  await s.settle(20);
+  front = { windowId: 90, pid: 600 };
+  await s.advance(1400);
+  s.ptt.tap();
+  await s.settle(20);
+  assert.deepEqual((s.posts.find(([p]) => p === 'POST /say')?.[1] as Record<string, unknown>).look_window, { window_id: 77, pid: 501 });
+  front = null;
+  await s.advance(2000);
+  s.ptt.tap();
+  await s.settle(20);
+  await s.advance(1400);
+  const start = s.requests.filter(([op]) => op === 'mic.start').at(-1)!;
+  await s.event('mic.silence', { session: start[1].session, heard: true });
+  const says = s.posts.filter(([p]) => p === 'POST /say');
+  assert.equal(says.length, 2);
+  assert.ok(!('look_window' in (says[1]![1] as Record<string, unknown>)), 'none in front');
 });
 
 test('a barge-in agentd does not take stops the speech once and logs the status', async () => {

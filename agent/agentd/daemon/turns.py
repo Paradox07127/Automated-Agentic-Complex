@@ -218,8 +218,12 @@ class TurnsMixin:
         return status, looked
 
     def _controls_target(self, window):
-        """desktop_observe's target of look_window, else of the focus window; None when its process is unknown."""
+        """desktop_observe's target of look_window, else of the focus window, else of the window of the latest
+        attention beat; None when its process is unknown."""
         focus = self.capture.focus() or {}
+        if window is None and not focus and self.attention is not None:
+            run = self.attention.dwell()  # unlike focus(), also a window looked at for less than GAZE_MIN
+            focus = run[2] if run is not None else {}
         if window is None or "pid" not in window and focus.get("window_id") == window["window_id"]:
             window = focus
         if not window.get("pid") or not window.get("window_id"):

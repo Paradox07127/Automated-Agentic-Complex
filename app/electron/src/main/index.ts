@@ -37,7 +37,7 @@ import { PushSource } from '../common/push.ts';
 import { desktopScreens } from '../common/desktop-screens.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { RecentAnnouncements } from '../common/recent-announcements.ts';
-import { PushToTalk, replyLocale } from '../common/push-to-talk.ts';
+import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { startupWindow } from '../common/startup.ts';
 import { trayTitle } from '../common/tray-title.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
@@ -780,6 +780,8 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
     },
     locale: () => replyLocale(client.json.bind(client), i18n.language as UiLanguage),
     micDevice: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.mic_device as string,
+    frontWindow: (): LookWindow | null => voiceFrontWindow((supervisor?.plugins ?? DEFAULT_PLUGINS).screen_reading, attention?.reading ?? false,
+      attention?.lastSample ?? null, helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
     now: Date.now,
     after: (ms, fn) => {
       const timer = setTimeout(fn, ms);

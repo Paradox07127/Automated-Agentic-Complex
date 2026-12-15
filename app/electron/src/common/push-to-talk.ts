@@ -2,6 +2,7 @@
 // sends ptt.down and ptt.up, this barges in, reads the microphone grant and whether the recognition model is there (asking
 // before speech.fetch downloads it), records with mic.start and mic.stop, keeps the recording hint and hands the transcript
 // to agentd's POST /say.
+import type { AttentionSample } from './attention.ts';
 import type { UiLanguage } from './language.ts';
 import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
@@ -91,8 +92,24 @@ export interface PushToTalkPorts {
   log(line: string): void;
   /** Esc as a global hot key while 按一下说话 listens: `hold` takes it with what a press does, `release` gives it back. */
   escape?: { hold(pressed: () => void): void; release(): void };
+  /** Read once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
+   *  names none. */
+  frontWindow?(): LookWindow | null;
   /** Absent is macOS. */
   platform?: ShellPlatform;
+}
+
+/** A window `/say`'s `look_window` names. */
+export interface LookWindow { windowId: number; pid: number }
+
+/** PushToTalkPorts.frontWindow over the last attention beat: its front window, or null while 屏幕识读 is off, agentd's
+ *  screen intake is paused or not yet known, or that window is this shell's or has no id or pid. The blacklist, private
+ *  windows and secure input are agentd's and the reader's to refuse. */
+export function voiceFrontWindow(screenReading: boolean, reading: boolean, sample: AttentionSample | null,
+  ownPids: readonly number[]): LookWindow | null {
+  const front = sample?.front ?? null;
+  if (!screenReading || !reading || front === null || front.pid === null || front.windowId === null || ownPids.includes(front.pid)) return null;
+  return { windowId: front.windowId, pid: front.pid };
 }
 
 const isChinese = (c: number) => (c >= 0x3000 && c <= 0x303f) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff)
@@ -246,6 +263,8 @@ export class PushToTalk {
   private mic: unknown = null;
   private phase: Phase = 'idle';
   private pressedAt = 0;
+  /** The window in front at the press. */
+  private pressedOn: LookWindow | null = null;
   /** When the press passed its window and barged in. */
   private startedAt = 0;
   /** Set once the key is let go after the press. */
@@ -331,6 +350,7 @@ export class PushToTalk {
     this._held = true;
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
+    this.pressedOn = this.ports.frontWindow?.() ?? null;
     this.releasedAt = null;
     this.typedWhileHeld = false;
     void this.begin();
@@ -438,6 +458,7 @@ export class PushToTalk {
     }
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
+    this.pressedOn = this.ports.frontWindow?.() ?? null;
     this.releasedAt = null;
     this.typedWhileHeld = false;
     this.confirm();
@@ -664,10 +685,11 @@ export class PushToTalk {
       this.emit((h) => h.discarded(held < MIN_HOLD_MS ? HINT.tooShort : !reply.ok ? HINT.recognitionFailed : HINT.nothingHeard, releasedAt));
       return this.dismissLater();
     }
-    const pressedAt = this.pressedAt;
+    const pressedAt = this.pressedAt, on = this.pressedOn;
     const submitted = markNow();
     const { status, body } = await postSay(this.ports.agentd, { text, source: 'voice',
-      voice_timing: { pressed_ms: Math.round(this.startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) } });
+      voice_timing: { pressed_ms: Math.round(this.startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) },
+      ...(on && { look_window: { window_id: on.windowId, pid: on.pid } }) });
     this.ports.marks?.acceptedBody(status, body, submitted);
     const sent = (status === 202 && typeof body?.line_id === 'string') || ((status === 200 || status === 202) && typeof body?.command === 'string');
     this.ports.log(`VOICE say chars=${[...text].length} status=${status}`);

@@ -7,7 +7,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { PushToTalk, type VoiceHint } from '../src/common/push-to-talk.ts';
+import type { AttentionSample } from '../src/common/attention.ts';
+import { PushToTalk, type VoiceHint, voiceFrontWindow } from '../src/common/push-to-talk.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { until } from './wait.ts';
@@ -121,4 +122,20 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
     server.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the window a press sends is the last beat\'s front window; none while 屏幕识读 is off, intake is paused or it is her own', () => {
+  const front = { app: 'Mail', bundleId: 'com.apple.mail', pid: 702, windowId: 640, title: '收件箱', urlHost: null };
+  const beat = (f: AttentionSample['front']): AttentionSample => ({
+    ts: 0, front: f, frontIncognito: false, mouse: null, idleSeconds: 0, locked: false, asleep: false, focusRole: null,
+    secureInput: false, fullscreen: false, cameraActive: null, micActive: null, userSpeaking: null, focusWindow: null, input: null,
+    frontAudioOut: null, frontVideo: null, frontGpu: null, screenCaptured: null, edge: null, frontBounds: null });
+  assert.deepEqual(voiceFrontWindow(true, true, beat(front), [1]), { windowId: 640, pid: 702 });
+  assert.equal(voiceFrontWindow(false, true, beat(front), [1]), null, '屏幕识读 off');
+  assert.equal(voiceFrontWindow(true, false, beat(front), [1]), null, 'intake paused or not yet known');
+  assert.equal(voiceFrontWindow(true, true, beat(front), [1, 702]), null, 'her own window');
+  assert.equal(voiceFrontWindow(true, true, null, [1]), null, 'no beat');
+  assert.equal(voiceFrontWindow(true, true, beat(null), [1]), null, 'no front window');
+  assert.equal(voiceFrontWindow(true, true, beat({ ...front, pid: null }), [1]), null, 'no pid');
+  assert.equal(voiceFrontWindow(true, true, beat({ ...front, windowId: null }), [1]), null, 'no window id');
 });

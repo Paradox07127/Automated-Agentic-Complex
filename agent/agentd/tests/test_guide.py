@@ -332,6 +332,37 @@ class GuideTurnTest(test_server.FeedServerCase):
             self.assertEqual(self.annotations(), [])
             self.assertEqual(self.server.mouth.calls[-1][0], "这个怎么弄")
 
+    def test_a_look_before_the_focus_settles_reads_the_window_of_the_latest_attention_beat(self):
+        self.server.capture.focus = lambda: None
+        self.server.attention = SimpleNamespace(dwell=lambda: (100.0, 0.4, {"app": "Mail", "pid": 9, "window_id": 2}))
+        self.look()
+        self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 9, "window_id": 2},
+                                                                  "include_text": True}, 2.5)])
+        self.assertIn("\t3 button 取消", self.server.character_agent.seen[0]["controls"])
+
+    def test_a_look_with_no_focus_and_no_attention_beat_reads_no_controls(self):
+        self.server.capture.focus = lambda: None
+        for attention in (None, SimpleNamespace(dwell=lambda: None),
+                          SimpleNamespace(dwell=lambda: (100.0, 0.4, {"app": "<hidden>"}))):
+            self.server.attention = attention
+            self.look()
+            self.assertEqual(self.client.calls, [])
+            self.assertIsNone(self.server.character_agent.seen[0].get("controls"))
+
+    def test_a_voice_line_about_a_window_nothing_may_be_read_of_runs_without_its_screen(self):
+        self.server.capture.secure_input(True)
+        self.server.guide.client = FakeClient(ComputerUseError("secure_input", "secure event input is on"))
+        conn, response = self.open_feed()
+        status, _ = self.request("POST", "/say", {"text": "这个怎么弄", "source": "voice",
+                                                  "look_window": {"window_id": 2, "pid": 7}})
+        self.assertEqual(status, 202)
+        self.lines_until_final(response)
+        conn.close()
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        trace, wait, refused = self.server.character_agent.seen
+        self.assertEqual((trace.get("snapshot_id"), wait, refused), (None, None, "secure_input"))
+        self.assertEqual(self.server.mouth.calls[-1][0], "这个怎么弄")
+
 
 class AnnotationGoneRouteTest(test_server.FeedServerCase):
     request = test_server.SayTest.request
