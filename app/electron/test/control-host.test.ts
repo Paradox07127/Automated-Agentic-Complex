@@ -167,13 +167,25 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     get clock() { return clock; } };
 }
 
-test('start: control.listen on the endpoint; no input is watched before an act', async () => {
+test('start: control.listen on the endpoint; the first read of a session that may act starts the input watch', async () => {
   const h = await setup();
   try {
     assert.deepEqual(h.sent('control.listen')[0][1], { endpoint: h.endpoint });
     assert.deepEqual(h.sent('input.watch'), []);
     await h.observe();
-    assert.deepEqual(h.sent('input.watch'), []);
+    await h.observe();
+    assert.deepEqual(h.sent('input.watch').map(([, p]) => p), [{ enabled: true }], 'input before its first act is seen');
+    await h.ask('desktop_release');
+    assert.deepEqual(h.sent('input.watch').map(([, p]) => p), [{ enabled: true }, { enabled: false }]);
+  } finally { h.cleanup(); }
+});
+
+test('a read whose input watch cannot start is still answered, and asks once', async () => {
+  const h = await setup({ helper: { 'input.watch': () => err('permission_denied') } });
+  try {
+    await h.observe();
+    await h.observe();
+    assert.equal(h.sent('input.watch').length, 1);
   } finally { h.cleanup(); }
 });
 
@@ -783,6 +795,50 @@ test('the user\'s own input between two acts: the next act is user_paused once, 
     assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).error?.code, 'user_paused');
     assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
     assert.equal(h.sent('control.act').length, 3);
+  } finally { h.cleanup(); }
+});
+
+test('the user\'s input after a session\'s look and before its first act, while none has acted: that act is user_paused', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    h.host.event('input.activity', { kind: 'mouse_down' });
+    await h.advance(2000);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'user_paused');
+    assert.deepEqual(h.sent('control.act'), []);
+    assert.ok(h.logs.includes('computer control: user input pauses this act session=s1'), h.logs.join('\n'));
+    // A look after the input goes on.
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+  } finally { h.cleanup(); }
+});
+
+test('a session\'s first act within USER_QUIET_MS of the user\'s input is user_paused, though no session had acted', async () => {
+  const h = await setup();
+  try {
+    h.host.event('input.activity', { kind: 'key' });
+    await h.advance(500);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).error?.code, 'user_paused');
+    await h.advance(300);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+  } finally { h.cleanup(); }
+});
+
+test('each stop by the user\'s input is logged once with its session: the act at hand, or the next act marked', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe(), plain = h.helper['control.observe'];
+    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 2', '~1 text 3']);
+    h.hooks.onSleep = () => h.host.event('input.activity', { kind: 'key' });
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).result?.user_acted, true);
+    h.hooks.onSleep = () => {};
+    h.helper['control.observe'] = plain;
+    await h.advance(1000);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+    h.host.event('input.activity', { kind: 'scroll' });
+    h.host.event('input.activity', { kind: 'key' });
+    await h.advance(0);
+    assert.deepEqual(h.logs.filter((l) => l.startsWith('computer control: user input')),
+      ['computer control: user input stops the act at hand session=s1', 'computer control: user input marks the next act session=s1']);
   } finally { h.cleanup(); }
 });
 

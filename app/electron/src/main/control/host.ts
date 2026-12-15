@@ -45,8 +45,9 @@ export class ControlHost {
   onState: (state: ComputerUseActivity) => void = () => {};
   private readonly ports: ControlPorts;
   private readonly snapshots = new ControlSnapshots();
-  /** The live observation: the helper's snapshot id, its target, its element ids and whether it was read with text. */
-  private observed = new Map<string, { target: ControlTarget; elements: Set<string>; text: boolean }>();
+  /** The live observation: the helper's snapshot id, its target, its element ids, whether it was read with text and the
+   *  `inputRevision` its read began at. */
+  private observed = new Map<string, { target: ControlTarget; elements: Set<string>; text: boolean; input: number }>();
   /** Sessions that observed, acted or verified since agentd last released them. */
   private readonly sessions = new Set<string>();
   /** Sessions that acted since agentd last released them: while there are any, the user's input is watched. */
@@ -55,12 +56,14 @@ export class ControlHost {
   private readonly stopped = new Set<string>();
   /** Acting sessions the user's input came in on while no act of theirs was at hand: their next act is `user_paused`. */
   private readonly intervened = new Set<string>();
-  /** Bumped by the user's own input: an act that began before it is not sent. */
+  /** Bumped by the user's own input, whether or not a session acted: an act on a snapshot read before it is not sent. */
   private inputRevision = 0;
-  /** Unix milliseconds of the user's last input while a session acted. */
+  /** Unix milliseconds of the user's last input. */
   private lastInputAt = -Infinity;
   private inputMonitorAvailable = false;
   private inputAsk = 0;
+  /** Sessions whose read asked for the input watch on this helper. */
+  private readonly watching = new Set<string>();
   private names = new Map<number, string | null>();
   private target: { target: ControlTarget; session: string } | null = null;
   private activity: ComputerUseActivity = initialActivity();
@@ -96,6 +99,7 @@ export class ControlHost {
       return;
     }
     this.inputMonitorAvailable = false;
+    this.watching.clear();
     this.helperGeneration += 1;
     void this.enqueue(() => this.dropObservations());
   }
@@ -118,17 +122,25 @@ export class ControlHost {
   /** The shell quits: nothing is published after. */
   stop(): Promise<void> {
     this.closed = true;
-    if (this.acted.size > 0) void this.watchInput(false);
+    if (this.acted.size > 0 || this.watching.size > 0) void this.watchInput(false);
     return this.interruptAll(new ControlError('stopped', 'userStopped'), MESSAGES.closed);
   }
 
-  /** The user's own key, click or scroll while a session acts: the act at hand stops and the observations end; every other
-   *  acting session's next act is `user_paused`, and any act after needs a fresh observation and `USER_QUIET_MS` without input. */
+  /** The user's own key, click or scroll: any act after needs a fresh observation and `USER_QUIET_MS` without input. While a
+   *  session acts, the act at hand also stops and the observations end, and every other acting session's next act is
+   *  `user_paused`. */
   userIntervened(): Promise<void> {
-    if (this.acted.size === 0) return Promise.resolve();
     this.inputRevision += 1;
     this.lastInputAt = this.ports.now();
-    for (const session of this.acted) if (this.acting?.session !== session) this.intervened.add(session);
+    if (this.acted.size === 0) return Promise.resolve();
+    for (const session of this.acted) {
+      if (this.acting?.session === session || this.intervened.has(session)) continue;
+      this.intervened.add(session);
+      this.ports.log(`computer control: user input marks the next act session=${session}`);
+    }
+    if (this.acting && !this.acting.abort.signal.aborted) {
+      this.ports.log(`computer control: user input stops the act at hand session=${this.acting.session}`);
+    }
     return this.interruptAll(new ControlError('user_paused', 'userTookInput'), MESSAGES.intervened);
   }
 
@@ -175,7 +187,8 @@ export class ControlHost {
         const known = this.sessions.delete(session);
         this.stopped.delete(session);
         this.intervened.delete(session);
-        if (this.acted.delete(session) && this.acted.size === 0) await this.watchInput(false);
+        const watched = [this.acted.delete(session), this.watching.delete(session)].includes(true);
+        if (watched && this.acted.size === 0 && this.watching.size === 0) await this.watchInput(false);
         if (!known) return okResponse(id, { released: false });
         this.dropObservations();
         if (this.shown.phase === 'completed' || this.shown.phase === 'failed') this.publish(this.shown.phase, this.shown.action);
@@ -277,11 +290,18 @@ export class ControlHost {
     this.sessions.add(session);
   }
 
-  /** `allowed`, and for an act the user's input watched, so that the user's own input stops it. */
+  /** `allowed`, and for an act the user's input watched, so that the user's own input stops it. A session that may act asks
+   *  for the watch at its first read: input before its first act counts against the snapshot it acts on. */
   private async require(need: 'read' | 'act', session: string, target: ControlTarget): Promise<void> {
     this.allowed(need, session);
     this.target = { target, session };
-    if (need !== 'act') return;
+    if (need !== 'act') {
+      if (this.ports.enabled().act && !this.watching.has(session)) {
+        this.watching.add(session);
+        if (!this.inputMonitorAvailable) await this.watchInput(true);
+      }
+      return;
+    }
     this.acted.add(session);
     if (!this.inputMonitorAvailable) {
       await this.watchInput(true);
@@ -303,6 +323,7 @@ export class ControlHost {
    *  after. */
   private async read(session: string, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
     signal?: AbortSignal): Promise<Record<string, unknown>> {
+    const input = this.inputRevision;
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, include_text: text, include_image: image,
       ...(previous !== undefined && { previous }) }, signal);
     await this.current(target);
@@ -311,7 +332,7 @@ export class ControlHost {
     if (snapshotId === '') throw new ControlError('native_error', 'toolFailed');
     this.snapshots.add(session, target, this.now(), snapshotId);
     const elements = observedElements(r.elements);
-    this.observed = new Map([[snapshotId, { target, elements: new Set(elements.map((e) => e.element_id as string)), text }]]);
+    this.observed = new Map([[snapshotId, { target, elements: new Set(elements.map((e) => e.element_id as string)), text, input }]]);
     const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
@@ -347,8 +368,7 @@ export class ControlHost {
 
   private async act(session: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
-    const input = this.inputRevision;
-    const { id, target, elements, text, freshTarget } = await this.valid(session, params, 'act');
+    const { id, target, elements, text, input, freshTarget } = await this.valid(session, params, 'act');
     const action = params.action;
     if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
     if (!ACTIONS.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: ACTIONS.join(' / ') });
@@ -361,6 +381,7 @@ export class ControlHost {
     if (this.stopped.has(session)) throw new ControlError('stopped', 'userStopped');
     if (this.inputRevision !== input || this.ports.now() - this.lastInputAt < USER_QUIET_MS) {
       this.intervened.delete(session);
+      this.ports.log(`computer control: user input pauses this act session=${session}`);
       throw new ControlError('user_paused', 'userTookInput');
     }
     const acting = this.acting = { session, abort: new AbortController() };
@@ -524,7 +545,7 @@ export class ControlHost {
   private async listen(): Promise<void> {
     const r = await this.ports.helper.request('control.listen', { endpoint: this.ports.endpoint });
     if (!r.ok) this.ports.log(`computer control: control.listen failed code=${r.error.code}`);
-    // No input is watched before an act; the first act starts the monitor.
+    // No input is watched before a session reads.
     await this.systemPermissions();
   }
 }
