@@ -77,6 +77,7 @@ CHARACTER_PROFILE = "character.profile_routes"
 CHARACTER_LOOKS = "character.looks"
 INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
+PLAY = "api.play"
 
 
 PLUGIN_PREFIXES = {}
@@ -143,6 +144,8 @@ REGISTRY = (
           owner=SERVER, action="_voice_base", summary="The shared TTS base model's download state, share and bytes on disk"),
     Route("GET", "/components", UI, "read", ("main",),
           owner=COMPONENTS, summary="Installed components, the signed component index and install jobs"),
+    Route("GET", "/play/blackjack", UI, "read", ("main",),
+          owner=PLAY, summary="The game of twenty-one in progress with the character, or null"),
     Route("GET", CHARACTER_MOTION_GRAPH_PATH, UI, "read", ("main",), templates=("/characters/:character_id/motion-graph",),
           owner=CHARACTER_MOTION_GRAPH, summary="The installed pack's motion graph of one character"),
     Route("GET", CHARACTER_MOTION_GROUPS_PATH, UI, "read", ("main",), templates=("/characters/:character_id/motion-groups",),
@@ -422,6 +425,13 @@ REGISTRY = (
           owner=COMPONENTS, summary="Download, check and install one component of the index"),
     Route("POST", "/components/remove", UI, "write", ("main",),
           owner=COMPONENTS, summary="Remove one installed component"),
+    Route("POST", "/play/blackjack/start", UI, "write", ("main",),
+          owner=PLAY, summary="Start a new game of twenty-one, replacing the one in progress",
+          no_body=("/play/blackjack/start",)),
+    Route("POST", "/play/blackjack/act", UI, "write", ("main",),
+          owner=PLAY, summary="Play one step of the game: hit, stand or advance"),
+    Route("POST", "/play/blackjack/leave", UI, "write", ("main",),
+          owner=PLAY, summary="End the game in progress and clear it", no_body=("/play/blackjack/leave",)),
     Route("POST", "/voice/test", UI, "write", ("main", "onboarding"),
           owner=SERVER, action="_voice_test", summary="Synthesize one test clause on a TTS service and check its C2 stream"),
     Route("POST", "/voice/preview", UI, "write", ("main",),

@@ -455,6 +455,28 @@ export const PLUGINS = [
       "pages": [],
       "settings": []
     }
+  },
+  {
+    "id": "card_game",
+    "default": false,
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [],
+    "cost": "none",
+    "outbound": [],
+    "agentd": {
+      "routes": [
+        "/play"
+      ]
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
   }
 ] as const;
 

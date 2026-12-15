@@ -65,6 +65,7 @@ export function ActGroup() {
         </Band>
         <Band plugin="computer_use" />
         <Band plugin="external_access" />
+        <Band plugin="card_game" />
       </SetSection>
 
       <SetSection title={i18next.t('settings:sections.create')}>

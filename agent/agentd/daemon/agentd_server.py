@@ -40,6 +40,7 @@ from sessions.dispatch import Dispatcher
 from observation.spatial import Spatial
 from observation.user_now import UserNow
 from observation.user_state import UserState
+from play.table import Table
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
 from infra.localtime import wall
@@ -347,6 +348,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.voice_speed = None  # VoiceSpeed for GET /capabilities' voice_slow; main() builds it for the local engine
         self.motion = None  # Performer, once main() builds it; None drops a line's motion markers
         self.mocap = None  # MocapService while the motion capture plug-in is on
+        self.card_table = Table()  # the game of twenty-one the /play routes serve while card_game is on
         self.session_logs = None  # SessionLogs: the coding-session log tailer main() builds
         self.spatial_thread = None  # the thread running spatial's poll, once main() starts it
         self._line_cancel = threading.Event()

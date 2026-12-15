@@ -25,6 +25,7 @@
 - [鼠标穿透](her/click-through.md)
 - [夜里和你离开时她会睡](her/sleep.md)
 - [把文件、文字或链接拖给她](her/drop-file.md)
+- [和她打牌](her/card-game.md)
 
 ## 基本操作
 

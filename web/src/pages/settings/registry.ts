@@ -109,6 +109,7 @@ const RAW: Raw[] = [
   ['plugins.personal_agent', 'perm', 'act', 'plugins:personal_agent'],
   ['scope', 'perm', 'act'],
   ['plugins.external_access', 'perm', 'act', 'plugins:external_access'],
+  ['plugins.card_game', 'perm', 'act', 'plugins:card_game'],
   ['plugins.motion_generation', 'perm', 'create', 'plugins:motion_generation'],
   ['plugins.motion_capture', 'perm', 'create', 'plugins:motion_capture'],
   ['plugins.scene_studio', 'perm', 'create', 'plugins:scene_studio'],

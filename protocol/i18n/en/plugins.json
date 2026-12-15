@@ -11,5 +11,6 @@
   "external_access": "External Agent Access",
   "motion_generation": "Motion Generation",
   "motion_capture": "Video Motion Capture",
-  "scene_studio": "Full-detail 3D scenes"
+  "scene_studio": "Full-detail 3D scenes",
+  "card_game": "Cards with the character"
 }

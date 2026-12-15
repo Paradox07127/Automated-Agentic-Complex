@@ -34,6 +34,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/voice/reference', templates: ['/voice/reference'], class: 'read', surfaces: ['main'], plugin: 'voice' },
   { method: 'GET', path: '/voice/base', templates: ['/voice/base'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
   { method: 'GET', path: '/components', templates: ['/components'], class: 'read', surfaces: ['main'] },
+  { method: 'GET', path: '/play/blackjack', templates: ['/play/blackjack'], class: 'read', surfaces: ['main'], plugin: 'card_game' },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/mod-settings$', templates: ['/characters/:character_id/mod-settings'], class: 'read', surfaces: ['main'] },
@@ -152,6 +153,9 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/components/refresh', templates: ['/components/refresh'], class: 'write', surfaces: ['main'], noBody: ['/components/refresh'] },
   { method: 'POST', path: '/components/install', templates: ['/components/install'], class: 'write', surfaces: ['main'] },
   { method: 'POST', path: '/components/remove', templates: ['/components/remove'], class: 'write', surfaces: ['main'] },
+  { method: 'POST', path: '/play/blackjack/start', templates: ['/play/blackjack/start'], class: 'write', surfaces: ['main'], plugin: 'card_game', noBody: ['/play/blackjack/start'] },
+  { method: 'POST', path: '/play/blackjack/act', templates: ['/play/blackjack/act'], class: 'write', surfaces: ['main'], plugin: 'card_game' },
+  { method: 'POST', path: '/play/blackjack/leave', templates: ['/play/blackjack/leave'], class: 'write', surfaces: ['main'], plugin: 'card_game', noBody: ['/play/blackjack/leave'] },
   { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice' },
   { method: 'POST', path: '/voice/preview', templates: ['/voice/preview'], class: 'write', surfaces: ['main'], plugin: 'voice' },
   { method: 'POST', path: '/voice/packs', templates: ['/voice/packs'], class: 'write', surfaces: ['main'], plugin: 'voice' },
@@ -1124,6 +1128,7 @@ export interface CapabilitiesResponse {
     motion_generation: boolean;
     motion_capture: boolean;
     scene_studio: boolean;
+    card_game: boolean;
   };
   items: {
     generation: { state: string; reason: string | null };
@@ -1220,6 +1225,7 @@ export interface PluginsStateResponse {
       services: { mocap: { state: string; reason: unknown } };
     };
     scene_studio: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
+    card_game: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
   };
   usage: {
     calls: number;

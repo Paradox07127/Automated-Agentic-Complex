@@ -612,6 +612,7 @@
       "motion_generation": "Kimodo motion generate GPU",
       "motion_capture": "video motion capture mocap hands face eyes",
       "scene_studio": "3D scenes background lighting room",
+      "card_game": "cards twenty-one blackjack game play",
       "screen_awareness": "observe screen activity attention window text timeline browser",
       "screen_reading": "read screenshot clipboard selected text",
       "coding_sessions": "Claude Code Codex session log approval Claude Code Codex session log tool input output result",
@@ -913,6 +914,10 @@
     "scene_studio": {
       "desc": "Choose an interactive 3D room in Graphics.",
       "tip": "Models load only when you select a room for this character. Your outfit and character actions stay available. Detailed rooms increase GPU load."
+    },
+    "card_game": {
+      "desc": "Play a game of twenty-one with the character.",
+      "tip": "Runs on this computer only: no model calls and nothing is sent out. Turning it off ends the current game. Takes effect after the background service restarts."
     },
     "motion_capture": {
       "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",

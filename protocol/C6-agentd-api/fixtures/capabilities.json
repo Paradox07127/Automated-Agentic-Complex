@@ -12,7 +12,8 @@
     "external_access": false,
     "motion_generation": false,
     "motion_capture": false,
-    "scene_studio": false
+    "scene_studio": false,
+    "card_game": false
   },
   "items": {
     "generation": {"state": "unavailable", "reason": "missing_api_key"},

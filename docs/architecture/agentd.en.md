@@ -16,7 +16,7 @@ A new module goes into the domain package it belongs to; the root holds only fil
 
 | Package | Contents |
 |---|---|
-| `api/` | The HTTP `Handler` (`api/handler.py`: the `parse_request` checks, and `_dispatch`, which hands a request to the owner of its route in `route_registry.py`); mixins split by URL prefix: `hooks`, `sessions`, `memory`, `episodes`, `observation`, `context`, `speech`, `diag`, `character`, `settings`; `views.py` holds the views and field checks shared by `api/` and `daemon/`; `integration.py` holds the `/integration/*` routes for outside agents |
+| `api/` | The HTTP `Handler` (`api/handler.py`: the `parse_request` checks, and `_dispatch`, which hands a request to the owner of its route in `route_registry.py`); mixins split by URL prefix: `hooks`, `sessions`, `memory`, `episodes`, `observation`, `context`, `speech`, `diag`, `character`, `settings`; `views.py` holds the views and field checks shared by `api/` and `daemon/`; `integration.py` holds the `/integration/*` routes for outside agents; `play.py` the `/play/*` routes |
 | `daemon/` | `main.py` (arguments, startup order, serve loop); `AgentdServer` and `StateView` in `agentd_server.py`; mixins split by concern: `announce`, `turns`, `speech_control`, `context`, `switches`, `ingest`, `character_switch`, `rituals_glue`, `memory_sync`, `tracing`, `diagnostics`, `lifecycle`; shared constants in `constants.py` |
 | `infra/` | SQLite storage, schemas and reset policy (`store`), private IPC token files (`tokens`), OS credential storage (`secrets`), state paths (`paths`), on-demand start of external services (`service_ensure`), local time in prompts (`localtime`), platform differences (`platform/`) |
 | `sessions/` | Event normalization, the session registry, approvals and danger rules (`approvals`, `danger`), own sessions and dispatch (`own`, `lifecycle`, `dispatch`, `tasks`), session digests, the harness ledger and day summaries |
@@ -28,7 +28,7 @@ A new module goes into the domain package it belongs to; the root holds only fil
 | `models/` | ChatGPT sign-in (`model_auth`), model settings (`model_backends`), usage and cost (`usage`), the capability snapshot (`capabilities`) |
 | `motion/` | Motion catalog, generation and import (including ZIP import), motion settings, the `/motion*` routes, and the clip chooser (`chooser.py`) |
 | `traces/` | T1 trace format checks (`trace_format`) and storage (`trace_store`); a `POST /trace/events` batch from the shell holds at most 200 events (`trace_store.BATCH_MAX`), and a larger one gets 413 `{"error": "too_many"}` with none of its events stored |
-| `play/` | Games the user plays with the character: twenty-one rules, the game state machine and her play (`blackjack`); pure logic, no routes yet |
+| `play/` | Games the user plays with the character: twenty-one rules, the game state machine and her play (`blackjack`), pure logic; the one game in progress, in memory only (`table`), which `api/play.py` serves on `/play/blackjack` while the `card_game` plug-in is on |
 | `tool_gateway/` | The tool gateway; see the [tool gateway](tool-gateway.en.md) |
 | `brain/` | The "mouth": character cards, lore and the default character by id (`characters`), card rendering (`persona`), keyword lore (`lorebook`), handing lines to the character AI Engine (`provider`), inline markers, deterministic commands (`parser`), outbound masking (`egress`) |
 | `character_agent/` | The main character conversation and swappable AI Engines; see "Character AI Engines" |
