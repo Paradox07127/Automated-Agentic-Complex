@@ -788,6 +788,29 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.server.set_paused_until(self.server.clock() + 600)
         self.assertEqual(self.annotations()[-1], [])
 
+    def test_meeting_mode_takes_her_places_down(self):
+        self.client = self.server.guide.client = FakeClient(observed(window_id=2))
+        self.look()
+        self.server.playback(self.clause_ids()[-1], "started", 0, 32000, None)
+        self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+        self.server.set_meeting(True)
+        self.assertEqual(self.annotations()[-1], [])
+
+    def test_meeting_mode_withdraws_the_look_a_turn_waits_for(self):
+        server = self.server
+        self.client = server.guide.client = FakeClient(observed(lines=2, window_id=2))  # too few lines: it waits for the image
+        conn, response = self.open_feed()
+        started = time.monotonic()
+        self.assertEqual(self.request("POST", "/say", {"text": "这个怎么弄", "look": True})[0], 202)
+        self.assertTrue(wait_for(lambda: self.client.calls))
+        [request_id] = list(server.capture.observations)
+        server.set_meeting(True)
+        self.lines_until_final(response)
+        conn.close()
+        self.assertTrue(wait_for(lambda: not server._live_lines))
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(server.capture.observation(request_id)["status"], "cancelled")
+
     def test_pausing_observation_withdraws_the_look_a_turn_waits_for(self):
         server = self.server
         self.client = server.guide.client = FakeClient(observed(lines=2, window_id=2))  # too few lines: it waits for the image

@@ -124,6 +124,7 @@ import { CAPTURE_OFFERS, linkAvatarHost, MOTION_OFFERS, resendStoredOverrides } 
 import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { quitOnSignals } from './quit.ts';
+import { rendererLaunch } from './renderer-launch.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { liveSaved } from './renderer/saved.ts';
 import { previewRoom } from './renderer/studio.ts';
@@ -256,7 +257,11 @@ if (!explicitConfig && bootstrapError === null) {
     bootstrapError = e;
   } finally {
     app.off('before-quit', holdQuit);
-    if (held) app.quit();
+  }
+  // will-quit has no handler yet to stop children: start-up ends here, before it starts any.
+  if (held) {
+    app.quit();
+    await new Promise<never>(() => {});
   }
 }
 /** The packaged launch's components, resolved again at each agentd restart. */
@@ -466,6 +471,7 @@ const renderer = config && new RendererSupervisor({
   onLoading: (loading) => showAvatarLoading(loading),
   onRoom: (room) => sceneReports?.launched(room),
 });
+const rendererStart = rendererLaunch(renderer);
 // The watchdog's kill goes to the process whose hello it watched.
 hostLink?.on((e) => { if (e.kind === 'watchdog' && e.pid === renderer?.pid) renderer.kill(e.reason); });
 /** The `services` the shell runs a process for (`ssh`, `local`); the others start nothing. */
@@ -509,7 +515,7 @@ const supervisor = config && new AgentdSupervisor({
         ...browserHostPlaces(), platform: shellPlatform(), log: (line) => appendLog(config.supportDir, 'companion', line) });
       store?.start();
       void seedTts(state);
-      renderer?.startIfStopped();
+      rendererStart.agentdRunning();
       // Ready once the character is read, for this run only.
       const ready = blockedStartup === null ? switcher?.agentdReady() : Promise.resolve();
       void ready?.then(() => { if (agentdState === state) runtime.send({ kind: 'agentdReady' }); });
@@ -532,7 +538,7 @@ const supervisor = config && new AgentdSupervisor({
     // No 按住说话 while the character switches.
     const voiceOn = state.kind === 'running' && !switcher?.busy && plan().has('pushToTalk');
     pushToTalk?.agentd(voiceOn);
-    hotkeys?.talk(voiceOn);
+    hotkeys?.talk(voiceOn && pushToTalk !== null);
     syncAttentionDemand();
     // The context capture after the attention sampler.
     context?.agentd(state.kind === 'running' && plan().has('context'));
@@ -687,7 +693,7 @@ if (switcher) {
     void mmdSync?.sync.follow(view.current);
     const voiceOn = agentdState.kind === 'running' && !view.switching && plan().has('pushToTalk');
     pushToTalk?.agentd(voiceOn);
-    hotkeys?.talk(voiceOn);
+    hotkeys?.talk(voiceOn && pushToTalk !== null);
     menus.refreshIcon();
     desktop?.pushState();
   };
@@ -1662,7 +1668,7 @@ function syncHotkeys(): void {
     talk: () => (pushToTalk ? pushToTalk.tap() : appendLog(config!.supportDir, 'companion', 'VOICE tap no_push_to_talk')),
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   });
-  hotkeys?.talk(agentdState.kind === 'running' && plan().has('pushToTalk'));
+  hotkeys?.talk(agentdState.kind === 'running' && plan().has('pushToTalk') && pushToTalk !== null);
 }
 
 let childrenStopped = false;
@@ -1890,7 +1896,7 @@ void app.whenReady().then(async () => {
   if (config && screenKeys && !(await screenKeys.ready(3000, () => placer?.placeAgain(readObject(configPath))))) {
     appendLog(config.supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
   }
-  renderer?.start();
+  rendererStart.launch();
   serve = makeServe();
   if (DEV_WEB !== null) log(`DEV_WEB pages from ${DEV_WEB}`);
   else if (process.argv.includes(DEV_WEB_FLAG)) log(`DEV_WEB ignored: ${CONTENTS !== null ? 'a packaged app' : 'not a loopback http origin'}`);

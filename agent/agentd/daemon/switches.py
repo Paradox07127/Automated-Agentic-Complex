@@ -168,6 +168,10 @@ class SwitchesMixin:
         until = self.quiet_until if self.quiet_until is not None and not self._quiet_meeting else math.inf
         self._meetings = self._spans(self._meetings, until if on else None)
         self.gate.meeting_manual = on
+        if on:  # as a pause: her places go and no look waits on the shell
+            self.guide.clear("meeting")
+            if self.capture is not None:
+                self.capture.withdraw("meeting")
         # Quiet turns meeting mode on for the gate; user_now keeps the user's own switch and shows quiet as dnd_until.
         self.user_now.set_overrides(meeting_manual=self._quiet_meeting if self.quiet_until is not None else on,
                                     dnd_until=self.quiet_until)
