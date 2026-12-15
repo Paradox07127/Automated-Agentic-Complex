@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { CHAR_SECTIONS, PADS, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from '../../src/pages/character/sections';
+import { CHAR_SECTIONS, MORE_FOLD, PADS, SHOWN_WHEN, TOUCH_PAIR, type CharTab } from '../../src/pages/character/sections';
 import { SETTING_GROUPS } from '../../src/domain/pageTabs';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { REGISTRY } from '../../src/pages/settings/registry';
@@ -31,7 +31,7 @@ function mount(component: RouteComponent, search: string) {
 function expected(tab: CharTab, saved: Record<string, unknown>, rows: Record<string, unknown>) {
   return CHAR_SECTIONS.filter((s) => s.tab === tab).map((s) => [
     s.title(),
-    s.rows.filter((id) => id in rows && !PADS.some((p) => id === p.pitch || id === p.sub) && id !== TOUCH_PAIR.pat && (SHOWN_WHEN[id]?.(saved) ?? true)),
+    s.rows.filter((id) => id in rows && !PADS.some((p) => id === p.pitch || id === p.sub) && id !== TOUCH_PAIR.pat && !MORE_FOLD.rows.includes(id) && (SHOWN_WHEN[id]?.(saved) ?? true)),
   ]);
 }
 

@@ -784,7 +784,11 @@
       "lights": "附加灯光"
     },
     "scn": {
-      "mode": "场景 展示台 背景 显示"
+      "mode": "场景 展示台 背景 显示",
+      "motion": "场景 运镜 镜头 推拉 移动",
+      "motionAmount": "场景 运镜 幅度 距离",
+      "motionSpeed": "场景 运镜 速度 快慢",
+      "follow": "场景 镜头 跟随 角色"
     },
     "about-you": "档案"
   },

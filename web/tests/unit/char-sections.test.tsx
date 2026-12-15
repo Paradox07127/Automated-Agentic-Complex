@@ -270,6 +270,29 @@ describe('SettingRows', () => {
     expect(setMany).toHaveBeenLastCalledWith({ 'scn.mode': 'off', 'scn.id': '' }, '场景模式');
   });
 
+  it('draws 场景运镜 as a switch with its three sliders shut under 更多, greyed unless a 3D scene shows', async () => {
+    const n = await demoNative(null);
+    const set = vi.fn(async () => true);
+    const scene = { ...n.saved, 'plugins.scene_studio': true, 'scn.mode': 'box', 'scn.id': 'inn' };
+    draw({ ...n, saved: scene }, 'render', { set });
+    const motion = document.getElementById('set-scn.motion')!;
+    expect(motion.hasAttribute('aria-disabled')).toBe(false);
+    expect(within(motion).getByText('场景里镜头缓慢推近拉远，并轻轻跟随角色')).toBeTruthy();
+    expect(document.getElementById('set-scn.motionAmount')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /更多/ }));
+    for (const [id, range] of [['scn.motionAmount', ['0', '100', '5', '100']], ['scn.motionSpeed', ['25', '200', '5', '100']], ['scn.follow', ['0', '100', '5', '50']]] as const) {
+      const slider = within(document.getElementById(`set-${id}`)!).getByRole('slider') as HTMLInputElement;
+      expect([slider.min, slider.max, slider.step, slider.value], id).toEqual(range);
+    }
+    fireEvent.click(within(motion).getByRole('switch'));
+    expect(set).toHaveBeenCalledWith('scn.motion', false);
+    for (const saved of [{ ...scene, 'plugins.scene_studio': false }, { ...scene, 'scn.mode': 'off' }, { ...scene, 'scn.mode': 'stage' }]) {
+      cleanup();
+      draw({ ...n, saved }, 'render');
+      expect(document.getElementById('set-scn.motion')!.getAttribute('aria-disabled')).toBe('true');
+    }
+  });
+
   it('keeps a missing scene recoverable and explains why a window cannot draw a backdrop', async () => {
     const source = await demoNative(null);
     source.saved['scn.mode'] = 'box';

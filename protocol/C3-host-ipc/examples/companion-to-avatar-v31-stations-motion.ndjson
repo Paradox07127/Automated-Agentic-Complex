@@ -1,0 +1,4 @@
+{"v":1,"type":"hello","role":"companion","pid":777,"protocol":1,"capabilities":["render_live","stations"]}
+{"v":1,"type":"set_render","req":1,"stations":{"motion":true,"amount":1,"speed":1,"follow":0.5}}
+{"v":1,"type":"set_render","req":2,"stations":{"motion":false,"amount":2,"speed":0.25,"follow":0}}
+{"v":1,"type":"set_render","req":3,"light":{"strength":1},"stations":{"amount":0,"follow":1}}

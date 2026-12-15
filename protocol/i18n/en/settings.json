@@ -795,7 +795,11 @@
       "lights": "Extra Lights"
     },
     "scn": {
-      "mode": "scene display stand background display"
+      "mode": "scene display stand background display",
+      "motion": "scene camera motion move",
+      "motionAmount": "scene camera motion range distance",
+      "motionSpeed": "scene camera motion speed pace",
+      "follow": "scene camera follow character"
     },
     "about-you": "profile"
   },

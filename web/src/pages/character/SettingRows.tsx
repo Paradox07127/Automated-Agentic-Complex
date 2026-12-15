@@ -11,7 +11,7 @@ import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
-import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, HIDDEN_ROWS, LOOK_SECTIONS, PADS, type Pad, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS,
+import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, HIDDEN_ROWS, LOOK_SECTIONS, MORE_FOLD, PADS, type Pad, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS,
   tabOf, TOUCH_PAIR, type CharTab } from './sections';
 import { gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
@@ -226,6 +226,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
           : id === CUSTOM_FOLD.tier && load ? [row(id), <Fragment key="load">{load}</Fragment>] : row(id),
       );
     const folded = key === CUSTOM_FOLD.section ? ids.filter((id) => id in CUSTOM_FOLD.rows) : [];
+    const more = key === MORE_FOLD.section ? ids.filter((id) => MORE_FOLD.rows.includes(id)) : [];
     const tier = n.rows[CUSTOM_FOLD.tier];
     const custom = n.saved[CUSTOM_FOLD.tier] === 'custom';
     return (
@@ -241,7 +242,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
         }
       >
         {first}
-        {draw(ids.filter((id) => !folded.includes(id)))}
+        {draw(ids.filter((id) => !folded.includes(id) && !more.includes(id)))}
         {folded.length > 0 && (
           <Fold
             label={i18next.t('settingsItems:options.render_quality.custom')}
@@ -250,6 +251,11 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             autoOpen={custom || (hl != null && folded.includes(hl))}
           >
             {draw(folded)}
+          </Fold>
+        )}
+        {more.length > 0 && (
+          <Fold label={t('scene.more')} autoOpen={hl != null && more.includes(hl)}>
+            {draw(more)}
           </Fold>
         )}
       </SetSection>

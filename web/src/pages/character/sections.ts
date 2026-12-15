@@ -32,7 +32,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),
   section('render', 'render/ground', ['rnd.dof']),
   section('render', 'render/weather', ['rnd.weather', 'rnd.weatherLevel']),
-  section('render', 'render/scene', ['scn.mode']),
+  section('render', 'render/scene', ['scn.mode', 'scn.motion', 'scn.motionAmount', 'scn.motionSpeed', 'scn.follow']),
   // SHOWN_WHEN keeps one framing's camera.
   section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustEdge']),
 ];
@@ -51,6 +51,12 @@ export const CUSTOM_FOLD: { section: SectionId; tier: string; rows: Readonly<Rec
     'rnd.scale': 'gpu', 'rnd.aa': 'gpu', 'rnd.detail': 'gpuSmall', 'rnd.texLimit': 'memory', 'rnd.bloom': 'gpuSmall', 'rnd.particles': 'gpuParticles', 'rnd.ground': 'memory',
     'rnd.lights': 'look', 'rnd.selfShadow': 'look', 'rnd.shadow': 'look', 'rnd.texture': null, 'rnd.sharpen': null,
   },
+};
+
+/** 场景运镜's 更多 fold: these rows of the section, drawn shut after its other rows. */
+export const MORE_FOLD: { section: SectionId; rows: readonly string[] } = {
+  section: 'render/scene',
+  rows: ['scn.motionAmount', 'scn.motionSpeed', 'scn.follow'],
 };
 
 /** Kept in the schema, the bridge and the renderer, but drawn nowhere and left out of the search. */
@@ -73,6 +79,8 @@ export const DROPDOWN_ROWS: ReadonlySet<string> = new Set(['rnd.aa', 'rnd.detail
 
 const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] === 'bust';
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
+// A room scene shows only with the 3D scene plug-in on and 场景模式 at a scene.
+const noScene = (saved: Readonly<Record<string, unknown>>) => saved['plugins.scene_studio'] !== true || saved['scn.mode'] !== 'box';
 
 /** Drawn only while `shown` holds for the saved values by web id. 半身 frames without 呼吸微动 or 自动近景. */
 export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
@@ -92,12 +100,16 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
   'rnd.bustEdge': bust,
 };
 
-/** 半身 always stays in place: these rows are drawn but take no change. */
+/** Drawn but taking no change: 半身 always stays in place; the scene camera rows need a room scene shown. */
 export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
   'beh.stay': bust,
+  'scn.motion': noScene,
+  'scn.motionAmount': noScene,
+  'scn.motionSpeed': noScene,
+  'scn.follow': noScene,
 };
 
-const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
+const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen', 'scn.motion', 'scn.motionAmount', 'scn.motionSpeed', 'scn.follow'] as const;
 
 export const rowDesc = (id: string): string | undefined =>
   (DESC_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowDesc.${id as (typeof DESC_ROWS)[number]}`) : undefined;

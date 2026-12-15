@@ -609,7 +609,8 @@ export interface Resources {
       "background": "切换全屏角色的背景",
       "interact": "保留当前装扮，可在动作列表中选择角色动作。",
       "requiresFull": "请先在行为设置中将活动范围改为全屏",
-      "failed": "{{what}}未完成：{{reason}}"
+      "failed": "{{what}}未完成：{{reason}}",
+      "more": "更多"
     },
     "panel": {
       "tabs": "角色页签"
@@ -728,6 +729,12 @@ export interface Resources {
         "particles": "显示外观和动作附带的粒子，不影响天气",
         "selfShadow": "让头发、衣服等在角色身上投下阴影",
         "lights": "用角色专属灯光补亮脸部和衣服"
+      },
+      "scn": {
+        "motion": "场景里镜头缓慢推近拉远，并轻轻跟随角色",
+        "motionAmount": "镜头推拉的距离，100% 为场景原本的幅度",
+        "motionSpeed": "镜头往返的快慢，100% 为场景原本的速度",
+        "follow": "角色移动时镜头跟上的程度，0 为不跟随"
       }
     },
     "rowTip": {
@@ -7061,7 +7068,11 @@ export interface Resources {
         "lights": "附加灯光"
       },
       "scn": {
-        "mode": "场景 展示台 背景 显示"
+        "mode": "场景 展示台 背景 显示",
+        "motion": "场景 运镜 镜头 推拉 移动",
+        "motionAmount": "场景 运镜 幅度 距离",
+        "motionSpeed": "场景 运镜 速度 快慢",
+        "follow": "场景 镜头 跟随 角色"
       },
       "about-you": "档案"
     },
@@ -8208,6 +8219,10 @@ export interface Resources {
       "scene_mode": "场景模式",
       "scene_id": "本地场景",
       "scene_parallax": "背景视差",
+      "scene_camera_motion": "场景运镜",
+      "scene_camera_motion_amount": "运镜幅度",
+      "scene_camera_motion_speed": "运镜速度",
+      "scene_camera_follow": "镜头跟随",
       "hide_on_screen_capture": "屏幕录制或共享时隐藏",
       "switch_title": "切换角色时显示标题动画",
       "interaction_preset": "主动交互频率",

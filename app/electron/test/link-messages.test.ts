@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type C3Message, decodeLine } from '../src/common/c3.ts';
+import { liveRenderPayload, stationsPayload } from '../src/common/camera-model.ts';
 import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { HostLink, type LinkOptions, type OfferedCapability } from '../src/main/renderer/link.ts';
@@ -26,7 +27,7 @@ function examples(prefix: 'avatar-to-companion' | 'companion-to-avatar', types: 
 
 const ALL_AVATAR = ['ack', 'actions', 'touch', 'presentation', 'drop', 'surfaces', 'opacity', 'layering', 'poses', 'capture', 'camera_gesture',
   'motion_overrides', 'play_chain', 'pass_through', 'render_live', 'camera_free', 'camera_track', 'camera_bust', 'camera_lens', 'photo',
-  'playback'];
+  'playback', 'stations'];
 /** index.ts's offers besides the surface ones. */
 const OFFERS: OfferedCapability[] = ['pass_through', ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS];
 const BASE = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'];
@@ -309,7 +310,7 @@ const withoutReq = (m: C3Message | undefined) => {
 
 test('outbound: every valid example of the eleven messages goes out as written', async () => {
   const touch = { value: { regions: false, pat: false, pinch: false, greet: false } };
-  await withLink({ offers: OFFERS, onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never },
+  await withLink({ offers: [...OFFERS, 'stations'], onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never },
     async (link, log) => {
       const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });
       const valid = examples('companion-to-avatar', OUTBOUND);
@@ -451,6 +452,30 @@ test('station: each example goes out as written when both sides list stations, i
       a.close();
     });
   }
+});
+
+test('set_render stations: the room camera motion settings go out when both sides list stations; else left out', async () => {
+  const motion = { scene_camera_motion: true, scene_camera_motion_amount: 0.5, scene_camera_motion_speed: 0.5, scene_camera_follow: 0.25 };
+  await withLink({ offers: ['render_live', 'stations'] }, async (link) => {
+    const a = await attach(link, { pid: 99, capabilities: ['ack', 'render_live', 'stations'] });
+    assert.ok(link.sendSetRender(liveRenderPayload(motion)));
+    assert.ok(link.sendSetRender(stationsPayload({ ...motion, scene_camera_motion: false })));
+    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'set_render').length === 2));
+    const [live, off] = a.got.filter((m) => m.type === 'set_render');
+    assert.deepEqual(live!.stations, { motion: true, amount: 0.5, speed: 0.5, follow: 0.25 });
+    assert.deepEqual(withoutReq(off!), { v: 1, type: 'set_render', stations: { motion: false, amount: 0.5, speed: 0.5, follow: 0.25 } });
+    a.close();
+  });
+  await withLink({ offers: ['render_live', 'stations'] }, async (link) => {
+    const a = await attach(link, { pid: 99, capabilities: ['ack', 'render_live'] });
+    assert.equal(link.sendSetRender(stationsPayload(motion)), false);
+    assert.ok(link.sendSetRender(liveRenderPayload(motion)));
+    assert.ok(await until(1, () => a.got.some((m) => m.type === 'set_render')));
+    const sent = a.got.find((m) => m.type === 'set_render')!;
+    assert.equal(sent.stations, undefined);
+    assert.ok(sent.light !== undefined);
+    a.close();
+  });
 });
 
 const FRAME = { type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' };

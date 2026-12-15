@@ -1059,7 +1059,7 @@ def is_bool(x):
 
 # A group is a scalar check or an object of optional field checks; ranges follow the launch table.
 # Yaw below -90 and the camera_free / camera_track / camera_bust / camera_lens fields are gated in check_capability;
-# so are dof and photo (photo).
+# so are dof and photo (photo), and stations (stations).
 SET_RENDER_GROUPS = {
     "camera": {"yaw": within(-180, 180), "pitch": within(-30, 30),
                "zoom": within(1, 4), "sway": is_bool, "closeup": is_bool, "live": is_bool, "track": one_of(CAMERA_TRACKS),
@@ -1071,6 +1071,9 @@ SET_RENDER_GROUPS = {
     "grounding": {"mode": one_of(GROUNDING_MODES)},
     "dof": {"mode": one_of(DOF_MODES)},
     "photo": {"active": is_bool, "aperture": within(1.4, 32), "focus": lambda x: x == "auto" or within(0.1, 10)(x)},
+    # Rule 60 (v31, `stations`): the room scene's camera motion, the settings scene_camera_motion, _amount, _speed and
+    # scene_camera_follow; motion false holds the camera still and drops the follow.
+    "stations": {"motion": is_bool, "amount": within(0, 2), "speed": within(0.25, 2), "follow": within(0, 1)},
 }
 # pipeline.render reports the values in effect, so only their types are checked.
 PIPELINE_RENDER_GROUPS = {
@@ -1376,6 +1379,8 @@ def check_capability(m, direction, caps):
         needs.append("camera_lens")
     if t == "set_render" and ("dof" in m or "photo" in m):
         needs.append("photo")
+    if t == "set_render" and "stations" in m:
+        needs.append("stations")
     return [f"{t} needs {n!r} in this side's hello.capabilities" for n in needs if n not in caps]
 
 

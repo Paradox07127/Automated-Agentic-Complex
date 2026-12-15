@@ -2,6 +2,8 @@
 // render settings, against a fake link.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { stationsPayload } from '../src/common/camera-model.ts';
+import { planSave } from '../src/common/settings.ts';
 import type { CommandResult } from '../src/main/renderer/link.ts';
 import { liveSaved } from '../src/main/renderer/saved.ts';
 
@@ -37,4 +39,15 @@ test('live render settings go as one set_render of the saved values; a failed or
   const none = setup({ link: false });
   none.saved.renderLive(['render_facing_mode']);
   assert.deepEqual([none.restarts(), none.log], [1, ['render live fallback keys=render_facing_mode why=not_sent']]);
+});
+
+test('the room camera motion settings save without a restart and go out live as set_render.stations', () => {
+  const changes = { scene_camera_motion: false, scene_camera_motion_amount: 0.5, scene_camera_motion_speed: 0.5, scene_camera_follow: 0.25 };
+  assert.deepEqual(planSave({}, null, changes, 'mac'), { write: changes, restart: 'none', effects: [{ kind: 'renderLive', keys: Object.keys(changes) }] });
+  const renders: Record<string, unknown>[] = [];
+  const link = { sendSetRender: (payload: Record<string, unknown>) => { renders.push(payload); return true; }, touchSettingsChanged: () => true };
+  liveSaved({ link, settings: () => changes, restartAvatar: () => assert.fail('restarted'), log: () => {} }).renderLive(Object.keys(changes));
+  assert.deepEqual(renders[0]!.stations, { motion: false, amount: 0.5, speed: 0.5, follow: 0.25 });
+  // Out of a slider's range reads as its default.
+  assert.deepEqual(stationsPayload({ scene_camera_motion_amount: 3, scene_camera_follow: -1 }), { stations: { motion: true, amount: 1, speed: 1, follow: 0.5 } });
 });

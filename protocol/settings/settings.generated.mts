@@ -148,6 +148,42 @@ export const SETTINGS = [
     "restart": "avatar"
   },
   {
+    "key": "scene_camera_motion",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none"
+  },
+  {
+    "key": "scene_camera_motion_amount",
+    "kind": "slider",
+    "min": 0,
+    "max": 1,
+    "step": 0.05,
+    "format": "percent",
+    "default": 1,
+    "restart": "none"
+  },
+  {
+    "key": "scene_camera_motion_speed",
+    "kind": "slider",
+    "min": 0.25,
+    "max": 2,
+    "step": 0.05,
+    "format": "percent",
+    "default": 1,
+    "restart": "none"
+  },
+  {
+    "key": "scene_camera_follow",
+    "kind": "slider",
+    "min": 0,
+    "max": 1,
+    "step": 0.05,
+    "format": "percent",
+    "default": 0.5,
+    "restart": "none"
+  },
+  {
     "key": "hide_on_screen_capture",
     "kind": "toggle",
     "default": true,

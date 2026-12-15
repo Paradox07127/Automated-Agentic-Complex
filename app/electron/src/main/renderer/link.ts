@@ -1666,7 +1666,7 @@ export class HostLink {
 
   /** The groups in `payload`; camera fields of a capability she does
    *  not list are left out and `yaw` is clamped to [-90, 90] without `camera_free`; `dof`, `photo` are left
-   *  out without theirs. `onResult` as command's. */
+   *  out without theirs, and `stations` without `stations` (false when no group is left). `onResult` as command's. */
   sendSetRender(payload: Record<string, unknown>, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('render_live');
     if (c === null) return false;
@@ -1690,6 +1690,10 @@ export class HostLink {
     if (!this.both(c, 'photo')) {
       delete m.dof;
       delete m.photo;
+    }
+    if (!this.both(c, 'stations')) {
+      delete m.stations;
+      if (!Object.keys(m).some((k) => k !== 'v' && k !== 'type')) return false;
     }
     return this.command(c, m, onResult);
   }
