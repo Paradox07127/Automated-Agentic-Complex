@@ -370,11 +370,42 @@ enum Browser {
     static let all = [safari, chrome]
 
     /// With `ask`, shows the Automation prompt for that browser while the decision is still open; waits for the answer.
+    /// Without it, a browser that does not answer in 2 s reads as one that is not running: a hung app never answers,
+    /// and the op this runs in would never return.
     static func permission(_ appId: String, ask: Bool) -> OSStatus {
-        let target = NSAppleEventDescriptor(bundleIdentifier: appId)
-        return withExtendedLifetime(target) {
-            AEDeterminePermissionToAutomateTarget(target.aeDesc, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
+        let determine: () -> OSStatus = {
+            let target = NSAppleEventDescriptor(bundleIdentifier: appId)
+            return withExtendedLifetime(target) {
+                AEDeterminePermissionToAutomateTarget(target.aeDesc, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
+            }
         }
+        return ask ? determine() : bounded(appId, seconds: 2, determine) ?? OSStatus(procNotFound)
+    }
+
+    private static let pendingLock = NSLock()
+    private static var pending = Set<String>()
+
+    /// `read`'s answer, or nil when it does not come within `seconds`. While a read of `key` is still out, none is
+    /// started and the answer is nil at once, so one hung app holds one thread.
+    static func bounded<T>(_ key: String, seconds: Double, _ read: @escaping () -> T) -> T? {
+        pendingLock.lock()
+        let free = pending.insert(key).inserted
+        pendingLock.unlock()
+        guard free else { return nil }
+        let done = DispatchSemaphore(value: 0)
+        var answer: T?
+        DispatchQueue.global().async {
+            let value = read()
+            pendingLock.lock()
+            answer = value
+            pending.remove(key)
+            pendingLock.unlock()
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + seconds) == .success else { return nil }
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        return answer
     }
 
     /// browser.front_tab's error code for a permission reading, nil when granted.

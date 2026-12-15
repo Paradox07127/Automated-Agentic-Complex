@@ -48,6 +48,22 @@ final class PermissionsTests: XCTestCase {
         }
     }
 
+    func testAnAppThatDoesNotAnswerIsReadOnceAndToldAsNoAnswer() {
+        let release = DispatchSemaphore(value: 0), started = DispatchSemaphore(value: 0)
+        var reads = 0
+        let hung: () -> Int = { reads += 1; started.signal(); release.wait(); return 7 }
+        let began = Date()
+        XCTAssertNil(Browser.bounded("hung.app", seconds: 0.2, hung))
+        XCTAssertEqual(started.wait(timeout: .now() + 1), .success)
+        XCTAssertNil(Browser.bounded("hung.app", seconds: 0.2, hung), "its first read is still out: no second one piles up")
+        XCTAssertLessThan(Date().timeIntervalSince(began), 1)
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(Browser.bounded("other.app", seconds: 0.2) { 3 }, 3)
+        release.signal()
+        for _ in 0..<50 where Browser.bounded("hung.app", seconds: 0.2, { 9 }) != 9 { usleep(20_000) }
+        XCTAssertEqual(Browser.bounded("hung.app", seconds: 0.2) { 9 }, 9, "it answered: it is read again")
+    }
+
     func testTheFrontTabFailureNamesAnUndecidedGrantApartFromARefusedOne() {
         XCTAssertNil(Browser.failure(OSStatus(noErr)))
         XCTAssertEqual(Browser.failure(OSStatus(errAEEventWouldRequireUserConsent)), "automation_undetermined")
