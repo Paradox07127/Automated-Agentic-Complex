@@ -23,8 +23,11 @@ final class ControlSnapshots: @unchecked Sendable {
 
     struct Snapshot {
         let target: ControlTarget
-        let elements: [String: AXUIElement]
+        var elements: [String: AXUIElement]
+        let lines: [TreeLine]
         let at: TimeInterval
+        /// An action ended it: its elements are gone, its lines stay for a diff.
+        var ended = false
     }
 
     private let lock = NSLock()
@@ -34,46 +37,92 @@ final class ControlSnapshots: @unchecked Sendable {
 
     init(prefix: String = String(UInt32.random(in: 1...UInt32.max), radix: 36)) { self.prefix = prefix }
 
-    func add(_ target: ControlTarget, _ elements: [String: AXUIElement], now: TimeInterval) -> String {
+    func add(_ target: ControlTarget, _ elements: [String: AXUIElement], lines: [TreeLine], now: TimeInterval) -> String {
         lock.withLock {
             kept = kept.filter { now - $0.value.at < Self.lifetime }
             if kept.count >= C12Ops.Limits.controlObserveSnapshotsKept, let oldest = kept.min(by: { $0.value.at < $1.value.at })?.key { kept[oldest] = nil }
             counter += 1
             let id = "o-\(prefix)-\(counter)"
-            kept[id] = Snapshot(target: target, elements: elements, at: now)
+            kept[id] = Snapshot(target: target, elements: elements, lines: lines, at: now)
             return id
         }
     }
 
     func find(_ id: String, now: TimeInterval) -> Snapshot? {
         lock.withLock {
-            guard let found = kept[id], now >= found.at, now - found.at < Self.lifetime else { return nil }
+            guard let found = kept[id], !found.ended, now >= found.at, now - found.at < Self.lifetime else { return nil }
             return found
         }
     }
 
-    func invalidate() { lock.withLock { kept.removeAll() } }
+    /// The lines of snapshot `id` when it is of the same window as `target`, ended or not.
+    func lines(_ id: String, of target: ControlTarget, now: TimeInterval) -> [TreeLine]? {
+        lock.withLock {
+            guard let found = kept[id], found.target.pid == target.pid, found.target.windowId == target.windowId,
+                  now >= found.at, now - found.at < Self.lifetime else { return nil }
+            return found.lines
+        }
+    }
+
+    func invalidate() {
+        lock.withLock {
+            for id in kept.keys {
+                kept[id]?.elements = [:]
+                kept[id]?.ended = true
+            }
+        }
+    }
 }
 
-/// The `max_text_scalars` budget across one observation, with caps per field.
-struct ControlTextBudget {
-    private(set) var left: Int
-    private(set) var clipped = false
+/// Electron apps and Chromium browsers build their full AX tree only once told that an assistive app reads them: Electron
+/// through `AXManualAccessibility`, the browsers through `AXEnhancedUserInterface`. Each process is told once and never
+/// told back.
+enum AccessibilitySwitch {
+    enum Kind: Equatable { case electron, browser, other }
 
-    init(_ scalars: Int) { left = scalars }
+    /// How long a process takes to build its tree once told.
+    static let settleSeconds: TimeInterval = 2.2
+    static let browserIds: Set<String> = ["com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary",
+                                          "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser",
+                                          "com.vivaldi.Vivaldi", "com.operasoftware.Opera", "org.chromium.Chromium"]
+    private struct Seen {
+        let launched: Double
+        let kind: Kind
+        var written = false
+    }
 
-    mutating func take(_ text: String, most: Int) -> String {
-        let room = max(0, min(most, left))
-        let scalars = text.unicodeScalars
-        guard scalars.count > room else {
-            left -= scalars.count
-            return text
+    private static let lock = NSLock()
+    private static var seen: [Int32: Seen] = [:]
+
+    static func kind(bundleId: String?, bundleURL: URL?) -> Kind {
+        if let bundleId, browserIds.contains(bundleId) { return .browser }
+        guard let bundleURL else { return .other }
+        let framework = bundleURL.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path
+        return FileManager.default.fileExists(atPath: framework) ? .electron : .other
+    }
+
+    /// Tells `pid` when it is an Electron app, or a browser and `browsers` is set, and no call told it yet; true when this
+    /// call told it and the process took it.
+    static func turnOn(_ pid: Int32, browsers: Bool) -> Bool {
+        let app = NSRunningApplication(processIdentifier: pid)
+        let launched = app?.launchDate?.timeIntervalSince1970 ?? 0
+        let kind: Kind? = lock.withLock {
+            var entry = seen[pid].flatMap { $0.launched == launched ? $0 : nil }
+                ?? Seen(launched: launched, kind: kind(bundleId: app?.bundleIdentifier, bundleURL: app?.bundleURL))
+            defer { seen[pid] = entry }
+            guard !entry.written, entry.kind == .electron || (entry.kind == .browser && browsers) else { return nil }
+            entry.written = true
+            return entry.kind
         }
-        clipped = true
-        left -= room
-        var kept = String.UnicodeScalarView()
-        kept.append(contentsOf: scalars.prefix(room))
-        return String(kept)
+        guard let kind else { return false }
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, AX.text)
+        let attribute = (kind == .electron ? "AXManualAccessibility" : "AXEnhancedUserInterface") as CFString
+        guard AXUIElementSetAttributeValue(element, attribute, kCFBooleanTrue) == .success else { return false }
+        guard kind == .browser else { return true }
+        // A browser may answer success and leave the switch off.
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute, &value) == .success && (value as? Bool) == true
     }
 }
 
@@ -128,7 +177,14 @@ enum Control {
     static let actionGap = TimeInterval(C12Ops.Limits.controlActGapMs) / 1000
     /// The walk's own limit, under the op's 5 s with a capture after it.
     static let walkSeconds = TimeInterval(C12Ops.Limits.controlObserveWalkMs) / 1000
-    private static let valueRoles: Set<String> = ["AXStaticText", "AXTextField", "AXTextArea"]
+    /// A process younger than `youngSeconds` may take `youngWait` to answer its first AX message.
+    static let youngSeconds: TimeInterval = 10
+    static let youngWait: Float = 0.75
+    /// The reads of the focus, the selection and the element under the pointer, after the walk.
+    static let afterSeconds: TimeInterval = 0.25
+    static let lineText = TreeText(names: true, titleScalars: C12Ops.Limits.controlObserveTitleScalars,
+                                   valueScalars: C12Ops.Limits.controlObserveValueScalars)
+    private static let pressActions: Set<String> = [kAXPressAction, kAXConfirmAction, kAXPickAction]
     /// One action at a time, at least `actionGap` apart, in system uptime.
     private static let acting = NSLock()
     private static var lastAction: TimeInterval = 0
@@ -166,53 +222,63 @@ enum Control {
             return fail("window_gone", "that process has no such window on screen")
         }
         guard !secureInputOn() else { return secureInput }
-        guard !AX.skipped(pid) else { return AX.timeout(AX.probe) }
-        let maxElements = JSON.int(params["max_elements"]) ?? C12Ops.Limits.controlObserveMaxElements
-        let workLimit = maxElements > Int.max - 48 ? Int.max : maxElements + 48
-        let reader = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(walkSeconds))
-        guard let window = axWindow(reader, target) else {
-            return reader.timedOut ? AX.timeout(AX.probe) : fail("window_gone", "no AX window of the app matches that window")
-        }
-        var budget = ControlTextBudget(JSON.int(params["max_text_scalars"]) ?? C12Ops.Limits.controlObserveMaxTextScalars)
-        var elements: [[String: Any]] = [], refs: [String: AXUIElement] = [:], work = [window], head = 0
-        var seen: Set<CFHashCode> = []
-        while head < work.count, elements.count < maxElements, !reader.expired, !cancelled() {
-            let node = work[head]
-            head += 1
-            guard seen.insert(CFHash(node)).inserted else { continue }
-            let v = reader.attributes(node, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
-                                             kAXHiddenAttribute, kAXEnabledAttribute, kAXPositionAttribute, kAXSizeAttribute])
-            let title = v[2] as? String, description = v[3] as? String
-            guard let role = v[0] as? String, !AXRules.isSecure(role: role, subrole: v[1] as? String, title: title, description: description),
-                  (v[4] as? Bool) != true else { continue }
-            let frame = AXReader.rect(v[6], v[7])
-            if let frame, !frame.isEmpty, !target.bounds.intersects(frame) { continue }
-            let id = "e\(elements.count)"
-            var item: [String: Any] = ["element_id": id, "role": role, "native_role": role, "enabled": (v[5] as? Bool) ?? true]
-            if text {
-                item["title"] = budget.take(title ?? description ?? "", most: C12Ops.Limits.controlObserveTitleScalars)
-                if valueRoles.contains(role) {
-                    let value = reader.string(node, role == "AXTextArea" ? kAXVisibleTextAttribute : kAXValueAttribute)
-                    item["value"] = budget.take(value ?? "", most: C12Ops.Limits.controlObserveValueScalars)
-                }
-            }
-            if let frame { item["bounds"] = rectJSON(frame.offsetBy(dx: -target.bounds.minX, dy: -target.bounds.minY)) }
-            var actions: CFArray?
-            _ = AXUIElementCopyActionNames(node, &actions)
-            item["actions"] = ((actions as? [String]) ?? []).filter { $0 == kAXPressAction }
-            elements.append(item)
-            refs[id] = node
-            let room = min(80, workLimit - work.count)
-            if room > 0 {
-                work += reader.elements(node, kAXVisibleChildrenAttribute, offset: 0, limit: room)
-                    ?? reader.elements(node, kAXChildrenAttribute, offset: 0, limit: room) ?? []
+        if AccessibilitySwitch.turnOn(pid, browsers: true) {
+            let until = Date().addingTimeInterval(AccessibilitySwitch.settleSeconds)
+            while Date() < until {
+                if cancelled() { return cancelledOutcome }
+                Thread.sleep(forTimeInterval: min(0.05, max(0, until.timeIntervalSinceNow)))
             }
         }
-        if reader.timedOut { return AX.timeout(AX.probe) }
+        let young = target.launchedAt > 0 && now - target.launchedAt < youngSeconds
+        let deadline = Date().addingTimeInterval(walkSeconds + (young ? TimeInterval(youngWait) : 0))
+        let first = AXReader(pid: pid, limit: young ? youngWait : AX.probe, deadline: deadline)
+        guard let window = axWindow(first, target) else {
+            return first.timedOut ? AX.timeout(young ? youngWait : AX.probe) : fail("window_gone", "no AX window of the app matches that window")
+        }
+        var reader = AXReader(pid: pid, limit: AX.probe, deadline: deadline)
+        var skipped = false, visited: Set<CFHashCode> = [], shown = lineText
+        shown.names = text
+        let walked = WindowTree.walk(window, read: { element -> (node: TreeNode, children: [AXUIElement])? in
+            guard visited.insert(CFHash(element)).inserted else { return nil }
+            var item = WindowTree.node(element, reader).flatMap { keeps($0.node, in: target) ? $0 : nil }
+            item?.node.actions = actions(actionNames(element, reader))
+            // A subtree that timed out is left out; the walk goes on with a reader of its own.
+            if reader.timedOut {
+                skipped = true
+                reader = AXReader(pid: pid, limit: AX.probe, deadline: deadline)
+                return nil
+            }
+            return item
+        }, maxLines: C12Ops.Limits.controlObserveMaxLines, maxScalars: C12Ops.Limits.controlObserveMaxScalars,
+           text: shown, stop: { reader.expired || cancelled() })
         if cancelled() { return cancelledOutcome }
-        var result: [String: Any] = ["target": target.json, "elements": elements,
-                                     "truncated": head < work.count || work.count >= workLimit || reader.expired,
-                                     "text_truncated": budget.clipped]
+        if walked.lines.isEmpty && skipped { return AX.timeout(AX.probe) }
+        let after = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(afterSeconds))
+        let ids = walked.ids
+        let parent = { (element: AXUIElement) in after.element(element, kAXParentAttribute) }
+        let focus = after.element(after.app(), kAXFocusedUIElementAttribute)
+        let focused = line(of: focus, in: ids, parent: parent)
+        let mouse = CGEvent(source: nil)?.location
+        var pointer: Int?
+        if let mouse, over(mouse, Windows.onScreen(titles: false), target: target) {
+            let app = after.app()
+            AXUIElementSetMessagingTimeout(app, AX.probe)
+            var hit: AXUIElement?
+            if after.note(AXUIElementCopyElementAtPosition(app, Float(mouse.x), Float(mouse.y), &hit)) {
+                pointer = line(of: hit, in: ids, parent: parent)
+            }
+        }
+        var selected: String?
+        if text, focused != nil, let focus {
+            let v = after.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
+            if !AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String),
+               let chosen = after.string(focus, kAXSelectedTextAttribute), !chosen.isEmpty {
+                selected = WindowTree.cut(chosen, C12Ops.Limits.controlObserveSelectedTextScalars)
+            }
+        }
+        let previous = (params["previous"] as? String).flatMap { snapshots.lines($0, of: target, now: now) }
+        var result = answer(walked, skipped: skipped, target: target, previous: previous, focused: focused, pointer: pointer)
+        result["selected_text"] = JSON.optional(selected)
         if image {
             switch Capture.windowImage(target.windowId, cancelled: cancelled) {
             case let .failure(failure):
@@ -231,8 +297,74 @@ enum Control {
                                    "data": encoded.data.base64EncodedString()]
             }
         }
-        result["snapshot_id"] = snapshots.add(target, refs, now: now)
+        let refs = Dictionary(uniqueKeysWithValues: walked.nodes.enumerated().map { (String($0.offset), $0.element.element) })
+        result["snapshot_id"] = snapshots.add(target, refs, lines: walked.lines, now: now)
         return .success(result)
+    }
+
+    /// What an observation answers of its walk, apart from the snapshot id, the selection and the image: the whole tree,
+    /// or against `previous` (the lines of an earlier snapshot of the window) only the changed lines.
+    static func answer<Node>(_ walked: TreeWalk<Node>, skipped: Bool, target: ControlTarget, previous: [TreeLine]?, focused: Int?,
+                             pointer: Int?) -> [String: Any] {
+        let truncated = walked.truncated || skipped
+        let changed = WindowTree.changes(walked.lines, against: previous, truncated: truncated)
+        return ["target": target.json, "tree": (changed ?? walked.lines.map(\.text)).joined(separator: "\n"),
+                "mode": changed == nil ? "full" : "diff", "lines": walked.lines.count, "truncated": truncated,
+                "elements": elements(walked.nodes.map(\.node), in: target),
+                "focused": JSON.optional(focused.map(String.init)), "pointer": JSON.optional(pointer.map(String.init))]
+    }
+
+    /// One entry per line that has a frame or an action, its frame in the window's coordinates; the line number is its id.
+    static func elements(_ nodes: [TreeNode], in target: ControlTarget) -> [[String: Any]] {
+        nodes.enumerated().compactMap { id, node in
+            guard node.frame != nil || !node.actions.isEmpty else { return nil }
+            var item: [String: Any] = ["element_id": String(id), "role": node.role, "native_role": node.role, "enabled": !node.disabled,
+                                       "actions": node.actions]
+            if let frame = node.frame { item["bounds"] = rectJSON(frame.offsetBy(dx: -target.bounds.minX, dy: -target.bounds.minY)) }
+            return item
+        }
+    }
+
+    /// Password controls and elements wholly outside the window are left out with what is under them.
+    static func keeps(_ node: TreeNode, in target: ControlTarget) -> Bool {
+        guard !node.secure else { return false }
+        guard let frame = node.frame, !frame.isEmpty else { return true }
+        return target.bounds.intersects(frame)
+    }
+
+    /// The protocol's actions of an element with these AX actions: `AXPress` when one of them presses it, and `AXShowMenu`.
+    static func actions(_ names: [String]) -> [String] {
+        var out: [String] = []
+        if names.contains(where: pressActions.contains) { out.append(kAXPressAction) }
+        if names.contains(kAXShowMenuAction) { out.append(kAXShowMenuAction) }
+        return out
+    }
+
+    /// What `press` performs: the element's first action that presses it.
+    static func pressAction(_ names: [String]) -> String? { names.first(where: pressActions.contains) }
+
+    private static func actionNames(_ element: AXUIElement, _ reader: AXReader) -> [String] {
+        guard !reader.expired else { return [] }
+        var names: CFArray?
+        guard reader.note(AXUIElementCopyActionNames(element, &names)) else { return [] }
+        return (names as? [String]) ?? []
+    }
+
+    /// The line of `start` or of its nearest ancestor that has one.
+    static func line<Node: Hashable>(of start: Node?, in ids: [Node: Int], parent: (Node) -> Node?) -> Int? {
+        var node = start
+        for _ in 0..<64 {
+            guard let current = node else { return nil }
+            if let id = ids[current] { return id }
+            node = parent(current)
+        }
+        return nil
+    }
+
+    /// The point is on the window: the front normal window there is the target's. Windows above the normal level (menus,
+    /// the Dock, her own) do not count.
+    static func over(_ point: CGPoint, _ windows: [Windows.Window], target: ControlTarget) -> Bool {
+        windows.first { $0.layer == 0 && $0.alpha > 0 && $0.bounds.contains(point) }?.id == target.windowId
     }
 
     /// The checks `control.act` makes on its params alone, before any AX call; nil when they pass.
@@ -310,10 +442,13 @@ enum Control {
         switch action {
         case "press":
             guard let element else { return fail("element_required", "press needs an element_id from the snapshot") }
+            AXUIElementSetMessagingTimeout(element, 0.15)
+            var names: CFArray?
+            _ = AXUIElementCopyActionNames(element, &names)
+            let name = pressAction((names as? [String]) ?? []) ?? kAXPressAction
             return perform(request) {
-                AXUIElementSetMessagingTimeout(element, 0.15)
-                guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else {
-                    return fail("action_refused", "the element did not take AXPress")
+                guard AXUIElementPerformAction(element, name as CFString) == .success else {
+                    return fail("action_refused", "the element did not take \(name)")
                 }
                 return .success(["effect": "unverifiable"])
             }

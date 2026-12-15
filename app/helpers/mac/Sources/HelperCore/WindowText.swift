@@ -154,6 +154,8 @@ enum WindowText {
         guard AX.trusted else { return AX.denied }
         guard let pid = AX.livePid(params["pid"]) else { return AX.gone }
         guard !AX.skipped(pid) else { return AX.timeout(AX.text) }
+        // Electron's switch only: the browsers' one slows heavy pages and makes window moves animate.
+        _ = AccessibilitySwitch.turnOn(pid, browsers: false)
         let focusedLevel = params["level"] as? String == "focused"
         let maxNodes = JSON.int(params["max_nodes"]) ?? C12Ops.Limits.axWindowTextMaxNodes
         let maxScalars = JSON.int(params["max_scalars"])

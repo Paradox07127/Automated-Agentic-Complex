@@ -20,8 +20,36 @@ struct TreeNode {
     var expanded: Bool? = nil
     /// Set when only part of the children are on screen; the walk gets only those.
     var shown: TreeRange? = nil
+    /// In CG global points; nil when the app gives none or a non-finite one.
+    var frame: CGRect? = nil
+    /// The protocol's actions (`control.observe` reads them; `ax.window_tree` does not).
+    var actions: [String] = []
 
     var secure: Bool { AXRules.isSecure(role: role, subrole: subrole, title: title, description: description) }
+}
+
+/// What a line shows of an element's text: its title, description and value cut to these many scalars, or none of them.
+struct TreeText {
+    var names = true
+    var titleScalars = Int.max
+    var valueScalars = C12Ops.Limits.axWindowTreeValueScalars
+}
+
+/// A walk's lines, and the element each line is of and what that element gave.
+struct TreeWalk<Node> {
+    var lines: [TreeLine] = []
+    var nodes: [(element: Node, node: TreeNode)] = []
+    var truncated = false
+    var secure = false
+}
+
+extension TreeWalk where Node: Hashable {
+    /// The line number of each element that has a line.
+    var ids: [Node: Int] {
+        var ids: [Node: Int] = [:]
+        for (id, entry) in nodes.enumerated() where ids[entry.element] == nil { ids[entry.element] = id }
+        return ids
+    }
 }
 
 /// One line of a tree: `head` is the role and the title, `tail` the value, the description and the states.
@@ -50,7 +78,8 @@ enum WindowTree {
     private static let foldRoles: Set<String> = ["AXGroup", "AXUnknown", "AXLayoutArea", "AXLayoutItem", "AXSplitGroup"]
     private static let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                      kAXHiddenAttribute, kAXSelectedAttribute, kAXEnabledAttribute, kAXExpandedAttribute,
-                                     kAXVisibleRowsAttribute, kAXRowsAttribute, kAXVisibleChildrenAttribute, kAXChildrenAttribute]
+                                     kAXVisibleRowsAttribute, kAXRowsAttribute, kAXVisibleChildrenAttribute, kAXChildrenAttribute,
+                                     kAXPositionAttribute, kAXSizeAttribute]
 
     private struct Version {
         let id: String
@@ -83,16 +112,15 @@ enum WindowTree {
         return TreeRange(first: start + 1, last: min(start + shown, total), total: total)
     }
 
-    static func describe(_ node: TreeNode) -> (head: String, tail: String) {
-        let title = present(node.title), description = present(node.description)
+    static func describe(_ node: TreeNode, text: TreeText = TreeText()) -> (head: String, tail: String) {
+        let title = text.names ? present(node.title) : nil, description = text.names ? present(node.description) : nil
         var head = roleName(node.role)
-        if let label = title ?? description { head += " " + flat(label) }
+        if let label = title ?? description { head += " " + flat(cut(label, text.titleScalars)) }
         var tail = ""
-        if !node.secure, valueRoles.contains(node.role), let value = present(node.value) {
-            let shown = value.unicodeScalars.prefix(C12Ops.Limits.axWindowTreeValueScalars)
-            tail += ", Value: " + flat(String(String.UnicodeScalarView(shown)))
+        if text.names, !node.secure, valueRoles.contains(node.role), let value = present(node.value) {
+            tail += ", Value: " + flat(cut(value, text.valueScalars))
         }
-        if title != nil, let description, description != title { tail += ", Description: " + flat(description) }
+        if title != nil, let description, description != title { tail += ", Description: " + flat(cut(description, text.titleScalars)) }
         if node.selected { tail += " (selected)" }
         if node.disabled { tail += " (disabled)" }
         if let expanded = node.expanded { tail += expanded ? " (expanded)" : " (collapsed)" }
@@ -101,6 +129,11 @@ enum WindowTree {
     }
 
     private static func present(_ text: String?) -> String? { text.flatMap { $0.isEmpty ? nil : $0 } }
+
+    static func cut(_ text: String, _ most: Int) -> String {
+        let scalars = text.unicodeScalars
+        return scalars.count > most ? String(String.UnicodeScalarView(scalars.prefix(most))) : text
+    }
 
     /// One line per element: line breaks are written as `\n`, tabs as spaces.
     private static func flat(_ text: String) -> String {
@@ -117,12 +150,12 @@ enum WindowTree {
     /// Preorder from `root`. `read` gives a node and the children to walk, nil for one to leave out with what is under it;
     /// `stop` is checked before each read. A line that does not fit `maxScalars` (each line with its newline) is left out.
     static func walk<Node>(_ root: Node, read: (Node) -> (node: TreeNode, children: [Node])?, maxLines: Int, maxScalars: Int,
-                           stop: () -> Bool) -> (lines: [TreeLine], truncated: Bool, secure: Bool) {
-        var lines: [TreeLine] = [], scalars = 0, truncated = false, secure = false
+                           text: TreeText = TreeText(), stop: () -> Bool) -> TreeWalk<Node> {
+        var walked = TreeWalk<Node>(), scalars = 0
         var stack: [(node: Node, depth: Int)] = [(root, 0)]
         while let entry = stack.popLast() {
-            if stop() || lines.count >= maxLines {
-                truncated = true
+            if stop() || walked.lines.count >= maxLines {
+                walked.truncated = true
                 break
             }
             guard let item = read(entry.node) else { continue }
@@ -130,19 +163,20 @@ enum WindowTree {
                 stack.append((item.children[0], entry.depth))
                 continue
             }
-            let (head, tail) = describe(item.node)
-            let line = TreeLine(depth: entry.depth, id: lines.count, head: head, tail: tail)
+            let (head, tail) = describe(item.node, text: text)
+            let line = TreeLine(depth: entry.depth, id: walked.lines.count, head: head, tail: tail)
             let cost = line.text.unicodeScalars.count + 1
             guard scalars + cost <= maxScalars else {
-                truncated = true
+                walked.truncated = true
                 break
             }
             scalars += cost
-            secure = secure || item.node.secure
-            lines.append(line)
+            walked.secure = walked.secure || item.node.secure
+            walked.lines.append(line)
+            walked.nodes.append((entry.node, item.node))
             stack.append(contentsOf: item.children.reversed().map { ($0, entry.depth + 1) })
         }
-        return (lines, truncated, secure)
+        return walked
     }
 
     // MARK: diff
@@ -206,8 +240,14 @@ enum WindowTree {
 
     // MARK: the op
 
-    /// The answer for a walked window, kept as a new version; against `previous` when it is a kept version of `window` and
-    /// this walk was not truncated, whose unread lines a diff would give as removed.
+    /// The changed lines against `old`; nil for the whole text when there is no `old` or this walk was truncated, whose
+    /// unread lines a diff would give as removed.
+    static func changes(_ lines: [TreeLine], against old: [TreeLine]?, truncated: Bool) -> [String]? {
+        guard let old, !truncated else { return nil }
+        return diff(old, lines)
+    }
+
+    /// The answer for a walked window, kept as a new version; against `previous` when it is a kept version of `window`.
     static func answer(lines: [TreeLine], truncated: Bool, secure: Bool, window: String, previous: String?) -> [String: Any] {
         let (id, old) = lock.withLock { () -> (String, [TreeLine]?) in
             made += 1
@@ -218,9 +258,9 @@ enum WindowTree {
             return (id, old)
         }
         var mode = "full", text = lines.map(\.text)
-        if let old, !truncated {
-            text = diff(old, lines)
-            mode = text.isEmpty ? "no_change" : "diff"
+        if let changed = changes(lines, against: old, truncated: truncated) {
+            text = changed
+            mode = changed.isEmpty ? "no_change" : "diff"
         }
         return ["matched": true, "tree_id": id, "mode": mode, "text": text.joined(separator: "\n"), "lines": lines.count,
                 "truncated": truncated, "secure": secure]
@@ -268,11 +308,12 @@ enum WindowTree {
     }
 
     /// Nil for a hidden or role-less element. A secure one's value is never read.
-    private static func node(_ element: AXUIElement, _ reader: AXReader) -> (node: TreeNode, children: [AXUIElement])? {
+    static func node(_ element: AXUIElement, _ reader: AXReader) -> (node: TreeNode, children: [AXUIElement])? {
         let v = reader.attributes(element, attributes)
         guard (v[4] as? Bool) != true, let role = v[0] as? String else { return nil }
         var node = TreeNode(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                            selected: (v[5] as? Bool) == true, disabled: (v[6] as? Bool) == false, expanded: v[7] as? Bool)
+                            selected: (v[5] as? Bool) == true, disabled: (v[6] as? Bool) == false, expanded: v[7] as? Bool,
+                            frame: AXReader.rect(v[12], v[13]))
         let (all, visible) = items(rows: v[9] as? [AXUIElement], visibleRows: v[8] as? [AXUIElement],
                                    children: v[11] as? [AXUIElement], visibleChildren: v[10] as? [AXUIElement])
         if let visible, let head = visible.first {

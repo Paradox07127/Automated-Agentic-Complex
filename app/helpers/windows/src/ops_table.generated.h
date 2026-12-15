@@ -73,7 +73,7 @@ inline const std::vector<Op>& ops() {
         {"speech.fetch", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {}, {}},
         {"ptt.register", Platforms::both, {{"combo", "str+"}}, {}, {}},
         {"ptt.unregister", Platforms::both, {}, {}, {}},
-        {"control.observe", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}}, {{"include_text", "bool"}, {"include_image", "bool"}, {"max_elements", "int+"}, {"max_text_scalars", "int+"}}, {}},
+        {"control.observe", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}}, {{"include_text", "bool"}, {"include_image", "bool"}, {"previous", "str+"}}, {}},
         {"control.act", Platforms::both, {{"snapshot_id", "str+"}, {"action", "enum(press|set_value|type|click|scroll)"}}, {{"element_id", "str+"}, {"text", "str"}, {"x", "num"}, {"y", "num"}, {"delta_y", "int"}}, {}},
         {"control.read", Platforms::both, {{"snapshot_id", "str+"}, {"element_id", "str+"}}, {}, {}},
         {"control.listen", Platforms::both, {{"endpoint", "str+"}}, {}, {}},
@@ -135,8 +135,9 @@ constexpr size_t ax_window_text_focused_max_scalars = 2000;
 constexpr size_t ax_window_tree_max_lines = 800;
 constexpr size_t ax_window_tree_max_scalars = 32000;
 constexpr size_t ax_window_tree_value_scalars = 500;
-constexpr size_t control_observe_max_elements = 80;
-constexpr size_t control_observe_max_text_scalars = 4000;
+constexpr size_t control_observe_max_lines = 600;
+constexpr size_t control_observe_max_scalars = 12000;
+constexpr size_t control_observe_selected_text_scalars = 500;
 constexpr size_t control_observe_title_scalars = 256;
 constexpr size_t control_observe_value_scalars = 512;
 constexpr size_t control_observe_snapshot_lifetime_ms = 15000;

@@ -1,30 +1,73 @@
-// The pure parts of the control ops: snapshots and their lifetime, the text budget, the params checks of control.act,
-// the events click and scroll post (recorded, never posted), control.listen's path, line and peer checks, and
-// a watch's events waiting for its answer. Opens no window and sends no input.
+// The pure parts of the control ops: snapshots and their lifetime, an observation's lines, elements, limits, diff, focus
+// and pointer over a made-up window, what counts as pressable, which apps get an accessibility switch, the params checks
+// of control.act, the events click and scroll post (recorded, never posted), control.listen's path, line and peer checks,
+// and a watch's events waiting for its answer. Opens no window and sends no input.
 import ApplicationServices
 import CoreGraphics
 import Darwin
 @testable import HelperCore
 import XCTest
 
+/// An element of a made-up window, walked the way `control.observe` walks one.
+private final class Fake: Hashable {
+    let node: TreeNode
+    let children: [Fake]
+    private(set) weak var parent: Fake?
+
+    init(_ node: TreeNode, _ children: [Fake] = []) {
+        self.node = node
+        self.children = children
+        for child in children { child.parent = self }
+    }
+
+    static func == (a: Fake, b: Fake) -> Bool { a === b }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
 final class ControlTests: XCTestCase {
     private let target = ControlTarget(pid: 42, appId: "com.example.app", windowId: 7,
                                        bounds: CGRect(x: 100, y: 50, width: 300, height: 200), launchedAt: 1)
     private let element = AXUIElementCreateApplication(42)
 
+    private func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat = 40, _ height: CGFloat = 20) -> CGRect {
+        CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// The window frame of `target`, holding `children`.
+    private func window(_ children: [Fake]) -> Fake {
+        Fake(TreeNode(role: "AXWindow", title: "notes.txt", frame: target.bounds), children)
+    }
+
+    private func walk(_ root: Fake, maxLines: Int = C12Ops.Limits.controlObserveMaxLines,
+                      maxScalars: Int = C12Ops.Limits.controlObserveMaxScalars, names: Bool = true) -> TreeWalk<Fake> {
+        var text = Control.lineText
+        text.names = names
+        return WindowTree.walk(root, read: { Control.keeps($0.node, in: self.target) ? ($0.node, $0.children) : nil },
+                               maxLines: maxLines, maxScalars: maxScalars, text: text, stop: { false })
+    }
+
+    private func answer(_ walked: TreeWalk<Fake>, skipped: Bool = false, previous: [TreeLine]? = nil, focused: Int? = nil,
+                        pointer: Int? = nil) -> [String: Any] {
+        Control.answer(walked, skipped: skipped, target: target, previous: previous, focused: focused, pointer: pointer)
+    }
+
+    private func ids(_ answer: [String: Any]) -> [String] {
+        ((answer["elements"] as? [[String: Any]]) ?? []).compactMap { $0["element_id"] as? String }
+    }
+
     func testSnapshotsLiveFifteenSeconds() {
         let snapshots = ControlSnapshots(prefix: "t")
-        let id = snapshots.add(target, ["e0": element], now: 100)
+        let id = snapshots.add(target, ["0": element], lines: [], now: 100)
         XCTAssertEqual(id, "o-t-1")
         XCTAssertEqual(snapshots.find(id, now: 114.9)?.target, target)
-        XCTAssertNotNil(snapshots.find(id, now: 114.9)?.elements["e0"])
+        XCTAssertNotNil(snapshots.find(id, now: 114.9)?.elements["0"])
         XCTAssertNil(snapshots.find(id, now: 115))
         XCTAssertNil(snapshots.find(id, now: 99), "a clock that went back does not revive a snapshot")
     }
 
     func testSixteenSnapshotsAreKeptAndAnActionEndsThemAll() {
         let snapshots = ControlSnapshots(prefix: "t")
-        let ids = (0..<17).map { snapshots.add(target, [:], now: 100 + Double($0) / 10) }
+        let ids = (0..<17).map { snapshots.add(target, [:], lines: [], now: 100 + Double($0) / 10) }
         XCTAssertNil(snapshots.find(ids[0], now: 102), "the oldest goes when a seventeenth comes")
         XCTAssertTrue(ids.dropFirst().allSatisfy { snapshots.find($0, now: 102) != nil })
         snapshots.invalidate()
@@ -33,23 +76,162 @@ final class ControlTests: XCTestCase {
 
     func testSnapshotIdsOfAnotherHelperAreStale() {
         let first = ControlSnapshots(), second = ControlSnapshots()
-        let id = first.add(target, [:], now: 100)
+        let id = first.add(target, [:], lines: [], now: 100)
         XCTAssertNotNil(first.find(id, now: 100))
         XCTAssertNil(second.find(id, now: 100))
-        XCTAssertNotEqual(second.add(target, [:], now: 100), id)
+        XCTAssertNotEqual(second.add(target, [:], lines: [], now: 100), id)
     }
 
-    func testTextBudgetCountsScalarsAcrossFields() {
-        var budget = ControlTextBudget(6)
-        XCTAssertEqual(budget.take("密码好", most: 256), "密码好")
-        XCTAssertFalse(budget.clipped)
-        XCTAssertEqual(budget.take("abcdef", most: 512), "abc")
-        XCTAssertTrue(budget.clipped)
-        XCTAssertEqual(budget.take("more", most: 512), "")
-        var field = ControlTextBudget(4000)
-        XCTAssertEqual(field.take(String(repeating: "x", count: 300), most: 256).count, 256)
-        XCTAssertTrue(field.clipped)
-        XCTAssertEqual(field.left, 3744)
+    func testLinesAreNumberedAndEmptyContainersTakeNoNumberAndNoElement() {
+        let root = window([
+            Fake(TreeNode(role: "AXGroup", frame: at(110, 60, 200, 100)), [
+                Fake(TreeNode(role: "AXButton", title: "Save", frame: at(120, 70), actions: ["AXPress"])),
+            ]),
+            Fake(TreeNode(role: "AXTextField", value: "milk", frame: at(120, 100, 100, 20))),
+        ])
+        let got = answer(walk(root))
+        XCTAssertEqual(got["tree"] as? String, "0 window notes.txt\n\t1 button Save\n\t2 text field, Value: milk")
+        XCTAssertEqual(got["mode"] as? String, "full")
+        XCTAssertEqual(got["lines"] as? Int, 3)
+        XCTAssertEqual(got["truncated"] as? Bool, false)
+        XCTAssertEqual(ids(got), ["0", "1", "2"], "the folded group has no entry")
+        let button = (got["elements"] as? [[String: Any]])?[1] ?? [:]
+        XCTAssertEqual(button["role"] as? String, "AXButton")
+        XCTAssertEqual(button["actions"] as? [String], ["AXPress"])
+        XCTAssertEqual(button["enabled"] as? Bool, true)
+        XCTAssertEqual(button["bounds"] as? [String: Double], ["x": 20, "y": 20, "width": 40, "height": 20], "in window coordinates")
+        XCTAssertNil(button["title"])
+        XCTAssertNil(button["value"])
+    }
+
+    func testPasswordFieldsAndElementsOutsideTheWindowAreLeftOutWithTheirChildren() {
+        let root = window([
+            Fake(TreeNode(role: "AXTextField", subrole: "AXSecureTextField", frame: at(120, 60)),
+                 [Fake(TreeNode(role: "AXStaticText", value: "hunter2", frame: at(120, 60)))]),
+            Fake(TreeNode(role: "AXGroup", title: "Off", frame: at(900, 900)), [Fake(TreeNode(role: "AXButton", title: "Far"))]),
+            Fake(TreeNode(role: "AXButton", title: "Here", frame: at(120, 120))),
+        ])
+        XCTAssertEqual(answer(walk(root))["tree"] as? String, "0 window notes.txt\n\t1 button Here")
+    }
+
+    func testWithoutTextTheLinesHaveNoNamesOrValues() {
+        let root = window([Fake(TreeNode(role: "AXTextField", title: "Name", description: "who", value: "milk", frame: at(120, 60)))])
+        XCTAssertEqual(answer(walk(root, names: false))["tree"] as? String, "0 window\n\t1 text field")
+    }
+
+    func testTitlesAndValuesAreCutAndTheLineAndScalarLimitsTruncate() {
+        let long = window([Fake(TreeNode(role: "AXTextField", title: String(repeating: "t", count: 300),
+                                         value: String(repeating: "v", count: 600), frame: at(120, 60)))])
+        let line = walk(long).lines[1].text
+        XCTAssertEqual(line, "\t1 text field " + String(repeating: "t", count: 256) + ", Value: " + String(repeating: "v", count: 512))
+        let many = window((0..<700).map { Fake(TreeNode(role: "AXButton", title: "B\($0)", frame: at(120, 60))) })
+        let lines = walk(many)
+        XCTAssertEqual(lines.lines.count, 600)
+        XCTAssertEqual(answer(lines)["truncated"] as? Bool, true)
+        let wide = window((0..<100).map { _ in Fake(TreeNode(role: "AXButton", title: String(repeating: "w", count: 200), frame: at(120, 60))) })
+        let scalars = walk(wide)
+        XCTAssertLessThan(scalars.lines.count, 100)
+        XCTAssertLessThanOrEqual(scalars.lines.map { $0.text.unicodeScalars.count + 1 }.reduce(0, +), 12000)
+        XCTAssertEqual(answer(scalars)["truncated"] as? Bool, true)
+        let few = walk(window([]))
+        XCTAssertEqual(answer(few)["truncated"] as? Bool, false)
+        XCTAssertEqual(answer(few, skipped: true)["truncated"] as? Bool, true, "a subtree that timed out truncates the tree")
+    }
+
+    func testAgainstAnEarlierSnapshotOfTheWindowOnlyTheChangedLinesAreSentAndEveryElementStays() {
+        let before = walk(window([Fake(TreeNode(role: "AXTextField", value: "milk", frame: at(120, 60))),
+                                  Fake(TreeNode(role: "AXButton", title: "A", frame: at(120, 90), actions: ["AXPress"]))]))
+        let after = walk(window([Fake(TreeNode(role: "AXTextField", value: "eggs", frame: at(120, 60))),
+                                 Fake(TreeNode(role: "AXButton", title: "A", frame: at(120, 90), actions: ["AXPress"]))]))
+        let snapshots = ControlSnapshots(prefix: "t")
+        let id = snapshots.add(target, [:], lines: before.lines, now: 100)
+        snapshots.invalidate()
+        XCTAssertNil(snapshots.find(id, now: 101))
+        let previous = snapshots.lines(id, of: target, now: 101)
+        XCTAssertEqual(previous, before.lines, "an action ends the elements, not the lines a diff needs")
+        let got = answer(after, previous: previous)
+        XCTAssertEqual(got["mode"] as? String, "diff")
+        XCTAssertEqual(got["tree"] as? String, "~\t1 text field, Value: eggs")
+        XCTAssertEqual(got["lines"] as? Int, 3)
+        XCTAssertEqual(ids(got), ["0", "1", "2"], "the unchanged lines keep their elements")
+        let same = answer(after, previous: after.lines)
+        XCTAssertEqual(same["mode"] as? String, "diff")
+        XCTAssertEqual(same["tree"] as? String, "")
+        let other = ControlTarget(pid: 42, appId: "com.example.app", windowId: 8, bounds: target.bounds, launchedAt: 1)
+        XCTAssertNil(snapshots.lines(id, of: other, now: 101), "a snapshot of another window gives no diff")
+        XCTAssertNil(snapshots.lines(id, of: target, now: 115))
+        XCTAssertEqual(answer(after, skipped: true, previous: previous)["mode"] as? String, "full")
+    }
+
+    func testTheFocusIsTheLineOfTheFocusedElementOrOfItsNearestNumberedAncestor() {
+        let field = Fake(TreeNode(role: "AXTextField", value: "milk", frame: at(120, 60)))
+        let inner = Fake(TreeNode(role: "AXStaticText", value: "x", frame: at(120, 90)))
+        let secure = Fake(TreeNode(role: "AXTextField", subrole: "AXSecureTextField", frame: at(120, 90)), [inner])
+        let list = Fake(TreeNode(role: "AXList", frame: at(110, 60, 200, 100)), [field, secure])
+        let walked = walk(window([list]))
+        let ids = walked.ids
+        XCTAssertEqual(Control.line(of: field, in: ids, parent: { $0.parent }), 2)
+        XCTAssertEqual(Control.line(of: inner, in: ids, parent: { $0.parent }), 1, "a password field's inside counts as its list")
+        let elsewhere = Fake(TreeNode(role: "AXWindow"), [Fake(TreeNode(role: "AXButton"))])
+        XCTAssertNil(Control.line(of: elsewhere.children[0], in: ids, parent: { $0.parent }), "a focus in another window")
+        XCTAssertNil(Control.line(of: nil, in: ids, parent: { $0.parent }))
+        let got = answer(walked, focused: 2)
+        XCTAssertEqual(got["focused"] as? String, "2")
+        XCTAssertTrue(answer(walked)["focused"] is NSNull)
+    }
+
+    func testThePointerIsTheDeepestNumberedElementUnderItOnTheWindow() {
+        let text = Fake(TreeNode(role: "AXStaticText", value: "deep", frame: at(130, 70, 10, 10)))
+        let cell = Fake(TreeNode(role: "AXCell", frame: at(120, 60)), [text])
+        let walked = walk(window([Fake(TreeNode(role: "AXGroup", frame: at(110, 55, 200, 100)), [cell])]))
+        XCTAssertEqual(walked.lines.map(\.text), ["0 window notes.txt", "\t1 cell", "\t\t2 static text, Value: deep"])
+        XCTAssertEqual(Control.line(of: text, in: walked.ids, parent: { $0.parent }), 2)
+        XCTAssertEqual(answer(walked, pointer: 2)["pointer"] as? String, "2")
+        func listed(_ id: Int, pid: Int32 = 42, _ bounds: CGRect, layer: Int = 0) -> Windows.Window {
+            Windows.Window(id: id, pid: pid, bounds: bounds, layer: layer, alpha: 1, title: nil, owner: nil)
+        }
+        let mine = listed(7, target.bounds), menu = listed(90, pid: 1, at(0, 0, 2000, 2000), layer: 101)
+        let point = CGPoint(x: 150, y: 80)
+        XCTAssertTrue(Control.over(point, [menu, mine], target: target), "windows above the normal level do not count")
+        XCTAssertFalse(Control.over(point, [listed(8, pid: 9, at(140, 70, 50, 50)), mine], target: target), "another app's window covers it")
+        XCTAssertFalse(Control.over(CGPoint(x: 10, y: 10), [mine], target: target))
+    }
+
+    func testAnElementWithANonFinitePositionHasALineButNoBounds() throws {
+        var origin = CGPoint(x: CGFloat.nan, y: 10), size = CGSize(width: CGFloat.infinity, height: 20)
+        let position = try XCTUnwrap(AXValueCreate(.cgPoint, &origin)), extent = try XCTUnwrap(AXValueCreate(.cgSize, &size))
+        let frame = AXReader.rect(position, extent)
+        XCTAssertNil(frame)
+        let got = answer(walk(window([Fake(TreeNode(role: "AXButton", title: "Lost", frame: frame, actions: ["AXPress"])),
+                                      Fake(TreeNode(role: "AXStaticText", value: "nowhere", frame: frame))])))
+        XCTAssertEqual(got["tree"] as? String, "0 window notes.txt\n\t1 button Lost\n\t2 static text, Value: nowhere")
+        let elements = (got["elements"] as? [[String: Any]]) ?? []
+        XCTAssertEqual(ids(got), ["0", "1"], "a line with neither a frame nor an action has no entry")
+        XCTAssertNil(elements.last?["bounds"])
+        XCTAssertNotNil(try JSONSerialization.data(withJSONObject: got))
+    }
+
+    func testPressConfirmAndPickArePressAndShowMenuIsKept() {
+        XCTAssertEqual(Control.actions(["AXPress"]), ["AXPress"])
+        XCTAssertEqual(Control.actions(["AXConfirm"]), ["AXPress"])
+        XCTAssertEqual(Control.actions(["AXShowMenu", "AXPick"]), ["AXPress", "AXShowMenu"])
+        XCTAssertEqual(Control.actions(["AXShowMenu"]), ["AXShowMenu"])
+        XCTAssertEqual(Control.actions(["AXScrollToVisible", "AXRaise"]), [])
+        XCTAssertEqual(Control.pressAction(["AXShowMenu", "AXConfirm", "AXPress"]), "AXConfirm")
+        XCTAssertNil(Control.pressAction(["AXShowMenu"]))
+    }
+
+    func testElectronAppsAndChromiumBrowsersAreTold() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("c12-electron-\(getpid())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let app = dir.appendingPathComponent("Some.app")
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/Frameworks/Electron Framework.framework"),
+                                                withIntermediateDirectories: true)
+        XCTAssertEqual(AccessibilitySwitch.kind(bundleId: "com.example.some", bundleURL: app), .electron)
+        XCTAssertEqual(AccessibilitySwitch.kind(bundleId: "com.google.Chrome", bundleURL: dir.appendingPathComponent("Chrome.app")), .browser)
+        XCTAssertEqual(AccessibilitySwitch.kind(bundleId: "company.thebrowser.Browser", bundleURL: nil), .browser)
+        XCTAssertEqual(AccessibilitySwitch.kind(bundleId: "com.apple.TextEdit", bundleURL: dir.appendingPathComponent("TextEdit.app")), .other)
+        XCTAssertFalse(AccessibilitySwitch.turnOn(getpid(), browsers: true), "the test runner is neither")
     }
 
     func testActParamsAreCheckedBeforeAnyAXCall() {
@@ -73,8 +255,8 @@ final class ControlTests: XCTestCase {
         let was = Control.secureInputOn
         Control.secureInputOn = { true }
         defer { Control.secureInputOn = was }
-        let id = Control.snapshots.add(target, ["e0": element], now: Date().timeIntervalSince1970)
-        guard case let .failure(code, _, _) = Control.read(["snapshot_id": id, "element_id": "e0"], cancelled: { false }) else { return XCTFail("read answered") }
+        let id = Control.snapshots.add(target, ["0": element], lines: [], now: Date().timeIntervalSince1970)
+        guard case let .failure(code, _, _) = Control.read(["snapshot_id": id, "element_id": "0"], cancelled: { false }) else { return XCTFail("read answered") }
         XCTAssertEqual(code, "secure_input")
     }
 

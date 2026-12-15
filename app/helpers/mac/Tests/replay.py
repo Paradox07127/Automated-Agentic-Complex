@@ -802,8 +802,8 @@ def window_checks(exe, checks, trusted):
     """control.observe, control.act and control.read on the replay's own window (ac-helper-testwindow, a panel that
     never takes focus): its text field and button, set_value read back, press, snapshots made stale by an action and
     unknown to another helper, an element the snapshot lacks, a point outside the window, click and scroll on a window
-    that is not in front under AC_HELPER_INPUT_RECORD (nothing posted, nothing recorded), the element and text budgets,
-    target_changed once the window moved, an act cancelled during its cooldown and one whose window moved during it. Needs the Accessibility grant; prints a note and checks nothing without."""
+    that is not in front under AC_HELPER_INPUT_RECORD (nothing posted, nothing recorded), the empty diff against an unchanged snapshot and the
+    one changed line against an ended one, the lines without text, target_changed once the window moved, an act cancelled during its cooldown and one whose window moved during it. Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         print('note: no Accessibility grant; the control ops on the replay window are not checked', flush=True)
         return
@@ -845,6 +845,15 @@ def window_checks(exe, checks, trusted):
         def find(result, role):
             return next((e for e in result.get('elements', []) if e['role'] == role), {})
 
+        def line(result, role):
+            """The line of the first element of `role` in a whole tree, without its number."""
+            entry = find(result, role)
+            for text in result.get('tree', '').split('\n'):
+                number, _, rest = text.lstrip('\t').partition(' ')
+                if number == entry.get('element_id'):
+                    return rest
+            return ''
+
         for _ in range(20):
             result, got = observe()
             target = result.get('target', {})
@@ -854,27 +863,36 @@ def window_checks(exe, checks, trusted):
             helper.events_named('control.request', 0.1)
         field, button = find(result, 'AXTextField'), find(result, 'AXButton')
         if not checks.expect(target.get('pid') == pid and target.get('window_id') == wid and target.get('bounds', {}).get('width') == 220
-                             and field.get('value') == 'c12 replay' and button.get('title') == 'Press'
-                             and 'AXPress' in button.get('actions', []) and result.get('truncated') is False,
+                             and line(result, 'AXTextField').endswith('Value: c12 replay') and line(result, 'AXButton') == 'button Press'
+                             and 'AXPress' in button.get('actions', []) and result.get('truncated') is False and result.get('mode') == 'full'
+                             and result.get('lines') == len(result.get('tree', '').split('\n')),
                              'control.observe reads the replay window: its text field and its button', f'answer {shape(got)!r:.300}'):
             return
+        checks.expect(result.get('focused') == field['element_id'], 'control.observe gives the focused text field',
+                      f'focused {result.get("focused")!r}, field {field["element_id"]!r}')
         snapshot = result['snapshot_id']
+        result, got = observe(previous=snapshot)
+        checks.expect(result.get('mode') == 'diff' and result.get('tree') == '' and find(result, 'AXButton').get('element_id') == button['element_id'],
+                      'control.observe against an unchanged snapshot is an empty diff with every element', f'answer {shape(got)!r:.200}')
         got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field['element_id']})
         checks.expect(got.get('result', {}).get('value') == 'c12 replay', 'control.read reads the text field', f'answer {shape(got)!r:.200}')
         got = ask('control.act', {'snapshot_id': snapshot, 'action': 'set_value', 'element_id': field['element_id'], 'text': 'set'})
         checks.expect(got.get('result') == {'effect': 'confirmed'}, 'control.act set_value reads the text back', f'answer {got!r:.200}')
         got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field['element_id']})
         checks.expect(code(got) == 'stale_snapshot', 'an action makes the snapshot stale', f'answer {got!r:.200}')
-        result, got = observe()
-        checks.expect(find(result, 'AXTextField').get('value') == 'set', 'a new observation sees the text set', f'answer {shape(got)!r:.200}')
+        result, got = observe(previous=snapshot)
+        changed = result.get('tree', '').split('\n')
+        checks.expect(result.get('mode') == 'diff' and len(changed) == 1 and changed[0].startswith('~')
+                      and changed[0].endswith('Value: set'), 'a new observation against the stale snapshot gives the text set as one changed line',
+                      f'answer {shape(got)!r:.200}')
         got = ask('control.act', {'snapshot_id': result.get('snapshot_id', 'none'), 'action': 'press',
-                                  'element_id': find(result, 'AXButton').get('element_id', 'e1')})
+                                  'element_id': find(result, 'AXButton').get('element_id', '1')})
         checks.expect(got.get('result') == {'effect': 'unverifiable'}, 'control.act press', f'answer {got!r:.200}')
         result, got = observe()
-        checks.expect(find(result, 'AXTextField').get('value') == 'pressed', 'the press reached the button', f'answer {shape(got)!r:.200}')
+        checks.expect(line(result, 'AXTextField').endswith('Value: pressed'), 'the press reached the button', f'answer {shape(got)!r:.200}')
         snapshot = result.get('snapshot_id', 'none')
         field = find(result, 'AXTextField')
-        refusals = [({'action': 'press', 'element_id': 'e999'}, 'element_gone', 'an element the snapshot lacks'),
+        refusals = [({'action': 'press', 'element_id': '999'}, 'element_gone', 'an element the snapshot lacks'),
                     ({'action': 'click', 'x': -5, 'y': 5}, 'invalid_point', 'a point outside the window')]
         front = (ask('attention.sample', {}).get('result', {}).get('front') or {}).get('pid')
         if checks.expect(front != pid, 'the replay window is not the front app',
@@ -884,17 +902,13 @@ def window_checks(exe, checks, trusted):
         for params, want, why in refusals:
             got = ask('control.act', dict(params, snapshot_id=snapshot))
             checks.expect(code(got) == want, f'control.act with {why} answers {want}', f'answer {got!r:.200}')
-        got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field.get('element_id', 'e1')})
+        got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field.get('element_id', '1')})
         checks.expect(got.get('result', {}).get('value') == 'pressed', 'refused actions leave the snapshot live', f'answer {shape(got)!r:.200}')
-        result, got = observe(max_elements=1)
-        checks.expect(len(result.get('elements', [])) == 1 and result.get('truncated') is True, 'max_elements bounds the walk',
-                      f'answer {shape(got)!r:.200}')
-        result, got = observe(max_elements=2 ** 63 - 1)
-        checks.expect(find(result, 'AXButton') and result.get('truncated') is False, 'control.observe with the largest max_elements reads the window',
-                      f'answer {shape(got)!r:.200}')
-        result, got = observe(max_text_scalars=3)
-        scalars = sum(len(e.get('title', '')) + len(e.get('value', '')) for e in result.get('elements', []))
-        checks.expect(result.get('text_truncated') is True and scalars <= 3, 'max_text_scalars bounds the text', f'{scalars} scalars')
+        result, got = observe(include_text=False)
+        checks.expect(result.get('mode') == 'full' and 'pressed' not in result.get('tree', 'pressed') and 'Press' not in result.get('tree', 'Press')
+                      and line(result, 'AXButton') == 'button' and result.get('selected_text') is None
+                      and 'AXPress' in find(result, 'AXButton').get('actions', []),
+                      'control.observe without include_text gives the lines without names or values', f'answer {shape(got)!r:.200}')
         if granted('screenRecording'):
             result, got = observe(include_image=True)
             image = result.get('image', {})
@@ -904,13 +918,13 @@ def window_checks(exe, checks, trusted):
             del data, image
         other = Helper(exe)
         other.request(win.HELLO)
-        got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.read', 'params': {'snapshot_id': snapshot, 'element_id': 'e0'}}) or {}
+        got = other.request({'v': PROTOCOL, 'id': 2, 'op': 'control.read', 'params': {'snapshot_id': snapshot, 'element_id': '0'}}) or {}
         checks.expect(code(got) == 'stale_snapshot', "another helper's snapshot is stale", f'answer {got!r:.200}')
         other.exit_code()
         window.stdin.write('move\n')
         window.stdin.flush()
         moved = window_line()
-        got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field.get('element_id', 'e1')})
+        got = ask('control.read', {'snapshot_id': snapshot, 'element_id': field.get('element_id', '1')})
         checks.expect(moved == 'moved' and code(got) == 'target_changed', 'control.read after the window moved answers target_changed',
                       f'answer {got!r:.200}')
         got = ask('control.act', {'snapshot_id': snapshot, 'action': 'click', 'x': 10, 'y': 40})
@@ -918,7 +932,7 @@ def window_checks(exe, checks, trusted):
 
         def set_value(result, text, id):
             return {'v': PROTOCOL, 'id': id, 'op': 'control.act', 'params': {'snapshot_id': result.get('snapshot_id', 'none'), 'action': 'set_value',
-                                                                       'element_id': find(result, 'AXTextField').get('element_id', 'e1'), 'text': text}}
+                                                                       'element_id': find(result, 'AXTextField').get('element_id', '1'), 'text': text}}
 
         result, got = observe()
         ask('control.act', set_value(result, 'before cancel', 0)['params'])
@@ -932,7 +946,7 @@ def window_checks(exe, checks, trusted):
         answers = {a['id']: a for a in (helper.answer(10), helper.answer(10)) if a}
         helper.events_named('control.request', 0.5)  # past the cooldown, when a cancelled act that went on would have written
         result, got = observe()
-        checks.expect(answers.get(cancel, {}).get('result') == {'cancelled': True} and find(result, 'AXTextField').get('value') == 'before cancel',
+        checks.expect(answers.get(cancel, {}).get('result') == {'cancelled': True} and line(result, 'AXTextField').endswith('Value: before cancel'),
                       'a control.act cancelled during its cooldown writes nothing', f'answers {answers!r:.200}, then {shape(got)!r:.200}')
         ask('control.act', set_value(result, 'cooled', 0)['params'])
         acted = time.monotonic()

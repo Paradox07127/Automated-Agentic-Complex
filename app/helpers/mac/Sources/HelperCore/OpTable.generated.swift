@@ -60,7 +60,7 @@ enum C12Ops {
         Op(name: "speech.fetch", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [], oneOf: []),
         Op(name: "ptt.register", platforms: .both, params: [("combo", "str+")], optional: [], oneOf: []),
         Op(name: "ptt.unregister", platforms: .both, params: [], optional: [], oneOf: []),
-        Op(name: "control.observe", platforms: .both, params: [("pid", "int+"), ("window_id", "int+")], optional: [("include_text", "bool"), ("include_image", "bool"), ("max_elements", "int+"), ("max_text_scalars", "int+")], oneOf: []),
+        Op(name: "control.observe", platforms: .both, params: [("pid", "int+"), ("window_id", "int+")], optional: [("include_text", "bool"), ("include_image", "bool"), ("previous", "str+")], oneOf: []),
         Op(name: "control.act", platforms: .both, params: [("snapshot_id", "str+"), ("action", "enum(press|set_value|type|click|scroll)")], optional: [("element_id", "str+"), ("text", "str"), ("x", "num"), ("y", "num"), ("delta_y", "int")], oneOf: []),
         Op(name: "control.read", platforms: .both, params: [("snapshot_id", "str+"), ("element_id", "str+")], optional: [], oneOf: []),
         Op(name: "control.listen", platforms: .both, params: [("endpoint", "str+")], optional: [], oneOf: []),
@@ -110,8 +110,9 @@ enum C12Ops {
         static let axWindowTreeMaxLines = 800
         static let axWindowTreeMaxScalars = 32000
         static let axWindowTreeValueScalars = 500
-        static let controlObserveMaxElements = 80
-        static let controlObserveMaxTextScalars = 4000
+        static let controlObserveMaxLines = 600
+        static let controlObserveMaxScalars = 12000
+        static let controlObserveSelectedTextScalars = 500
         static let controlObserveTitleScalars = 256
         static let controlObserveValueScalars = 512
         static let controlObserveSnapshotLifetimeMs = 15000

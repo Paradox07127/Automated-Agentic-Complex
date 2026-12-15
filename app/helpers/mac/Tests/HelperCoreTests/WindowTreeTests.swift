@@ -16,7 +16,7 @@ private final class FakeNode {
 
 final class WindowTreeTests: XCTestCase {
     private func walk(_ root: FakeNode, maxLines: Int = 800, maxScalars: Int = 32000, stop: @escaping () -> Bool = { false })
-        -> (lines: [TreeLine], truncated: Bool, secure: Bool) {
+        -> TreeWalk<FakeNode> {
         WindowTree.walk(root, read: { ($0.node, $0.children) }, maxLines: maxLines, maxScalars: maxScalars, stop: stop)
     }
 
@@ -50,8 +50,28 @@ final class WindowTreeTests: XCTestCase {
 
     func testAValueIsCutTo500Scalars() {
         let long = String(repeating: "字", count: 600)
-        let line = walk(window([FakeNode(TreeNode(role: "AXTextField", value: long))])).lines[1].text
-        XCTAssertEqual(line, "\t1 text field, Value: " + String(repeating: "字", count: 500))
+        let line = walk(window([FakeNode(TreeNode(role: "AXTextField", title: String(repeating: "t", count: 600), value: long))])).lines[1].text
+        XCTAssertEqual(line, "\t1 text field " + String(repeating: "t", count: 600) + ", Value: " + String(repeating: "字", count: 500),
+                       "the title is whole")
+    }
+
+    func testEachLineKeepsItsElementAndWhatItGave() {
+        let save = FakeNode(TreeNode(role: "AXButton", title: "Save", frame: CGRect(x: 1, y: 2, width: 3, height: 4)))
+        let group = FakeNode(TreeNode(role: "AXGroup"), [save])
+        let root = window([group])
+        let walked = walk(root)
+        XCTAssertEqual(walked.lines.count, walked.nodes.count)
+        XCTAssertTrue(walked.nodes[0].element === root)
+        XCTAssertTrue(walked.nodes[1].element === save, "the folded group gives its line to its child")
+        XCTAssertEqual(walked.nodes[1].node.frame, CGRect(x: 1, y: 2, width: 3, height: 4))
+    }
+
+    func testTextOptionsLeaveOutOrCutNamesAndValues() {
+        let node = TreeNode(role: "AXCheckBox", title: "Bold", description: "Make bold", value: "10", selected: true)
+        XCTAssertEqual(WindowTree.describe(node, text: TreeText(names: false)).head, "check box")
+        XCTAssertEqual(WindowTree.describe(node, text: TreeText(names: false)).tail, " (selected)")
+        let cut = WindowTree.describe(node, text: TreeText(names: true, titleScalars: 2, valueScalars: 1))
+        XCTAssertEqual(cut.head + cut.tail, "check box Bo, Value: 1, Description: Ma (selected)")
     }
 
     func testRoleNamesDropTheAXPrefixAndSplitTheWords() {

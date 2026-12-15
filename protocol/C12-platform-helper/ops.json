@@ -69,7 +69,7 @@
     },
     "control_element": {
       "fields": {"element_id": "str+", "role": "str", "native_role": "str", "enabled": "bool", "actions": "arr<str>"},
-      "optional": {"title": "str", "value": "str", "bounds": "rect"}
+      "optional": {"bounds": "rect"}
     },
     "clip_item": {"fields": {"types": "arr<str>"}, "optional": {"file": "str", "url": "str", "text": "str"}},
     "process_usage": {"fields": {"pid": "int+", "cpu_time_ns": "uint", "resident_bytes": "uint"}},
@@ -312,11 +312,12 @@
     "control.observe": {
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 5000,
       "params": {"pid": "int+", "window_id": "int+"},
-      "params_optional": {"include_text": "bool", "include_image": "bool", "max_elements": "int+", "max_text_scalars": "int+"},
-      "limits": {"max_elements": 80, "max_text_scalars": 4000, "title_scalars": 256, "value_scalars": 512,
+      "params_optional": {"include_text": "bool", "include_image": "bool", "previous": "str+"},
+      "limits": {"max_lines": 600, "max_scalars": 12000, "selected_text_scalars": 500, "title_scalars": 256, "value_scalars": 512,
                  "snapshot_lifetime_ms": 15000, "snapshots_kept": 16, "image_bytes": 2500000, "walk_ms": 1000},
-      "result": {"snapshot_id": "str+", "target": "control_target", "elements": "arr<control_element>", "truncated": "bool",
-                 "text_truncated": "bool"},
+      "result": {"snapshot_id": "str+", "target": "control_target", "tree": "str", "mode": "enum(full|diff)", "lines": "uint",
+                 "truncated": "bool", "elements": "arr<control_element>", "focused": "str?", "selected_text": "str?",
+                 "pointer": "str?"},
       "result_optional": {"image": "image"},
       "errors": ["permission_denied", "window_gone", "ax_timeout", "too_large", "secure_input"]
     },
