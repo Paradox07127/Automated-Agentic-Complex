@@ -112,6 +112,21 @@ test('a list\'s behavior capabilities go to PUT /behavior/capabilities once per 
   assert.deepEqual(calls.filter((c) => c[1] === '/behavior/capabilities').at(-1), put({ short_walk: '走不了' }));
 });
 
+test('a renderer whose hello lists dispatch_unit has it in the table agentd gets; the next renderer without it does not', async () => {
+  const { reports, calls } = setup();
+  const tables = () => calls.filter((c) => c[1] === '/behavior/capabilities').map((c) => (c[2] as { capabilities: unknown }).capabilities);
+  reports.agentdReady();
+  reports.linkEvent({ kind: 'hello', hello: { capabilities: ['behavior_receipt', 'dispatch_unit'] } as never });
+  reports.linkEvent(actions({ short_walk: null }));
+  assert.ok(await until(1, () => tables().length === 1));
+  assert.deepEqual(tables()[0], { short_walk: null, dispatch_unit: null });
+  reports.linkEvent({ kind: 'lost' } as never);
+  reports.linkEvent({ kind: 'hello', hello: { capabilities: ['behavior_receipt'] } as never });
+  reports.linkEvent(actions({ short_walk: null }));
+  assert.ok(await until(1, () => tables().length === 2));
+  assert.deepEqual(tables()[1], { short_walk: null });
+});
+
 test('a 409 is tried again from 250 ms, doubling to 5 s, until it is delivered; one line when it starts waiting, one when it is through', async () => {
   const { reports, calls, waits, delivered, logs } = setup({ status: (_m, path) => (path === '/behavior/capabilities' ? (puts() <= 20 ? 409 : 204) : 200) });
   const puts = () => calls.filter((c) => c[1] === '/behavior/capabilities').length;

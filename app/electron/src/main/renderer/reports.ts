@@ -59,6 +59,7 @@ export function rendererReports(o: ReportPorts) {
 
   // The latest table, put again in each agentd run until one answers 2xx.
   let latest: { character: string; capabilities: Capabilities } | null = null;
+  let dispatchesUnit = false;
   let run = 0;
   let delivered: { run: number; key: string } | null = null;
   /** Bumped by each lost link: a PUT the old renderer sent is no delivery for the next. */
@@ -195,9 +196,11 @@ export function rendererReports(o: ReportPorts) {
       if (e.kind === 'lost') {
         latest = null;
         delivered = null;
+        dispatchesUnit = false;
         linkGeneration += 1;
         return;
       }
+      if (e.kind === 'hello') dispatchesUnit = e.hello.capabilities.includes('dispatch_unit');
       if (e.kind !== 'message' || e.message.type !== 'actions') return;
       if (e.message.error === undefined && typeof e.message.character === 'string') {
         character = e.message.character;
@@ -205,7 +208,8 @@ export function rendererReports(o: ReportPorts) {
       }
       const capabilities = behaviorCapabilities(e.message);
       if (capabilities === null) return;
-      latest = { character: e.message.character as string, capabilities };
+      // C3's table is the renderer's sixteen keys; that it flies a unit is in its hello.
+      latest = { character: e.message.character as string, capabilities: dispatchesUnit ? { ...capabilities, dispatch_unit: null } : capabilities };
       deliver();
     },
     visibility: (hidden: boolean, reason: string) => {

@@ -58,6 +58,7 @@
   {"row": "character-library", "token": "actions.json", "files": ["agent/agentd/motion/chooser.py"]},
   {"row": "character-library", "token": "affordance-uses.json", "files": ["agent/agentd/motion/chooser.py"]},
   {"row": "character-library", "token": "blend-times.json", "files": ["agent/agentd/motion/chooser.py"]},
+  {"row": "character-library", "token": "composites.json", "files": ["agent/agentd/motion/chooser.py"]},
   {"row": "character-library", "token": "intent-motion-map.json", "files": ["agent/agentd/daemon/character_switch.py", "agent/agentd/motion/chooser.py"]},
   {"row": "character-library", "token": "motion-bindings.json", "files": ["agent/agentd/motion/chooser.py"]},
   {"row": "character-library", "token": "motion-metadata.json", "files": ["agent/agentd/motion/chooser.py"]},

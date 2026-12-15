@@ -476,6 +476,8 @@ REGISTRY = (
           owner=SERVER, action="_reset", summary="Reset all local data after native confirmation"),
     Route("POST", "/behavior/receipts", UI, "host_only", (),
           owner=SERVER, action="_behavior_receipt", summary="Behavior execution receipt"),
+    Route("POST", "/behavior/unit_states", UI, "host_only", (),
+          owner=SERVER, action="_unit_state", summary="Where the floating unit of a dispatch_unit stands"),
     Route("POST", "/behavior/motion_state", UI, "host_only", (),
           owner=SERVER, action="_motion_state", summary="A clip boundary of the renderer's playback"),
     Route("POST", "/behavior/body_state", UI, "host_only", (),

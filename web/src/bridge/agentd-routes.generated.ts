@@ -178,6 +178,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/blacklist/mode', templates: ['/blacklist/mode'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'POST', path: '/reset', templates: ['/reset'], class: 'confirm_native', surfaces: ['main'] },
   { method: 'POST', path: '/behavior/receipts', templates: ['/behavior/receipts'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/behavior/unit_states', templates: ['/behavior/unit_states'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/motion_state', templates: ['/behavior/motion_state'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/body_state', templates: ['/behavior/body_state'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/body_action', templates: ['/behavior/body_action'], class: 'host_only', surfaces: [] },

@@ -92,6 +92,13 @@ POINT_WAIT = 6.0  # seconds past its clips' length her point still counts as pla
 # seconds after a pointing she stood up for ends in which no seated behavior starts: the next place of the same task, a
 # model's step later, finds her standing
 GUIDE_STAND = 30.0
+# her pack's floating unit, sent to a pointed place she cannot get to herself (_guide_walk's beyond)
+UNIT_CHANNELS = ("companion",)
+UNIT_EXITS = ("target_gone",)
+UNIT_TTL = 30.0  # seconds a unit is out for one place at most, its ttl_s and lifetime: c1.UNIT_TTL_S's most
+UNIT_RENEW = 5.0  # seconds before its time a unit at a place that still holds is renewed
+UNIT_POINT_HOLD = 1.0  # seconds of a unit's point once it arrived, after which it stays until called back or its time
+UNIT_PRESS_HOLD = 0.3  # seconds of a press's hold: c1.UNIT_HOLD_S's least
 
 
 def _spec(kind, target, source, event, priority, channels, exits, intensity, lifetime, display_session=None,
@@ -108,7 +115,7 @@ def _key(spec):
     """Behaviors with the same key are one: a repeat is not sent again."""
     return (spec["type"], json.dumps(spec["target"], sort_keys=True), spec["trigger"]["source"],
             spec["trigger"]["event"], spec["display_session"], spec["turn_id"], spec.get('facing_yaw'),
-            spec.get("layer"), json.dumps(spec.get("clip"), sort_keys=True))
+            spec.get("layer"), json.dumps(spec.get("clip"), sort_keys=True), spec.get("act"))
 
 
 def _speech(s):
@@ -173,6 +180,20 @@ def _spot(scene, place):
             "display_id": window["display_id"]}, window
 
 
+def _spot_rect(scene, window, rect):
+    """A pointed place's window-local rect as a C1 rect target in the scene's global points, converted as _spot converts
+    its middle: x, y the corner nearest the origin, the top left where y runs down and the bottom left where it runs up."""
+    frame = window["frame"]
+    near = rect["y"] if scene["y_down"] else frame["h"] - rect["y"] - rect["height"]
+    return {"kind": "rect", "x": round(frame["x"] + rect["x"], 1), "y": round(frame["y"] + near, 1),
+            "w": rect["width"], "h": rect["height"], "display_id": window["display_id"]}
+
+
+def _same_place(a, b):
+    """Whether two pointed places are one, whatever Guide says of an act on it."""
+    return {k: v for k, v in a.items() if k != "act"} == {k: v for k, v in b.items() if k != "act"}
+
+
 class BodyPort(Protocol):
     """What the Director reads of the behaviors that run and how it sends and ends them; Spatial implements it."""
     active: dict  # behavior_id -> record of a behavior that still runs, oldest first; read only
@@ -191,6 +212,9 @@ class BodyPort(Protocol):
 
     def cancel(self, record, reason, source):
         """record's behavior ends and gets behavior_cancel / reason; source names the method in the trace."""
+
+    def end_units(self):
+        """Each dispatch_unit that runs ends with behavior_cancel / expired now; from any thread, under its own lock."""
 
     def capable(self, kind, target, variant=None):
         """Whether the host's report lets kind on target (as variant) run."""
@@ -265,8 +289,9 @@ class Director:
         self.interaction = preset(interaction_preset)
         self.state = state
         self.parked = lambda on: None  # told True when she becomes parked at an edge, False when that ends
-        # told once per pointed place (guided's) when she stands looking at it, and with on_way as she sets out for it
-        self.arrived = lambda place, on_way=False: None
+        # told once per pointed place (guided's) when she stands looking at it, and with on_way as she sets out for it or
+        # her unit goes there; with unit once her unit stands there, or with why too once it will not get there
+        self.arrived = lambda place, on_way=False, unit=False, why=None: None
         self._rows = set()  # behavior ids the event rows sent and that still run
         # {name, ids, end}: the routine activity she plays, the behaviors it sent for it and, once its time is up, the
         # clock time of the loop boundary it ends at
@@ -307,16 +332,21 @@ class Director:
         self._meeting = False  # the last poll's facts had the user in a meeting or sharing their screen
         self._asked = None  # the place Guide last said she points the user to, or None
         # while she points: {place, first: no place came before it in this pointing, walked, pointed: her walk and her
-        # point went out for it}
+        # point went out for it, beyond: she cannot get there herself, unit: None until her unit is tried for it, then
+        # the behavior id of the one that went, or False for none}
         self._guiding = None
+        self._no_unit = False  # the renderer answered no_unit since the chooser came: no unit goes
         # {sit: the record of the seat the guide level ended, stood: she stands since} while places are pointed to
         self._rose = None
         self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
 
     def guided(self, place):
         """Guide.on_change, from its thread: the place she points the user to, {window_id, rect (window-local),
-        target}, or None once there is none; the next poll acts on it."""
+        target} and act True for an act's, or None once there is none; the next poll acts on it. None calls her unit
+        back at once, as no poll runs while she is hidden."""
         self._asked = place
+        if place is None:
+            self.port.end_units()
 
     def set_interaction(self, interaction_preset):
         """The preset of the random tick, wandering and focus walks from now on; False when it is already the one."""
@@ -340,10 +370,11 @@ class Director:
         self._dropped_at = now
 
     def reset(self):
-        """A new chooser: the window climb hint of the last one is gone, the one-shot it played is over, and it and her
-        state get her activity at the next poll."""
+        """A new chooser: the window climb hint of the last one is gone, the one-shot it played is over, it and her
+        state get her activity at the next poll, and its unit may go."""
         self._window_climb = None
         self._given = self._shown = self._one_shot = None
+        self._no_unit = False
 
     def forget(self):
         """What she proposed starts over: a row or rest that still holds is sent again at the next poll, and every
@@ -438,6 +469,31 @@ class Director:
             else:
                 edge["parked"] = True
                 self.parked(True)
+        if record["behavior"]["type"] == "dispatch_unit":
+            self._unit_ended(record, reason)
+
+    def _unit_ended(self, record, reason):
+        """The renderer ended record's dispatch_unit: no_unit keeps every unit back until the next chooser; the one out
+        for the pointed place that ended but done, or its renewal the renderer rejected, which leaves it out, leaves the
+        place to her as without a unit, and an act waiting there goes."""
+        outcome, guiding = record["outcome"], self._guiding
+        if outcome == "blocked" and reason == "no_unit":
+            self._no_unit = True
+        if outcome == "done" or guiding is None or guiding["unit"] != record["behavior"]["behavior_id"]:
+            return
+        renewed = record["behavior"]["replaces"]
+        if outcome == "rejected" and renewed in self.port.active:
+            guiding["unit"] = renewed
+            return
+        guiding["unit"] = False
+        self.arrived(guiding["place"], unit=True, why=reason or outcome)
+
+    def on_unit(self, record, phase):
+        """The renderer's unit_state of record's dispatch_unit: once the one out for the pointed place arrived there, an
+        act waiting there goes."""
+        guiding = self._guiding
+        if phase == "arrived" and guiding is not None and guiding["unit"] == record["behavior"]["behavior_id"]:
+            self.arrived(guiding["place"], unit=True)
 
     def _unsend(self, record):
         """record's behavior, a row or rest sent for its inputs, no longer runs: it may be sent again."""
@@ -807,12 +863,20 @@ class Director:
     def _follow_guide(self, now):
         """The pointing as Guide last told it: a new place gets its own look, walk and point; once there is none, the
         guide level's look and walk end, a point that plays plays to its end, and after one she stood up for she stays
-        standing GUIDE_STAND."""
+        standing GUIDE_STAND. Her unit out for the last place is called back; an act on the same place may send it out
+        again, to press."""
         place, guiding = self._asked, self._guiding
         if place == (guiding and guiding["place"]):
             return
         if place is not None:
-            self._guiding = {"place": place, "first": guiding is None, "walked": False, "pointed": False}
+            for record in list(self.port.active.values()):
+                if record["behavior"]["type"] == "dispatch_unit" and not record.get("exiting"):
+                    self.port.cancel(record, "replaced", "_follow_guide")
+            if guiding is not None and _same_place(place, guiding["place"]):
+                guiding.update(place=place, unit=guiding["unit"] and None)
+                return
+            self._guiding = {"place": place, "first": guiding is None, "walked": False, "pointed": False,
+                             "beyond": False, "unit": None}
             return
         self._guiding = None
         if self._rose is not None:
@@ -826,7 +890,8 @@ class Director:
         not list that window; a walk to its window's side (_guide_walk); once she stands there looking, her pack's
         flat point, once for the place, which nothing of this level cuts; as it goes out, or then without one, she has
         arrived. Seated where she would walk she stands up first (_guide_walk); in a seat she stays in she has arrived
-        once she looks."""
+        once she looks. Where she cannot get to it herself her unit goes in place of her walk and point (_send_unit)
+        while she looks; one that does not get there leaves the place to her as without it."""
         guiding = self._guiding
         scene = self.port.window_scene.last
         found = _spot(scene, guiding["place"])
@@ -837,7 +902,10 @@ class Director:
         if any(_guided(r) and r["behavior"]["type"] == "perform" for r in self.port.active.values()):
             return
         stands = found is None or self._guide_walk(s, now, scene, *found)
-        if guiding["pointed"] or not self.port.running_key(_key(look)):
+        if guiding["beyond"] and guiding["unit"] is None:
+            guiding["unit"] = self._send_unit(s, now, scene, found[1])
+        self._renew_unit(s, now)
+        if guiding["unit"] or guiding["pointed"] or not self.port.running_key(_key(look)):
             return
         if stands:
             self._point(s, now)
@@ -851,8 +919,9 @@ class Director:
         STAY) and none of hers went for this place yet: the side she stands on, else, in front of the window, the side
         nearer the place, so that she crosses no side of it. Seated where she would walk, she first stands up from a seat
         she can leave (_leavable), once per pointing, and walks once the renderer's receipt ended that seat, which it
-        sends once she stood, and her posture stands. Guide hears she set out as her seat or her walk goes. Whether she
-        stands where she stays; None in a seat she stays in."""
+        sends once she stood, and her posture stands. Guide hears she set out as her seat or her walk goes. A place FAR
+        or farther, or one she would walk to but cannot walk or stand up for, is beyond her. Whether she stands where
+        she stays; None in a seat she stays in."""
         guiding, active, rose = self._guiding, self.port.active.values(), self._rose
         seated = self.port.posture() in SEATED_POSTURES
         if rose is not None and not rose["stood"]:
@@ -872,12 +941,15 @@ class Director:
             else right
         least = body["w"] * NEAR if guiding["first"] else span * STAY
         if not least < abs(spot["x"] - here) < span * FAR or abs(stand - here) <= body["w"] * NEAR:
+            guiding["beyond"] = abs(spot["x"] - here) >= span * FAR
             return stays
         target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": scene["display_id"]}
         if not self.port.capable("short_walk", target) or self.port.forbidden("short_walk", target, False):
+            guiding["beyond"] = True
             return stays
         seat = self._leavable() if seated else None
         if seated and seat is None:
+            guiding["beyond"] = True
             return None
         if s["typing"]:  # no walk starts while the user types: she waits for it to point from where she will stand
             return False
@@ -891,6 +963,7 @@ class Director:
         guiding["walked"] = admitted
         if admitted:
             self.arrived(guiding["place"], on_way=True)
+        guiding["beyond"] = reason == "unsupported"
         return reason == "unsupported"
 
     def _leavable(self):
@@ -905,6 +978,37 @@ class Director:
                 or sit["phase"] != "running" or sit.get("exiting") or self.port.performing():
             return None
         return sit
+
+    def _send_unit(self, s, now, scene, window):
+        """Her pack's floating unit to the pointed place on window, when the renderer reports dispatch_unit running and
+        no no_unit answer came since the chooser: to point there, staying until the place goes, or for an act to press
+        there and fly back. Guide hears she set out as it goes. The behavior id it went out as, else False."""
+        capabilities, chooser = self.port.capabilities, self.port.chooser
+        if self._no_unit or chooser is None or not chooser.pack.unit or capabilities is None \
+                or "dispatch_unit" not in capabilities or capabilities["dispatch_unit"] is not None:
+            return False
+        place = self._guiding["place"]
+        press = bool(place.get("act"))
+        spec = _spec("dispatch_unit", _spot_rect(scene, window, place["rect"]), *GUIDE, GUIDE_PRIORITY, UNIT_CHANNELS,
+                     UNIT_EXITS, 0.5, UNIT_TTL)
+        spec.update(act="press" if press else "point", hold_s=UNIT_PRESS_HOLD if press else UNIT_POINT_HOLD,
+                    returns=press, ttl_s=UNIT_TTL)
+        admitted, _, behavior_id = self._offer(spec, s, now)
+        if not admitted:
+            return False
+        self.arrived(place, on_way=True)
+        return behavior_id
+
+    def _renew_unit(self, s, now):
+        """The unit out for the pointed place, renewed UNIT_RENEW before its time while the place holds."""
+        guiding = self._guiding
+        record = self.port.active.get(guiding["unit"]) if guiding["unit"] else None
+        if record is None or record.get("exiting") \
+                or record["behavior"]["expires_at_ms"] - now * 1000 > UNIT_RENEW * 1000:
+            return
+        admitted, _, renewal = self.port.submit(record["spec"], s, now, renews=record)
+        if admitted:
+            guiding["unit"] = renewal
 
     def _point(self, s, now):
         """Her pack's flat point (POINTS) on her base layer, its chain as the pack runs it; the place counts as pointed

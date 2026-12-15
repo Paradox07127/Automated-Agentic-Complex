@@ -1,5 +1,5 @@
 // What the renderer link hands agentd: `trace` events batched for `POST /trace/events`, behavior receipts to
-// `POST /behavior/receipts`, motion states to `POST /behavior/motion_state`, body states to `POST /behavior/body_state`
+// `POST /behavior/receipts`, motion states to `POST /behavior/motion_state`, unit states to `POST /behavior/unit_states`, body states to `POST /behavior/body_state`
 // and body actions to `POST /behavior/body_action` in the order she sent them, with the user's plays to
 // `POST /behavior/user_play`, motion requests to `POST /motions/generate`, her reactions and drags to
 // `POST /interaction/record`.
@@ -151,7 +151,7 @@ export interface ForwardPorts {
 /** ms between posts of a body_state agentd refused. */
 export const BODY_STATE_RETRY_MS = 1000;
 
-/** HostLink's `onTrace`, `onBehaviorReceipt`, `onMotionState`, `onBodyState`, `onBodyAction`, `onMotionRequest`, `onReaction`
+/** HostLink's `onTrace`, `onBehaviorReceipt`, `onMotionState`, `onUnitState`, `onBodyState`, `onBodyAction`, `onMotionRequest`, `onReaction`
  *  and `onDragBegin`. */
 export function agentdForwarding(o: ForwardPorts) {
   // A batch sent again logs only when its status differs from the last one's.
@@ -211,6 +211,12 @@ export function agentdForwarding(o: ForwardPorts) {
       tail = tail.then(async () => {
         const { status } = await o.post('/behavior/motion_state', body);
         if (status !== 204) o.log(`motion_state forward behavior_id=${String(body.behavior_id)} phase=${String(body.phase)} status=${status}`);
+      });
+    },
+    onUnitState: (body: Event) => {
+      tail = tail.then(async () => {
+        const { status } = await o.post('/behavior/unit_states', body);
+        if (status !== 200) o.log(`unit_state forward behavior_id=${String(body.behavior_id)} phase=${String(body.phase)} status=${status}`);
       });
     },
     onBodyState: (state: BodyState) => {

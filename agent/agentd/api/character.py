@@ -1,4 +1,4 @@
-"""POST /character and the switch, GET /character/state/history, PUT /avatar/visibility, /character/state/switch and /behavior/motion_prefs, POST /behavior/receipts, /behavior/motion_state, /behavior/body_state, /behavior/body_action, /behavior/user_play, /behavior/window_scene, /interaction/record and /character/greeting."""
+"""POST /character and the switch, GET /character/state/history, PUT /avatar/visibility, /character/state/switch and /behavior/motion_prefs, POST /behavior/receipts, /behavior/unit_states, /behavior/motion_state, /behavior/body_state, /behavior/body_action, /behavior/user_play, /behavior/window_scene, /interaction/record and /character/greeting."""
 import math
 
 import c1
@@ -66,6 +66,16 @@ def _body_action_ok(body):
         and (body["behavior_id"] is None or _id64(body["behavior_id"])) \
         and (body["window_id"] is None or _int(body["window_id"])) and _word_or_none(body["reason"]) \
         and all(body[k] is None or _number(body[k]) for k in ("from_x", "to_x"))
+
+
+UNIT_PHASES = ("arrived", "acted")  # C3 unit_state's phase
+
+
+def _unit_state_ok(body):
+    """A C3 unit_state without v and type."""
+    return isinstance(body, dict) and set(body) == {"behavior_id", "phase", "at_ms", "point"} \
+        and _id64(body["behavior_id"]) and body["phase"] in UNIT_PHASES and _int(body["at_ms"]) and body["at_ms"] >= 0 \
+        and isinstance(body["point"], list) and len(body["point"]) == 2 and all(_finite(v) for v in body["point"])
 
 
 def _key(value):
@@ -255,6 +265,13 @@ class CharacterMixin:
                     self.server.motion_lane.write("motion.core", trace_id, cause, dict(body))
         spatial.window_scene.body_action(body["kind"], body["phase"], body["window_id"], body["reason"])
         self._no_content()
+
+    def _unit_state(self, body):
+        """POST /behavior/unit_states: where the renderer's unit of a dispatch_unit stands, forwarded by the Companion."""
+        if not _unit_state_ok(body):
+            return self._json(400, {"error": "invalid_unit_state"})
+        applied, why = self.server.spatial.unit_state(body)
+        self._json(200, {"applied": applied, "why": why})
 
     def _motion_state(self, body):
         """POST /behavior/motion_state: the renderer's clip boundary, forwarded by the Companion."""

@@ -21,7 +21,7 @@ from character.returning import Return  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
-from test_director import rising_pack  # noqa: E402
+from test_director import rising_pack, unit_pack  # noqa: E402
 from test_spatial import SpatialCase, role  # noqa: E402
 
 SEEDS = range(10)
@@ -39,10 +39,12 @@ EDGE = {"kind": "edge", "side": "nearest"}  # the quiet stage's walk to the edge
 PLACES = {"floor_seat": True, "window_tops": [], "edges": [],
           "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100, "free_right": 100}}
 HER = {"x": 480, "y": 600, "w": 60, "h": 160}  # her body in the shell's window scene
-# the focus windows in that scene; 303, which the scene does not list, is out of her reach
-FRAMES = {101: {"x": 100, "y": 100, "w": 300, "h": 400}, 202: {"x": 700, "y": 100, "w": 250, "h": 400}}
-ROOT = tempfile.mkdtemp()  # the pack the worlds share
-PACK = rising_pack(ROOT)
+# the focus windows in that scene; 303, which the scene does not list, is out of her reach, and so is 404, past the end
+# of her walk, to which her unit goes
+FRAMES = {101: {"x": 100, "y": 100, "w": 300, "h": 400}, 202: {"x": 700, "y": 100, "w": 250, "h": 400},
+          404: {"x": 1100, "y": 100, "w": 300, "h": 400}}
+ROOT = tempfile.mkdtemp()  # the pack the worlds share, with a floating unit
+PACK = unit_pack(ROOT, rising_pack(ROOT))
 
 
 def tearDownModule():
@@ -60,11 +62,13 @@ class World(SpatialCase):
         self.notes = {}  # behavior id -> what held when it went out
         self.noted = 0
         self.cancelled = set()  # behavior ids agentd sent behavior_cancel for
+        self.crowded = []  # (clock time, units()) of each flush after which more than one unit was out on a side
         self.stage = "normal"
         self.spatial.stage = lambda: self.stage
         self.registry.consumed = self.spatial.consumed
         self.registry.on_intent = self.spatial.motion_intent
         self.spatial.use_motion(MotionChooser(PACK))
+        self.spatial.set_capabilities("demo", {"dispatch_unit": None})
         self.returning = Return(self.spatial, lambda: True, clock=lambda: self.now)
         self.spatial.consumed.seen = self.returning.ended
         self.gate = Gate(enabled=True, spawn=lambda fn: None)
@@ -118,8 +122,13 @@ class World(SpatialCase):
         finally:
             self.flushing = False
         level, held = self.spatial.director.level, self.spatial.body_taken()
+        units = self.units()
+        if max(map(len, units)) > 1:
+            self.crowded.append((self.now, units))
         for i, message in enumerate(self.log[self.noted:], self.noted):
-            guided = (self.notes.get(message.get("behavior_id")) or {}).get("guide")
+            # her unit is no look, walk or point of hers
+            guided = (self.notes.get(message.get("behavior_id")) or {}).get("guide") \
+                and self.notes[message["behavior_id"]]["message"]["type"] != "dispatch_unit"
             # _send cancels what a behavior replaces just before it sends that behavior
             by = next((m for m in self.log[i:] if m["event"] == "behavior"), None) \
                 if message["event"] == "behavior_cancel" and message["reason"] == "replaced" else None
@@ -146,6 +155,11 @@ class World(SpatialCase):
                     "renewal": old is not None and all(old["message"].get(k) == message.get(k)
                                                        for k in ("type", "target", "trigger", "clip", "variant"))}
         self.noted = len(self.log)
+
+    def units(self):
+        """The ids of the dispatch_units agentd counts as running and of those the fake renderer runs."""
+        return ([i for i, r in self.spatial.active.items() if r["behavior"]["type"] == "dispatch_unit"],
+                [i for i, m in self.unity.items() if m["type"] == "dispatch_unit"])
 
     def run_clock(self, seconds):
         """The motion clock's wakes over seconds; the fake renderer lets what runs out expire."""
@@ -225,7 +239,7 @@ class World(SpatialCase):
                            "settled": self.now - neutral_since, "one_shot": self.spatial.director._one_shot is not None,
                            "user_turn": world.user_turn,
                            "line_before": world.line_stage, "pointing": self.pointing, "typing": self.s["typing"],
-                           "talk": world.on["talk"]})
+                           "talk": world.on["talk"], "units": self.units()})
         running = {i for i, r in self.spatial.active.items() if not r.get("exiting")}
         for behavior_id in running - set(self.unity):
             self.dangling.append((self.now, behavior_id, "agentd"))
@@ -317,7 +331,7 @@ class Conditions:
     def place(self):
         """A place on one of the windows, the one out of her reach too."""
         r = self.rng
-        return {"window_id": r.choice((101, 202, 303)),
+        return {"window_id": r.choice((101, 202, 303, 404)),
                 "rect": {"x": r.randint(0, 200), "y": r.randint(0, 300), "width": 40, "height": 20}}
 
     def toggle(self, w, name, second):
@@ -542,6 +556,18 @@ class BehaviorPropertyTest(unittest.TestCase):
         self.assertGreater(cleared, 0, "no pointing ever cleared")
         self.assertGreater(sum(1 for _, w in worlds() for n in w.notes.values()
                                if n["guide"] and n["message"]["type"] == "short_walk"), 0, "no guide walk went out")
+
+    def test_at_most_one_unit_is_out_at_any_time_and_none_once_the_pointing_ended(self):
+        """Her unit, sent where a pointed place is out of her reach, is out once at a time on agentd's side and the
+        renderer's, and no poll without a pointed place finds one out on either."""
+        sent = 0
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual(w.crowded, [])
+                self.assertEqual([(p["at"], p["units"]) for p in w.polls if not p["pointing"] and p["units"] != ([], [])],
+                                 [])
+                sent += sum(1 for n in w.notes.values() if n["message"]["type"] == "dispatch_unit")
+        self.assertGreater(sent, 0, "no unit went out")
 
     def test_through_one_talk_she_stands_up_at_most_once_and_does_not_sit_down_again(self):
         """Seated where she would walk to a pointed place she stands up; from then until the end of the talk, the first

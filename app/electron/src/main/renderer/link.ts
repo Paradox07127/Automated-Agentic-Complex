@@ -170,6 +170,8 @@ export interface LinkOptions {
   /** Each `body_state` and `body_action` without `v` and `type`, under the same rules as `motion_state`. */
   onBodyState?(state: BodyState): void;
   onBodyAction?(action: BodyAction): void;
+  /** Each `unit_state` without `v` and `type`, as `motion_state`, from an avatar whose hello lists `dispatch_unit`. */
+  onUnitState?(state: Record<string, unknown>): void;
   /** True before the user's `play_action`: agentd gives her body up; false once no user play is asked for or plays. */
   onUserPlay?(playing: boolean): void;
   onMotionRequest?(request: Record<string, unknown>): void;
@@ -593,6 +595,10 @@ export class HostLink {
       // agentd checks their fields.
       case 'body_state': if (!this.handleReport(m, c, (b) => this.options.onBodyState?.(b as unknown as BodyState), 'bodyStateTimes')) return; break;
       case 'body_action': if (!this.handleReport(m, c, (b) => this.options.onBodyAction?.(b as unknown as BodyAction))) return; break;
+      case 'unit_state':
+        if (!(c.capabilities.includes('dispatch_unit') ? this.handleReport(m, c, (b) => this.options.onUnitState?.(b))
+          : this.accepted(m, 'capability'))) return;
+        break;
       case 'motion_request': if (!this.handleMotionRequest(m, c)) return; break;
       case 'placement': {
         const p = readPlacement(m);

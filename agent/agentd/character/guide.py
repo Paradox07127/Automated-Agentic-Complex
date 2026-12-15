@@ -45,7 +45,8 @@ class Guide:
         self._pressed = []  # callbacks of the desktop_wait_user calls waiting now
 
     def on_change(self, callback):
-        """callback(target) each time the pointed place changes: {"window_id", "rect" (window-local), "target"}, or None."""
+        """callback(target) each time the pointed place changes: {"window_id", "rect" (window-local), "target"} and "act"
+        True for an act's place, or None."""
         self._listeners.append(callback)
 
     def listen(self, callback):
@@ -110,8 +111,12 @@ class Guide:
         """present() -> whether she is on stage to go to a place; from then on an act waits for her arrival there."""
         self._present = present
 
-    def arrived(self, place, on_way=False):
-        """The Director's: she stands looking at place, as on_change gave it; on_way: she only set out for it."""
+    def arrived(self, place, on_way=False, unit=False, why=None):
+        """The Director's: she stands looking at place, as on_change gave it; on_way: she only set out for it, or sent
+        her unit there. unit: her unit stands there in her place, or with why will not get there, which is logged;
+        either way an act waiting there goes, but she has not been to its window."""
+        if why is not None:
+            LOG.info("guide act: her unit does not get there: %s", why)
         with self._lock:
             arrival = self._arrival
             there = arrival is not None and (arrival["window_id"], arrival["rect"]) == (place["window_id"], place["rect"])
@@ -120,7 +125,8 @@ class Guide:
                 if there:
                     arrival["seconds"] = ACT_ON_WAY
                 return
-            self._here, self._on_way = place["window_id"], None
+            if not unit:
+                self._here, self._on_way = place["window_id"], None
             if there:
                 arrival["event"].set()
 
@@ -152,8 +158,11 @@ class Guide:
                 self._wait(arrival["event"], min(left, ACT_POLL))
         finally:
             with self._lock:
-                if self._arrival is arrival:
+                awaited = self._arrival is arrival
+                if awaited:
                     self._arrival = None
+        if awaited and not arrival["event"].is_set() and is_current():
+            LOG.info("guide act: no arrival in %.1f s", arrival["seconds"])
         return True
 
     def after_act(self):
@@ -189,7 +198,8 @@ class Guide:
             if self._settled:
                 self._arm()
             self._send()
-        self._changed({"window_id": place["window_id"], "rect": dict(rect), "target": target})
+        self._changed({"window_id": place["window_id"], "rect": dict(rect), "target": target,
+                       **({"act": True} if arrival is not None else {})})
         return place
 
     def _unframe(self, n):

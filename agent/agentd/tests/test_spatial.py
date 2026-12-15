@@ -1812,6 +1812,33 @@ class MotionStateServerTest(ServerCase):
         motion_state.assert_not_called()
 
 
+class UnitStateServerTest(ServerCase):
+    """POST /behavior/unit_states: a C3 unit_state without v and type, forwarded by the Companion."""
+    GOOD = {"behavior_id": "b-u1-1", "phase": "arrived", "at_ms": 1763700000900, "point": [812.5, 344]}
+
+    def test_it_reaches_spatial_and_answers_as_a_receipt(self):
+        with unittest.mock.patch.object(self.server.spatial, "unit_state", return_value=(True, None)) as unit_state:
+            self.assertEqual(self.request("POST", "/behavior/unit_states", self.GOOD), (200, {"applied": True, "why": None}))
+        unit_state.assert_called_once_with(self.GOOD)
+        self.assertEqual(self.request("POST", "/behavior/unit_states", {**self.GOOD, "phase": "acted"}),
+                         (200, {"applied": False, "why": "unknown_behavior"}))
+
+    def test_bad_bodies_are_400_and_other_tokens_401_and_reach_nothing(self):
+        good = self.GOOD
+        bad = [{**good, "phase": "returned"}, {**good, "behavior_id": ""}, {**good, "behavior_id": "b" * 65},
+               {**good, "at_ms": -1}, {**good, "at_ms": 1.5}, {**good, "at_ms": True}, {**good, "point": [1]},
+               {**good, "point": [1, "y"]}, {**good, "point": [1, 2e6]}, {**good, "point": None},
+               {k: v for k, v in good.items() if k != "point"}, {**good, "extra": 1}, [good]]
+        with unittest.mock.patch.object(self.server.spatial, "unit_state") as unit_state:
+            for body in bad:
+                with self.subTest(body=body):
+                    self.assertEqual(self.request("POST", "/behavior/unit_states", body),
+                                     (400, {"error": "invalid_unit_state"}))
+            for token in (None, HOOK, EVENTS):
+                self.assertEqual(self.request("POST", "/behavior/unit_states", good, token=token)[0], 401)
+        unit_state.assert_not_called()
+
+
 class ConsumedServerTest(ServerCase):
     def test_a_terminal_on_the_quiet_stage_is_listed_in_every_snapshot_and_never_shown(self):
         stage = ["quiet"]

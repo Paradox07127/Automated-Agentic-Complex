@@ -660,6 +660,24 @@ class Spatial:
                 self.director.on_blocked(record, body["reason"], s, now, self._gives_way(s))
             return True, None
 
+    def unit_state(self, body):
+        """POST /behavior/unit_states (body checked by the route): where a dispatch_unit's unit stands, which the
+        Director hears. (applied, why); why is None, unknown_behavior or after_terminal."""
+        with self._lock:
+            record = self.records.get(body["behavior_id"])
+            if record is None or record["behavior"]["type"] != "dispatch_unit":
+                return False, "unknown_behavior"
+            if record["phase"] in c1.ENDED:
+                return False, "after_terminal"
+            self.director.on_unit(record, body["phase"])
+            return True, None
+
+    def end_units(self):
+        with self._lock:
+            for record in list(self.active.values()):
+                if record["behavior"]["type"] == "dispatch_unit" and not record.get("exiting"):
+                    self.cancel(record, "expired", "end_units")
+
     def _restore(self, behavior_id, now):
         """A rejected behavior replaced nothing on the renderer: the one its `replaces` named runs on, unless the
         renderer has ended it or it has run out."""
@@ -2070,7 +2088,7 @@ class Spatial:
             behavior["variant"] = spec["variant"]
         if 'facing_yaw' in spec:
             behavior.update(facing_yaw=spec['facing_yaw'],decision_reason=spec['decision_reason'])
-        behavior.update({key: spec[key] for key in c1.PAYLOADS + c1.PLAY_FIELDS if key in spec})
+        behavior.update({key: spec[key] for key in c1.PAYLOADS + c1.PLAY_FIELDS + c1.UNIT_FIELDS if key in spec})
         for record in gone:
             if record is not named:
                 self._cancel(record, "replaced", "_send")

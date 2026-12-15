@@ -155,6 +155,7 @@
   {"method": "POST", "path": "/blacklist/mode", "class": "write", "surfaces": ["main"], "plugin": "screen_awareness"},
   {"method": "POST", "path": "/reset", "class": "confirm_native", "surfaces": ["main"]},
   {"method": "POST", "path": "/behavior/receipts", "class": "host_only", "surfaces": []},
+  {"method": "POST", "path": "/behavior/unit_states", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/behavior/motion_state", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/behavior/body_state", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/behavior/body_action", "class": "host_only", "surfaces": []},

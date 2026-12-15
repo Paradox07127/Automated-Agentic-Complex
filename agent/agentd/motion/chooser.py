@@ -335,6 +335,14 @@ class Pack:
         except FileNotFoundError:
             uses = []
         self.seat_use = next((u for u in uses if u.get("surface") == "seat" and u.get("enter")), None)
+        # whether composites.json declares a floating unit, which a dispatch_unit flies; one unread or malformed is none
+        try:
+            composites = pack_rows.find(root, pack, "interaction", "composites.json")
+            doc = _read(composites) if composites is not None else None
+        except (OSError, ValueError):
+            doc = None
+        unit = doc.get("unit") if isinstance(doc, dict) else None
+        self.unit = isinstance(unit, dict) and isinstance(unit.get("entity"), str) and unit["entity"] != ""
 
     def fill_events(self, keys):
         """The event pools the chooser draws from: the pack's, and those of the empty keys among `keys`."""

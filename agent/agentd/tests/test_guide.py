@@ -312,6 +312,39 @@ class ActTest(unittest.TestCase):
         self.guide.before_act("snap-1", "3")
         self.assertAlmostEqual(self.now[0], 1.5, msg="a new pointing waits as long as before she set out")
 
+    def test_an_acts_place_tells_the_director_it_is_an_act(self):
+        self.guide.show("snap-1", "3")
+        self.assertNotIn("act", self.changes[-1])
+        self.guide.before_act("snap-1", "3")
+        self.assertEqual({**self.changes[-1], "act": True}, self.changes[-1])
+
+    def test_her_units_arrival_ends_the_wait_but_she_has_not_been_to_its_window(self):
+        self.guide.attend(lambda: True)
+        self.hooks += [lambda: self.guide.arrived(self.changes[-1], on_way=True), lambda: None,
+                       lambda: self.guide.arrived(self.changes[-1], unit=True)]
+        self.assertTrue(self.guide.before_act("snap-1", "3"))
+        self.assertAlmostEqual(self.now[0], 0.1)
+        self.guide.after_act()
+        self.now[0] = 0.0
+        self.guide.before_act("snap-1", "4")
+        self.assertAlmostEqual(self.now[0], 1.5, msg="an act on that window waits for her or her unit again")
+
+    def test_a_unit_that_will_not_get_there_ends_the_wait_and_its_reason_is_logged(self):
+        self.guide.attend(lambda: True)
+        self.hooks += [lambda: self.guide.arrived(self.changes[-1], on_way=True),
+                       lambda: self.guide.arrived(self.changes[-1], unit=True, why="occluded")]
+        with self.assertLogs("character.guide", "INFO") as logged:
+            self.assertTrue(self.guide.before_act("snap-1", "3"))
+        self.assertAlmostEqual(self.now[0], 0.05)
+        self.assertEqual(logged.output, ["INFO:character.guide:guide act: her unit does not get there: occluded"])
+
+    def test_an_arrival_that_does_not_come_in_time_is_logged_and_the_act_goes(self):
+        self.guide.attend(lambda: True)
+        self.hooks.append(lambda: self.guide.arrived(self.changes[-1], on_way=True))
+        with self.assertLogs("character.guide", "INFO") as logged:
+            self.assertTrue(self.guide.before_act("snap-1", "3"))
+        self.assertEqual(logged.output, ["INFO:character.guide:guide act: no arrival in 6.0 s"])
+
     def test_with_no_one_to_arrive_or_her_hidden_it_waits_for_the_pointers_flight_alone(self):
         self.assertTrue(self.guide.before_act("snap-1", "3"))
         self.assertAlmostEqual(self.now[0], 0.35)

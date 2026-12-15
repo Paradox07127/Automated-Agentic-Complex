@@ -12,6 +12,7 @@ import unittest.mock
 
 import support  # noqa: F401
 
+import c1  # noqa: E402
 from character import director, routine  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
 from character.guide import Guide  # noqa: E402
@@ -1976,6 +1977,250 @@ class GuideRiseTest(DirectedCase):
 
 
 WALK_S = 2.0  # seconds her guide walk takes in GuideRiseTest's act
+# a synthetic character's floating unit, as composites.json declares one
+UNIT = {"entity": "unit", "dock": [0.3, 1.2, 0.0], "idleClip": None, "pressClip": None, "pressSeconds": 0.2}
+UNIT_RECT = {"kind": "rect", "x": 120, "y": 130, "w": 40, "h": 20, "display_id": 1}  # CONTROL in window 101's frame
+
+
+def unit_pack(root, base=PACK, composites=json.dumps({"entities": [], "bindings": [], "unit": UNIT}), listed=True):
+    """base's pack in root with interaction/composites.json, listed in its presentation.json unless listed is False:
+    composites as that file's text, by default one that declares UNIT; None leaves the file out."""
+    pack = Path(root) / "unit"
+    shutil.copytree(base, pack)
+    if composites is not None:
+        (pack / "interaction" / "composites.json").write_text(composites, encoding="utf-8")
+    if listed:
+        path = pack / "presentation.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["interaction"]["data"].append({"file": "interaction/composites.json"})
+        path.write_text(json.dumps(doc), encoding="utf-8")
+    return pack
+
+
+class UnitTest(DirectedCase):
+    """Where she cannot get to a pointed place herself, her pack's floating unit goes there when the renderer can send
+    it: it points there while the place holds, or for an act presses there and flies back, and its arrival is hers for
+    the act; she still looks at the place. Where she walks or points herself, on another screen, or without a unit or
+    the renderer's dispatch_unit, nothing changes."""
+
+    scene, point, guided = GuideTest.scene, GuideTest.point, GuideTest.guided
+    place = ArrivedTest.place
+    run_clock = SeatedThinkTest.run_clock
+
+    def setUp(self):
+        super().setUp()
+        self.spatial.body_state.update(body())
+        self.seq = 0
+        self.scene(680)  # 540 of her 1000 points from CONTROL: farther than she walks
+        self.directed()
+        self.heard = []  # (place, on_way, unit, why) of each Director.arrived
+        self.spatial.director.arrived = lambda place, on_way=False, unit=False, why=None: self.heard.append(
+            (place, on_way, unit, why))
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.loaded(unit_pack(self.root))
+
+    def loaded(self, pack, capabilities=None):
+        """pack's chooser, its entrance over, and the renderer's report, dispatch_unit running unless capabilities say,
+        with its body_state."""
+        self.spatial.use_motion(MotionChooser(pack))
+        self.spatial._enter = False
+        self.spatial.set_capabilities("demo", {"dispatch_unit": None} if capabilities is None else capabilities)
+        self.spatial.body_state.update(body())
+        self.flush()
+
+    def units(self):
+        return [m for m in self.guided() if m["type"] == "dispatch_unit"]
+
+    def unit_state(self, behavior_id, phase="arrived"):
+        return self.spatial.unit_state({"behavior_id": behavior_id, "phase": phase, "at_ms": int(self.now * 1000),
+                                        "point": [96, 106]})
+
+    def test_out_of_her_walk_it_flies_to_the_place_and_points_there_while_she_looks(self):
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            self.point()
+            self.step()
+            self.step()
+        look, unit = self.guided()
+        self.assertEqual((look["type"], look["target"]), ("observe", {"kind": "point", "x": 140, "y": 140,
+                                                                       "display_id": 1}))
+        self.assertEqual((unit["type"], unit["target"], unit["channels"], unit["act"], unit["returns"]),
+                         ("dispatch_unit", UNIT_RECT, ["companion"], "point", False))
+        self.assertEqual((unit["ttl_s"], unit["hold_s"], self.spatial.records[unit["behavior_id"]]["spec"]["lifetime"]),
+                         (director.UNIT_TTL, director.UNIT_POINT_HOLD, director.UNIT_TTL))
+        self.assertEqual(c1.check_message(unit), [])
+        self.assertEqual(self.heard, [(self.place(), True, False, None)], "Guide hears she set out, not that she arrived")
+        self.assertValid()
+
+    def sent_at(self, message):
+        return self.spatial.records[message["behavior_id"]]["since"]
+
+    def test_where_she_walks_or_points_herself_or_on_another_screen_none_goes(self):
+        cases = {"walks": lambda: self.scene(510), "near": lambda: self.scene(150),
+                 "other_screen": lambda: self.scene(680, displays={101: 2})}
+        for case, arrange in cases.items():
+            with self.subTest(case=case):
+                self.setUp()
+                arrange()
+                self.point()
+                self.step()
+                self.step()
+                self.assertEqual(self.units(), [])
+                self.assertEqual([m["type"] for m in self.guided()][0], "observe")
+
+    def test_without_a_unit_or_the_renderers_dispatch_unit_she_only_looks(self):
+        bad = {"no_composites": dict(composites=None, listed=False),
+               "not_listed": dict(composites=json.dumps({"unit": UNIT}), listed=False),
+               "listed_but_missing": dict(composites=None),
+               "no_unit_key": dict(composites=json.dumps({"entities": []})),
+               "unit_not_an_object": dict(composites=json.dumps({"unit": "unit"})),
+               "unit_without_entity": dict(composites=json.dumps({"unit": {"dock": [0, 1, 0]}})),
+               "unreadable": dict(composites="{"),
+               "not_an_object": dict(composites="[]")}
+        for case, pack in bad.items():
+            with self.subTest(case=case):
+                self.setUp()
+                root = tempfile.mkdtemp()
+                self.addCleanup(shutil.rmtree, root)
+                self.loaded(unit_pack(root, **pack))
+                self.point()
+                self.step()
+                self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+        for case, capabilities in {"unreported": {}, "unavailable": {"dispatch_unit": "no unit here"}}.items():
+            with self.subTest(case=case):
+                self.setUp()
+                self.loaded(unit_pack(self.root + "/" + case), capabilities)
+                self.point()
+                self.step()
+                self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+
+    def test_seated_where_she_cannot_stand_up_it_goes_to_a_place_she_would_walk_to(self):
+        self.scene(510)
+        self.use(Prefer())
+        self.do("quiet_sit")
+        self.run_clock(2)
+        self.step(0)
+        self.assertEqual(self.spatial.posture(), "sit")
+        self.point()
+        self.step()
+        self.assertEqual([m["type"] for m in self.guided()], ["observe", "dispatch_unit"])
+        self.assertEqual(self.units()[0]["target"], UNIT_RECT)
+
+    def test_once_the_pointing_ends_it_is_called_back_at_once(self):
+        self.point()
+        self.step()
+        [unit] = self.units()
+        self.spatial.director.guided(None)  # the turn ends, is cancelled, or she is hidden: no poll may come
+        self.flush()
+        self.assertEqual([c for c in self.cancels() if c[0] == unit["behavior_id"]],
+                         [(unit["behavior_id"], "expired", None)])
+        self.assertNotIn(unit["behavior_id"], self.spatial.active)
+
+    def test_a_new_place_calls_the_last_one_back_and_sends_its_own(self):
+        self.point()
+        self.step()
+        [first] = self.units()
+        self.point(rect={**CONTROL, "y": 90})
+        self.step()
+        second = self.units()[1]
+        self.assertEqual(self.cancels()[-1], (first["behavior_id"], "replaced", None))
+        self.assertEqual((second["target"]["y"], second["replaces"]), (190, None))
+        self.scene(150)
+        self.point(rect={**CONTROL, "y": 150})  # one she points to herself
+        self.step()
+        self.assertEqual((len(self.units()), self.cancels()[-1]), (2, (second["behavior_id"], "replaced", None)))
+        self.assertEqual([r for r in self.spatial.active.values() if r["behavior"]["type"] == "dispatch_unit"], [])
+
+    def test_while_the_place_holds_it_is_renewed_before_it_runs_out(self):
+        self.point()
+        self.step()
+        [unit] = self.units()
+        self.step(director.UNIT_TTL - director.UNIT_RENEW - 1)
+        self.assertEqual(len(self.units()), 1)
+        self.step()
+        renewal = self.units()[1]
+        self.assertEqual((renewal["replaces"], renewal["target"], renewal["act"]),
+                         (unit["behavior_id"], unit["target"], "point"))
+        self.assertEqual([r["behavior"]["behavior_id"] for r in self.spatial.active.values()
+                          if r["behavior"]["type"] == "dispatch_unit"], [renewal["behavior_id"]])
+
+    def test_for_an_act_it_presses_there_and_its_arrival_is_hers(self):
+        self.point()
+        self.step()
+        [shown] = self.units()
+        self.spatial.director.guided({**self.place(), "act": True})  # Guide frames an act on the place it showed
+        self.step()
+        press = self.units()[1]
+        self.assertEqual(self.cancels()[-1], (shown["behavior_id"], "replaced", None))
+        self.assertEqual((press["act"], press["returns"], press["hold_s"], press["target"]),
+                         ("press", True, director.UNIT_PRESS_HOLD, UNIT_RECT))
+        self.assertEqual(c1.check_message(press), [])
+        self.assertEqual(self.unit_state(shown["behavior_id"]), (False, "after_terminal"))
+        self.assertEqual(self.unit_state(press["behavior_id"], "acted"), (True, None))
+        self.assertEqual([h for h in self.heard if h[2]], [], "neither the last one's arrival nor an acted")
+        self.assertEqual(self.unit_state(press["behavior_id"]), (True, None))
+        self.assertEqual(self.heard[-1], ({**self.place(), "act": True}, False, True, None))
+        self.assertEqual(self.unit_state("b-0-0"), (False, "unknown_behavior"))
+        self.receipt(press["behavior_id"], "completed")
+        self.assertEqual(self.unit_state(press["behavior_id"]), (False, "after_terminal"))
+
+    def test_a_blocked_one_lets_her_act_go_and_she_points_herself_from_then_on(self):
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            self.point()
+            self.step()
+            [unit] = self.units()
+            self.receipt(unit["behavior_id"], "blocked", "occluded")
+            self.assertEqual(self.heard[-1], (self.place(), False, True, "occluded"))
+            self.step()
+            self.step()
+        self.assertEqual([m["type"] for m in self.guided()], ["observe", "dispatch_unit", "perform"])
+        self.assertEqual(self.heard[-1], (self.place(), False, False, None))
+
+    def test_after_a_no_unit_answer_none_goes_again_until_a_character_is_loaded(self):
+        self.point()
+        self.step()
+        [unit] = self.units()
+        self.receipt(unit["behavior_id"], "blocked", "no_unit")
+        self.point(rect={**CONTROL, "y": 90})
+        self.step()
+        self.point(rect={**CONTROL, "x": 10})
+        self.step()
+        self.assertEqual(len(self.units()), 1)
+        self.loaded(unit_pack(self.root + "/again"))
+        self.point(rect={**CONTROL, "y": 150})
+        self.step()
+        self.assertEqual(len(self.units()), 2)
+
+    def test_an_act_out_of_her_reach_waits_for_her_units_arrival(self):
+        FakeTimer.made = []
+        guide = Guide(lambda event, data: None, timer=FakeTimer, clock=lambda: self.now, wait=self.wait)
+        guide.client = FakeClient(observed(window_id=101))
+        guide.observe({"pid": 4, "window_id": 101})
+        guide.on_change(self.spatial.director.guided)
+        self.spatial.director.arrived = guide.arrived
+        guide.attend(lambda: True)
+        self.polled, start = self.now, self.now
+        self.assertTrue(guide.before_act("snap-1", "3"))
+        [press] = self.units()
+        self.assertEqual(press["act"], "press")
+        self.assertAlmostEqual(self.now - start, 1.0 + FLIGHT_S, places=3)
+
+    def wait(self, event, seconds):
+        """Guide's wait on the test clock: a poll each second, and the renderer's unit arrives FLIGHT_S after it went."""
+        if event.is_set():
+            return True
+        self.now = round(self.now + seconds, 3)
+        if self.now - self.polled >= 1.0 - 1e-9:
+            self.polled = self.now
+            self.step(0)
+        unit = next(iter(self.units()), None)
+        if unit is not None and round(self.now - self.sent_at(unit), 3) >= FLIGHT_S \
+                and self.spatial.records[unit["behavior_id"]]["phase"] == "running":
+            self.unit_state(unit["behavior_id"])
+        return event.is_set()
+
+
+FLIGHT_S = 1.2  # seconds her unit takes to its place in UnitTest's act
 
 
 if __name__ == "__main__":
