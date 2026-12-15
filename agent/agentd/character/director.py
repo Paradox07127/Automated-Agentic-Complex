@@ -894,8 +894,7 @@ class Director:
             self.port.trace_refused(spec, why)
 
     def _follow_guide(self, now):
-        """The pointing as Guide last told it: a new place gets its own look, walk and point, and her walk to the last
-        one ends; once there is none, the
+        """The pointing as Guide last told it: a new place gets its own look, walk and point; once there is none, the
         guide level's look and walk end, a point that plays plays to its end, and after one she stood up for she stays
         standing GUIDE_STAND. Her unit out for the last place is called back; an act on the same place may send it out
         again, to press."""
@@ -909,9 +908,6 @@ class Director:
             if guiding is not None and _same_place(place, guiding["place"]):
                 guiding.update(place=place, unit=guiding["unit"] and None)
                 return
-            for record in list(self.port.active.values()):
-                if _guided(record) and record["behavior"]["type"] == "short_walk" and not record.get("exiting"):
-                    self.port.cancel(record, "expired", "_follow_guide")
             self._guiding = {"place": place, "since": now, "first": guiding is None, "walked": False,
                              "pointed": False, "beyond": False, "unit": None}
             return
