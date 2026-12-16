@@ -1802,6 +1802,17 @@ class GuideTest(DirectedCase):
         self.assertEqual([(m["type"], m["target"]["x"]) for m in self.guided()[3:]],
                          [("observe", 740), ("short_walk", LEFT_OF_202)])
 
+    def test_a_next_place_while_she_still_walks_to_the_last_ends_that_walk_and_she_walks_to_the_new_one(self):
+        self.point()
+        self.step()
+        walk = self.guided()[1]
+        self.point(window_id=202, rect={**CONTROL, "x": 200})  # its middle 410 points from her
+        self.step()
+        self.assertIn((walk["behavior_id"], "expired", None), self.cancels())
+        self.assertNotIn(walk["behavior_id"], self.spatial.active)
+        self.assertEqual([(m["type"], m["target"]["x"]) for m in self.guided()[2:] if m["type"] == "short_walk"],
+                         [("short_walk", LEFT_OF_202)])
+
     def test_once_she_stands_and_looks_her_packs_flat_point_plays_once(self):
         self.spatial.use_motion(MotionChooser(PACK))
         self.spatial._enter = False

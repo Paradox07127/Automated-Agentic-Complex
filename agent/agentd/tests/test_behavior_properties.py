@@ -85,8 +85,9 @@ class World(SpatialCase):
             "windows": [{"window_id": w, "generation": 1, "display_id": 1, "order": i, "frame": dict(frame), "edges": []}
                         for i, (w, frame) in enumerate(FRAMES.items())], "pointed": []}, "shell")
         self.pointing = False  # a place she points the user to holds
-        # (clock time, how, her level, whether the pointing held, whether the user held her body) of each guide
-        # behavior cut short
+        self.place = None  # the place she points the user to
+        # (clock time, how, her level, whether the pointing held, whether the user held her body, whether it is a walk
+        # that went out for another place than the one pointed now) of each guide behavior cut short
         self.cuts = []
         self.rises = []  # clock time of each end of her seat the guide level sent
         self.rev = 0
@@ -132,11 +133,13 @@ class World(SpatialCase):
             # _send cancels what a behavior replaces just before it sends that behavior
             by = next((m for m in self.log[i:] if m["event"] == "behavior"), None) \
                 if message["event"] == "behavior_cancel" and message["reason"] == "replaced" else None
+            cut = self.notes.get(message.get("behavior_id" if message["event"] == "behavior_cancel" else "replaces"))
+            elsewhere = cut is not None and cut["message"]["type"] == "short_walk" and cut["place"] != self.place
             if message["event"] == "behavior_cancel" and guided and not (by is not None and _guide(by)):
-                self.cuts.append((self.now, message["reason"], level, self.pointing, held))
+                self.cuts.append((self.now, message["reason"], level, self.pointing, held, elsewhere))
             elif message["event"] == "behavior" and not _guide(message) \
                     and (self.notes.get(message["replaces"]) or {}).get("guide"):
-                self.cuts.append((self.now, "replaced by " + message["type"], level, self.pointing, held))
+                self.cuts.append((self.now, "replaced by " + message["type"], level, self.pointing, held, elsewhere))
             if message["event"] == "behavior_cancel" and message["reason"] == "expired" and level == "guide" \
                     and message["behavior_id"] in self.notes \
                     and self.notes[message["behavior_id"]]["message"]["type"] in director.SEATED:
@@ -151,7 +154,7 @@ class World(SpatialCase):
                     "message": message, "at": self.now, "level": self.spatial.director.level, "stage": self.stage,
                     "holder": self.spatial.body_state.holder, "chosen": bool(spec.get("chosen")),
                     "rest": bool(spec.get("rest")), "consumed": bool(self.dones) and not self.dones[-1][1],
-                    "guide": _guide(message),
+                    "guide": _guide(message), "place": self.place,
                     "renewal": old is not None and all(old["message"].get(k) == message.get(k)
                                                        for k in ("type", "target", "trigger", "clip", "variant"))}
         self.noted = len(self.log)
@@ -202,7 +205,7 @@ class World(SpatialCase):
 
     def point(self, place):
         """Guide's pointing: a place {window_id, rect} or None."""
-        self.pointing = place is not None
+        self.pointing, self.place = place is not None, place
         self.spatial.director.guided(place and {**place, "target": {"pid": 4, "window_id": place["window_id"]}})
 
     def speak(self, user, own):
@@ -538,15 +541,16 @@ class BehaviorPropertyTest(unittest.TestCase):
                                   if n["message"]["trigger"]["source"] == "tick" and not n["chosen"]
                                   and not n["renewal"] and n["level"] not in ("routine", "idle")], [])
 
-    def test_a_guide_walk_and_point_go_on_while_the_user_types_or_she_speaks(self):
-        """While a place is pointed to and her level is guide, nothing but the user taking her body cuts a look, walk or
-        point of the guide level; no exit condition of agentd's cuts one ever; once the pointing and all else from
-        outside cleared, she is on her own schedule within SETTLE."""
+    def test_a_guide_walk_and_point_go_on_while_the_pointed_place_stays_the_same(self):
+        """While the pointed place does not change and her level is guide, nothing but the user taking her body cuts a
+        look, walk or point of the guide level, whether the user types or she speaks; a new place ends her walk to the
+        last one; no exit condition of agentd's cuts one ever; once the pointing and all else from outside cleared, she
+        is on her own schedule within SETTLE."""
         busy = cleared = 0
         for seed, w in worlds():
             with self.subTest(seed=seed):
                 self.assertEqual([cut for cut in w.cuts if cut[3] and cut[2] == "guide" and not cut[4]
-                                  or cut[1] == "exit"], [])
+                                  and not (cut[1] == "expired" and cut[5]) or cut[1] == "exit"], [])
                 after = [p for p, before in zip(w.polls[1:], w.polls) if before["pointing"] and not p["pointing"]]
                 self.assertEqual([(p["at"], p["level"]) for p in w.polls
                                   if p["settled"] >= SETTLE and p["level"] not in OWN], [])
