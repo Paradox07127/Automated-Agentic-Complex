@@ -18,6 +18,7 @@ from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOU
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
 LZFSE_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/lzfse/LICENSE'
+MESHOPTIMIZER_LICENSE = ROOT / 'private/renderer/common/third_party/meshoptimizer/LICENSE.md'
 # The release's distribution id, agentd port and app version when the packager is given none.
 DEFAULT_ID = 'local.agenticcomplex.companion'
 DEFAULT_PORT = 48800
@@ -342,7 +343,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage_fbx_tool(fbx_tool, service, fbx_name)
     if music_name: stage_music_tool(music_tool, service, music_name)
     stage_lzfse_lib(lzfse_lib, service, lzfse_name)
-    shutil.copy2(ROOT / 'private/renderer/common/third_party/meshoptimizer/LICENSE.md', service / 'licenses/meshoptimizer')
+    shutil.copy2(MESHOPTIMIZER_LICENSE, service / 'licenses/meshoptimizer')
     shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')
     components.append(dict(id='agentd', version=build_version,
         entrypoints={'launcher': 'agentd_launcher.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',

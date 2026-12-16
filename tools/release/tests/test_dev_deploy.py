@@ -15,6 +15,7 @@ import component_manifest
 import dev_deploy
 import package_app
 from test_harness_runtime import prepared_fixture
+from test_build_components import fake_meshoptimizer_license
 from test_package_app import electron_fields
 
 
@@ -38,6 +39,7 @@ class DevDeployTests(unittest.TestCase):
         (self.art / 'art-manifest.json').write_text(json.dumps(dict(schema='endfield-ui-art/v1', files=[
             dict(key='common/contour', file='common/contour.png', sha256=package_app.digest(self.art / 'common/contour.png'))])))
         self.base = self.root / 'dev-runtime'
+        fake_meshoptimizer_license(self, self.root)
 
     def deploy(self, part, second):
         return dev_deploy.deploy(part, base=self.base, web_dist=self.web, ui_art=self.art, now=at(second))

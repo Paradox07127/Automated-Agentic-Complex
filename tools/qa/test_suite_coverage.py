@@ -37,7 +37,7 @@ class SuiteCoverageTest(unittest.TestCase):
         private = (REPO / 'private/suites.json').exists()
         for sid, suite in gate.load_suites()['suites'].items():
             for path in suite.get('paths', []):
-                if private or Path(path).parts[0] != 'private':
+                if private or Path(path).parts[:1] != ('private',):
                     with self.subTest(sid=sid):
                         self.assertTrue((REPO / path).exists(), path)
 

@@ -17,7 +17,7 @@ from package_app import stage
 import component_manifest
 import package_app
 from test_harness_runtime import prepared_fixture
-from test_build_components import fake_gsv
+from test_build_components import fake_gsv, fake_meshoptimizer_license
 from test_package_app import electron_fields, synthetic_fbx_tool, synthetic_lzfse_lib
 
 
@@ -28,6 +28,7 @@ class PortableComponentStageTests(unittest.TestCase):
         self.sign = self.enterContext(patch.object(package_app, 'sign_payload', create=True))
         self.strip = self.enterContext(patch.object(package_app, 'strip_local_symbols'))
         fake_gsv(self, self.root)
+        fake_meshoptimizer_license(self, self.root)
         binaries = self.root / 'binaries'; binaries.mkdir()
         (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable'); (binaries / 'metal-avatar-host').chmod(0o755)
         python = self.root / 'python'; (python / 'bin').mkdir(parents=True)

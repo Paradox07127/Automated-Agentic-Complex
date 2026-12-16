@@ -65,6 +65,12 @@ def fake_gsv(test, root):
     return gsv
 
 
+def fake_meshoptimizer_license(test, root):
+    """Points build_components at a synthetic meshoptimizer license under root: a public checkout lacks the renderer sources."""
+    license = Path(root) / 'meshoptimizer-LICENSE.md'; license.write_text('meshoptimizer MIT')
+    test.enterContext(patch.object(build_components, 'MESHOPTIMIZER_LICENSE', license))
+
+
 class BuildComponentsTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -93,6 +99,7 @@ class BuildComponentsTests(unittest.TestCase):
         self.fbx_tool = self.root / 'fbx-motion'; self.fbx_tool.write_text('#!/bin/sh\n'); self.fbx_tool.chmod(0o755)
         self.lzfse_lib = self.root / 'liblzfse-decode.dylib'; self.lzfse_lib.write_bytes(b'library')
         self.gsv = fake_gsv(self, self.root)
+        fake_meshoptimizer_license(self, self.root)
         self.update_prepared_manifest()
 
     def add_files(self, site, name, files):
@@ -173,6 +180,7 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual((service / 'tools/liblzfse-decode.dylib').read_bytes(), b'library')
         self.assertEqual((service / 'licenses/ufbx').read_bytes(), build_components.UFBX_LICENSE.read_bytes())
         self.assertEqual((service / 'licenses/lzfse').read_bytes(), build_components.LZFSE_LICENSE.read_bytes())
+        self.assertEqual((service / 'licenses/meshoptimizer').read_bytes(), b'meshoptimizer MIT')
         self.assertEqual((service / 'agentd_launcher.py').read_bytes(), (ROOT / 'app/Resources/agentd_launcher.py').read_bytes())
         self.assertTrue((service / 'content/mmd/rotation.py').is_file())
         self.assertFalse((service / 'agentd/tests').exists())
