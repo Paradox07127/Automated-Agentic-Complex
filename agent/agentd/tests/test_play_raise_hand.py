@@ -8,12 +8,13 @@ import unittest
 from unittest.mock import patch
 
 import support
-from api.play import RAISE_HAND
+from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from infra.secrets import MemorySecrets
 from motion.performer import Performer
 from motion.settings import MotionSettings
+from play.director import RAISE_HAND
 from play.table import Table
 from test_plugin_routes import request
 
@@ -28,6 +29,18 @@ def package(root, rows):
     (animation / "clip-catalog.json").write_text(json.dumps({"clips": [{"name": CLIP, "length": 2.666667}]}),
                                                  encoding="utf-8")
     return SimpleNamespace(root=Path(root), id="test", version="1.0.0", key=("test", "1.0.0", str(root), None))
+
+
+class Now:
+    """threading.Timer's shape, running its call at start."""
+    def __init__(self, interval, fn, args=()):
+        self.fn, self.args = fn, args
+
+    def start(self):
+        self.fn(*self.args)
+
+    def cancel(self):
+        pass
 
 
 RAISE_ROW = {"id": RAISE_HAND, "section": "react", "clips": [CLIP], "default_enabled": False}
@@ -45,6 +58,7 @@ class PlayRaiseHandTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.state = Path(tmp.name)
         self.offered, self.traced = [], []
+        play_api.director(server, timer=Now)  # each later beat of a step plays at once
 
     def performer(self, rows):
         pkg = package(self.state / "pkg", rows)

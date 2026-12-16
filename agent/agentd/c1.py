@@ -1,5 +1,5 @@
 """C1 message checks: behavior, behavior_cancel, clause_intent, text_line,
-motion, session_reaction and the execution receipt (`check_message`)."""
+motion, session_reaction, expression, gaze and the execution receipt (`check_message`)."""
 import math
 import re
 
@@ -92,6 +92,15 @@ BODY_ACTION_PHASES = ("started", "ended", "refused")
 # a receipt's detail: a BODY_BLOCKS key for rejected busy, one of these for blocked no_room
 NO_ROOM_DETAILS = ("out_of_reach", "edge_closed", "not_fullscreen", "hold_phase", "tip_refused", "no_headroom",
                    "title_buttons", "seat_phase", "no_side_room")
+# `expression`: a semantic tag her package maps to one of its poses, shown hold_s between two fades of fade_s
+EXPRESSION_TAGS = ("happy", "laugh", "sad", "surprised", "think", "puzzled", "confident", "smug", "relaxed")
+EXPRESSION_HOLD_S = (0.2, 10)
+EXPRESSION_FADE_S = (0.05, 2)  # absent: 0.2
+# `gaze`: where she looks for duration_s, at the behavior source's rank; a room_point is [x, y, z] metres from her root
+# along her right, up and forward
+GAZE_KINDS = ("user", "own_hand", "room_point")
+GAZE_DURATION_S = (0.2, 30)
+GAZE_POINT_MAX = 10  # metres on each axis
 
 
 def _int(value):
@@ -393,6 +402,37 @@ def _session_reaction(m):
     return []
 
 
+def _expression(m):
+    problems = []
+    if m.get("tag") not in EXPRESSION_TAGS:
+        problems.append(f"tag is one of {EXPRESSION_TAGS}")
+    if not _number_in(m.get("hold_s"), EXPRESSION_HOLD_S):
+        problems.append(f"hold_s is a number in {EXPRESSION_HOLD_S[0]}-{EXPRESSION_HOLD_S[1]}")
+    if "fade_s" in m and not _number_in(m["fade_s"], EXPRESSION_FADE_S):
+        problems.append(f"fade_s is a number in {EXPRESSION_FADE_S[0]}-{EXPRESSION_FADE_S[1]}")
+    if not isinstance(m.get("trace_id"), str):
+        problems.append("trace_id is a string")
+    return problems
+
+
+def _gaze(m):
+    problems, target = [], m.get("target")
+    if not isinstance(target, dict) or target.get("kind") not in GAZE_KINDS:
+        problems.append(f"target is {{kind}}, kind one of {GAZE_KINDS}")
+    elif target["kind"] == "room_point":
+        point = target.get("point")
+        if not isinstance(point, list) or len(point) != 3 \
+                or not all(_number_in(v, (-GAZE_POINT_MAX, GAZE_POINT_MAX)) for v in point):
+            problems.append(f"a room_point target has point [x, y, z], each within {GAZE_POINT_MAX} m")
+    elif "point" in target:
+        problems.append("point comes with a room_point target only")
+    if not _number_in(m.get("duration_s"), GAZE_DURATION_S):
+        problems.append(f"duration_s is a number in {GAZE_DURATION_S[0]}-{GAZE_DURATION_S[1]}")
+    if not isinstance(m.get("trace_id"), str):
+        problems.append("trace_id is a string")
+    return problems
+
+
 def _receipt(m):
     problems = []
     phase = m.get("phase")
@@ -480,7 +520,8 @@ def check_switches(body):
 
 
 CHECKS = {"snapshot": _snapshot, "behavior": _behavior, "behavior_cancel": _cancel, "clause_intent": _clause_intent,
-          "text_line": _text_line, "motion": _motion_event, "session_reaction": _session_reaction, "receipt": _receipt}
+          "text_line": _text_line, "motion": _motion_event, "session_reaction": _session_reaction, "receipt": _receipt,
+          "expression": _expression, "gaze": _gaze}
 
 
 def check_message(message):

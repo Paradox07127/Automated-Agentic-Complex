@@ -224,6 +224,10 @@ KINDS = {
     "motion.published": {"motion_id": _str, "behavior_id": _str, "total_ms": _int},
     "motion.fallback": {"reason": _str},
     "motion.matched": {"action_id": _str, "group": _str, "length_s": _positive, "seconds": _positive, "prompt": _opt_text},
+    # a C1 expression and gaze the card table's director sent (play/director.py), with the game event they answer
+    "face.expression": {"tag": _str, "hold_s": _positive, "fade_s": _positive, "event": _str},
+    "gaze.target": {"kind": _enum("user", "own_hand", "room_point"), "duration_s": _positive, "event": _str,
+                    "point": lambda v: v is None or _list(v) and len(v) == 3 and all(map(_number, v))},
     # one of motion.ambient's decisions: {started}, {skipped}, or its generation's end {motion_id or failed, ms}
     "motion.ambient": {},
     "live.step": {"stage": _str, "elapsed_ms": _int},

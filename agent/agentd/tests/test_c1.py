@@ -809,6 +809,43 @@ class DispatchUnitTest(unittest.TestCase):
                 self.assertTrue(c1.check_message({**receipt, "phase": "rejected", "reason": reason}))
 
 
+FACE = {"event": "expression", "seq": 9, "tag": "happy", "hold_s": 2.0, "fade_s": 0.2, "turn_generation": 3,
+        "trace_id": "t-9"}
+LOOK = {"event": "gaze", "seq": 10, "target": {"kind": "room_point", "point": [0.3, 0.76, 0.35]}, "duration_s": 1.2,
+        "turn_generation": 3, "trace_id": "t-9"}
+
+
+class FaceGazeTest(unittest.TestCase):
+    """`expression` plays a semantic tag for hold_s between two fades; `gaze` looks at the user, her own hand or a point
+    in her frame for duration_s."""
+    def broken(self, change, message):
+        bad = copy.deepcopy(message)
+        change(bad)
+        return c1.check_message(bad)
+
+    def test_an_expression_names_a_known_tag_its_hold_and_fade(self):
+        self.assertEqual(c1.check_message(FACE), [])
+        self.assertEqual(c1.check_message({k: v for k, v in FACE.items() if k != "fade_s"}), [])
+        for tag in c1.EXPRESSION_TAGS:
+            self.assertEqual(c1.check_message({**FACE, "tag": tag}), [])
+        for change in (lambda m: m.update(tag="angry"), lambda m: m.update(hold_s=0.1), lambda m: m.update(hold_s=11),
+                       lambda m: m.pop("hold_s"), lambda m: m.update(fade_s=3), lambda m: m.update(fade_s=True),
+                       lambda m: m.pop("trace_id"), lambda m: m.pop("turn_generation"), lambda m: m.pop("seq")):
+            self.assertTrue(self.broken(change, FACE))
+
+    def test_a_gaze_names_its_target_and_duration(self):
+        self.assertEqual(c1.check_message(LOOK), [])
+        for kind in ("user", "own_hand"):
+            self.assertEqual(c1.check_message({**LOOK, "target": {"kind": kind}}), [])
+            self.assertTrue(c1.check_message({**LOOK, "target": {"kind": kind, "point": [0, 1, 0]}}))
+        for change in (lambda m: m.update(target={"kind": "window"}), lambda m: m.update(target=None),
+                       lambda m: m["target"].pop("point"), lambda m: m["target"].update(point=[0, 1]),
+                       lambda m: m["target"].update(point=[0, 1, 11]), lambda m: m["target"].update(point=[0, "1", 0]),
+                       lambda m: m["target"].update(point=[0, math.nan, 0]), lambda m: m.update(duration_s=0.1),
+                       lambda m: m.update(duration_s=31), lambda m: m.pop("trace_id")):
+            self.assertTrue(self.broken(change, LOOK))
+
+
 PLAYER = FIXTURES / "player"
 INVALID = FIXTURES / "invalid"
 

@@ -1,0 +1,53 @@
+{
+ "description": "牌桌上的表情和视线：expression 按语义标签（happy、laugh、sad、surprised、think、puzzled、confident、smug、relaxed）放角色包里对应的表情，淡入 fade_s（缺省 0.2 s）、保持 hold_s、再淡出；她说话时让给说话的表情，角色包没有的标签什么也不改。gaze 看用户（user）、低头看自己手里的牌（own_hand）或她身前的一点（room_point，以她的根为原点的米：point[0] 沿 cross(up, forward)，即发布骨架上她的右手边，point[1] 向上，point[2] 向前；渲染器每帧经当前相机投到屏幕上），持续 duration_s，和 behavior 来源同级，结束后回到原来的 behavior 目标",
+ "messages": [
+  {
+   "event": "expression",
+   "seq": 1,
+   "tag": "relaxed",
+   "hold_s": 2.0,
+   "fade_s": 0.2,
+   "turn_generation": 3,
+   "trace_id": "t-40"
+  },
+  {
+   "event": "gaze",
+   "seq": 2,
+   "target": {
+    "kind": "user"
+   },
+   "duration_s": 2.0,
+   "turn_generation": 3,
+   "trace_id": "t-40"
+  },
+  {
+   "event": "gaze",
+   "seq": 3,
+   "target": {
+    "kind": "room_point",
+    "point": [0.3, 0.76, 0.35]
+   },
+   "duration_s": 1.2,
+   "turn_generation": 3,
+   "trace_id": "t-40"
+  },
+  {
+   "event": "expression",
+   "seq": 4,
+   "tag": "think",
+   "hold_s": 1.5,
+   "turn_generation": 3,
+   "trace_id": "t-41"
+  },
+  {
+   "event": "gaze",
+   "seq": 5,
+   "target": {
+    "kind": "own_hand"
+   },
+   "duration_s": 1.5,
+   "turn_generation": 3,
+   "trace_id": "t-41"
+  }
+ ]
+}
