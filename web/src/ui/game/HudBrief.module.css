@@ -41,8 +41,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 17px;
-  height: 17px;
+  width: 17.5px;
+  height: 17.5px;
   border: 2px solid var(--ef-accent);
   color: var(--ef-accent);
   background: color-mix(in srgb, currentColor 16%, transparent);
@@ -78,15 +78,16 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :global(html:not(.still)) .target::after {
-    animation: ripple 1500ms linear 2;
+  :global(html:not(.still):not([data-reduce-motion])) .target::after {
+    /* The size travels continuously while the alpha peaks at 750 ms. */
+    animation: ripple 1500ms cubic-bezier(.333, 0, .667, 1) 2;
   }
 }
 
 @keyframes ripple {
   0% { opacity: 0; transform: scale(1); }
-  50% { opacity: 0.8; }
-  100% { opacity: 0; transform: scale(2.28); }
+  50% { opacity: 1; }
+  100% { opacity: 0; transform: scale(2.285714); }
 }
 
 /* The quiet end of the strip remains opaque enough to read over a white window. */
