@@ -124,18 +124,34 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
   }
 });
 
-test('the window a press sends is the last beat\'s front window; none while 屏幕识读 is off, intake is paused or it is her own', () => {
+test('the window a press sends is the last beat\'s front window; none while 屏幕识读 is off or it is her own', async () => {
   const front = { app: 'Mail', bundleId: 'com.apple.mail', pid: 702, windowId: 640, title: '收件箱', urlHost: null };
   const beat = (f: AttentionSample['front']): AttentionSample => ({
     ts: 0, front: f, frontIncognito: false, mouse: null, idleSeconds: 0, locked: false, asleep: false, focusRole: null,
     secureInput: false, fullscreen: false, cameraActive: null, micActive: null, userSpeaking: null, focusWindow: null, input: null,
     frontAudioOut: null, frontVideo: null, frontGpu: null, screenCaptured: null, edge: null, frontBounds: null });
-  assert.deepEqual(voiceFrontWindow(true, true, beat(front), [1]), { windowId: 640, pid: 702 });
-  assert.equal(voiceFrontWindow(false, true, beat(front), [1]), null, '屏幕识读 off');
-  assert.equal(voiceFrontWindow(true, false, beat(front), [1]), null, 'intake paused or not yet known');
-  assert.equal(voiceFrontWindow(true, true, beat(front), [1, 702]), null, 'her own window');
-  assert.equal(voiceFrontWindow(true, true, null, [1]), null, 'no beat');
-  assert.equal(voiceFrontWindow(true, true, beat(null), [1]), null, 'no front window');
-  assert.equal(voiceFrontWindow(true, true, beat({ ...front, pid: null }), [1]), null, 'no pid');
-  assert.equal(voiceFrontWindow(true, true, beat({ ...front, windowId: null }), [1]), null, 'no window id');
+  const reads: number[] = [];
+  const now = async () => { reads.push(1); return { pid: 9, windowId: 3 }; };
+  assert.deepEqual(await voiceFrontWindow(true, true, beat(front), [1], now), { windowId: 640, pid: 702 });
+  assert.equal(await voiceFrontWindow(false, true, beat(front), [1], now), null, '屏幕识读 off');
+  assert.equal(await voiceFrontWindow(false, false, beat(front), [1], now), null, '屏幕识读 off, intake paused');
+  assert.equal(await voiceFrontWindow(true, true, beat(front), [1, 702], now), null, 'her own window');
+  assert.equal(await voiceFrontWindow(true, true, null, [1], now), null, 'no beat');
+  assert.equal(await voiceFrontWindow(true, true, beat(null), [1], now), null, 'no front window');
+  assert.equal(await voiceFrontWindow(true, true, beat({ ...front, pid: null }), [1], now), null, 'no pid');
+  assert.equal(await voiceFrontWindow(true, true, beat({ ...front, windowId: null }), [1], now), null, 'no window id');
+  assert.equal(reads.length, 0, 'a reading intake has its beat');
+});
+
+test('while agentd\'s screen intake is paused or not yet known, a press reads the front window once and sends that', async () => {
+  const beat = { front: { app: 'Mail', bundleId: 'com.apple.mail', pid: 702, windowId: 640, title: null, urlHost: null } } as AttentionSample;
+  let reads = 0;
+  const now = (w: { pid: number; windowId: number | null } | null) => async () => { reads += 1; return w; };
+  assert.deepEqual(await voiceFrontWindow(true, false, beat, [1], now({ pid: 9, windowId: 3 })), { windowId: 3, pid: 9 },
+    'the window in front now, not the beat from before the pause');
+  assert.deepEqual(await voiceFrontWindow(true, false, null, [1], now({ pid: 9, windowId: 3 })), { windowId: 3, pid: 9 });
+  assert.equal(await voiceFrontWindow(true, false, beat, [1, 9], now({ pid: 9, windowId: 3 })), null, 'her own window');
+  assert.equal(await voiceFrontWindow(true, false, beat, [1], now({ pid: 9, windowId: null })), null, 'no window id');
+  assert.equal(await voiceFrontWindow(true, false, beat, [1], now(null)), null, 'no front window');
+  assert.equal(reads, 5);
 });

@@ -38,7 +38,7 @@ function later<T>() {
 
 function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
   marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows'; micDevice?: () => string;
-  frontWindow?: () => { windowId: number; pid: number } | null } = {}) {
+  frontWindow?: () => Promise<{ windowId: number; pid: number } | null> } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -348,7 +348,7 @@ test('a hold barges in, records and sends the transcript to POST /say as voice w
 
 test('a hold sends the window in front at its press as look_window, though another came to the front before the release', async () => {
   let front: { windowId: number; pid: number } | null = { windowId: 77, pid: 501 };
-  const s = setup({ frontWindow: () => front });
+  const s = setup({ frontWindow: async () => front });
   await s.up();
   await s.event('ptt.down');
   front = { windowId: 90, pid: 600 };
@@ -363,9 +363,20 @@ test('a hold sends the window in front at its press as look_window, though anoth
   assert.ok(!('look_window' in (s.posts.filter(([p]) => p === 'POST /say')[1]![1] as Record<string, unknown>)), 'none in front');
 });
 
+test('a front window read at the press that answers only after the release still goes with its /say', async () => {
+  const read = later<{ windowId: number; pid: number } | null>();
+  const s = setup({ frontWindow: () => read.promise });
+  await s.up();
+  await s.hold(900);
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 0);
+  read.resolve({ windowId: 77, pid: 501 });
+  await s.settle(20);
+  assert.deepEqual((s.posts.find(([p]) => p === 'POST /say')?.[1] as Record<string, unknown>).look_window, { window_id: 77, pid: 501 });
+});
+
 test('按一下说话 sends the window in front at its first tap, not at the tap or silence that ends it', async () => {
   let front: { windowId: number; pid: number } | null = { windowId: 77, pid: 501 };
-  const s = setup({ name: 'right_option', frontWindow: () => front });
+  const s = setup({ name: 'right_option', frontWindow: async () => front });
   await s.up();
   s.ptt.tap();
   await s.settle(20);

@@ -929,6 +929,90 @@ class GuideTurnTest(test_server.FeedServerCase):
             server.playback(speech_id, "started", 0, 32000, None)
         self.assertEqual(self.annotations(), [])
 
+    def pauses(self):
+        """(name, pause, undo) of each way the screen intake goes off: do-not-disturb, a manual pause, meeting mode, hiding her."""
+        server = self.server
+        return (("quiet", lambda: server.set_quiet_until(server.clock() + 600), lambda: server.set_quiet_until(None)),
+                ("paused", lambda: server.set_paused_until(server.clock() + 600), lambda: server.set_paused_until(None)),
+                ("meeting", lambda: server.set_meeting(True), lambda: server.set_meeting(False)),
+                ("hidden", lambda: server.set_avatar(False, "user"), lambda: server.set_avatar(True, "user")))
+
+    def test_while_the_screen_intake_is_off_the_users_own_ask_reads_and_frames_the_window_it_names(self):
+        server = self.server
+        for name, pause, undo in self.pauses():
+            with self.subTest(name):
+                pause()
+                self.assertTrue(server.screen_paused())
+                self.client = server.guide.client = FakeClient(observed(window_id=2))
+                self.look(source="voice", look_window={"window_id": 2, "pid": 7})
+                self.assertEqual(self.client.calls, [("desktop_observe", {"target": {"pid": 7, "window_id": 2},
+                                                                          "include_text": True, "fresh": True}, 2.5)])
+                trace, wait, refused = server.character_agent.seen
+                self.assertEqual((trace["snapshot_id"], wait, refused), ("snap-1", None, None))
+                self.assertIn("\t3 button 取消", trace["controls"])
+                server.playback(self.clause_ids()[-1], "started", 0, 32000, None)
+                self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+                undo()
+
+    def test_a_pause_while_the_users_own_ask_reads_its_window_keeps_that_turns_snapshot(self):
+        server = self.server
+
+        class Pausing(FakeClient):
+            def call(self, method, params, **options):
+                server.set_quiet_until(server.clock() + 600)
+                return super().call(method, params, **options)
+        self.client = server.guide.client = Pausing(observed(window_id=2))
+        self.look(look_window={"window_id": 2, "pid": 7})
+        self.assertEqual(server.character_agent.seen[0]["snapshot_id"], "snap-1")
+        server.playback(self.clause_ids()[-1], "started", 0, 32000, None)
+        self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
+
+    def test_during_do_not_disturb_a_look_that_names_no_window_and_a_proactive_line_read_nothing(self):
+        server = self.server
+        server.capture.vision = None  # the look's image is refused at once
+        server.set_quiet_until(server.clock() + 600)
+        self.look()
+        self.assertEqual(self.client.calls, [])
+        self.assertIsNone(server.character_agent.seen[0].get("controls"))
+        server.mouth = test_server.FakeMouth(REPLY)
+        server.start_line("p1", "看看这个", source="proactive")
+        self.assertTrue(wait_for(lambda: not server._live_lines))
+        self.assertEqual(self.client.calls, [])
+        self.assertIsNone(server.character_agent.seen[0].get("controls"))
+        for speech_id in self.clause_ids():
+            server.playback(speech_id, "started", 0, 32000, None)
+        self.assertEqual(self.annotations(), [])
+
+    def test_while_the_screen_intake_is_off_the_users_own_ask_of_a_window_capture_refuses_reads_nothing(self):
+        server, capture = self.server, self.server.capture
+        capture.text(test_capture.text(test_capture.KEYCHAIN, "x"))  # known as blacklisted from before the pause
+        for name, pause, undo in self.pauses():
+            for refused, window, block, unblock in (
+                    ("blacklisted", {"window_id": 9, "pid": 7}, lambda: None, lambda: None),
+                    ("secure_input", {"window_id": 2, "pid": 7}, lambda: capture.secure_input(True),
+                     lambda: capture.secure_input(False))):
+                with self.subTest(name=name, refused=refused):
+                    block()
+                    pause()
+                    self.client = server.guide.client = FakeClient(observed(window_id=window["window_id"]))
+                    self.look(source="voice", look_window=window)
+                    undo()
+                    unblock()
+                    self.assertEqual(self.client.calls, [])
+                    self.assertIsNone(server.character_agent.seen[0].get("controls"))
+
+    def test_nothing_of_the_users_own_ask_while_paused_lands_in_the_observation_stores(self):
+        server, capture = self.server, self.server.capture
+        server.capture.vision = None
+        capture.text(test_capture.text(test_capture.CODE, "旧的窗口文字"))
+        windows, focus, view = dict(capture.windows), capture.focus(), capture.view()
+        requests = list(capture.observations)
+        server.set_quiet_until(server.clock() + 600)
+        self.look(source="voice", look_window={"window_id": 5, "pid": 7})
+        self.assertEqual(server.character_agent.seen[0]["snapshot_id"], "snap-1")
+        self.assertEqual((capture.windows, capture.focus(), capture.view(), list(capture.observations)),
+                         (windows, focus, view, requests))
+
     def test_an_older_turn_ending_takes_none_of_the_newer_turns_places_down(self):
         server = self.server
 

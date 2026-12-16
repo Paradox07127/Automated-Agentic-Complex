@@ -92,9 +92,9 @@ export interface PushToTalkPorts {
   log(line: string): void;
   /** Esc as a global hot key while 按一下说话 listens: `hold` takes it with what a press does, `release` gives it back. */
   escape?: { hold(pressed: () => void): void; release(): void };
-  /** Read once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
+  /** Asked once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
    *  names none. */
-  frontWindow?(): LookWindow | null;
+  frontWindow?(): Promise<LookWindow | null>;
   /** Absent is macOS. */
   platform?: ShellPlatform;
 }
@@ -102,13 +102,15 @@ export interface PushToTalkPorts {
 /** A window `/say`'s `look_window` names. */
 export interface LookWindow { windowId: number; pid: number }
 
-/** PushToTalkPorts.frontWindow over the last attention beat: its front window, or null while 屏幕识读 is off, agentd's
- *  screen intake is paused or not yet known, or that window is this shell's or has no id or pid. The blacklist, private
- *  windows and secure input are agentd's and the reader's to refuse. */
-export function voiceFrontWindow(screenReading: boolean, reading: boolean, sample: AttentionSample | null,
-  ownPids: readonly number[]): LookWindow | null {
-  const front = sample?.front ?? null;
-  if (!screenReading || !reading || front === null || front.pid === null || front.windowId === null || ownPids.includes(front.pid)) return null;
+/** PushToTalkPorts.frontWindow: the last attention beat's front window while agentd's screen intake reads, else (paused or
+ *  not yet known) the one `frontNow` reads at the press, since the user's own ask may read it for that turn. null while
+ *  屏幕识读 is off, or when that window is this shell's or has no id or pid. The blacklist, private windows and secure
+ *  input are agentd's and the reader's to refuse. */
+export async function voiceFrontWindow(screenReading: boolean, reading: boolean, sample: AttentionSample | null,
+  ownPids: readonly number[], frontNow: () => Promise<{ pid: number | null; windowId: number | null } | null>): Promise<LookWindow | null> {
+  if (!screenReading) return null;
+  const front = reading ? sample?.front ?? null : await frontNow();
+  if (front === null || front.pid === null || front.windowId === null || ownPids.includes(front.pid)) return null;
   return { windowId: front.windowId, pid: front.pid };
 }
 
@@ -264,7 +266,7 @@ export class PushToTalk {
   private phase: Phase = 'idle';
   private pressedAt = 0;
   /** The window in front at the press. */
-  private pressedOn: LookWindow | null = null;
+  private pressedOn: Promise<LookWindow | null> = Promise.resolve(null);
   /** When the press passed its window and barged in. */
   private startedAt = 0;
   /** Set once the key is let go after the press. */
@@ -358,7 +360,7 @@ export class PushToTalk {
     this._held = true;
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
-    this.pressedOn = this.ports.frontWindow?.() ?? null;
+    this.pressedOn = this.ports.frontWindow?.() ?? Promise.resolve(null);
     this.releasedAt = null;
     this.typedWhileHeld = false;
     void this.begin();
@@ -466,7 +468,7 @@ export class PushToTalk {
     }
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
-    this.pressedOn = this.ports.frontWindow?.() ?? null;
+    this.pressedOn = this.ports.frontWindow?.() ?? Promise.resolve(null);
     this.releasedAt = null;
     this.typedWhileHeld = false;
     this.confirm();
@@ -693,7 +695,7 @@ export class PushToTalk {
       this.emit((h) => h.discarded(held < MIN_HOLD_MS ? HINT.tooShort : !reply.ok ? HINT.recognitionFailed : HINT.nothingHeard, releasedAt));
       return this.dismissLater();
     }
-    const pressedAt = this.pressedAt, on = this.pressedOn;
+    const pressedAt = this.pressedAt, on = await this.pressedOn;
     const submitted = markNow();
     const { status, body } = await postSay(this.ports.agentd, { text, source: 'voice',
       voice_timing: { pressed_ms: Math.round(this.startedAt), released_ms: Math.round(releasedAt), final_ms: Math.round(finalAt) },

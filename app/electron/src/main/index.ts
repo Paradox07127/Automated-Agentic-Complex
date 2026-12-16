@@ -800,8 +800,9 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
     },
     locale: () => replyLocale(client.json.bind(client), i18n.language as UiLanguage),
     micDevice: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.mic_device as string,
-    frontWindow: (): LookWindow | null => voiceFrontWindow((supervisor?.plugins ?? DEFAULT_PLUGINS).screen_reading, attention?.reading ?? false,
-      attention?.lastSample ?? null, helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
+    frontWindow: (): Promise<LookWindow | null> => voiceFrontWindow((supervisor?.plugins ?? DEFAULT_PLUGINS).screen_reading,
+      attention?.reading ?? false, attention?.lastSample ?? null, helper.pid === undefined ? [process.pid] : [process.pid, helper.pid],
+      async () => attention?.frontNow() ?? null),
     now: Date.now,
     after: (ms, fn) => {
       const timer = setTimeout(fn, ms);

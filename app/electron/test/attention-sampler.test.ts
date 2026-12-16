@@ -624,6 +624,27 @@ test('while agentd\'s answer says paused: no titles, no browser tab, no audio ap
   t.sampler.agentd(false);
 });
 
+test('frontNow while agentd\'s answer says paused: one sample without titles; no beat, watch, post or reading follows', async () => {
+  const t = setup({ answer: () => ({ ...LOCKED, paused: true }), helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
+  t.sampler.agentd(true);
+  await t.second();
+  await t.debounce();
+  assert.equal(t.sampler.reading, false);
+  const before = t.requests.length, last = t.sampler.lastSample, counts = [t.posts.length, t.coarse.length, t.samples.length];
+  assert.deepEqual(await t.sampler.frontNow(), { pid: 702, windowId: 640 });
+  await t.debounce();
+  assert.deepEqual(t.requests.slice(before), [['attention.sample', { signals_only: false, include_titles: false, include_input: false,
+    include_audio: false, include_media: false }]]);
+  assert.deepEqual([t.posts.length, t.coarse.length, t.samples.length], counts);
+  assert.equal(t.sampler.lastSample, last);
+  assert.equal(t.sampler.reading, false);
+  t.helper['attention.sample'] = err('unavailable');
+  assert.equal(await t.sampler.frontNow(), null);
+  t.helper['attention.sample'] = ok(sampleResult({ front: null }));
+  assert.equal(await t.sampler.frontNow(), null);
+  t.sampler.agentd(false);
+});
+
 test('an edge stays pending until a coarse POST that carried it succeeded', async () => {
   let fail = false;
   const t = setup({ postCoarse: async () => (fail ? 0 : 200) });

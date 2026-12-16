@@ -140,11 +140,15 @@ class TurnsMixin:
                     trace['quote'] = quote
                 if reply_to:
                     trace['reply_to'] = reply_to
+                if look_window:
+                    # The user's own ask names the window: this turn reads and points at it even while the screen
+                    # intake is off. Capture's request of it stays refused then, as nothing of it may be kept.
+                    trace['look_window'] = look_window
                 controls = None  # desktop_observe's target of the window this line looks at
                 if look or look_window:
                     body["command"] = "look"
                     if self.capture is not None:
-                        controls = None if self.screen_paused() else self._controls_target(look_window)
+                        controls = self._controls_target(look_window) if look_window or not self.screen_paused() else None
                         code, looked = self.look(window=look_window)
                         if code == 202:
                             wait = looked["request_id"]
@@ -333,7 +337,7 @@ class TurnsMixin:
                 if read is not None and self._stale(cancel, generation):
                     LOG.info("guide snapshot dropped: the turn went stale")
                     trace["controls_read"] = {"reason": "stale"}
-                elif read is not None and self.screen_paused():
+                elif read is not None and "look_window" not in trace and self.screen_paused():
                     LOG.info("guide snapshot dropped: she is hidden or observation is paused")
                     trace["controls_read"] = {"reason": "paused"}
                 elif read is not None:
@@ -586,7 +590,7 @@ class TurnsMixin:
                     if speech_id is not None:
                         pointed = [element for at, element in markers.elements if start <= at < end]
                         # framed once the clause reaches the user
-                        if pointed and trace.get("snapshot_id") and not self.screen_paused():
+                        if pointed and trace.get("snapshot_id") and ("look_window" in trace or not self.screen_paused()):
                             self.guide.cue(speech_id, trace["snapshot_id"], pointed, cancel)
                         self._speech_requested(trace, speech_id, line_id, clause)  # after the cue: see its failure
                         intent, emotion = cue(start, end)
@@ -625,7 +629,7 @@ class TurnsMixin:
                     shown = 0
                     self._text_line(line_id, generation, trace["trace_id"])
                 if shown is not None and trace.get("snapshot_id"):
-                    if not self.screen_paused():
+                    if "look_window" in trace or not self.screen_paused():
                         for _, element in markers.elements[framed:]:
                             self.guide.show(trace["snapshot_id"], element)
                     framed = len(markers.elements)

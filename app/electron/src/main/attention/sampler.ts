@@ -175,6 +175,16 @@ export class AttentionSampler {
     void this.ports.axWatch.set('attention', null);
   }
 
+  /** The front window's pid and id read once now, without titles, for an ask of the user's own while not `reading`; the
+   *  beats, the last sample and the AX watch stay as they are. null when the helper gives none. */
+  async frontNow(): Promise<{ pid: number; windowId: number | null } | null> {
+    const reply = await this.ports.helper.request('attention.sample', {
+      signals_only: false, include_titles: false, include_input: false, include_audio: false, include_media: false,
+    });
+    const front = reply.ok ? decodeAttention(reply.result).front : null;
+    return front && { pid: front.pid, windowId: front.window?.windowId ?? null };
+  }
+
   /** The front window covers a whole display. */
   get frontFullscreen(): boolean {
     return this.last?.fullscreen === true;
