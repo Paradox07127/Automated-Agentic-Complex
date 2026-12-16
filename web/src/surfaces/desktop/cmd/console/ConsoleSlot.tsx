@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
-import { keyText } from '../../../../bridge/platformText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
@@ -41,7 +40,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
   const [note, setNote] = useState<string | null>(null);
-  const [showing, setShowing] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelQuit = useCallback(() => setAsking(false), []);
   const [demo] = useState(consoleDemo);
@@ -77,16 +76,16 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     bridge.window.openMain(navRoute(target));
     close();
   };
-  // The menu stays open: her card drops 显示 once the shell says she shows.
-  const show = async () => {
+  // The menu stays open: her card turns 隐藏 into 显示 and back once the shell says she changed.
+  const toggle = async (hide: boolean) => {
     setNote(null);
-    setShowing(true);
+    setSwitching(true);
     try {
-      await bridge.desktop.action('show');
+      await bridge.desktop.action(hide ? 'hide' : 'show');
     } catch {
-      setNote(t('console.showFailed'));
+      setNote(t(hide ? 'console.hideFailed' : 'console.showFailed'));
     } finally {
-      setShowing(false);
+      setSwitching(false);
     }
   };
   const openAnnouncement = (id: string) => {
@@ -99,16 +98,15 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const dev = useDevMode();
   const cells = statusCells(runtime, state?.pips.helper, offline, dev);
   const hidden = state?.hidden === true;
-  // Its name, Operator and doing lines need the full height in the short form too. Hidden, 显示 takes the arrow's place.
+  // Its name, Operator and doing lines need the full height in the short form too. 隐藏 or 显示 takes the arrow's place.
   const card = (
-    <div className={styles.char} data-hidden={hidden || undefined}>
+    <div className={styles.char}>
       <CharCard box={{ width: CARD_W, height: CARD_H }} compact name={character?.name ?? t('common:nav.operator')} head={head}
         doing={offline ? '—' : doingOf(presence).text} onClick={() => go({ page: 'character' })} />
-      {hidden && (
-        <span className={styles.show}>
-          <WhiteCapsule size="sm" icon="eye" label={t('console.show')} disabled={showing} onClick={() => void show()} />
-        </span>
-      )}
+      <span className={styles.show}>
+        <WhiteCapsule size="sm" icon={hidden ? 'eye' : 'privacy'} label={t(hidden ? 'console.show' : 'console.hide')} disabled={switching}
+          onClick={() => void toggle(!hidden)} />
+      </span>
     </div>
   );
   return (
@@ -148,7 +146,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             )}
             <div className={styles.hero}>
               {card}
-              <YellowKey label={t('console.openMain')} icon="side" micro={keyText('⌘0')} vertical autoFocus onClick={() => go({ page: 'home' })} />
+              <YellowKey label={t('console.openMain')} icon="side" vertical autoFocus onClick={() => go({ page: 'home' })} />
             </div>
             {waiting && (
               <div data-sec="waiting">

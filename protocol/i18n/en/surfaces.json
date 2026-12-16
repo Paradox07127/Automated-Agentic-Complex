@@ -143,6 +143,8 @@
     "closeMenu": "Close Menu",
     "show": "Show",
     "showFailed": "Couldn't bring the Operator back to the desktop. Please try again.",
+    "hide": "Hide",
+    "hideFailed": "Couldn't hide the Operator. Please try again.",
     "openMessageFailed": "Couldn't open this message. Please try again.",
     "markReadFailed": "Couldn't mark as read. Please try again.",
     "configError": "Settings error",

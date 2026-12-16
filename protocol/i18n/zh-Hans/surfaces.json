@@ -138,6 +138,8 @@
     "closeMenu": "关闭菜单",
     "show": "显示",
     "showFailed": "未能让角色回到桌面，请重试。",
+    "hide": "隐藏",
+    "hideFailed": "未能隐藏角色，请重试。",
     "openMessageFailed": "未能打开这条消息，请重试。",
     "markReadFailed": "未能标为已读，请重试。",
     "configError": "配置出错",

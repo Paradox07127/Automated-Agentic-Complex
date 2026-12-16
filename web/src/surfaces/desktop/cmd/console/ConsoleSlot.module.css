@@ -87,10 +87,13 @@
   opacity: 1;
 }
 
-/* The English line under her name (Operator without one), dimmed by its colour. */
+/* The English line under her name (Operator without one), dimmed by its colour; it ends before 隐藏 or 显示. */
 .body [data-stub='CharCard'] b + span {
+  overflow: hidden;
   opacity: 1;
   color: color-mix(in srgb, var(--ef-g-watch-ink) 70%, transparent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The card is too narrow for the words and the white capsules on one line: the capsules wrap under them. */
@@ -136,7 +139,7 @@
   display: flex;
 }
 
-/* Hidden, 显示 sits where the card's arrow was; the arrow keeps the room so her name and doing line end before it. */
+/* 隐藏 or 显示 sits where the card's arrow was; the arrow keeps the room so her name and doing line end before it. */
 .show {
   position: absolute;
   top: 50%;
@@ -145,9 +148,14 @@
   transform: translateY(-50%);
 }
 
-.char[data-hidden] [data-stub='CharCard'] span:has(> b[title]) + span {
+.char [data-stub='CharCard'] span:has(> b[title]) + span {
   visibility: hidden;
   width: 64px;
+}
+
+/* Hide, Show and 非表示 are wider than 隐藏 and 显示. */
+.char:not(:lang(zh)) [data-stub='CharCard'] span:has(> b[title]) + span {
+  width: 72px;
 }
 
 .hero [data-stub='YellowKey'] {

@@ -143,6 +143,11 @@ describe('控制台 card parts', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /打开主窗口/ }));
   });
 
+  it('打开主窗口 carries no shortcut hint', () => {
+    open(820);
+    expect(screen.getByRole('button', { name: /打开主窗口/ }).textContent).toBe('打开主窗口');
+  });
+
   it('her card says what she does as the bubble does: the state word when agentd sends no role.doing', () => {
     const bridge = stackBridge();
     let send: (c: DesktopCommand) => void = () => {};
@@ -262,14 +267,33 @@ describe('控制台 her card while she is hidden', () => {
     return bridge;
   }
 
-  it('offers 显示 only while she is hidden', async () => {
+  it('offers 隐藏 while she shows and 显示 while she is hidden', async () => {
     hiddenMount(false);
-    await screen.findByRole('dialog', { name: 'Agentic Complex 菜单' });
+    expect(await screen.findByRole('button', { name: '隐藏' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '显示' })).toBeNull();
     cleanup();
     vi.restoreAllMocks();
     hiddenMount(true);
     expect(await screen.findByRole('button', { name: '显示' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '隐藏' })).toBeNull();
+  });
+
+  it('隐藏 hides her through desktop.action, once while it is asked, and says so when it failed', async () => {
+    const bridge = hiddenMount(false);
+    let answer: (() => void) | null = null;
+    const action = vi.spyOn(bridge.desktop, 'action')
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)));
+    const hide = await screen.findByRole('button', { name: '隐藏' }) as HTMLButtonElement;
+    await flush(async () => fireEvent.click(hide));
+    expect(await screen.findByText('未能隐藏角色，请重试。')).toBeTruthy();
+    await flush(async () => fireEvent.click(hide));
+    expect(hide.disabled).toBe(true);
+    fireEvent.click(hide);
+    expect(action.mock.calls).toEqual([['hide'], ['hide']]);
+    await flush(async () => answer?.());
+    expect(screen.queryByText('未能隐藏角色，请重试。')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Agentic Complex 菜单' })).toBeTruthy();
   });
 
   it('显示 shows her through desktop.action, once while it is asked, and says so when it failed', async () => {
