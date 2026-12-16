@@ -260,7 +260,9 @@ class TraceStore:
         folder = archive_dir(self.db)
         if folder is None:
             return
-        rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM trace_events WHERE stored_at < ? ORDER BY id",
+        # The planner otherwise scans the whole table for ORDER BY id, under the store's one lock.
+        rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM trace_events INDEXED BY trace_events_stored"
+                               " WHERE stored_at < ? ORDER BY id",
                                (before,)).fetchall()
         days = {}
         for row in rows:
