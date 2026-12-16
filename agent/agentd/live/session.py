@@ -283,7 +283,7 @@ class LiveSessions:
     def _dismissed(self, live, key):
         with self._lock:
             if live is self._live:
-                self._interrupt(live)
+                self._interrupt(live, keep_notes=True)
                 live.session.dismissed(key)
                 self._notice(live, "ready")
 
@@ -355,7 +355,7 @@ class LiveSessions:
                 stop = parse_command(text, names=()) == {"action": "stop"}
                 if not stop:
                     was_acting = live.turn and live.turn.mode == "act"
-                    self._interrupt(live)
+                    self._interrupt(live, keep_notes=mode != "act" and not was_acting)
                     if takes_over(text):
                         self._acknowledge(live, live.receipts if was_acting else live.takeover)
                         return accepted()
@@ -368,7 +368,7 @@ class LiveSessions:
                     if live.audio_mode:
                         return 409, {"error": "recording"}
                     was_acting = live.turn and live.turn.mode == "act"
-                    self._interrupt(live)
+                    self._interrupt(live, keep_notes=mode != "act" and not was_acting)
                     if was_acting:
                         live.takeover = live.receipts
                     if mode != "act":
@@ -434,11 +434,11 @@ class LiveSessions:
         finally:
             desktop.close()
 
-    def _interrupt(self, live):
+    def _interrupt(self, live, *, keep_notes=False):
         live.voice_anchor = None
         live.notice = None
         live.cancel_turn()
-        live.reactor.close(True)
+        live.reactor.close(True, keep_notes=keep_notes)
         live.revision += 1
         live.session.interrupt()
         self._frames.notify_all()

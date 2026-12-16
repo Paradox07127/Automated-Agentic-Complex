@@ -39,6 +39,23 @@ class StreamParsing(unittest.TestCase):
                         '["click",', '["scroll",10,300,900]', '["insert","\\udfff"]', "0" * 9000):
             self.assertEqual([c.op for c in Lines(1, 1, 100, 400).feed(invalid, final=True)], ["invalid"], invalid)
 
+    def test_a_spoken_preamble_can_only_precede_a_read_only_drawing(self):
+        prefix = "I’ll point to the amount first."
+        drawing = '["point",190,142,300,50,"本周预估"]'
+        for read_only, line, expected in (
+            (True, prefix + drawing, "point"), (False, prefix + drawing, "invalid"),
+            (True, prefix + '["click","删除"]', "invalid"), (True, '[bad]' + drawing, "invalid"),
+            (True, prefix + drawing + '["click","删除"]', "invalid"),
+        ):
+            parser = Lines(1, 1, 640, 400, read_only=read_only)
+            self.assertEqual([c.op for c in parser.feed(line, final=True)], [expected])
+
+    def test_adjacent_read_only_marks_are_atomic_even_when_the_second_is_invalid(self):
+        line = '["point",355,181,500,50,"本周预测"]["box","underline",350,173,520,15]'
+        for wire, want in ((line, ["point", "box"]), (line + '["click","Send"]', ["invalid"])):
+            stream = Lines(4, 2, 1280, 800, read_only=True)
+            self.assertEqual([c.op for c in stream.feed(wire, final=True)], want)
+
     def test_repeated_identical_terminal_array_has_one_effect(self):
         results = list(Lines(1, 1, 100, 100).feed('["click","Review"]["click", "Review"]', final=True))
         self.assertEqual(results, [Command("click", ("Review",), 1, 1)])
@@ -160,6 +177,39 @@ class DesktopStream(unittest.TestCase):
         self.assertNotIn("没有完成", str(self.events))
         self.assertNotIn("clock", str(self.provider.receipts))
 
+    def test_delayed_control_after_verified_step_is_resolved_again_without_replaying(self):
+        import time
+        del self.actions["3"]
+        self.after = lambda _: dict(verified=True)
+        self.request("点击保存草稿，再点击审核")
+        self.emit("click", "保存草稿")
+        self.assertTrue(support.wait_for(lambda: any(e["verified"] for e in getattr(self.provider, "receipts", []))))
+        self.actions["3"] = "审核"
+        self.live.frame(2, "dGVzdA==", 1600, 1040, 123, BOUNDS, time.time(), .2, pid=88)
+        self.emit("click", "审核")
+        self.done()
+        self.assertEqual(self.dispatches, ["1", "3"])
+        kinds = [a["kind"] for e, d in self.events if e == "annotations" for a in d["annotations"]]
+        self.assertLess(kinds.index("ring"), kinds.index("ink"))
+
+    def test_late_expiry_cannot_erase_a_new_action_or_the_users_note(self):
+        timers = []
+        def timer(seconds, action):
+            timers.append(action)
+            return Mock()
+        lists = []
+        guide = Guide(lambda name, data: lists.append(data["annotations"]), timer=timer)
+        guide.mark(self, "memo", "note", 123, BOUNDS, "复核两笔")
+        guide.mark(self, "press", "ring", 123, BOUNDS)
+        guide.fade_actions(self)
+        self.assertEqual([a.get("fading", False) for a in lists[-1]], [False, True])
+        guide.mark(self, "press", "ring", 123, BOUNDS)
+        guide.fade_actions(self)
+        timers.pop(0)()
+        self.assertEqual([a["kind"] for a in lists[-1]], ["note", "ring"])
+        timers.pop(0)()
+        self.assertEqual([a["text"] for a in lists[-1]], ["复核两笔"])
+
     def test_user_intervenes_between_steps_no_second_input(self):
         self.after = lambda _: {"user_acted": True}
         self.request("点击保存草稿，然后点击审核")
@@ -178,6 +228,8 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual(self.dispatches, ["3"])
         self.assertEqual(self.provider.texts, ["点击审核"])
         self.assertIsNone(self.provider.receipts[-1]["sent"])
+        self.assertFalse(any(a["kind"] in ("ring", "ink") for e, d in self.events if e == "annotations"
+                             for a in d["annotations"]))
 
     def test_ambiguous_or_negated_goals_and_guidance_do_not_write(self):
         self.actions["6"] = "审核"

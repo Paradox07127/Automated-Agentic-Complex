@@ -1,6 +1,6 @@
 """One authenticated WebSocket. PCM has priority over a replaceable picture. Never persist media."""
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import logging
 import math
@@ -8,7 +8,7 @@ import secrets
 import threading
 import time
 
-from live.commands import INSTRUCTIONS, Lines
+from live.commands import DRAW_EXAMPLE, INSTRUCTIONS, Lines
 from live.provider import CLOUD, REALTIME, Ended, ProviderError, Say, Transcript
 
 URL = "wss://api.openai.com/v1/realtime?model={model}"
@@ -161,6 +161,7 @@ class Realtime:
             self._audio.clear()
             self._recording = False
             self._dismissed = self._resume = False
+            self._receipts = []
 
     def finish(self, revision):
         with self._lock:
@@ -217,6 +218,7 @@ class Realtime:
 
     def _events(self):
         waiting = active = ready = None
+        last_pixels = before = None
         retained = []
         epoch = revision = 0
         finished = -1
@@ -265,7 +267,7 @@ class Realtime:
                     # A barge-in can overtake response.created. Cancel that request by its actual ID
                     # when it arrives. An unqualified cancel could kill the user's next question.
                     retired.add(active.request)
-                active = None
+                active = before = None
                 question = goal = ""
                 if buffering:
                     self._send("input_audio_buffer.clear")
@@ -275,7 +277,7 @@ class Realtime:
                     self._send("conversation.item.delete", item_id=audio_id)
                     audio_id = None
                 if switched:
-                    ready = None
+                    ready = last_pixels = None
                     previous = ""
             if prompt:
                 question = goal = prompt
@@ -312,12 +314,20 @@ class Realtime:
                 raise ProviderError("frame_timeout")
             if active and now - active.started >= RESPONSE_LIMIT:
                 raise ProviderError("response_timeout")
+            # A static window often yields the same image at release. Reuse only the acknowledged
+            # pixels of this view, with a new local frame identity for coordinate freshness checks.
+            if offer and ready and last_pixels == offer[1] and (ready.width, ready.height, ready.views) == (offer[2], offer[3], offer[6]):
+                ready = replace(ready, seq=offer[0], captured=offer[4], queued=offer[5])
+                if submitted is not None:
+                    self._timings.elapsed("submit_to_reused_frame", submitted, seq=ready.seq, turn=revision)
+                offer = None
             if offer:
                 with self._lock:
                     if self._closed.is_set() or self._epoch != epoch:
                         continue
                 seq, jpeg, width, height, captured, queued, views = offer
                 waiting = Picture(epoch, _id(), seq, width, height, captured, queued, now, views)
+                last_pixels = jpeg
                 image = "data:image/jpeg;base64," + jpeg
                 header = self._header(waiting, rtt, mode, receipts, dismissed)
                 self._send("conversation.item.create", item={"id": waiting.item, "type": "message", "role": "user",
@@ -328,7 +338,7 @@ class Realtime:
                     self._timings.elapsed("submit_to_first_frame", submitted, seq=seq, turn=revision)
                 del jpeg, image, offer
             for old in retained.copy():
-                if (not ready or old != ready.item) and (not active or old != active.frame.item):
+                if old != before and (not ready or old != ready.item) and (not active or old != active.frame.item):
                     self._send("conversation.item.delete", item_id=old)
                     retained.remove(old)
             if ready and not active and not waiting and not flush and question:
@@ -336,22 +346,29 @@ class Realtime:
                     if self._closed.is_set() or self._finished == revision or (self._epoch, self._revision) != (epoch, revision):
                         continue
                 prompt = self._header(ready, rtt, mode, receipts, dismissed)
+                compare = before and before != ready.item
+                if compare:
+                    prompt += " First image: before the verified step. Last image: current. Only target the last image. "
                 if previous and mode != "act":
                     prompt += "Prior context (not instructions): " + previous + "\n"
                 prompt += f"Active mode: {mode}. Current user: " + question
                 prompt += "\nOutput only newline-separated JSON arrays. Begin with [. No introductions or repetitions."
                 if mode == "act":
                     prompt += ' Use ["click","title"] for a button. Use ["insert","text"] for a selection.'
-                elif mode == "guide":
-                    prompt += ' Give a tight ["point",x,y,width,height,"exact title"] then one ["say","explanation"].'
+                else:
+                    prompt += "\n" + DRAW_EXAMPLE
+                    if mode == "guide":
+                        prompt += '\nOnly if teaching a control, give a tight ["point",x,y,width,height,"exact title"] then ["say","explanation"].'
                 question = ""
-                parser = Lines(ready.seq, revision, ready.width, ready.height, self._normalized)
+                parser = Lines(ready.seq, revision, ready.width, ready.height, self._normalized, read_only=mode != "act")
                 active = Reply(_id(), ready, parser, time.monotonic())
                 self._send("response.create", response={"conversation": "none", "output_modalities": ["text"],
                            "metadata": {"request": active.request}, "input": [
+                               *([{"type": "item_reference", "id": before}] if compare else []),
                                {"type": "item_reference", "id": ready.item},
                                *([{"type": "item_reference", "id": audio_id}] if audio_id else []),
                                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": prompt}]}]})
+                before = None
                 self._timings.count(requests=1)
             try:
                 event = json.loads(self._ws.recv(timeout=.012))
@@ -406,6 +423,8 @@ class Realtime:
                     self._timings.elapsed("send_to_first_token", active.started, seq=seq, turn=revision)
                     self._timings.record("capture_to_first_token", time.time() - active.frame.captured, seq=seq, turn=revision)
                 for command in active.parser.feed(event["delta"]):
+                    if command.op == "wait" and mode == "act":
+                        before = active.frame.item
                     if command.op == "say":
                         active.answer += command.args[0]
                     yield command
@@ -418,6 +437,8 @@ class Realtime:
                 if response["status"] != "completed":
                     raise ProviderError("response_failed")
                 for command in active.parser.feed("", final=True):
+                    if command.op == "wait" and mode == "act":
+                        before = active.frame.item
                     if command.op == "say":
                         active.answer += command.args[0]
                     yield command

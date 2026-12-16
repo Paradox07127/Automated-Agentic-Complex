@@ -136,9 +136,20 @@ describe('AnnotateRoot', () => {
     });
 
     it('draws in along the stroke, and at once when the system reduces motion', () => {
+      const frames: FrameRequestCallback[] = [];
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
       const moving = mount(inked('a', rect));
       expect(moving.container.querySelectorAll('mask').length).toBeGreaterThan(0);
-      for (const k of ['box', 'ring', 'arrow']) expect(kind(moving.container, k)?.querySelector('mask path')?.getAttribute('class'), k).toMatch(/draw/);
+      const paths = ['box', 'ring', 'arrow'].map(k => kind(moving.container, k)!.querySelector<SVGPathElement>('mask path')!);
+      for (const path of paths) expect(path.getAttribute('stroke-dashoffset')).toBe('1');
+      for (const paint of frames.splice(0)) paint(1090);
+      for (const path of paths) {
+        expect(Number(path.style.strokeDashoffset)).toBeGreaterThan(0);
+        expect(Number(path.style.strokeDashoffset)).toBeLessThan(1);
+      }
+      for (const paint of frames.splice(0)) paint(1320);
+      for (const path of paths) expect(path.style.strokeDashoffset).toBe('0');
       cleanup();
       vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
       const calm = mount(inked('a', rect));

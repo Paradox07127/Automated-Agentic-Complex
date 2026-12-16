@@ -110,10 +110,11 @@ class Reactor:
         """Lead with her gaze and a point, without waiting for locomotion or animation."""
         bounds = frame.get("focus") or frame["bounds"]
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
-        self.unmark("press")
+        for key in ("press", "motion", "confirmed"):
+            self.unmark(key)
         # On the shared desktop the label is already on the control. Keep its local text off the drawing canvas.
         self._guide.mark(self, "target", "box", frame["window_id"], rect, None if frame.get("screens") else title, target=target,
-                         closed=lambda: self._dismissed("target"), duration=120, gesture="live")
+                         closed=lambda: self._dismissed("target"), duration=420, gesture="live")
         self._guide.mark(self, "pointer", "pointer", frame["window_id"], rect, duration=140)
 
     def candidates(self, frame, controls):
@@ -121,10 +122,32 @@ class Reactor:
             self._guide.mark(self, f"choice-{index}", "box", frame["window_id"], control.rect,
                              f"{index} · {control.label}", closed=lambda: self._dismissed("choice"))
 
-    def pressed(self, frame, rect):
+    def fade_actions(self):
+        self._guide.fade_actions(self)
+
+    def confirmed(self, frame, rect):
+        """A check beside the control is local evidence, never a model prediction."""
+        edge = rect["x"] + rect["width"]
+        width = (frame.get("focus") or frame["bounds"])["width"]
+        badge = dict(x=max(0, min(width - 20, edge + 4)), y=max(0, rect["y"]), width=18, height=14)
+        self._guide.mark(self, "confirmed", "ink", frame["window_id"], badge,
+                         points=[dict(x=0, y=.5), dict(x=.35, y=1), dict(x=1, y=0)], duration=160)
+
+    def pressed(self, frame, rect, params):
         bounds = frame.get("focus") or frame["bounds"]
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
-        self._guide.mark(self, "press", "ring", frame["window_id"], rect, duration=90, target=target,
+        kind = params["action"]
+        if kind == "drag":
+            self._guide.mark(self, "motion", "arrow", frame["window_id"], rect,
+                             start=dict(x=params["x"], y=params["y"]), duration=180)
+        elif kind == "scroll":
+            sign = 1 if params["delta_y"] > 0 else -1
+            self._guide.mark(self, "motion", "arrow", frame["window_id"], rect,
+                             start=dict(x=params["x"], y=params["y"] + 44 * sign), duration=120)
+        elif kind in ("set_value", "insert_text"):
+            # The typing cue stays on the field edge and never repeats private text.
+            rect = dict(rect, width=min(14, rect["width"]), height=min(20, rect["height"]))
+        self._guide.mark(self, "press", "ring", frame["window_id"], rect, duration=480, target=target,
                          pressed=True, gesture="live")
 
     def draw(self, command, frame, *, with_speech=False):
@@ -143,6 +166,13 @@ class Reactor:
                         speed=a[2] if len(a) > 2 else 0)
         elif op in ("path", "ink", "highlight"):
             mark = Mark(a[0], op, bounds(a[2]), seq, points=tuple(a[2]), speed=a[1])
+        elif op == "sketch":
+            points, breaks = [], []
+            for line in a[2]:
+                if points:
+                    breaks.append(len(points))
+                points.extend(line)
+            mark = Mark(a[0], op, bounds(points), seq, points=tuple(points), speed=a[1], breaks=tuple(breaks))
         elif op == "arc":
             mark = Mark(a[0], op, box(*a[1:5]), seq, angles=a[5:])
         elif op == "line":
@@ -153,7 +183,7 @@ class Reactor:
         else:
             mark = Mark(a[0], op, box(*a[1:5]), seq, a[5] if len(a) == 6 else None)
         self._discard_mark(mark.id)
-        if with_speech and op in ("ink", "highlight", "hand", "path", "arc", "line") and self._voice() is not None:
+        if with_speech and op in SHAPES and self._voice() is not None:
             self._pending[mark.id] = (mark, frame)
             return True
         return self.mark(mark, frame, gesture=op if op in ("look", "walk", "unit") else None)
@@ -182,7 +212,7 @@ class Reactor:
                 self._startless = True
             return False
         if mark.shape not in SHAPES | {"pointer"} or not _numbers(mark.rect, ("x", "y", "width", "height")) \
-                or mark.shape == "label" and not mark.text:
+                or mark.shape in ("label", "note", "hand") and not mark.text:
             LOG.info("live mark dropped: malformed %s", mark.shape)
             return False
         r = mark.rect
@@ -211,31 +241,32 @@ class Reactor:
         start = {"x": ox - dx + mark.start["x"] * sx, "y": oy - dy + mark.start["y"] * sy} \
             if mark.shape == "arrow" else None
         target = {"window_id": window_id, "pid": frame["pid"], "bounds": bounds} \
-            if window_id and (mark.id == "target" or mark.points) else None
+            if window_id else None
         # Relative coordinates travel with the rectangle through every window and DPI transform.
         points = []
         for x, y in mark.points:
             points.append({"x": (x - r["x"]) / r["width"], "y": (y - r["y"]) / r["height"]})
-        duration = None
+        duration = 540 if mark.shape in ("ring", "box") else None
         if mark.speed and mark.points:
-            length = sum(math.dist(a, b) for a, b in zip(mark.points, mark.points[1:]))
+            length = sum(math.dist(a, b) for i, (a, b) in enumerate(zip(mark.points, mark.points[1:]), 1)
+                         if i not in mark.breaks)
             duration = min(2000, max(1, round(1000 * length / mark.speed)))
         elif mark.speed:
             duration = min(2000, max(1, round(100000 / mark.speed)))
         self._guide.mark(self, mark.id, mark.shape, window_id,
                          {"x": left, "y": top, "width": right - left, "height": bottom - top}, mark.text, start,
                          closed=lambda: self._dismissed(mark.id), target=target,
-                         points=points, angles=mark.angles, duration=duration, gesture=gesture)
+                         points=points, angles=mark.angles, duration=duration, gesture=gesture or "live", breaks=mark.breaks)
         return True
 
     def unmark(self, key):
         self._discard_mark(key)
         self._guide.unmark(self, key)
 
-    def unmark_all(self):
+    def unmark_all(self, keep=()):
         self._pending.clear()
         self._cued.clear()
-        self._guide.unmark(self)
+        self._guide.unmark(self, keep=keep)
 
     def interrupt(self):
         self.end(cut=True)
@@ -243,14 +274,14 @@ class Reactor:
             self._spoken[0].cancel_utterance(self._spoken[1], "client_cancel", immediate=True)
             self._spoken = None
 
-    def close(self, cut):
+    def close(self, cut, *, keep_notes=False):
         """The session ended: its marks go, and cut, what she still has to say of it too."""
         self.rest()
         if cut:
             self.interrupt()
         else:
             self.end()
-        self.unmark_all()
+        self.unmark_all(("note", "sketch", "label", "hand") if keep_notes else ())
 
     def _add(self, clauses):
         if self._utterance is not None:

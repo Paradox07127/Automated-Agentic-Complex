@@ -25,7 +25,7 @@ ACT_ON_WAY = 6.0  # once she set out for its place (stands up, walks), an act wa
 ACT_POLL = 0.05  # seconds between looks at whether the turn still runs while an act waits
 ACT_LINGER = 0.6  # seconds an act's place stays up after the act
 ACT_SPOT = 24  # points of the box around an act's x, y
-MARKS = 4  # a live session's marks up at once; past it the oldest goes
+MARKS = 8  # a live session's marks up at once; past it the oldest goes
 
 
 class Guide:
@@ -169,7 +169,7 @@ class Guide:
         self._tell()
 
     def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None, target=None,
-             points=None, angles=None, duration=None, pressed=False, gesture=None):
+             points=None, angles=None, duration=None, pressed=False, gesture=None, breaks=()):
         """Shows owner's mark key, a box, ring, arrow (from start) or label (text) at rect, in points of window_id with
         its top left as origin, apart from her places. With a target and no other place she can attend to the box. owner's
         mark of the same key goes first. It stays until unmark or the shell takes it down; closed(), if given, once the
@@ -177,8 +177,8 @@ class Guide:
         with self._lock:
             kept = [m for m in self._marks if m["owner"] is not owner or m["key"] != key]
             mark = {"n": next(self._ids), "owner": owner, "key": key, "kind": kind, "window_id": window_id,
-                    "rect": dict(rect), "text": text[:MAX_TEXT] if text else None, "start": start, "closed": closed,
-                    "points": points, "angles": angles, "duration": duration}
+                    "rect": dict(rect), "text": text[:160 if kind == "note" else MAX_TEXT] if text else None, "start": start, "closed": closed,
+                    "points": points, "angles": angles, "duration": duration, "breaks": breaks}
             self._marks = (kept + [mark])[-MARKS:]
             self._send()
             if target is not None and not self._places:
@@ -188,14 +188,52 @@ class Guide:
                 self._forget_removed_mark()
         self._tell()
 
+    def fade_actions(self, owner):
+        """Retire only this operation's marks. The dispatched unit can finish its flight after the ink clears."""
+        with self._lock:
+            ids = {m["n"] for m in self._marks if m["owner"] is owner and not m.get("fading")
+                   and m["kind"] not in ("note", "sketch", "label", "hand")}
+            if not ids:
+                return
+            for mark in self._marks:
+                if mark["n"] in ids:
+                    mark["fading"] = True
+            self._send()
+
+        def release():
+            with self._lock:
+                self._marks = [m for m in self._marks if m["n"] not in ids]
+                self._forget_removed_mark()
+            self._tell()
+
+        def later(seconds, callback):
+            timer = self._timer_factory(seconds, callback)
+            timer.daemon = True
+            timer.start()
+
+        def expire():
+            with self._lock:
+                stale = [m for m in self._marks if m["n"] in ids]
+                if not stale:
+                    return
+                for mark in stale:
+                    mark["hidden"] = True
+                self._send()
+                flying = self._pointed_mark in ids and self._target and self._target.get("act")
+            if flying:
+                later(2.0, release)
+            else:
+                release()
+        later(1.15, expire)
+
     def _forget_removed_mark(self):
         if self._pointed_mark is not None and not any(m["n"] == self._pointed_mark for m in self._marks):
             self._change(None)
 
-    def unmark(self, owner, key=None):
+    def unmark(self, owner, key=None, *, keep=()):
         """owner's mark key goes, or with key None each of owner's; False when none was up."""
         with self._lock:
-            kept = [m for m in self._marks if m["owner"] is not owner or key is not None and m["key"] != key]
+            kept = [m for m in self._marks if m["owner"] is not owner or m["kind"] in keep or key is not None and m["key"] != key]
             if len(kept) == len(self._marks):
                 return False
             self._marks = kept
@@ -472,8 +510,10 @@ class Guide:
         listed += [{"id": f"m{m['n']}", "kind": m["kind"], "rect": dict(m["rect"]), "window_id": m["window_id"],
                     "draw_ms": m["duration"] or DRAW_MS, **({"text": m["text"]} if m["text"] else {}),
                     **({"points": m["points"]} if m["points"] else {}),
+                    **({"breaks": list(m["breaks"])} if m["breaks"] else {}),
                     **({"angles": list(m["angles"])} if m["angles"] else {}),
-                    **({"from": dict(m["start"])} if m["start"] else {})} for m in self._marks]
+                    **({"fading": True} if m.get("fading") else {}),
+                    **({"from": dict(m["start"])} if m["start"] else {})} for m in self._marks if not m.get("hidden")]
         style = self._style()
         self._publish("annotations", {"annotations": listed, **({"style": style} if style else {})})
 

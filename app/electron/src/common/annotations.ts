@@ -6,7 +6,7 @@ import { placementToCss } from './desktop-layout.ts';
 import type { Point, Rect } from './placement.ts';
 import type { RawWindow } from './surfaces.ts';
 
-export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand';
+export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand' | 'note' | 'sketch';
 
 /** `rect` and `from` are in global points (top-left origin, y down, as `windows.list` bounds), or inside the window
  *  `window_id` with its top left as origin. */
@@ -17,6 +17,8 @@ export interface Annotation {
   /** arrow and pointer only; a pointer without it starts at her figure (`pointerStart`). */
   from?: Point;
   points?: Point[];
+  fading?: boolean;
+  breaks?: number[];
   angles?: [number, number];
   text?: string;
   window_id?: number;
@@ -37,6 +39,8 @@ export interface PageAnnotation {
   rect: { x: number; y: number; width: number; height: number };
   from?: Point;
   points?: Point[];
+  fading?: boolean;
+  breaks?: number[];
   angles?: [number, number];
   text?: string;
   drawMs: number;
@@ -48,7 +52,7 @@ export const MAX_TEXT = 80;
 export const MAX_DRAW_MS = 2000;
 export const DEFAULT_DRAW_MS = 300;
 
-const KINDS: readonly string[] = ['box', 'ring', 'arrow', 'label', 'pointer', 'line', 'arc', 'path', 'ink', 'highlight', 'hand'];
+const KINDS: readonly string[] = ['box', 'ring', 'arrow', 'label', 'pointer', 'line', 'arc', 'path', 'ink', 'highlight', 'hand', 'note', 'sketch'];
 const STROKES: readonly string[] = ['ink'];
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -61,8 +65,8 @@ function readOne(v: unknown): Annotation | null {
   if (!isObject(r) || ![r.x, r.y, r.width, r.height].every(finite) || !((r.width as number) > 0 && (r.height as number) > 0)) return null;
   const pointed = (kind === 'arrow' || kind === 'pointer') && !(kind === 'pointer' && absent(f));
   if (pointed && !(isObject(f) && finite(f.x) && finite(f.y))) return null;
-  let points: Point[] | undefined, angles: [number, number] | undefined;
-  if (['line', 'path', 'ink', 'highlight'].includes(kind)) {
+  let points: Point[] | undefined, breaks: number[] | undefined, angles: [number, number] | undefined;
+  if (['line', 'path', 'ink', 'highlight', 'sketch'].includes(kind)) {
     if (!Array.isArray(v.points) || v.points.length < 2 || v.points.length > 128) return null;
     points = [];
     for (const p of v.points) {
@@ -70,18 +74,28 @@ function readOne(v: unknown): Annotation | null {
       points.push({ x: p.x, y: p.y });
     }
   }
+  if (kind === 'sketch' && points) {
+    const lifts = v.breaks ?? [];
+    if (!Array.isArray(lifts) || lifts.length > 31) return null;
+    let start = 0;
+    for (const end of lifts) {
+      if (!Number.isInteger(end) || end < start + 2 || end > points.length - 2) return null;
+      start = end;
+    }
+    breaks = lifts;
+  }
   if (kind === 'arc') {
     if (!Array.isArray(v.angles) || v.angles.length !== 2 || !v.angles.every(finite)) return null;
     const [a, b] = v.angles;
     if (a === b || Math.abs(b - a) >= 360) return null;
     angles = [a, b];
   }
-  if (absent(text) ? kind === 'label' || kind === 'hand' : typeof text !== 'string' || text.length === 0 || [...text].length > MAX_TEXT) return null;
+  if (absent(text) ? kind === 'label' || kind === 'hand' || kind === 'note' : typeof text !== 'string' || text.length === 0 || [...text].length > (kind === 'note' ? 160 : MAX_TEXT)) return null;
   if (!absent(windowId) && !(Number.isInteger(windowId) && (windowId as number) > 0)) return null;
   if (!absent(drawMs) && !(finite(drawMs) && drawMs >= 0 && drawMs <= MAX_DRAW_MS)) return null;
   return {
     id, kind: kind as AnnotationKind, rect: { x: r.x as number, y: r.y as number, w: r.width as number, h: r.height as number },
-    ...(points && { points }), ...(angles && { angles }),
+    ...(v.fading === true && { fading: true }), ...(points && { points }), ...(breaks && { breaks }), ...(angles && { angles }),
     ...(pointed && { from: { x: (f as Point).x, y: (f as Point).y } }),
     ...(typeof text === 'string' && { text }),
     ...(!absent(windowId) && { window_id: windowId as number }),
@@ -175,6 +189,6 @@ export function pageAnnotation(a: Annotation, s: PageSpace): PageAnnotation {
   const from = a.from && globalToPage({ ...a.from, w: 0, h: 0 }, s);
   const rect = globalToPage(a.rect, s);
   const points = a.points?.map(p => ({ x: rect.x + rect.width * p.x, y: rect.y + rect.height * p.y }));
-  return { id: a.id, kind: a.kind, rect, ...(points && { points }), ...(a.angles && { angles: a.angles }), ...(from && { from: { x: from.x, y: from.y } }),
+  return { id: a.id, kind: a.kind, rect, ...(a.fading && { fading: true }), ...(points && { points }), ...(a.breaks && { breaks: a.breaks }), ...(a.angles && { angles: a.angles }), ...(from && { from: { x: from.x, y: from.y } }),
     ...(a.text !== undefined && { text: a.text }), drawMs: a.draw_ms };
 }

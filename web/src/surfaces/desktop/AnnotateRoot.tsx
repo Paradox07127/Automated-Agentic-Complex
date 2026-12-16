@@ -268,6 +268,69 @@ function inkStrokes(a: PageAnnotation): Stroke[] {
   }
 }
 
+/** Distance along the paper is not linear in time. Slow the nib at sharp turns and
+ * accelerate through the long sweeps. The mask and wet tip follow the same clock. */
+function BrushPass({ line, band, duration, delay, color, mask, pen }: {
+  line: Point[]; band: number; duration: number; delay: number; color: string; mask: string; pen?: boolean;
+}) {
+  const guide = useRef<SVGPathElement>(null), nib = useRef<SVGPathElement>(null);
+  const d = poly(line, false);
+  useLayoutEffect(() => {
+    const path = guide.current!, tip = nib.current!;
+    // Integrate distance and turning cost on the actual polyline without synchronous SVG layout.
+    const distances = [0], clock = [0];
+    let previous = 0;
+    for (let i = 1; i < line.length; ++i) {
+      const a = line[i - 1]!, b = line[i]!, angle = Math.atan2(b.y - a.y, b.x - a.x);
+      const turn = i === 1 ? 0 : 1 - Math.cos(angle - previous);
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      distances.push(distances[i - 1]! + length);
+      clock.push(clock[i - 1]! + length + 12 * turn);
+      previous = angle;
+    }
+    const count = line.length - 1, length = distances[count]!;
+    if (length <= 0 || duration <= 0) {
+      path.style.strokeDashoffset = '0';
+      return;
+    }
+    const start = performance.now() + delay;
+    let request = 0, i = 1;
+    const paint = (now: number) => {
+      const t = clamp((now - start) / duration, 0, 1);
+      if (t >= 1) {
+        path.style.strokeDashoffset = '0';
+        tip.style.opacity = '0';
+        return;
+      }
+      if (t > 0) {
+        const target = clock[count]! * (pen ? t : t * (0.38 + 0.62 * t * (3 - 2 * t)));
+        while (i < count && clock[i]! < target) ++i;
+        const part = (target - clock[i - 1]!) / Math.max(1e-6, clock[i]! - clock[i - 1]!);
+        const distance = (distances[i - 1]! * (1 - part) + distances[i]! * part) / length;
+        const a = line[i - 1]!, b = line[i]!;
+        const point = { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part };
+        const pressure = smooth(0, 0.13, t) * (1 - smooth(0.78, 1, t));
+        const radius = Math.min(5, band * 0.23) * (0.3 + pressure * 0.7);
+        path.style.strokeDashoffset = String(1 - distance);
+        tip.setAttribute('transform', `translate(${point.x} ${point.y}) rotate(-42) scale(${radius})`);
+        tip.style.opacity = String(pressure);
+      }
+      request = requestAnimationFrame(paint);
+    };
+    request = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(request);
+  }, [d, band, duration, delay, pen]);
+  const xs = line.map(p => p.x), ys = line.map(p => p.y);
+  const x = Math.min(...xs) - band, y = Math.min(...ys) - band;
+  return <>
+    <mask id={mask} maskUnits="userSpaceOnUse" x={x} y={y} width={Math.max(...xs) + band - x} height={Math.max(...ys) + band - y}>
+      <path ref={guide} className={styles.reveal} strokeDasharray="1" strokeDashoffset="1"
+        pathLength={1} strokeWidth={band} d={d} />
+    </mask>
+    <path ref={nib} d="M -1.45 0 Q -0.2 -1.1 1.3 -0.14 Q 0.35 1.14 -1.45 0" fill={color} opacity={0} />
+  </>;
+}
+
 /** `strokes` in `color`, each drawn in along its line over its part of `drawMs`; at once when calm. */
 function InkStrokes({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[]; color: string; drawMs: number; calm: boolean; pen?: boolean }) {
   const uid = useId().replace(/[^\w-]/g, '');
@@ -278,13 +341,10 @@ function InkStrokes({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[]; 
     const [n0, n1] = [normals(s.line.slice(0, 2)), normals(s.line.slice(-2))];
     // Past both ends by half the band, so the round caps show too.
     const ends = [{ x: p.x - (n0[0]!.y * s.band) / 2, y: p.y + (n0[0]!.x * s.band) / 2 }, { x: q.x + (n1[1]!.y * s.band) / 2, y: q.y - (n1[1]!.x * s.band) / 2 }];
-    const timing = { '--draw-ms': `${drawMs * s.span}ms`, animationDelay: `${drawMs * s.at}ms`,
-      animationTimingFunction: pen ? 'linear' : undefined } as CSSProperties;
     return (
       <g key={i}>
-        <mask id={`ink${uid}-${i}`}>
-          <path className={`${styles.reveal} ${styles.draw}`} style={timing} pathLength={1} strokeWidth={s.band} d={poly([ends[0]!, ...s.line, ends[1]!], false)} />
-        </mask>
+        <BrushPass line={[ends[0]!, ...s.line, ends[1]!]} band={s.band} duration={drawMs * s.span}
+          delay={drawMs * s.at} color={color} mask={`ink${uid}-${i}`} pen={pen} />
         <g fill={color} mask={`url(#ink${uid}-${i})`}>{fills}</g>
       </g>
     );
@@ -321,16 +381,46 @@ function penLine(a: PageAnnotation): Point[] {
   return a.points ?? [];
 }
 
+/** Lift the pen between strokes. A whole sketch shares one close button and one drawing clock. */
+function Sketch({ a, color, calm }: { a: PageAnnotation; color?: string; calm: boolean }) {
+  const points = a.points!, ends = [...(a.breaks ?? []), points.length];
+  const lines = ends.map((end, i) => points.slice(ends[i - 1] ?? 0, end));
+  const lengths = lines.map(line => line.slice(1).reduce((n, p, i) =>
+    n + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y), 0));
+  const total = lengths.reduce((n, len) => n + len, 0) || 1;
+  let cursor = 0;
+  const rand = seeded(a.id);
+  const strokes = lines.flatMap((line, i) => {
+    const at = cursor / total, len = lengths[i]!;
+    cursor += len;
+    if (!len) return [];
+    const widths = line.map((_, j) => 2.4 + 1.6 * Math.sin(Math.PI * j / (line.length - 1)));
+    return brush(line, nib(line, widths), 1, rand, at, len / total);
+  });
+  return <InkStrokes strokes={strokes} color={color ?? 'var(--annotate-line)'} drawMs={a.drawMs} calm={calm} pen />;
+}
+
 function Pen({ a, color, calm }: { a: PageAnnotation; color?: string; calm: boolean }) {
+  if (a.kind === 'sketch') return <Sketch a={a} color={color} calm={calm} />;
   const line = penLine(a);
   if (line.length < 2) return null;
   const highlight = a.kind === 'highlight';
   if (color && !highlight) {
-    const strokes = brush(line, nib(line, line.map((_, i) => inkWidth(a.rect) *
-      (0.6 + 0.4 * Math.sin(i * Math.PI / (line.length - 1))))), 1, seeded(a.id));
+    // Even two endpoints have a downstroke, changing pressure and a tapered, dry lift.
+    const samples = [line[0]!];
+    for (const end of line.slice(1)) {
+      const start = samples.at(-1)!, dx = end.x - start.x, dy = end.y - start.y;
+      const steps = clamp(Math.ceil(Math.hypot(dx, dy) / 4), 1, 64);
+      for (let i = 1; i <= steps; i++) samples.push({ x: start.x + dx * i / steps, y: start.y + dy * i / steps });
+    }
+    const widths = samples.map((_, i) => {
+      const t = i / (samples.length - 1);
+      return inkWidth(a.rect) * (0.38 + 0.62 * smooth(0, 0.16, t)) * (1 - 0.8 * smooth(0.68, 1, t));
+    });
+    const strokes = brush(samples, nib(samples, widths), samples.length > 18 ? 0.83 : 1, seeded(a.id));
     return <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} pen />;
   }
-  const style = { '--draw-ms': `${a.drawMs}ms`, animationTimingFunction: 'linear', stroke: color ?? 'var(--annotate-line)',
+  const style = { '--draw-ms': `${a.drawMs}ms`, animationTimingFunction: 'linear', stroke: highlight ? 'var(--ef-emph)' : color ?? 'var(--annotate-line)',
     strokeWidth: highlight ? 15 : a.kind === 'ink' ? 3.5 : 2, opacity: highlight ? 0.32 : 1 } as CSSProperties;
   return <path className={calm ? styles.line : `${styles.line} ${styles.draw}`} style={style}
     d={poly(line, false)} pathLength={1} />;
@@ -363,7 +453,7 @@ function Shape({ a, calm }: { a: PageAnnotation; calm: boolean }) {
 }
 
 /** The text pill beside the annotation, shown once its line is drawn; a label in ink has a short stroke under it. */
-function Label({ a, calm, ink }: { a: PageAnnotation; calm: boolean; ink?: string }) {
+function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; ink?: string; pointer: Point | null }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -378,8 +468,19 @@ function Label({ a, calm, ink }: { a: PageAnnotation; calm: boolean; ink?: strin
   const style = { ...at, '--draw-ms': `${a.kind === 'label' ? 0 : a.drawMs}ms` } as CSSProperties;
   const inked = ink !== undefined && (a.kind === 'label' || a.kind === 'hand');
   const under = useMemo(() => (inked ? inkUnderline(size.w, size.h, seeded(a.id)) : []), [inked, a.id, size.w, size.h]);
+  if (a.kind === 'note') {
+    const [title, ...body] = a.text!.split(/\r?\n/);
+    const over = pointer && within({ x: at.left, y: at.top, width: size.w, height: size.h }, pointer, HOVER_PAD);
+    return (
+      <span ref={ref} className={calm ? styles.note : styles.noteIn} data-kind="note"
+        style={{ ...at, '--note-ink': ink ?? 'var(--ef-bg-canvas)' } as CSSProperties}>
+        <strong>{title}</strong>{body.length > 0 && <span>{body.join('\n')}</span>}
+        {over && <CloseMark id={a.id} />}
+      </span>
+    );
+  }
   const pill = (
-    <span ref={ref} className={a.kind === 'hand' ? (calm ? styles.hand : `${styles.hand} ${styles.write}`) :
+    <span ref={ref} data-fading={a.fading && !calm || undefined} className={a.kind === 'hand' ? (calm ? styles.hand : `${styles.hand} ${styles.write}`) :
       calm ? styles.label : `${styles.label} ${styles.fade}`} style={a.kind === 'hand' ? { ...style, color: ink } : style}
       data-kind={a.kind === 'label' || a.kind === 'hand' ? a.kind : undefined}>
       {a.text}
@@ -396,11 +497,19 @@ function Label({ a, calm, ink }: { a: PageAnnotation; calm: boolean; ink?: strin
   );
 }
 
+function CloseMark({ id, at }: { id: string; at?: CSSProperties }) {
+  const { t } = useTranslation('surfaces');
+  return (
+    <span className={styles.close} style={at} data-region>
+      <IconBtn icon="close" shape="round" label={t('annotate.close')} onClick={() => void getBridge().annotate.dismiss(id).catch(() => {})} />
+    </span>
+  );
+}
+
 /** `stack.html#/annotate`: her annotations over other apps' windows (box, ring, arrow, label, pointer), drawn in as they
  *  appear. Native covers her screen with the page while she has any and lets clicks through; the pointer over one shows its
  *  close button, the only part that takes a click. */
 export function AnnotateRoot() {
-  const { t } = useTranslation('surfaces');
   const ref = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<AnnotateOverlayState>({ annotations: [] });
   const [pointer, setPointer] = useState<Point | null>(null);
@@ -420,27 +529,28 @@ export function AnnotateRoot() {
 
   const list = state.annotations, ink = state.style?.stroke === 'ink' ? state.style.color : undefined;
   // The one drawn last is on top.
-  const hovered = pointer ? list.findLast((a) => within(a.rect, pointer, HOVER_PAD)) : undefined;
+  const hovered = pointer ? list.findLast((a) => !a.fading && a.kind !== 'note' && within(a.rect, pointer, HOVER_PAD)) : undefined;
   const corner = hovered && {
     left: clamp(hovered.rect.x + hovered.rect.width, CLOSE_HALF, window.innerWidth - CLOSE_HALF),
     top: clamp(hovered.rect.y, CLOSE_HALF, window.innerHeight - CLOSE_HALF),
   };
   return (
     <div ref={ref} className={styles.root} data-theme="dark">
+      {list.some(a => a.kind === 'highlight') && (
+        <svg className={styles.highlighter} aria-hidden="true">
+          {list.filter(a => a.kind === 'highlight').map(a => <g key={a.id} className={a.fading && !calm ? styles.vanish : undefined}><Pen a={a} calm={calm} /></g>)}
+        </svg>
+      )}
       <svg className={ink === undefined ? styles.layer : `${styles.layer} ${styles.ink}`} aria-hidden="true">
-        {list.map((a) => (
-          <g key={`${a.id}:${a.kind}`} data-kind={a.kind}>
+        {list.filter(a => a.kind !== 'highlight').map((a) => (
+          <g key={`${a.id}:${a.kind}`} data-kind={a.kind} className={a.fading && !calm ? styles.vanish : undefined}>
             {a.points || a.angles ? <Pen a={a} color={ink} calm={calm} /> :
               ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} />}
           </g>
         ))}
       </svg>
-      {list.map((a) => a.text !== undefined && <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} ink={ink} />)}
-      {hovered && (
-        <span className={styles.close} style={corner} data-region>
-          <IconBtn icon="close" shape="round" label={t('annotate.close')} onClick={() => void getBridge().annotate.dismiss(hovered.id).catch(() => {})} />
-        </span>
-      )}
+      {list.map((a) => a.text !== undefined && <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} ink={ink} pointer={pointer} />)}
+      {hovered && <CloseMark id={hovered.id} at={corner} />}
     </div>
   );
 }

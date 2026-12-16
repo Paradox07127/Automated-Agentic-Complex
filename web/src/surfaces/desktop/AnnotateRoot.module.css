@@ -10,11 +10,16 @@
   pointer-events: none;
 }
 
+/* A paper outline would wash out the text under a translucent highlighter. */
+.highlighter,
 .layer {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.layer {
   filter: drop-shadow(0 0 1px var(--annotate-edge)) drop-shadow(0 0 6px var(--annotate-glow));
 }
 
@@ -131,7 +136,7 @@
 }
 
 /* A stroke's mask: its centre line, drawn in as `.draw` draws a line. The mask goes by alpha, so any color reveals. */
-.ink mask,
+.layer mask,
 .underline mask {
   mask-type: alpha;
 }
@@ -166,4 +171,52 @@
 
 .splash {
   animation: fade var(--ef-dur-base) var(--ef-ease-standard) calc(var(--draw-ms) * 0.5) both;
+}
+
+.note,
+.noteIn {
+  position: absolute;
+  display: grid;
+  gap: var(--ef-sp-4);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, 80vw);
+  padding: var(--ef-sp-12) var(--ef-sp-16);
+  padding-right: var(--ef-sp-32);
+  border-radius: var(--ef-r-card);
+  border-inline-start: 4px solid var(--note-ink);
+  background: var(--ef-paper);
+  color: var(--note-ink);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--ef-bg-canvas) 26%, transparent);
+  font: var(--ef-t-meta);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note strong,
+.noteIn strong {
+  font: var(--ef-t-h3);
+  font-weight: var(--ef-fw-semibold);
+}
+
+.noteIn {
+  animation: fade var(--ef-dur-base) var(--ef-ease-standard) both;
+}
+
+.note .close,
+.noteIn .close {
+  top: var(--ef-sp-12);
+  right: 0;
+  transform: translate(0, -50%);
+}
+
+/* Agentd retires this exact instance after the brush has lifted. */
+.vanish,
+.label[data-fading] {
+  animation: evaporate 300ms ease-in 760ms forwards;
+}
+
+@keyframes evaporate {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }

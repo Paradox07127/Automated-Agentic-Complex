@@ -93,6 +93,7 @@ class Turn:
         self._mouse = self._pen = None
         self._waiting = None
         self._last_action = 0
+        self._last_rect = None
         self._spoken = self._marked = False
         self._progress = 0
         self._continued = 0
@@ -260,8 +261,21 @@ class Turn:
         self.receipts.append(receipt)
         if self.mode != "act" or not self.desktop:
             raise Refused("read_only")
+        old = self.desktop.view
+        preflight = None
         if self.goal is None:
+            waiting = time.monotonic()
+            # Read only. A late transcript, selection drift or a takeover can still veto the entire step.
+            if self._anchor and edit_anchor(old) == self._anchor and op in ("click", "format", "insert", "key", "fill"):
+                latest = self.desktop.observe()
+                if not same_edit(old, latest):
+                    raise Refused("target_changed")
+                if self.transcribed.is_set():
+                    preflight = latest
+            self.live.timings.elapsed("action_preflight", waiting, turn=self.revision)
+            waiting = time.monotonic()
             self.transcribed.wait(10)
+            self.live.timings.elapsed("action_wait_for_transcript", waiting, turn=self.revision)
         check_intent(command, self.goal)
         if not self.current():
             raise Refused("interrupted")
@@ -272,7 +286,6 @@ class Turn:
                 raise Refused("target_changed")
         if self.result == "verified" or len(self.receipts) > MAX_LINES:
             raise Refused("invalid")
-        old = self.desktop.view
         copying = copies_title(self.goal)
         if copying:
             if op not in ("fill", "insert", "draft_title"):
@@ -283,21 +296,36 @@ class Turn:
             try:
                 action = resolve(command, frame, old, self.goal)
             except Refused as exc:
-                if exc.code == "manual":
+                # After a verified expansion, a named control may mount on the next paint. Only
+                # resolve an explicitly requested, not-yet-sent step. Never retry an input.
+                prior = self.receipts[-2] if len(self.receipts) > 1 else None
+                if exc.code in ("not_found", "disabled") and prior and prior["sent"] and prior["verified"] and \
+                        op == "click" and len(command.args) == 1 and (op, command.args[0]) not in self.sent and \
+                        self.owner._new_picture(self, self._last_action, .8):
+                    latest = self.desktop.observe()
+                    if not same_edit(old, latest):
+                        raise Refused("target_changed") from None
+                    action = resolve(command, frame, latest, self.goal)
+                    if action.title not in self.goal:
+                        raise Refused("target_changed") from None
+                    old = latest
+                elif exc.code == "manual":
                     # No synthesis or automatic paste. A copyable preview may only contain the user's literal.
                     if command.args[-1] not in self.goal:
                         raise Refused("read_only") from None
                     self.manual = command.args[-1]
-                if exc.code == "ambiguous" and op == "click":
-                    candidates = [c for c in named(old, command.args[-1]) if c.rect]
-                    if len(candidates) > 1:
-                        self._show(lambda r: r.candidates(frame, candidates))
-                raise
+                    raise
+                else:
+                    if exc.code == "ambiguous" and op == "click":
+                        candidates = [c for c in named(old, command.args[-1]) if c.rect]
+                        if len(candidates) > 1:
+                            self._show(lambda r: r.candidates(frame, candidates))
+                    raise
             if "x" in action.params and self.live.last[0] != command.seq:
                 raise Refused("stale_snapshot")
             if action.toggle or action.switch is not None or op in ("insert", "fill", "key", "click", "right", "double"):
                 # A selection can drift without a keyboard or mouse event, e.g. an editor finishing a refresh.
-                latest = self.desktop.observe()
+                latest = preflight or self.desktop.observe()
                 if not same_edit(old, latest):
                     raise Refused("target_changed")
                 refreshed = resolve(command, frame, latest, self.goal)
@@ -335,6 +363,7 @@ class Turn:
         if len(self.sent) == 1:
             self.live.timings.elapsed("submit_to_first_action", self.started, seq=command.seq, turn=self.revision)
         self._record(receipt, sent=None, reason="pending")
+        self._last_rect = action.rect
         self._last_action = time.time()
         after = self.desktop.perform(action)
         self.live.timings.elapsed("action_to_readback", start, seq=command.seq, turn=self.revision)
@@ -345,6 +374,9 @@ class Turn:
         if after.get("user_acted"):
             self._record(receipt, sent=True, actor="assistant", reason="user_paused")
             raise Refused("user_paused")
+        # A native dispatch can be acknowledged well before the effect is readable.
+        if action.rect:
+            self._show(lambda r: r.pressed(frame, action.rect, action.params))
         if after.get("readback_pending"):
             self._record(receipt, sent=True, actor="assistant", verified=after.get("verified") is True, reason="readback_pending")
             self.result = self._reported_action(command)
@@ -370,8 +402,9 @@ class Turn:
             verified = matches(self.desktop.observe())
         self._record(receipt, sent=True, actor="assistant", verified=verified,
                      reason="readback" if verified else "dispatched")
-        if action.rect:
-            self._show(lambda r: r.pressed(frame, action.rect))
+        if verified and action.rect:
+            self._show(lambda r: r.confirmed(frame, action.rect))
+        self._show(lambda r: r.fade_actions())
         if verified and action.toggle:
             with self.owner._lock:
                 if self.current():
@@ -411,6 +444,8 @@ class Turn:
         self._record(self.receipts[-1], verified=True, reason="target_readback")
         self.result = "verified"
         self.expected = expected
+        if self._last_rect:
+            self._show(lambda r: r.confirmed(self.frame, self._last_rect))
 
     def _handle(self, command):
         op, args = command.op, command.args
@@ -500,7 +535,7 @@ class Turn:
                             if lesson.available:
                                 self.practice = lesson
                         return
-            if not self._show(lambda r: r.draw(command, frame, with_speech=self.mode == "guide")):
+            if not self._show(lambda r: r.draw(command, frame, with_speech=self.mode != "act")):
                 raise Refused("outside_target")
 
     def _prepare(self, optional=False):
@@ -586,6 +621,8 @@ class Turn:
                 return
             # A refusal or a complete draft can precede response.done. Do not pay for extra lines.
             self.live.session.finish(self.revision)
+            if self.mode == "act":
+                self.live.reactor.fade_actions()
             if self.result == "verified" and self.receipts and all("format" in r and r["verified"] for r in self.receipts):
                 self.result = "format"
             if self._marked and not self._spoken and not self._answer and not self.result:

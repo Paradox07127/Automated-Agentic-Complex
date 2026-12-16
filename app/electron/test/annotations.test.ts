@@ -145,3 +145,14 @@ test('in the page: CSS px from the top left of the covered visible frame', () =>
   assert.deepEqual(pageAnnotation(placed, space),
     { id: 'on7', kind: 'arrow', rect: { x: 310, y: 195, width: 100, height: 40 }, from: { x: 305, y: 181 }, drawMs: 300 });
 });
+
+test('a sketch keeps its pen lifts when projected and rejects incomplete strokes', () => {
+  const points = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+  const { annotations, invalid } = parseAnnotations({ annotations: [[2], [1], [2, 2], [3]].map((breaks, i) =>
+    ({ id: String(i), kind: 'sketch', rect, points, breaks })) });
+  assert.equal(invalid, 3);
+  const page = pageAnnotation(annotations[0]!, { helperY: appKitY, mainHeight: 500, fromC3: b => b,
+    visible: { x: 0, y: 0, w: 640, h: 500 }, scale: 1 });
+  assert.deepEqual(page.breaks, [2]);
+  assert.deepEqual(page.points?.at(-1), { x: 10, y: 60 });
+});

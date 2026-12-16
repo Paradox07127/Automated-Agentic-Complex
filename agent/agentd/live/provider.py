@@ -47,6 +47,7 @@ class Mark:
     points: tuple = ()
     angles: tuple = ()
     speed: float = 0
+    breaks: tuple = ()
 
 
 @dataclass(frozen=True)

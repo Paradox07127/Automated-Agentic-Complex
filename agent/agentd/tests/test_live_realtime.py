@@ -293,6 +293,52 @@ class LiveWireTest(unittest.TestCase):
             self.assertTrue(support.wait_for(lambda: self.inbox.qsize() >= 2))
             task.assert_not_called()
 
+    def test_static_voice_commit_reuses_only_identical_acknowledged_pixels(self):
+        self.begin()
+        self.frame(1)
+        picture = self.ack(1)
+        self.request("begin")
+        self.request("pcm", pcm=base64.b64encode(bytes(9600)).decode())
+        self.receive("input_audio_buffer.append")
+        self.live.frame(2, base64.b64encode(b"image\x01").decode(), 640, 360, 17,
+                        dict(x=0, y=20, width=1280, height=720), 2.0, 0)
+        self.request("commit")
+        self.receive("input_audio_buffer.commit")
+        self.reply("input_audio_buffer.committed", item_id="voice")
+        request = self.receive("response.create")["response"]
+        self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "voice"])
+        self.assertIn("Frame 2,", request["input"][-1]["content"][0]["text"])
+        self.assertEqual(self.live.state()["usage"]["images_sent"], 1)
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    def test_verified_wait_compares_only_the_two_relevant_views(self):
+        import time
+        self.begin()
+        def screen(n):
+            self.live.frame(n, base64.b64encode(b"image" + bytes([n])).decode(), 640, 360, 17,
+                            dict(x=0, y=20, width=1280, height=720), time.time(), .5, pid=44)
+        def acquire(lease):
+            lease.view = dict(target=lease.target, tree="1 button Review", elements=[
+                dict(element_id="1", role="AXButton", enabled=True, actions=["AXPress"],
+                     bounds=dict(x=130, y=110, width=68, height=20))])
+        def observe(lease):
+            return lease.view
+        with patch("live.turn.Desktop.acquire", acquire), patch("live.turn.Desktop.observe", observe), \
+                patch("live.turn.Desktop.perform", return_value=dict(action_id="one", verified=True)) as perform:
+            screen(1)
+            before = self.ack(1)
+            self.request("text", "act", text="Click Review then click Details")
+            self.response(before, "open")
+            self.reply("response.output_text.delta", response_id="open", delta='["click","Review"]\n["wait"]\n')
+            self.reply("response.done", response={"id": "open", "status": "completed"})
+            self.assertTrue(support.wait_for(lambda: perform.called))
+            screen(2)
+            after = self.ack(2)
+            request = self.receive("response.create")["response"]
+            self.assertEqual([i["id"] for i in request["input"][:-1]], [before, after])
+            self.assertEqual(self.receive("conversation.item.delete")["item_id"], before)
+            perform.assert_called_once()
+
     def test_connection_check_only_negotiates_then_closes(self):
         self.assertEqual(self.live.test_connection(), (200, {"ok": True}))
         self.receive("session.update")

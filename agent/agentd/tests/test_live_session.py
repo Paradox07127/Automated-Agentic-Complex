@@ -164,6 +164,28 @@ class LiveSessionTest(unittest.TestCase):
         self.live.reached("s3")
         self.assertEqual(self.shown(), [])
 
+    def test_note_and_multistroke_sketch_follow_speech_and_expire_with_the_view(self):
+        from live.commands import Lines
+        self.frame(1)
+        self.ask("请留一张便签，再画一幅图")
+        for item in Lines(1, 1, 640, 400).feed(
+                '["note","plan",110,40,55,26,"复核\\n还有三笔"]\n'
+                '["sketch","trend",100,[[[10,10],[40,50]],[[200,100],[250,100]]]]\n'
+                '["say","请看还有三笔待复核。"]\n'):
+            self.session.emit(item)
+        self.session.emit(Say("", True, 1, 1))
+        self.assertTrue(support.wait_for(lambda: any(c[0] == "clause" for c in self.relay.calls)))
+        self.live.reached("s2")
+        note, drawing = self.shown()
+        self.assertEqual(note["text"], "复核\n还有三笔")
+        self.assertEqual((drawing["breaks"], drawing["draw_ms"]), ([2], 1000))
+        self.ask("这里是哪一周？")
+        self.assertEqual(self.shown(), [note, drawing])
+        self.guide.gone(note["id"], "user")
+        self.assertEqual(self.session.dismissals, ["plan"])
+        self.frame(2, window_id=8)
+        self.assertEqual(self.shown(), [])
+
     def test_source_sampled_frames_are_not_throttled_again_at_arrival(self):
         self.assertIsNone(self.frame(1))
         self.later(.94)
