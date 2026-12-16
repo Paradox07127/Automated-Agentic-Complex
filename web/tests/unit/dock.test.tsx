@@ -147,6 +147,25 @@ describe('her hover buttons', () => {
     expect(d.action.mock.calls).toEqual([['look', undefined]]);
   });
 
+  it('does not submit an ordinary recording when the destination changes and releases a refused panel press', async () => {
+    const live: NonNullable<DesktopState['live']> = {
+      on: true, scope: 'window', phase: 'sharing', receiving: true, fps: 30, video: false, pending: 0, ended: null, voice: false,
+    };
+    const d = mount({ ...STATE, live });
+    await flush(async () => {});
+    await flush(async () => fireEvent.click(row(/^说给聊天$/)));
+    const shared = { ...live, voice: true };
+    await d.state({ ...STATE, live: shared, dock: { ...STATE.dock!, talking: true } });
+    expect(d.action.mock.calls).toEqual([['talk', 'start']]);
+    await flush(async () => fireEvent.click(row(/^录音中/)));
+    await d.state({ ...STATE, live: shared });
+    await flush(async () => fireEvent.click(row(/^说给协作$/)));
+    await d.state({ ...STATE, live: shared, dock: { ...STATE.dock!, talking: true } });
+    await d.state({ ...STATE, live: shared });
+    await flush(async () => fireEvent.click(row(/^协作栏$/)));
+    expect(d.action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop'], ['talk', 'start'], ['collaborate', 'focus']]);
+  });
+
   it('说话 held records until the release; the row says so and the others go', async () => {
     const d = mount();
     await flush(async () => {});

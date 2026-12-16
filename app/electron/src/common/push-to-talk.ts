@@ -68,7 +68,13 @@ const TRIAL_BAR_HEIGHT = 20;
  *  push-to-talk. */
 const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'];
 
+export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void) => void;
 export interface PushToTalkPorts {
+  /** A per-press destination captured before any typing delay, only after an explicit choice. */
+  sharedVoice?(): SharedVoicePress | null;
+  /** A panel refusal, loss of focus or recorder failure can end a hover recording before pointer up. */
+  onDockEnd?(): void;
+  onAvailability?(): void;
   /** `hello` is the running helper's last hello answer, null while none runs. */
   helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<HelperAnswer>;
     readonly hello: Record<string, unknown> | null };
@@ -236,7 +242,7 @@ class HintTracker {
 }
 
 /** `typing` is a hold that turned out to be Option typing. */
-type Phase = 'idle' | 'confirming' | 'typing' | 'starting' | 'recording' | 'stopping';
+type Phase = 'idle' | 'collaboration' | 'confirming' | 'typing' | 'starting' | 'recording' | 'stopping';
 
 const object = (text: string): Record<string, unknown> | null => {
   try {
@@ -280,12 +286,14 @@ export class PushToTalk {
   /** The speech.fetch session downloading the model and its cancel; null while none runs. */
   private fetching: { session: string; abort: AbortController } | null = null;
   private _held = false;
+  private share: SharedVoicePress | null = null;
   private session: string | null = null;
   private sessions = 0;
   private cancelConfirm: (() => void) | null = null;
   private cancelDismissal: (() => void) | null = null;
   /** The recording is 按一下说话's, which the helper's mic.silence, a second tap or Esc ends. */
   private tapping = false;
+  private dock = false;
   /** The recording ends without /say: with this hint, or '' for none. */
   private dropAs: string | null = null;
   private readonly hint = new HintTracker();
@@ -303,6 +311,10 @@ export class PushToTalk {
     return this.mic === 'denied' ? 'denied' : 'on';
   }
 
+  get canShare(): boolean {
+    return this.agentdRunning && this.name !== null && this.registered === this.name && this.voice === 'on';
+  }
+
   /** The key is down, from `ptt.down` until it is let go or can no longer be. */
   get held(): boolean { return this._held; }
 
@@ -315,6 +327,7 @@ export class PushToTalk {
       this.modelReady = false;
       this.dropAsk();
       this.registered = null;
+      if (this.share) this.dropAs = '';
       // Neither the release nor the recording outlives the helper, with a registered key or from 说话.
       this.released();
     }
@@ -354,13 +367,20 @@ export class PushToTalk {
   /** 说话 on her hover buttons: `start` is a press of the key that records at once (no wait for Option typing), `stop` its
    *  release. Nothing while agentd is not running or the helper cannot record. */
   talk(phase: 'start' | 'stop'): void {
-    if (phase === 'stop') return this.released();
-    if (!this.agentdRunning || !this.helperCapable) return this.ports.log('VOICE talk unavailable');
-    if (this.phase !== 'idle') return this.pressed();
+    if (phase === 'stop') {
+      if (this.dock) this.released();
+      return;
+    }
+    if (!this.agentdRunning || !this.helperCapable || this.phase !== 'idle') {
+      if (!this.dock) this.ports.onDockEnd?.();
+      return this.ports.log('VOICE talk unavailable');
+    }
+    this.dock = !this.tapping;
     this._held = true;
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
-    this.pressedOn = this.ports.frontWindow?.() ?? Promise.resolve(null);
+    this.share = this.ports.sharedVoice?.() ?? null;
+    this.pressedOn = this.share ? Promise.resolve(null) : this.ports.frontWindow?.() ?? Promise.resolve(null);
     this.releasedAt = null;
     this.typedWhileHeld = false;
     void this.begin();
@@ -414,6 +434,8 @@ export class PushToTalk {
 
   /** A helper event. */
   event(name: string, data: Record<string, unknown>): void {
+    // A keyboard release or modifier chord cannot finish a press from a different surface.
+    if (name.startsWith('ptt.') && (this.dock || this.tapping)) return;
     if (name === 'ptt.down') return this.pressed();
     if (name === 'ptt.up') return this.released();
     if (name === 'ptt.typed') return this.typed();
@@ -430,7 +452,7 @@ export class PushToTalk {
   }
 
   private sync(): void {
-    this.registering = this.registering.then(() => this.register());
+    this.registering = this.registering.then(() => this.register()).finally(() => this.ports.onAvailability?.());
   }
 
   /** The helper holds the wanted name, or none. */
@@ -438,8 +460,11 @@ export class PushToTalk {
     const wanted = this.name !== null && this.agentdRunning && this.helperCapable ? this.name : null;
     if (this.registered !== null && this.registered !== wanted) {
       this.registered = null;
-      // The release event can no longer arrive.
-      this.released();
+      // Only the registered key loses its release. Never submit a live utterance on a settings change.
+      if (!this.dock && !this.tapping) {
+        if (this.share) this.dropAs = '';
+        this.released();
+      }
       await this.ports.helper.request('ptt.unregister');
     }
     if (wanted === null || this.registered === wanted) return;
@@ -468,7 +493,8 @@ export class PushToTalk {
     }
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
-    this.pressedOn = this.ports.frontWindow?.() ?? Promise.resolve(null);
+    this.share = this.ports.sharedVoice?.() ?? null;
+    this.pressedOn = this.share ? Promise.resolve(null) : this.ports.frontWindow?.() ?? Promise.resolve(null);
     this.releasedAt = null;
     this.typedWhileHeld = false;
     this.confirm();
@@ -482,6 +508,10 @@ export class PushToTalk {
       this.phase = 'typing';
       this.cancelConfirm?.();
       this.cancelConfirm = null;
+    } else if (this.phase === 'collaboration') {
+      this.share?.('discard');
+      this.share = null;
+      this.phase = 'typing';
     } else if (this.phase === 'starting' || this.phase === 'recording') this.typedWhileHeld = true;
   }
 
@@ -507,6 +537,16 @@ export class PushToTalk {
   /** A barge-in, then by the microphone grant. */
   private async begin(): Promise<void> {
     this.startedAt = this.ports.now();
+    if (this.share) {
+      this.phase = 'collaboration';
+      const press = this.share;
+      press('start', () => {
+        if (this.share !== press || this.phase !== 'collaboration') return;
+        this._held = false;
+        this.idle();
+      });
+      return;
+    }
     this.phase = 'starting';
     this.bargeIn();
     const grants = await this.ports.helper.request('permissions.status');
@@ -625,10 +665,21 @@ export class PushToTalk {
     return true;
   }
 
-  /** Nothing records; 按一下说话 gives Esc back. */
+  /** End the captured route without a send when the panel, its permission or its window goes away. */
+  endSharing(): void {
+    if (!this.share) return;
+    this.dropAs = '';
+    this.released();
+  }
+
   private idle(): void {
+    this.share = null;
     this.phase = 'idle';
     this.dropAs = null;
+    if (this.dock) {
+      this.dock = this._held = false;
+      this.ports.onDockEnd?.();
+    }
     if (!this.tapping) return;
     this.tapping = false;
     this._held = false;
@@ -638,10 +689,17 @@ export class PushToTalk {
   private released(): void {
     this._held = false;
     switch (this.phase) {
+      case 'collaboration': {
+        this.share?.(this.dropAs === null ? 'stop' : 'discard');
+        this.idle();
+        return;
+      }
       case 'confirming': {
+        const sharing = !!this.share;
         this.idle();
         this.cancelConfirm?.();
         this.cancelConfirm = null;
+        if (sharing) return;
         // A tap still stops her, as a press did before the window.
         this.bargeIn();
         const releasedAt = this.ports.now();

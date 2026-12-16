@@ -10,6 +10,7 @@ import { decodeWindows } from '../../common/screen-context.ts';
 export interface DesktopFrame {
   picture: Picture;
   captureMs: number;
+  gap?: boolean;
   screens: Rect[];
   bounds: Rect;
   target: { pid: number; windowId: number; bounds: Rect } | null;
@@ -190,10 +191,14 @@ export class FrameHub {
       const bounds = extent(tiles.map(s => s.bounds));
       this.desktop = { tiles, fps, epoch };
       await this.sync();
-      let last = '', covered = '', force = true, active = tiles[0];
+      let last = '', covered = '', force = true, gap = false, active = tiles[0];
       let canvas = this.p.drawing?.();
       const desktopSnapshot = async () => {
-        const view = await snapshot(this.p, this.focus);
+        const view = await snapshot(this.p, this.focus).catch((e: unknown) => {
+          if (e instanceof Error && e.message === 'paused' && this.p.panelFocused() && !this.p.paused()) return null;
+          throw e;
+        });
+        if (!view || this.p.panelFocused()) return null;
         const previous = canvas;
         canvas = this.p.drawing?.();
         // The compositor can list the old surface after destroy(). Discard that list and
@@ -204,16 +209,24 @@ export class FrameHub {
         }
         return view;
       };
+      const schedule = (delay: number) => {
+        if (current()) timer = setTimeout(() => void tick().catch(error), delay);
+      };
+      const retryAfterPanel = () => {
+        // Never reuse an image taken while the user was interacting with our own panel.
+        gap = force = true;
+        schedule(Math.ceil(1000 / fps));
+      };
       const tick = async () => {
         if (!current()) return;
         const start = performance.now();
-        if (!this.p.panelFocused()) {
-          const screen = this.p.cursorScreen();
-          active = tiles.find(t => t.bounds.x === screen.x && t.bounds.y === screen.y) ?? active;
-        }
+        if (this.p.panelFocused()) { retryAfterPanel(); return; }
+        const screen = this.p.cursorScreen();
+        active = tiles.find(t => t.bounds.x === screen.x && t.bounds.y === screen.y) ?? active;
         const ordered = [active, ...tiles.filter(t => t !== active)];
         const before = await desktopSnapshot();
         if (!current()) return;
+        if (!before) { retryAfterPanel(); return; }
         const key = viewKey(active.id, before), masks = JSON.stringify(before.masks);
         if (last && key !== last) {
           failed('view_changed');
@@ -226,6 +239,7 @@ export class FrameHub {
         if (picture) {
           const after = await desktopSnapshot();
           if (!current()) return;
+          if (!after || this.p.panelFocused()) { retryAfterPanel(); return; }
           const cursor = this.p.cursorScreen();
           if (key !== viewKey(active.id, after) || this.p.paused() || (!this.p.panelFocused() &&
               (active.bounds.x !== cursor.x || active.bounds.y !== cursor.y))) {
@@ -234,19 +248,19 @@ export class FrameHub {
             this.focus = null;
             failed('view_changed');
           } else if (masks !== JSON.stringify(after.masks)) {
-            // Even if only our own window moved, discard the entire in-flight picture.
-            force = true;
+            // A covered frame is not proof that the target underneath stayed unchanged.
+            gap = force = true;
           } else {
             this.focus = after.target;
             last = key;
             covered = masks;
             const left = after.source && ordered.some(tile => contains(tile.bounds, after.source!.bounds)) ? after.source : null;
-            await send({ picture, captureMs: performance.now() - start, screens: ordered.map(t => t.bounds), bounds, target: this.focus, left });
-            force = false;
+            await send({ picture, gap, captureMs: performance.now() - start, screens: ordered.map(t => t.bounds), bounds, target: this.focus, left });
+            gap = force = false;
           }
         }
         // The source controls cadence. Never queue a second capture behind an upload.
-        if (current()) timer = setTimeout(() => void tick().catch(error), Math.max(0, Math.ceil(1000 / fps) - (performance.now() - start)));
+        schedule(Math.max(0, Math.ceil(1000 / fps) - (performance.now() - start)));
       };
       await tick();
     };

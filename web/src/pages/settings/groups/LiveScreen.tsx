@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getBridge } from '../../../bridge';
 import { AgentdCallError } from '../../../bridge/agentd';
 import { usePlugins } from '../../../shell/plugins';
 import { GameSeg } from '../../../ui/game';
 import { Btn, SRow } from '../../../ui';
-import { failure, liveKey, liveStart, liveState, liveStop, saveLiveKey, testLiveConnection } from '../api';
+import { type LiveState, failure, liveKey, liveStart, liveState, liveStop, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { KeyEditor } from './ApiKey';
@@ -42,33 +43,35 @@ export function LiveScreen() {
       setEditing(false);
       return;
     }
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let alive = true;
-    const refresh = async () => {
-      const at = generation.current;
-      try {
-        const s = await liveState();
-        if (!alive || at !== generation.current || phase === 'starting' || phase === 'stopping') return;
-        setPhase(s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
-        if (s.on) {
-          if (s.scope) setScope(s.scope);
-          if (s.fps) setFps(String(s.fps));
-          setFormat(s.video ? 'video' : 'image');
-          setError(s.capture_error ?? '');
-        }
-        else if (s.ended && s.ended !== 'stopped') setError(s.ended);
-      } catch {
-        if (alive && at === generation.current) setError('connection_failed');
-      } finally {
-        if (alive && active) timer = setTimeout(() => void refresh(), 1500);
+    let previous = '';
+    const at = generation.current;
+    const apply = (s: LiveState) => {
+      if (!alive) return;
+      setPhase(s.phase === 'starting' ? 'starting' : s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
+      if (s.on) {
+        if (s.scope) setScope(s.scope);
+        if (s.fps) setFps(String(s.fps));
+        setFormat(s.video ? 'video' : 'image');
       }
+      setError(s.phase === 'paused' ? 'paused' : s.on ? s.capture_error ?? '' : s.ended && s.ended !== 'stopped' ? s.ended : '');
     };
-    void refresh();
-    return () => {
-      alive = false;
-      if (timer !== undefined) clearTimeout(timer);
-    };
-  }, [enabled, active, phase]);
+    const cancel = getBridge().desktop.onState(({ live }) => {
+      if (!live) return;
+      const key = JSON.stringify(live);
+      if (previous === key) return;
+      previous = key;
+      generation.current++;
+      apply(live);
+    });
+    // A snapshot covers startup before the first host push. Ignore a delayed snapshot after an event or a user action.
+    void liveState().then(s => {
+      if (at === generation.current) apply(s);
+    }, () => {
+      if (alive && at === generation.current) setError('connection_failed');
+    });
+    return () => { alive = false; cancel(); };
+  }, [enabled]);
 
   const updateKey = async (body: { api_key: string } | { clear_key: true }) => {
     setWriting(true);
@@ -110,9 +113,13 @@ export function LiveScreen() {
     setTested(false);
     setPhase(active ? 'stopping' : 'starting');
     try {
-      if (active) await liveStop();
-      else await liveStart(scope, Number(fps), format === 'video');
-      if (at === generation.current) setPhase(active ? 'idle' : 'waiting');
+      if (active) {
+        await liveStop();
+        if (at === generation.current) setPhase('idle');
+      } else {
+        const opened = await liveStart(scope, Number(fps), format === 'video');
+        if (at === generation.current) setPhase(opened.receiving ? 'watching' : 'waiting');
+      }
     } catch (e) {
       if (at !== generation.current) return;
       setError(e instanceof AgentdCallError ? e.code : 'connection_failed');

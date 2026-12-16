@@ -139,10 +139,26 @@ export type DesktopActionName =
   | 'framing'
   /** 调整镜头: camera mode on her. */
   | 'adjustCamera'
+  /** A visible wheel may choose a sharing scope. Only the dedicated panel can approve an operation. */
+  | 'collaborate'
   /** The status chip's 未读: the newest unread line or thought again in the bubble. */
   | 'openUnread';
 
+export interface CollaborationState {
+  on: boolean;
+  scope: 'desktop' | 'window';
+  phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
+    | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed';
+  receiving: boolean;
+  pending: 0 | 1;
+  fps: 30 | 60;
+  video: boolean;
+  ended: string | null;
+  capture_error?: string;
+}
+
 export interface DesktopState {
+  live?: CollaborationState & { voice: boolean };
   hidden: boolean;
   clickThroughAll: boolean;
   /** Always false in bust. */
@@ -193,6 +209,7 @@ export interface DesktopPoses {
 }
 
 export interface DesktopDock {
+  talking?: boolean;
   open: boolean;
   /** `split`: the panel spans her, a column of buttons at each end. */
   side: 'left' | 'right' | 'above' | 'split';

@@ -1,5 +1,6 @@
 // User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
 // sharing a single front window uses the helper's isolated per-window stream.
+import { collaborationState, type CollaborationState } from './summary.ts';
 import { FrameReader } from './frame-reader.ts';
 import { sameBounds, WindowNotes, type WindowImage } from './window-notes.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';
@@ -13,6 +14,7 @@ import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 
 export interface LiveStreamPorts {
+  changed?(state: CollaborationState): void;
   pixels?: DecodePixels;
   windowScreen?(bounds: Rect): string | null;
   frames?: Pick<FrameHub, 'share' | 'windowVideo'>;
@@ -57,6 +59,16 @@ interface Target { pid: number; windowId: number; stopped: boolean; moving?: boo
 
 export class LiveStream {
   private readonly ports: LiveStreamPorts;
+  private summary = collaborationState({});
+
+  status(): CollaborationState { return this.summary; }
+
+  private report(state: Record<string, unknown>, force = false) {
+    const next = collaborationState(state);
+    if (!force && JSON.stringify(this.summary) === JSON.stringify(next)) return;
+    this.summary = next;
+    this.ports.changed?.(next);
+  }
   private readonly own = new OwnCapture();
   private readonly reader = new FrameReader();
   private readonly changes: FrameChanges;
@@ -73,7 +85,8 @@ export class LiveStream {
   private video = false;
   private decoder: ReturnType<FrameHub['windowVideo']> | null = null;
   private release: (() => void) | null = null;
-  private failed = false;
+  private failed: 'connection_failed' | 'permission_denied' | 'capture_failed' | null = null;
+  private windowGap = false;
   private helperUp = false;
   private grant: BlacklistRules | null = null;
   private frameSide: number | null = null;
@@ -93,6 +106,7 @@ export class LiveStream {
   private inputToken: string | null = null;
   private practiceToken: string | null = null;
   private noticeVersion = 0;
+  private panelPhase: string | null = null;
   private owning = false;
   /** Bumped by each read of `/live/state` and each feed `live` event, so an answer a newer state overtook is dropped. */
   private states = 0;
@@ -129,6 +143,15 @@ export class LiveStream {
     const id = this.sessionId, monitor = this.monitor;
     if (!id || !monitor || this.acknowledged === token) return;
     const ready = await monitor;
+    if (this.sessionId !== id || this.inputToken !== token || monitor !== this.monitor) return;
+    if (ready && this.ports.panelFocused && (this.target || this.release) &&
+        (this.ports.panelFocused() || !await focusClear(this.ports.helper) || this.ports.panelFocused())) {
+      if (this.sessionId === id && this.inputToken === token) {
+        if (this.desktop) this.invalidateDesktop();
+        else this.stopStream();
+      }
+      return;
+    }
     if (this.sessionId !== id || this.inputToken !== token || monitor !== this.monitor ||
         this.acknowledged === token || !this.policy()) return;
     this.acknowledged = token;
@@ -136,15 +159,18 @@ export class LiveStream {
     await this.call('POST', '/live/input', { session_id: id, phase: ready ? 'armed' : 'unwatched', mode: 'act', token });
   }
 
-  private withdraw() {
+  private withdraw(error?: 'permission_denied' | 'capture_failed') {
     if (!this.on || !this.sessionId || this.failed) return;
-    this.failed = true;
+    this.failed = error ?? 'connection_failed';
+    this.ports.panel?.(null, false);
     this.watch(false);
-    this.stopDesktop();
-    if (this.target) this.stopStream();
+    this.stopDesktop(error);
+    if (this.target) this.stopStream(error);
     this.inputToken = this.practiceToken = null;
     this.noticeVersion++;
-    void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'end', mode: 'ask' });
+    this.report({ ended: this.failed });
+    // A terminal capture error closes the named grant via invalidate. Other losses need an explicit end.
+    if (!error) void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'end', mode: 'ask' });
   }
 
   private allowed(): boolean {
@@ -159,6 +185,10 @@ export class LiveStream {
       ? this.ports.helper.request('browser.front_tab', { app_id: front.bundleId }).catch(() => null) : null]);
     if (target !== this.target || target.stopped || !this.policy()) return false;
     const current = this.front(), page = browser && browserState(front.bundleId, tab);
+    if (this.ports.panelFocused?.()) {
+      this.windowGap = true;
+      return false;
+    }
     if (!clear || current?.pid !== target.pid || current.windowId !== target.windowId ||
         (page && (page.incognito !== false || page.host !== front?.urlHost))) {
       this.stopStream();
@@ -184,7 +214,8 @@ export class LiveStream {
     this.watch(false);
     this.ports.panel?.(null, false);
     this.stopDesktop();
-    this.sessionId = this.inputToken = this.practiceToken = null;
+    this.sessionId = this.inputToken = this.practiceToken = this.panelPhase = null;
+    this.report({});
     this.sample = null;
     this.sync();
   }
@@ -282,27 +313,8 @@ export class LiveStream {
     }
     if (e.event === 'live.notice') {
       try {
-        const { session_id, code, token, hint } = JSON.parse(e.data);
-        if (this.sessionId !== session_id || typeof code !== 'string' || !this.policy()) return;
-        this.noticeVersion++;
-        this.changes.track(code === 'acting' || code === 'transcribing' || code === 'review');
-        this.inputToken = (code === 'acting' || code === 'transcribing') && typeof token === 'string' ? token : null;
-        this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
-        if (code === 'frame_timeout') {
-          this.reader.reset();
-          this.changes.reset();
-          this.windowImage = null;
-          this.notes.seen(null);
-          this.surface = null;
-          this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
-        }
-        if (code === 'transcribing') return; // Arm physical takeover without showing an unrequested action.
-        if (code === 'acting' && this.inputToken) {
-          void this.arm(this.inputToken);
-          this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
-        }
-        else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
-        else if (this.ports.notice) void this.refreshPanel();
+        const data = JSON.parse(e.data);
+        if (data.session_id === this.sessionId && this.policy()) this.notice(data, false);
       } catch { /* A bad notice is not a change of scope. */ }
       return;
     }
@@ -314,7 +326,50 @@ export class LiveStream {
     } catch {
       return;
     }
-    if (typeof state === 'object' && state !== null) this.state(state as Record<string, unknown>);
+    if (typeof state !== 'object' || state === null) return;
+    const snapshot = state as Record<string, unknown>;
+    this.state(snapshot);
+    // A state push can overtake the reconnect read even when its companion notice fell in the gap.
+    const phase = snapshot.phase;
+    if (typeof phase !== 'string' || !this.policy()) return;
+    if (this.waitingForHost(phase) && snapshot.wanted === true) {
+      if (this.panelPhase !== phase) {
+        this.panelPhase = phase;
+        void this.refreshPanel();
+      }
+    } else if (this.panelPhase) this.notice({ code: 'ready' }, false);
+  }
+
+  private waitingForHost(code: string) {
+    return ['acting', 'transcribing', 'practice', 'manual', 'review'].includes(code);
+  }
+
+  private notice(data: Record<string, unknown>, privateCard: boolean) {
+    const { code, token, hint, label, proposal } = data;
+    if (typeof code !== 'string') return;
+    this.noticeVersion++;
+    this.panelPhase = this.waitingForHost(code) ? code : null;
+    this.changes.track(code === 'acting' || code === 'transcribing' || code === 'review');
+    this.inputToken = (code === 'acting' || code === 'transcribing') && typeof token === 'string' ? token : null;
+    this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
+    if (code === 'frame_timeout') {
+      this.reader.reset();
+      this.changes.reset();
+      this.windowImage = null;
+      this.notes.seen(null);
+      this.surface = null;
+      this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
+    }
+    if (code === 'transcribing') return; // Guard physical takeover without implying permission to act.
+    if (this.inputToken) {
+      void this.arm(this.inputToken);
+      this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
+    } else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
+    else if (!privateCard) {
+      if (this.ports.notice) void this.refreshPanel();
+    } else if (typeof token === 'string' && typeof label === 'string') {
+      this.ports.notice?.(code, { token, label, ...(typeof proposal === 'string' && { proposal }) });
+    }
   }
 
   private async readEvidence(id: string, seq: number, token: string, measure?: 'bars') {
@@ -344,6 +399,8 @@ export class LiveStream {
 
   private async readState(): Promise<void> {
     const states = ++this.states;
+    const pending = this.panelPhase;
+    const version = this.noticeVersion;
     const r = await this.call('GET', '/live/state');
     if (!this.active || states !== this.states) return;
     if (r.status !== 200 || r.body === null) {
@@ -351,34 +408,30 @@ export class LiveStream {
       return;
     }
     this.state(r.body);
-    if (r.body.panel_pending === true) void this.refreshPanel();
+    if (version !== this.noticeVersion || !this.sessionId) return;
+    if (this.failed) {
+      // If the shutdown request was lost, only end the same grant. Never re-open its sources.
+      void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'end', mode: 'ask' });
+    } else if (r.body.panel_pending === true && r.body.wanted === true) {
+      if (typeof r.body.phase === 'string') this.panelPhase = r.body.phase;
+      void this.refreshPanel();
+    } else if (pending) this.notice({ code: 'ready' }, false);
   }
 
   private async refreshPanel() {
-    const id = this.sessionId, version = this.noticeVersion;
-    if (!id) return;
+    const id = this.sessionId, version = ++this.noticeVersion;
+    if (!id || !this.policy()) return;
     const r = await this.call('POST', '/live/input', { session_id: id, phase: 'panel', mode: 'ask' });
-    if (this.sessionId !== id || version !== this.noticeVersion || !this.policy() || r.status !== 200 || !r.body) return;
-    const { code, token, hint, label, proposal } = r.body;
-    if (typeof code !== 'string') return;
-    this.changes.track(code === 'acting' || code === 'transcribing' || code === 'review');
-    this.inputToken = (code === 'acting' || code === 'transcribing') && typeof token === 'string' ? token : null;
-    this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
-    if (code === 'transcribing') return;
-    if (this.inputToken) {
-      void this.arm(this.inputToken);
-      this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
-    }
-    else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
-    else if (typeof token === 'string' && typeof label === 'string') {
-      this.ports.notice?.(code, { token, label, ...(typeof proposal === 'string' && { proposal }) });
-    }
+    if (this.sessionId !== id || version !== this.noticeVersion || !this.policy()) return;
+    if (r.status !== 200 || !r.body) return this.withdraw();
+    this.notice(r.body, true);
   }
 
   /** `/live/state`'s answer or a feed `live` event's data. */
   private state(s: Record<string, unknown>): void {
     const id = s.on === true && typeof s.session_id === 'string' ? s.session_id : null;
-    if (this.sessionId !== id) {
+    const replaced = this.sessionId !== id;
+    if (replaced) {
       this.watch(false);
       this.needsMonitor = !!id && s.watch_input === true;
       this.reader.reset();
@@ -386,10 +439,11 @@ export class LiveStream {
       this.changes.track(false);
       if (this.target !== null) this.stopStream();
       this.stopDesktop();
-      this.failed = false;
+      this.failed = null;
       this.surface = null;
       this.pageText = s.page_text === true;
       this.sessionId = id;
+      this.panelPhase = null;
       this.grant = id ? this.ports.blacklist() : null;
       this.inputToken = this.practiceToken = null;
       this.desktop = s.scope === 'desktop';
@@ -405,6 +459,7 @@ export class LiveStream {
       this.ports.log(on ? 'LIVE session on' : `LIVE session off ended=${typeof s.ended === 'string' ? s.ended : 'none'}`);
     }
     this.sync();
+    if (!this.failed || !on) this.report(s, replaced);
   }
 
   /** Never extend consent to a monitor connected after the user began sharing. */
@@ -420,19 +475,19 @@ export class LiveStream {
     void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq, ...(error && { error }) });
   }
 
-  private stopDesktop() {
+  private stopDesktop(error?: string) {
     if (!this.release) return;
     this.release();
     this.release = null;
     this.holdCapture(false);
-    this.invalidateDesktop();
+    this.invalidateDesktop(error);
   }
 
-  private async desktopFrame({ picture, captureMs, screens, bounds, target, left }: DesktopFrame) {
-    if (!this.allowed()) return;
+  private async desktopFrame({ picture, captureMs, screens, bounds, target, left, gap }: DesktopFrame) {
+    if (!this.allowed() || this.ports.panelFocused?.()) return;
     const seq = ++this.seq;
     const compared = performance.now();
-    const regions = this.changes.offer(seq, picture);
+    const regions = this.changes.offer(seq, picture, gap);
     this.reader.offer(seq, picture);
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, seq, jpeg_base64: picture.data, ...regions, capture_ms: captureMs + performance.now() - compared,
@@ -460,12 +515,8 @@ export class LiveStream {
         this.release = this.ports.frames.share(this.fps, this.frameSide ?? 2560,
           frame => this.desktopFrame(frame), reason => {
             if (reason === 'view_changed') return this.invalidateDesktop();
-            this.failed = reason !== 'paused';
-            this.stopDesktop();
-            if (this.failed) {
-              this.invalidateDesktop(reason === 'permission_denied' ? reason : 'capture_failed');
-              this.ports.notice?.('capture_failed');
-            }
+            if (reason === 'paused') return this.stopDesktop();
+            this.withdraw(reason === 'permission_denied' ? reason : 'capture_failed');
           }, this.video);
       }
       return;
@@ -521,28 +572,25 @@ export class LiveStream {
     target.stopped = true;
     this.decoder?.close();
     this.decoder = null;
-    if (r.error.code === 'permission_denied') {
-      this.failed = true;
-      this.watch(false);
-    }
-    this.dropFrames(r.error.code === 'permission_denied' ? 'permission_denied' : 'capture_failed');
+    if (r.error.code === 'permission_denied') return this.withdraw('permission_denied');
+    this.dropFrames('capture_failed');
     this.holdCapture(false);
     // A failed move can leave the last window's stream running.
     void this.ports.helper.request('stream.stop', {});
   }
 
-  private stopStream(): void {
+  private stopStream(error?: 'permission_denied' | 'capture_failed'): void {
     const t = this.target;
-    this.forget();
+    this.forget(error);
     if (t === null) return;
     this.ports.log(`LIVE stream stopped window=${t.windowId}`);
     void this.ports.helper.request('stream.stop', {});
   }
 
   /** No stream runs from here on. */
-  private forget(): void {
+  private forget(error?: 'permission_denied' | 'capture_failed'): void {
     this.generation += 1;
-    this.dropFrames();
+    this.dropFrames(error);
     this.target = null;
     this.decoder?.close();
     this.decoder = null;
@@ -551,6 +599,7 @@ export class LiveStream {
 
   private dropFrames(error?: 'permission_denied' | 'capture_failed', moving = false): void {
     this.windowImage = null;
+    this.windowGap = false;
     if (!moving) this.notes.seen(null);
     this.reader.reset();
     this.changes.reset();
@@ -632,10 +681,12 @@ export class LiveStream {
     const seq = ++this.seq;
     const windowImage = { seq, pid: target.pid, windowId: target.windowId, jpeg, bounds: frame.bounds };
     const moved = target.moving || this.windowImage && !sameBounds(this.windowImage.bounds, frame.bounds);
-    const prior = moved && !frame.gap ? await this.notes.movedFrom(windowImage) : null;
+    const gap = frame.gap || this.windowGap;
+    this.windowGap = false;
+    const prior = moved && !gap ? await this.notes.movedFrom(windowImage) : null;
     if (target !== this.target || target.stopped || this.seq !== seq || !this.allowed()) return;
     const picture = { data: jpeg, width: frame.width, height: frame.height };
-    const regions = this.changes.offer(seq, picture, frame.gap);
+    const regions = this.changes.offer(seq, picture, gap);
     this.reader.offer(seq, picture);
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, pid: target.pid, seq, jpeg_base64: jpeg, ...regions, ...(prior !== null && { moved_from: prior }),

@@ -22,6 +22,7 @@ import { DesktopPlay } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import { shownFrame } from '../common/keepclear.ts';
+import type { KeepClearRect } from '../common/keepclear.ts';
 import { boxContains, type Point, type Rect } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
 import {
@@ -68,8 +69,9 @@ import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
 import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
-import { FrameHub } from './stream/frames.ts';
+import { FrameHub, focusClear } from './stream/frames.ts';
 import { cursorScreen, displays, ScreenReader } from './stream/media.ts';
+import { collaborationEntry } from './stream/entry.ts';
 import { CollaborationPanel } from './stream/panel.ts';
 import { LiveStream } from './stream/live.ts';
 import { matchPage } from './stream/page-surface.ts';
@@ -794,6 +796,9 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
   return new PushToTalk(typeof hotkey === 'string' ? hotkey : current({}, null, shellPlatform()).values.voice_hotkey as string, {
     helper,
     platform: shellPlatform(),
+    sharedVoice: () => collaboration?.press() ?? null,
+    onDockEnd: () => desktop?.endDockTalk(),
+    onAvailability: () => collaboration?.syncVoice(),
     agentd: client.text.bind(client),
     ...(turnMarks && { marks: turnMarks }),
     stopSpeech: (generation) => { hostLink?.stopSpeech(generation); },
@@ -901,7 +906,38 @@ const context = config && helper && agentdClient !== null && axWatch && sharedBl
 }) : null;
 // ContextCapturer.attach: agentd's `request`s come over the app's one `/feed` connection.
 store?.subscribe((e) => context?.feed(e));
-const collaboration = agentdClient && new CollaborationPanel(PRELOAD, agentdClient, macAddon);
+const collaboration: CollaborationPanel | null = agentdClient && new CollaborationPanel(PRELOAD, agentdClient, macAddon, () => {
+  if (!collaboration?.voiceSelected()) pushToTalk?.endSharing();
+  desktop?.pushState();
+}, () => !!pushToTalk?.canShare, helper ? () => focusClear(helper) : undefined, () => {
+  const sample = placer?.anchorSample(), body = sample?.visual ?? sample?.body;
+  return [...(body ? [body] : []), ...desktop?.visibleCards() ?? []].map(c3Dip(screen));
+});
+
+function collaborationAreas(space: ReturnType<typeof c3Space>): KeepClearRect[] {
+  if (!collaborating || hostLink?.hidden) return [];
+  const panel = collaboration?.frame();
+  const areas: KeepClearRect[] = panel ? [{ kind: 'dialog', frame: space.fromDip(panel) }] : [];
+  for (const frame of annotationOverlay?.occupied() ?? []) areas.push({ kind: 'control', frame });
+  return areas;
+}
+const collaborate = agentdClient && helper && collaboration ? collaborationEntry({
+  client: agentdClient,
+  enabled: () => !!live && supervisor?.plugins.screen_live === true,
+  paused: () => !attention?.reading || hostLink?.hidden === true,
+  focus: () => collaboration.focus(),
+  permissions: () => helper.request('permissions.status', {}),
+  confirm: async scope => {
+    const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
+    const { response } = await dialog.showMessageBox({ type: 'question', message: copy[scope], detail: copy.cost,
+      buttons: [copy.start, i18n.t('appMain:dialog.cancel')], defaultId: 1, cancelId: 1, noLink: true });
+    return response === 0;
+  },
+  inform: issue => {
+    const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
+    void dialog.showMessageBox({ type: 'info', message: copy[issue], buttons: [i18n.t('appMain:dialog.ok')] });
+  },
+}) : null;
 const media = new ScreenReader(PRELOAD);
 let motionSources = new Set<string>();
 const collaborationPids = () => [process.pid, helper?.pid, renderer?.pid].filter((pid): pid is number => pid !== undefined);
@@ -920,7 +956,7 @@ const frames = helper && sharedBlacklist && new FrameHub({
   },
   ownPids: collaborationPids,
   paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
-  panelFocused: () => collaboration?.focused() ?? false,
+  panelFocused: () => collaboration?.holdingFocus() ?? false,
 });
 /** No sharing before explicit start. The ambient sampler contributes only safety and focus information. */
 const live = config && helper && agentdClient !== null && sharedBlacklist && attention && store ? new LiveStream({
@@ -944,8 +980,12 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
     syncAttentionDemand();
     collaboration?.show(id, desktop);
   },
+  changed: status => {
+    collaboration?.state(status);
+    desktop?.pushState();
+  },
   notice: (code, request) => collaboration?.notice(code, request),
-  panelFocused: () => collaboration?.focused() ?? false,
+  panelFocused: () => collaboration?.holdingFocus() ?? false,
   feed: (onEvent, onReload) => {
     const events = store.subscribe(onEvent), reloads = store.onReload(onReload);
     return () => { events(); reloads(); };
@@ -1473,6 +1513,7 @@ function desktopState(): Record<string, unknown> {
     pips: { agentd: processState(agentdState, supervisor?.pid), avatar: processState(rendererState, renderer?.pid),
       voice: pushToTalk?.voice ?? 'off', helper: helper ? processState(helperState, helper.pid) : null },
     computerUseActive: control ? control.computerUse.active : false,
+    ...(live && { live: { ...live.status(), voice: collaboration?.voiceSelected() === true } }),
     plugins: enabledPlugins(supervisor?.plugins ?? DEFAULT_PLUGINS),
     playing: play.id, poses: camera ? desktopPoses(camera.poses) : null, playback: reports?.playback() ?? {},
     capture: !!hostLink && hostLink.capabilities.includes('capture') && hostLink.companionCapabilities.includes('capture'),
@@ -1630,6 +1671,7 @@ function startDesktop(): void {
     avatarHidden: () => hostLink?.hidden ?? false,
     frontFullscreen: () => watchers?.frontFullscreen ?? false,
     covers: () => (hostLink?.coveredBy ?? []).map((b) => space.rectFromC3(b)),
+    reserved: () => collaborationAreas(space).map(area => area.frame),
     bust: () => {
       const c = (hostLink?.lastPipeline?.render as { camera?: { framing?: unknown; face?: unknown } } | undefined)?.camera;
       const face = c?.face;
@@ -1660,6 +1702,7 @@ function startDesktop(): void {
     actions: {
       ...interaction?.actions,
       ...(pushToTalk && { talk: (phase: 'start' | 'stop') => pushToTalk.talk(phase) }),
+      ...(collaborate && { collaborate }),
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
       pauseObservation: async () => { await observation?.pause(60); },
@@ -1880,7 +1923,7 @@ void app.whenReady().then(async () => {
       // Electron has no occlusion state: a covered main window still counts as shown.
       mainWindow: () => (mainWindow && !mainWindow.isDestroyed()
         ? shownFrame(space.fromDip(mainWindow.getBounds()), mainWindow.isVisible(), mainWindow.isMinimized(), false) : null),
-      keepClearSources: () => watchers?.keepClear((r) => space.rectFromC3(r)) ?? [],
+      keepClearSources: () => [...collaborationAreas(space), ...watchers?.keepClear((r) => space.rectFromC3(r)) ?? []],
       unitAt,
       log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
     });

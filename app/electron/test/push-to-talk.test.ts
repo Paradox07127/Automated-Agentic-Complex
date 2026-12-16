@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   END_SILENCE_MS, type HelperAnswer, HINT, NO_SPEECH_MS, normalizeTranscript, PushToTalk, rejectedHint, replyLocale, speechLocale,
-  type VoiceHint,
+  type VoiceHint, type SharedVoicePress,
 } from '../src/common/push-to-talk.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
 import { settle } from './wait.ts';
@@ -36,7 +36,7 @@ function later<T>() {
   return { promise, resolve };
 }
 
-function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
+function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
   marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows'; micDevice?: () => string;
   frontWindow?: () => Promise<{ windowId: number; pid: number } | null> } = {}) {
   let clock = 1_800_000_000_000;
@@ -110,6 +110,7 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
     ...(o.marks && { marks: o.marks }),
     ...(o.platform && { platform: o.platform }),
     ...(o.micDevice && { micDevice: o.micDevice }),
+    sharedVoice: o.sharedVoice, onDockEnd: o.onDockEnd,
     ...(o.frontWindow && { frontWindow: o.frontWindow }),
   });
   const s = {
@@ -141,6 +142,81 @@ function setup(o: { name?: string; helper?: Record<string, Answer>; ops?: string
   };
   return s;
 }
+
+test('the destination belongs to a single press and never starts ordinary ASR on a live turn', async () => {
+  const calls: string[] = [];
+  let route: SharedVoicePress | null = action => calls.push(action);
+  const s = setup({ name: 'right_option', sharedVoice: () => route, frontWindow: async () => { calls.push('look'); return null; } });
+  await s.up();
+  await s.event('ptt.down');
+  await s.event('ptt.typed');
+  await s.event('ptt.up');
+  assert.deepEqual(calls, []);
+  await s.event('ptt.down');
+  await s.advance(190);
+  route = null;
+  await s.event('ptt.up');
+  assert.deepEqual(calls, ['start', 'stop']);
+  assert.deepEqual(s.posts, []);
+  assert.equal(s.ops().includes('mic.start'), false);
+  await s.hold(900);
+  await s.advance(900);
+  assert.equal(s.ops().filter(n => n === 'mic.start').length, 1);
+  assert.equal(calls.filter(n => n === 'look').length, 1);
+});
+
+test('a rejected panel press clears the correct owner without sending it or releasing a different key', async () => {
+  const calls: string[] = [], aborts: (() => void)[] = [];
+  const s = setup({ sharedVoice: () => (action, aborted) => {
+    calls.push(action);
+    if (aborted) aborts.push(aborted);
+  }, onDockEnd: () => calls.push('dock-idle') });
+  await s.up();
+  assert.equal(s.ptt.canShare, true);
+  s.ptt.talk('start');
+  await s.event('ptt.down');
+  await s.event('ptt.up');
+  assert.equal(s.ptt.held, true);
+  aborts[0]();
+  assert.deepEqual(calls, ['start', 'dock-idle']);
+  assert.equal(s.ptt.held, false);
+  s.ptt.tap();
+  aborts[0]();
+  s.ptt.talk('stop');
+  assert.equal(s.ptt.held, true);
+  aborts[1]();
+  assert.deepEqual(s.escape.calls, ['hold', 'release']);
+  await s.event('ptt.down');
+  s.ptt.talk('stop');
+  assert.equal(s.ptt.held, true);
+  s.ptt.hotkeySaved('');
+  await s.settle(12);
+  assert.equal(s.ptt.canShare, false);
+  assert.equal(s.ptt.held, false);
+  assert.deepEqual(calls, ['start', 'dock-idle', 'start', 'start', 'discard']);
+  assert.deepEqual(s.posts, []);
+});
+
+test('leaving a sharing session, typing or losing the helper discards the held command', async () => {
+  const calls: string[] = [];
+  const s = setup({ name: 'right_option', sharedVoice: () => action => calls.push(action) });
+  await s.up();
+  s.ptt.talk('start');
+  s.ptt.endSharing();
+  s.ptt.talk('stop');
+  await s.event('ptt.down');
+  await s.advance(180);
+  await s.event('ptt.typed');
+  await s.event('ptt.up');
+  s.ptt.tap();
+  s.escape.pressed?.();
+  await s.event('ptt.down');
+  await s.advance(190);
+  s.ptt.helper(false);
+  assert.deepEqual(calls, ['start', 'discard', 'start', 'discard', 'start', 'discard', 'start', 'discard']);
+  assert.deepEqual(s.posts, []);
+  assert.equal(s.ptt.held, false);
+});
 
 test('normalizeTranscript collapses whitespace, drops it between Chinese characters and cuts to 2000 code points', () => {
   assert.equal(normalizeTranscript('  明天 下午\n三点 开会 '), '明天下午三点开会');

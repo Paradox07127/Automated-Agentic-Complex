@@ -11,7 +11,7 @@ import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
-import { LiveStream } from '../src/main/stream/live.ts';
+import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
 import { measureBars } from '../src/main/stream/bars.ts';
 import { FrameChanges } from '../src/main/stream/changes.ts';
 import { settle, until } from './wait.ts';
@@ -34,7 +34,7 @@ function sample(windowId: number | null, o: Partial<AttentionSample> = {}): Atte
 const frame = (windowId: number, seq = 1) => ({ seq, window_id: windowId, width: 4, height: 3, bounds: BOUNDS, captured_at: 1.5,
   change_ratio: 0.4, jpeg: `JPEG${seq}`, downscaled: false });
 
-function harness(o: { enabled?: boolean; state?: Record<string, unknown>;
+function harness(o: { frames?: LiveStreamPorts['frames']; panel?: LiveStreamPorts['panel']; changed?: LiveStreamPorts['changed']; enabled?: boolean; state?: Record<string, unknown>;
   review?: Promise<Record<string, unknown>>; notice?: (code: string, request?: { token: string; label: string }) => void } = {}) {
   const calls: [string, Record<string, unknown>][] = [];
   const frames: Record<string, unknown>[] = [];
@@ -49,13 +49,14 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown>;
     feed: null as ((e: { event: string; data: string }) => void) | null,
     reload: null as (() => void) | null,
     now: 1_000_000,
-    paused: false, text: false, display: "one",
+    panel: false, paused: false, text: false, display: "one",
     rules: parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'] }),
     calls, frames, logs, invalidated, inputs: [] as unknown[],
     ops: () => calls.map(([op]) => op),
     live: (state: Record<string, unknown>) => h.feed?.({ event: 'live', data: JSON.stringify(state) }),
   };
   const stream = new LiveStream({
+    frames: o.frames, panel: o.panel, changed: o.changed, panelFocused: () => h.panel,
     notice: o.notice,
     allowText: () => h.text,
     windowScreen: () => h.display,
@@ -115,6 +116,24 @@ async function streaming(o: Parameters<typeof harness>[0] = {}) {
   await settle(5);
   return { h, stream };
 }
+
+test('desktop state counts the private card once and only reports receipt from a live, permitted view', async () => {
+  const { h, stream } = await streaming();
+  assert.equal(stream.status().receiving, false);
+  const shown = { ...ON, scope: 'desktop', receiving: true, pending: 1, phase: 'review', usage: { model: 'private' },
+    token: 'private', label: 'private', proposal: 'private', session_id: 'private' };
+  h.live(shown);
+  assert.deepEqual(stream.status(), { on: true, receiving: true, scope: 'desktop', phase: 'review', pending: 1,
+    ended: null, video: false, fps: 30 });
+  h.live({ ...shown, wanted: false });
+  assert.equal(stream.status().pending, 0);
+  assert.equal(stream.status().receiving, false);
+  h.live({ ...OFF, ended: 'private' });
+  assert.equal(stream.status().phase, 'failed');
+  assert.equal(JSON.stringify(stream.status()).includes('private'), false);
+  stream.stop();
+  assert.equal(stream.status().phase, 'idle');
+});
 
 test('a unique measured series survives other page chrome but not a tie, a gap or a second chart', () => {
   const pixels = Buffer.alloc(160 * 160 * 4, 240);
@@ -245,6 +264,37 @@ test('reconnecting during a review never replays approval or revives withdrawn t
   await settle(8);
   assert.deepEqual(h.inputs, [{ phase: 'panel', session_id: 'session', mode: 'ask' }]);
   assert.deepEqual(shown, ['interrupted']);
+  stream.stop();
+});
+
+test('a live snapshot that overtakes a reconnect recovers the card once without confirming it', async () => {
+  const shown: unknown[] = [];
+  const { h, stream } = await streaming({ review: Promise.resolve({ code: 'review', token: 'private', label: 'decision' }),
+    notice: (code, request) => shown.push([code, request]) });
+  h.reload!();
+  h.live({ ...ON, phase: 'review', pending: 1 });
+  await settle(8);
+  h.live({ ...ON, phase: 'review', pending: 1, receiving: true });
+  await settle(8);
+  assert.deepEqual(shown, [['review', { token: 'private', label: 'decision' }]]);
+  assert.deepEqual(h.inputs, [{ phase: 'panel', session_id: 'session', mode: 'ask' }]);
+  assert.equal(stream.status().pending, 1);
+  h.live({ ...ON, phase: 'waiting', pending: 0 });
+  assert.deepEqual(shown.at(-1), ['ready', undefined]);
+  assert.equal(stream.status().pending, 0);
+  stream.stop();
+});
+
+test('a cleared card cannot come back from a slow host read even when the notice was lost', async () => {
+  const request = Promise.withResolvers<Record<string, unknown>>(), shown: string[] = [];
+  const { h, stream } = await streaming({ review: request.promise, notice: code => shown.push(code) });
+  h.feed!({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'review' }) });
+  h.live({ ...ON, phase: 'review', pending: 1 });
+  h.live({ ...ON, phase: 'waiting' });
+  request.resolve({ code: 'review', label: 'already revoked', token: 'withdrawn' });
+  await settle(8);
+  assert.deepEqual(h.inputs, [{ phase: 'panel', session_id: 'session', mode: 'ask' }]);
+  assert.deepEqual(shown, ['ready']);
   stream.stop();
 });
 
@@ -407,6 +457,50 @@ test('stream.ended starts the stream once more on the front window, not again af
   stream.sampled(sample(641));
   await settle(5);
   assert.deepEqual(h.ops(), ['stream.start', 'stream.start', 'stream.start'], 'a new front window starts it');
+});
+
+test('a fatal desktop track closes the panel and watcher without reviving on a late feed event', async () => {
+  const panels: (string | null)[] = [];
+  let fail!: (reason: string) => void;
+  const state = { ...ON, receiving: true, scope: 'desktop', watch_input: true };
+  const { stream, h } = await streaming({ state, panel: id => panels.push(id), frames: {
+    share: (_fps, _side, _send, failed) => { fail = failed; return () => {}; },
+    windowVideo: () => { throw new Error('unused'); },
+  } });
+  fail('unexpected private details');
+  await settle(4);
+  assert.deepEqual(h.invalidated, [{ session_id: 'session', seq: 1, error: 'capture_failed' }]);
+  assert.equal(stream.status().ended, 'capture_failed');
+  assert.equal(stream.status().receiving, false);
+  assert.deepEqual(panels, ['session', null]);
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch').map(([, args]) => args.enabled), [true, false]);
+  h.live(state);
+  assert.equal(stream.status().on, false);
+  h.live({ ...state, session_id: 'next' });
+  assert.equal(stream.status().on, true);
+  assert.equal(panels.at(-1), 'next');
+});
+
+test('a new panel receives its view status even when a different session had identical indicators', async () => {
+  const changes: string[] = [];
+  const state = { ...ON, receiving: true };
+  const { h } = await streaming({ state, panel: id => changes.push(String(id)), changed: s => changes.push(s.phase) });
+  h.live({ ...state, session_id: 'next' });
+  h.live({ ...state, session_id: 'next' });
+  assert.deepEqual(changes, ['session', 'sharing', 'next', 'sharing']);
+});
+
+test('a window frame dropped during panel focus breaks coordinate continuity even for identical pixels', async () => {
+  const { h, stream } = await streaming();
+  stream.event('stream.frame', frame(640));
+  await settle(5);
+  h.panel = true;
+  stream.event('stream.frame', frame(640, 2));
+  await settle(5);
+  h.panel = false;
+  stream.event('stream.frame', frame(640));
+  await settle(5);
+  assert.deepEqual(h.frames.map(f => [f.jpeg_base64, f.gap]), [['JPEG1', undefined], ['JPEG1', true]]);
 });
 
 test('a capture refusal is visible to the session without forwarding native details', async () => {

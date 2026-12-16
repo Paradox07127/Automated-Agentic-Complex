@@ -60,7 +60,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const offline = demo.agentdDown || (process != null && process !== 'running' && process !== 'external');
   const configError = demo.configError ?? runtime?.config_error ?? null;
   const tight = maxHeight !== undefined && maxHeight < TIGHT_BELOW;
-  const waiting = offline ? null : waitingOf(presence);
+  const waiting = offline ? null : waitingOf(presence, state?.live);
   const unread = recent.filter((r) => r.unread);
   const character = state?.character ?? null;
   const head = roster?.find((c) => c.active)?.head ?? null;
@@ -150,7 +150,12 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             </div>
             {waiting && (
               <div data-sec="waiting">
-                <DarkRow title={waiting.title} sub={waiting.kind} mark="new" compact onPress={() => go(resolveWorkRoute(plugins, { kind: 'pending' }))}
+                <DarkRow title={waiting.title} sub={waiting.kind} mark="new" compact onPress={() => {
+                  if (state?.live?.on && state.live.pending) {
+                    close();
+                    void bridge.desktop.action('collaborate', 'focus').catch(() => {});
+                  } else go(resolveWorkRoute(plugins, { kind: 'pending' }));
+                }}
                   end={<span className={styles.more}>{waiting.total > 1 && t('console.more', { count: waiting.total - 1 })}<Icon name="chev" size={16} /></span>} />
               </div>
             )}

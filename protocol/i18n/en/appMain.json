@@ -24,9 +24,9 @@
     "interrupt": "Stop task",
     "interrupted": "Paused. Ask to continue.",
     "micHint": "Hold to talk or click to start",
-    "all": "Sharing all displays",
-    "window": "Sharing front window",
-    "ready": "Mic off until you start it",
+    "all": "All displays",
+    "window": "Foreground window",
+    "ready": "Sharing │ Panel mic billed to API",
     "prompt": "Ask a question, get guidance, or tell me what to do",
     "send": "Send",
     "mic": "Speak",
@@ -55,7 +55,13 @@
     "page_loaded": "Homepage loaded",
     "search_disabled": "Search is off. Enter a URL.",
     "search_unavailable": "Could not verify an address",
-    "invalid": "Unclear step. Paused."
+    "invalid": "Unclear step. Paused.",
+    "shortcutLive": "Voice │ Live",
+    "shortcutChat": "Voice │ Chat",
+    "routeChat": "Return voice shortcuts and the character’s mic to chat",
+    "routeLive": "Switch voice keys and the character’s mic to this session. API charges apply.",
+    "sharedReady": "Sharing │ Voice billed to API",
+    "waiting": "Waiting for a shareable view"
   },
   "shared": {
     "noLink": "The Operator renderer is not connected (config error)",
@@ -396,5 +402,20 @@
     "verifyNeedsElement": "Checking the result needs a control ID from the latest look",
     "readOff": "Read My Screen and Computer Control are both off. Turn on either one in Settings › Features",
     "actOff": "Computer Control is off, so nothing can be done for you. Turn on Computer Control in Settings › Features"
+  },
+  "liveEntry": {
+    "window": "Share the foreground window?",
+    "desktop": "Share all displays?",
+    "cost": "Allowed screen images go to your selected real-time model as the view changes. Foreground mode follows window switches. Images and requests are billed separately to your API account. Stop anytime in the wheel or sharing panel.",
+    "start": "Start sharing",
+    "disabled": "Enable live collaboration in Settings under Features.",
+    "paused": "Screen access is paused. Show the character and end meeting mode or resume reading.",
+    "grants": "Allow screen recording and accessibility in system settings so private fields can be checked.",
+    "key": "Check the separate API key for live collaboration in Settings.",
+    "connection": "Could not connect. Check your network and live sharing settings.",
+    "limit": "Check your API usage and balance, then try again.",
+    "denied": "Your account cannot use this model. Pick another one in Settings.",
+    "busy": "End the current session before starting another.",
+    "ended": "Sharing ended."
   }
 }

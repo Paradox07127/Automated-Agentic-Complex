@@ -531,7 +531,7 @@ function ColumnText({ a, pointer }: { a: PageAnnotation; pointer: Point | null }
   const at = { left: clamp(left, 0, window.innerWidth - box.width), top: clamp(top - rise, 0, window.innerHeight - box.height) };
   const over = pointer && within({ x: at.left, y: at.top, ...box }, pointer, HOVER_PAD);
   return (
-    <span ref={ref} className={styles.pageText} data-layout="inline" data-kind={a.kind}
+    <span ref={ref} data-glass className={styles.pageText} data-layout="inline" data-kind={a.kind}
       style={{ ...at, fontFamily: font, fontWeight: weight, color: readableInk(ink, paper) }}>
       {a.text}
       {over && <CloseMark id={a.id} />}
@@ -560,7 +560,7 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
     const [heading, ...lines] = a.text!.split(/\r?\n/);
     const over = pointer && within({ x: at.left, y: at.top, width: size.w, height: size.h }, pointer, HOVER_PAD);
     return (
-      <span ref={ref} className={styles.pageText} data-kind={a.kind} data-layout={layout}
+      <span ref={ref} data-glass className={styles.pageText} data-kind={a.kind} data-layout={layout}
         style={{ ...at, fontSize, fontWeight, fontFamily: pageFonts[family], backgroundColor: paper,
           color: readableInk(foreground, paper) }}>
         {a.kind === 'note' && lines.length > 0 ? <><strong>{heading}</strong>{lines.join('\n')}</> : a.text}
@@ -572,14 +572,14 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
     const [title, ...body] = a.text!.split(/\r?\n/);
     const over = pointer && within({ x: at.left, y: at.top, width: size.w, height: size.h }, pointer, HOVER_PAD);
     return (
-      <span ref={ref} className={calm ? styles.note : styles.noteIn} data-kind="note" style={at}>
+      <span ref={ref} data-glass className={calm ? styles.note : styles.noteIn} data-kind="note" style={at}>
         <HudBrief heading={title!}>{body.join('\n')}</HudBrief>
         {over && <CloseMark id={a.id} />}
       </span>
     );
   }
   const pill = (
-    <span ref={ref} data-fading={a.fading && !calm || undefined} className={a.kind === 'hand' ? (calm ? styles.hand : `${styles.hand} ${styles.write}`) :
+    <span ref={ref} data-glass={a.fading ? undefined : ''} data-fading={a.fading && !calm || undefined} className={a.kind === 'hand' ? (calm ? styles.hand : `${styles.hand} ${styles.write}`) :
       calm ? styles.label : `${styles.label} ${styles.fade}`} style={a.kind === 'hand' ? { ...style, color: ink } : style}
       data-kind={a.kind === 'label' || a.kind === 'hand' ? a.kind : undefined}>
       {a.text}

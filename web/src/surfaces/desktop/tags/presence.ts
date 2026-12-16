@@ -176,7 +176,7 @@ export function nextPresence(last: unknown, raw: unknown): unknown {
 const BODY_MOODS: ReadonlySet<string> = new Set(['normal', 'happy', 'sad', 'surprised', 'sleepy', 'low']);
 
 /** What waits on the user or is unseen, in the order the column takes them; offline stands alone. */
-export type PrimaryKind = 'offline' | 'waiting' | 'error' | 'reminder' | 'unread' | 'ritual';
+export type PrimaryKind = 'offline' | 'review' | 'waiting' | 'error' | 'reminder' | 'unread' | 'ritual';
 
 export interface PrimaryMark {
   kind: PrimaryKind;
@@ -189,7 +189,7 @@ export interface PrimaryMark {
 }
 
 /** What she is doing, state only, in the column's order. */
-export type AmbientKind = 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
+export type AmbientKind = 'collaboration' | 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
 
 export interface AmbientMark {
   kind: AmbientKind;
@@ -209,6 +209,7 @@ export interface StatusColumn {
 }
 
 export interface ColumnInput {
+  collaboration?: 'review' | 'active' | undefined;
   /** Errors the user has opened. */
   seen?: ReadonlySet<string>;
   /** Her lines and thoughts the bubble put away unseen. */
@@ -257,6 +258,7 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
   // An armed one later today has not rung yet: the stack it opens lists only the ones due.
   const reminders = p.reminders.filter((x) => x.state === 'triggered' || (x.dueAt != null ? x.dueAt * 1000 <= now : x.state == null)).length;
   const primary = [
+    input.collaboration === 'review' ? mark('review', { count: 1 }) : null,
     waiting && asking === 0 ? mark('waiting', { count: Math.max(1, asks + own) }) : null,
     errors.length > 0 ? mark('error', { errors }) : null,
     reminders > 0 ? mark('reminder', { count: reminders }) : null,
@@ -273,11 +275,12 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
   ];
   const doneUntil = Math.max(0, ...finished) + CHIP_DONE_MS;
   const ambient = [
+    input.collaboration === 'active' && 'collaboration',
     quiet && 'quiet',
     p.voice?.muted === true && 'muted',
     listening && 'listening',
     working && 'working',
-    (p.observation.active || looked) && 'watching',
+    !input.collaboration && (p.observation.active || looked) && 'watching',
     focusLeft > 0 && 'focus',
     (p.role?.backgroundRuns ?? 0) > 0 && 'background',
     gpuLoad != null && 'load',

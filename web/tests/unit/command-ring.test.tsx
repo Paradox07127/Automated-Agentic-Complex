@@ -11,7 +11,7 @@ import type { WireRuntimePublic } from '../../src/domain';
 import { AGENTD_ROUTES } from '../../src/bridge/agentd-routes.generated';
 import { failureText } from '../../src/domain/errorText';
 import { NOW } from '../../src/mock/fixtures/clock';
-import { actionItems, danceItems, giftOff, pendingCount, placeItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
+import { actionItems, collaborationItems, danceItems, giftOff, pendingCount, placeItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
 import { stubMatchMedia } from './mediaStub';
@@ -66,7 +66,7 @@ const STATE: DesktopState = {
 
 /** A slot that runs, as RingSlot hands it on; 免打扰, 展示, 动作, 位置与大小, 舞蹈 and 姿态 open a level, 自定义时长 its card. */
 const runs = (i: CmdItem | null | undefined): RunItem => {
-  if (!i || i.id === 'quiet' || i.id === 'view' || i.id === 'place' || i.id === 'actions' || i.id === 'dances' || i.id === 'poses' || i.id === 'quietCustom') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
+  if (!i || i.id === 'collaborate' || i.id === 'quiet' || i.id === 'view' || i.id === 'place' || i.id === 'actions' || i.id === 'dances' || i.id === 'poses' || i.id === 'quietCustom') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
   return { ...i, id: i.id };
 };
 
@@ -472,6 +472,22 @@ describe('wheel actions', () => {
     expect(await runCmdAction(runs(meeting), ctx(bridge, STATE, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已开启 │ 开会，直至手动结束' });
     expect(request).toHaveBeenLastCalledWith('PUT', '/observation/meeting', { on: true });
     expect(action).not.toHaveBeenCalled();
+  });
+
+  it('exposes only scoped sharing in developer mode and keeps the stop action after leaving it', async () => {
+    const bridge = stackBridge();
+    const action = vi.spyOn(bridge.desktop, 'action');
+    const state: DesktopState = { ...STATE, plugins: ['screen_live'] };
+    expect(wheelItems(state, NOW, [], false)[7]).toBeNull();
+    expect(wheelItems(state, NOW, [], true)[7]?.id).toBe('collaborate');
+    expect(collaborationItems(STATE)[0]?.off).toContain('实时桌面协作');
+    expect(collaborationItems({ ...state, meeting: true })[1]?.off).toBeTruthy();
+    await runCmdAction(runs(collaborationItems(state)[0]), ctx(bridge, state));
+    expect(action).toHaveBeenCalledWith('collaborate', 'window');
+    state.live = { on: true, scope: 'window', phase: 'review', receiving: true, pending: 1, fps: 30, video: false, voice: false, ended: null };
+    expect(pendingCount({ pending: { approvals: [{}] } }, state.live)).toBe(2);
+    await runCmdAction(runs(wheelItems(state, NOW, [], false)[7]), ctx(bridge, state));
+    expect(action).toHaveBeenLastCalledWith('collaborate', 'stop');
   });
 
   it('结束免打扰 ends quiet, then 开会, whatever the snapshot it was picked on said', async () => {

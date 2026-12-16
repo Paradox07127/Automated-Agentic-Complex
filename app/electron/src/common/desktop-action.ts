@@ -7,7 +7,8 @@ import { i18n } from './i18n.ts';
 import { asObject } from './json.ts';
 
 const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'pauseObservation', 'resumeObservation', 'gift', 'freeRoam', 'resetPosition',
-  'resize', 'photo', 'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera', 'openUnread'] as const;
+  'resize', 'photo', 'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera', 'openUnread', 'collaborate'] as const;
+export type CollaborationAction = 'window' | 'desktop' | 'stop' | 'focus';
 export type DesktopActionName = (typeof DESKTOP_ACTIONS)[number];
 
 /** The optional ports below answer not_implemented while the shell gives none. */
@@ -38,6 +39,7 @@ export interface DesktopActionPorts {
   openStack?(): void;
   /** The status chip's 未读: the newest unread line or thought again in the bubble. */
   openUnread?(): void;
+  collaborate?(request: CollaborationAction): Promise<void>;
   /** The ritual tag's tap: null when agentd took it, else why not. */
   claimRitual?(): Promise<string | null>;
   /** Opens 调整大小's frame on her; nothing without her frame. */
@@ -140,6 +142,14 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'quit': ports.quit(); break;
       case 'resetBoxes': ports.resetBoxes(); break;
       case 'quickInput': ports.quickInput(id === null ? null : scope(id)); break;
+      case 'collaborate': {
+        const op = required();
+        if (op !== 'window' && op !== 'desktop' && op !== 'stop' && op !== 'focus') {
+          throw new BridgeFailure('invalid_args', 'collaboration action');
+        }
+        await given(ports.collaborate)(op);
+        break;
+      }
       case 'talk': {
         const phase = required();
         if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', i18n.t('appCommon:desktopAction.talkArg'));

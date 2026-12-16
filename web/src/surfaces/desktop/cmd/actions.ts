@@ -3,16 +3,17 @@ import type { AvatarAction, DesktopState } from '../../../bridge';
 import { formatClock, formatElapsed, nextMorning } from '../../../domain';
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
-import { offReason } from '../../../shell/switches';
+import { offReason, switchRoute } from '../../../shell/switches';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
   | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop' | 'goCharacter'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'poses' | 'gift' | 'pose' | 'framing' | 'adjustCamera'
-  | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve';
+  | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve'
+  | 'collaborate' | 'windowShare' | 'desktopShare' | 'setupShare' | 'stopShare';
 
 /** The levels under the first, named as the slot that opens each. */
-export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'place' | 'actions' | 'dances' | 'poses'>;
+export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'place' | 'actions' | 'dances' | 'poses' | 'collaborate'>;
 
 export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
@@ -51,8 +52,8 @@ export function quietHeld(s: DesktopState | null, now: number): { quiet: boolean
 
 /** The wheel's 8 slots clockwise from the top, the four on the axes the ones used most: 免打扰 (opens quietItems; 结束免打扰
  *  while quiet, 开会 or the pause holds), 展示, 动作 (停止 while she plays, named from her `actions`), 位置与大小, 隐藏, 角色设置,
- *  打开对话, and an empty slot. */
-export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = []): (CmdItem | null)[] {
+ *  打开对话, and sharing (in developer mode or while active). */
+export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = [], developer = false): (CmdItem | null)[] {
   const held = quietHeld(s, now);
   const t = i18next.t;
   return [
@@ -69,7 +70,29 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
     { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
     { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'user', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
     { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
-    null,
+    s?.live?.on || s?.live?.phase === 'starting'
+      ? { id: 'stopShare', label: t('surfaces:ring.stopShare'), icon: 'stop', desc: liveLabel(s.live), on: true }
+      : developer ? { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), deeper: true } : null,
+  ];
+}
+
+export function liveLabel(live: NonNullable<DesktopState['live']>): string {
+  const t = i18next.t;
+  const phase = live.phase === 'starting' || live.phase === 'paused' ? live.phase
+    : live.phase === 'failed' || live.capture_error ? 'error' : !live.receiving ? 'waiting'
+    : live.phase === 'idle' || live.phase === 'stopped' ? 'waiting' : live.phase;
+  return [t(live.scope === 'desktop' ? 'surfaces:live.desktop' : 'surfaces:live.window'), t(`surfaces:live.${phase}`)].join(' │ ');
+}
+
+export function collaborationItems(s: DesktopState | null, now = Date.now()): CmdItem[] {
+  const t = i18next.t;
+  const held = quietHeld(s, now);
+  const off = !s?.plugins.includes('screen_live') ? offReason('screen_live')
+    : s.hidden || held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
+  return [
+    { id: 'windowShare', label: t('surfaces:ring.windowShare'), icon: 'g-image', desc: t('surfaces:ring.windowHint'), ...(off && { off }) },
+    { id: 'desktopShare', label: t('surfaces:ring.desktopShare'), icon: 'grid', desc: t('surfaces:ring.desktopHint'), ...(off && { off }) },
+    { id: 'setupShare', label: t('surfaces:ring.setupShare'), icon: 'tune', to: switchRoute('screen_live') },
   ];
 }
 
@@ -188,10 +211,10 @@ export function poseItems(s: DesktopState | null): CmdItem[] {
 }
 
 /** 待处理 in the console: questions, approvals and results in agentd's `/desktop/presence`, counting the rows past the first 3. */
-export function pendingCount(presence: unknown): number {
+export function pendingCount(presence: unknown, live?: DesktopState['live']): number {
+  let n = live?.on && live.pending ? 1 : 0;
   const pending = (presence as { pending?: Record<string, unknown> } | null)?.pending;
-  if (!pending || typeof pending !== 'object') return 0;
-  let n = 0;
+  if (!pending || typeof pending !== 'object') return n;
   for (const key of ['questions', 'approvals', 'results']) {
     const rows = pending[key];
     const more = pending[`${key}_more`];

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../bridge';
 import { formatClock } from '../../domain';
@@ -27,7 +27,8 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk)
   const away = p.offline ? i18next.t('surfaces:agentd.offline') : undefined;
   const voice: OptionStackItem = {
     id: 'talk',
-    label: talk === 'hold' ? i18next.t('surfaces:dock.talkHold') : talk === 'tap' ? i18next.t('surfaces:dock.talkTap') : i18next.t('surfaces:shared.voiceInput'),
+    label: talk === 'hold' ? i18next.t('surfaces:dock.talkHold') : talk === 'tap' ? i18next.t('surfaces:dock.talkTap')
+      : s?.live?.on ? i18next.t(s.live.voice ? 'surfaces:dock.collabVoice' : 'surfaces:dock.chatVoice') : i18next.t('surfaces:shared.voiceInput'),
     icon: 'mic',
     live: talk != null,
     off: talk
@@ -44,7 +45,8 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk)
   return [
     { id: 'quickInput', label: i18next.t('surfaces:shared.quickInput'), icon: 'bolt', off: away },
     voice,
-    { id: 'look', label: i18next.t('plugins:screen_reading'), icon: 'look', off: away ?? lookOff },
+    s?.live?.on ? { id: 'focus', label: i18next.t('surfaces:dock.openPanel'), icon: 'look', off: away }
+      : { id: 'look', label: i18next.t('plugins:screen_reading'), icon: 'look', off: away ?? lookOff },
   ];
 }
 
@@ -73,6 +75,13 @@ export function DockRoot() {
 
   const bridge = getBridge();
   const act = (name: 'quickInput' | 'look' | 'talk', arg?: string) => void bridge.desktop.action(name, arg).catch(() => {});
+  const recording = !!state?.dock?.talking;
+  const previous = useRef(recording);
+  useEffect(() => {
+    // A destination change applies on the next press. Only the recording owner can end this one.
+    if (previous.current && !recording) setTalk(null);
+    previous.current = recording;
+  }, [recording]);
   const start = (mode: Talk) => {
     setTalk(mode);
     act('talk', 'start');
@@ -111,6 +120,7 @@ export function DockRoot() {
     }
     if (id === 'quickInput') act('quickInput');
     else if (id === 'look') act('look');
+    else if (id === 'focus') void bridge.desktop.action('collaborate', 'focus').catch(() => {});
   };
   // 说话 greyed for the microphone and 屏幕识读 greyed for its plug-in open their setting rows.
   const pickOff = (id: string) => {
@@ -135,7 +145,7 @@ export function DockRoot() {
         <OptionStack
           items={rows}
           side={side}
-          compact={dock?.compact}
+          compact={dock?.compact && !state?.live?.on}
           note={withNote ? note : undefined}
           onPick={pick}
           onPickOff={pickOff}

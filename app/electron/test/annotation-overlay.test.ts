@@ -88,6 +88,22 @@ function overlayWith(o: { screens?: ScreenInfo[]; listed?: () => Promise<HelperR
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+test('layout follows visible text and review targets, never treating a note as clickable', () => {
+  const o = overlayWith();
+  try {
+    o.overlay.set([...BOX, ...read([{ id: 'memo', kind: 'note', text: 'note', rect: { x: 32, y: 50, width: 24, height: 30 } }])]);
+    o.call('window.setInteractiveRegions', [], [{ x: 14, y: 10, w: 177, h: 32 }]);
+    assert.deepEqual(o.overlay.occupied(), [{ x: 14, y: 833, w: 177, h: 32 }, { x: 100, y: 725, w: 200, h: 50 }]);
+    o.setCursor({ x: 90, y: 44 });
+    o.overlay.tick();
+    assert.equal(o.calls.includes('ignore false'), false);
+    o.overlay.set(BOX.map(mark => ({ ...mark, fading: true })));
+    assert.deepEqual(o.overlay.occupied(), []);
+    o.overlay.set([]);
+    assert.deepEqual(o.overlay.occupied(), []);
+  } finally { o.overlay.stop(); }
+});
+
 test('a label stays private while it may still be on the compositor, even after replacement', () => {
   const { overlay } = overlayWith();
   try {

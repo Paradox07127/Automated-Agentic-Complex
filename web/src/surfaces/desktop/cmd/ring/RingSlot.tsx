@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction } from '../../../../bridge';
+import { useDevMode } from '../../../../shell/devMode';
 import type { WheelPress } from '../../../../ui/game/GameWheel';
 import type { CommandSlotProps } from '../../types';
-import { actionItems, danceItems, giftOff, placeItems, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
+import { actionItems, collaborationItems, danceItems, giftOff, liveLabel, placeItems, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { CommandRing, WHEEL_BOX } from './CommandRing';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
@@ -17,6 +18,7 @@ let out: Promise<void> | null = null;
 export function RingSlot({ state, command, close }: CommandSlotProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
+  const developer = useDevMode();
   const [round, setRound] = useState(0);
   const mounted = useRef(false);
   useEffect(() => {
@@ -96,7 +98,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   };
   const run = (item: CmdItem) => {
     if (out) return;
-    if (item.id === 'quiet' || item.id === 'view' || item.id === 'place' || item.id === 'actions' || item.id === 'dances' || item.id === 'poses') setLevel(item.id);
+    if (item.id === 'collaborate' || item.id === 'quiet' || item.id === 'view' || item.id === 'place' || item.id === 'actions' || item.id === 'dances' || item.id === 'poses') setLevel(item.id);
     else if (item.id === 'quietCustom') setCustom(true);
     else go({ ...item, id: item.id });
   };
@@ -116,9 +118,13 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
     setCustom(false);
   }, [on, custom]);
 
+  const choosing = developer && !state?.live?.on && state?.live?.phase !== 'starting';
+  useEffect(() => {
+    if (!choosing) setLevel(l => l === 'collaborate' ? null : l);
+  }, [choosing]);
   const names = actions ?? [];
-  const items =
-    level === 'quiet'
+  const items = level === 'collaborate' && choosing ? collaborationItems(state)
+    : level === 'quiet'
       ? quietItems(state, Date.now())
       : level === 'view'
         ? viewItems(state)
@@ -130,11 +136,13 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
             ? danceItems(state, setlist, names)
             : level === 'actions'
               ? actionItems(state, setlist, names, actions ? giftOff(actions) : null)
-              : wheelItems(state, Date.now(), names);
+              : wheelItems(state, Date.now(), names, developer);
   // A level's centre names the slot that opened it on the level above: 免打扰 is 01, 展示 02, 动作 03, 位置与大小 04, 舞蹈 01 and 姿态 03.
   const center =
     level === null
-      ? { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: t('ring.standby') }
+      ? { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: state?.live && (state.live.on || state.live.phase === 'starting')
+          ? liveLabel(state.live) : t('ring.standby') }
+      : level === 'collaborate' ? { en: '08', name: t('ring.collaborate'), desc: t('ring.shareHint') }
       : level === 'quiet'
         ? { en: '01', name: t('ring.quiet'), desc: '' }
         : level === 'view'

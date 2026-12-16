@@ -61,6 +61,25 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   /** Ends the press listening, while the window is up. */
   private unlisten: (() => void) | null = null;
 
+  private textBoxes: Rect[] = [];
+  private targets: Rect[] = [];
+
+  /** Measured text, including inline reflow, and current targets in placement coordinates.
+   * A flight path, press ring or fading stroke never makes the character walk. */
+  occupied(): Rect[] { return this.open ? [...this.textBoxes, ...this.targets] : []; }
+
+  protected cards(rects: Rect[]) {
+    const v = this.visible;
+    if (!v) return;
+    const scale = this.scale(v);
+    this.textBoxes = rects.flatMap(r => {
+      const l = Math.max(0, r.x * scale), t = Math.max(0, r.y * scale);
+      const right = Math.min(v.w, (r.x + r.w) * scale), bottom = Math.min(v.h, (r.y + r.h) * scale);
+      if (right <= l || bottom <= t) return [];
+      return [{ x: v.x + l, y: v.y + v.h - bottom, w: right - l, h: bottom - t }];
+    });
+  }
+
   get open(): boolean { return this.list.length > 0; }
 
   /** Only a canvas that has never displayed text can be treated as transparent.
@@ -123,6 +142,8 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   protected end(): void {
     this.list = [];
     this.hadText = false;
+    this.targets = [];
+    this.textBoxes = [];
     this.windows = null;
     this.screenId = null;
     this.stopPoll();
@@ -227,7 +248,14 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     if (!v) return;
     const space = this.space(v);
     const figure = this.o.figure(), start = figure && pointerStart(figure, space.helperY, space.mainHeight);
-    const annotations = placeAnnotations(this.visibleMarks(), this.windows, start).placed.map((a) => pageAnnotation(a, space));
+    const placed = placeAnnotations(this.visibleMarks(), this.windows, start).placed;
+    this.targets = placed.flatMap(a => {
+      if (a.fading || !['box', 'sketch', 'pointer'].includes(a.kind)) return [];
+      const r = a.rect;
+      return [this.o.fromC3({ ...r, y: this.o.helperY(r.y, r.h, space.mainHeight) })];
+    });
+    if (!placed.some(a => a.text)) this.textBoxes = [];
+    const annotations = placed.map((a) => pageAnnotation(a, space));
     this.states.send({ annotations, ...(this.style && { style: this.style }) });
   }
 }

@@ -30,6 +30,16 @@ test('the bubble on her roomier side with its top at her head', () => {
   assert.deepEqual(p.bubble, { frame: r(768, 300, 380, 200), side: 'right', docked: null, far: false });
 });
 
+test('a sharing panel and an annotation push the bubble to an open side, keeping a manual pin', () => {
+  const body = r(600, 100, 200, 400), reserved = [r(768, 300, 380, 200), r(124, 250, 382, 220)];
+  const input = { body, screens: [main], requests: [bubble], reserved };
+  const f = place(input).placements.bubble!.frame;
+  assert.equal(reserved.some(a => overlaps(f, a)), false);
+  assert(inside(f, main.visibleFrame));
+  const pinned = { ...bubble, pin: { x: 768, y: 500 } };
+  assert.deepEqual(place({ ...input, requests: [pinned] }).placements.bubble!.frame, reserved[0]);
+});
+
 test('her left and right screen edges flip the bubble', () => {
   let { placements: p } = layout(r(40, 400, 200, 400), { requests: [bubble] });
   assert.deepEqual(p.bubble?.frame, r(208, 600, 380, 200));

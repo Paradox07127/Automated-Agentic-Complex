@@ -94,7 +94,10 @@
     "voiceOff": "無効：このデバイスは長押しで音声入力に対応していません",
     "lookOff": "OFF：「設定 › 機能」で「画面読み取り」をONにしてください",
     "quietUntil": "{{time}} までサイレント",
-    "label": "オペレーターのボタン"
+    "label": "オペレーターのボタン",
+    "chatVoice": "会話に話す",
+    "collabVoice": "共有に話す",
+    "openPanel": "共有バー"
   },
   "camera": {
     "area": "カメラ",
@@ -248,7 +251,16 @@
     "goMocap": "動画モーションキャプチャ",
     "goMocapDesc": "ダンスページで動画からモーションを抽出",
     "goMmd": "ダンスページを開く",
-    "goMmdDesc": "ダンスと演目リストを管理"
+    "goMmdDesc": "ダンスと演目リストを管理",
+    "collaborate": "画面共有",
+    "windowShare": "最前面",
+    "desktopShare": "全画面",
+    "setupShare": "共有設定",
+    "stopShare": "共有終了",
+    "windowHint": "最前面に追従 │ API 課金",
+    "desktopHint": "すべての画面 │ API 課金",
+    "shareHint": "範囲と料金を確認",
+    "sharePaused": "一時停止を解除してください"
   },
   "comm": {
     "lost": "バックグラウンドが再起動したため、このターンは完了しませんでした",
@@ -397,5 +409,22 @@
       "runFailed": "ターミナルで実行できませんでした：{{reason}}",
       "copiedCommand": "「{{command}}」をコピーしました │ ターミナルに貼り付けて実行してください"
     }
+  },
+  "live": {
+    "window": "最前面",
+    "desktop": "全画面",
+    "waiting": "画面を待機",
+    "sharing": "共有中",
+    "starting": "接続中",
+    "review": "要確認",
+    "manual": "手動操作",
+    "acting": "操作中",
+    "listening": "共有録音中",
+    "transcribing": "認識中",
+    "responding": "回答中",
+    "practice": "あなたの番",
+    "paused": "一時停止",
+    "error": "共有設定を確認",
+    "focus": "共有バーを開く"
   }
 }

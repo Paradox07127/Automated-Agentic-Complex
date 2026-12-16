@@ -12,7 +12,7 @@ const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Sec
 
 function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => typeof target | null) {
   const requests: RenderRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [];
-  const h = { cursor: right, locked: false, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
+  const h = { cursor: right, panel: false, locked: false, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], onDraw: () => {}, onList: () => {} };
   const hub = new FrameHub({
     reader: {
@@ -36,7 +36,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: false, locked: h.locked } };
     } },
     ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, panelBounds,
-    panelFocused: () => false, paused: () => false,
+    panelFocused: () => h.panel, paused: () => false,
     blacklist: () => parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }),
     front: () => ({ front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample),
   });
@@ -70,6 +70,25 @@ test('two displays, one shared source for pose and a native-scale window crop fo
     assert.equal(h.stopped, 1);
     await assert.rejects(hub.motionFrame('follow'));
   } finally { stop(); hub.stopMotion(); }
+});
+
+test('focus returning from the collaboration panel discards the interrupted frame and checks again', async () => {
+  const { hub, h, requests } = fixture();
+  const ready = Promise.withResolvers<void>(), events: string[] = [];
+  h.onDraw = () => {
+    if (requests.length === 1) {
+      h.panel = true;
+      h.focusClear = false;
+      setTimeout(() => { h.panel = false; h.focusClear = true; }, 24);
+    } else if (requests.length === 3) h.focusClear = false;
+  };
+  const stop = hub.share(60, 2560, async frame => { events.push((frame.gap ? 'gap-' : 'received-') + requests.length); },
+    reason => { events.push(reason); ready.resolve(); });
+  try {
+    await ready.promise;
+    assert.deepEqual(events, ['gap-2', 'paused']);
+    assert.equal(requests[1].force, true);
+  } finally { stop(); }
 });
 
 test('a brush does not obscure the entire desktop, a moving bubble drops its frame and a private window interrupts', async () => {

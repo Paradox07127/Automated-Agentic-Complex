@@ -99,7 +99,10 @@
     "voiceOff": "Disabled: this device doesn't support Hold to Talk",
     "lookOff": "Off: turn on Read My Screen in Settings › Features",
     "quietUntil": "Do Not Disturb until {{time}}",
-    "label": "Operator's buttons"
+    "label": "Operator's buttons",
+    "chatVoice": "Talk to chat",
+    "collabVoice": "Talk to Live",
+    "openPanel": "Sharing panel"
   },
   "camera": {
     "area": "Camera",
@@ -255,7 +258,16 @@
     "goMocap": "Video Motion Capture",
     "goMocapDesc": "Take a motion from a video on the Dance page",
     "goMmd": "Open Dance",
-    "goMmdDesc": "Manage dances and the setlist"
+    "goMmdDesc": "Manage dances and the setlist",
+    "collaborate": "Share",
+    "windowShare": "Window",
+    "desktopShare": "Displays",
+    "setupShare": "Settings",
+    "stopShare": "End sharing",
+    "windowHint": "Follows focus │ API fees",
+    "desktopHint": "All displays │ API fees",
+    "shareHint": "Choose a scope to review",
+    "sharePaused": "Resume screen access first"
   },
   "comm": {
     "lost": "The background service restarted; this reply didn't finish",
@@ -409,5 +421,22 @@
       "runFailed": "Couldn't run in the terminal: {{reason}}",
       "copiedCommand": "Copied “{{command}}” │ Paste it into a terminal to run"
     }
+  },
+  "live": {
+    "window": "Window",
+    "desktop": "All displays",
+    "waiting": "Waiting for view",
+    "sharing": "Sharing",
+    "starting": "Connecting",
+    "review": "Review",
+    "manual": "Manual",
+    "acting": "Acting",
+    "listening": "Recording",
+    "transcribing": "Transcribing",
+    "responding": "Responding",
+    "practice": "Your turn",
+    "paused": "Paused",
+    "error": "Check sharing settings",
+    "focus": "Open sharing panel"
   }
 }

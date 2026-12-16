@@ -4,6 +4,7 @@ import { AgentdCallError, setMeeting, setQuiet } from '../../../../bridge/agentd
 import { formatClock, nextMorning, type Severity } from '../../../../domain';
 import { bridgeFailure, failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
+import { isDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { quietHeld, type CmdActionId, type CmdLevel } from '../actions';
 
@@ -38,6 +39,15 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
   const t = i18next.t;
   try {
     switch (item.id) {
+      case 'windowShare':
+      case 'desktopShare':
+        if (!isDevMode() || state?.live?.on || state?.live?.phase === 'starting') return CLOSE;
+        await bridge.desktop.action('collaborate', item.id === 'windowShare' ? 'window' : 'desktop');
+        return CLOSE;
+      case 'stopShare':
+        await bridge.desktop.action('collaborate', 'stop');
+        return CLOSE;
+      case 'setupShare':
       case 'goChat':
       case 'goCharacter':
       case 'goMmd':

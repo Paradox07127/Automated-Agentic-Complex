@@ -271,7 +271,7 @@ export interface Resources {
       "micHint": "按住说话或点击开始",
       "all": "协作 │ 全部屏幕",
       "window": "协作 │ 前台窗口",
-      "ready": "正在共享 │ 语音只在点击后发送",
+      "ready": "正在共享 │ 协作栏录音单独计费",
       "prompt": "说出问题、需要的指引或想让我做的事",
       "send": "发送",
       "mic": "说话",
@@ -300,7 +300,13 @@ export interface Resources {
       "page_loaded": "浏览器已显示目标首页",
       "search_disabled": "搜索已关闭，可直接提供网址",
       "search_unavailable": "未能查到可核对的地址",
-      "invalid": "未能解析这一步，已暂停"
+      "invalid": "未能解析这一步，已暂停",
+      "shortcutLive": "快捷语音 │ 协作",
+      "shortcutChat": "快捷语音 │ 聊天",
+      "routeChat": "将语音快捷键和角色旁的说话按钮切回普通聊天",
+      "routeLive": "点击将语音快捷键和角色旁的说话按钮切到本次协作，API 单独计费",
+      "sharedReady": "正在共享 │ 协作语音单独计费",
+      "waiting": "等待可共享的画面"
     },
     "shared": {
       "noLink": "角色渲染进程未连接（配置异常）",
@@ -640,6 +646,21 @@ export interface Resources {
       "verifyNeedsElement": "结果核验需要最新观察中的目标控件标识",
       "readOff": "屏幕识读和电脑操作都没有打开：请在「设置 › 功能」中打开其中一项",
       "actOff": "电脑操作没有打开，不能替你操作：请在「设置 › 功能」中打开「电脑操作」"
+    },
+    "liveEntry": {
+      "window": "共享当前前台窗口？",
+      "desktop": "共享所有屏幕？",
+      "cost": "共享范围内允许读取的画面会持续发给你选择的实时模型。前台窗口模式会跟随切换。画面和协作请求按 API 用量单独计费。可随时在角色轮盘或协作栏结束。",
+      "start": "开始共享",
+      "disabled": "请先在设置的功能页开启实时桌面协作。",
+      "paused": "已暂停屏幕读取。请先显示角色并结束开会或暂停。",
+      "grants": "请在系统设置中允许录屏和辅助功能，才能核对隐私区域。",
+      "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
+      "connection": "无法连接桌面协作，请检查网络和协作设置。",
+      "limit": "请检查 API 用量和余额，稍后再试。",
+      "denied": "账号无法使用所选模型。请在设置中切换协作模型。",
+      "busy": "共享已启动，请先结束当前共享。",
+      "ended": "本次共享已结束。"
     }
   };
   "character": {
@@ -8815,7 +8836,10 @@ export interface Resources {
       "voiceOff": "未启用：当前设备不支持按住语音输入",
       "lookOff": "已关闭：请在「设置 › 功能」中开启「屏幕识读」",
       "quietUntil": "免打扰到 {{time}}",
-      "label": "角色的按钮"
+      "label": "角色的按钮",
+      "chatVoice": "说给聊天",
+      "collabVoice": "说给协作",
+      "openPanel": "协作栏"
     },
     "camera": {
       "area": "镜头",
@@ -8969,7 +8993,16 @@ export interface Resources {
       "goMocap": "视频复刻",
       "goMocapDesc": "在舞蹈页从视频提取动作",
       "goMmd": "打开舞蹈页",
-      "goMmdDesc": "管理舞蹈与演出列表"
+      "goMmdDesc": "管理舞蹈与演出列表",
+      "collaborate": "桌面协作",
+      "windowShare": "前台窗口",
+      "desktopShare": "所有屏幕",
+      "setupShare": "协作设置",
+      "stopShare": "结束共享",
+      "windowHint": "跟随前台窗口 │ API 单独计费",
+      "desktopHint": "共享全部屏幕 │ API 单独计费",
+      "shareHint": "选择范围后确认费用",
+      "sharePaused": "请先结束开会或暂停"
     },
     "comm": {
       "lost": "后台已重启，这一轮没有完成",
@@ -9118,6 +9151,23 @@ export interface Resources {
         "runFailed": "终端运行失败：{{reason}}",
         "copiedCommand": "已复制「{{command}}」 │ 请粘贴至终端运行"
       }
+    },
+    "live": {
+      "window": "前台窗口",
+      "desktop": "所有屏幕",
+      "waiting": "等待画面",
+      "sharing": "正在共享",
+      "starting": "正在连接",
+      "review": "等待确认",
+      "manual": "手动处理",
+      "acting": "操作中",
+      "listening": "协作录音中",
+      "transcribing": "正在听写",
+      "responding": "正在回答",
+      "practice": "轮到你了",
+      "paused": "共享已暂停",
+      "error": "共享中断，请检查设置",
+      "focus": "打开协作栏"
     }
   };
   "tasks": {

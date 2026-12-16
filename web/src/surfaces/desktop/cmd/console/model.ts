@@ -1,7 +1,7 @@
 // What the menu bar popover reads: agentd's `/desktop/presence` (her line, the first thing waiting) and the shell's runtime
 // snapshot (the component status row).
 import { useEffect, useState } from 'react';
-import { getBridge, type ProcessState, type RecentAnnouncement } from '../../../../bridge';
+import { getBridge, type DesktopState, type ProcessState, type RecentAnnouncement } from '../../../../bridge';
 import type { RuntimeChildState, RuntimeSnapshot } from '../../../../bridge/runtimeSnapshot';
 import { voiceText } from '../../../../domain/voiceState';
 import i18next from '../../../../i18n';
@@ -26,9 +26,11 @@ const KINDS = [
   ['results', 'surfaces:console.waiting.reviews'],
 ] as const;
 
-export function waitingOf(presence: unknown): Waiting | null {
+export function waitingOf(presence: unknown, live?: DesktopState['live']): Waiting | null {
   const pending = obj(obj(presence)?.pending);
-  const total = pendingCount(presence);
+  const total = pendingCount(presence, live);
+  if (live?.on && live.pending) return { kind: i18next.t('surfaces:live.focus'),
+    title: i18next.t(live.phase === 'manual' ? 'surfaces:live.manual' : 'surfaces:live.review'), total };
   if (!pending || total === 0) return null;
   for (const [key, kind] of KINDS) {
     const rows = pending[key];

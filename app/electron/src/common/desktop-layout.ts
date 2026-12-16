@@ -73,6 +73,8 @@ export interface PanelMemory { side: PanelSide | null; candidate: PanelSide | nu
 export type LayoutMemory = Partial<Record<PanelKind, PanelMemory>>;
 
 export interface LayoutInput {
+  /** The static sharing panel, review target and measured annotations. Never override a user pin. */
+  reserved?: readonly Rect[];
   /** Her settled box; null without an avatar. */
   body: Rect | null;
   /** Her head top as a rect of no size; null means the middle of `body`'s top edge. */
@@ -263,6 +265,10 @@ class Pass {
     return face && (kind === 'bubble' || kind === 'chip') ? headTop(face) : this.head;
   }
 
+  private blocked(r: PanelRequest, frame: Rect) {
+    return this.input.reserved?.some(area => overlaps(area, cardIn(r.cardInsets, frame))) === true;
+  }
+
   place(r: PanelRequest): PanelPlacement {
     if (r.kind === 'console') return this.console(r);
     const head = this.headOf(r.kind), body = this.input.body;
@@ -286,7 +292,10 @@ class Pass {
     }
     if (r.kind === 'dock') return this.dock(r, k, body, head);
     if (r.kind === 'chip') return this.chip(r, k, head);
-    if (r.kind === 'bubble') return this.column(r, k, (s) => this.beside(s, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0));
+    if (r.kind === 'bubble') return this.column(r, k, (s) => {
+      const candidate = this.beside(s, r.size, r.cardInsets, k, this.v, maxY(head), midX(head), 0);
+      return candidate && !this.blocked(r, candidate) ? candidate : null;
+    });
     const v = this.v;
     const roomier: PanelSide = maxX(v) - maxX(k) >= k.x - v.x ? 'right' : 'left';
     const beside = (s: PanelSide, top = maxY(head)): Candidate =>
@@ -420,11 +429,14 @@ class Pass {
       const b = this.input.requests.find((x) => x.kind === 'bubble');
       const card = cardIn(b?.cardInsets ?? ZERO_INSETS, by.frame);
       const y = card.y - (ACTS_ROW + GAP) * (b?.pixelsPerCss ?? 1) + i.top - r.size.h;
-      if (f && y >= this.v.y) return this.placed({ ...f, y }, by.side, r);
+      if (f && y >= this.v.y && !this.blocked(r, { ...f, y })) return this.placed({ ...f, y }, by.side, r);
       return this.above(r, k, head);
     }
     if (by && by.docked === null) return this.above(r, k, head);
-    const p = this.column(r, k, (s) => this.beside(s, r.size, i, k, this.v, maxY(head), midX(head), 0));
+    const p = this.column(r, k, (s) => {
+      const candidate = this.beside(s, r.size, i, k, this.v, maxY(head), midX(head), 0);
+      return candidate && !this.blocked(r, candidate) ? candidate : null;
+    });
     return p.side === 'left' || p.side === 'right' ? p : this.above(r, k, head);
   }
 
@@ -439,7 +451,7 @@ class Pass {
     if (bubbleCard && by!.side === 'above') {
       y = Math.max(y, maxY(bubbleCard) + (ACTS_ROW + GAP) * (b?.pixelsPerCss ?? 1) - i.bottom);
     }
-    const covers = (f: Rect) => overlaps(cardIn(i, f), k) || (bubbleCard !== null && overlaps(cardIn(i, f), bubbleCard));
+    const covers = (f: Rect) => this.blocked(r, f) || overlaps(cardIn(i, f), k) || (bubbleCard !== null && overlaps(cardIn(i, f), bubbleCard));
     const f = { x: clamp(midX(head) - (w - i.left - i.right) / 2 - i.left, v.x, maxX(v) - w), y: clamp(y, v.y, maxY(v) - h), w, h };
     if (!covers(f)) return this.placed(f, 'above', r);
     const under = this.beside('below', r.size, i, k, v, 0, midX(head), 0);
@@ -460,7 +472,7 @@ class Pass {
     }
     if (!overlaps(cardIn(r.cardInsets, b.frame), dock)) return;
     const y = Math.min(maxY(dock) + GAP * this.u - r.cardInsets.bottom, maxY(this.v) - b.frame.h);
-    this.out.bubble = this.placed({ ...b.frame, y }, b.side, r);
+    if (!this.blocked(r, { ...b.frame, y })) this.out.bubble = this.placed({ ...b.frame, y }, b.side, r);
   }
 
   /** Rule 7: the offset's frame kept on screen; null when its card lands in the keep-out, so the panel takes its default slot. */
@@ -524,6 +536,11 @@ class Pass {
     const console = this.input.requests.find((x) => x.kind === 'console' && x.visible);
     const avoid = [this.input.body && keepOut(this.input.body, this.u), this.out.bubble?.frame, this.out.dock?.frame, console && this.consoleFrame(console)]
       .filter((x): x is Rect => !!x);
+    if (this.input.reserved?.length) {
+      const clear = [tr, tl, br, { ...br, x: v.x }].find(f =>
+        !avoid.some(a => overlaps(f, a)) && !this.input.reserved!.some(a => overlaps(f, a)));
+      if (clear) return clear;
+    }
     return [tr, tl].find((f) => !avoid.some((a) => overlaps(f, a))) ?? br;
   }
 

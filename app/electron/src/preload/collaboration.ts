@@ -2,16 +2,28 @@ import { ipcRenderer } from 'electron';
 import { PANEL_ACTION, PANEL_STATE, type PanelRequest } from '../common/capture.ts';
 
 export function installCollaboration() {
-  let notify = (_state: string, _review?: PanelRequest) => {};
-  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: PanelRequest) => {
-    if (!labels) return notify(code, request);
+  let notify = (_state: string, _review?: PanelRequest, _press?: string) => {};
+  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: PanelRequest, press?: string) => {
+    if (!labels) return notify(code, request, press);
     const get = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
     const form = get<HTMLFormElement>('form'), input = get<HTMLTextAreaElement>('#request');
     const mic = get<HTMLButtonElement>('#mic'), send = get<HTMLButtonElement>('#send');
     const state = get('span'), end = get('#end');
     let ctx: AudioContext | null = null, stream: MediaStream | null = null, node: AudioWorkletNode | null = null;
-    let recording = false, flushing = false, timeout = 0;
-    get('b').textContent = labels.desktop ? labels.all : labels.window;
+    let recording = false, flushing = false, timeout = 0, shared = false, shortcut = '';
+    let receiving = !!labels.receiving;
+    const voice = get<HTMLButtonElement>('#voice');
+    voice.hidden = !labels.voiceAvailable;
+    const headline = () => {
+      const title = get('b');
+      title.textContent = labels.desktop ? labels.all : labels.window;
+      title.toggleAttribute('data-wait', !receiving);
+      title.title = receiving ? labels.ready : labels.waiting;
+      voice.setAttribute('aria-pressed', String(shared));
+      voice.textContent = shared ? labels.shortcutLive : labels.shortcutChat;
+      voice.title = shared ? labels.routeChat : labels.routeLive;
+    };
+    headline();
     input.placeholder = labels.prompt;
     input.setAttribute('aria-label', labels.prompt);
     send.textContent = labels.send;
@@ -30,8 +42,15 @@ export function installCollaboration() {
       setActive();
     };
     const status = (text: string) => { state.textContent = text; };
+    const standby = () => !receiving ? labels.waiting : shared ? labels.sharedReady : labels.ready;
+    voice.onclick = () => {
+      if (!recording) action('voice', { target: shared ? 'chat' : 'panel' });
+    };
     const reset = () => {
+      if (shortcut) action('voiceClosed', { press: shortcut });
       recording = flushing = false;
+      shortcut = '';
+      voice.disabled = false;
       window.clearTimeout(timeout);
       mic.textContent = labels.mic;
       mic.setAttribute('aria-pressed', 'false');
@@ -68,7 +87,7 @@ export function installCollaboration() {
       if (manualToken) action('dismiss', { token: manualToken });
       manualToken = '';
       clearOriginal();
-      status(labels.ready);
+      status(standby());
     };
     copy.onclick = async () => {
       original.focus();
@@ -114,7 +133,39 @@ export function installCollaboration() {
     };
     approve.onclick = () => decide('confirm');
     decline.onclick = () => decide('decline');
-    notify = (code, request) => {
+    notify = (code, request, id) => {
+      if (code === 'showShortcut' || code === 'hideShortcut') {
+        voice.hidden = code === 'hideShortcut';
+        if (voice.hidden) notify('toChat');
+        return;
+      }
+      if (code === 'viewOn' || code === 'viewOff' || code === 'toPanel' || code === 'toChat') {
+        if (code === 'viewOn' || code === 'viewOff') receiving = code === 'viewOn';
+        else shared = code === 'toPanel';
+        headline();
+        if (!activeToken && !recording && !reviewToken && manual.hidden &&
+            (code.startsWith('to') || [labels.waiting, labels.sharedReady, labels.ready].includes(state.textContent ?? ''))) status(standby());
+        return;
+      }
+      if (code === 'focusPanel') {
+        (reviewToken ? summary : !manual.hidden ? original : input).focus();
+        return;
+      }
+      if (code === 'voiceBegin') {
+        if (!id) return;
+        if (shared && !recording && !reviewToken && manual.hidden) {
+          shortcut = id;
+          void start();
+        } else action('voiceClosed', { press: id });
+        return;
+      }
+      if (code === 'voiceEnd' || code === 'voiceDiscard') {
+        if (shortcut && id === shortcut && recording && !flushing) {
+          if (code === 'voiceEnd') release();
+          else { abort(); status(standby()); }
+        }
+        return;
+      }
       if (code === 'sent' && (activeToken || reviewToken || !manual.hidden)) return;
       setActive(code === 'acting' && !recording ? request?.token : '');
       if (!manual.hidden) clearOriginal();
@@ -138,7 +189,8 @@ export function installCollaboration() {
         hideReview();
         if (code !== 'ready' && code !== 'acting') abort();
       }
-      if (!recording) status(code === 'acting' && request?.label ? request.label : labels[code] ?? labels.failed);
+      if (!recording) status(code === 'ready' ? standby()
+        : code === 'acting' && request?.label ? request.label : labels[code] ?? labels.failed);
       if (code === 'review') validate();
     };
     reset();
@@ -166,7 +218,8 @@ export function installCollaboration() {
       else action('end');
     };
     const start = async () => {
-      if (reviewToken || recording) return;
+      if (reviewToken || !manual.hidden || recording) return;
+      voice.disabled = true;
       // User intent revokes the previous reply before audio setup or a permission dialog can delay it.
       setActive();
       recording = true;
@@ -206,10 +259,11 @@ export function installCollaboration() {
     let held: { id: number; started: number; finish: boolean } | null = null;
     const release = () => {
       if (node) finish();
-      else { abort(); status(labels.ready); }
+      else { abort(); status(standby()); }
     };
     mic.onpointerdown = e => {
-      if (e.button !== 0 || held || flushing) return;
+      if (e.button !== 0 || held || flushing || shortcut) return;
+      e.preventDefault();
       held = { id: e.pointerId, started: performance.now(), finish: recording };
       mic.setPointerCapture(e.pointerId);
       if (!recording) void start();
@@ -219,9 +273,9 @@ export function installCollaboration() {
       if (held.finish || performance.now() - held.started >= 350) release();
       held = null;
     };
-    mic.onpointercancel = () => { held = null; abort(); status(labels.ready); };
+    mic.onpointercancel = () => { held = null; abort(); status(standby()); };
     // Keyboard activation has no pointer sequence.
-    mic.onclick = e => { if (e.detail === 0) recording ? release() : void start(); };
+    mic.onclick = e => { if (!shortcut && e.detail === 0) recording ? release() : void start(); };
     window.addEventListener('pagehide', abort, { once: true });
   });
 }

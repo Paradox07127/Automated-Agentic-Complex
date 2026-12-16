@@ -96,14 +96,26 @@ export abstract class InteractiveOverlay<O extends OverlayOptions> {
     win.setIgnoreMouseEvents(!interactive, { forward: true });
   }
 
+  /** Page-measured cards stay noninteractive. Only explicit click regions take mouse input. */
+  protected cards?(rects: Rect[]): void;
+
   protected window(): BrowserWindow {
     if (this.win) return this.win;
     const win = this.win = this.o.makeWindow();
     const contents = win.webContents, id = contents.id;
     const page = pageSessionFor(contents);
     this.o.register(contents, page, new Map([...this.o.baseOps, ...Object.entries(this.ops()),
-      ['window.setInteractiveRegions', ([list]) => {
+      ['window.setInteractiveRegions', ([list, cards]) => {
         this.regions = parseRegions(list);
+        if (this.cards && this.win === win) {
+          const boxes: Rect[] = [];
+          if (Array.isArray(cards) && cards.length <= MAX_REGIONS) {
+            for (const r of cards) {
+              if (finite(r?.x, r?.y, r?.w, r?.h) && r.w > 0 && r.h > 0) boxes.push({ x: r.x, y: r.y, w: r.w, h: r.h });
+            }
+          }
+          this.cards(boxes);
+        }
         this.tick();
         return null;
       }]]));

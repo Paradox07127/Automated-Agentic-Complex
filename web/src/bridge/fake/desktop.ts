@@ -76,6 +76,7 @@ export function createFakeDesktop(
   const demo = () => query().get('demo');
   const state = (): DesktopState => {
     const active = CHARACTERS.find((c) => c.active);
+    const live = query().get('live');
     return {
       hidden: demo() === 'hidden',
       clickThroughAll: demo() === 'passthrough',
@@ -94,6 +95,10 @@ export function createFakeDesktop(
       hotkeys: { hk_quick: '⌃Space', hk_ptt: '右 ⌥', hk_look: '⌃⌥L', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' },
       pips: { ...pips, voice: 'on' },
       computerUseActive: computerUseActive(),
+      ...(live && { live: { on: true, scope: query().get('scope') === 'desktop' ? 'desktop' : 'window',
+        phase: live === 'review' ? 'review' : live === 'waiting' ? 'waiting' : live === 'acting' ? 'acting' : 'sharing',
+        receiving: live !== 'waiting', pending: live === 'review' ? 1 : 0, fps: 30, video: false, ended: null,
+        voice: query().get('voice') === 'live' } as NonNullable<DesktopState['live']> }),
       plugins: PLUGINS.filter((p) => pluginState(demoPlugins(query().get('plugins')))[p.id]).map((p) => p.id),
       capture: true,
       unread: demo() === 'chip-unread' || demo() === 'many' ? { count: demo() === 'many' ? 3 : 2, text: '构建又红了！我看了下日志，是同一个超时。' } : null,

@@ -163,6 +163,15 @@ export class DesktopFollow {
   private unit = 1;
   /** Her bust framing; null for her full figure. */
   bust: Bust | null = null;
+  private reserved: Rect[] = [];
+
+  reserve(areas: Rect[]) {
+    if (areas.length === this.reserved.length && areas.every((r, i) => sameRect(r, this.reserved[i]))) return;
+    this.reserved = areas;
+    for (const kind of ['bubble', 'chip'] as const) {
+      if (this.applied[kind] && !this.pins[kind]) this.placeNow.add(kind);
+    }
+  }
   private faceSince: number | null = null;
   private placedNow = false;
   private anchorBox: Rect | null = null;
@@ -454,7 +463,7 @@ export class DesktopFollow {
 
     let placements: Partial<Record<PanelKind, PanelPlacement>> = {};
     const input: LayoutInput = {
-      body: this.followed, head: this.followed && this.head(this.followed), screen: snapshot.screen?.id ?? null,
+      reserved: this.reserved, body: this.followed, head: this.followed && this.head(this.followed), screen: snapshot.screen?.id ?? null,
       lastScreen: snapshot.lastScreen?.id ?? null, screens, docked, mouse, now, scale: this.scale, bust: this.bust, memory: this.memory,
       face: this.face, holdSides: this.face !== null && snapshot.phase === 'moving', pixelsPerDip: this.pixelsPerDip,
       requests: shown.map((kind) => ({ kind, size: this.size(kind), cardInsets: this.insets(kind), visible: true,

@@ -8,6 +8,7 @@ import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isStackApproval } from '../stack/model';
 import { doingOf } from './bubble/doing';
 import { quietHeld } from './cmd/actions';
+import { liveLabel } from './cmd/actions';
 import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
 import { useComm } from './comm/useComm';
@@ -123,7 +124,9 @@ export function ChipRoot() {
   const now = view.sampledAt != null ? view.sampledAt * 1000 + Date.now() - received : Date.now();
   const held = quietHeld(state, now);
   const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
-  const column = columnOf(presence, bar, now, { seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: held.quiet || held.meeting || held.paused });
+  const live = state?.live;
+  const collaboration = live?.on && !state?.hidden ? (live.pending ? 'review' : 'active') : undefined;
+  const column = columnOf(presence, bar, now, { collaboration, seen, unread: state?.unread?.count ?? 0, asking, listening, looked: looked != null, ritual: unclaimed, gpuLoad, quiet: held.quiet || held.meeting || held.paused });
   const until = column.until;
   useEffect(() => {
     if (until == null || still) return;
@@ -157,11 +160,15 @@ export function ChipRoot() {
 
   const bridge = getBridge();
   const doing = doingOf(presence).text;
+  const openPanel = () => void bridge.desktop.action('collaborate', 'focus').catch(() => {});
+  const liveTip = live ? liveLabel(live) : t('live.waiting');
   const primary = (m: PrimaryMark): Item => {
     const openStack = () => void bridge.desktop.action('openStack').catch(() => {});
     switch (m.kind) {
       case 'offline':
         return { key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: t('chip.offlineTip'), onClick: () => void bridge.supervisor.restart('agentd').catch(() => {}) };
+      case 'review':
+        return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), onClick: openPanel };
       case 'waiting':
         return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), cap: t('chip.waitingCap', { count: m.count }), onClick: openStack };
       case 'error':
@@ -195,6 +202,11 @@ export function ChipRoot() {
           key: m.kind, shape: 'quiet', label: t('chip.quiet'), tip: t('chip.quietTip'),
           onClick: () => void runCmdAction({ id: 'quietEnd', label: t('ring.quietEnd') }, { bridge, state, now: Date.now }).then((o) => o.kind === 'receipt' && bridge.desktop.notice(o.text)),
         };
+      case 'collaboration': {
+        const shape = !live?.receiving ? 'working' : live.phase === 'listening' ? 'listening'
+          : live.phase === 'sharing' ? 'watching' : 'working';
+        return { key: m.kind, shape, label: liveTip, tip: liveTip, onClick: openPanel };
+      }
       case 'muted':
         return {
           key: m.kind, shape: 'muted', label: t('chip.muted'), tip: t('chip.mutedTip'),

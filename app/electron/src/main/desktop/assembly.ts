@@ -71,6 +71,7 @@ export interface DesktopOptions {
   frontFullscreen(): boolean;
   /** The windows she is drawn behind, in the placement space; the bubble and chip go behind them with her. */
   covers?(): Rect[];
+  reserved?(): Rect[];
   /** The bust framing her last pipeline report has in effect; null or left out, her full figure. */
   bust?(): Bust | null;
   /** Her character and appearance. */
@@ -115,7 +116,7 @@ const COMPACT_HEIGHT = 200;
 
 /** `desktop.onState`'s `dock`: her hover buttons are open, the side of her they are on (`split`: a column each side, at the
  *  panel's two ends), keys only. */
-export interface DockView { open: boolean; side: 'left' | 'right' | 'above' | 'split'; compact: boolean }
+export interface DockView { open: boolean; talking?: boolean; side: 'left' | 'right' | 'above' | 'split'; compact: boolean }
 
 export class DesktopAssembly {
   readonly source: StackSource;
@@ -260,8 +261,21 @@ export class DesktopAssembly {
   /** The console is open in its own panel. */
   get consoleOpen(): boolean { return this.follow.consoleOpen; }
 
-  /** Her hover buttons are open. */
+  /** Already placed cards to keep clear of the collaboration panel when it opens. */
+  visibleCards(): Rect[] {
+    return (['chip', 'bubble', 'dock'] as const).flatMap(kind => {
+      const box = this.panels[kind].isShown && this.follow.placedCard(kind);
+      return box ? [box.card] : [];
+    });
+  }
+
   get dockShown(): boolean { return dockOpen(this.dock); }
+
+  endDockTalk() {
+    if (!this.talking) return;
+    this.talking = false;
+    this.pushState();
+  }
 
   /** Her hover buttons or 快速输入 are open: she does not walk off on her own (`hold_free_walks`). */
   get holdsWalks(): boolean { return this.dockShown || this.follow.quickInputOpen; }
@@ -559,7 +573,7 @@ export class DesktopAssembly {
 
   private dockView(): DockView {
     const side = this.follow.placedCard('dock')?.side, body = this.o.sample().body;
-    return { open: dockOpen(this.dock), side: side === 'left' || side === 'above' || side === 'split' ? side : 'right',
+    return { open: dockOpen(this.dock), ...(this.talking && { talking: true }), side: side === 'left' || side === 'above' || side === 'split' ? side : 'right',
       compact: !!body && body.h < COMPACT_HEIGHT * this.unitAt({ x: body.x + body.w / 2, y: body.y }) };
   }
 
@@ -655,6 +669,7 @@ export class DesktopAssembly {
   private tick(): void {
     for (const p of Object.values(this.panels)) p.tick();
     this.follow.bust = this.o.bust?.() ?? null;
+    if (this.o.reserved) this.follow.reserve(this.o.reserved());
     const s = this.o.sample();
     this.follow.tick({
       body: s.body, bodyAt: s.bodyAt, hidden: this.o.avatarHidden(), frontFullscreen: this.o.frontFullscreen(), dragging: s.dragging, now: s.now,
@@ -696,6 +711,7 @@ export class DesktopAssembly {
       },
       ...(talk && { talk: (phase: 'start' | 'stop') => {
         this.talking = phase === 'start';
+        this.pushState();
         talk(phase);
       } }),
     });
@@ -798,6 +814,10 @@ export class DesktopAssembly {
       }],
       // A pick on the hover buttons closes them, but for 说话, which keeps them while it records.
       ['desktop.action', async (args, page) => {
+        if (args[0] === 'collaborate' && args[1] !== 'focus' && args[1] !== 'stop' &&
+            (kind !== 'cmd' || this.cmdMode !== 'ring' || !p.isShown)) {
+          throw new BridgeFailure('invalid_args', 'a visible wheel');
+        }
         const result = await action(args, page);
         if (kind === 'dock' && args[0] !== 'talk') {
           this.dock = DOCK_IDLE;
