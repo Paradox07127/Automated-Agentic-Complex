@@ -345,6 +345,7 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual(self.dispatches, ["3"])
         self.assertEqual(self.provider.receipts[-1]["reason"], "duplicate")
 
+    @patch("live.turn.time.time", new=lambda: 1797464265.1)
     def test_delayed_control_after_verified_step_is_resolved_again_without_replaying(self):
         import time
         del self.actions["3"]
@@ -359,6 +360,19 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual(self.dispatches, ["1", "3"])
         kinds = [a["kind"] for e, d in self.events if e == "annotations" for a in d["annotations"]]
         self.assertLess(kinds.index("ring"), kinds.index("ink"))
+
+    @patch("live.turn.time.time", new=lambda: 1797464265.1)
+    def test_a_future_dated_picture_already_present_at_dispatch_cannot_authorize_a_second_step(self):
+        del self.actions["3"]
+        self.after = lambda _: dict(verified=True)
+        self.request("点击保存草稿，再点击审核")
+        self.live.frame(2, "dGVzdA==", 1600, 1040, 123, BOUNDS, 1797464266.1, .2, pid=88)
+        self.emit("click", "保存草稿")
+        self.assertTrue(support.wait_for(lambda: any(e["verified"] for e in getattr(self.provider, "receipts", []))))
+        self.actions["3"] = "审核"
+        self.emit("click", "审核")
+        self.done()
+        self.assertEqual(self.dispatches, ["1"])
 
     def test_late_expiry_cannot_erase_a_new_action_or_the_users_note(self):
         timers = []

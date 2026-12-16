@@ -498,6 +498,7 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(self.live.state()["usage"]["images_sent"], 1)
 
     @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.time.time", new=lambda: 1797464265.1)
     def test_verified_wait_compares_only_the_two_relevant_views(self):
         import time
         self.begin()

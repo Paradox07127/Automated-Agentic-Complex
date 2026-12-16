@@ -413,8 +413,12 @@ class LiveSessions:
     def _new_picture(self, turn, after, timeout):
         with self._frames:
             live = turn.live
+            sequence, captured = after
             def fresh():
-                return not turn.current() or live.last and live.frames[live.last[0]]["captured_at"] > after
+                # Coarse clocks can give two captures and a press the same time. A later sequence is
+                # required even if the earlier frame's clock was ahead. It only authorizes a re-read.
+                return not turn.current() or live.last and live.last[0] > sequence and \
+                    live.frames[live.last[0]]["captured_at"] >= captured
             if self._frames.wait_for(fresh, timeout) and turn.current():
                 return live.frames[live.last[0]]
             return None

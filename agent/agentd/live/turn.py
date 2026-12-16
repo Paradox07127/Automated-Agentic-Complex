@@ -175,7 +175,7 @@ class Turn:
         self.manual = None
         self._mouse = self._pen = None
         self._waiting = None
-        self._last_action = 0
+        self._last_action = (0, 0.0)  # latest accepted sequence and wall time at native dispatch
         self._last_rect = self._before_dispatch = None
         self._spoken = self._marked = self._missed_mark = False
         self._progress = 0
@@ -531,9 +531,8 @@ class Turn:
         self._record(receipt, sent=None, reason="pending")
         self._before_dispatch = old
         self._last_rect = action.rect
-        self._last_action = time.time()
         try:
-            after = self.desktop.perform(action)
+            after = self._dispatch(action)
         except Refused as exc:
             if exc.code != "pointer_moved":
                 raise
@@ -553,8 +552,7 @@ class Turn:
             self.live.timings.note(self.revision, "retries")
             self._before_dispatch = old = latest
             self._record(receipt, sent=None, reason="pending")
-            self._last_action = time.time()
-            after = self.desktop.perform(action)
+            after = self._dispatch(action)
         self.live.timings.elapsed("action_to_readback", start, seq=command.seq, turn=self.revision)
         if not after.get("action_id"):
             raise Refused("unverified")
@@ -613,6 +611,13 @@ class Turn:
             # Never retry a write or continue past text whose insertion was not confirmed.
             raise Refused("unverified")
 
+    def _dispatch(self, action):
+        with self.owner._lock:
+            if not self.current():
+                raise Refused("interrupted")
+            self._last_action = (self.live.high_water, time.time())
+        return self.desktop.perform(action)
+
     def _read_effect(self, matches, timeout):
         """A step number or single character can change below the capture threshold.
         Verify once after a paint even without a picture. A genuinely later picture may
@@ -626,7 +631,7 @@ class Turn:
             if matches(self.desktop.observe()):
                 return True
             remaining = timeout - (time.monotonic() - started)
-            after = max(self._last_action, fresh["captured_at"]) if fresh else self._last_action
+            after = (fresh["seq"], fresh["captured_at"]) if fresh else self._last_action
             if remaining > 0 and self.owner._new_picture(self, after, remaining) and self.current():
                 self.live.timings.note(self.revision, "retries")
                 return matches(self.desktop.observe())
@@ -708,7 +713,8 @@ class Turn:
             after = args[0] if args else 0
             if after >= 1e12:
                 after /= 1000
-            self._waiting = max(frame["captured_at"], after, self._last_action)
+            sequence, dispatched = self._last_action
+            self._waiting = (max(frame["seq"], sequence), max(frame["captured_at"], after, dispatched))
         elif op == "pen":
             key, x, y, speed = args
             self._pen = (key, speed, [(x, y)], command.seq)
