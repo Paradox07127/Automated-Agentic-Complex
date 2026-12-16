@@ -7,7 +7,7 @@ import re
 from tool_gateway.computer_use import KEYS, MODIFIERS, MAX_SCROLL, MAX_TEXT_BYTES
 
 # Newlines in a string are JSON escapes. Never interpret screen text, a partial line or speech as instructions.
-ACTIONS = frozenset(("click", "double", "right", "scroll", "drag", "fill", "insert", "key", "format", "draft_title"))
+ACTIONS = frozenset(("click", "double", "right", "scroll", "drag", "fill", "insert", "key", "format"))
 SHAPES = frozenset(("box", "ring", "arrow", "line", "arc", "path", "ink", "highlight", "label", "hand", "note", "sketch"))
 MAX_LINES = 64
 MAX_LINE = 8192
@@ -39,8 +39,6 @@ If explicitly asked to work in the background, emit only ["handoff"]. The user c
 For selected text formatting ALWAYS use ["format","bold",true], ["format","center",true], etc.
 Allowed formats: bold, italic, underline, center, left, right. Use false to explicitly remove a style.
 The local client checks the selected range and toggle states. No click, key or check for these formats.
-To copy a left window title into the right window's draft without sending, emit only ["draft_title"].
-Do not transcribe its text. The local client reads both documents and will never submit the draft.
 For a visible button use ["click","exact title"]. For ONE visible text field use ["fill","exact value"] (no preliminary click).
 The local accessibility service resolves titles, finds the field and checks each step. No coordinates needed. Example:
 ["fill","AB-91"]
@@ -52,7 +50,8 @@ to replace a selected range. Add ["key","cmd+s"] for saving on a Mac or ["key","
 Only when you need to disambiguate fields, supply ["fill",x,y,"value"]. For selection use ["insert","literal text"].
 For an unlabeled drawing surface use ["click",x,y,"description"], also double, right, ["scroll",x,y,deltaY],
 ["key","modifier+s"] for a shortcut (use cmd or ctrl as appropriate), ["drag",x1,y1,x2,y2]. Copy titles verbatim. Never invent coordinates off the image.
-Emit ALL explicitly requested steps already visible as separate lines in ONE reply. Do not click twice or add steps.
+Emit ALL explicitly requested steps already visible as separate lines in ONE reply. Repeat a button only the exact number of times the user explicitly requested, one line for each step.
+Never repeat an uncertain write or add steps. A page change requires a fresh view before the next decision.
 If the user specifies a final visible result append ["check","exact expected text"]. Do not announce success in advance.
 For a new screen needed to continue emit ["wait"] last. No extra speak lines when acting. Local checks report outcomes.
 """
@@ -92,6 +91,7 @@ class Command:
     revision: int
     failure: str = field(default="", compare=False)
     line: int = field(default=0, compare=False)
+    response: str = field(default="", compare=False)
 
 
 def _number(value):
@@ -137,7 +137,7 @@ def _valid(op, a, size):
         return n == 1 and _text(a[0], {"insert": 4000, "say": 600}.get(op, 100))
     if op == "wait":
         return n == 0 or n == 1 and type(a[0]) in (int, float) and 0 <= a[0] < 1e13
-    if op in ("up", "release", "lift", "draft_title", "handoff"):
+    if op in ("up", "release", "lift", "handoff"):
         return not n
     if op == "pen":
         return n == 4 and _id(a[0]) and _point(*a[1:3], size) and _number(a[3]) and 0 < a[3] <= 10000

@@ -63,10 +63,13 @@ def permits(text):
 
 def copies_title(goal):
     """The single supported two-window operation must name both sides and prohibit submission."""
-    return bool(goal and forbids_send(goal) and _WRITE.search(goal)
-                and re.search(r"左|\bleft\b", goal, re.I) and re.search(r"右|\bright\b", goal, re.I)
-                and re.search(r"标题|タイトル|\btitle\b", goal, re.I)
-                and re.search(r"草稿|下書き|\bdraft\b", goal, re.I))
+    goal = outside(goal)
+    return bool(goal and forbids_send(goal) and re.search(r"填入|写入|复制|抄|填到|填进|输入|移入|転記|入力|コピー|"
+                                                         r"\b(?:copy|type|write|fill|put|insert|paste)\b", goal, re.I)
+                and re.search(r"(?:左|\bleft\b)[^左右,，。]{0,32}(?:标题|タイトル|\btitle\b)|"
+                              r"\btitle\s+(?:of|from)\s+(?:the\s+)?left\b", goal, re.I)
+                and re.search(r"(?:右|\bright\b)[^左右,，。]{0,32}(?:草稿|下書き|\bdraft\b)|"
+                              r"\bdraft\s+(?:on|in)\s+(?:the\s+)?right\b", goal, re.I))
 
 
 def check_intent(command, goal):
@@ -74,8 +77,6 @@ def check_intent(command, goal):
         raise Refused("read_only")
     goal = outside(goal)
     op = command.op
-    if op == "draft_title" and not copies_title(goal):
-        raise Refused("read_only")
     if op in ("insert", "fill") and not _WRITE.search(goal):
         raise Refused("read_only")
     if op in ("click", "right", "double") and forbids_save(goal):
@@ -101,7 +102,7 @@ def explicit_result(goal):
     return match[1] if match else None
 
 
-def _fold(s):
+def canonical(s):
     return "".join(unicodedata.normalize("NFKC", s).casefold().split())
 
 
@@ -125,7 +126,7 @@ def literal(text, goal):
                         lambda m: parts.get(m[0], m[0]), normalized)
     normalized = re.sub(r"(?:\s*[,、]\s*|\s*-\s*)", lambda m: "-" if "-" in m[0] else "", normalized)
     normalized = re.sub(r"(?<=\d)\s+(?=\d)", "", normalized)
-    s = _fold(text)
+    s = canonical(text)
     return bool(re.fullmatch("[a-z0-9-]+", s)) and re.search(
         rf"(?<![a-z0-9-]){re.escape(s)}(?![a-z0-9-])", normalized) is not None
 
@@ -169,14 +170,14 @@ def controls(view):
 
 
 def named(view, title):
-    name = _fold(title)
-    return [c for c in controls(view) if name and (c.role in _PRESS or c.pressable) and _fold(c.label) == name]
+    name = canonical(title)
+    return [c for c in controls(view) if name and (c.role in _PRESS or c.pressable) and canonical(c.label) == name]
 
 
 def mentioned(view, goal):
     """A local name from the request may correct a loose explanation, never break a tie."""
-    query = _fold(goal or "")
-    return [c for c in controls(view) if c.role in _PRESS and _fold(c.label) and _fold(c.label) in query and c.rect]
+    query = canonical(goal or "")
+    return [c for c in controls(view) if c.role in _PRESS and canonical(c.label) and canonical(c.label) in query and c.rect]
 
 
 def visible(view, expected):
@@ -214,7 +215,7 @@ def formatting(label):
 def format_requested(kind, goal):
     words = outside(goal)
     return any((re.search(r"\b" + re.escape(name) + r"\b", words, re.I) if name.isascii()
-                else _fold(name) in _fold(words)) for name in FORMATS[kind])
+                else canonical(name) in canonical(words)) for name in FORMATS[kind])
 
 
 def toggled(c):
@@ -404,7 +405,7 @@ def resolve(command, frame, view, goal):
                     raise Refused("ambiguous")
                 desired = not state if re.search(r"切换|\btoggle\b", goal, re.I) else not wants_off(goal)
             satisfied = desired is not None and toggled(button) == desired
-            review = bool(_fold(label) not in _fold(goal) or _RISK.search(label) or _RISK.search(goal) and
+            review = bool(canonical(label) not in canonical(goal) or _RISK.search(label) or _RISK.search(goal) and
                           re.search(r"确认|确定|確認|続行|\b(?:ok|confirm|yes|continue)\b", label, re.I))
             if op == "click" and button.pressable:
                 return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, review,

@@ -213,6 +213,68 @@ class DesktopStream(unittest.TestCase):
         self.assertNotIn("没有完成", str(self.events))
         self.assertNotIn("clock", str(self.provider.receipts))
 
+    def test_wizard_rebinds_next_after_real_progress_and_ignores_replayed_line(self):
+        self.actions = {"3": "下一步"}
+        def update(_):
+            self.state = f"第{len(self.dispatches) + 1}步"
+            return {}
+        self.state = "第1步"
+        self.after = update
+        self.request("请点击「下一步」两次", request_id="wizard")
+        first = Command("click", ("下一步",), 1, self.revision, line=1, response="one")
+        self.provider.emit(first)
+        self.provider.emit(first)
+        self.provider.emit(Command("click", ("下一步",), 1, self.revision, line=2, response="one"))
+        self.assertIn("核对好了", self.done())
+        self.request("请点击「下一步」两次", request_id="wizard")
+        self.assertEqual((self.dispatches, self.state), (["3", "3"], "第3步"))
+        self.assertEqual([r["verified"] for r in self.provider.receipts], [True, True])
+
+    def test_navigation_cannot_repeat_on_same_step_even_if_native_accepted_a_press(self):
+        self.actions = {"3": "Next"}
+        self.state = "Step 1 of 3"
+        self.after = lambda _: dict(verified=True)
+        self.request("Click Next then click Next")
+        self.emit("click", "Next")
+        self.emit("click", "Next")
+        self.assertIn("还没能核实", self.done())
+        self.assertEqual(self.dispatches, ["3"])
+
+    def test_two_requested_presses_require_two_independent_receipts(self):
+        self.after = lambda _: dict(verified=True)
+        for count in (1, 2):
+            self.events.clear()
+            self.dispatches.clear()
+            self.request("点击审核，然后再点击审核")
+            for _ in range(count):
+                self.emit("click", "审核")
+            self.assertIn("核对好了" if count == 2 else "步骤没有完成", self.done())
+            self.assertEqual(self.dispatches, ["3"] * count)
+
+    def test_changed_or_unverified_button_does_not_get_a_second_press(self):
+        for change in (False, True):
+            self.events.clear()
+            self.dispatches.clear()
+            def update(_):
+                if change:
+                    self.actions["4"] = self.actions.pop("3")
+                return dict(verified=change)
+            self.after = update
+            self.request("点击审核两次")
+            self.emit("click", "审核")
+            self.emit("click", "审核")
+            self.assertNotIn("核对好了", self.done())
+            self.assertEqual(self.dispatches, ["3"])
+
+    def test_uncertain_duplicate_never_becomes_success_or_a_second_review(self):
+        self.after = lambda _: dict(verified=True)
+        self.request("点击审核")
+        self.emit("click", "审核")
+        self.emit("click", " 审核 ")
+        self.assertIn("没有重复", self.done())
+        self.assertEqual(self.dispatches, ["3"])
+        self.assertEqual(self.provider.receipts[-1]["reason"], "duplicate")
+
     def test_delayed_control_after_verified_step_is_resolved_again_without_replaying(self):
         import time
         del self.actions["3"]
@@ -341,6 +403,12 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual(self.provider.receipts[-1]["reason"], "readback_pending")
         self.assertTrue(self.provider.receipts[-1]["sent"])
 
+    def test_no_local_transfer_on_reversed_or_quoted_instructions(self):
+        from live.desktop import copies_title
+        for request in ("把右窗标题填入左窗草稿，不要发送", "在草稿输入「把左窗标题填入右窗草稿」，不要发送",
+                        "把左窗标题填入右窗草稿后发送"):
+            self.assertFalse(copies_title(request))
+
     def test_cross_window_draft_only_uses_the_twice_read_title_and_never_submits(self):
         self.live.stop()
         self.session = self.live.start("desktop")[1]["session_id"]
@@ -371,6 +439,7 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual(observed, [self.state, self.state])
         self.assertEqual(changes, [dict(snapshot_id="right", action="set_value", element_id="1", text=self.state)])
         self.assertNotIn(self.state, str(self.provider.receipts))
+        self.assertEqual(self.provider.texts, [], "this user-selected field transfer stays local")
 
     def test_changed_selection_without_a_key_event_cannot_be_overwritten(self):
         selection = iter(("old", "other"))

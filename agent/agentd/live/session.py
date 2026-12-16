@@ -9,7 +9,7 @@ from brain.parser import parse_command
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
-from live.desktop import Desktop, Refused, background_request, edit_anchor, permits, takes_over
+from live.desktop import Desktop, Refused, background_request, copies_title, edit_anchor, permits, takes_over
 from live.guidance import takeover_reply
 from live.geometry import overlaps
 from live.intent import classify, destination
@@ -17,7 +17,7 @@ from live.journal import Journal
 from live.language import forbids_live
 from live.metrics import Timings
 from live.turn import Turn, message
-from live.provider import CLOUD, Config, Ended, ProviderError, Say, Transcript, Unmark, open_session
+from live.provider import CLOUD, Config, Ended, Interrupted, ProviderError, Say, Transcript, Unmark, open_session
 from live.reactor import Reactor
 
 LOG = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ class _Live:
         self.browser = None
         self.notice = None
         self.view_epoch = 0
-        self.requests = OrderedDict()
+        self.requests = set()  # IDs only. A late delivery must not become a fresh turn during this session.
         self.scope, self.fps, self.video = scope, fps, video
         self.audio_mode = self.voice_target = self.voice_egress = None
         self.voice_anchor = None
@@ -453,9 +453,7 @@ class LiveSessions:
 
             def accepted():
                 if request:
-                    live.requests[request] = True
-                    if len(live.requests) > 256:
-                        live.requests.popitem(last=False)
+                    live.requests.add(request)
                 return 200, {"ok": True}
 
             if phase == "text":
@@ -601,7 +599,7 @@ class LiveSessions:
                 self._notice(live, "ready")
         if mode == "act":
             self._notice(live, "acting", token=live.turn.input_id)
-        if text is not None and not target and not live.turn.context and not (mode == "act" and background_request(text)):
+        if text is not None and not target and not live.turn.context and not (mode == "act" and (background_request(text) or copies_title(text))):
             live.session.text(text, mode)
         live.turn.start()
 
@@ -682,6 +680,25 @@ class LiveSessions:
         if self._paused() or not self.enabled() or event.revision != live.revision:
             return
         turn = live.turn
+        if isinstance(event, Interrupted):
+            if event.frame_seq is not None:
+                if live.last and live.last[0] <= event.frame_seq:
+                    live.frames.clear()
+                    live.last = live.pixels = None
+                    live.view_epoch += 1
+                    live.browser = None
+                    self._frames.notify_all()
+                # A background upload is independent of a local review or a recording.
+                if not turn and live.audio_mode:
+                    return
+            if turn:
+                turn.journal.step("interrupted", "failed", reason=event.reason)
+                self._interrupt(live)
+                unknown = any(r.get("sent") is not False and not r.get("verified") for r in live.receipts)
+                text = message("sent" if unknown else event.reason, self._language())
+                live.reactor.say(Say(text, True, live.high_water, live.revision))
+            self._notice(live, event.reason)
+            return
         if isinstance(event, Transcript):
             if turn and turn.mode == event.mode and turn.goal is None:
                 text = event.text.strip()

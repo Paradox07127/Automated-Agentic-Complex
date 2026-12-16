@@ -65,6 +65,14 @@ class Unmark:
 
 
 @dataclass(frozen=True)
+class Interrupted:
+    """This request is no longer usable. The provider connection itself is still healthy."""
+    reason: str
+    revision: int
+    frame_seq: int | None = None
+
+
+@dataclass(frozen=True)
 class Ended:
     reason: str
 
@@ -96,7 +104,7 @@ class Session(Protocol):
     def dismissed(self, mark_id: str) -> None:
         """The user closed the session's mark mark_id."""
 
-    def events(self) -> Iterator[Command | Say | Mark | Transcript | Unmark | Ended]:
+    def events(self) -> Iterator[Command | Say | Mark | Transcript | Unmark | Interrupted | Ended]:
         """Blocks for the next event; Ended is the last one, and once close was called no more come."""
 
     def close(self) -> None:

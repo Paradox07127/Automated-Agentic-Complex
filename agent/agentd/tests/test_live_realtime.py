@@ -474,6 +474,113 @@ class LiveWireTest(unittest.TestCase):
             self.assertEqual(self.receive("conversation.item.delete")["item_id"], before)
             perform.assert_called_once()
 
+    def interrupted(self, reason):
+        self.assertTrue(support.wait_for(lambda: any(name == "live.notice" and d["code"] == reason
+                                                    for name,d in self.events)))
+        self.assertTrue(self.live.state()["on"])
+        self.assertFalse(self.live.state().get("panel_pending"))
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    def test_generation_timeout_after_native_dispatch_reports_uncertainty_without_replaying(self):
+        self.begin()
+        self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1., .5, pid=44)
+        picture = self.ack(1)
+        def acquire(lease):
+            lease.view = dict(target=lease.target, tree="1 button Review", elements=[
+                dict(element_id="1", role="AXButton", enabled=True, actions=["AXPress"],
+                     bounds=dict(x=130, y=110, width=68, height=20))])
+        with patch("live.turn.Desktop.acquire", acquire), patch("live.turn.Desktop.observe", lambda lease: lease.view), \
+                patch("live.turn.Desktop.perform", return_value=dict(action_id="one", verified=False)) as send, \
+                patch.object(realtime, "RESPONSE_LIMIT", .35):
+            self.request("text", "act", text="Click Review")
+            self.response(picture, "pending")
+            self.reply("response.output_text.delta", response_id="pending", delta='["click","Review"]\n')
+            self.assertTrue(support.wait_for(lambda: send.called))
+            self.interrupted("response_timeout")
+            self.assertEqual(self.receive("response.cancel")["response_id"], "pending")
+            self.reply("response.output_text.delta", response_id="pending", delta='["click","Review"]\n')
+            self.assertIn("还没能核实", "".join(d["text_delta"] for n,d in self.events if n == "line"))
+            self.request("text", text="继续")
+            self.response(picture, "new")
+            send.assert_called_once()
+
+    def test_frame_ack_timeout_retires_only_that_item_and_requires_a_new_picture(self):
+        self.begin()
+        with patch.object(realtime, "ACK_LIMIT", .12):
+            self.frame(1)
+            old = self.receive("conversation.item.create")["item"]["id"]
+            self.interrupted("frame_timeout")
+        self.assertFalse(self.live.state()["receiving"])
+        self.reply("conversation.item.done", item={"id": old})
+        self.assertEqual(self.receive("conversation.item.delete")["item_id"], old)
+        self.frame(2)
+        current = self.ack(2)
+        self.request("text", text="请看新的表格")
+        self.assertIn("Frame 2,", self.response(current, "fresh"))
+        self.assertEqual(self.live.measurements()["usage"]["requests"], 1)
+
+    def test_late_creation_after_reply_timeout_cannot_cancel_the_next_answer(self):
+        self.begin()
+        with patch.object(realtime, "RESPONSE_LIMIT", .12):
+            self.request("text", text="旧任务")
+            expired = self.receive("response.create")["response"]
+            self.interrupted("response_timeout")
+        self.request("text", text="接着讲")
+        fresh = self.receive("response.create")["response"]
+        self.reply("response.created", response={"metadata":fresh["metadata"], "id":"fresh"})
+        self.reply("response.created", response={"metadata":expired["metadata"], "id":"expired"})
+        self.assertEqual(self.receive("response.cancel")["response_id"], "expired")
+        for ident in ("expired", "fresh", "fresh"):
+            self.reply("response.output_text.delta", response_id=ident, event_id=ident, delta=f'["say","{ident}"]\n')
+        self.reply("response.done", response={"id":"fresh","status":"completed"})
+        self.assertTrue(support.wait_for(lambda: any(d.get("text_delta") == "fresh" for _,d in self.events)))
+        lines = [d["text_delta"] for n,d in self.events if n=="line"]
+        self.assertEqual(lines.count("fresh"), 1)
+        self.assertNotIn("expired", lines)
+        self.assertEqual(self.live.measurements()["usage"]["requests"], 2)
+
+    def auto_commit(self, first=True):
+        self.request("begin", "auto")
+        self.request("pcm", "auto", pcm=base64.b64encode(bytes(9600)).decode())
+        if first:
+            self.receive("session.update")
+        self.receive("input_audio_buffer.append")
+        self.request("commit", "auto")
+        self.receive("input_audio_buffer.commit")
+
+    @patch("live.turn.launch")
+    def test_missing_commit_disables_only_voice_and_never_attributes_old_audio_to_another_request(self, launch):
+        self.begin()
+        with patch.object(realtime, "ACK_LIMIT", .12):
+            self.auto_commit()
+            self.interrupted("audio_reconnect")
+        with self.assertRaisesRegex(provider.ProviderError, "audio_reconnect"):
+            self.request("begin", "auto")
+        self.receive("input_audio_buffer.clear")
+        self.reply("input_audio_buffer.committed", item_id="late")
+        self.reply("conversation.item.input_audio_transcription.completed", item_id="late", transcript="打开 example.org")
+        self.assertEqual(self.receive("conversation.item.delete")["item_id"], "late")
+        self.request("text", text="继续打字")
+        self.assertIn("继续打字", self.receive("response.create")["response"]["input"][-1]["content"][0]["text"])
+        launch.assert_not_called()
+
+    @patch("live.turn.launch")
+    def test_known_audio_id_timeout_drops_late_transcript_but_next_recording_works(self, launch):
+        self.begin()
+        with patch.object(realtime, "ACK_LIMIT", .2):
+            self.auto_commit()
+            self.reply("input_audio_buffer.committed", item_id="first")
+            self.interrupted("audio_timeout")
+        self.assertEqual(self.receive("conversation.item.delete")["item_id"], "first")
+        self.auto_commit(first=False)
+        self.reply("input_audio_buffer.committed", item_id="second")
+        self.reply("conversation.item.input_audio_transcription.completed", item_id="first", transcript="打开 example.org")
+        self.reply("conversation.item.input_audio_transcription.completed", item_id="second", transcript="怎样编辑文档？")
+        req = self.receive("response.create")["response"]
+        self.assertEqual(req["input"][0]["id"], "second")
+        self.assertIn("编辑文档", req["input"][-1]["content"][0]["text"])
+        launch.assert_not_called()
+
     def test_connection_check_only_negotiates_then_closes(self):
         self.assertEqual(self.live.test_connection(), (200, {"ok": True}))
         self.receive("session.update")

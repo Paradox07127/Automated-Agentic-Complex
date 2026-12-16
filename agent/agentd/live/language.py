@@ -43,6 +43,17 @@ def forbids_live(text):
     return bool(_NO_LIVE.search(outside(text)))
 
 
+def click_words(text):
+    """Keep quoted button names only in button position. Never count verbs inside a literal to type."""
+    def replace(match):
+        left, right = text[:match.start()].rstrip(), text[match.end():].lstrip()
+        if re.search(r"(?:点(?:击)?|按(?:下)?|click|press)(?:一下|[两二三四五六七八九十2-9][次下])?$", left, re.I) or \
+                re.match(r"を(?:[2-9二三四五六七八九十]回)?(?:クリック|押し)", right):
+            return match[0] if not re.search(r"[,，。；;]|\b(?:then|and)\b", match[0], re.I) else " … "
+        return " … "
+    return _LITERAL.sub(replace, text or "")
+
+
 def wants_help(text):
     return bool(_GUIDE.search(outside(text)))
 

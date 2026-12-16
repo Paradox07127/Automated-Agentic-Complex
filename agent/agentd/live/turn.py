@@ -13,7 +13,7 @@ from infra import plugins
 from infra.platform.launch import applications, launch
 from live import editor, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
-from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, check_intent, controls, copies_title, draft_field, explicit_result,
+from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, copies_title, draft_field, explicit_result,
                           edit_anchor, edit_changes, format_controls, format_requested, insertion_verified, mentioned, named, resolve,
                           same_document_after_edit, same_edit, same_selection, switch_verified, toggle_verified, visible, window_title)
 from live.effects import Effects, save_key
@@ -21,12 +21,18 @@ from live.guidance import Practice, progress
 from live.journal import Journal
 from live.intent import app_names, proposed_homepage, search_for
 from live.language import outside
+from live.steps import ClickSteps, page_advanced
 from live.provider import Say
 
 LOG = logging.getLogger(__name__)
 # Speak only a local observation. The model may predict the desired outcome before the app receives any input.
 _MESSAGES = {
     "search_disabled": ("搜索已关闭。你可以直接提供网页地址。", "Search is off. You can give me the web address.", "検索がオフです。ウェブのアドレスを教えてください。"),
+    "response_timeout": ("这次回复超时了，我已停下。你可以继续提问。", "I stopped after the reply timed out. You can ask again.", "応答が遅れたため停止しました。もう一度質問できます。"),
+    "frame_timeout": ("画面传送超时了，请重新显示目标窗口。", "The picture timed out. Bring the target window forward again.", "画面の送信がタイムアウトしました。対象のウィンドウを再表示してください。"),
+    "audio_reconnect": ("语音未确认，请重新开始共享或改用文字。", "Audio wasn't acknowledged. Restart sharing or use text.", "音声の受信を確認できません。共有を再開するか文字で入力してください。"),
+    "audio_timeout": ("语音识别超时了，请重新说一遍。", "Transcription timed out. Please say that again.", "音声認識がタイムアウトしました。もう一度話してください。"),
+    "transcription_failed": ("我没听清，请重新说一遍。", "I couldn't hear that clearly. Please try again.", "聞き取れませんでした。もう一度話してください。"),
     "search_unavailable": ("目前无法核对搜索结果，还没有打开网站。", "I couldn't verify the search results. I haven't opened a site.", "検索結果を確認できないためサイトを開いていません。"),
     "page_loaded": ("浏览器显示了已确认地址的首页和标题。", "The browser showed the requested homepage and its title.", "指定したホームページとタイトルをブラウザーで確認しました。"),
     "browser_verified": ("已核对网页变化。", "I verified the page changed.", "ページの変化を確認しました。"),
@@ -79,6 +85,8 @@ _MESSAGES = {
     "browser_driver_required": ("这个网页需要浏览器连接，我可以先指给你看。", "This page needs a browser connection. I can point things out.", "ブラウザー接続が必要です。場所は案内できます。"),
     "review": ("请在协作栏确认这一步。", "Please review this step in the panel.", "パネルでこの操作を確認してください。"),
     "declined": ("这一步没有执行。", "I skipped this step.", "この操作は行いませんでした。"),
+    "duplicate": ("上一步可能已经执行，我没有重复操作。请核对当前结果。", "I skipped a possible repeat. Please check the last step.",
+                  "重複の可能性があるため操作を止めました。前の結果を確認してください。"),
     "missing_steps": ("还有步骤没有完成，请核对当前内容。", "Some requested steps are still missing. Please check the current content.", "未完了の手順があります。内容を確認してください。"),
     "not_saved": ("已核对编辑结果，还没有保存。", "I verified the edit. It has not been saved.", "編集を確認しました。まだ保存していません。"),
     "read_only": ("我没动手。请再说清楚要我做什么。", "I didn't act. What would you like me to do?", "操作していません。もう一度お願いします。"),
@@ -142,6 +150,8 @@ class Turn:
         self.desktop = None
         self.receipts = []
         self.sent = set()
+        self.clicks = ClickSteps(goal) if goal and mode == "act" else None
+        self.delivered = set()
         self.expected = ""
         self.result = None
         self.manual = None
@@ -179,6 +189,11 @@ class Turn:
 
     def submit(self, event):
         if isinstance(event, Command):
+            if event.response and event.line and event.op in ACTIONS:
+                identity = event.response, event.line
+                if identity in self.delivered:
+                    return
+                self.delivered.add(identity)
             self.journal.step("command", "failed" if event.failure else "ok", op=event.op,
                               line=event.line, reason=event.failure, seq=event.seq)
         try:
@@ -360,11 +375,13 @@ class Turn:
                 raise Refused("target_changed")
         if self.result == "verified" or len(self.receipts) > MAX_LINES:
             raise Refused("invalid")
+        if self.clicks is None:
+            self.clicks = ClickSteps(self.goal)
         copying = copies_title(self.goal)
         if copying:
-            if op not in ("fill", "insert", "draft_title"):
+            if op not in ("fill", "insert"):
                 raise Refused("read_only")
-            receipt["op"] = "draft_title"
+            receipt["op"] = "fill"
             action = self._copy_title(frame, receipt)
         else:
             try:
@@ -374,7 +391,7 @@ class Turn:
                 # resolve an explicitly requested, not-yet-sent step. Never retry an input.
                 prior = self.receipts[-2] if len(self.receipts) > 1 else None
                 if exc.code in ("not_found", "disabled") and prior and prior["sent"] and prior["verified"] and \
-                        op == "click" and len(command.args) == 1 and (op, command.args[0]) not in self.sent and \
+                        op == "click" and len(command.args) == 1 and (op, canonical(command.args[0])) not in self.sent and \
                         self.owner._new_picture(self, self._last_action, .8):
                     latest = self.desktop.observe()
                     if not same_edit(old, latest):
@@ -411,6 +428,9 @@ class Turn:
                 if refreshed != action:
                     raise Refused("target_changed")
                 old = latest
+        button = op == "click" and bool(action.title)
+        if button:
+            self.clicks.check(action, old, self.receipts[-2] if len(self.receipts) > 1 else None)
         if action.toggle:
             receipt["format"], receipt["on"] = action.toggle
         if action.toggle and not same_selection(self._initial, old):
@@ -419,13 +439,14 @@ class Turn:
             self._show(lambda r: r.target(frame, action.rect, action.title))
         if action.already:
             self._record(receipt, verified=True, reason="already")
+            if button:
+                self.clicks.applied(action, True)
             self.result = "sent" if self.sent else "already"
             return
         # A replay or a late duplicate is never another grant, even if a receipt was lost.
-        identity = (op, action.title or command.args)
-        if identity in self.sent:
-            self._record(receipt, reason="duplicate")
-            return
+        identity = (op, canonical(action.title) if action.title else command.args)
+        if not button and identity in self.sent:
+            raise Refused("duplicate")
         if action.review:
             action = self._review(action, command, frame)
             if action.already:
@@ -437,9 +458,10 @@ class Turn:
             raise Refused("interrupted")
         if "x" in action.params and not self._same_picture(frame):
             raise Refused("stale_snapshot")
+        first = not self.sent
         self.sent.add(identity)
         start = time.monotonic()
-        if len(self.sent) == 1:
+        if first:
             self.live.timings.elapsed("submit_to_first_action", self.started, seq=command.seq, turn=self.revision)
         self._record(receipt, sent=None, reason="pending")
         self._before_dispatch = old
@@ -461,7 +483,10 @@ class Turn:
             self._record(receipt, sent=True, actor="assistant", verified=after.get("verified") is True, reason="readback_pending")
             self.result = self._reported_action(command)
             raise Refused("readback_pending")
+        navigation = button and self.clicks.navigation(action)
         def matches(view):
+            if navigation:
+                return page_advanced(old, view, action.title)
             if action.toggle:
                 return toggle_verified(action, old, view)
             if action.switch is not None:
@@ -476,10 +501,12 @@ class Turn:
                     and c.value == action.params["text"].replace("\n", "\\n") for c in controls(view))
             return after.get("verified") is True
 
-        required = copying or action.toggle or action.switch is not None or op in ("fill", "insert")
+        required = copying or navigation or action.toggle or action.switch is not None or op in ("fill", "insert")
         verified = matches(after)
         if required and not verified and self.owner._new_picture(self, self._last_action, .45):
             verified = matches(self.desktop.observe())
+        if button:
+            self.clicks.applied(action, verified, bool(navigation and verified))
         self._record(receipt, sent=True, actor="assistant", verified=verified,
                      reason="readback" if verified else "dispatched")
         if verified and action.rect:
@@ -510,6 +537,8 @@ class Turn:
         return "sent"
 
     def _check(self, expected):
+        if self.clicks and self.clicks.missing():
+            raise Refused("missing_steps")
         if self.result == "already":
             return
         if not self.desktop or not self.receipts or self.receipts[-1]["sent"] is not True:
@@ -536,7 +565,7 @@ class Turn:
         # A busy 60 Hz view can evict a reply's source before its last line. Geometry changes invalidate
         # the whole turn. Only non-coordinate operations with an independent native check can outlive it.
         if frame is None and self.first_seq is not None and self.first_seq <= command.seq <= self.live.high_water and (
-                op in ("say", "format", "insert", "key", "check", "draft_title", "handoff") or
+                op in ("say", "format", "insert", "key", "check", "handoff") or
                 op in ("click", "fill") and len(args) == 1):
             frame = self.frame
         if frame is None or self._waiting is not None:
@@ -925,6 +954,10 @@ class Turn:
                 self._handoff()
                 return
             self._prepare()
+            if copies_title(self.goal):
+                # Local source and destination checks supply the value, never an OCR guess or model text.
+                self._action(Command("fill", (), self.first_seq, self.revision), self.frame)
+                return
         if self.context == "selection":
             self._selection()
         if self.context == "table" and self._table():
@@ -979,10 +1012,12 @@ class Turn:
                     self.journal.step("required", op="save")
                     self._action(last, self.frame)
                     self.effects.applied(last, self.receipts[-1])
+            if self.clicks and self.clicks.missing():
+                raise Refused("missing_steps")
             expected = explicit_result(self.goal)
             if self.result == "sent" and expected:
                 self._check(expected)
-            if self.result == "sent" and all(r["verified"] or r.get("reason") == "duplicate" for r in self.receipts):
+            if self.result == "sent" and self.receipts and all(r["verified"] for r in self.receipts):
                 self.result = "verified"
             return
 

@@ -1,0 +1,115 @@
+"""User-requested button steps. Transport retries never count towards a requested repetition."""
+import re
+
+from live.desktop import Refused, canonical, controls, named, window_title
+from live.language import click_words
+
+_NAV = {"next": 1, "nextpage": 1, "下一页": 1, "下一步": 1, "次へ": 1, "次のページ": 1,
+        "back": -1, "previous": -1, "previouspage": -1, "上一步": -1, "上一页": -1, "戻る": -1, "前へ": -1}
+_PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
+                   r"(\d{1,5})(?!\d)(?:\s*(?:/|of)\s*(\d{1,5}))?", re.I)
+# Only count repetitions attached to a button instruction. Do not infer a grant from a number in a title.
+_COUNT = r"(?:[二两三四五六七八九十2-9]\s*[下次回]|\b(?:twice|three times|[2-9] times)\b)"
+_CLAUSE = re.compile(r"[，。；,;!\n]|(?<!\d)\.(?:\s+|$)|然后|接着|再(?=点|按)|\b(?:and then|then|and)\s+(?=click|press)", re.I)
+_CLICK = re.compile(r"(?:点(?:击)?|按(?!顺序|钮|照)(?:下)?|(?<![\w-])(?:click|press)\s+(?:the\s+)?)(?:一下)?\s*"
+                    rf"(?P<before>{_COUNT})?\s*(?P<label>.+?)\s*(?P<after>{_COUNT})?$", re.I)
+_JA = re.compile(rf"(.+?)を\s*({_COUNT})?\s*(?:クリック|押し)(?:して|してください|て|てください)?$")
+_COUNTS = dict(zip("二两三四五六七八九十", [2, 2, 3, 4, 5, 6, 7, 8, 9, 10]))
+
+
+def _steps(text):
+    previous = None
+    for phrase in _CLAUSE.split(click_words(text)):
+        phrase = phrase.strip(" 。！")
+        match = _CLICK.search(phrase)
+        if match:
+            target, count = match["label"], match["before"] or match["after"]
+        elif match := _JA.fullmatch(phrase):
+            target, count = match.groups()
+        else:
+            continue
+        key = canonical(target.strip(' 「」“”"『』‘’'))
+        if key in ("一次", "一下", "again") and previous:
+            key = previous
+        if not key or "…" in key:
+            continue
+        previous = key
+        n = 1
+        if count:
+            c = count[0]
+            n = int(c) if c.isdigit() else _COUNTS.get(c, 2 if count.casefold() == "twice" else 3)
+        yield from (key,) * n
+
+
+def _page(view):
+    """An ordinal in an explicit page/step marker. A changed clock or generic tree diff is not progress."""
+    if view.get("truncated"):
+        return None
+    markers = set()
+    for c in controls(view):
+        if c.role in ("AXWindow", "AXHeading", "AXStaticText"):
+            for match in _PAGE.finditer(c.value or c.label):
+                markers.add((int(match[1]), match[2]))
+    return next(iter(markers)) if len(markers) == 1 else None
+
+
+def _heading(view):
+    headings = [c.value or c.label for c in controls(view) if c.role == "AXHeading"]
+    return headings[0] if len(headings) == 1 else ""
+
+
+def page_advanced(before, after, label):
+    """A Next/Back step requires an independent indication that the wizard actually advanced."""
+    direction = _NAV.get(canonical(label))
+    if not direction or before.get("truncated") or after.get("truncated"):
+        return False
+    prior, current = _page(before), _page(after)
+    if prior or current:
+        return bool(prior and current and current[1] == prior[1] and current[0] - prior[0] == direction)
+    old, new = _heading(before), _heading(after)
+    return bool(old and new and old != new and window_title(before) == window_title(after))
+
+
+class ClickSteps:
+    """No model-supplied counter. Only a new command for an explicit, verified step may repeat a press."""
+
+    def __init__(self, goal):
+        self.requested = tuple(_steps(goal))
+        self.completed = 0
+        self.previous = {}
+        self.matched = False
+
+    def missing(self):
+        return (self.matched or len(self.requested) > 1) and self.completed < len(self.requested)
+
+    def check(self, action, view, prior):
+        label = canonical(action.title)
+        expected = self.requested[self.completed] if self.completed < len(self.requested) else None
+        if self.requested and label in self.requested and label != expected:
+            raise Refused("duplicate" if label in self.previous else "missing_steps")
+        if label in self.previous:
+            old, verified, advanced = self.previous[label]
+            # Never repeat an opaque pixel action, an irreversible action, or an uncertain dispatch.
+            if (not verified or label != expected or action.review or action.toggle or action.switch is not None
+                    or action.params["action"] != "press" or not prior or not prior.get("verified")):
+                raise Refused("duplicate")
+            if label in _NAV:
+                if not advanced:
+                    raise Refused("missing_steps")
+            elif action != old:
+                raise Refused("target_changed")
+            if len(named(view, action.title)) != 1 or view.get("truncated"):
+                raise Refused("ambiguous")
+        if expected == label:
+            self.matched = True
+        elif self.matched and expected:
+            raise Refused("missing_steps")
+
+    def applied(self, action, verified, advanced=False):
+        label = canonical(action.title)
+        self.previous[label] = (action, verified, advanced)
+        if self.completed < len(self.requested) and self.requested[self.completed] == label:
+            self.completed += 1
+
+    def navigation(self, action):
+        return canonical(action.title) in _NAV
