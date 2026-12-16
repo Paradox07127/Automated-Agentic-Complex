@@ -98,6 +98,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
           bounds: { x: 10, y: 10, width: 100, height: 20 } },
       ],
       focused: 'e1', selected_text: text ? 'a@b.com' : null, pointer: null,
+      image_sensitive: false,
       ...(p.include_image === true && { image: { format: 'png', width: 1, height: 1, data: 'iVBORw0=' } }) });
     },
     'control.act': (p) => ok({ effect: p.action === 'set_value' ? 'confirmed' : 'unverifiable' }),
@@ -302,11 +303,25 @@ for (const [lng, read, act] of [
   });
 }
 
+test('images from an incomplete or sensitive control read cannot reach the model', async () => {
+  const h = await setup();
+  try {
+    for (const sensitive of [true, undefined]) {
+      h.helper['control.observe'] = () => ok({ snapshot_id: 'blocked', image_sensitive: sensitive,
+        image: { format: 'png', data: 'synthetic-private-pixels' } });
+      const result = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+      assert.equal(result.error?.code, 'secure_input');
+      assert.ok(!JSON.stringify(result).includes('synthetic-private-pixels'));
+    }
+  } finally { h.cleanup(); }
+});
+
 test('an image forwards PNG or JPEG mime_type from the helper', async () => {
   const h = await setup();
   try {
     h.helper['control.observe'] = (p) => ok({ snapshot_id: 'o-t-jpeg', target: { pid: p.pid, app_id: 'com.apple.TextEdit',
       window_id: p.window_id, bounds: WINDOWS[0].bounds, launched_at: 1000 }, tree: '', mode: 'full', lines: 0, truncated: false, elements: [],
+      image_sensitive: false,
       ...(p.include_image === true && { image: { format: 'jpeg', width: 1, height: 1, data: '/9j/4AAQ' } }) });
     const jpg = await h.ask('desktop_observe', { ...TARGET, include_image: true });
     assert.deepEqual(jpg.result?.image, { mime_type: 'image/jpeg', data: '/9j/4AAQ' });

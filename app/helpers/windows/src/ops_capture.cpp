@@ -496,6 +496,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
     ComPtr<ID3D11Texture2D> staging;  // the newest frame not yet decided on, while fresh
     bool fresh = false;
     double captured_at = 0;
+    std::chrono::steady_clock::time_point captured{};
     bool sent_any = false;
     ULONGLONG last_sent = 0;
     Grid last_grid;
@@ -544,6 +545,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             FILETIME now{};
             GetSystemTimePreciseAsFileTime(&now);
             captured_at = win32::unix_seconds(now);
+            captured = std::chrono::steady_clock::now();
             fresh = true;
             resized = content.Width != size.Width || content.Height != size.Height;
             if (resized) size = content;
@@ -600,6 +602,8 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                     data.set("height", json::integer(encoded_height));
                     data.set("bounds", win32::rect(bounds));
                     data.set("captured_at", json::number(captured_at));
+                    data.set("capture_ms", json::number(std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - captured).count()));
                     data.set("change_ratio", json::number(change));
                     data.set(s->video ? "avc" : "jpeg", json::str(base64(bytes)));
                     if (!s->video) data.set("downscaled", json::boolean(downscaled));

@@ -36,7 +36,7 @@ enum C12Ops {
         Op(name: "windows.nudge", platforms: .both, params: [("pid", "int+"), ("window_id", "int+"), ("expected", "rect"), ("direction", "int"), ("contact_y", "num")], optional: [], oneOf: []),
         Op(name: "windows.at_point", platforms: .both, params: [("point", "point")], optional: [("exclude_pids", "arr<int+>"), ("layer0_only", "bool"), ("include_titles", "bool")], oneOf: []),
         Op(name: "workspace.watch", platforms: .both, params: [("enabled", "bool")], optional: [], oneOf: []),
-        Op(name: "attention.sample", platforms: .both, params: [], optional: [("include_titles", "bool"), ("include_input", "bool"), ("include_audio", "bool"), ("signals_only", "bool"), ("include_media", "bool")], oneOf: []),
+        Op(name: "attention.sample", platforms: .both, params: [], optional: [("include_titles", "bool"), ("include_input", "bool"), ("include_audio", "bool"), ("signals_only", "bool"), ("include_media", "bool"), ("guard_focus", "bool")], oneOf: []),
         Op(name: "presence.watch", platforms: .both, params: [("enabled", "bool")], optional: [], oneOf: []),
         Op(name: "browser.front_tab", platforms: .both, params: [("app_id", "str+")], optional: [], oneOf: []),
         Op(name: "input.modifiers", platforms: .both, params: [], optional: [], oneOf: []),

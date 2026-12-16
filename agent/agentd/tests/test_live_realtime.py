@@ -13,6 +13,7 @@ import support
 from infra import plugins
 from live import provider, realtime
 from live.session import LiveSessions
+from test_live_session import arm
 from character.guide import Guide
 from websockets.sync.server import serve
 
@@ -40,6 +41,7 @@ class LiveWireTest(unittest.TestCase):
 
     def emit(self, name, event):
         self.events.append((name, event))
+        arm(self.live, name, event)
 
     def peer(self, sock):
         self.socket = sock
@@ -146,8 +148,11 @@ class LiveWireTest(unittest.TestCase):
 
     @patch.dict(plugins.resolved, computer_use=True)
     def test_spoken_question_gets_one_read_only_response_after_transcription(self):
+        events = []
+        self.live.trace = lambda kind, tid, status, attrs: events.append((tid, status, attrs))
         self.begin()
-        self.frame(1)
+        self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17,
+                        dict(x=0, y=20, width=1280, height=720), 1., .5, capture_ms=12.3)
         self.ack(1)
         self.request("begin", "auto")
         self.request("pcm", "auto", pcm=base64.b64encode(bytes(9600)).decode())
@@ -160,6 +165,21 @@ class LiveWireTest(unittest.TestCase):
         request = self.receive("response.create")["response"]
         self.assertIn("Active mode: guide", request["input"][-1]["content"][0]["text"])
         self.assertEqual(request["input"][1]["id"], "speech")
+        self.reply("response.created", response={"id": "say", "metadata": request["metadata"]})
+        self.reply("response.output_text.delta", response_id="say", delta='["say","你可以先看看这里。"]\n')
+        self.reply("response.done", response={"id": "say", "status": "completed", "usage": {"output_tokens": 10}})
+        self.assertTrue(support.wait_for(lambda: any(e[2]["stage"] == "end" for e in events)))
+        self.assertEqual(len({e[0] for e in events}), 1)
+        summary, = [e[2] for e in events if e[2]["stage"] == "end"]
+        self.assertEqual(summary["counts"]["requests"], 1)
+        self.assertEqual(summary["counts"]["pending_usage"], 0)
+        self.assertEqual(summary["counts"]["missing_usage"], 1)  # ASR receipt omitted
+        self.assertGreaterEqual(summary["timings_ms"]["capture_to_upload"], 12.3)
+        self.assertIn("submit_to_transcript", summary["timings_ms"])
+        self.assertIn("frame_rtt", summary["timings_ms"])
+        self.assertIn("send_to_first_token", summary["timings_ms"])
+        self.assertNotIn("怎么打开", str(events))
+        self.assertNotIn("看看这里", str(events))
 
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
@@ -482,6 +502,8 @@ class LiveWireTest(unittest.TestCase):
 
     @patch.dict(plugins.resolved, computer_use=True)
     def test_generation_timeout_after_native_dispatch_reports_uncertainty_without_replaying(self):
+        events = []
+        self.live.trace = lambda kind, tid, status, attrs: events.append(attrs)
         self.begin()
         self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1., .5, pid=44)
         picture = self.ack(1)
@@ -498,6 +520,10 @@ class LiveWireTest(unittest.TestCase):
             self.assertTrue(support.wait_for(lambda: send.called))
             self.interrupted("response_timeout")
             self.assertEqual(self.receive("response.cancel")["response_id"], "pending")
+            summary, = [e for e in events if e["stage"] == "end"]
+            self.assertEqual(summary["reason"], "response_timeout")
+            self.assertEqual(summary["counts"]["pending_usage"], 1)
+            self.assertEqual((summary["dispatched"], summary["verified"]), (1, 0))
             self.reply("response.output_text.delta", response_id="pending", delta='["click","Review"]\n')
             self.assertIn("还没能核实", "".join(d["text_delta"] for n,d in self.events if n == "line"))
             self.request("text", text="继续")

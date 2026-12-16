@@ -201,6 +201,8 @@ class Realtime:
 
     def close(self):
         self._closed.set()
+        with self._lock:
+            self._discard()
         threading.Thread(target=self._ws.close, name="live-close", daemon=True).start()
 
     def events(self):
@@ -374,7 +376,7 @@ class Realtime:
                 self._send("conversation.item.create", item={"id": waiting.item, "type": "message", "role": "user",
                            "content": [{"type": "input_image", "image_url": image}, {"type": "input_text", "text": header}]})
                 self._timings.count(images_sent=1, image_pixels=width * height)
-                self._timings.elapsed("video_queue_to_send", queued, seq=seq)
+                self._timings.uploaded(queued, seq, revision)
                 if submitted is not None:
                     self._timings.elapsed("submit_to_first_frame", submitted, seq=seq, turn=revision)
                 del jpeg, image, offer
@@ -431,7 +433,7 @@ class Realtime:
                                *([{"type": "item_reference", "id": audio_id}] if audio_id and mode != "site" and not focused else []),
                                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": prompt}]}]})
                 before = None
-                self._timings.count(requests=1)
+                self._timings.count(turn=revision, requests=1)
             try:
                 event = json.loads(self._ws.recv(timeout=.012))
             except TimeoutError:
@@ -463,8 +465,8 @@ class Realtime:
                         transcribing[key] = (*owner[:3], time.monotonic() + ACK_LIMIT)
             if kind in ("conversation.item.input_audio_transcription.completed",
                         "conversation.item.input_audio_transcription.failed"):
-                self._timings.charge(event.get("usage") or {}, transcription=True)
                 owner = transcribing.pop(event["item_id"], None)
+                self._timings.charge(event.get("usage") or {}, transcription=True, turn=owner[1] if owner else None)
                 if owner and owner[:2] == (epoch, revision):
                     if kind.endswith(".failed") or not isinstance(event.get("transcript"), str) or not event["transcript"].strip():
                         yield Interrupted("transcription_failed", revision)
@@ -479,7 +481,7 @@ class Realtime:
                 if waiting.epoch == epoch:
                     ready = waiting
                     rtt = (time.monotonic() - ready.sent) * 1000
-                    self._timings.record("frame_rtt", rtt / 1000, seq=ready.seq)
+                    self._timings.record("frame_rtt", rtt / 1000, seq=ready.seq, turn=revision)
                 waiting = None
             response = event.get("response", {})
             if kind == "response.created" and (request := (response.get("metadata") or {}).get("request")) in retired:
@@ -487,7 +489,8 @@ class Realtime:
                 self._send("response.cancel", response_id=response["id"])
                 continue
             if kind == "response.done":
-                self._timings.charge(response.get("usage") or {})
+                belonging = active and active.id and response.get("id") == active.id
+                self._timings.charge(response.get("usage") or {}, turn=revision if belonging else None)
             if not active:
                 continue
             if kind == "response.created" and (response.get("metadata") or {}).get("request") == active.request:
@@ -504,8 +507,6 @@ class Realtime:
                 if active.first:
                     active.first = False
                     self._timings.elapsed("send_to_first_token", active.started, seq=seq, turn=revision)
-                    if active.frame:
-                        self._timings.record("capture_to_first_token", time.time() - active.frame.captured, seq=seq, turn=revision)
                 for command in active.parser.feed(event["delta"]):
                     if command.op == "wait" and mode == "act" and active.frame:
                         before = active.frame.item

@@ -1,28 +1,70 @@
 """Timing of the live path. Never record prompts, pictures, coordinates, keys or audio."""
 from collections import deque
+import math
 import threading
 import time
 
 
+# Only measurements named here may leave the in-memory ring. Counters never carry action arguments.
+_FIRST = frozenset(("submit_to_transcript", "submit_to_acknowledgement", "submit_to_first_frame",
+                    "submit_to_reused_frame", "send_to_first_token", "context_prepare", "submit_to_first_action",
+                    "submit_to_point", "submit_to_verified", "submit_to_playback", "frame_rtt", "video_queue_to_send",
+                    "capture_to_upload", "ocr", "ax_startup", "ax_tree", "ax_retry_wait", "action_preflight"))
+_TOTAL = frozenset(("review_wait", "action_to_readback", "action_wait_for_transcript", "native_observe"))
+
+
 class Timings:
-    """Bounded in-memory samples, in milliseconds. Frame times are wall times, intervals are monotonic."""
+    """Bounded monotonic intervals in milliseconds. Never compare timestamps from separate processes."""
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self._samples = deque(maxlen=512)
         self._lock = threading.Lock()
+        self._turn = self._frame = None
+        self._durations, self._counts = {}, {}
         self._usage = {"launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0, "audio_samples": 0,
                        "requests": 0, "responses": 0, "missing_usage": 0, "input_tokens": 0,
                        "image_tokens": 0, "audio_tokens": 0, "output_tokens": 0, "cached_tokens": 0,
                        "transcriptions": 0, "transcription_tokens": 0, "transcription_seconds": 0}
 
-    def count(self, **items):
+    def begin(self, turn, frame):
+        """One active foreground request. Preserve pre-acknowledged media timing of its own picture only."""
+        with self._lock:
+            self._turn, self._frame = turn, frame
+            self._durations = {}
+            self._counts = dict(requests=0, responses=0, missing_usage=0, retries=0, stale=0)
+            if frame is not None:
+                for sample in self._samples:
+                    if sample["seq"] == frame and sample["name"] in ("frame_rtt", "video_queue_to_send", "capture_to_upload"):
+                        self._durations[sample["name"]] = sample["ms"]
+
+    def summary(self, turn):
+        with self._lock:
+            if turn is None or turn != self._turn:
+                return {}
+            self._turn = self._frame = None
+            counts = self._counts.copy()
+            # Cancellations can finish before the provider's final bill. Do not attribute it to the next request.
+            counts["pending_usage"] = max(0, counts["requests"] - counts["responses"])
+            return {"timings_ms": self._durations.copy(), "counts": counts}
+
+    def note(self, turn, name):
+        with self._lock:
+            if turn is not None and turn == self._turn and name in self._counts:
+                self._counts[name] += 1
+
+    def count(self, *, turn=None, **items):
         with self._lock:
             for key, value in items.items():
                 self._usage[key] += value
+                if turn is not None and turn == self._turn and key in self._counts:
+                    self._counts[key] += value
 
-    def charge(self, usage, transcription=False):
+    def charge(self, usage, transcription=False, turn=None):
         with self._lock:
+            if turn is not None and turn == self._turn:
+                self._counts["missing_usage"] += int(not usage)
+                self._counts["responses"] += int(not transcription)
             # A cancelled request may still cost tokens. Do not treat a missing bill as a free response.
             if not usage:
                 self._usage["missing_usage"] += 1
@@ -43,12 +85,30 @@ class Timings:
         with self._lock:
             return self._usage.copy()
 
+    def uploaded(self, queued, seq, turn):
+        # Sum local work for this exact frame only. Transport between processes is unmeasured.
+        elapsed = self.clock() - queued
+        self.record("video_queue_to_send", elapsed, seq=seq, turn=turn)
+        with self._lock:
+            capture = next((s["ms"] for s in reversed(self._samples) if s["seq"] == seq and s["name"] == "capture"), None)
+        if capture is not None:
+            self.record("capture_to_upload", elapsed + capture / 1000, seq=seq, turn=turn)
+
     def elapsed(self, name, since, *, seq=None, turn=None):
         self.record(name, self.clock() - since, seq=seq, turn=turn)
 
     def record(self, name, seconds, *, seq=None, turn=None):
+        if not math.isfinite(seconds) or seconds < 0:
+            return
+        ms = round(seconds * 1000, 2)
         with self._lock:
-            self._samples.append({"name": name, "ms": round(seconds * 1000, 2), "seq": seq, "turn": turn})
+            self._samples.append({"name": name, "ms": ms, "seq": seq, "turn": turn})
+            if self._turn is None or not (turn == self._turn or turn is None and seq is not None and seq == self._frame):
+                return
+            if name in _FIRST:
+                self._durations.setdefault(name, ms)
+            elif name in _TOTAL:
+                self._durations[name] = round(self._durations.get(name, 0) + ms, 2)
 
     def samples(self):
         with self._lock:

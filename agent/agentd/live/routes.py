@@ -104,6 +104,8 @@ def _input(body):
         return body if set(body) == keys else None
     if body.get("phase") == "confirm" and "text" in body:
         return body if set(body) == keys | {"token", "text"} and isinstance(body["token"], str) and input_text(body["text"]) else None
+    if body.get("phase") in ("armed", "unwatched"):
+        return body if body["mode"] == "act" and set(body) == keys | {"token"} and isinstance(body["token"], str) else None
     if body.get("phase") in ("confirm", "decline", "interrupt", "practice", "dismiss"):
         return body if set(body) == keys | {"token"} and isinstance(body["token"], str) else None
     if "request_id" in body:
@@ -147,6 +149,10 @@ def _frame(body):
     side = DESKTOP_SIDE if desktop else FRAME_SIDE
     keys = {"session_id", "pid", "seq", "jpeg_base64", "width", "height", "window_id", "window",
             "captured_at", "change_ratio"}
+    if "capture_ms" in body:
+        if not _number(body["capture_ms"]) or not 0 <= body["capture_ms"] <= 60000:
+            return None
+        keys.add("capture_ms")
     if set(body) != keys | ({"screens", "focus", "views", "left"} if desktop else set()):
         return None
     pid, wid, bounds = body["pid"], body["window_id"], body["window"]
@@ -193,6 +199,7 @@ def _frame(body):
         return None
     return {"session_id": body["session_id"], "pid": pid, "seq": body["seq"], "jpeg": body["jpeg_base64"], "width": body["width"], "height": body["height"],
             "window_id": body["window_id"], "bounds": bounds, "captured_at": body["captured_at"],
+            **({"capture_ms": body["capture_ms"]} if "capture_ms" in body else {}),
             "change_ratio": body["change_ratio"], "screens": body.get("screens"),
             "focus": body.get("focus"), "views": body.get("views"), "left": body.get("left")}
 

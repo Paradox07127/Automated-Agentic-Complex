@@ -149,7 +149,7 @@ final class WindowStream: @unchecked Sendable {
         var gate: FrameGate
         let encoder: WindowEncoder?
         var encoding = false
-        var held: (image: WindowSample, grid: LumaGrid, wall: Double)?  // replaceable while paced or encoding
+        var held: (image: WindowSample, grid: LumaGrid, wall: Double, captured: TimeInterval)?  // replaceable while paced or encoding
         var flushing = false
 
         init(windowId: Int, pid: Int, maxSide: Int, quality: Double, generation: Int, bounds: CGRect, gate: FrameGate, video: Bool) {
@@ -292,14 +292,14 @@ final class WindowStream: @unchecked Sendable {
 
     /// On `queue`: a frame of `target`'s window.
     private func offer(_ image: WindowSample, _ target: Target) {
-        let at = Date().timeIntervalSince1970
+        let at = Date().timeIntervalSince1970, captured = ProcessInfo.processInfo.systemUptime
         guard isRunning(target), let grid = LumaGrid(image.image) else { return }
-        decide(image, grid, wall: at, target)
+        decide(image, grid, wall: at, captured: captured, target)
     }
 
-    private func decide(_ image: WindowSample, _ grid: LumaGrid, wall: Double, _ target: Target) {
+    private func decide(_ image: WindowSample, _ grid: LumaGrid, wall: Double, captured: TimeInterval, _ target: Target) {
         if target.encoding {
-            target.held = (image, grid, wall)
+            target.held = (image, grid, wall, captured)
             return
         }
         let now = ProcessInfo.processInfo.systemUptime
@@ -307,27 +307,27 @@ final class WindowStream: @unchecked Sendable {
         case .skip:
             target.held = nil
         case let .wait(until):
-            target.held = (image, grid, wall)
+            target.held = (image, grid, wall, captured)
             guard !target.flushing else { return }
             target.flushing = true
             queue.asyncAfter(deadline: .now() + max(0, until - now)) { [weak self] in
                 target.flushing = false
                 guard let self, let held = target.held, isRunning(target) else { return }
                 target.held = nil
-                decide(held.image, held.grid, wall: held.wall, target)
+                decide(held.image, held.grid, wall: held.wall, captured: held.captured, target)
             }
         case let .send(change):
             target.held = nil
             if let encoder = target.encoder {
-                video(encoder, image, grid, change, at: now, wall: wall, target)
+                video(encoder, image, grid, change, at: now, wall: wall, captured: captured, target)
             } else {
-                send(image.image, grid, change, at: now, wall: wall, target)
+                send(image.image, grid, change, at: now, wall: wall, captured: captured, target)
             }
         }
     }
 
     private func video(_ encoder: WindowEncoder, _ image: WindowSample, _ grid: LumaGrid, _ change: Double,
-                       at now: TimeInterval, wall: Double, _ target: Target) {
+                       at now: TimeInterval, wall: Double, captured: TimeInterval, _ target: Target) {
         guard let pixels = image.pixels, let window = lookup(target.windowId), window.pid == target.pid else { return end(target) }
         let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels)
         let bounds = window.bounds
@@ -344,20 +344,20 @@ final class WindowStream: @unchecked Sendable {
                     let seq = self.lock.withLock { self.seq += 1; return self.seq }
                     self.state.send("stream.video", ["seq": seq, "window_id": target.windowId, "width": width,
                         "height": height, "bounds": rectJSON(bounds), "captured_at": wall, "change_ratio": change,
-                        "avc": bytes.base64EncodedString()], target.generation)
+                        "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000, "avc": bytes.base64EncodedString()], target.generation)
                 } else {
                     target.gate = FrameGate(interval: target.gate.interval)
                 }
                 if let held = target.held {
                     target.held = nil
-                    self.decide(held.image, held.grid, wall: held.wall, target)
+                    self.decide(held.image, held.grid, wall: held.wall, captured: held.captured, target)
                 }
             }
         }
         if !accepted { end(target) }
     }
 
-    private func send(_ image: CGImage, _ grid: LumaGrid, _ change: Double, at now: TimeInterval, wall: Double, _ target: Target) {
+    private func send(_ image: CGImage, _ grid: LumaGrid, _ change: Double, at now: TimeInterval, wall: Double, captured: TimeInterval, _ target: Target) {
         guard let window = lookup(target.windowId), window.pid == target.pid else { return end(target) }
         guard let jpeg = FrameEncoding.jpeg(image, maxSide: target.maxSide, quality: target.quality, maxBytes: maxBytes) else {
             FileHandle.standardError.write(Data("ac-helper: dropped a stream frame that no JPEG fits a line for\n".utf8))
@@ -370,6 +370,7 @@ final class WindowStream: @unchecked Sendable {
         }
         state.send("stream.frame", ["seq": seq, "window_id": target.windowId, "width": jpeg.width, "height": jpeg.height,
                                     "bounds": rectJSON(window.bounds), "captured_at": wall, "change_ratio": change,
+                                    "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000,
                                     "jpeg": jpeg.data.base64EncodedString(), "downscaled": jpeg.downscaled],
                    target.generation)
     }

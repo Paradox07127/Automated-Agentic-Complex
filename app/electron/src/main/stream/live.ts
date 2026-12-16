@@ -3,8 +3,8 @@
 import { USER_QUIET_MS } from '../../common/computer-control.ts';
 import { FrameReader } from './frame-reader.ts';
 import type { PageSurface } from './page-surface.ts';
-import type { FrameHub, DesktopFrame } from './frames.ts';
-import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
+import { focusClear, type FrameHub, type DesktopFrame } from './frames.ts';
+import { type AttentionSample, type BlacklistRules, browserState, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { PanelRequest } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
@@ -17,7 +17,7 @@ export interface LiveStreamPorts {
   panelFocused?(): boolean;
   allowText?(): boolean;
   notice?(code: string, request?: PanelRequest): void;
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer> };
   agentd: Pick<AgentdApi, 'json'>;
   /** Subscribes to agentd's `/feed` events and to its reloads after a gap or reset; returns the unsubscribe. */
   feed(onEvent: (e: { event: string; data: string }) => void, onReload: () => void): () => void;
@@ -67,6 +67,7 @@ export class LiveStream {
   private release: (() => void) | null = null;
   private failed = false;
   private helperUp = false;
+  private grant: BlacklistRules | null = null;
   private frameSide: number | null = null;
   private sample: AttentionSample | null = null;
   private target: Target | null = null;
@@ -74,11 +75,14 @@ export class LiveStream {
   private generation = 0;
   /** The target's stream may be started once more after a `stream.ended`. */
   private retryLeft = false;
-  private latest: Frame | null = null;
+  private latest: (Frame & { received: number; nativeMs?: number }) | null = null;
   private sending = false;
   private sessionId: string | null = null;
   private seq = 0;
   private lastMove = -Infinity;
+  private monitor: Promise<boolean> | null = null;
+  private needsMonitor = false;
+  private acknowledged: string | null = null;
   private inputToken: string | null = null;
   private practiceToken: string | null = null;
   private noticeVersion = 0;
@@ -87,16 +91,71 @@ export class LiveStream {
   private states = 0;
   private unsubscribe: (() => void) | null = null;
   private loggedRefusal: string | null = null;
-  /** The status of the last failed `/live/frame`, null after one that answered. */
-  private loggedFrame: number | null = null;
-
   constructor(ports: LiveStreamPorts) {
     this.ports = ports;
   }
 
   /** Only a previously filtered frame, available locally while the same sharing grant is active. */
   pageSurface(): PageSurface | null {
-    return this.active && this.on && this.pageText && !this.ports.paused() ? this.surface : null;
+    return this.active && this.on && this.pageText && this.allowed() ? this.surface : null;
+  }
+
+  /** BlacklistFile replaces its immutable rules on a user edit. A new sharing session requires fresh consent. */
+  private policy(): boolean {
+    if (!this.active || !this.on || this.failed || !this.sessionId) return false;
+    if (this.ports.blacklist() === this.grant) return true;
+    this.withdraw();
+    return false;
+  }
+
+  private watch(on: boolean) {
+    if (on === !!this.monitor) return;
+    const ready = this.ports.helper.request('input.watch', { enabled: on }, undefined, 'live')
+      .then(r => r.ok && r.result.watching === true, () => false);
+    this.monitor = on ? ready : null;
+    this.acknowledged = null;
+  }
+
+  private async arm(token: string) {
+    const id = this.sessionId, monitor = this.monitor;
+    if (!id || !monitor || this.acknowledged === token) return;
+    const ready = await monitor;
+    if (this.sessionId !== id || this.inputToken !== token || monitor !== this.monitor ||
+        this.acknowledged === token || !this.policy()) return;
+    this.acknowledged = token;
+    // Only acknowledge monitoring. No approval or operation is replayed on a feed reconnect.
+    await this.call('POST', '/live/input', { session_id: id, phase: ready ? 'armed' : 'unwatched', mode: 'act', token });
+  }
+
+  private withdraw() {
+    if (!this.on || !this.sessionId || this.failed) return;
+    this.failed = true;
+    this.watch(false);
+    this.stopDesktop();
+    if (this.target) this.stopStream();
+    this.inputToken = this.practiceToken = null;
+    this.noticeVersion++;
+    void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'end', mode: 'ask' });
+  }
+
+  private allowed(): boolean {
+    return this.policy() && this.helperUp && !this.ports.paused() && !!this.sample && !this.sample.locked &&
+      !this.sample.asleep && !this.sample.secureInput && (this.desktop ? !!this.release : !!this.front());
+  }
+
+  private async safeWindow(target: Target) {
+    const front = this.sample?.front;
+    const browser = front && mayBePrivate(front.bundleId);
+    const [clear, tab] = await Promise.all([focusClear(this.ports.helper), browser
+      ? this.ports.helper.request('browser.front_tab', { app_id: front.bundleId }).catch(() => null) : null]);
+    if (target !== this.target || target.stopped || !this.policy()) return false;
+    const current = this.front(), page = browser && browserState(front.bundleId, tab);
+    if (!clear || current?.pid !== target.pid || current.windowId !== target.windowId ||
+        (page && (page.incognito !== false || page.host !== front?.urlHost))) {
+      this.stopStream();
+      return false;
+    }
+    return true;
   }
 
   /** agentd runs (true) or stopped (false); the stream works only while the plug-in is on too. */
@@ -113,6 +172,7 @@ export class LiveStream {
     this.unsubscribe = null;
     this.states += 1;
     this.on = false;
+    this.watch(false);
     this.ports.panel?.(null, false);
     this.stopDesktop();
     this.sessionId = this.inputToken = this.practiceToken = null;
@@ -123,7 +183,7 @@ export class LiveStream {
   /** The helper said hello (true) or went (false); a new helper runs no stream, and one that went took its stream along. */
   helper(running: boolean): void {
     this.helperUp = running;
-    if (!running) this.stopDesktop();
+    if (!running) this.withdraw();
     this.forget();
     if (this.active) this.sync();
   }
@@ -187,12 +247,20 @@ export class LiveStream {
     if (e.event === 'live.notice') {
       try {
         const { session_id, code, token, hint } = JSON.parse(e.data);
-        if (this.sessionId !== session_id || typeof code !== 'string') return;
+        if (this.sessionId !== session_id || typeof code !== 'string' || !this.policy()) return;
         this.noticeVersion++;
         this.inputToken = (code === 'acting' || code === 'transcribing') && typeof token === 'string' ? token : null;
         this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
+        if (code === 'frame_timeout') {
+          this.reader.reset();
+          this.surface = null;
+          this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
+        }
         if (code === 'transcribing') return; // Arm physical takeover without showing an unrequested action.
-        if (code === 'acting' && this.inputToken) this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
+        if (code === 'acting' && this.inputToken) {
+          void this.arm(this.inputToken);
+          this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
+        }
         else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
         else if (this.ports.notice) void this.refreshPanel();
       } catch { /* A bad notice is not a change of scope. */ }
@@ -210,9 +278,17 @@ export class LiveStream {
   }
 
   private async readTable(id: string, seq: number, token: string) {
-    const safe = () => this.active && this.on && this.helperUp && this.sessionId === id &&
-      !this.ports.paused() && !!this.sample && !this.sample.locked && !this.sample.asleep && !this.sample.secureInput &&
-      !!this.ports.allowText?.() && (this.desktop ? !!this.release : !!this.front());
+    const safe = () => this.sessionId === id && this.allowed() && !!this.ports.allowText?.();
+    if (safe()) {
+      if (this.desktop) {
+        const release = this.release;
+        if (!await focusClear(this.ports.helper)) {
+          if (release === this.release) this.stopDesktop();
+          return;
+        }
+        if (release !== this.release) return;
+      } else if (!this.target || !await this.safeWindow(this.target)) return;
+    }
     const lines = await this.reader.read(this.ports.helper, seq, token, safe);
     if (lines && this.sessionId === id && this.on) {
       await this.call('POST', '/live/input', { session_id: id, phase: 'evidence', mode: 'auto', seq, token, lines });
@@ -222,7 +298,11 @@ export class LiveStream {
   private async readState(): Promise<void> {
     const states = ++this.states;
     const r = await this.call('GET', '/live/state');
-    if (!this.active || states !== this.states || r.status !== 200 || r.body === null) return;
+    if (!this.active || states !== this.states) return;
+    if (r.status !== 200 || r.body === null) {
+      this.withdraw();
+      return;
+    }
     this.state(r.body);
     if (r.body.panel_pending === true) void this.refreshPanel();
   }
@@ -231,13 +311,16 @@ export class LiveStream {
     const id = this.sessionId, version = this.noticeVersion;
     if (!id) return;
     const r = await this.call('POST', '/live/input', { session_id: id, phase: 'panel', mode: 'ask' });
-    if (this.sessionId !== id || version !== this.noticeVersion || r.status !== 200 || !r.body) return;
+    if (this.sessionId !== id || version !== this.noticeVersion || !this.policy() || r.status !== 200 || !r.body) return;
     const { code, token, hint, label, proposal } = r.body;
     if (typeof code !== 'string') return;
     this.inputToken = (code === 'acting' || code === 'transcribing') && typeof token === 'string' ? token : null;
     this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
     if (code === 'transcribing') return;
-    if (this.inputToken) this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
+    if (this.inputToken) {
+      void this.arm(this.inputToken);
+      this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
+    }
     else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
     else if (typeof token === 'string' && typeof label === 'string') {
       this.ports.notice?.(code, { token, label, ...(typeof proposal === 'string' && { proposal }) });
@@ -248,6 +331,8 @@ export class LiveStream {
   private state(s: Record<string, unknown>): void {
     const id = s.on === true && typeof s.session_id === 'string' ? s.session_id : null;
     if (this.sessionId !== id) {
+      this.watch(false);
+      this.needsMonitor = !!id && s.watch_input === true;
       this.reader.reset();
       if (this.target !== null) this.stopStream();
       this.stopDesktop();
@@ -255,6 +340,7 @@ export class LiveStream {
       this.surface = null;
       this.pageText = s.page_text === true;
       this.sessionId = id;
+      this.grant = id ? this.ports.blacklist() : null;
       this.inputToken = this.practiceToken = null;
       this.desktop = s.scope === 'desktop';
       this.fps = s.fps === 60 ? 60 : 30;
@@ -273,10 +359,7 @@ export class LiveStream {
 
   /** Never extend consent to a monitor connected after the user began sharing. */
   layoutChanged() {
-    if (!this.desktop || !this.on) return;
-    this.failed = true;
-    this.stopDesktop();
-    void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'end', mode: 'ask' });
+    this.withdraw();
   }
 
   private invalidateDesktop(error?: string) {
@@ -294,21 +377,27 @@ export class LiveStream {
     this.invalidateDesktop();
   }
 
-  private async desktopFrame({ picture, screens, bounds, target, left }: DesktopFrame) {
-    if (!this.release || this.ports.paused()) return;
+  private async desktopFrame({ picture, captureMs, screens, bounds, target, left }: DesktopFrame) {
+    if (!this.allowed()) return;
     const seq = ++this.seq;
     this.reader.offer(seq, picture);
     const r = await this.call('POST', '/live/frame', {
-      session_id: this.sessionId, seq, jpeg_base64: picture.data,
+      session_id: this.sessionId, seq, jpeg_base64: picture.data, capture_ms: captureMs,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
       window: bounds, screens, views: picture.views, left, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
-    if (r.status !== 200 || r.body?.taken !== true) throw new Error('capture_failed');
-    if (this.pageText && this.seq === seq) this.surface = { picture, screens, target };
+    if (this.seq !== seq) return;
+    if (r.status !== 200 || r.body?.taken !== true) {
+      this.withdraw();
+      return;
+    }
+    if (this.pageText && this.seq === seq && this.allowed()) this.surface = { picture, screens, target };
   }
 
   /** Aims the stream at the front window readGate allows, or stops it. `retry`: the start after a `stream.ended`. */
   private sync(retry = false): void {
+    if (this.active && this.on && !this.policy()) return;
+    this.watch(this.active && this.on && this.helperUp && this.needsMonitor);
     if (this.desktop) {
       const s = this.sample;
       if (!this.active || !this.on || !this.helperUp || !s || s.locked || s.asleep || s.secureInput || this.ports.paused()) {
@@ -379,6 +468,10 @@ export class LiveStream {
     target.stopped = true;
     this.decoder?.close();
     this.decoder = null;
+    if (r.error.code === 'permission_denied') {
+      this.failed = true;
+      this.watch(false);
+    }
     this.dropFrames(r.error.code === 'permission_denied' ? 'permission_denied' : 'capture_failed');
     this.holdCapture(false);
     // A failed move can leave the last window's stream running.
@@ -426,7 +519,9 @@ export class LiveStream {
     if (!this.active || !this.on || t === null || t.stopped) return;
     const frame = streamFrame(data, this.video);
     if (frame === null || frame.windowId !== t.windowId) return;
-    this.latest = frame;
+    const ms = data.capture_ms;
+    this.latest = { ...frame, received: performance.now(),
+      ...(typeof ms === 'number' && ms >= 0 && Number.isFinite(ms) && { nativeMs: ms }) };
     if (!this.sending) void this.send(t);
   }
 
@@ -463,26 +558,27 @@ export class LiveStream {
       }
       jpeg = image.data;
     }
+    if (!await this.safeWindow(target) || target !== this.target || target.stopped || !this.allowed()) return;
     const seq = ++this.seq;
     this.reader.offer(seq, { data: jpeg, width: frame.width, height: frame.height });
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, pid: target.pid, seq, jpeg_base64: jpeg,
       width: frame.width, height: frame.height, window_id: frame.windowId,
+      ...(frame.nativeMs !== undefined && { capture_ms: frame.nativeMs + performance.now() - frame.received }),
       window: frame.bounds, captured_at: frame.capturedAt, change_ratio: frame.changeRatio,
     });
     if (target !== this.target || target.stopped) return;
-    if (this.pageText && this.seq === seq) {
+    if (r.status !== 200 || (r.body?.taken !== true && this.seq === seq)) {
+      this.withdraw();
+      return;
+    }
+    if (this.pageText && this.seq === seq && this.allowed()) {
       this.surface = r.status === 200 && r.body?.taken === true ? {
         picture: { data: jpeg, width: frame.width, height: frame.height },
         screens: [frame.bounds], target: { windowId: target.windowId, bounds: frame.bounds },
       } : null;
     }
     this.sending = false;
-    const failed = r.status === 200 ? null : r.status;
-    if (failed !== this.loggedFrame) {
-      this.loggedFrame = failed;
-      if (failed !== null) this.ports.log(`LIVE frame failed status=${failed}`);
-    }
     if (this.latest) void this.send(target);
   }
 

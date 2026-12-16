@@ -246,6 +246,7 @@ struct Observed {
     json::Value focused, pointer, selected;
     uia::Selection selection;
     bool truncated = false;
+    bool sensitive = false;
 };
 
 // The element_id of item's line, or of its nearest ancestor's that has one; null for none.
@@ -300,6 +301,7 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
     }
     out.lines = std::move(lines.lines);
     out.truncated = lines.truncated || read.skipped;
+    out.sensitive = items.secure || out.truncated;
     return success(json::object());
 }
 
@@ -1125,13 +1127,17 @@ Outcome control_observe(const json::Value& params) {
     bool text = win32::flag(params, "include_text"), image = win32::flag(params, "include_image");
     std::shared_ptr<Request> request = this_request();
     Observed observed;
-    if (first_chromium_look(target)) {
+    const auto begin = std::chrono::steady_clock::now();
+    const bool starting = first_chromium_look(target);
+    if (starting) {
         Outcome first = look_in_time(target, text, request, observed);
         if (!first.ok) return first;
         for (DWORD waited = 0; waited < kSettleMs && request->open; waited += 50) Sleep(50);
         if (!request->open) return failure("cancelled", "the request was answered before the window was read again");
     }
+    const auto tree_start = std::chrono::steady_clock::now();
     Outcome looked = look_in_time(target, text, request, observed, win32::flag(params, "selection_range"));
+    const auto tree_end = std::chrono::steady_clock::now();
     if (!looked.ok) return looked;
     std::optional<std::vector<tree::Line>> old;
     if (const json::Value* previous = params.get("previous")) old = snapshots().lines(previous->s, target, text);
@@ -1151,6 +1157,12 @@ Outcome control_observe(const json::Value& params) {
     result.set("mode", json::str(diffed ? "diff" : "full"));
     result.set("lines", json::integer(static_cast<int64_t>(observed.lines.size())));
     result.set("truncated", json::boolean(observed.truncated));
+    result.set("image_sensitive", json::boolean(observed.sensitive));
+    if (win32::flag(params, "selection_range")) {
+        using Millis = std::chrono::duration<double, std::milli>;
+        if (starting) result.set("ax_startup_ms", json::number(Millis(tree_start - begin).count()));
+        result.set("ax_tree_ms", json::number(Millis(tree_end - tree_start).count()));
+    }
     result.set("elements", std::move(observed.elements));
     result.set("focused", std::move(observed.focused));
     result.set("selected_text", std::move(observed.selected));

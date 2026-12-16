@@ -9,6 +9,7 @@ import { decodeWindows } from '../../common/screen-context.ts';
 
 export interface DesktopFrame {
   picture: Picture;
+  captureMs: number;
   screens: Rect[];
   bounds: Rect;
   target: { pid: number; windowId: number; bounds: Rect } | null;
@@ -32,6 +33,13 @@ interface Ports {
   panelFocused(): boolean;
 }
 
+/** The focus probe never asks for the content of a field. Treat an old or unavailable helper as unknown. */
+export async function focusClear(helper: Ports['helper']): Promise<boolean> {
+  const check = await helper.request('attention.sample', { signals_only: true, include_media: false, guard_focus: true })
+    .catch(() => null);
+  return !!check?.ok && check.result.focus_clear === true && check.result.locked === false && check.result.secure_input === false;
+}
+
 interface Snapshot {
   page: string | null;
   masks: Rect[];
@@ -45,11 +53,10 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   const canvas = p.drawing?.();
   const [list, signals] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),
-    p.helper.request('attention.sample', { signals_only: true, include_media: false }),
+    focusClear(p.helper),
   ]);
   const sample = p.front();
-  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals.ok
-    || signals.result.locked !== false || signals.result.secure_input !== false || !list.ok
+  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok
     || !Array.isArray(list.result.windows)) throw new Error('paused');
   const listed = decodeWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
@@ -199,7 +206,7 @@ export class FrameHub {
       };
       const tick = async () => {
         if (!current()) return;
-        const start = Date.now();
+        const start = performance.now();
         if (!this.p.panelFocused()) {
           const screen = this.p.cursorScreen();
           active = tiles.find(t => t.bounds.x === screen.x && t.bounds.y === screen.y) ?? active;
@@ -234,12 +241,12 @@ export class FrameHub {
             last = key;
             covered = masks;
             const left = after.source && ordered.some(tile => contains(tile.bounds, after.source!.bounds)) ? after.source : null;
-            await send({ picture, screens: ordered.map(t => t.bounds), bounds, target: this.focus, left });
+            await send({ picture, captureMs: performance.now() - start, screens: ordered.map(t => t.bounds), bounds, target: this.focus, left });
             force = false;
           }
         }
         // The source controls cadence. Never queue a second capture behind an upload.
-        if (current()) timer = setTimeout(() => void tick().catch(error), Math.max(0, Math.ceil(1000 / fps) - (Date.now() - start)));
+        if (current()) timer = setTimeout(() => void tick().catch(error), Math.max(0, Math.ceil(1000 / fps) - (performance.now() - start)));
       };
       await tick();
     };

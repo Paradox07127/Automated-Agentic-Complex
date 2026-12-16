@@ -403,13 +403,16 @@ enum Control {
             return fail("window_gone", "that process has no such window on screen")
         }
         guard !secureInputOn() else { return secureInput }
-        if AccessibilitySwitch.turnOn(pid, browsers: true) {
+        let begin = ProcessInfo.processInfo.systemUptime
+        let starting = AccessibilitySwitch.turnOn(pid, browsers: true)
+        if starting {
             let until = Date().addingTimeInterval(AccessibilitySwitch.settleSeconds)
             while Date() < until {
                 if cancelled() { return cancelledOutcome }
                 Thread.sleep(forTimeInterval: min(0.05, max(0, until.timeIntervalSinceNow)))
             }
         }
+        let treeStart = ProcessInfo.processInfo.systemUptime
         let young = self.young(target.launchedAt)
         let deadline = walkDeadline(young: young)
         let first = AXReader(pid: pid, limit: young ? youngWait : AX.probe, deadline: deadline)
@@ -454,6 +457,11 @@ enum Control {
         let previous = (params["previous"] as? String).flatMap { snapshots.lines($0, of: target, text: text, now: now) }
         var result = answer(walked, skipped: skipped, target: target, previous: previous, focused: focused, pointer: pointer)
         result["selected_text"] = JSON.optional(selected)
+        result["image_sensitive"] = read.secure || skipped || read.stopped || walked.truncated
+        if flag(params, "selection_range") {
+            if starting { result["ax_startup_ms"] = (treeStart - begin) * 1000 }
+            result["ax_tree_ms"] = (ProcessInfo.processInfo.systemUptime - treeStart) * 1000
+        }
         if let selection {
             result["selection_start"] = selection.location
             result["selection_length"] = selection.length

@@ -17,6 +17,20 @@ enum Attention {
     private static var gpuBase: (pid: pid_t, gpuNs: UInt64, wallNs: UInt64)?
     private static var gpuLast: Double?
 
+    // Screen sharing explicitly asks for this check. Never request the focused value or selection.
+    // A nil focus, a slow owner and an unreadable role cannot establish that an image is safe to transmit.
+    static func clearFocus() -> Bool {
+        guard AX.trusted else { return false }
+        let system = AXReader(pid: 0, limit: AX.probe)
+        guard let element = system.element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute) else { return false }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success, pid > 0, !AX.skipped(pid) else { return false }
+        let reader = AXReader(pid: pid, limit: AX.probe)
+        let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
+        guard let role = v[0] as? String, !role.isEmpty, !reader.timedOut else { return false }
+        return !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String)
+    }
+
     static func sample(_ params: [String: Any]) -> Outcome {
         let titles = flag(params, "include_titles")
         let signalsOnly = flag(params, "signals_only")
@@ -52,6 +66,9 @@ enum Attention {
             "capture_indicator": JSON.optional(media ? captureIndicatorShown() : nil),
             "screen_mode": JSON.optional(mode),
         ]
+        if flag(params, "guard_focus") {
+            result["focus_clear"] = !IsSecureEventInputEnabled() && clearFocus()
+        }
         if media && flag(params, "include_audio") { result["audio_clients"] = JSON.optional(Devices.audioClients()) }
         if flag(params, "include_input") {
             func count(_ type: CGEventType) -> Int { Int(CGEventSource.counterForEventType(.combinedSessionState, eventType: type)) }

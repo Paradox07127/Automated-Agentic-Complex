@@ -60,6 +60,8 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown>;
       calls.push([op, params]);
       const answer = h.answers[op];
       if (answer) return answer(params);
+      if (op === 'input.watch') return { ok: true, result: { watching: params.enabled === true } };
+      if (op === 'attention.sample') return { ok: true, result: { focus_clear: true, locked: false, secure_input: false } };
       return op === 'stream.start' ? { ok: true, result: { window_id: params.window_id, capturer_pid: 99, replaced: false } }
         : { ok: true, result: { stopped: true } };
     } },
@@ -130,7 +132,12 @@ test('table recognition requires text consent and the exact shared frame, never 
     ['ocr.recognize', { image: { format: 'jpeg', width: 4, height: 3, data: 'JPEG2' } }],
   ]);
   assert.deepEqual(h.inputs.at(-1), { session_id: 'session', mode: 'auto', phase: 'evidence', seq, token: 'one', lines: [line] });
+  h.answers['ocr.recognize'] = () => {
+    stream.sampled(sample(641));
+    return { ok: true, result: { lines: [line] } };
+  };
   read(seq, 'late');
+  await settle();
   stream.sampled(sample(641));
   await settle(5);
   assert.equal(JSON.stringify(h.inputs).includes('late'), false);
@@ -330,6 +337,7 @@ test('while a frame is in flight only the latest pending frame is uploaded next'
   const gate = Promise.withResolvers<void>();
   h.pending = gate.promise;
   for (const i of [1, 2, 3]) stream.event('stream.frame', frame(640, i));
+  await settle();
   assert.equal(h.frames.length, 1);
   gate.resolve();
   await settle(5);
@@ -343,9 +351,11 @@ test('switch, screen lock and reconnect invalidate old work even during an uploa
   h.pending = gate.promise;
   stream.event('stream.frame', frame(640, 1));
   stream.event('stream.frame', frame(640, 2));
+  await settle();
   stream.sampled(sample(641));
   assert.deepEqual(h.invalidated, [{ session_id: 'session', seq: 2 }]);
   stream.event('stream.frame', frame(641, 3));
+  await settle();
   stream.sampled(sample(641, { locked: true }));
   assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', seq: 4 });
   h.live({ ...ON, session_id: 'fresh' });
@@ -385,7 +395,7 @@ test('a capture refusal is visible to the session without forwarding native deta
   assert.equal(h.frames.length, 0);
 });
 
-test('a helper that restarts runs no stream: it is started again on the new helper', async () => {
+test('losing the helper retires a grant even if the supervisor restarts immediately', async () => {
   const { h, stream } = await streaming();
   assert.equal(stream.ownCaptureRecent(), true);
   stream.helper(false);
@@ -393,7 +403,11 @@ test('a helper that restarts runs no stream: it is started again on the new help
   assert.equal(stream.ownCaptureRecent(), false);
   stream.helper(true);
   await settle(5);
-  assert.deepEqual(h.ops(), ['stream.start', 'stream.start']);
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'end', mode: 'ask' }]);
+  assert.deepEqual(h.ops(), ['stream.start', 'stream.stop']);
+  h.live({ ...ON, session_id: 'fresh' });
+  await settle();
+  assert.equal(h.ops().at(-1), 'stream.start');
 });
 
 test('with the plug-in off nothing subscribes, calls the helper or agentd, or logs', async () => {
@@ -449,4 +463,91 @@ test('our stream is our own capture: the recording indicator does not hide her w
   } finally {
     sampler!.agentd(false);
   }
+});
+
+test('an unreadable focus retires pixels, text, and queued uploads even when the heartbeat still allows reading', async () => {
+  const { h, stream } = await streaming({ state: { ...ON, page_text: true } });
+  stream.event('stream.frame', frame(640));
+  await settle();
+  assert.ok(stream.pageSurface());
+  h.text = true;
+  h.answers['attention.sample'] = () => ({ ok: true, result: { locked: false, secure_input: false } });
+  stream.event('stream.frame', frame(640, 2));
+  stream.event('stream.frame', frame(640, 3));
+  await settle();
+  assert.deepEqual(h.frames.map(f => f.jpeg_base64), ['JPEG1']);
+  assert.equal(stream.pageSurface(), null);
+  assert.equal(h.invalidated.length, 1);
+  h.feed!({ event: 'live.read', data: JSON.stringify({ session_id: 'session', token: 'one', seq: 1 }) });
+  await settle();
+  assert.ok(!h.ops().includes('ocr.recognize'));
+  stream.stop();
+});
+
+test('a browser tab turning private before the next sample is never forwarded', async () => {
+  const { h, stream } = await streaming();
+  const front = { ...sample(641).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: 'example.com' };
+  stream.sampled(sample(641, { front }));
+  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: true, url_host: 'example.com' } });
+  stream.event('stream.frame', frame(641));
+  await settle();
+  assert.equal(h.frames.length, 0);
+  assert.equal(h.ops().at(-1), 'stream.stop');
+  stream.stop();
+});
+
+test('late frame acceptance cannot restore a timed-out or revoked view and a policy edit requires fresh consent', async () => {
+  const { h, stream } = await streaming({ state: { ...ON, page_text: true } });
+  const gate = Promise.withResolvers<void>();
+  h.pending = gate.promise;
+  stream.event('stream.frame', frame(640));
+  await settle();
+  h.feed!({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'frame_timeout' }) });
+  gate.resolve();
+  await settle();
+  assert.equal(stream.pageSurface(), null);
+  stream.event('stream.frame', frame(640, 2));
+  await settle();
+  assert.equal(stream.pageSurface()?.picture.data, 'JPEG2');
+  h.rules = parseBlacklist({ mode: 'deny', bundle_ids: ['com.example.other'] });
+  assert.equal(stream.pageSurface(), null);
+  stream.sampled(sample(640));
+  h.live(ON);
+  stream.event('stream.frame', frame(640, 3));
+  await settle();
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'end', mode: 'ask' }]);
+  assert.equal(h.frames.length, 2);
+  h.live({ ...ON, session_id: 'new' });
+  stream.event('stream.frame', frame(640, 4));
+  await settle();
+  assert.equal(h.frames.at(-1)?.session_id, 'new');
+  stream.layoutChanged();
+  assert.deepEqual(h.inputs.at(-1), { session_id: 'new', phase: 'end', mode: 'ask' });
+  stream.stop();
+});
+
+test('only the current operation is armed, before a window read and once per review even on reload', async () => {
+  const state = { ...ON, watch_input: true };
+  const { h, stream } = await streaming({ state, review: Promise.resolve({ code: 'acting', token: 'second' }) });
+  const notice = (code: string, token: string) => h.feed!({ event: 'live.notice',
+    data: JSON.stringify({ session_id: 'session', code, token }) });
+  notice('acting', 'first');
+  await settle();
+  notice('review', 'review');
+  notice('acting', 'second');
+  await settle();
+  h.state = { ...state, panel_pending: true };
+  h.reload!();
+  await settle();
+  stream.event('input.activity', { kind: 'scroll' });
+  notice('acting', 'third');
+  stream.event('input.activity', { kind: 'key' });
+  await settle();
+  const post = (phase: string, token: string) => ({ session_id: 'session', phase, mode: 'act', token });
+  assert.deepEqual(h.inputs, [post('armed', 'first'), post('armed', 'second'),
+    { session_id: 'session', phase: 'panel', mode: 'ask' }, post('interrupt', 'second'), post('interrupt', 'third')]);
+  h.live(OFF);
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch'),
+    [['input.watch', { enabled: true }], ['input.watch', { enabled: false }]]);
+  stream.stop();
 });

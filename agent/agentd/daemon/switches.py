@@ -42,6 +42,8 @@ class SwitchesMixin:
             revoked, read = self.consent.pending()
             self.sync_session_logs()  # stopped before the revoked rows go, so none comes back from a log
             if revoked:
+                if self.live is not None and {"window_text", "page_text", "screenshots", "typed_text"}.intersection(revoked):
+                    self.live.stop()
                 if self.character_agent is not None:
                     self.character_agent.cancel("context_changed")
                 if self.capture is not None:

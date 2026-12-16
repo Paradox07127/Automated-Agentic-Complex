@@ -139,7 +139,7 @@
     "attention.sample": {
       "group": "attention", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {},
-      "params_optional": {"include_titles": "bool", "include_input": "bool", "include_audio": "bool", "signals_only": "bool", "include_media": "bool"},
+      "params_optional": {"include_titles": "bool", "include_input": "bool", "include_audio": "bool", "signals_only": "bool", "include_media": "bool", "guard_focus": "bool"},
       "result": {"ts": "num", "front": "front?", "mouse_window": "window?", "idle_s": "num?", "locked": "bool",
                  "secure_input": "bool", "focus_role": "str?", "focus_native_role": "str?", "focus_window_role": "str?",
                  "focus_window_native_role": "str?", "focus_window_subrole": "str?",
@@ -147,7 +147,8 @@
                  "input_counters": "input_counters?", "input_idles": "input_idles?", "video_pids": "arr<int+>?",
                  "front_gpu_busy": "num?", "capture_indicator": "bool?",
                  "screen_mode": "enum(windowed|fullscreen|exclusive|presentation)?"},
-      "description": "screen_mode：windowed 没有全屏的东西；fullscreen 有全屏的应用（Windows 上也含系统的演示设置）；exclusive 有全屏独占的 Direct3D 程序；presentation 用户打开了 Windows 的演示模式。Windows 读 SHQueryUserNotificationState，每次都读，锁屏、屏保或会话不在控制台时为 null；它报不忙时，前台根窗口（桌面和点击穿透窗口除外）的框盖住所在显示器的整块屏幕（不只是工作区，最大化窗口不算）也报 fullscreen，与 macOS 同一读法（浏览器的全屏窗口它不报忙）。macOS 没有独占和演示模式的公开读法，只报 windowed 和 fullscreen（前台应用最前的普通窗口盖住一块屏幕），不列窗口的采样（signals_only）为 null。video_pids：macOS 是持有防显示器睡眠断言的应用；Windows 是系统媒体会话（GlobalSystemMediaTransportControlsSessionManager）里正在播放的会话所属窗口的进程，音乐也算（浏览器把每个会话都报成音乐）。Windows 上 capture_indicator 和 front.category 恒为 null：桌面复制、GDI 和未打包应用的 Windows.Graphics.Capture 录屏都不经同意，系统无处可读；应用也没有类别声明。",
+      "result_optional": {"focus_clear": "bool"},
+      "description": "guard_focus 请求只检查当前焦点的敏感标志，不读取字段值。仅当焦点可核实且非敏感时 focus_clear 为 true。screen_mode：windowed 没有全屏的东西；fullscreen 有全屏的应用（Windows 上也含系统的演示设置）；exclusive 有全屏独占的 Direct3D 程序；presentation 用户打开了 Windows 的演示模式。Windows 读 SHQueryUserNotificationState，每次都读，锁屏、屏保或会话不在控制台时为 null；它报不忙时，前台根窗口（桌面和点击穿透窗口除外）的框盖住所在显示器的整块屏幕（不只是工作区，最大化窗口不算）也报 fullscreen，与 macOS 同一读法（浏览器的全屏窗口它不报忙）。macOS 没有独占和演示模式的公开读法，只报 windowed 和 fullscreen（前台应用最前的普通窗口盖住一块屏幕），不列窗口的采样（signals_only）为 null。video_pids：macOS 是持有防显示器睡眠断言的应用；Windows 是系统媒体会话（GlobalSystemMediaTransportControlsSessionManager）里正在播放的会话所属窗口的进程，音乐也算（浏览器把每个会话都报成音乐）。Windows 上 capture_indicator 和 front.category 恒为 null：桌面复制、GDI 和未打包应用的 Windows.Graphics.Capture 录屏都不经同意，系统无处可读；应用也没有类别声明。",
       "errors": []
     },
     "presence.watch": {
@@ -343,7 +344,8 @@
       "result": {"snapshot_id": "str+", "target": "control_target", "tree": "str", "mode": "enum(full|diff)", "lines": "uint",
                  "truncated": "bool", "elements": "arr<control_element>", "focused": "str?", "selected_text": "str?",
                  "pointer": "str?"},
-      "result_optional": {"image": "image", "selection_start": "uint", "selection_length": "uint"},
+      "result_optional": {"image": "image", "selection_start": "uint", "selection_length": "uint",
+                          "ax_startup_ms": "num", "ax_tree_ms": "num", "image_sensitive": "bool"},
       "errors": ["permission_denied", "window_gone", "ax_timeout", "too_large", "secure_input"]
     },
     "control.act": {
@@ -484,13 +486,15 @@
       "platforms": ["macos", "windows"], "after": ["stream.start"],
       "description": "One Annex B H.264 key frame with its own parameter sets. Geometry, sequence and capture time follow stream.frame. May replace any older access unit.",
       "data": {"seq": "int+", "window_id": "int+", "width": "int+", "height": "int+", "bounds": "rect", "captured_at": "num",
-               "change_ratio": "num", "avc": "b64"}
+               "change_ratio": "num", "avc": "b64"},
+      "data_optional": {"capture_ms": "num"}
     },
     "stream.frame": {
       "platforms": ["macos", "windows"], "after": ["stream.start"],
       "description": "seq rises across the helper's streams; bounds is the window's as windows.list gives it when the frame was sent; captured_at wall-clock seconds; change_ratio the share of grid cells that moved from the last frame sent, 1 for a target's first.",
       "data": {"seq": "int+", "window_id": "int+", "width": "int+", "height": "int+", "bounds": "rect", "captured_at": "num",
-               "change_ratio": "num", "jpeg": "b64", "downscaled": "bool"}
+               "change_ratio": "num", "jpeg": "b64", "downscaled": "bool"},
+      "data_optional": {"capture_ms": "num"}
     },
     "stream.ended": {
       "platforms": ["macos", "windows"], "after": ["stream.start"],

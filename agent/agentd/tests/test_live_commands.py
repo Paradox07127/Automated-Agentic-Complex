@@ -14,7 +14,7 @@ from live import provider
 from live.commands import Command, Lines
 from live.desktop import Refused, insertion_verified, literal, resolve
 from live.session import LiveSessions
-from test_live_session import ScriptedSession
+from test_live_session import ScriptedSession, arm
 from tool_gateway.gateway import ToolGateway
 
 BOUNDS = dict(x=-800, y=45, width=800, height=520)
@@ -111,6 +111,7 @@ class StreamParsing(unittest.TestCase):
 class DesktopStream(unittest.TestCase):
     def setUp(self):
         self.events, self.dispatches, self.calls, self.order = [], [], [], []
+        self.monitor = True
         self.state = "未提交"
         self.actions = {"1": "保存草稿", "2": "发送", "3": "审核"}
         self.guide = Guide(self.publish)
@@ -143,6 +144,8 @@ class DesktopStream(unittest.TestCase):
 
     def publish(self, name, data):
         self.events.append((name, data))
+        if self.monitor:
+            arm(self.live, name, data)
 
     def call(self, method, args, **kwargs):
         self.calls.append((method, args))
@@ -606,6 +609,7 @@ class DesktopStream(unittest.TestCase):
         if code not in ("manual", "review"):
             return find()
         self.assertNotIn("label", find())
+        self.assertNotIn("token", find())
         self.assertTrue(self.live.state()["panel_pending"])
         result = self.live.input(dict(session_id=self.session, phase="panel", mode="ask"), None)
         self.assertEqual(result[1]["code"], code)
@@ -764,7 +768,7 @@ class DesktopStream(unittest.TestCase):
         self.request("点击发送")
         self.emit("click", "发送")
         self.assertTrue(support.wait_for(lambda: any(d.get("code")=="review" for _,d in self.events)))
-        review = next(d for _,d in self.events if d.get("code")=="review")
+        review = self.notice("review")
         self.assertFalse(self.dispatches)
         confirm = dict(phase="confirm", session_id=self.session, mode="act", token="old")
         self.assertEqual(self.live.input(confirm, None)[0], 409)

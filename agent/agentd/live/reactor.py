@@ -26,11 +26,15 @@ class Reactor:
         self._language = language if language in MIN_CLAUSE else "zh"
         self._line = None  # line_id of the reply going out now
         self._relay = self._utterance = self._splitter = None  # of that reply
+        self._journal = self._first_clause = None
         self._spoken = None  # (relay, utterance_id) of the last reply voiced
         self._pending = {}  # pen marks awaiting their spoken clause
         self._cued = {}  # speech_id -> marks, released on the renderer's playback receipt
         self._listening = self._prepared = None
         self._startless = False  # an arrow without its start was dropped and logged
+
+    def bind(self, journal):
+        self._journal, self._first_clause = journal, None
 
     def listen(self, frame, current):
         if frame and frame["pid"] and frame["window_id"]:
@@ -65,7 +69,7 @@ class Reactor:
             return False
         self._begin(relay)
         self._send(text, False)
-        relay.add_clause(self._utterance, text, prepared=ready)
+        self._first_clause = relay.add_clause(self._utterance, text, prepared=ready)
         return True
 
     def rest(self):
@@ -111,6 +115,8 @@ class Reactor:
         """Lead with her gaze and a point, without waiting for locomotion or animation."""
         bounds = frame.get("focus") or frame["bounds"]
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
+        if self._journal:
+            self._journal.elapsed("submit_to_point")
         for key in ("press", "motion", "confirmed"):
             self._guide.unmark(self, ("action", key))
         # On the shared desktop the label is already on the control. Keep its local text off the drawing canvas.
@@ -196,8 +202,10 @@ class Reactor:
             self.mark(mark, frame)
         self._pending.clear()
 
-    def reached(self, speech_id):
+    def reached(self, speech_id, started=True):
         """Use audible playback, not synthesis time, as the start of an emphasized stroke."""
+        if self._journal and self._first_clause and speech_id == self._first_clause:
+            self._journal.heard(started)
         for mark, frame in self._cued.pop(speech_id, {}).values():
             self.mark(mark, frame)
 
@@ -286,6 +294,7 @@ class Reactor:
 
     def close(self, cut, *, keep_notes=False):
         """The session ended: its marks go, and cut, what she still has to say of it too."""
+        self.bind(None)
         self.rest()
         if cut:
             self.interrupt()
@@ -297,6 +306,8 @@ class Reactor:
         if self._utterance is not None:
             for clause in clauses:
                 sid = self._relay.add_clause(self._utterance, clause)
+                if sid and not self._first_clause:
+                    self._first_clause = sid
                 if sid and self._pending:
                     self._cued[sid], self._pending = self._pending, {}
 

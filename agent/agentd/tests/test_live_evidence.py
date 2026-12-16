@@ -160,6 +160,37 @@ class ConsentAndEffects(unittest.TestCase):
         for value in ("绝密样稿", "只在界面显示", "unexpected-secret", "hidden"):
             self.assertNotIn(value, str(events))
 
+    def test_review_denial_and_verified_input_have_separate_bounded_timing_summaries(self):
+        s = self.fixture()
+        events = []
+        s.live.trace = lambda kind, tid, status, attrs: events.append((tid, status, attrs))
+        def sample(*args, **kwargs):
+            return {**s.call(*args, **kwargs), "ax_startup_ms": 18.45, "ax_tree_ms": 4.3, "arbitrary": "must remain private"}
+        s.client.call = sample
+        s.request("点击发送")
+        s.emit("click", "发送")
+        token = s.notice("review")["token"]
+        s.live.input(dict(session_id=s.session, phase="decline", token=token, mode="act"), None)
+        s.done()
+        s.events.clear()
+        s.after = lambda _: dict(verified=True)
+        s.request("点击审核")
+        s.emit("click", "审核")
+        s.done()
+        refused, verified = [e for e in events if e[2]["stage"] == "end"]
+        self.assertNotEqual(refused[0], verified[0])
+        self.assertEqual(refused[2]["dispatched"], 0)
+        self.assertIn("review_wait", refused[2]["timings_ms"])
+        self.assertNotIn("review_wait", verified[2]["timings_ms"])
+        self.assertEqual((verified[2]["dispatched"], verified[2]["verified"]), (1, 1))
+        durations = verified[2]["timings_ms"]
+        self.assertEqual(durations["ax_startup"], 18.45)
+        self.assertEqual(durations["ax_tree"], 4.3)
+        self.assertTrue(set(("native_observe", "submit_to_point", "submit_to_first_action",
+                             "action_to_readback", "submit_to_verified")) <= durations.keys())
+        self.assertNotIn("must remain private", str(events))
+        self.assertNotIn("点击审核", str(events))
+
     def test_missing_range_stops_before_a_paid_request_and_long_guidance_stays_readable(self):
         s = self.fixture()
         s.request("请把选中内容替换为「介绍」", "auto")
@@ -209,6 +240,28 @@ class ConsentAndEffects(unittest.TestCase):
         catalog = base + [["workspace.lens", "boolean", "lens uses `panel.opacity`", []],
                           ["panel.opacity", "number", "Transparency", []]]
         self.assertIn("panel.opacity", editor.candidates(catalog, "enable lens"))
+
+    def test_approval_does_not_carry_input_authority_to_the_editor_after_takeover(self):
+        s = self.fixture()
+        with patch("live.editor.supported", return_value=True), patch("live.editor.Settings") as service:
+            service.return_value.context.return_value = "Use a registered field."
+            service.return_value.entries = {"ui.density": "type"}
+            service.return_value.plan.return_value = "ui.density  2 → 3"
+            s.request("请修改 VS Code 用户设置并保存", "auto")
+            s.emit("settings", {"ui.density": 3})
+            s.provider.emit(provider.Say("", True, 1, s.revision))
+            pending = s.notice("review")
+            s.monitor = False
+            s.events.clear()
+            def post(phase, token):
+                return s.live.input(dict(mode="act", session_id=s.session, token=token, phase=phase), None)[0]
+            self.assertEqual(post("confirm", pending["token"]), 200)
+            token = s.notice("acting")["token"]
+            self.assertEqual(post("interrupt", token), 200)
+            self.assertEqual(post("armed", token), 409)
+            self.assertEqual(post("confirm", pending["token"]), 409)
+            self.assertFalse(s.dispatches)
+            service.return_value.apply.assert_not_called()
 
     def test_unregistered_setting_or_decline_is_never_applied(self):
         s = self.fixture()

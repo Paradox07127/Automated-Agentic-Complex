@@ -724,16 +724,23 @@ json::Value input_idles() {
 
 }  // namespace
 
-bool focus_password(DWORD front) {
-    auto password = std::make_shared<bool>(false);
-    auto work = [password, front](IUIAutomation* automation) {
+// A live picture requires a positive UIA result. The ordinary attention counter keeps its
+// original IsPassword semantics. No element value or identifier leaves the helper.
+static bool focus_blocked(DWORD front, bool guard) {
+    auto password = std::make_shared<bool>(guard);
+    auto work = [password, front, guard](IUIAutomation* automation) {
         uia::Reads reads;
         reads.pid = front;
         uia::ComPtr<IUIAutomationElement> element = uia::focused(automation, 0, reads);
-        *password = element && uia::info(element.Get()).password;
+        if (!element || reads.timed_out) return;
+        const auto info = uia::info(element.Get());
+        *password = guard ? !info.type || !info.pid || info.pid != front || info.secure : info.password;
     };
-    return uia::available() && !(front && uia::skipped(front)) && uia::call(uia::kSampleMs, 0, work) && *password;
+    if (!uia::available() || (front && uia::skipped(front)) || !uia::call(uia::kSampleMs, 0, work)) return guard;
+    return *password;
 }
+
+bool focus_password(DWORD front) { return focus_blocked(front, false); }
 
 bool keyboard_watched() { return g_counting; }
 
@@ -772,7 +779,10 @@ Outcome attention_sample(const json::Value& params) {
     result.set("mouse_window", signals_only ? json::null() : mouse_window(windows, titles, apps));
     result.set("idle_s", idle_seconds());
     result.set("locked", json::boolean(session_locked()));
-    result.set("secure_input", json::boolean(focus_password(pid)));
+    const bool guard = flag(params, "guard_focus");
+    const bool secure = focus_blocked(pid, guard);
+    result.set("secure_input", json::boolean(secure));
+    if (guard) result.set("focus_clear", json::boolean(!secure));
     if (signals_only) {
         for (const char* key : {"focus_role", "focus_native_role", "focus_window_role",
                                 "focus_window_native_role", "focus_window_subrole"}) result.set(key, json::null());

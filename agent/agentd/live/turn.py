@@ -80,6 +80,9 @@ _MESSAGES = {
     "format": ("选中部分的格式已经核对好了。", "I verified the formatting on your selection.", "選択範囲の書式を確認しました。"),
     "save_sent": ("已核对修改内容，保存结果还需确认。", "I verified the edit. Saving is still unconfirmed.", "変更は確認しました。保存結果は未確認です。"),
     "shown": ("位置已经标出来了。", "I marked the location.", "場所を示しました。"),
+    "input_monitor_unavailable": ("没能确认键鼠接管权限，我先停下了。请检查系统的输入监控权限。",
+                                  "I stopped because I couldn't detect your input. Check input monitoring permissions.",
+                                  "操作の引き継ぎを確認できないため停止しました。入力監視の権限を確認してください。"),
     "user_paused": ("你接手了，我先停在这儿。", "I'll leave it to you.", "ここでお任せします。"),
     "computer_use_off": ("请先在设置里开启电脑操作。", "Turn on computer control in Settings first.", "設定でパソコン操作をオンにしてください。"),
     "browser_driver_required": ("这个网页需要浏览器连接，我可以先指给你看。", "This page needs a browser connection. I can point things out.", "ブラウザー接続が必要です。場所は案内できます。"),
@@ -117,6 +120,7 @@ class Turn:
                 re.search(r"选区|选中|选段|选择的|選択|題名|\b(?:selected|selection|highlighted)\b", outside(goal), re.I) and \
                 not re.search(r"点击|另存为|保存为|全选|\b(?:click|select all|save as|submit|send)\b", outside(goal), re.I):
             self.context = "selection"
+        self.read_started = None
         self.read_done = threading.Event()
         self.read_id = secrets.token_hex(12)
         self.lines = []
@@ -124,19 +128,22 @@ class Turn:
         self.browser = None
         self.browser_done = threading.Event()
         self.issued = False
-        self.browser_ok = None
+        self.browser_ok = self.browser_sent = None
         self.browser_changed = False
         if destination and destination.kind == "browser" and live.browser:
             identity, observed = live.browser
             if owner._clock() - observed < 2:
                 self.browser = identity
-        self.voice = mode == "act" and (goal is None or spoken)
+        self.voice_input = goal is None
+        self.voice = mode == "act" and (self.voice_input or spoken)
         self._anchor = live.voice_anchor if self.voice else None
         self.revision = live.revision
         self.frame = frame
         self.first_seq = live.last[0] if live.last else None
-        self.started = time.monotonic()
+        self.started = self.journal.started
         self.cancelled = threading.Event()
+        self.monitored = threading.Event()
+        self.monitor_ready = False
         self.transcribed = threading.Event()
         self.reviewed = threading.Event()
         self.practice = None
@@ -170,9 +177,11 @@ class Turn:
         return self.live.turn is self and not self.cancelled.is_set() and not self.live.done.is_set() and \
             self.owner.enabled() and not self.owner._paused()
 
-    def cancel(self):
-        self.journal.step("end", "cancelled", reason="revoked", dispatched=sum(r.get("sent") is True for r in self.receipts))
+    def cancel(self, reason="revoked"):
+        self.journal.step("end", "cancelled", reason=reason, dispatched=sum(r.get("sent") is True for r in self.receipts),
+                          verified=sum(r.get("verified") is True for r in self.receipts))
         self.cancelled.set()
+        self.monitored.set()
         self.read_done.set()
         self.transcribed.set()
         self.reviewed.set()
@@ -201,7 +210,7 @@ class Turn:
         except queue.Full:
             # The event reader holds the session lock. Release the active turn as well as the worker.
             if self.live.turn is self:
-                self.owner._interrupt(self.live)
+                self.owner._interrupt(self.live, reason="queue_full")
                 self.owner._notice(self.live, "interrupted")
 
     def _show(self, callback):
@@ -215,6 +224,8 @@ class Turn:
         self._show(lambda r: r.say(Say(text, final, self.live.high_water, self.revision)))
 
     def _record(self, entry, **values):
+        if values.get("verified") and not entry.get("verified"):
+            self.journal.elapsed("submit_to_verified")
         entry.update(values)
         self.journal.step("receipt", **{key: entry[key] for key in ("op", "sent", "verified", "reason") if key in entry})
         self.live.session.feedback(self.revision, [dict(e) for e in self.receipts])
@@ -240,7 +251,7 @@ class Turn:
             label = title + "\n" + label
         self._approve(label, editable)
         self.desktop.close()
-        self.desktop = Desktop(self.owner._controller(), frame, self.current)
+        self.desktop = Desktop(self.owner._controller(), frame, self.current, journal=self.journal)
         self.desktop.acquire()
         after = self.desktop.view
         if before["target"] != after["target"] or before["tree"] != after["tree"] or not same_edit(before, after) or \
@@ -267,10 +278,25 @@ class Turn:
             self.review_text = editable
             self.approved = False
             self.reviewed.clear()
+            self.monitor_ready = False
+            self.monitored.clear()
+            self.journal.reviewing = time.monotonic()
             self.owner._notice(self.live, "review", token=self.review_id, label=label,
                                **({"proposal": editable} if editable is not None else {}))
-        if not self.reviewed.wait(45) or not self.approved or not self.current():
-            raise Refused("declined")
+        try:
+            if not self.reviewed.wait(45) or not self.approved or not self.current():
+                raise Refused("declined")
+        finally:
+            self.journal.reviewed()
+        self._wait_for_monitor()
+
+    def _wait_for_monitor(self):
+        # The host must be listening for physical takeover even on routes that never observe an AX window.
+        self.monitored.wait(3)
+        if not self.current() or not plugins.on("computer_use"):
+            raise Refused("interrupted")
+        if not self.monitor_ready:
+            raise Refused("input_monitor_unavailable")
 
     def _handoff(self):
         if self.mode != "act" or self.receipts:
@@ -318,7 +344,7 @@ class Turn:
         if not source or not frame.get("focus") or self.sent:
             raise Refused("source")
         previous = draft_field(self.desktop.view)
-        left = Desktop(self.owner._controller(), source, self.current, read_only=True)
+        left = Desktop(self.owner._controller(), source, self.current, read_only=True, journal=self.journal)
         try:
             left.acquire()
             title = window_title(left.view)
@@ -672,7 +698,7 @@ class Turn:
                 raise Refused("outside_target")
 
     def _prepare(self, optional=False):
-        self.desktop = Desktop(self.owner._controller(), self.frame, self.current, read_only=optional)
+        self.desktop = Desktop(self.owner._controller(), self.frame, self.current, read_only=optional, journal=self.journal)
         try:
             self.desktop.acquire()
             self._initial = self.desktop.view
@@ -741,8 +767,7 @@ class Turn:
             if self.browser_ok is None:
                 raise Refused("unconfirmed" if self.issued else "browser_driver_required")
             verified = value in ("up", "down") or self.browser_changed
-            self.receipts.append(dict(op=value, sent=True, verified=verified, actor="assistant",
-                                      reason="browser_readback" if verified else "dispatched"))
+            self._record(self.receipts[-1], verified=verified, reason="browser_readback" if verified else "dispatched")
             self.journal.step("navigation", "ok" if verified else "unknown", op=value, verified=verified)
             self.result = "browser_verified" if verified else kind
             return
@@ -773,13 +798,17 @@ class Turn:
                 raise Refused("interrupted")
             if website and self.owner.allow_browser() and (inspect or kind == "website"):
                 self.landing = sites.Landing(target, self.live.browser, inspect=inspect)
+            self.journal.elapsed("submit_to_first_action")
+            receipt = dict(op=kind, sent=None, verified=False, actor=None, reason="pending")
+            self.receipts.append(receipt)
+            start = time.monotonic()
             launch(target, website=website)
+            self.journal.elapsed("action_to_readback", start)
         except (OSError, ValueError, subprocess.SubprocessError):
             raise Refused("launch_failed") from None
         # Acceptance by the OS is not proof of a loaded page. Never repeat an uncertain dispatch.
         self.live.timings.count(launches=1)
-        receipt = dict(op=kind, sent=True, verified=False, actor="assistant")
-        self.receipts.append(receipt)
+        self._record(receipt, sent=True, actor="assistant", reason="dispatched")
         self.result = kind
         pending = self.landing
         if pending:
@@ -792,7 +821,7 @@ class Turn:
                 if not self.current():
                     raise Refused("interrupted")
                 if pending.loaded and self.owner.allow_browser():
-                    receipt.update(verified=True, reason="browser_readback")
+                    self._record(receipt, verified=True, reason="browser_readback")
                     self.result = "page_loaded"
             finally:
                 self.landing = None
@@ -830,6 +859,7 @@ class Turn:
 
     def _table(self):
         if self._can_read():
+            self.read_started = time.monotonic()
             self.owner._publish("live.read", dict(session_id=self.live.session_id, seq=self.first_seq, token=self.read_id))
             self._prepare(optional=True)
             self.read_done.wait(4)
@@ -947,12 +977,18 @@ class Turn:
         if self.mode == "act":
             if not plugins.on("computer_use"):
                 raise Refused("computer_use_off")
+            self._wait_for_monitor()
             if self.destination:
                 self._open()
                 return
             if background_request(self.goal):
                 self._handoff()
                 return
+            if self.goal is not None and not self.context and not copies_title(self.goal) and not self.voice_input:
+                with self.owner._lock:
+                    if not self.current():
+                        raise Refused("interrupted")
+                    self.live.session.text(self.goal, self.mode)
             self._prepare()
             if copies_title(self.goal):
                 # Local source and destination checks supply the value, never an OCR guess or model text.

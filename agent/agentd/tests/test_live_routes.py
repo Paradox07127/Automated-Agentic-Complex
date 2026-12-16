@@ -106,8 +106,11 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertTrue(self.server.live.state()["receiving"])
         refused = {"seq": 2, "session_id": new, "error": "permission_denied"}
         self.assertTrue(self.request("POST", "/live/invalidate", refused)[1]["ok"])
-        self.assertEqual(self.request("GET", "/live/state")[1]["capture_error"], "permission_denied")
-        self.assertTrue(self.request("POST", "/live/frame", frame_body(3, session_id=new))[1]["taken"])
+        self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "permission_denied")
+        self.assertTrue(self.opened[-1].closed.is_set())
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(3, session_id=new))[0], 409)
+        fresh = self.request("POST", "/live/start")[1]["session_id"]
+        self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=fresh, capture_ms=3.2))[1]["taken"])
         self.assertNotIn("capture_error", self.server.live.state())
         self.assertEqual(self.request("POST", "/live/stop"), (200, {"stopped": True}))
         self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "stopped")

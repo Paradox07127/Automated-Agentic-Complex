@@ -101,6 +101,11 @@ class FakeRelay:
         return self.playing
 
 
+def arm(live, event, data):
+    if event == "live.notice" and data["code"] == "acting":
+        return live.input(dict(session_id=data["session_id"], mode="act", phase="armed", token=data["token"]), None)
+
+
 class LiveSessionTest(unittest.TestCase):
     def setUp(self):
         self.now, self.paused, self.events, self.opened = 100.0, False, [], []
@@ -109,7 +114,14 @@ class LiveSessionTest(unittest.TestCase):
         registered = patch.dict(provider.PROVIDERS, {"scripted": self.open})
         registered.start()
         self.addCleanup(registered.stop)
-        self.live = LiveSessions(self.guide, lambda event, data: self.events.append((event, data)),
+        self.monitor = True
+
+        def publish(event, data):
+            self.events.append((event, data))
+            if self.monitor:
+                arm(self.live, event, data)
+
+        self.live = LiveSessions(self.guide, publish,
                                  enabled=lambda: True, paused=lambda: self.paused, provider=lambda: "scripted",
                                  language=lambda: "zh-Hans", voice=lambda: self.relay, clock=lambda: self.now)
         self.assertEqual(self.live.start()[0], 200)
@@ -199,6 +211,24 @@ class LiveSessionTest(unittest.TestCase):
         self.ask("先停笔")
         self.live.reached("s3")
         self.assertEqual(self.shown(), [])
+
+    def test_only_the_first_matching_renderer_receipt_attributes_playback_to_its_request(self):
+        from live.commands import Command
+        events = []
+        self.live.trace = lambda kind, tid, status, attrs: events.append((tid, status, attrs))
+        self.frame(1)
+        self.ask("说一下这里的内容")
+        self.session.emit(Command("say", ("看这里的文字。",), 1, 1))
+        self.session.emit(Say("", True, 1, 1))
+        self.assertTrue(support.wait_for(lambda: any(e[2]["stage"] == "end" for e in events)))
+        end, = [e for e in events if e[2]["stage"] == "end"]
+        self.assertNotIn("submit_to_playback", end[2]["timings_ms"])
+        self.live.reached("unrelated")
+        self.live.reached("s2", started=False)
+        self.live.reached("s2")
+        receipt, = [e for e in events if e[2]["stage"] == "playback"]
+        self.assertEqual(receipt[:2], (end[0], "failed"))
+        self.assertGreaterEqual(receipt[2]["elapsed_ms"], end[2]["elapsed_ms"])
 
     def test_note_and_multistroke_sketch_follow_speech_and_expire_with_the_view(self):
         from live.commands import Lines
@@ -353,6 +383,28 @@ class LiveSessionTest(unittest.TestCase):
             self.ask("打开 " + value, "auto")
             self.assertEqual(self.session.mode, "ask")
         self.assertEqual(launch.call_count, 1)
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_missing_watch_and_physical_takeover_prevent_local_and_browser_routes(self, launch):
+        self.monitor = False
+        self.ask("打开 https://example.org/", "auto")
+        def reply(phase, token):
+            return self.live.input(dict(session_id=self.live.state()["session_id"], mode="act", phase=phase, token=token), None)[0]
+        first = self.live._live.turn.input_id
+        self.assertEqual(reply("unwatched", first), 200)
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        launch.assert_not_called()
+        page = ("client", 5, "doc", 1, "example.org")
+        self.live.browser_step(page, None, False)
+        self.ask("刷新网页", "auto")
+        second = self.live._live.turn.input_id
+        self.assertNotIn("ticket", self.live.browser_step(page, None, False))
+        self.assertEqual(reply("armed", first), 409)
+        self.assertEqual(reply("interrupt", second), 200)
+        self.assertEqual(reply("armed", second), 409)
+        self.assertNotIn("ticket", self.live.browser_step(page, None, False))
+        launch.assert_not_called()
 
     def test_ask_only_never_interprets_a_phrase_as_an_action(self):
         self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)

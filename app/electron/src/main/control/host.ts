@@ -362,9 +362,12 @@ export class ControlHost {
     const previous = params.fresh === true ? undefined : this.previousSnapshot(session, target, text);
     // An app just launched may not answer AX yet (the helper's `ax_timeout`): it is read once more.
     const begin = this.inputRevision;
+    let retryWait: number | undefined;
     let result = await this.read(session, target, text, image, previous, signal, params.streaming === true).catch(async (e: unknown) => {
       if (!(e instanceof ControlError && e.helperCode === 'ax_timeout')) throw e;
+      const retry = performance.now();
       await this.ports.sleep(AX_RETRY_MS, signal);
+      retryWait = performance.now() - retry;
       return this.read(session, target, text, image, previous, signal, params.streaming === true);
     });
     if (params.streaming === true && inputs !== null) {
@@ -377,6 +380,7 @@ export class ControlHost {
       if (inputs !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
     }
     this.publish('ready', i18n.t('appMain:control.observed', { count: (result.elements as unknown[]).length }));
+    if (params.streaming === true && retryWait !== undefined) result.ax_retry_wait_ms = retryWait;
     return { ...result, user_inputs: inputs };
   }
 
@@ -394,6 +398,9 @@ export class ControlHost {
     if ((crop || streaming) && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     await this.require('read', session, target);
     throwIfAborted(signal);
+    // A shared crop must pass the native control walk too. A partial or unknown tree
+    // cannot vouch for the image, even when control.observe did not capture it itself.
+    if (image && r.image_sensitive !== false) throw new ControlError('secure_input', 'secureInput');
     const snapshotId = typeof r.snapshot_id === 'string' ? r.snapshot_id : '';
     if (snapshotId === '') throw new ControlError('native_error', 'toolFailed');
     this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
@@ -403,6 +410,11 @@ export class ControlHost {
     const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
+    if (streaming) {
+      for (const field of ['ax_startup_ms', 'ax_tree_ms']) {
+        if (typeof r[field] === 'number' && Number.isFinite(r[field])) result[field] = r[field];
+      }
+    }
     if (text && streaming && Number.isSafeInteger(r.selection_start) && Number.isSafeInteger(r.selection_length)) {
       result.selection_start = r.selection_start;
       result.selection_length = r.selection_length;

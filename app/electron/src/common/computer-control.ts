@@ -399,7 +399,7 @@ export type ControlReadState = Extract<ReadState, { purpose: 'control' }>;
 
 /** The screen as `attention.sample` gives it; a helper that does not answer counts as secure input. */
 export function controlScreen(r: HelperAnswer): { secureInput: boolean; locked: boolean } {
-  return { secureInput: !r.ok || r.result.secure_input === true, locked: r.ok && r.result.locked === true };
+  return { secureInput: !r.ok || r.result.secure_input !== false || typeof r.result.locked !== 'boolean', locked: r.ok && r.result.locked === true };
 }
 
 /** readGate for reading `app`'s window titled `title`, as the refusal agentd is given. `title` is the window's CG title,
