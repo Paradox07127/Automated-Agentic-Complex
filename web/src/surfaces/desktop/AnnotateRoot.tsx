@@ -172,21 +172,33 @@ function brush(line: Point[], w: number[], dry: number, rand: Rand, at = 0, span
 
 /** One hand-drawn loop round `r`, from its upper left, clockwise and a little past its start, which it passes outside, never
  *  nearer than `clear` to `r`. A box's is a superellipse just round `r`, a slightly tilted one on a squarish `r`; a ring's an
- *  oval round `r`'s middle: the points at one distance from `r` shrunk by its shorter half, as far out as its corners. */
+ *  oval whose axes enclose the control's padded corners. */
 function loop(r: Rect, rand: Rand, ring: boolean, w: number, past: number): Stroke[] {
-  const c = center(r), clear = INK_PAD + w * 0.9, s = Math.min(r.width, r.height) / 2;
+  const c = center(r);
+  // A broad ellipse over a short line can sweep through the previous row.
+  // Round the circumscribed corners without spending a diagonal margin above the text.
+  const clear = ring ? w * 0.94 + 1 : INK_PAD + w * 0.9;
   const A = r.width / 2 + clear + 1 + rand() * 3, B = r.height / 2 + clear + 1 + rand() * 3;
   const tilt = ((rand() - 0.5) * 0.2 * Math.min(r.width, r.height)) / Math.max(r.width, r.height);
-  const core = { x: r.x + s, y: r.y + s, width: r.width - 2 * s, height: r.height - 2 * s }, round = s * Math.SQRT2 + clear + rand() * 3;
   const outline = (a: number) => {
-    if (ring) return reach(core, Math.cos(a), Math.sin(a), round);
     const ex = Math.abs(Math.cos(a - tilt)) / A, ey = Math.abs(Math.sin(a - tilt)) / B;
     return 1 / Math.pow(Math.pow(ex, 5) + Math.pow(ey, 5), 1 / 5);
   };
   const start = -2.4 + rand() * 0.5, sweep = 2 * Math.PI + past, wob = wave(rand), drift = wave(rand), swell = wave(rand), grain = wave(rand);
   const steps = Math.round(clamp((Math.PI * (A + B) * sweep) / (2 * Math.PI) / 2.5, 60, 520));
+  // Sample the oval by its parameter, not by rays from the centre: a long row
+  // otherwise gets just a handful of vertices around each turn.
+  const aspect = (A - B) / (A + B), exponent = 2 + Math.abs(aspect);
+  const share = 0.5 - 0.24 * aspect;
+  const axis = (v: number, radius: number, weight: number) =>
+    Math.sign(v) * radius * Math.pow(v * v / weight, 1 / exponent);
   const line = keepOff(Array.from({ length: steps + 1 }, (_, i) => {
     const t = i / steps, a = start + sweep * t, ux = Math.cos(a), uy = Math.sin(a);
+    if (ring) {
+      const flutter = 1.15 * wob(3 * a) + 0.45 * drift(9 * t) + w * 0.4 * smooth(0.75, 1, t);
+      return { x: c.x + axis(ux, r.width / 2 + clear, share) + flutter * ux,
+        y: c.y + axis(uy, r.height / 2 + clear, 1 - share) + flutter * uy };
+    }
     const rho = Math.max(outline(a) * (1 + 0.025 * wob(a * 1.3)), reach(r, ux, uy, clear)) + (1 + drift(t * 9)) * 1.2 + w * smooth(0.6, 1, t);
     return { x: c.x + ux * rho, y: c.y + uy * rho };
   }), r, clear);
@@ -277,6 +289,8 @@ function BrushPass({ line, band, duration, delay, color, mask, pen }: {
   const d = poly(line, false);
   useLayoutEffect(() => {
     const path = guide.current!, tip = nib.current!;
+    path.style.strokeDashoffset = '1';
+    tip.style.opacity = '0';
     // Integrate distance and turning cost on the actual polyline without synchronous SVG layout.
     const distances = [0], clock = [0];
     let previous = 0;

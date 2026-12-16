@@ -200,31 +200,22 @@ class Guide:
                     mark["fading"] = True
             self._send()
 
-        def release():
-            with self._lock:
-                self._marks = [m for m in self._marks if m["n"] not in ids]
-                self._forget_removed_mark()
-            self._tell()
-
-        def later(seconds, callback):
-            timer = self._timer_factory(seconds, callback)
-            timer.daemon = True
-            timer.start()
+            # A cold overlay may need to load before it can paint. Its own animation
+            # fades the mark after drawing. Hold the target until the unit can press.
+            pressing = self._pointed_mark in ids and self._target and self._target.get("act")
 
         def expire():
             with self._lock:
-                stale = [m for m in self._marks if m["n"] in ids]
-                if not stale:
+                kept = [m for m in self._marks if m["n"] not in ids]
+                if len(kept) == len(self._marks):
                     return
-                for mark in stale:
-                    mark["hidden"] = True
+                self._marks = kept
                 self._send()
-                flying = self._pointed_mark in ids and self._target and self._target.get("act")
-            if flying:
-                later(2.0, release)
-            else:
-                release()
-        later(1.15, expire)
+                self._forget_removed_mark()
+            self._tell()
+        timer = self._timer_factory(2.6 if pressing else 1.65, expire)
+        timer.daemon = True
+        timer.start()
 
     def _forget_removed_mark(self):
         if self._pointed_mark is not None and not any(m["n"] == self._pointed_mark for m in self._marks):
@@ -513,7 +504,7 @@ class Guide:
                     **({"breaks": list(m["breaks"])} if m["breaks"] else {}),
                     **({"angles": list(m["angles"])} if m["angles"] else {}),
                     **({"fading": True} if m.get("fading") else {}),
-                    **({"from": dict(m["start"])} if m["start"] else {})} for m in self._marks if not m.get("hidden")]
+                    **({"from": dict(m["start"])} if m["start"] else {})} for m in self._marks]
         style = self._style()
         self._publish("annotations", {"annotations": listed, **({"style": style} if style else {})})
 

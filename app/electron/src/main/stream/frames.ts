@@ -41,7 +41,8 @@ interface Snapshot {
   windows: ReturnType<typeof decodeWindows>;
   source: DesktopFrame['left'];
 }
-async function snapshot(p: Ports, retained: DesktopFrame['target'] = null): Promise<Snapshot> {
+async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retryCanvas = true): Promise<Snapshot> {
+  const canvas = p.drawing?.();
   const [list, signals] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),
     p.helper.request('attention.sample', { signals_only: true, include_media: false }),
@@ -53,6 +54,9 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null): Prom
   const listed = decodeWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
   const drawing = p.drawing?.(), surface = p.avatar?.(), own = p.ownPids();
+  // Closing the click overlay can race the window list. Never exempt a stale window id,
+  // and never use that mismatched list to decide that the left document disappeared.
+  if (retryCanvas && canvas !== drawing) return snapshot(p, retained, false);
   const avatar = surface && own.includes(surface.pid) && surface.bounds.width > 0 && surface.bounds.height > 0 &&
     Object.values(surface.bounds).every(Number.isFinite) &&
     listed.some(w => w.pid === surface.pid && w.windowId === surface.windowId && overlaps(w.bounds, surface.bounds))
@@ -180,6 +184,19 @@ export class FrameHub {
       this.desktop = { tiles, fps, epoch };
       await this.sync();
       let last = '', covered = '', force = true, active = tiles[0];
+      let canvas = this.p.drawing?.();
+      const desktopSnapshot = async () => {
+        const view = await snapshot(this.p, this.focus);
+        const previous = canvas;
+        canvas = this.p.drawing?.();
+        // The compositor can list the old surface after destroy(). Discard that list and
+        // sample again next frame. An old id never grants a window permission to be captured.
+        if (previous && canvas !== previous && view.windows.some(w => w.pid === process.pid && w.windowId === previous)) {
+          await new Promise(resolve => setTimeout(resolve, Math.ceil(1000 / fps)));
+          if (current()) return snapshot(this.p, this.focus);
+        }
+        return view;
+      };
       const tick = async () => {
         if (!current()) return;
         const start = Date.now();
@@ -188,7 +205,7 @@ export class FrameHub {
           active = tiles.find(t => t.bounds.x === screen.x && t.bounds.y === screen.y) ?? active;
         }
         const ordered = [active, ...tiles.filter(t => t !== active)];
-        const before = await snapshot(this.p, this.focus);
+        const before = await desktopSnapshot();
         if (!current()) return;
         const key = viewKey(active.id, before), masks = JSON.stringify(before.masks);
         if (last && key !== last) {
@@ -200,7 +217,7 @@ export class FrameHub {
           side, video, generation: epoch, purpose: 'desktop', force: force || key !== last || masks !== covered });
         if (!current()) return;
         if (picture) {
-          const after = await snapshot(this.p, this.focus);
+          const after = await desktopSnapshot();
           if (!current()) return;
           const cursor = this.p.cursorScreen();
           if (key !== viewKey(active.id, after) || this.p.paused() || (!this.p.panelFocused() &&
