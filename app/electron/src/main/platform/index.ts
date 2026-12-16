@@ -275,6 +275,13 @@ export function grantPrompts(platform: ShellPlatform = shellPlatform()): boolean
   return platform === 'mac';
 }
 
+/** Whether System Settings' privacy lists add an app dropped on them: macOS before 27.3. From 27.3 they refuse a drop and
+ *  list only allowed apps; an app that asked is one of the choices under the list's +. `version` is `process.getSystemVersion()`. */
+export function privacyListsTakeDrops(version: string): boolean {
+  const [major = 0, minor = 0] = version.split('.').map(Number);
+  return major < 27 || (major === 27 && minor < 3);
+}
+
 /** Terminal runs `command` the user confirmed. */
 function runInTerminalScript(command: string): string {
   const quoted = command.replaceAll('\\', '\\\\').replaceAll('"', '\\"');

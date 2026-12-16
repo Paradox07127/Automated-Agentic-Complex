@@ -8716,7 +8716,8 @@ export interface Resources {
     },
     "grant": {
       "drag": "把 {{app}} 拖到上方列表",
-      "listed": "列表里已有它：打开它旁边的开关",
+      "add": "点列表下方的 +，选择 {{app}}",
+      "listed": "列表里已经有它？打开它旁边的开关",
       "granted": "已允许{{name}}",
       "dragLabel": "拖动 {{app}}"
     },

@@ -1,5 +1,6 @@
 // 拖进系统设置 (macOS): while System Settings shows a privacy list, `stack.html#/grant` in a transparent overlay over that
-// window's display stands a card under the window with the app the system lists for the grants, to drag into the list. The card
+// window's display stands a card under the window with the app the system lists for the grants, to drag into the list, or,
+// where the list takes no drop (`drops`), to choose under the list's +. The card
 // flies in from the button that opened it and back once the grant reads granted; it follows the window, hides while another
 // window is in front, and ends on its ✕ or when System Settings shows no window. Windows' privacy pages are a switch per app,
 // with no list to drop an app into, so the guide is macOS only. Frames are DIP, top-left origin.
@@ -31,13 +32,16 @@ export interface GrantGuideOptions {
   state(kind: string): Promise<string>;
   /** The app bundle the system lists for the grants, with its name and icon; null when none is known. */
   owner(): Promise<{ path: string; name: string; icon: NativeImage } | null>;
+  /** Whether the list adds the app dropped on it (platform/index.ts `privacyListsTakeDrops`). */
+  drops: boolean;
 }
 
 /** `grant.onState`: `anchor` is System Settings' window and `from` the button the guide flew from, in the page; `shown` is
- *  false while another window is in front of it. */
+ *  false while another window is in front of it; `drop` is the options' `drops`. */
 export interface GrantGuideState {
   phase: 'wait' | 'granted' | 'leave';
   kind: string;
+  drop: boolean;
   app: string;
   icon: string;
   anchor: Region;
@@ -66,6 +70,7 @@ const inPage = (r: Rectangle, page: Rectangle): Region => ({ x: r.x - page.x, y:
 export class GrantGuide {
   /** `grant.onState`: the last one replayed to a new page. */
   readonly states = new PushSource('state');
+  readonly drops: boolean;
   private readonly o: GrantGuideOptions;
   private win: BrowserWindow | null = null;
   private state: GrantGuideState | null = null;
@@ -83,6 +88,7 @@ export class GrantGuide {
 
   constructor(options: GrantGuideOptions) {
     this.o = options;
+    this.drops = options.drops;
   }
 
   /**
@@ -99,7 +105,7 @@ export class GrantGuide {
     this.dragIcon = owner.icon.resize({ width: DRAG_ICON, height: DRAG_ICON });
     const cover = this.cover = this.o.workArea(settings.bounds);
     this.source = from;
-    this.state = { phase: 'wait', kind, app: owner.name, icon: owner.icon.toDataURL(), anchor: inPage(settings.bounds, cover),
+    this.state = { phase: 'wait', kind, drop: this.drops, app: owner.name, icon: owner.icon.toDataURL(), anchor: inPage(settings.bounds, cover),
       from: this.fromIn(cover), shown: settings.front };
     this.states.send(this.state);
     const win = this.window();
@@ -217,7 +223,7 @@ export class GrantGuide {
       'grant.onState': watch('grant.onState', this.states),
       // The system's drag of the app bundle: the privacy list adds the file it is dropped.
       'grant.drag': () => {
-        if (this.state && this.dragIcon) contents.startDrag({ file: this.dragPath, icon: this.dragIcon });
+        if (this.state?.drop && this.dragIcon) contents.startDrag({ file: this.dragPath, icon: this.dragIcon });
         return null;
       },
       'grant.close': () => {

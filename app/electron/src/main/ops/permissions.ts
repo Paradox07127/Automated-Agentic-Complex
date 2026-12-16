@@ -117,6 +117,8 @@ export function permissionsOps(ctx: OpsContext): Ops {
       const r = from as Record<string, unknown> | null;
       if (!finite(r?.x, r?.y, r?.width, r?.height)) throw new BridgeFailure('invalid_args', '{x, y, width, height}');
       if (!ctx.grantGuide) throw new BridgeFailure('not_implemented', 'permissions.guide');
+      // A list that takes no drop offers the app under its + only after the app asked.
+      if (!ctx.grantGuide.drops) await helperRequest(ctx, kind);
       await openSettings(ctx, kind, false);
       return ctx.grantGuide.open(kind, { x: r!.x as number, y: r!.y as number, width: r!.width as number, height: r!.height as number });
     },

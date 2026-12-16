@@ -170,7 +170,8 @@
   animation: grant-tick 260ms var(--ef-ease-g-enter) 300ms forwards;
 }
 
-.card[data-granted] .icon {
+.card[data-granted] .icon,
+.card[data-add] .icon {
   cursor: default;
   transform: none;
 }

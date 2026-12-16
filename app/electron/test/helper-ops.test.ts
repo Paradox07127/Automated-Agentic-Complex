@@ -57,6 +57,7 @@ interface Fakes {
   /** The context's surface; `main` when absent. */
   surface?: Surface;
   openMain?: OpsContext['openMain'];
+  grantGuide?: OpsContext['grantGuide'];
 }
 
 function setup(f: Fakes = {}) {
@@ -82,6 +83,7 @@ function setup(f: Fakes = {}) {
     log: (line) => lines.push(line),
     helper: f.helper,
     openMain: f.openMain,
+    grantGuide: f.grantGuide,
     platform: f.platform ?? 'mac',
     commands: {
       executable: (paths) => paths.find((p) => (f.executables ?? []).includes(p)) ?? null,
@@ -186,6 +188,16 @@ test('permissions.openSettings opens its System Settings pane; screen recording 
     'openExternal x-apple.systempreferences:com.apple.LoginItems-Settings.extension']);
   assert.deepEqual(helper.requests, [['permissions.request', { kind: 'screenRecording' }], ['permissions.request', { kind: 'accessibility' }]]);
   assert.deepEqual(failure(await call('permissions.openSettings', ['camera'])), { code: 'invalid_args', detail: 'settings pane' });
+});
+
+test('permissions.guide asks for the grant before it opens the pane only where the list takes no drop', async () => {
+  for (const drops of [true, false]) {
+    const helper = new FakeHelper({ 'permissions.request': ok({ state: 'denied' }) });
+    const { calls, call } = setup({ helper, grantGuide: { drops, open: async (kind) => { calls.push(`guide ${kind}`); return 'granted'; } } });
+    assert.equal(value(await call('permissions.guide', ['inputMonitoring', { x: 0, y: 0, width: 10, height: 10 }])), 'granted');
+    assert.deepEqual(helper.requests, drops ? [] : [['permissions.request', { kind: 'inputMonitoring' }]]);
+    assert.deepEqual(calls, ['openExternal x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent', 'guide inputMonitoring']);
+  }
 });
 
 test('permissions.openSettings on Windows opens the microphone and notifications pages; other panes and a failed open fail', async () => {

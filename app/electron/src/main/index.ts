@@ -113,7 +113,7 @@ import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/st
 import {
   c3Dip, c3Space, c3Transport, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   chromiumSwitches, cpuSecondsReader, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
-  pageWindowOptions, qualityGpus, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
+  pageWindowOptions, privacyListsTakeDrops, qualityGpus, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
 import { placementScale, type PlacementSpace } from './platform/screens.ts';
@@ -1968,6 +1968,7 @@ void app.whenReady().then(async () => {
         const icon = await nativeImage.createThumbnailFromPath(path, { width: 128, height: 128 }).catch(() => app.getFileIcon(path, { size: 'normal' }));
         return { path, name: basename(path, '.app'), icon };
       },
+      drops: privacyListsTakeDrops(process.getSystemVersion()),
     });
   }
   syncHotkeys();

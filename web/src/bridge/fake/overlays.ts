@@ -67,7 +67,7 @@ const DEMO_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://w
 
 /** System Settings' window and the settings page's button on a 1280×800 page. */
 const GRANT_DEMO: GrantGuideState = {
-  phase: 'wait', kind: 'accessibility', app: 'Agentic Complex', icon: DEMO_ICON,
+  phase: 'wait', kind: 'accessibility', drop: true, app: 'Agentic Complex', icon: DEMO_ICON,
   anchor: { x: 520, y: 90, width: 640, height: 520 }, from: { x: 120, y: 600, width: 96, height: 28 }, shown: true,
 };
 
@@ -76,6 +76,7 @@ export function fakeGrant(query: () => URLSearchParams): GrantOps {
     onState: (cb) => {
       const demo = query().get('demo');
       if (demo === 'granted') return cb({ ...GRANT_DEMO, phase: 'granted' }), () => {};
+      if (demo === 'add') return cb({ ...GRANT_DEMO, drop: false }), () => {};
       cb(GRANT_DEMO);
       if (demo !== 'play') return () => {};
       const timers: ReturnType<typeof setTimeout>[] = [];

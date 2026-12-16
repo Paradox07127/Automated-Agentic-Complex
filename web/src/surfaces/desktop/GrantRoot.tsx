@@ -43,7 +43,7 @@ function flight(card: Box, from: NonNullable<GrantGuideState['from']>): Keyframe
 }
 
 /** `stack.html#/grant`: 拖进系统设置. One card under System Settings' window: the app's icon to drag into the privacy list above,
- *  then the success mark once the grant reads granted. Native covers the window's screen with the page; only the card takes
+ *  or, where the list takes no drop, the app to choose under its +, then the success mark once the grant reads granted. Native covers the window's screen with the page; only the card takes
  *  the pointer. */
 export function GrantRoot() {
   const { t } = useTranslation(['surfaces', 'settings', 'common']);
@@ -90,7 +90,7 @@ export function GrantRoot() {
   }, [lifted]);
 
   if (!state) return <div ref={root} className={styles.root} />;
-  const granted = state.phase !== 'wait';
+  const granted = state.phase !== 'wait', drop = state.drop;
   const name = t(`settings:perms.${state.kind}.label`);
   return (
     <div ref={root} className={styles.root} data-theme="dark">
@@ -100,6 +100,7 @@ export function GrantRoot() {
         data-region={state.shown && state.phase === 'wait' ? '' : undefined}
         data-hidden={state.shown ? undefined : ''}
         data-granted={granted ? '' : undefined}
+        data-add={drop ? undefined : ''}
         style={place ?? { visibility: 'hidden' }}
         aria-live="polite"
       >
@@ -108,15 +109,17 @@ export function GrantRoot() {
           data-lifted={lifted ? '' : undefined}
           onPointerEnter={() => setLifted(false)}
         >
-          <i className={styles.hint} aria-hidden>
-            <svg viewBox="0 0 16 10"><path d="M2 8.5 8 2.5l6 6" /></svg>
-            <svg viewBox="0 0 16 10"><path d="M2 8.5 8 2.5l6 6" /></svg>
-          </i>
+          {drop && (
+            <i className={styles.hint} aria-hidden>
+              <svg viewBox="0 0 16 10"><path d="M2 8.5 8 2.5l6 6" /></svg>
+              <svg viewBox="0 0 16 10"><path d="M2 8.5 8 2.5l6 6" /></svg>
+            </i>
+          )}
           <img
             className={styles.icon}
             src={state.icon}
-            alt={t('grant.dragLabel', { app: state.app })}
-            draggable={!granted}
+            alt={drop ? t('grant.dragLabel', { app: state.app }) : state.app}
+            draggable={drop && !granted}
             onDragStart={(e) => {
               e.preventDefault();
               setLifted(true);
@@ -129,8 +132,8 @@ export function GrantRoot() {
           </i>
         </div>
         <div className={styles.words}>
-          <b>{granted ? t('grant.granted', { name }) : t('grant.drag', { app: state.app })}</b>
-          {!granted && <span>{t('grant.listed')}</span>}
+          <b>{granted ? t('grant.granted', { name }) : t(drop ? 'grant.drag' : 'grant.add', { app: state.app })}</b>
+          {!granted && drop && <span>{t('grant.listed')}</span>}
         </div>
         {!granted && (
           <div className={styles.close}>
