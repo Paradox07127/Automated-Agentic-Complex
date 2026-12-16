@@ -485,6 +485,60 @@ function readableInk(ink: string, paper: string) {
 
 const pageFonts = { sans: 'system-ui, sans-serif', serif: 'ui-serif, serif', mono: 'ui-monospace, monospace' };
 
+// Only the locally measured inline case uses the page's column. Leave model-directed cards and
+// the character's handwriting alone. Measure the actual installed font before the first paint.
+function ColumnText({ a, pointer }: { a: PageAnnotation; pointer: Point | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const { family, ink, paper, weight } = a.typography!;
+  const { x, y, width, height, above, size, lineHeight } = a.space!;
+  const left = Math.max(0, a.rect.x + x), top = Math.max(0, a.rect.y + y);
+  const maxWidth = Math.max(1, Math.min(width, window.innerWidth - left));
+  const below = Math.min(height, window.innerHeight - top);
+  const maxHeight = Math.max(1, below + Math.min(top, above));
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const font = family === 'serif' ? 'Georgia, ui-serif, serif' : pageFonts[family];
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const preferred = clamp(Math.round(size), 12, 28);
+    const leading = clamp(Math.round(lineHeight), preferred, Math.ceil(preferred * 2.15));
+    const apply = (px: number) => {
+      el.style.fontSize = px + 'px';
+      el.style.lineHeight = Math.max(px, Math.min(leading, Math.floor(maxHeight))) + 'px';
+    };
+    apply(preferred);
+    el.style.maxWidth = 'none';
+    const natural = el.getBoundingClientRect().width;
+    el.style.maxWidth = maxWidth + 'px';
+    // A slight reduction can avoid an orphan line. Keep deliberate breaks and wrap longer prose.
+    const single = !a.text?.includes('\n');
+    const fitted = Math.floor(preferred * maxWidth / natural);
+    if (single && natural > maxWidth && fitted >= Math.max(12, preferred * 0.82)) apply(fitted);
+    // In a short slot tighten leading before reducing the type further.
+    if (el.offsetHeight > maxHeight) {
+      const current = Number.parseFloat(el.style.fontSize);
+      const rows = Math.ceil(el.offsetHeight / Number.parseFloat(el.style.lineHeight));
+      el.style.lineHeight = Math.max(current, Math.floor(maxHeight / rows)) + 'px';
+      if (el.offsetHeight > maxHeight) {
+        apply(12);
+        el.style.lineHeight = '1.2';
+      }
+    }
+    setBox({ width: el.offsetWidth, height: el.offsetHeight });
+  }, [a.text, font, weight, size, lineHeight, maxWidth, maxHeight]);
+
+  const rise = Math.min(above, Math.max(0, box.height - below));
+  const at = { left: clamp(left, 0, window.innerWidth - box.width), top: clamp(top - rise, 0, window.innerHeight - box.height) };
+  const over = pointer && within({ x: at.left, y: at.top, ...box }, pointer, HOVER_PAD);
+  return (
+    <span ref={ref} className={styles.pageText} data-layout="inline" data-kind={a.kind}
+      style={{ ...at, fontFamily: font, fontWeight: weight, color: readableInk(ink, paper) }}>
+      {a.text}
+      {over && <CloseMark id={a.id} />}
+    </span>
+  );
+}
+
 /** The text pill beside the annotation, shown once its line is drawn; a label in ink has a short stroke under it. */
 function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; ink?: string; pointer: Point | null }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -594,7 +648,9 @@ export function AnnotateRoot() {
           </g>
         ))}
       </svg>
-      {list.map((a) => a.text !== undefined && <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} ink={ink} pointer={pointer} />)}
+      {list.map((a) => a.text !== undefined && (a.space && a.typography?.layout === 'inline'
+        ? <ColumnText key={a.id} a={a} pointer={pointer} />
+        : <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} ink={ink} pointer={pointer} />))}
       {hovered && <CloseMark id={hovered.id} at={corner} />}
     </div>
   );

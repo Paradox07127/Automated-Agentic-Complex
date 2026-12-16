@@ -6,6 +6,12 @@ import { placementToCss } from './desktop-layout.ts';
 import type { Point, Rect } from './placement.ts';
 import type { RawWindow } from './surfaces.ts';
 
+/** Measured by the host only. Offsets from the original anchor, in native units until page projection. */
+export interface InlineSpace {
+  x: number; y: number; width: number; height: number;
+  above: number; size: number; lineHeight: number;
+}
+
 export interface PageTypography {
   family: 'sans' | 'serif' | 'mono';
   size: number;
@@ -29,6 +35,7 @@ export interface Annotation {
   fading?: boolean;
   breaks?: number[];
   typography?: PageTypography;
+  space?: InlineSpace;
   angles?: [number, number];
   text?: string;
   window_id?: number;
@@ -52,6 +59,7 @@ export interface PageAnnotation {
   fading?: boolean;
   breaks?: number[];
   typography?: PageTypography;
+  space?: InlineSpace;
   angles?: [number, number];
   text?: string;
   drawMs: number;
@@ -213,8 +221,13 @@ export function globalToPage(r: Box, s: PageSpace): { x: number; y: number; widt
 export function pageAnnotation(a: Annotation, s: PageSpace): PageAnnotation {
   const from = a.from && globalToPage({ ...a.from, w: 0, h: 0 }, s);
   const rect = globalToPage(a.rect, s);
+  const sx = rect.width / a.rect.w, sy = rect.height / a.rect.h;
+  const space = a.space && {
+    x: a.space.x * sx, y: a.space.y * sy, width: a.space.width * sx, height: a.space.height * sy,
+    above: a.space.above * sy, size: a.space.size * sy, lineHeight: a.space.lineHeight * sy,
+  };
   const points = a.points?.map(p => ({ x: rect.x + rect.width * p.x, y: rect.y + rect.height * p.y }));
   return { id: a.id, kind: a.kind, rect, ...(a.fading && { fading: true }), ...(points && { points }), ...(a.breaks && { breaks: a.breaks }), ...(a.angles && { angles: a.angles }), ...(from && { from: { x: from.x, y: from.y } }),
-    ...(a.typography && { typography: a.typography }),
+    ...(a.typography && { typography: a.typography }), ...(space && { space }),
     ...(a.text !== undefined && { text: a.text }), drawMs: a.draw_ms };
 }

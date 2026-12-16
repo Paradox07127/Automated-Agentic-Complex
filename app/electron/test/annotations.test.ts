@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { appKitY } from '../src/common/attention.ts';
 import { boxAt, globalToPage, MAX_ANNOTATIONS, pageAnnotation, parseAnnotations, placeAnnotations, pointerStart } from '../src/common/annotations.ts';
 import type { NativeImage } from 'electron';
+import { textColumn } from '../src/main/stream/page-type.ts';
 import { matchPage } from '../src/main/stream/page-surface.ts';
 import { handleAnnotations } from '../src/main/wiring.ts';
 
@@ -22,6 +23,41 @@ test('page typography survives window placement and DPI scaling without arbitrar
     visible: { x: 0, y: 0, w: 1600, h: 900 }, scale: 2 });
   assert.deepEqual(page.typography, typography);
   assert.equal(page.rect.x, 55);
+});
+
+test('nearby glyph rows constrain inline text to the clear column above a separator', () => {
+  const width = 360, height = 182;
+  const pixels = Buffer.alloc(width * height * 4, 255);
+  const paint = (x: number, y: number, w: number, h: number) => {
+    for (let j = y; j < y + h; j++) pixels.fill(0, 4 * (j * width + x), 4 * (j * width + x + w));
+  };
+  paint(240, 0, 120, height);
+  paint(10, 152, 220, 1);
+  assert.equal(textColumn(pixels, width, height, 66, 110, '#ffffff'), null);
+  // Three rows of fixed-pitch H shapes on the left, a different pane on the right.
+  for (const y of [20, 44, 68]) {
+    for (let x = 20; x < 194; x += 9) {
+      paint(x, y, 1, 14);
+      paint(x + 5, y, 1, 14);
+      paint(x, y + 6, 6, 1);
+    }
+  }
+  const result = textColumn(pixels, width, height, 66, 110, '#ffffff')!;
+  assert.equal(result.style.family, 'mono');
+  assert.equal(result.space.x, 20);
+  assert.equal(result.space.lineHeight, 24);
+  assert.ok(result.space.x + result.space.width < 240);
+  assert.ok(result.space.y + result.space.height < 152);
+  assert.ok(result.space.y - result.space.above > 81);
+});
+
+test('only host measurements are projected from native offsets to CSS pixels', () => {
+  const space = { x: -60, y: 10, width: 480, height: 120, above: 10, size: 32, lineHeight: 52 };
+  const { annotations } = parseAnnotations({ annotations: [{ id: 'm', kind: 'note', text: 'read', rect, space }] });
+  assert.equal(annotations[0].space, undefined);
+  const mapped = pageAnnotation({ ...annotations[0], space }, { helperY: appKitY, mainHeight: 900,
+    fromC3: b => b, visible: { x: 0, y: 0, w: 1600, h: 900 }, scale: 2 });
+  assert.deepEqual(mapped.space, { x: -30, y: 5, width: 240, height: 60, above: 5, size: 16, lineHeight: 26 });
 });
 
 test('only a new inline note samples its own tile and a textured area keeps the specified fill', () => {

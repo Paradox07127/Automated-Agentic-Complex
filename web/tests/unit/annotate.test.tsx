@@ -60,6 +60,22 @@ describe('AnnotateRoot', () => {
     expect(calls.dismiss).toHaveBeenCalledWith('memo');
   });
 
+  it('fits a long inline explanation to its column and follows the new hover location', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 560, 28));
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(480);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
+    const typography = { family: 'mono', size: 16, weight: 400, ink: '#e7faff', paper: '#121923', layout: 'inline' } as const;
+    const space = { x: -60, y: 8, width: 490, height: 80, above: 24, size: 14, lineHeight: 28 };
+    const { calls } = mount({ annotations: [{ id: 'fit', kind: 'note', rect, text: 'Check the denominator', typography, space, drawMs: 300 }] });
+    const note = screen.getByText('Check the denominator');
+    expect(note.style.left).toBe('40px');
+    expect(note.style.fontSize).toBe('12px');
+    expect(note.style.lineHeight).toBe('28px');
+    fireEvent.mouseMove(window, { clientX: 48, clientY: 120 });
+    fireEvent.click(screen.getByRole('button', { name: '关闭标注' }));
+    expect(calls.dismiss).toHaveBeenCalledWith('fit');
+  });
+
   it('keeps a multi-line note beside a corner target and treats its title and body as text', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(310);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(130);

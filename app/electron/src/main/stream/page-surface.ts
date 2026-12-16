@@ -1,3 +1,4 @@
+import { textColumn } from './page-type.ts';
 import type { NativeImage, nativeImage } from 'electron';
 import type { Annotation } from '../../common/annotations.ts';
 import type { Rect } from '../../common/attention.ts';
@@ -22,7 +23,17 @@ function anchor(a: Annotation, { picture, screens, target }: PageSurface) {
   const { x, y } = withinView(point, screens[index], view);
   // Stay inside the selected tile, away from seams and unrelated displays.
   const patch = { x: Math.floor(x), y: Math.floor(y), width: 9, height: 9 };
-  return contains(view, patch) ? patch : null;
+  if (!contains(view, patch)) return null;
+  const screen = screens[index];
+  // Never borrow the typography of an adjacent window or another display.
+  const bounds = origin ? withinView(origin, screen, view) : view;
+  const left = Math.ceil(Math.max(view.x, bounds.x, x - 400));
+  const top = Math.ceil(Math.max(view.y, bounds.y, y - 280));
+  const right = Math.floor(Math.min(view.x + view.width, bounds.x + bounds.width, x + 760));
+  const bottom = Math.floor(Math.min(view.y + view.height, bounds.y + bounds.height, y + 200));
+  const region = { x: left, y: top, width: right - left, height: bottom - top };
+  if (!contains(region, patch)) return null;
+  return { patch, region, x: x - left, y: y - top, sx: screen.width / view.width, sy: screen.height / view.height };
 }
 
 /** Electron returns opaque BGRA on both supported platforms. Ignore texture and isolated anomalous pixels. */
@@ -47,14 +58,26 @@ export function matchPage(list: Annotation[], previous: Annotation[], surface: P
   return list.map(a => {
     if (a.typography?.layout !== 'inline') return a;
     const prior = previous.find(old => old.id === a.id && old.window_id === a.window_id && old.text === a.text);
-    if (prior?.typography) return { ...a, typography: prior.typography };
+    if (prior?.typography && prior.rect.x === a.rect.x && prior.rect.y === a.rect.y) {
+      return { ...a, typography: prior.typography, ...(prior.space && { space: prior.space }) };
+    }
     if (!surface) return a;
-    const patch = anchor(a, surface);
-    if (!patch) return a;
+    const sample = anchor(a, surface);
+    if (!sample) return a;
+    const { region, patch, x, y, sx, sy } = sample;
     image ??= decoder.createFromBuffer(Buffer.from(surface.picture.data, 'base64'));
     const { width, height } = image.getSize();
     if (width !== surface.picture.width || height !== surface.picture.height) return a;
     const paper = uniformPaper(image, patch);
-    return paper ? { ...a, typography: { ...a.typography, paper } } : a;
+    if (!paper) return a;
+    const typography = { ...a.typography, paper };
+    if (region.width < 96 || region.height < 64) return { ...a, typography };
+    const column = textColumn(image.crop(region).toBitmap(), region.width, region.height, x, y, paper);
+    if (!column) return { ...a, typography };
+    const { style, space } = column;
+    return { ...a, typography: { ...typography, ...style }, space: {
+      x: (space.x - x) * sx, y: (space.y - y) * sy, width: space.width * sx, height: space.height * sy,
+      above: space.above * sy, size: space.size * sy, lineHeight: space.lineHeight * sy,
+    } };
   });
 }

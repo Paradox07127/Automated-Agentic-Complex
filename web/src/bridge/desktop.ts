@@ -53,6 +53,8 @@ export interface PageAnnotation {
   fading?: boolean;
   breaks?: number[];
   typography?: PageTypography;
+  /** A locally measured text column relative to rect, in CSS px. */
+  space?: { x: number; y: number; width: number; height: number; above: number; size: number; lineHeight: number };
   angles?: [number, number];
   /** label always; the other kinds may have one. */
   text?: string;
