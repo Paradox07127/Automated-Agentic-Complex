@@ -31,7 +31,7 @@ from infra.store import open_store  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from traces.motion_lane import MotionLane  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
-from test_motion_chooser import families_pack, prefs_pack  # noqa: E402
+from test_motion_chooser import families_pack, prefs_pack, transitions_pack  # noqa: E402
 
 T0 = 1760900000.0
 STEP = {"kind": "step", "side": "left", "strides": 2, "returns": False}  # a short walk's target
@@ -2212,6 +2212,22 @@ class ChooserTest(SpatialCase):
                 self.assertEqual((self.spatial.returning(), record["why"]), (False, None))
                 self.assertIn("welcome", record["played"])
                 self.assertEqual(list(self.spatial._intents), [], "the quiet stage's input went in after it")
+
+    def test_a_desktop_conversation_uses_the_standing_bridges_without_a_speech_refusal(self):
+        for signal in ({"user_speaking": True}, {"speaking": True}, {"session": "role", "needs_user": True}):
+            with self.subTest(signal=signal), tempfile.TemporaryDirectory() as root:
+                self.setUp()
+                chooser = MotionChooser(transitions_pack(root))
+                self.spatial.use_motion(chooser)
+                self.spatial._enter = False
+                self.run_clock(6)
+                self.assertEqual(chooser.current, "relax_loop")
+                self.spatial._seen = {**self.s, **signal}
+                self.run_clock(2)
+                self.assertEqual(chooser.current, "base_loop")
+                self.assertEqual([m["clip"]["id"] for m in self.chosen()][-2:], ["lean_out", "base_loop"])
+                self.assertFalse(self.spatial.diag()["refused"])
+                self.assertValid()
 
     def test_while_she_speaks_the_chooser_draws_nothing_and_nothing_is_refused(self):
         self.run_clock(1)
@@ -4687,8 +4703,8 @@ class WhyTest(SpatialCase):
         chooser = MotionChooser(pack)
         if scramble:
             for name in ("send", "tick"):
-                setattr(chooser, name, lambda *args, _call=getattr(chooser, name): [
-                    c.update(why="other text %s" % c["id"]) or c for c in _call(*args)])
+                setattr(chooser, name, lambda *args, _call=getattr(chooser, name), **kwargs: [
+                    c.update(why="other text %s" % c["id"]) or c for c in _call(*args, **kwargs)])
         self.spatial.use_motion(chooser)
         self.spatial.set_motion_prefs({}, {**NO_OVERRIDES, "pools": {"idle.t1": [
             {"clip": c, "weight": 1} for c in ("stretch", "muse_start", "nod")]}})

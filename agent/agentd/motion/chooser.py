@@ -805,11 +805,13 @@ class MotionChooser:
         self._close_plan()
         return self.choices[start:]
 
-    def tick(self, dt_s=1 / 60, gate=None):
+    def tick(self, dt_s=1 / 60, gate=None, *, attending=False):
         """gate: what agentd would hold back before proposing it, so this frame does not draw it: "stage" every draw of
-        her own, "speech" her idle tiers, fidgets and idle variants; None nothing. A held draw's clocks wait with it."""
+        her own, "speech" her idle tiers, fidgets and idle variants; None nothing. A held draw's clocks wait with it.
+        attending: the user speaks or needs an answer; None leaves the body to a seat, walk, drag or preview."""
         start = len(self.choices)
         self.gate = gate
+        self.attending = attending
         try:
             self._open_plan()
             self._seat_step()
@@ -1027,6 +1029,8 @@ class MotionChooser:
         """A fresh controller on the overview loop, every stream at its seed; its first frame has no length."""
         p = self.pack
         self._play = Playhead(p.overview)
+        self.attending = False
+        self.last_attention = None
         self._rand = dict(self.seeds)
         self.semantic, self.clock, self.waiting_event = "idle", 0.0, None
         self.clause_gestures = False
@@ -1347,9 +1351,34 @@ class MotionChooser:
     def _continues_state(self, a, b):
         return a == b or self._busy(a, b)
 
+    def _responding(self):
+        return (self.speaking or self.attending or self.semantic not in ("idle", "think")
+                or SESSION_EVENTS.get(self.last_input[1]) in URGENT_EVENTS)
+
     def _engaged_base(self):
         p = self.pack
-        return p.normal if p.families and self.speaking else p.relax
+        return p.normal if p.families and self._responding() else p.relax
+
+    def _standing_rest(self):
+        """Keep the renderer's actual starting pose. Change bases only while the body is free,
+        through the same authored moves as actions. Never replace a missing move with a slide."""
+        p, a = self.pack, self._play
+        if (not p.families or self.attending is None or self.gate == "stage" or self.moving
+                or a.target is not None or a.active not in p.idle_bases or not self.ready()
+                or self.deferred or self.detour_loop or self.waiting_event):
+            return
+        goal = self._engaged_base()
+        if goal == a.active or not self._enabled(goal):
+            return
+        if goal == p.relax:
+            # Let the normal loop breathe once on arrival and after the last response.
+            # Gaps between words or a follow-up question keep her facing the user.
+            quiet = a.time if self.last_attention is None else min(a.time, self.clock - self.last_attention)
+            if quiet < p.lengths[p.normal]:
+                return
+        path = self.path(a.active, goal)
+        if path and path[0] != goal:
+            self._transition(goal, p.crossfade)
 
     def _leaving(self):
         a = self._play
@@ -1462,7 +1491,7 @@ class MotionChooser:
                     self._transition(base, p.crossfade)
                 self.deferred = Staged(clip, duration, source_duration, True, base, start_time)
                 return True
-        if not crosses and f and (entry or clip in f.base_clips):
+        if not crosses and f and (entry or clip in f.base_clips or clip in p.idle_bases):
             if self.bridging and self.bridging[1] == clip and self.bridging[0] in (a.active, a.target):
                 self.deferred = None
                 return True
@@ -2137,7 +2166,7 @@ class MotionChooser:
         if intent == self.last_feedback and self.current in self.pack.entries:
             return
         # Speech starting or ending moves her base: a one-shot she plays finishes first.
-        self.speech_held = self._one_shot_playing()
+        self.speech_held = self.moving or self._one_shot_playing()
         if self.speech_held:
             return
         self.last_feedback = intent
@@ -2491,6 +2520,8 @@ class MotionChooser:
                              start_time=d.start_time)
         dt = a.advance(dt)
         self.clock += dt
+        if self._responding():
+            self.last_attention = self.clock
         self.since_user += dt
         self._advance_bridge()  # also on the way to an exact owner's clip, which waits at the bridge's base
         if self.exact_owned:
@@ -2504,7 +2535,7 @@ class MotionChooser:
             self._leave_disabled()
         if self._advance_requested():
             return
-        if self.speech_held and not self._one_shot_playing():
+        if self.speech_held and not self.moving and not self._one_shot_playing():
             self.speech_held = False
             self._feedback()
         if self.intent_held and not self._body_busy():
@@ -2512,6 +2543,7 @@ class MotionChooser:
             if not self._mapped_intent(self.semantic):
                 self._builtin()
         self._advance_events()
+        self._standing_rest()
         self._advance_tiers(dt)
         self._advance_mapped(dt)
         e, r = p.entries.get(a.active), p.rules.get(a.active)
@@ -2612,7 +2644,7 @@ class MotionChooser:
         return pick
 
     def _advance_tiers(self, dt):
-        if self.gate:
+        if self.gate or self.moving or (self.semantic == "idle" and self._responding()):
             return
         p = self.pack
         current, posture = self.current, self.posture

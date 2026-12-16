@@ -11,7 +11,7 @@ import time
 
 import c1
 from fsutil import atomic_write_json, read_json
-from character.director import SEATED, Director, _key, _spec, _speech
+from character.director import SEATED, Director, _key, _needs_user, _spec, _speech
 from character.routine import QUIET
 from infra import plugins
 from infra.loop_failures import LoopFailures
@@ -1455,11 +1455,16 @@ class Spatial:
             self._motion_at = now
         self._motion_at = max(self._motion_at, now - CATCH_UP)
         gate = self._gate()
+        s = self._seen
+        attending = bool(s and (_speech(s) or s["speaking"] or _needs_user(s)))
+        if (self._user_play or self._taken_from_chooser() or self._seated or self._return is not None
+                or any(r["behavior"]["type"] in HELD for r in self.active.values())):
+            attending = None
         for _ in range(int((now - self._motion_at) / FRAME + 1e-6)):
             self._motion_at += FRAME
             while self._due(self._motion_at):
                 self._input(self._intents.popleft()[1], None)
-            self._take(self.chooser.tick(FRAME, gate), None, "tick")
+            self._take(self.chooser.tick(FRAME, gate, attending=attending), None, "tick")
         while self._due(now):
             self._input(self._intents.popleft()[1], None)
 
@@ -1561,8 +1566,10 @@ class Spatial:
                 return  # back on what the base layer plays
         spec = self._chosen_spec(clip, "overlay" if overlay else "base",
                                  "user" if ret is not None else source or self._source(choice), why, blend)
-        chain = None if overlay or ret is not None or _chained(choice) or not self._chains() \
-            else self._chain_clip(clip)
+        # A posture bridge hands over to the chosen base, even if the source clip also
+        # opens a different performance when played on its own.
+        single = overlay or ret is not None or choice["kind"] == "bridge" or _chained(choice)
+        chain = None if single or not self._chains() else self._chain_clip(clip)
         if chain is not None:
             self._chain_spec(spec, chain)
         restart = chain is not None and steps is not None and steps[0] == clip
@@ -1732,6 +1739,12 @@ class Spatial:
         """A chain's next, exit or source return clip after the chosen base perform that runs keeps that perform's
         source; a pick from a session event's pool is the session's. choice: None for the chooser's loop held again."""
         base = self.active.get(self._base_id)
+        # A reply can be in preparation before the first audio callback. Only the base
+        # and its bridge belong to that reply. Autonomous draws stay gated.
+        if self._gate() == "speech":
+            bases = self.chooser.pack.idle_bases
+            if choice is None or choice.get("toward") in bases or choice["clip"] in bases:
+                return "speech"
         if choice is not None and base is not None and _chained(choice, base["spec"]["clip"]["id"]):
             return base["spec"]["trigger"]["source"]
         if choice is not None and (choice.get("pool") or "").startswith("session."):

@@ -276,9 +276,7 @@ class PoseFamilyTest(unittest.TestCase):
         meta.write_text(json.dumps(doc), encoding="utf-8")
         self.assertIsNone(MotionChooser(self.pack).pack.pool_rejection(["nod"], "stand"))
 
-    def test_a_session_intent_repeated_while_she_speaks_leaves_her_speaking_base_when_the_speech_ends(self):
-        """With or without the registry's identical repeat during her speech, once the speech ends she leaves
-        base_loop, her base while speaking, for relax_loop."""
+    def test_awaiting_input_keeps_the_listening_pose_after_speech_with_or_without_a_repeat(self):
         listen = {"kind": "intent", "intent": "listen", "state": "awaiting_input", "display_session": "s1"}
         plays = []
         for repeat in (False, True):
@@ -289,7 +287,8 @@ class PoseFamilyTest(unittest.TestCase):
                 self.assertEqual(chooser.send(dict(listen)), [])
             ended = replay(chooser, 3, [{"kind": "voice", "on": False, "t_s": 1}])
             plays.append([(c["clip"], c["why"]) for c in ended])
-        self.assertIn(("relax_loop", "return to base"), plays[0])
+            self.assertEqual(chooser.current, "base_loop")
+        self.assertNotIn(("relax_loop", "return to base"), plays[0])
         self.assertEqual(plays[1], plays[0])
 
     def test_seat_pick_waits_for_the_entire_directed_move_once(self):
@@ -496,6 +495,38 @@ class TransitionTest(unittest.TestCase):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         self.pack = transitions_pack(root)
+
+    def test_conversation_plays_both_handoffs_and_a_pause_does_not_restart_the_return(self):
+        chooser = MotionChooser(self.pack)
+        chooser.set_motion_overrides({}, {"idle.t1": []}, {})
+
+        def advance(seconds, **inputs):
+            return [c["clip"] for _ in range(round(seconds*60)) for c in chooser.tick(FRAME, **inputs)]
+        self.assertEqual(advance(6), ["lean_in", "relax_loop"])
+        self.assertEqual(advance(2, attending=True), ["lean_out", "base_loop"])
+        chooser.send({"kind": "voice", "on": True})
+        advance(2)
+        chooser.send({"kind": "voice", "on": False})
+        self.assertEqual(advance(1), [])
+        chooser.send({"kind": "voice", "on": True})
+        self.assertEqual(advance(2), [])
+        chooser.send({"kind": "voice", "on": False})
+        self.assertEqual(advance(6), ["lean_in", "relax_loop"])
+
+    def test_offstage_or_a_taken_body_cannot_start_the_standing_transition(self):
+        chooser = MotionChooser(self.pack)
+        for _ in range(360):
+            chooser.tick(FRAME, gate="stage")
+        self.assertEqual(chooser.current, "base_loop")
+        for _ in range(30):
+            chooser.tick(FRAME, attending=None)
+        self.assertEqual(chooser.current, "base_loop")
+        chooser.tick(FRAME)
+        self.assertEqual(chooser.current, "lean_in")
+        chooser.send({"kind": "voice", "on": True})
+        self.assertEqual(chooser.current, "lean_in")
+        moves = [c["clip"] for _ in range(180) for c in chooser.tick(FRAME)]
+        self.assertEqual(moves[:3], ["relax_loop", "lean_out", "base_loop"])
 
     def test_a_path_takes_an_edge_else_two_over_the_hub_else_none(self):
         chooser = MotionChooser(self.pack)
