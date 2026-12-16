@@ -163,7 +163,8 @@ class Realtime:
         transcribing = {}
         audio_id = None
         buffering = False
-        deadline = ack_until = upload_after = 0
+        deadline = ack_until = 0
+        last_upload = -math.inf
         flush = False
         while not self._closed.is_set():
             now = time.monotonic()
@@ -174,16 +175,18 @@ class Realtime:
                 prompt, self._question = self._question, None
                 chunks, self._audio = self._audio, []
                 if switched:
-                    upload_after = 0
+                    last_upload = -math.inf
                     self._dismissed = False
                 if switched or revised:
                     flush = bool(prompt and self._next)
-                due = now >= upload_after and not (ready and not switched and question and not active)
+                # A voice turn can start during an idle interval. Re-evaluate its deadline before commit.
+                interval = .2 if now < self._rapid_until else IMAGE_INTERVAL
+                due = now - last_upload >= interval and not (ready and not switched and question and not active)
                 offer = None
                 if waiting is None and self._next and (flush or due):
                     offer, self._next = self._next, None
                     flush = False
-                    upload_after = now + (.2 if now < self._rapid_until else IMAGE_INTERVAL)
+                    last_upload = now
                 dismissed = self._dismissed
             if switched or revised:
                 if active and active["id"]:

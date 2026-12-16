@@ -150,6 +150,18 @@ class LiveWireTest(unittest.TestCase):
         request = self.receive("response.create")["response"]
         self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "spoken"])
 
+    def test_speaking_accelerates_the_pending_picture_before_voice_commit(self):
+        with patch.object(realtime, "IMAGE_INTERVAL", 60):
+            self.begin()
+            self.frame(1)
+            self.ack(1)
+            self.request("begin")
+            self.request("pcm", pcm=base64.b64encode(bytes(9600)).decode())
+            self.receive("input_audio_buffer.append")
+            self.frame(2)
+            self.ack(2)
+            self.request("discard")
+
     def test_guidance_uses_only_the_shared_view_even_without_a_controllable_window(self):
         self.begin()
         self.frame(1)
