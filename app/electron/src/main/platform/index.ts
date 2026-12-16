@@ -487,7 +487,7 @@ export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<Ma
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   win.setIgnoreMouseEvents(true, { forward: true });
   if (mac) win.setHiddenInMissionControl(true);
-  if (mac && addon) addon.setPreventsActivation(win.getNativeWindowHandle());
+  if (mac && addon) addon.setPreventsActivation(win.getNativeWindowHandle(), overlay === 'annotate');
 }
 
 /** StackSource's sound for a new approval or a `sound` announcement: NSSound Glass on macOS, `beep` (Electron's) elsewhere. */

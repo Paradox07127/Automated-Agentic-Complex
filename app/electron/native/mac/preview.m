@@ -380,16 +380,16 @@ static napi_value MainBundle(napi_env env, napi_callback_info info) {
   return result;
 }
 
-// setPreventsActivation(handle: Buffer): boolean. `handle` is BrowserWindow.getNativeWindowHandle() (an NSView *); clicks in its
+// setPreventsActivation(handle: Buffer, brushCanvas?: boolean): boolean. `handle` is BrowserWindow.getNativeWindowHandle() (an NSView *); clicks in its
 // window then leave the app inactive. Main thread only. False when the window does not answer the private selector.
 static napi_value SetPreventsActivation(napi_env env, napi_callback_info info) {
-  size_t argc = 1;
-  napi_value argv[1], result;
+  size_t argc = 2;
+  napi_value argv[2], result;
   napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
   bool isBuffer = false;
   void *data = NULL;
   size_t length = 0;
-  if (argc == 1) napi_is_buffer(env, argv[0], &isBuffer);
+  if (argc >= 1) napi_is_buffer(env, argv[0], &isBuffer);
   if (isBuffer) napi_get_buffer_info(env, argv[0], &data, &length);
   if (!isBuffer || length != sizeof(void *)) {
     Throw(env, "setPreventsActivation(nativeWindowHandle)");
@@ -397,6 +397,14 @@ static napi_value SetPreventsActivation(napi_env env, napi_callback_info info) {
   }
   NSView *view = (__bridge NSView *)(*(void **)data);
   NSWindow *window = view.window;
+  // The canvas animates its strokes. A second AppKit zoom leaves a full-screen window
+  // in the compositor after Electron has destroyed it and retired its capture identity.
+  bool brushCanvas = false;
+  if (argc == 2 && napi_get_value_bool(env, argv[1], &brushCanvas) != napi_ok) {
+    Throw(env, "brushCanvas must be a boolean");
+    return NULL;
+  }
+  if (brushCanvas) window.animationBehavior = NSWindowAnimationBehaviorNone;
   SEL selector = NSSelectorFromString(@"_setPreventsActivation:");
   BOOL ok = [window respondsToSelector:selector];
   if (ok) ((void (*)(id, SEL, BOOL))objc_msgSend)(window, selector, YES);

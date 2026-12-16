@@ -23,7 +23,7 @@ export interface PreviewAddon extends PreviewTransport<PreviewSurface> {
 export interface MacAddon extends PreviewAddon {
   rendezvous(): string;
   mainBundle(): { identifier: string | null; path: string };
-  setPreventsActivation(nativeWindowHandle: Buffer): boolean;
+  setPreventsActivation(nativeWindowHandle: Buffer, brushCanvas?: boolean): boolean;
 }
 
 export interface WindowPreviewOptions {
