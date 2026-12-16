@@ -162,7 +162,7 @@ test('page color sampling only has the accepted view until the user changes wind
   stream.stop();
 });
 
-test('move revokes just the active turn, never a panel review or another session', async () => {
+test('only sustained motion revokes the active turn, never a panel review or another session', async () => {
   const { h, stream } = await streaming();
   const notice = (code: string, token: string, id = 'session') =>
     h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: id, code, token, label: 'confirm' }) });
@@ -171,11 +171,22 @@ test('move revokes just the active turn, never a panel review or another session
   notice('acting', 'one');
   stream.event('input.activity', { kind: 'mouse_up' });
   stream.event('input.activity', { kind: 'move' });
+  assert.equal(h.inputs.length, 0);
   stream.event('input.activity', { kind: 'move' });
   notice('acting', 'two');
   notice('review', 'check');
   stream.event('input.activity', { kind: 'mouse_down' });
   assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+  stream.stop();
+});
+
+test('physical input can revoke pending dictation before routing, without showing an action', async () => {
+  const shown: string[] = [];
+  const { h, stream } = await streaming({ notice: code => shown.push(code) });
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'transcribing', token: 'voice' }) });
+  stream.event('input.activity', { kind: 'key' });
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'voice' }]);
+  assert.deepEqual(shown, []);
   stream.stop();
 });
 

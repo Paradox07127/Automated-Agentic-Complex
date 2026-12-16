@@ -112,15 +112,15 @@ class Reactor:
         bounds = frame.get("focus") or frame["bounds"]
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
         for key in ("press", "motion", "confirmed"):
-            self.unmark(key)
+            self._guide.unmark(self, ("action", key))
         # On the shared desktop the label is already on the control. Keep its local text off the drawing canvas.
-        self._guide.mark(self, "target", "box", frame["window_id"], rect, None if frame.get("screens") else title, target=target,
+        self._guide.mark(self, ("action", "target"), "box", frame["window_id"], rect, None if frame.get("screens") else title, target=target,
                          closed=lambda: self._dismissed("target"), duration=420, gesture="live")
-        self._guide.mark(self, "pointer", "pointer", frame["window_id"], rect, duration=140)
+        self._guide.mark(self, ("action", "pointer"), "pointer", frame["window_id"], rect, duration=140)
 
     def candidates(self, frame, controls):
         for index, control in enumerate(controls, 1):
-            self._guide.mark(self, f"choice-{index}", "box", frame["window_id"], control.rect,
+            self._guide.mark(self, ("action", f"choice-{index}"), "box", frame["window_id"], control.rect,
                              f"{index} · {control.label}", closed=lambda: self._dismissed("choice"))
 
     def fade_actions(self):
@@ -131,7 +131,7 @@ class Reactor:
         edge = rect["x"] + rect["width"]
         width = (frame.get("focus") or frame["bounds"])["width"]
         badge = dict(x=max(0, min(width - 20, edge + 4)), y=max(0, rect["y"]), width=18, height=14)
-        self._guide.mark(self, "confirmed", "ink", frame["window_id"], badge,
+        self._guide.mark(self, ("action", "confirmed"), "ink", frame["window_id"], badge,
                          points=[dict(x=0, y=.5), dict(x=.35, y=1), dict(x=1, y=0)], duration=160)
 
     def pressed(self, frame, rect, params):
@@ -139,16 +139,16 @@ class Reactor:
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
         kind = params["action"]
         if kind == "drag":
-            self._guide.mark(self, "motion", "arrow", frame["window_id"], rect,
+            self._guide.mark(self, ("action", "motion"), "arrow", frame["window_id"], rect,
                              start=dict(x=params["x"], y=params["y"]), duration=180)
         elif kind == "scroll":
             sign = 1 if params["delta_y"] > 0 else -1
-            self._guide.mark(self, "motion", "arrow", frame["window_id"], rect,
+            self._guide.mark(self, ("action", "motion"), "arrow", frame["window_id"], rect,
                              start=dict(x=params["x"], y=params["y"] + 44 * sign), duration=120)
         elif kind in ("set_value", "insert_text"):
             # The typing cue stays on the field edge and never repeats private text.
             rect = dict(rect, width=min(14, rect["width"]), height=min(20, rect["height"]))
-        self._guide.mark(self, "press", "ring", frame["window_id"], rect, duration=480, target=target,
+        self._guide.mark(self, ("action", "press"), "ring", frame["window_id"], rect, duration=480, target=target,
                          pressed=True, gesture="live")
 
     def draw(self, command, frame, *, with_speech=False):
@@ -161,9 +161,9 @@ class Reactor:
             return box(min(xs), min(ys), max(max(xs) - min(xs), 1), max(max(ys) - min(ys), 1))
         seq = command.seq
         if op == "point":
-            mark = Mark("target", "box", box(*a[:4]), seq, a[4] if len(a) == 5 else None)
+            mark = Mark("@target", "box", box(*a[:4]), seq, a[4] if len(a) == 5 else None)
         elif op in ("look", "move", "walk", "unit"):
-            mark = Mark("target", "pointer", box(max(0, a[0] - 6), max(0, a[1] - 6), 12, 12), seq,
+            mark = Mark("@target", "pointer", box(max(0, a[0] - 6), max(0, a[1] - 6), 12, 12), seq,
                         speed=a[2] if len(a) > 2 else 0)
         elif op in ("path", "ink", "highlight"):
             mark = Mark(a[0], op, bounds(a[2]), seq, points=tuple(a[2]), speed=a[1])

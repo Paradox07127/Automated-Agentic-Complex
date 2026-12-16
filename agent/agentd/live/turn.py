@@ -148,7 +148,7 @@ class Turn:
         self._mouse = self._pen = None
         self._waiting = None
         self._last_action = 0
-        self._last_rect = None
+        self._last_rect = self._before_dispatch = None
         self._spoken = self._marked = self._missed_mark = False
         self._progress = 0
         self._continued = 0
@@ -184,7 +184,10 @@ class Turn:
         try:
             self.queue.put_nowait(event)
         except queue.Full:
-            self.cancel()
+            # The event reader holds the session lock. Release the active turn as well as the worker.
+            if self.live.turn is self:
+                self.owner._interrupt(self.live)
+                self.owner._notice(self.live, "interrupted")
 
     def _show(self, callback):
         with self.owner._lock:
@@ -319,6 +322,13 @@ class Turn:
         finally:
             left.close()
 
+    def _same_picture(self, frame):
+        # Require an unbroken run of identical encoded frames with the same geometry.
+        # Never revive an evicted frame, or one separated by even a single changed picture.
+        with self.owner._lock:
+            last = self.live.last
+            return self.current() and last and self.live.frames[last[0]]["picture"] == frame["picture"]
+
     def _action(self, command, frame):
         op = command.op
         receipt = {"op": op, "planned": True, "sent": False, "verified": False, "actor": None}
@@ -385,9 +395,9 @@ class Turn:
                         if len(candidates) > 1:
                             self._show(lambda r: r.candidates(frame, candidates))
                     raise
-            if "x" in action.params and self.live.last[0] != command.seq:
+            if "x" in action.params and not self._same_picture(frame):
                 raise Refused("stale_snapshot")
-            if action.toggle or action.switch is not None or op in ("insert", "fill", "key", "click", "right", "double"):
+            if op in ACTIONS:
                 # A selection can drift without a keyboard or mouse event, e.g. an editor finishing a refresh.
                 latest = preflight or self.desktop.observe()
                 if not same_edit(old, latest):
@@ -425,13 +435,14 @@ class Turn:
             old = self.desktop.view
         if not self.current():
             raise Refused("interrupted")
-        if "x" in action.params and self.live.last[0] != command.seq:
+        if "x" in action.params and not self._same_picture(frame):
             raise Refused("stale_snapshot")
         self.sent.add(identity)
         start = time.monotonic()
         if len(self.sent) == 1:
             self.live.timings.elapsed("submit_to_first_action", self.started, seq=command.seq, turn=self.revision)
         self._record(receipt, sent=None, reason="pending")
+        self._before_dispatch = old
         self._last_rect = action.rect
         self._last_action = time.time()
         after = self.desktop.perform(action)
@@ -508,7 +519,7 @@ class Turn:
             frame = self.owner._new_picture(self, self._last_action, .8)
             if not frame or not visible(self.desktop.observe(), expected):
                 raise Refused("unverified")
-        if visible(self._initial, expected):
+        if visible(self._initial, expected) or visible(self._before_dispatch, expected):
             raise Refused("unverified")
         self._record(self.receipts[-1], verified=True, reason="target_readback")
         self.result = "verified"

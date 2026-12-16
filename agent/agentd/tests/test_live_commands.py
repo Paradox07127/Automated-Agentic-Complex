@@ -400,6 +400,80 @@ class DesktopStream(unittest.TestCase):
         self.assertIn("变了", self.done())
         self.assertNotIn("desktop_act", self.calls)
 
+    def test_backpressure_retires_the_worker_and_its_panel_grant(self):
+        from live.commands import MAX_LINES
+        with patch("live.turn.Turn.start"):
+            self.request("点击审核")
+            token = self.notice("acting")["token"]
+            for _ in range(MAX_LINES + 3):
+                self.emit("click", "审核")
+        self.assertTrue(any(d.get("code") == "interrupted" for _, d in self.events))
+        self.assertFalse(self.live.state().get("panel_pending"))
+        self.assertEqual(self.live.input(dict(session_id=self.session, phase="interrupt", mode="act", token=token), None)[0], 409)
+        self.revision += 1
+        self.request("点击保存草稿")
+        self.emit("click", "保存草稿")
+        self.done()
+        self.assertEqual(self.dispatches, ["1"])
+
+    def test_takeover_sent_during_transcription_survives_route_change(self):
+        with patch("live.turn.Turn.start"):
+            for phase in ("begin", "pcm", "commit"):
+                data = dict(session_id=self.session, phase=phase, mode="auto")
+                if phase == "pcm":
+                    data["pcm"] = "AAAA" * 1800
+                self.assertEqual(self.live.input(data, None)[0], 200)
+            token = self.notice("transcribing")["token"]
+            self.provider.emit(provider.Transcript("点击审核", "auto", 1))
+            self.assertEqual(self.notice("acting")["token"], token)
+            self.assertEqual(self.live.input(dict(session_id=self.session, phase="interrupt", mode="act", token=token), None)[0], 200)
+            self.assertFalse(self.live.state().get("panel_pending"))
+            self.assertFalse(self.dispatches)
+
+    def test_status_from_an_earlier_step_cannot_confirm_the_next_action(self):
+        def effect(args):
+            if args["element_id"] == "1":
+                self.state = "已审核"
+            return {}
+        self.after = effect
+        self.request("先点击保存草稿，再点击审核。显示「已审核」")
+        self.emit("click", "保存草稿")
+        self.emit("click", "审核")
+        self.emit("check", "已审核")
+        self.assertIn("还没能核实", self.done())
+        self.assertEqual(self.dispatches, ["1", "3"])
+        self.assertFalse(self.provider.receipts[-1]["verified"])
+        self.assertFalse(any(m["kind"] == "ink" for e,d in self.events if e == "annotations" for m in d["annotations"]))
+
+    def test_note_survives_next_action_even_with_same_name_as_the_press_cue(self):
+        self.request("在待复核的行边上写便签", "ask")
+        self.emit("note", "press", 10, 10, 100, 42, "周三复核")
+        self.done()
+        self.events.clear()
+        self.request("点击审核")
+        self.emit("click", "审核")
+        self.done()
+        def latest():
+            return [d["annotations"] for e,d in self.events if e == "annotations"][-1]
+        self.assertTrue(any(m["kind"] == "ring" and m.get("fading") for m in latest()))
+        self.assertEqual([m["text"] for m in latest() if m["kind"] == "note"], ["周三复核"])
+        self.live.invalidate()
+        self.assertEqual(latest(), [])
+
+    def test_repeated_pixels_preserve_coordinate_grounding_until_the_first_change(self):
+        self.request("向下滚动")
+        self.frame(2)
+        self.emit("scroll", 300, 250, -20)
+        self.done()
+        self.assertEqual(self.dispatches, [None])
+        self.events.clear()
+        self.request("向下滚动")
+        self.live.frame(3, "bmV3", 1600, 1040, 123, BOUNDS, 3, .2, pid=88)
+        self.frame(4)
+        self.provider.emit(Command("scroll", (300, 250, -20), 2, self.revision))
+        self.assertIn("画面已经变化", self.done())
+        self.assertEqual(self.dispatches, [None])
+
     def test_a_clock_change_is_not_an_effect(self):
         self.request("点击审核")
         self.emit("click", "审核")

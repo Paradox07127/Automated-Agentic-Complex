@@ -1,5 +1,6 @@
 // User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
 // sharing a single front window uses the helper's isolated per-window stream.
+import { USER_QUIET_MS } from '../../common/computer-control.ts';
 import { FrameReader } from './frame-reader.ts';
 import type { PageSurface } from './page-surface.ts';
 import type { FrameHub, DesktopFrame } from './frames.ts';
@@ -77,6 +78,7 @@ export class LiveStream {
   private sending = false;
   private sessionId: string | null = null;
   private seq = 0;
+  private lastMove = -Infinity;
   private inputToken: string | null = null;
   private practiceToken: string | null = null;
   private noticeVersion = 0;
@@ -150,6 +152,11 @@ export class LiveStream {
       // Local readback only. Do not forward a position, key or key state to a provider.
       void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'practice', mode: 'guide', token });
     } else if (name === 'input.activity' && data.kind !== 'mouse_up' && this.inputToken && this.active && this.sessionId) {
+      if (data.kind === 'move') {
+        const now = this.ports.now(), isolated = now - this.lastMove >= USER_QUIET_MS.move;
+        this.lastMove = now;
+        if (isolated) return; // ControlHost still invalidates the snapshot and enforces the quiet period.
+      }
       // Stop the rest of a streamed answer even if it is still waiting on a frame or a transcription.
       const token = this.inputToken;
       this.inputToken = null;
@@ -182,8 +189,9 @@ export class LiveStream {
         const { session_id, code, token, hint } = JSON.parse(e.data);
         if (this.sessionId !== session_id || typeof code !== 'string') return;
         this.noticeVersion++;
-        this.inputToken = code === 'acting' && typeof token === 'string' ? token : null;
+        this.inputToken = (code === 'acting' || code === 'transcribing') && typeof token === 'string' ? token : null;
         this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
+        if (code === 'transcribing') return; // Arm physical takeover without showing an unrequested action.
         if (code === 'acting' && this.inputToken) this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
         else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
         else if (this.ports.notice) void this.refreshPanel();
@@ -226,8 +234,9 @@ export class LiveStream {
     if (this.sessionId !== id || version !== this.noticeVersion || r.status !== 200 || !r.body) return;
     const { code, token, hint, label, proposal } = r.body;
     if (typeof code !== 'string') return;
-    this.inputToken = code === 'acting' && typeof token === 'string' ? token : null;
+    this.inputToken = (code === 'acting' || code === 'transcribing') && typeof token === 'string' ? token : null;
     this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
+    if (code === 'transcribing') return;
     if (this.inputToken) this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
     else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
     else if (typeof token === 'string' && typeof label === 'string') {

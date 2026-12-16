@@ -483,6 +483,28 @@ test('streaming: an AX timeout during save readback preserves the dispatch but n
   } finally { h.cleanup(); }
 });
 
+test('streaming: one nudge requires a new observation after quiet, even between steps', async () => {
+  const h = await setup();
+  try {
+    const request = { ...TARGET, streaming: true, fresh: true, include_text: true };
+    const before = (await h.ask('desktop_observe', request)).result!;
+    h.host.event('input.activity', { kind: 'move' });
+    const fresh = (await h.ask('desktop_observe', request)).result!;
+    assert.deepEqual(h.sleeps, [180]);
+    assert.equal(fresh.user_inputs, before.user_inputs);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: before.snapshot_id, ...PRESS })).error?.code, 'stale_snapshot');
+    assert.ok((await h.ask('desktop_act', { snapshot_id: fresh.snapshot_id, ...PRESS })).result?.action_id);
+    h.host.event('input.activity', { kind: 'move' });
+    const next = (await h.ask('desktop_observe', request)).result!;
+    assert.deepEqual(h.sleeps, [180, 180]);
+    assert.equal(next.user_inputs, before.user_inputs);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: next.snapshot_id, ...PRESS })).result?.action_id);
+    h.host.event('input.activity', { kind: 'scroll' });
+    assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(request), ...PRESS })).error?.code, 'user_paused');
+    assert.equal(h.sent('control.act').length, 2);
+  } finally { h.cleanup(); }
+});
+
 test('streaming: a mouse move stops the current snapshot and cannot shorten the keyboard quiet time', async () => {
   const h = await setup();
   try {

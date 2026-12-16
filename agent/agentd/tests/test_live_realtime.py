@@ -125,6 +125,26 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(self.live.state()["usage"]["requests"], 0)
 
     @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_user_takeover_before_final_transcript_revokes_even_a_local_launch(self, launch):
+        self.begin()
+        self.request("begin", "auto")
+        self.request("pcm", "auto", pcm=base64.b64encode(bytes(9600)).decode())
+        self.receive("session.update")
+        self.receive("input_audio_buffer.append")
+        self.request("commit", "auto")
+        self.receive("input_audio_buffer.commit")
+        self.reply("input_audio_buffer.committed", item_id="aborted")
+        panel = self.live.input(dict(phase="panel", mode="ask", session_id=self.live.state()["session_id"]), None)[1]
+        self.assertIn("token", panel)
+        self.request("interrupt", "act", token=panel["token"])
+        self.reply("conversation.item.input_audio_transcription.completed", item_id="aborted", transcript="打开 example.org。")
+        self.assertEqual(self.receive("conversation.item.delete")["item_id"], "aborted")
+        self.request("text", "ask", text="继续讲解")
+        self.assertIn("继续讲解", self.receive("response.create")["response"]["input"][-1]["content"][0]["text"])
+        launch.assert_not_called()
+
+    @patch.dict(plugins.resolved, computer_use=True)
     def test_spoken_question_gets_one_read_only_response_after_transcription(self):
         self.begin()
         self.frame(1)

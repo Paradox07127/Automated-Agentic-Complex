@@ -70,6 +70,9 @@ export class ControlHost {
   private readonly intervened = new Set<string>();
   /** Bumped by the user's own input, whether or not a session acted: an act on a snapshot read before it is not sent. */
   private inputRevision = 0;
+  // A pointer nudge invalidates the old snapshot, but a live turn may obtain a fresh one after quiet.
+  private takeoverRevision = 0;
+  private lastMove = -Infinity;
   /** Unix milliseconds until new snapshots may be acted on. */
   private quietUntil = -Infinity;
   private inputMonitorAvailable = false;
@@ -147,14 +150,19 @@ export class ControlHost {
    *  session acts, the act at hand also stops and the observations end, and every other acting session's next act is
    *  `user_paused`. */
   userIntervened(kind: keyof typeof USER_QUIET_MS = 'click'): Promise<void> {
+    const now = this.ports.now();
+    const nudge = kind === 'move' && now - this.lastMove >= USER_QUIET_MS.move && !this.acting;
+    if (kind === 'move') this.lastMove = now;
     this.inputRevision += 1;
-    this.quietUntil = Math.max(this.quietUntil, this.ports.now() + USER_QUIET_MS[kind]);
+    if (!nudge) this.takeoverRevision += 1;
+    this.quietUntil = Math.max(this.quietUntil, now + USER_QUIET_MS[kind]);
     if (this.acted.size === 0) return Promise.resolve();
     for (const session of this.acted) {
-      if (this.acting?.session === session || this.intervened.has(session)) continue;
+      if (this.acting?.session === session || this.intervened.has(session) || (nudge && this.writer === session)) continue;
       this.intervened.add(session);
       this.ports.log(`computer control: user input marks the next act session=${session}`);
     }
+    if (nudge) return Promise.resolve();
     if (this.acting && !this.acting.abort.signal.aborted) {
       this.ports.log(`computer control: user input stops the act at hand session=${this.acting.session}`);
     }
@@ -343,21 +351,31 @@ export class ControlHost {
     await this.require('read', session, target, params.watch_input === true);
     const text = params.include_text === true, image = params.include_image === true;
     // The user's inputs counted before the read, so that one during it shows at the next.
-    const inputs = this.inputMonitorAvailable ? this.inputRevision : null;
+    const inputs = this.inputMonitorAvailable ? (params.streaming === true ? this.takeoverRevision : this.inputRevision) : null;
     if (params.streaming === true && inputs !== null && this.ports.now() < this.quietUntil) {
       // Opening an approved turn just after the panel click can otherwise reject the approval itself.
       // Wait before obtaining a snapshot, never delay and then reuse an old one.
       await this.ports.sleep(this.quietUntil - this.ports.now(), signal);
-      if (inputs !== this.inputRevision) throw new ControlError('user_paused', 'userTookInput');
+      if (inputs !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
     }
     this.publish('observing', i18n.t('appMain:control.observing'));
     const previous = params.fresh === true ? undefined : this.previousSnapshot(session, target, text);
     // An app just launched may not answer AX yet (the helper's `ax_timeout`): it is read once more.
-    const result = await this.read(session, target, text, image, previous, signal, params.streaming === true).catch(async (e: unknown) => {
+    const begin = this.inputRevision;
+    let result = await this.read(session, target, text, image, previous, signal, params.streaming === true).catch(async (e: unknown) => {
       if (!(e instanceof ControlError && e.helperCode === 'ax_timeout')) throw e;
       await this.ports.sleep(AX_RETRY_MS, signal);
       return this.read(session, target, text, image, previous, signal, params.streaming === true);
     });
+    if (params.streaming === true && inputs !== null) {
+      if (begin !== this.inputRevision && inputs === this.takeoverRevision) {
+        const quiet = this.quietUntil - this.ports.now();
+        if (quiet > 0) await this.ports.sleep(quiet, signal);
+        if (inputs !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
+        result = await this.read(session, target, text, image, undefined, signal, true);
+      }
+      if (inputs !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
+    }
     this.publish('ready', i18n.t('appMain:control.observed', { count: (result.elements as unknown[]).length }));
     return { ...result, user_inputs: inputs };
   }
@@ -489,7 +507,7 @@ export class ControlHost {
         const effect = sent;
         this.publish(effect === 'confirmed' ? 'completed' : 'ready', said(effect));
         return { ...done, effect, verified: effect === 'confirmed', ...settled,
-          ...(streaming && { user_inputs: this.inputRevision, user_acted: input !== this.inputRevision }) };
+          ...(streaming && { user_inputs: this.takeoverRevision, user_acted: input !== this.inputRevision }) };
       } catch (e) {
         // The action ran; the user's own input only cut the wait short, and its interruption drops the reads.
         if (e instanceof ControlError && e.code === 'user_paused') return { ...done, effect: sent, verified: sent === 'confirmed', user_acted: true };
