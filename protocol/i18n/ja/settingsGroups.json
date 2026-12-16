@@ -647,9 +647,7 @@
     "connection": "接続 {{n}}"
   },
   "notifyTable": {
-    "title": "通知方法",
-    "same": "すべての通知：{{level}}",
-    "mixed": "種類ごとに設定"
+    "title": "通知方法"
   },
   "see": {
     "keysDesc": "回数だけを数え、押したキーは記録しません",

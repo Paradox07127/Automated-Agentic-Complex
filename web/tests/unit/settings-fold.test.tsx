@@ -227,7 +227,7 @@ describe('内核 rows only troubleshooting needs', () => {
 describe('通知方式', () => {
   const same = (level: string) => ({ ...native, saved: { ...native.saved, n_done: level, n_appr: level, n_err: level, n_brief: level, n_remind: level } });
 
-  it('is one row whose line names the one way every kind arrives, each kind open under it', () => {
+  it('is the open table alone, with no title or summary line over it', () => {
     pluginsOn('personal_agent');
     native = same('card');
     render(
@@ -235,12 +235,12 @@ describe('通知方式', () => {
         <GeneralGroup />
       </Host>,
     );
-    expect(within(row('n_done')!).getByText('所有通知：仅显示卡片')).toBeTruthy();
-    expect(within(row('n_done')!).getByText('通知方式')).toBeTruthy();
+    expect(row('n_done')!.querySelector('h4')).toBeNull();
+    expect(within(row('n_done')!).queryByText('所有通知：仅显示卡片')).toBeNull();
     expect(screen.getByRole('radiogroup', { name: '待批准' })).toBeTruthy();
   });
 
-  it('says 按类型分别设置 once one kind differs, and writes that kind only', async () => {
+  it('writes the kind changed only', async () => {
     pluginsOn('personal_agent');
     native = same('card');
     render(
@@ -251,7 +251,6 @@ describe('通知方式', () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     await click(within(screen.getByRole('radiogroup', { name: '待批准' })).getByRole('radio', { name: '待批准：卡片并提示音' }));
     expect(save).toHaveBeenCalledWith({ n_appr: 'sound' });
-    expect(within(row('n_done')!).getByText('按类型分别设置')).toBeTruthy();
   });
 
   it('opens where search or a link lands on one kind', () => {

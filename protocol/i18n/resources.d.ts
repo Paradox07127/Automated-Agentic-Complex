@@ -7944,9 +7944,7 @@ export interface Resources {
       "connection": "连接 {{n}}"
     },
     "notifyTable": {
-      "title": "通知方式",
-      "same": "所有通知：{{level}}",
-      "mixed": "按类型分别设置"
+      "title": "通知方式"
     },
     "see": {
       "keysDesc": "只计次数，不记按了什么",

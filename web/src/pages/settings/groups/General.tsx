@@ -62,9 +62,6 @@ export function GeneralGroup() {
   const sourceOff = (id: (typeof NOTIFY)[number]) => NOTIFY_SOURCE[id]?.every((p) => !plugins[p]) === true && item !== id;
   const kinds = NOTIFY.filter((id) => shown(id) && !sourceOff(id));
   const kindsOff = NOTIFY.filter((id) => shown(id) && sourceOff(id)).length;
-  const levels = new Set(kinds.map((id) => model.value(id)));
-  const oneLevel = levels.size === 1 ? notifyLevels.find((o) => levels.has(o.value)) : undefined;
-  const notifySummary = oneLevel ? t('notifyTable.same', { level: oneLevel.label }) : t('notifyTable.mixed');
   // The shell's reason when this system draws no window glass: the row then offers 不透明 only.
   const noGlass = native?.statuses.winBg;
   const opaque = optionsOf(native?.rows.winBg).filter((o) => o.value === 'opaque');
@@ -143,7 +140,7 @@ export function GeneralGroup() {
       </SetSection>
 
       <SetSection title={t('general.notifications')}>
-        <Slab id="n_done" title={t('notifyTable.title')} desc={notifySummary}>
+        <Slab id="n_done" label={t('notifyTable.title')}>
           {/* One radio group per kind; each dot's name carries its column's level, so the head is not read out. */}
           <div className={styles.mx} role="group" aria-label={t('general.notifyAll')}>
             <span className={styles.mxHead} aria-hidden="true">

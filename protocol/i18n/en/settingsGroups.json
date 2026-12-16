@@ -651,9 +651,7 @@
     "connection": "Connection {{n}}"
   },
   "notifyTable": {
-    "title": "How Notices Arrive",
-    "same": "All notices: {{level}}",
-    "mixed": "Set per type"
+    "title": "How Notices Arrive"
   },
   "see": {
     "keysDesc": "Counts presses only, not which keys",
