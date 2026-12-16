@@ -742,6 +742,8 @@ export interface Resources {
         "lean": "靠近窗口边缘时扶住窗口",
         "mouse": "视线跟随光标",
         "inertia": "松开后惯性滑行一段距离",
+        "importedPhysics": "播放 MMD 舞蹈、生成动作和动作复刻时，衣服和头发互相挡开、自然下垂，并随动作晃动",
+        "clothLightness": "越高，衣服和飘带越容易被动作带起、飘得越久",
         "mood": "精力较低时移动速度降低"
       },
       "avatar_click": "角色互动：触发摸头、问候等交互；快速输入：点击角色即可输入文本",
@@ -769,6 +771,9 @@ export interface Resources {
       }
     },
     "rowTip": {
+      "beh": {
+        "importedPhysics": "只影响导入的舞蹈和动作，角色自带动作不变；会多用少量 CPU"
+      },
       "rnd": {
         "quality": "轻量使用 50% 渲染比例，低档和中档用 85%，高和极高用 100%。切换预设也会调整模型、贴图、画面增强、阴影、泛光和角色粒子，锐化归零。帧率、天气和纹理过滤单独设置。",
         "aa": "超采样 SSAA 最耗资源。时域 TAA 在快速动作中可能出现拖影。空间 SMAA 只处理当前画面。关闭会保留锯齿。",
@@ -7059,7 +7064,9 @@ export interface Resources {
         "bubble": "气泡 对话 台词 想法 头顶 浮层",
         "bubbleOpacity": "气泡 透明 透明度 不透明 浮层",
         "hint": "悬浮 提示 快捷键",
-        "physics": "物理 头发 衣物 裙摆 摆动"
+        "physics": "物理 头发 衣物 裙摆 摆动",
+        "importedPhysics": "增强物理 舞蹈 MMD 动作复刻 生成动作 头发 衣物 碰撞 惯性 下垂 晃动",
+        "clothLightness": "衣物 轻盈 轻盈度 飘带 裙摆 飘动 物理"
       },
       "avatar_click": "角色互动 摸头 问候 打开快速输入 打字",
       "rnd": {
@@ -8283,6 +8290,8 @@ export interface Resources {
       "look_at_cursor": "注视鼠标指针",
       "drag_inertia": "拖动惯性",
       "render_secondary_motion": "头发与衣物物理模拟",
+      "render_imported_physics": "舞蹈与动作复刻的增强物理",
+      "render_cloth_lightness": "衣物轻盈度",
       "speech_expressions": "语音同步表情",
       "touch_regions": "分区域触碰响应",
       "head_pat": "头部抚摸互动",

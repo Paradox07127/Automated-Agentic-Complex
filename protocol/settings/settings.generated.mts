@@ -79,6 +79,22 @@ export const SETTINGS = [
     "restart": "avatar"
   },
   {
+    "key": "render_imported_physics",
+    "kind": "toggle",
+    "default": true,
+    "restart": "avatar"
+  },
+  {
+    "key": "render_cloth_lightness",
+    "kind": "slider",
+    "min": 0,
+    "max": 1,
+    "step": 0.05,
+    "format": "percent",
+    "default": 0,
+    "restart": "avatar"
+  },
+  {
     "key": "speech_expressions",
     "kind": "toggle",
     "default": true,

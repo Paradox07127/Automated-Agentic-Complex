@@ -13,6 +13,8 @@
     "look_at_cursor": "注视鼠标指针",
     "drag_inertia": "拖动惯性",
     "render_secondary_motion": "头发与衣物物理模拟",
+    "render_imported_physics": "舞蹈与动作复刻的增强物理",
+    "render_cloth_lightness": "衣物轻盈度",
     "speech_expressions": "语音同步表情",
     "touch_regions": "分区域触碰响应",
     "head_pat": "头部抚摸互动",

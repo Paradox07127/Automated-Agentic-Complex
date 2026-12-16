@@ -13,6 +13,8 @@
     "look_at_cursor": "Look at the Mouse Pointer",
     "drag_inertia": "Drag Inertia",
     "render_secondary_motion": "Hair and Clothing Physics",
+    "render_imported_physics": "Enhanced Physics for Dances and Motion Capture",
+    "render_cloth_lightness": "Clothing Lightness",
     "speech_expressions": "Expressions Synced with Voice",
     "touch_regions": "Per-Region Touch Responses",
     "head_pat": "Head Pat Interaction",

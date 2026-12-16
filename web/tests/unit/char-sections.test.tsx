@@ -165,6 +165,29 @@ describe('SettingRows', () => {
     expect(within(document.getElementById('set-beh.face')!).getByText('│ 重启后生效')).toBeTruthy();
   });
 
+  it('draws the enhanced physics switch and 衣物轻盈度 under 头发与衣物物理模拟, greyed while what they refine is off', async () => {
+    const n = await demoNative(null);
+    draw(n, 'behavior');
+    const physics = document.getElementById('set-beh.physics')!;
+    const enhanced = document.getElementById('set-beh.importedPhysics')!;
+    const lightness = document.getElementById('set-beh.clothLightness')!;
+    expect(physics.compareDocumentPosition(enhanced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(enhanced.compareDocumentPosition(lightness) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(enhanced).getByText('舞蹈与动作复刻的增强物理')).toBeTruthy();
+    expect(within(enhanced).getByText('播放 MMD 舞蹈、生成动作和动作复刻时，衣服和头发互相挡开、自然下垂，并随动作晃动')).toBeTruthy();
+    expect(enhanced.textContent).toContain('只影响导入的舞蹈和动作，角色自带动作不变；会多用少量 CPU');
+    expect(within(lightness).getByText('越高，衣服和飘带越容易被动作带起、飘得越久')).toBeTruthy();
+    const slider = within(lightness).getByRole('slider', { name: '衣物轻盈度' }) as HTMLInputElement;
+    expect([slider.min, slider.max, slider.step, slider.value]).toEqual(['0', '100', '5', '0']);
+    expect(enhanced.hasAttribute('aria-disabled')).toBe(false);
+    expect(lightness.hasAttribute('aria-disabled')).toBe(false);
+    for (const [saved, held] of [[{ 'beh.physics': false }, ['true', 'true']], [{ 'beh.importedPhysics': false }, [null, 'true']]] as const) {
+      cleanup();
+      draw({ ...n, saved: { ...n.saved, ...saved } }, 'behavior');
+      expect(['beh.importedPhysics', 'beh.clothLightness'].map((id) => document.getElementById(`set-${id}`)!.getAttribute('aria-disabled')), JSON.stringify(saved)).toEqual(held);
+    }
+  });
+
   it('keeps 画质总档 and all of 自定义\'s rows on 画面 outside developer mode, and 舞蹈播放 off it', async () => {
     setDevMode(false);
     const n = await demoNative(null);

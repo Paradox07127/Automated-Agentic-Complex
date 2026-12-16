@@ -22,11 +22,11 @@ export function previewLookChanged(): void {
 }
 
 /** The character page's saved settings (settings.tsx useCharSettings), keyed by row id; the preview draws with the 画面 ones
- *  and her physics switch. */
+ *  and her physics rows. */
 const SETTINGS_KEY = ['character', 'settings'];
 const renderSettings = (data: unknown) => {
   const saved = (data as { saved?: Record<string, unknown> } | undefined)?.saved ?? {};
-  return JSON.stringify(Object.keys(saved).filter((k) => k.startsWith('rnd.') || k === 'beh.physics').sort().map((k) => [k, saved[k]]));
+  return JSON.stringify(Object.keys(saved).filter((k) => k.startsWith('rnd.') || k === 'beh.physics' || k === 'beh.importedPhysics' || k === 'beh.clothLightness').sort().map((k) => [k, saved[k]]));
 };
 
 const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;

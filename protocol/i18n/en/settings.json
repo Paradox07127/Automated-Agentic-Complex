@@ -754,7 +754,9 @@
       "bubble": "bubble chat lines thoughts overhead overlay",
       "bubbleOpacity": "bubble transparent transparency opaque overlay",
       "hint": "hover hint shortcut",
-      "physics": "physics hair clothing skirt sway"
+      "physics": "physics hair clothing skirt sway",
+      "importedPhysics": "enhanced physics dance MMD motion capture generated motion hair clothing collision inertia sway",
+      "clothLightness": "clothing lightness ribbon skirt float flutter physics"
     },
     "avatar_click": "operator interaction head pat greet open quick input typing",
     "rnd": {

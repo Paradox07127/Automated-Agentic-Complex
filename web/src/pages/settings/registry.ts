@@ -261,6 +261,8 @@ const RAW: Raw[] = [
   ['rnd.quality', 'render', 'quality', 'settingsItems:items.render_quality'],
   ['rnd.sharpen', 'render', 'quality', 'settingsItems:items.render_sharpen'],
   ['beh.physics', 'behavior', 'expression', 'settingsItems:items.render_secondary_motion'],
+  ['beh.importedPhysics', 'behavior', 'expression', 'settingsItems:items.render_imported_physics'],
+  ['beh.clothLightness', 'behavior', 'expression', 'settingsItems:items.render_cloth_lightness'],
   ['rnd.zoom', 'render', 'camera', 'settingsItems:items.render_camera_zoom'],
   ['rnd.sway', 'render', 'camera', 'settingsItems:items.render_camera_sway'],
   ['rnd.closeup', 'render', 'camera', 'settingsItems:items.render_camera_auto_closeup'],

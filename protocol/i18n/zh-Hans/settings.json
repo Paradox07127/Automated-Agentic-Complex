@@ -743,7 +743,9 @@
       "bubble": "气泡 对话 台词 想法 头顶 浮层",
       "bubbleOpacity": "气泡 透明 透明度 不透明 浮层",
       "hint": "悬浮 提示 快捷键",
-      "physics": "物理 头发 衣物 裙摆 摆动"
+      "physics": "物理 头发 衣物 裙摆 摆动",
+      "importedPhysics": "增强物理 舞蹈 MMD 动作复刻 生成动作 头发 衣物 碰撞 惯性 下垂 晃动",
+      "clothLightness": "衣物 轻盈 轻盈度 飘带 裙摆 飘动 物理"
     },
     "avatar_click": "角色互动 摸头 问候 打开快速输入 打字",
     "rnd": {

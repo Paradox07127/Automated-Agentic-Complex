@@ -115,6 +115,8 @@
         "beh.hint": false,
         "rnd.batt": false,
         "beh.physics": false,
+        "beh.importedPhysics": false,
+        "beh.clothLightness": 0,
         "scn.parallax": false,
         "scn.motion": false,
         "scn.motionAmount": 1,

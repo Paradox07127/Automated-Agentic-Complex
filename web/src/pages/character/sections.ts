@@ -25,7 +25,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/common', ['beh.stay', 'beh.framing', 'avatar_click']),
   section('behavior', 'behavior/window', ['beh.sit', 'beh.lean', 'beh.push', 'beh.inertia']),
   section('behavior', 'behavior/touch', ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse']),
-  section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood']),
+  section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.face', 'beh.mood']),
   section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint']),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
@@ -81,6 +81,7 @@ const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] 
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
 // A room scene shows only with the 3D scene plug-in on and 场景模式 at a scene.
 const noScene = (saved: Readonly<Record<string, unknown>>) => saved['plugins.scene_studio'] !== true || saved['scn.mode'] !== 'box';
+const noPhysics = (saved: Readonly<Record<string, unknown>>) => saved['beh.physics'] === false;
 
 /** Drawn only while `shown` holds for the saved values by web id. 半身 frames without 呼吸微动 or 自动近景. */
 export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
@@ -100,23 +101,26 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
   'rnd.bustEdge': bust,
 };
 
-/** Drawn but taking no change: 半身 always stays in place; the scene camera rows need a room scene shown. */
+/** Drawn but taking no change: 半身 always stays in place; the scene camera rows need a room scene shown; the enhanced physics
+ *  needs 头发与衣物物理模拟, and 衣物轻盈度 both. */
 export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
   'beh.stay': bust,
   'scn.motion': noScene,
   'scn.motionAmount': noScene,
   'scn.motionSpeed': noScene,
   'scn.follow': noScene,
+  'beh.importedPhysics': noPhysics,
+  'beh.clothLightness': (saved) => noPhysics(saved) || saved['beh.importedPhysics'] === false,
 };
 
-const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen', 'scn.motion', 'scn.motionAmount', 'scn.motionSpeed', 'scn.follow'] as const;
+const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen', 'scn.motion', 'scn.motionAmount', 'scn.motionSpeed', 'scn.follow'] as const;
 
 export const rowDesc = (id: string): string | undefined =>
   (DESC_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowDesc.${id as (typeof DESC_ROWS)[number]}`) : undefined;
 
 /** The row's ⓘ. */
 export const rowTip = (id: string): string | undefined =>
-  id === 'rnd.quality' || id === 'rnd.detail' || id === 'rnd.texLimit' || id === 'rnd.scale' || id === 'rnd.aa' || id === 'rnd.texture' ? i18next.t(`character:rowTip.${id}`) : undefined;
+  id === 'beh.importedPhysics' || id === 'rnd.quality' || id === 'rnd.detail' || id === 'rnd.texLimit' || id === 'rnd.scale' || id === 'rnd.aa' || id === 'rnd.texture' ? i18next.t(`character:rowTip.${id}`) : undefined;
 
 export const otherTitle = () => i18next.t('character:sections.other');
 

@@ -13,6 +13,8 @@
     "look_at_cursor": "マウスポインターを見る",
     "drag_inertia": "ドラッグ時の慣性",
     "render_secondary_motion": "髪と衣服の物理演算",
+    "render_imported_physics": "ダンスとモーションキャプチャの物理演算強化",
+    "render_cloth_lightness": "衣服の軽さ",
     "speech_expressions": "音声に合わせた表情",
     "touch_regions": "部位ごとのタッチ反応",
     "head_pat": "なでなで",

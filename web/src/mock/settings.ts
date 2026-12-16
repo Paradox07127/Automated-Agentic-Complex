@@ -79,6 +79,8 @@ const ROWS: Row[] = [
   ['beh.touch', '@character', 'touch_regions', true, 'none'], ['beh.pat', '@character', 'head_pat', true, 'none'],
   ['beh.pinch', '@character', 'cheek_pinch', false, 'none'], ['beh.greet', '@character', 'greet_on_resume', true, 'none'],
   ['beh.inertia', '@character', 'drag_inertia', true, 'none'], ['beh.physics', '@character', 'render_secondary_motion', true, 'avatar'],
+  ['beh.importedPhysics', '@character', 'render_imported_physics', true, 'avatar'],
+  ['beh.clothLightness', '@character', 'render_cloth_lightness', 0, 'avatar', { min: 0, max: 1, step: 0.05, format: 'percent' }],
   ['beh.mood', '@character', 'state_affects_behavior', true, 'none'], ['beh.face', '@character', 'speech_expressions', true, 'avatar'],
   ['beh.watch', '@character', 'render_facing_mode', 'auto', 'none', ['auto', 'front', 'side', 'back']],
   ['beh.rail', '@character', 'desktop_presence', true, 'none'], ['beh.bubble', '@character', 'desktop_bubble', true, 'none'],

@@ -121,6 +121,8 @@
       "lean": "Holds onto a window when near its edge",
       "mouse": "Eyes follow the pointer",
       "inertia": "Glides on a little after you let go",
+      "importedPhysics": "In MMD dances, generated motions and motion capture, clothes and hair stay apart, hang naturally and sway with her",
+      "clothLightness": "Higher lets clothes and ribbons lift with the motion more easily and float longer",
       "mood": "Moves more slowly when Energy is low"
     },
     "avatar_click": "Operator Interaction: head pats, greetings and more; Quick Input: click the Operator to type",
@@ -148,6 +150,9 @@
     }
   },
   "rowTip": {
+    "beh": {
+      "importedPhysics": "Affects only imported dances and motions; the Operator’s own motions stay the same. Uses a little more CPU."
+    },
     "rnd": {
       "quality": "Render scale is 50% on Light, 85% on Low and Medium and 100% on High and Very High. Presets adjust model and texture detail, anti-aliasing, shadows, bloom and particles, and reset sharpening. FPS, weather and texture filtering stay unchanged.",
       "aa": "SSAA uses the most graphics power. TAA may leave trails during fast motion. SMAA processes only the current frame. Off leaves jagged edges.",
