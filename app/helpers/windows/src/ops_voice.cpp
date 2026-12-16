@@ -44,9 +44,8 @@ using Microsoft::WRL::ComPtr;
 using namespace win32;
 
 constexpr int kSampleRate = 16000;
-constexpr uint64_t kMaxSessionSamples = 60ull * kSampleRate;  // neither the contract nor the shell caps a session
-constexpr DWORD kLevelMs = 50;                                 // at most 20 mic.level a second
-constexpr DWORD kVadMs = 200;                                  // the VAD gets the new audio this often
+constexpr DWORD kLevelMs = 50;  // at most 20 mic.level a second
+constexpr DWORD kVadMs = 200;   // the VAD gets the new audio this often
 constexpr DWORD kPartialMs = 600;
 constexpr DWORD kDownloadMs = 250;
 
@@ -431,6 +430,11 @@ std::string transcribe(const Sherpa& api, const float* samples, size_t count) {
 constexpr int32_t kVadWindow = 512;
 constexpr float kMinSpeechSeconds = 0.25f;
 constexpr float kMinSilenceSeconds = 0.5f;
+// Past this the VAD ends a segment at a shorter, quieter pause; it does not cut one there.
+constexpr float kMaxSpeechSeconds = 10.0f;
+// The VAD's buffer holds only the open segment's samples (voice-activity-detector.cc pops them when it closes), starting
+// at this many seconds and doubling, with nothing lost, when a segment outgrows it (circular-buffer.cc).
+constexpr float kVadBufferSeconds = 2 * kMaxSpeechSeconds;
 // Where a segment starts before the VAD reports speech: sherpa-onnx's start, two windows and the shortest speech back.
 constexpr size_t kSpeechLead = 2 * kVadWindow + static_cast<size_t>(kMinSpeechSeconds * kSampleRate);
 
@@ -442,12 +446,12 @@ const SherpaOnnxVoiceActivityDetector* create_vad(const Sherpa& api, const std::
     config.silero_vad.threshold = 0.25f;
     config.silero_vad.min_silence_duration = kMinSilenceSeconds;
     config.silero_vad.min_speech_duration = kMinSpeechSeconds;
-    config.silero_vad.max_speech_duration = 10.0f;
+    config.silero_vad.max_speech_duration = kMaxSpeechSeconds;
     config.silero_vad.window_size = kVadWindow;
     config.sample_rate = kSampleRate;
     config.num_threads = 1;
     config.provider = "cpu";
-    return api.create_vad(&config, static_cast<float>(kMaxSessionSamples / kSampleRate));
+    return api.create_vad(&config, kVadBufferSeconds);
 }
 
 // One recording's text by speech segment: each segment the VAD has closed is decoded once and its text kept; only the
@@ -590,8 +594,8 @@ struct Session {
     std::thread capture, level_sender, partial_sender;
     std::unique_ptr<Segments> segments;  // with transcribe: partial_sender's, then mic.stop's once it has ended
     std::mutex lock;  // the fields below
-    std::vector<float> audio;
-    double squares = 0;  // since the last mic.level
+    std::vector<float> audio;  // with transcribe: the samples recorded since the VAD was last given them
+    double squares = 0;        // since the last mic.level
     size_t squared = 0;
     uint64_t started_ms = 0;
     bool answered = false;  // guarded by g_mic_lock
@@ -606,17 +610,15 @@ std::mutex g_mic_lock;
 std::shared_ptr<Session> g_current;    // the one session
 std::shared_ptr<Session> g_answering;  // the session whose mic.start success is being written
 
-// Adds count samples, or silence for null samples, up to the session's cap; whether the cap is reached.
-bool record(Session& s, const float* samples, size_t count) {
+// Adds count samples, or silence for null samples.
+void record(Session& s, const float* samples, size_t count) {
     std::lock_guard<std::mutex> hold(s.lock);
-    size_t take = std::min<size_t>(count, static_cast<size_t>(kMaxSessionSamples) - s.audio.size());
-    for (size_t k = 0; k < take; ++k) {
+    for (size_t k = 0; k < count; ++k) {
         float v = samples ? samples[k] : 0.0f;
-        s.audio.push_back(v);
+        if (s.transcribe) s.audio.push_back(v);
         s.squares += static_cast<double>(v) * v;
     }
-    s.squared += take;
-    return s.audio.size() >= kMaxSessionSamples;
+    s.squared += count;
 }
 
 // The replay's switch for a machine without a microphone: AC_HELPER_MIC_WAV names a 16 kHz WAV that plays in place
@@ -637,17 +639,17 @@ void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std
     }
     const size_t chunk = kSampleRate / 20, total = static_cast<size_t>(wave->num_samples);
     size_t at = 0;
-    bool full = false;
-    while (!full && WaitForSingleObject(s->done, 50) == WAIT_TIMEOUT) {
+    while (WaitForSingleObject(s->done, 50) == WAIT_TIMEOUT) {
         size_t take = std::min(chunk, total - at);
-        full = record(*s, wave->samples + at, take) || record(*s, nullptr, chunk - take);
+        record(*s, wave->samples + at, take);
+        record(*s, nullptr, chunk - take);
         at += take;
     }
     api->free_wave(wave);
 }
 
 // Initializes the asked capture endpoint, or the default one, for 16 kHz mono float, tells mic.start how that went,
-// waits for go and records until stop or the session's cap. All WASAPI calls stay on this thread.
+// waits for go and records until stop. All WASAPI calls stay on this thread.
 void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
     std::wstring wav(32768, L'\0');
     wav.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", wav.data(), static_cast<DWORD>(wav.size())));
@@ -703,17 +705,16 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                 std::lock_guard<std::mutex> hold(s->lock);
                 s->started_ms = GetTickCount64();
             }
-            bool full = false;
-            while (!s->stop && !full) {
+            while (!s->stop) {
                 WaitForSingleObject(ready, 100);
                 UINT32 packet = 0;
-                while (!full && SUCCEEDED(reader->GetNextPacketSize(&packet)) && packet > 0) {
+                while (SUCCEEDED(reader->GetNextPacketSize(&packet)) && packet > 0) {
                     BYTE* data = nullptr;
                     UINT32 frames = 0;
                     DWORD flags = 0;
                     if (FAILED(reader->GetBuffer(&data, &frames, &flags, nullptr, nullptr))) break;
                     bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
-                    full = record(*s, silent ? nullptr : reinterpret_cast<const float*>(data), frames);
+                    record(*s, silent ? nullptr : reinterpret_cast<const float*>(data), frames);
                     reader->ReleaseBuffer(frames);
                 }
             }
@@ -746,13 +747,12 @@ void send_levels(std::shared_ptr<Session> s) {
     }
 }
 
-// mic.silence once the session's end_silence follows speech, or its no_speech has gone by without any, or, when it
-// asked for either, once full (it has recorded kMaxSessionSamples, after which no audio comes to end it).
-void send_silence(Session& s, const Segments& segments, bool full) {
+// mic.silence once the session's end_silence follows speech, or its no_speech has gone by without any.
+void send_silence(Session& s, const Segments& segments) {
     bool heard = segments.heard();
     bool due = heard ? s.end_silence && segments.quiet() >= s.end_silence
                      : s.no_speech && segments.fed() >= s.no_speech;
-    if (s.silence_sent || !(due || (full && (s.end_silence || s.no_speech)))) return;
+    if (s.silence_sent || !due) return;
     s.silence_sent = true;
     json::Value data = json::object();
     data.set("session", json::str(s.id));
@@ -766,18 +766,17 @@ void send_partials(std::shared_ptr<Session> s) {
     Segments& segments = *s->segments;
     std::string said;
     ULONGLONG decoded = 0;
+    std::vector<float> audio;  // swapped with the session's, so both keep their capacity
     while (WaitForSingleObject(s->done, kVadMs) == WAIT_TIMEOUT) {
         if (!s->live) continue;
-        std::vector<float> audio;
-        bool full = false;
+        audio.clear();
         {
             std::lock_guard<std::mutex> hold(s->lock);
-            if (s->audio.size() == segments.fed()) continue;
-            audio.assign(s->audio.begin() + static_cast<ptrdiff_t>(segments.fed()), s->audio.end());
-            full = s->audio.size() >= kMaxSessionSamples;
+            if (s->audio.empty()) continue;
+            audio.swap(s->audio);
         }
         segments.feed(audio.data(), audio.size());
-        send_silence(*s, segments, full);
+        send_silence(*s, segments);
         ULONGLONG now = GetTickCount64();
         if (now - decoded < kPartialMs) continue;
         decoded = now;
@@ -791,7 +790,7 @@ void send_partials(std::shared_ptr<Session> s) {
     }
 }
 
-// Ends the session's threads; its audio stays.
+// Ends the session's threads; the audio the VAD has not been given stays.
 void finish(const std::shared_ptr<Session>& s) {
     s->live = false;
     s->stop = true;
@@ -1123,7 +1122,7 @@ Outcome mic_stop(const json::Value& params) {
     std::string text;
     if (s->segments && !flag(params, "discard")) {
         Segments& segments = *s->segments;
-        segments.feed(s->audio.data() + segments.fed(), s->audio.size() - segments.fed());
+        segments.feed(s->audio.data(), s->audio.size());
         text = segments.close();
     }
     json::Value result = json::object();

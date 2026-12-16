@@ -40,7 +40,7 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   language SenseVoice lacks), mic.start answers model_missing and speech.fetch locale_unsupported for such a language. A Chinese and an English sentence spoken to 16 kHz WAVs by Windows' SAPI voices (System.Speech)
   go through the recognizer (ac-helper.exe --transcribe) and must come back with their words; the Chinese one played
   as the microphone (AC_HELPER_MIC_WAV) must give mic.level, speech.partial and mic.stop's text, and with
-  end_silence_ms one mic.silence heard true after it, or at the 60 s cap for an end_silence_ms past it; a silent WAV with no_speech_ms one heard false. Every helper of the
+  end_silence_ms one mic.silence heard true after it; a silent WAV with no_speech_ms one heard false. Every helper of the
   replay keeps the model in MODELS (AC_HELPER_MODELS_DIR), under the checkout, so the first run downloads it.
 - input.watch with AC_HELPER_INPUT_PROBE: the helper feeds its Raw Input path control.act's click, wheel turn and key
   tagged INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
@@ -183,7 +183,6 @@ MODELS = REPO / '.local/cache/helper-models'
 MODEL_FILES = {'model.int8.onnx': 239233841, 'tokens.txt': 315894, 'silero_vad.onnx': 643854}  # ops_voice.cpp's kModel
 MODEL_DIR = 'sensevoice-c71f0ce0'  # under AC_HELPER_MODELS_DIR, named by the start of model.int8.onnx's sha256
 ALL_SOURCES = 'huggingface.co, github.com'  # speech.model's source when every file, or none, is missing
-SESSION_CAP_S = 60  # ops_voice.cpp's kMaxSessionSamples in seconds
 # (SAPI culture, sentence, words the recognizer must return) for the TTS check.
 SPEECH = (('zh-CN', '今天天气很好，我们去公园散步。', ('天气', '公园')),
           ('en-US', 'Please open the settings window and check the microphone.', ('settings', 'microphone')))
@@ -1672,8 +1671,7 @@ def voice_spoken(exe, checks, wavs):
 def voice_silence(exe, checks, wavs, scratch):
     """mic.start's end_silence_ms and no_speech_ms: the Chinese sentence as the microphone, silence after it, gives one
     mic.silence heard true once end_silence_ms of that silence has gone by, and mic.stop the words; a silent WAV gives
-    one heard false after no_speech_ms, and mic.stop no text. Both sessions record on after it until mic.stop. The
-    sentence with an end_silence_ms past the helper's 60 s cap gives its one mic.silence, heard true, at the cap."""
+    one heard false after no_speech_ms, and mic.stop no text. Both sessions record on after it until mic.stop."""
     culture, _, words = SPEECH[0]
     if culture not in wavs:
         return
@@ -1687,9 +1685,7 @@ def voice_silence(exe, checks, wavs, scratch):
         said = spoken.getnframes() / spoken.getframerate()
     for wav, params, heard, earliest, label in (
             (wavs[culture], {'end_silence_ms': 800, 'no_speech_ms': 8000}, True, said + 0.5, ''),
-            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, ''),
-            # The silence it asks for is longer than the 60 s the helper records at most: the cap ends it.
-            (wavs[culture], {'end_silence_ms': 90000}, True, SESSION_CAP_S, '-cap')):
+            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, '')):
         helper = Helper(exe, env=dict(os.environ, AC_HELPER_MIC_WAV=str(wav)))
         helper.request(HELLO)
         session = f'silence-{heard}{label}'.lower()
