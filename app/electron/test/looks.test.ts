@@ -516,8 +516,8 @@ test('the launch carries the remembered mod settings as --agentic-complex-mod-se
       socketPath: null, captureDir: '/p', settings, state: { hidden_layers: { birch: ['hat'] } } });
     const args = launch({ mod_settings: { birch: { summer: { color: 2, coat: 1 }, bad: { Coat: 1 } }, aster: { default: { coat: 1 } } } });
     const at = args.indexOf('--agentic-complex-mod-settings');
-    assert.deepEqual(args.slice(at - 2, at + 4), ['--agentic-complex-hidden-layers', 'hat', '--agentic-complex-mod-settings',
-      '{"summer":{"coat":1,"color":2}}', '--agentic-complex-viewport', 'fullscreen']);
+    assert.deepEqual(args.slice(at - 2, at + 2), ['--agentic-complex-hidden-layers', 'hat', '--agentic-complex-mod-settings',
+      '{"summer":{"coat":1,"color":2}}']);
     assert.ok(!launch({ mod_settings: { birch: {} } }).includes('--agentic-complex-mod-settings'));
     assert.ok(!launch({}).includes('--agentic-complex-mod-settings'));
   } finally {

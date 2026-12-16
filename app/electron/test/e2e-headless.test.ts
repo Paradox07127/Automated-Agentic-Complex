@@ -135,7 +135,7 @@ class Stack {
       python: this.python, agentd_port: this.port, support_dir: this.support, agentd_state_dir: this.stateDir,
       services: { tts: { mode: 'url', url: `http://127.0.0.1:${readFileSync(portFile, 'utf8').trim()}` } },
       share_page_text: false, share_window_text: false, share_screenshots: false, voice_hotkey: '', hotkey_quick_input: '',
-      onboarding_done: true, viewport: 'window', plugins: { screen_awareness: false },
+      onboarding_done: true, plugins: { screen_awareness: false },
       ...(options.catalog ? { character_catalog: options.catalog } : {}),
       ...options.config,
     }));
@@ -169,7 +169,7 @@ class Stack {
   }
 
   /** index.ts's renderer wiring over mock_host.py: started beside agentd, and again when agentd comes up and it is stopped. */
-  async superviseRenderer(viewport = 'window'): Promise<void> {
+  async superviseRenderer(): Promise<void> {
     const support = this.config.supportDir;
     const log = (line: string) => writeFileSync(join(this.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
     this.link = new HostLink({ path: hostSocketPath(support, process.getuid!()), transport: 'unix', pid: process.pid, build: { version: 'e2e' },
@@ -181,7 +181,7 @@ class Stack {
         pointFromC3: (p) => p, pointToC3: (p) => p, displayFromC3: (id) => id, displayKey: (id) => id } });
     placer.start();
     this.avatar = new RendererSupervisor({ config: this.config,
-      settings: () => ({ ...JSON.parse(readFileSync(this.configPath, 'utf8')) as Record<string, unknown>, viewport }), state: () => readState(support),
+      settings: () => JSON.parse(readFileSync(this.configPath, 'utf8')) as Record<string, unknown>, state: () => readState(support),
       character: () => launchCharacter(this.config, lastCharacter(support)), placement: (c) => placer.launchPlacement(c), link: this.link,
       captureDir: join(this.dir, 'captures'),
       onStatus: (s) => {
@@ -392,7 +392,7 @@ e2e('quit: stopping sends C3 quit first and the renderer exits on it, before age
 
 e2e('the fullscreen placement the renderer reports comes back as --agentic-complex-placement after a restart; avatar.setScale sends set_placement', 60, async (stack) => {
   writeFileSync(join(stack.support, 'run/e2e-host-faults.json'), JSON.stringify({ '*': { placement: { x: 321.5, y: 40, scale: 1.25, display_id: 7 } } }));
-  await stack.superviseRenderer('fullscreen');
+  await stack.superviseRenderer();
   assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
   assert.ok(await until(5, () => readPlacements(stack.support).aster?.['7'] !== undefined), 'the start placement was not remembered');
   assert.deepEqual(readPlacements(stack.support), { aster: { 7: { x: 321.5, y: 40, scale: 1.25 } } });
@@ -407,8 +407,9 @@ e2e('the fullscreen placement the renderer reports comes back as --agentic-compl
   await stack.avatar!.restart();
   assert.ok(await until(15, () => stack.link!.connected && stack.link!.hello!.pid !== pid), `no second hello: ${stack.avatarStates}`);
   const args = stack.launchArgs()[1]!;
-  const at = args.indexOf('--agentic-complex-viewport');
-  assert.deepEqual(args.slice(at, at + 4), ['--agentic-complex-viewport', 'fullscreen', '--agentic-complex-placement', '321.5,40.0,1.500']);
+  const at = args.indexOf('--agentic-complex-placement');
+  assert.deepEqual(args.slice(at, at + 2), ['--agentic-complex-placement', '321.5,40.0,1.500']);
+  assert.ok(!args.includes('--agentic-complex-viewport'));
   // Transcripts sort by pid as text: the second launch's is the one without the set_placement.
   const second = () => stack.transcripts().find((t) => !t.some((m) => m.msg.type === 'set_placement'));
   assert.ok(await until(5, () => stack.transcripts().length === 2 && second()?.some((m) => m.msg.type === 'placement') === true));

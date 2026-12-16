@@ -293,7 +293,7 @@ describe('SettingRows', () => {
     }
   });
 
-  it('keeps a missing scene recoverable and explains why a window cannot draw a backdrop', async () => {
+  it('keeps a missing scene recoverable', async () => {
     const source = await demoNative(null);
     source.saved['scn.mode'] = 'box';
     source.saved['scn.id'] = 'gone';
@@ -302,12 +302,6 @@ describe('SettingRows', () => {
     draw(n, 'render', { setMany });
     expect(screen.getByText('找不到所选场景，请重新选择')).toBeTruthy();
     expect(screen.getByRole('button', { name: '场景模式' }).hasAttribute('disabled')).toBe(false);
-    cleanup();
-    source.saved['beh.range'] = 'window';
-    source.rows['scn.id'] = { ...source.rows['scn.id']!, kind: 'select', options: [{ value: 'gone', label: '后院' }] };
-    draw(withScenes(source, true)!, 'render');
-    expect(screen.getByText('请先在行为设置中将活动范围改为全屏')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '场景模式' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('draws 场景模式 as the 展示台 switch under 外观, saving 展示台 or 关闭', async () => {

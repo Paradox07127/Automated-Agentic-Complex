@@ -88,7 +88,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
       ...scenes.map((s) => ({ ...s, value: 'box/' + s.value }))];
     const selected = n.saved['scn.mode'] === 'box' ? 'box/' + (n.saved['scn.id'] || scenes[0]?.value || '') : String(n.saved['scn.mode']);
     const unavailable = !choices.some((o) => o.value === selected);
-    const small = n.saved['beh.range'] === 'window';
     const choose = (v: string) => {
       const box = v.startsWith('box/');
       return setMany({ 'scn.mode': box ? 'box' : v, 'scn.id': box ? v.slice(4) : '' }, mode.label);
@@ -96,11 +95,11 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     return (
       <SRow key={mode.id} id={mode.id} title={mode.label} data-row={mode.id} data-nav-target={'set-' + mode.id}
         className={hl === mode.id ? rowStyles.hl : undefined}
-        desc={unavailable ? i18next.t('settingsItems:messages.sceneMissing') : small ? t('scene.requiresFull')
+        desc={unavailable ? i18next.t('settingsItems:messages.sceneMissing')
           : selected.startsWith('box/studio:') ? t('scene.interact') : t('scene.background')}
         descTone={unavailable ? 'bad' : undefined}
         marks={pending.has(mode.id) && <EffectTag target="character" pending />}
-        control={<Select label={mode.label} value={unavailable ? '—' : selected} options={choices} disabled={small} onChange={choose} />} />
+        control={<Select label={mode.label} value={unavailable ? '—' : selected} options={choices} onChange={choose} />} />
     );
   };
   const row = (id: string) => {

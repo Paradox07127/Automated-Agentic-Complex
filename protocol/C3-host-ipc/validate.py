@@ -296,8 +296,6 @@ def check_window_frame(m, _):
         errors.append("window_frame.scale must be > 0")
     if not (is_int(m.get("window_number")) and m["window_number"] > 0):
         errors.append("window_frame.window_number must be a positive integer")
-    if "viewport" in m and m["viewport"] not in ("window", "fullscreen"):
-        errors.append("window_frame.viewport must be 'window' or 'fullscreen'")
     if "display_id" in m and not is_pos_int(m["display_id"]):
         errors.append("window_frame.display_id must be a positive integer")
     return errors
@@ -1384,11 +1382,6 @@ def check_capability(m, direction, caps):
     return [f"{t} needs {n!r} in this side's hello.capabilities" for n in needs if n not in caps]
 
 
-def check_move_window(m, _):
-    errors = [] if is_coord(m.get("x")) and is_coord(m.get("y")) else ["move_window needs numeric x and y within the coordinate limit"]
-    return errors + check_req(m)
-
-
 def check_set_visible(m, _):
     errors = [] if isinstance(m.get("visible"), bool) else ["set_visible.visible must be a boolean"]
     return errors + check_req(m)
@@ -1541,7 +1534,7 @@ CHECKS = {
             "unit_state": check_unit_state},
     "c2a": {"hello": check_hello, "cursor": check_cursor, "fps_tier": check_fps_tier, "quit": check_quit,
             "stop_speech": check_stop_speech, "point_at": check_point_at,
-            "move_window": check_move_window, "set_visible": check_set_visible,
+            "set_visible": check_set_visible,
             "set_character": check_set_character, "set_appearance": check_set_appearance,
             "set_placement": check_set_placement, "get_actions": check_get_actions,
             "set_action_switches": check_set_action_switches, "play_action": check_play_action,

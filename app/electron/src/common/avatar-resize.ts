@@ -117,25 +117,20 @@ export interface ResizeStart {
   maximumScale: number;
   /** The visible frame of the screen under her foot, which the overlay covers. */
   visible: Rect;
-  /** The fullscreen viewport; only it has a floor for her standing line. */
-  fullscreen: boolean;
 }
 
 /** Her rect at her scale, the largest scale and her screen; null without a frame or a
  *  screen. `placement` is her last reported one, `windowFrame` the last `window_frame`'s; `unitAt` the placement units
  *  per point at a point. */
-export function resizeStart(fullscreen: boolean, placement: { x: number; y: number; scale: number } | null, windowFrame: Rect | null,
+export function resizeStart(placement: { x: number; y: number; scale: number } | null, windowFrame: Rect | null,
   screens: ScreenInfo[], unitAt: (p: Point) => number): ResizeStart | null {
-  // The fullscreen anchor is the bottom centre; scale 1 is 540×780 pt.
+  // The anchor is the bottom centre; scale 1 is 540×780 pt.
   const unit = placement ? unitAt(placement) : 1;
-  const frame = fullscreen && placement
+  const frame = placement
     ? { x: placement.x - 270 * placement.scale * unit, y: placement.y, w: 540 * placement.scale * unit, h: 780 * placement.scale * unit }
     : windowFrame;
   if (!frame) return null;
   const screen = screenUnderFoot(frame, screens);
   if (!screen) return null;
-  const v = screen.visibleFrame, k = unitAt({ x: v.x + v.w / 2, y: v.y + v.h / 2 });
-  // The window viewport fits the entire 540×780 pt surface inside its screen; the preview promises no more.
-  return { frame, scale: placement?.scale ?? 1, maximumScale: fullscreen ? 2 : Math.min(2, v.w / (540 * k), v.h / (780 * k)), visible: v,
-    fullscreen };
+  return { frame, scale: placement?.scale ?? 1, maximumScale: 2, visible: screen.visibleFrame };
 }

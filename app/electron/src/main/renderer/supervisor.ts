@@ -15,7 +15,7 @@ import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
 import { rendererExit, rendererPreflight } from '../../common/components.ts';
 import type { Config, ShellPlatform } from '../../common/config.ts';
 import { modArgument, storedModSettings } from '../../common/looks.ts';
-import { savedAppearance, savedHiddenLayers, savedWindowScale } from '../../common/placement.ts';
+import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { current, settingValues } from '../../common/settings.ts';
 import { errorLineFailure, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
@@ -136,9 +136,8 @@ export interface LaunchInput {
 }
 
 /** A local 3D scene uses the native stage path, never a backdrop layer. */
-export function sceneArguments(s: Record<string, unknown>, viewport: string, supportDir: string, character?: string,
+export function sceneArguments(s: Record<string, unknown>, supportDir: string, character?: string,
   studio = selectedStudio(s, supportDir, character)): string[] {
-  if (viewport !== 'fullscreen') return [];
   if (s.scene_mode === 'stage') return ['--agentic-complex-scene-stage', 'charinfo'];
   if (s.scene_mode !== 'box') return [];
   if (studio && studio.value === activeStudio(s)) return ['--agentic-complex-scene-stage', studio.id];
@@ -181,15 +180,11 @@ export function rendererArguments(o: LaunchInput): string[] {
   }
   const mods = modArgument(storedModSettings(settings, character));
   if (mods !== null) args.push('--agentic-complex-mod-settings', mods);
-  const viewport = settings.viewport === 'window' ? 'window' : 'fullscreen';
-  args.push('--agentic-complex-viewport', viewport);
-  // The window viewport places by window position. Fullscreen starts on the character's last screen.
-  if (viewport === 'fullscreen' && o.placement) args.push('--agentic-complex-placement', o.placement);
-  const scale = savedWindowScale(state, character);
-  if (scale !== null) args.push('--agentic-complex-scale', scale.toFixed(3));
+  // She starts on the character's last screen.
+  if (o.placement) args.push('--agentic-complex-placement', o.placement);
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
   args.push(...renderArguments(settings, o.captureDir));
-  args.push(...sceneArguments(settings, viewport, config.supportDir, character, o.studio));
+  args.push(...sceneArguments(settings, config.supportDir, character, o.studio));
   // The renderer excludes itself from capture only when passed 1; unsaved is on, as the settings page shows it.
   if (rendererExcludesCapture(platform)) args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));

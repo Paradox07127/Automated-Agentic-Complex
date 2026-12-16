@@ -41,14 +41,12 @@ test('the notify rows are general', () => {
   assert.equal(rows.find((r) => r.id === 'n_brief')!.label, '用量提醒');
 });
 
-test('a change of any avatar-restart row restarts the renderer; viewport only when where she may go changes', () => {
+test('a change of any avatar-restart row restarts the renderer', () => {
   for (const [key, value] of [['scene_mode', 'box'], ['scene_parallax', false], ['render_aa', 'ssaa'], ['speech_expressions', false]] as const) {
     const plan = planSave({}, null, { [key]: value });
     assert.ok(plan.effects.some((e) => e.kind === 'restartAvatar'), key);
     assert.equal(plan.restart, 'avatar', key);
   }
-  assert.ok(!planSave({}, null, { viewport: 'fullscreen' }).effects.some((e) => e.kind === 'restartAvatar'));
-  assert.equal(planSave({}, null, { viewport: 'window' }).restart, 'avatar');
 });
 
 test('a save that narrows window text or screenshot consent revokes them in agentd', () => {

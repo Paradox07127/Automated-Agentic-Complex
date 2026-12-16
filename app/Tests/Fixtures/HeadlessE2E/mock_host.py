@@ -73,12 +73,12 @@ def connect(path):
 
 
 class Host:
-    def __init__(self, sock, character, faults, transcript, viewport="window", placement=None, appearance=None, hidden=None):
+    def __init__(self, sock, character, faults, transcript, placement=None, appearance=None, hidden=None):
         self.sock, self.character, self.faults = sock, character, faults
         self.transcript = open(transcript, "a", buffering=1)
         self.lock = threading.Lock()
         self.silent_at = None
-        self.viewport, self.placement = viewport, placement
+        self.placement = placement
         self.looks = faults.get("looks")
         if self.looks:
             ids = [a["id"] for a in self.looks["appearances"]]
@@ -116,11 +116,7 @@ class Host:
 
     def report_placement(self, reason):
         p = self.placement
-        if self.viewport == "fullscreen":
-            frame = {"x": 0, "y": 0, "w": 1440, "h": 875}
-        else:
-            frame = {"x": p["x"] - 270 * p["scale"], "y": p["y"], "w": 540 * p["scale"], "h": 780 * p["scale"]}
-        self.send({"type": "window_frame", "frame": frame, "scale": 2, "window_number": 1, "viewport": self.viewport,
+        self.send({"type": "window_frame", "frame": {"x": 0, "y": 0, "w": 1440, "h": 875}, "scale": 2, "window_number": 1,
                    "display_id": p["display_id"]})
         self.send({"type": "placement", **p, "reason": reason})
 
@@ -190,7 +186,6 @@ def main():
     parser.add_argument("--agentic-complex-character", default="aster")
     parser.add_argument("--agentic-complex-startup-status", required=True)
     parser.add_argument("--agentic-complex-host-socket")
-    parser.add_argument("--agentic-complex-viewport", default="window")
     parser.add_argument("--agentic-complex-placement")
     parser.add_argument("--agentic-complex-appearance")
     parser.add_argument("--agentic-complex-hidden-layers", default="")
@@ -209,8 +204,8 @@ def main():
     if placement is not None and args.agentic_complex_placement:
         x, y, scale = (float(v) for v in args.agentic_complex_placement.split(","))
         placement = {**placement, "x": x, "y": y, "scale": scale}
-    Host(sock, args.agentic_complex_character, faults, run / f"e2e-host-{os.getpid()}.jsonl", args.agentic_complex_viewport,
-         placement, args.agentic_complex_appearance, [h for h in args.agentic_complex_hidden_layers.split(",") if h]).run()
+    Host(sock, args.agentic_complex_character, faults, run / f"e2e-host-{os.getpid()}.jsonl", placement,
+         args.agentic_complex_appearance, [h for h in args.agentic_complex_hidden_layers.split(",") if h]).run()
 
 
 if __name__ == "__main__":

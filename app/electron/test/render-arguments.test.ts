@@ -97,7 +97,7 @@ const CASES: [Record<string, unknown>, Record<string, string>, Record<string, st
     render_facing_mode: 'bogus', speech_expressions: 'bogus',
     render_camera_zoom: 'bogus', render_camera_sway: 'bogus', render_camera_track: 'bogus', stay_mode: 'bogus', framing: 'bogus',
     bust_camera_yaw: 'bogus', bust_camera_pitch: 'bogus', bust_camera_distance: 'bogus', bust_camera_fov: 'bogus' }, {}, {}],
-  [{ plugins: { light_ai: false }, viewport: 'window', render_fps: '30', render_camera_yaw: -45.5, unrelated: { a: 1 } }, {},
+  [{ plugins: { light_ai: false }, render_fps: '30', render_camera_yaw: -45.5, unrelated: { a: 1 } }, {},
     { 'render-fps': '30', 'camera-yaw': '-45.5' }],
 ];
 

@@ -67,16 +67,15 @@ test("the renderer's command line: fixed head, remembered state, render settings
   try {
     const args = rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/r/startup-1.json',
       socketPath: '/r/avatar.sock', captureDir: '/p',
-      settings: { viewport: 'window', battery_low_fps: false, bust_camera_yaw: 12.3, render_fps: '45', framing: 'bust' },
-      state: { last_appearance: { aster: 'toppotential' }, hidden_layers: { aster: ['coat', 'hat'] }, window_scale: { aster: 1.25 } } });
+      settings: { battery_low_fps: false, bust_camera_yaw: 12.3, render_fps: '45', framing: 'bust' }, placement: '1.0,2.0,1.250',
+      state: { last_appearance: { aster: 'toppotential' }, hidden_layers: { aster: ['coat', 'hat'] } } });
     assert.deepEqual(args.slice(0, 10), ['--agentic-complex-window-level', 'status', '--agentic-complex-parent-pid', '42',
       '--agentic-complex-agentd', `${s.config.agentdStateDir}/events-runtime.json`, '--agentic-complex-character', 'aster',
       '--agentic-complex-startup-status', '/r/startup-1.json']);
     const value = (flag: string) => args[args.indexOf(flag) + 1];
     assert.equal(value('--agentic-complex-appearance'), 'toppotential');
     assert.equal(value('--agentic-complex-hidden-layers'), 'coat,hat');
-    assert.equal(value('--agentic-complex-viewport'), 'window');
-    assert.equal(value('--agentic-complex-scale'), '1.250');
+    assert.equal(value('--agentic-complex-placement'), '1.0,2.0,1.250');
     assert.equal(value('--agentic-complex-battery-low-fps'), '0');
     assert.equal(value('--agentic-complex-camera-yaw'), '12.5');
     assert.equal(value('--agentic-complex-render-fps'), '45');
@@ -88,9 +87,9 @@ test("the renderer's command line: fixed head, remembered state, render settings
     assert.deepEqual(args.slice(-4), ['--character-catalog', '/c.json', '--agentic-complex-host-socket', '/r/avatar.sock']);
     const plain = rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/x', socketPath: null,
       captureDir: '/p', settings: {}, state: {} });
-    assert.equal(plain[plain.indexOf('--agentic-complex-viewport') + 1], 'fullscreen');
-    for (const flag of ['--agentic-complex-appearance', '--agentic-complex-scale', '--agentic-complex-battery-low-fps',
+    for (const flag of ['--agentic-complex-appearance', '--agentic-complex-placement', '--agentic-complex-battery-low-fps',
       '--agentic-complex-host-socket', '--agentic-complex-camera-framing']) assert.ok(!plain.includes(flag), flag);
+    for (const flag of ['--agentic-complex-viewport', '--agentic-complex-scale']) assert.ok(!args.includes(flag) && !plain.includes(flag), flag);
   } finally {
     s.done();
   }
@@ -134,7 +133,7 @@ test('the preview rendezvous goes last, after the socket; never without one', ()
   }
 });
 
-test('the scene arguments: box passes a pack, stage the stage id, both only fullscreen', () => {
+test('the scene arguments: box passes a pack, stage the stage id', () => {
   const s = setup('');
   try {
     const scene = (id: string) => {
@@ -158,9 +157,7 @@ test('the scene arguments: box passes a pack, stage the stage id, both only full
     assert.deepEqual(tail({ scene_mode: 'box', scene_id: 'Upper' }), []);
     assert.deepEqual(tail({ scene_mode: 'box', scene_id: '../scenes/alpha' }), []);
     assert.deepEqual(tail({ scene_mode: 'box', scene_id: 'missing' }), []);
-    assert.deepEqual(tail({ scene_mode: 'box', viewport: 'window' }), []);
     assert.deepEqual(tail({ scene_mode: 'stage' }), ['--agentic-complex-scene-stage', 'charinfo']);
-    assert.deepEqual(tail({ scene_mode: 'stage', viewport: 'window' }), []);
     assert.deepEqual(tail({ scene_mode: 'weird' }), []);
     assert.deepEqual(tail({}), []);
   } finally {
@@ -603,9 +600,9 @@ test('host link: a new connection numbers its req from 1 again and does not inhe
   };
   try {
     const first = await attach();
-    assert.ok(link.sendMoveWindow(1, 2));
+    assert.ok(link.sendSetPlacement({ scale: 1 }));
     first.send({ type: 'placement', x: 10, y: 20, scale: 1.5, display_id: 1, reason: 'start' });
-    assert.ok(await until(1, () => link.lastPlacement !== null && first.types().includes('move_window')));
+    assert.ok(await until(1, () => link.lastPlacement !== null && first.types().includes('set_placement')));
     assert.deepEqual(first.got.map((m) => m.req ?? null), [null, 1, 2]);
 
     const second = await attach();
@@ -681,7 +678,7 @@ test('host link: cursor, pointer and point_at, the paused tier, and trace, recei
     // No cursor before a window_frame; then window points, `hit` on her global capsule.
     await sleep(200);
     assert.ok(!avatar.types().includes('cursor'));
-    avatar.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' });
+    avatar.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 } });
     avatar.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
     const cursors = () => avatar.got.filter((m) => m.type === 'cursor');
     assert.ok(await until(1, () => cursors().some((m) => m.hit === true)), JSON.stringify(cursors()));
@@ -740,7 +737,7 @@ test('host link: characterSwitching while a set_character waits for its reply; l
     assert.equal(link.lastCursorHit, false);
     avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [] });
     assert.ok(await until(2, () => avatar.types().includes('fps_tier')));
-    avatar.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' });
+    avatar.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 } });
     avatar.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
     const cursors = () => avatar.got.filter((m) => m.type === 'cursor');
     assert.ok(await until(1, () => link.lastCursorHit));
@@ -999,7 +996,7 @@ function call2(link: HostLink, op: string, ...args: unknown[]) {
   return handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, new Map(Object.entries(avatarOps(ctx))), new PageSession(() => {}));
 }
 
-test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; set_placement needs `placement`', async () => {
+test('HostLinkTests+PlacementAndHit: set_placement carries a req and needs `placement`', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const lines: string[] = [];
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
@@ -1020,10 +1017,7 @@ test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; 
     assert.equal(link.sendSetPlacement({ x: 1200, y: 70 }), false, 'no avatar yet');
     const plain = await connectV9(['ack']);
     assert.equal(link.sendSetPlacement({ x: 1200, y: 70, scale: 1 }), false, 'the avatar does not list placement');
-    assert.ok(link.sendMoveWindow(100, 24));
-    assert.ok(await until(1, () => plain.types().includes('move_window')));
     assert.equal(plain.got.find((m) => m.type === 'fps_tier')?.req, 1);
-    assert.deepEqual(plain.got.find((m) => m.type === 'move_window'), { v: 1, type: 'move_window', x: 100, y: 24, req: 2 });
 
     const v9 = await connectV9(['ack', 'placement']);
     v9.replies = false;
@@ -1042,9 +1036,7 @@ test('HostLinkTests+PlacementAndHit: set_placement and move_window carry a req; 
 
     const bare = await connectV9(['placement']);
     assert.ok(link.sendSetPlacement({ scale: 0.75 }));
-    assert.ok(link.sendMoveWindow(5, 6));
-    assert.ok(await until(1, () => bare.types().includes('move_window')));
-    assert.deepEqual(bare.got.filter((m) => ['set_placement', 'move_window'].includes(m.type)).map((m) => m.type), ['set_placement', 'move_window']);
+    assert.ok(await until(1, () => bare.types().includes('set_placement')));
 
     // A rejected placement is logged and not kept.
     bare.send({ type: 'placement', x: 1200, y: 70, display_id: 1, reason: 'drag' });
@@ -1076,7 +1068,7 @@ test('host link: uses defaultCharacter instead of aster fallback, skips cursor p
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['ack', 'render_live'] });
     assert.ok(await until(2, () => a.types().includes('fps_tier')));
     assert.equal(link.currentCharacter, 'birch', 'falls back to defaultCharacter instead of hardcoded aster');
-    a.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' });
+    a.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 } });
     assert.ok(await until(1, () => cursorReads > 0));
     link.setVisible(false);
     const readsAtHide = cursorReads;

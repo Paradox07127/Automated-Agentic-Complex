@@ -1,11 +1,8 @@
-// The placement files of a support dir: window-positions.json and placements.json (read once, written whole on each record) and the placement keys
+// The placement files of a support dir: placements.json (read once, written whole on each record) and the placement keys
 // of state.json (read, changed and written back on each save, its other keys kept).
 import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import {
-  type AvatarPlacement, decodePlacements, decodePositions, type DisplayKey, type Placements, type Positions, type Rect, type ScreenInfo,
-  withPosition,
-} from '../../common/placement.ts';
+import { type AvatarPlacement, decodePlacements, type Placements } from '../../common/placement.ts';
 import { asObject, isObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
 import { appendLog } from '../log.ts';
@@ -65,8 +62,6 @@ function savePerCharacter(supportDir: string, key: string, character: string, va
   writeJson(supportDir, 'state.json', state);
 }
 
-export const saveWindowScale = (supportDir: string, character: string, scale: number) =>
-  savePerCharacter(supportDir, 'window_scale', character, scale);
 export const saveLastDisplay = (supportDir: string, character: string, display: number | string) =>
   savePerCharacter(supportDir, 'last_display', character, display);
 const saveFullscreenScale = (supportDir: string, character: string, scale: number) =>
@@ -111,42 +106,26 @@ export function readPlacements(supportDir: string): Placements {
 /** The placement files of one support dir. */
 export class PlacementFiles {
   readonly supportDir: string;
-  private positionsDoc: Positions;
   private placementsDoc: Placements;
 
   constructor(supportDir: string) {
     this.supportDir = supportDir;
-    this.positionsDoc = readJson(supportDir, 'window-positions.json', whole(decodePositions)) ?? {};
     this.placementsDoc = readPlacements(supportDir);
   }
 
-  get positions(): Positions { return this.positionsDoc; }
   get placements(): Placements { return this.placementsDoc; }
-
-  /** A frame on no display, or on one without a key, is dropped. */
-  recordPosition(character: string, frame: Rect, screens: ScreenInfo[], key: DisplayKey): void {
-    const next = withPosition(this.positionsDoc, character, frame, screens, key);
-    if (next === null) return;
-    this.positionsDoc = next;
-    writeJson(this.supportDir, 'window-positions.json', next);
-  }
 
   recordPlacement(character: string, display: number | string, entry: { x: number; y: number; scale: number }): void {
     this.placementsDoc = { ...this.placementsDoc, [character]: { ...this.placementsDoc[character], [String(display)]: entry } };
     writeJson(this.supportDir, 'placements.json', this.placementsDoc);
   }
 
-  /** By the reporting avatar's applied viewport; nothing before one is known. `display`: the key of `p`'s display, without
-   *  which only the scale is kept. */
-  recordReported(p: AvatarPlacement, viewport: string | null, character: string, display: number | string | null): void {
-    if (viewport === 'window') {
-      saveWindowScale(this.supportDir, character, p.scale);
-    } else if (viewport === 'fullscreen') {
-      if (display !== null) {
-        this.recordPlacement(character, display, { x: p.x, y: p.y, scale: p.scale });
-        saveLastDisplay(this.supportDir, character, display);
-      }
-      saveFullscreenScale(this.supportDir, character, p.scale);
+  /** `display`: the key of `p`'s display, without which only the scale is kept. */
+  recordReported(p: AvatarPlacement, character: string, display: number | string | null): void {
+    if (display !== null) {
+      this.recordPlacement(character, display, { x: p.x, y: p.y, scale: p.scale });
+      saveLastDisplay(this.supportDir, character, display);
     }
+    saveFullscreenScale(this.supportDir, character, p.scale);
   }
 }

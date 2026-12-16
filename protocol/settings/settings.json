@@ -16,7 +16,6 @@
   {"key": "cheek_pinch", "kind": "toggle", "default": false, "restart": "none"},
   {"key": "greet_on_resume", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "state_affects_behavior", "kind": "toggle", "default": true, "restart": "none"},
-  {"key": "viewport", "kind": "choice", "options": ["window", "fullscreen"], "default": "fullscreen", "restart": "avatar"},
   {"key": "scene_mode", "kind": "choice", "options": ["off", "box", "stage"], "default": "off", "restart": "avatar"},
   {"key": "scene_id", "kind": "text", "default": "", "restart": "avatar"},
   {"key": "scene_parallax", "kind": "toggle", "default": true, "restart": "avatar"},

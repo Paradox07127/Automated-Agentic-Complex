@@ -213,7 +213,6 @@ const RAW: Raw[] = [
   ['devparams', 'about', 'troubleshooting'],
   ['beh.stay', 'behavior', 'common', 'settingsItems:items.stay_mode'],
   ['beh.framing', 'behavior', 'common', 'settingsItems:items.framing'],
-  ['beh.range', 'behavior', 'common', 'settingsItems:items.viewport'],
   ['avatar_click', 'behavior', 'common', 'settingsItems:items.avatar_click'],
   ['rnd.fps', 'render', 'quality', 'settingsItems:items.render_fps'],
   ['scn.mode', 'render', 'scene', 'settingsItems:options.scene_mode.stage'],

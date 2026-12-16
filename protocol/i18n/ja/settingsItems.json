@@ -17,7 +17,6 @@
     "cheek_pinch": "ほっぺつまみ",
     "greet_on_resume": "スリープ・ロック解除時にあいさつ",
     "state_affects_behavior": "オペレーターの状態を行動に反映",
-    "viewport": "行動範囲",
     "scene_mode": "シーンモード",
     "scene_id": "ローカルシーン",
     "scene_parallax": "背景の視差",
@@ -114,10 +113,6 @@
     "framing": {
       "full": "全身",
       "bust": "上半身"
-    },
-    "viewport": {
-      "window": "小ウィンドウ",
-      "fullscreen": "全画面"
     },
     "scene_mode": {
       "off": "OFF",

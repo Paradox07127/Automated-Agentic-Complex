@@ -17,7 +17,7 @@ for (const platform of ['mac', 'windows'] as const) {
     const root = mkdtempSync(join(tmpdir(), 'local scenes-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const path = join(root, 'config.json');
-    writeFileSync(path, '{"viewport":"fullscreen","unrelated":true}');
+    writeFileSync(path, '{"unrelated":true}');
     const add = (id: string, title: string) => {
       const dir = join(root, 'scenes', id);
       mkdirSync(dir, { recursive: true });
@@ -39,7 +39,7 @@ for (const platform of ['mac', 'windows'] as const) {
     const choices = async () => (await call('schema') as { id: string; options?: unknown[] }[]).find((row) => row.id === 'scn.id')?.options;
     const save = async (id: string) => await call('save', { 'scn.mode': 'box', 'scn.id': id }) as { error?: string; restart: string };
     const raw = () => JSON.parse(readFileSync(path, 'utf8'));
-    const active = () => sceneArguments(raw(), raw().viewport, root);
+    const active = () => sceneArguments(raw(), root);
     assert.deepEqual(await choices(), []);
     const b = add('b', '临窗'), a = add('a', '入口');
     writeFileSync(add('invalid', 'Broken'), '{');
@@ -49,7 +49,6 @@ for (const platform of ['mac', 'windows'] as const) {
       assert.equal((await save(id)).restart, 'avatar');
       assert.equal((await call('read') as { saved: Record<string, string> }).saved['scn.id'], id);
       assert.deepEqual(active(), ['--agentic-complex-scene-pack', file]);
-      assert.deepEqual(sceneArguments(raw(), 'window', root), []);
     }
     assert.equal(restarts, 2);
     rmSync(b);
@@ -81,7 +80,6 @@ for (const platform of ['mac', 'windows'] as const) {
     assert.equal((await save(selected.scene_id)).restart, 'avatar');
     assert.deepEqual(await choices(), [{ value: selected.scene_id, label: 'Reading' }]);
     assert.equal(activeStudio(enabled), selected.scene_id);
-    assert.equal(activeStudio({ ...enabled, viewport: 'window' }), null);
     assert.equal(activeStudio({ ...enabled, scene_mode: 'off' }), null);
     assert.equal(activeStudio({ ...enabled, scene_id: 'atrium' }), null);
     assert.deepEqual(studioScenes(root, 'birch'), []);
@@ -89,12 +87,11 @@ for (const platform of ['mac', 'windows'] as const) {
     assert.deepEqual(active(), []);
     const studio = studioScenes(root, 'aster', selected.scene_id)[0]!;
     assert.deepEqual(studio.position?.({ x: 0, y: 0, w: 1200, h: 600 }), { x: 600, y: 60, scale: 0.94 });
-    const args = sceneArguments(raw(), 'fullscreen', root, 'aster');
+    const args = sceneArguments(raw(), root, 'aster');
     assert.deepEqual(args, ['--agentic-complex-scene-stage', 'reading']);
     assert.deepEqual(rendererEnvironment(args, root, { LANG: 'ja' }, studio), { LANG: 'ja', AAC_STAGE_ROOT: join(room, 'geometry') });
-    assert.deepEqual(sceneArguments(raw(), 'window', root, 'aster'), []);
-    assert.deepEqual(sceneArguments(selected, 'fullscreen', root, 'aster'), []);
-    assert.deepEqual(sceneArguments(raw(), 'fullscreen', root, 'birch'), []);
+    assert.deepEqual(sceneArguments(selected, root, 'aster'), []);
+    assert.deepEqual(sceneArguments(raw(), root, 'birch'), []);
     assert.deepEqual(rendererEnvironment([], root, { AAC_STAGE_ROOT: room }, studio), {});
     const local = join(root, 'scenes', 'reading');
     mkdirSync(join(local, 'geometry'), { recursive: true });
@@ -131,10 +128,9 @@ test('a native stage is separate from wallpaper, scoped to the active character 
   mkdirSync(join(folder, 'geometry'), { recursive: true });
   writeFileSync(join(folder, 'scene.json'), JSON.stringify({ kind: 'stage3d', character: 'aster', display: { name: 'Atrium' } }));
   const selection = { scene_mode: 'box', scene_id: 'atrium' };
-  const args = sceneArguments(selection, 'fullscreen', root, 'aster');
+  const args = sceneArguments(selection, root, 'aster');
   assert.deepEqual(args, ['--agentic-complex-scene-stage', 'atrium']);
-  assert.deepEqual(sceneArguments(selection, 'fullscreen', root, 'birch'), []);
-  assert.deepEqual(sceneArguments(selection, 'window', root, 'aster'), []);
+  assert.deepEqual(sceneArguments(selection, root, 'birch'), []);
   const running = rendererEnvironment(args, root, { LANG: 'ja' });
   assert.deepEqual(running, { LANG: 'ja', AAC_STAGE_ROOT: join(folder, 'geometry') });
   for (const reset of [[], ['--agentic-complex-scene-stage', 'charinfo'], ['--agentic-complex-scene-stage', '../other']]) {

@@ -17,7 +17,6 @@
     "cheek_pinch": "Pinch Her Cheek",
     "greet_on_resume": "Greet on Wake or Unlock",
     "state_affects_behavior": "Operator State Affects Behavior",
-    "viewport": "Activity Area",
     "scene_mode": "Scene Mode",
     "scene_id": "Local scene",
     "scene_parallax": "Background Parallax",
@@ -114,10 +113,6 @@
     "framing": {
       "full": "Full Body",
       "bust": "Upper Body"
-    },
-    "viewport": {
-      "window": "Small Window",
-      "fullscreen": "Full Screen"
     },
     "scene_mode": {
       "off": "Off",

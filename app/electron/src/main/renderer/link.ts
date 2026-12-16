@@ -1318,12 +1318,6 @@ export class HostLink {
     return true;
   }
 
-  /** The window's bottom-left to (`x`, `y`) in C3's global coordinates; false without an avatar. */
-  sendMoveWindow(x: number, y: number): boolean {
-    const c = this.conn;
-    return c?.hello != null && this.command(c, { v: 1, type: 'move_window', x, y });
-  }
-
   /** The anchor (`x` and `y` together), the scale and/or `ground`, points from the bottom of the visible frame up to her
    *  floor's front line; false without any, or an avatar that lists `placement`. */
   sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean {

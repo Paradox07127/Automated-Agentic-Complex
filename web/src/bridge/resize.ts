@@ -8,9 +8,7 @@ export interface ResizeOverlayState {
   scale: number;
   /** Her standing line's height above the bottom of the visible frame, in page points; below it under 0. */
   ground: number;
-  /** The fullscreen viewport; only it has a floor, so only it shows 地面高度. */
-  fullscreen: boolean;
-  /** The largest size, in whole percent, the viewport shows her at. */
+  /** The largest size, in whole percent, the shell shows her at. */
   maxPercent: number;
 }
 

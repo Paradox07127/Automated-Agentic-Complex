@@ -8,7 +8,7 @@ import { aimTriangle, DOCK_IDLE, dockStep } from '../src/common/desktop-hover.ts
 import { anchorPayload, type AnchorPayload, keepOut, place, type PanelRequest, ZERO_INSETS } from '../src/common/desktop-layout.ts';
 import { feedRects } from '../src/common/give-way.ts';
 import { KeepClearState, keepClearId, NearClickCells, NearClickCount } from '../src/common/keepclear.ts';
-import { defaultAnchor, defaultOrigin, type Rect, type ScreenInfo } from '../src/common/placement.ts';
+import { defaultAnchor, type Rect, type ScreenInfo } from '../src/common/placement.ts';
 
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 const main: ScreenInfo = { id: 1, frame: r(0, 0, 1512, 982), visibleFrame: r(0, 0, 1512, 957) };
@@ -39,8 +39,7 @@ test('give-way: the document-view size and the caret\'s growth go by the display
   assert.deepEqual(out, [{ kind: 'text_input', frame: r(0, 0, 1200, 300) }, { kind: 'caret', frame: r(-20, 84, 242, 52) }]);
 });
 
-test('placement: the default window\'s margin and the default anchor\'s inset go by the display\'s scale', () => {
-  assert.deepEqual(defaultOrigin({ w: 100, h: 100 }, [main], 2), { x: 1512 - 48 - 100, y: 48 });
+test('placement: the default anchor\'s inset goes by the display\'s scale', () => {
   assert.deepEqual(defaultAnchor(main.visibleFrame, 2), { x: 1512 - 400, y: 0 });
 });
 

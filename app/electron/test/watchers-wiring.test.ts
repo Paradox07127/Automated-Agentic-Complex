@@ -264,7 +264,7 @@ test('the helper\'s coordinates: macOS flips into AppKit points; Windows keeps i
 /** Her body's capsule in global points: the bounds (620, 120, 160, 360), centre (700, 300). */
 const BODY = { type: 'hit_capsules', space: 'global', capsules: [{ a: [700, 200], b: [700, 400], r: 80 }] };
 
-const COVERED = [{ type: 'window_frame', frame: { x: 600, y: 100, w: 300, h: 600 }, viewport: 'window' }, BODY];
+const COVERED = [{ type: 'window_frame', frame: { x: 600, y: 100, w: 300, h: 600 } }, BODY];
 const press = (t: ReturnType<typeof setup>) => t.watchers!.event('input.activity', { kind: 'mouse_down' });
 
 test('the helper up asks for input.watch, whose mouse downs reach onMouseDown with the pointer', async () => {
@@ -284,7 +284,7 @@ test('the helper up asks for input.watch, whose mouse downs reach onMouseDown wi
   w.stop();
 });
 
-test('covered past 1.2 s in the window viewport she is not hidden: agentd\'s `covered` makes her give way', async () => {
+test('covered past 1.2 s she is not hidden: agentd\'s `covered` makes her give way', async () => {
   const t = setup();
   const w = t.watchers!;
   w.helper(true);
@@ -374,7 +374,7 @@ test('keep_clear sources: the pass-through control under the pointer is a `contr
   const w = t.watchers!;
   w.helper(true);
   t.hello();
-  t.message({ ...COVERED[0], viewport: 'fullscreen' });
+  t.message(COVERED[0]);
   t.message(BODY);
   t.point({ x: 660, y: 330 });
   await t.step(200);

@@ -24,7 +24,7 @@ export type SceneWindow = Pick<SurfaceWindow, 'window_id' | 'generation' | 'disp
 export interface WindowScene {
   display_id: number | null;
   y_down: boolean;
-  /** Depth play runs: fullscreen viewport, the setting on and the renderer listing `window_play`. */
+  /** Depth play runs: the setting on and the renderer listing `window_play`. */
   play: boolean;
   body: Box;
   visual: Box;

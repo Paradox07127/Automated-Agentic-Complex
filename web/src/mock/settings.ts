@@ -72,7 +72,6 @@ const ROWS: Row[] = [
   ['uiZoom', 'display', 'ui_zoom', 100, 'none', { min: 90, max: 125, step: 1, format: 'points' }],
   ['beh.stay', '@character', 'stay_mode', 'roam', 'none', ['stay', 'roam']],
   ['beh.framing', '@character', 'framing', 'full', 'none', ['full', 'bust']],
-  ['beh.range', '@character', 'viewport', 'fullscreen', 'avatar', ['window', 'fullscreen']],
   ['rnd.fps', '@character', 'render_fps', '60', 'none', ['60', '45', '30']],
   ['beh.sit', '@character', 'sit_on_windows', true, 'none'], ['beh.push', '@character', 'allow_window_push', false, 'none'], ['beh.lean', '@character', 'lean_on_edges', true, 'none'], ['beh.mouse', '@character', 'look_at_cursor', true, 'none'],
   ['beh.touch', '@character', 'touch_regions', true, 'none'], ['beh.pat', '@character', 'head_pat', true, 'none'],

@@ -126,7 +126,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
 function playing(s: ReturnType<typeof setup>) {
   s.source.helper(true);
   s.hello();
-  s.message({ type: 'window_frame', viewport: 'fullscreen', display_id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 } });
+  s.message({ type: 'window_frame', display_id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 } });
   s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 500], b: [350, 680], r: 50 }] });
 }
 

@@ -25,8 +25,8 @@ const groundMax = (pageHeight: number) => Math.floor(pageHeight / 3);
 
 /** `stack.html#/resize`: 调整大小. Native covers her screen with the page and owns her size and where she stands; the page draws
  *  the brackets round her and one small card beside her: 大小 (box; slider under its marks, a drag near one lands on it) and
- *  地面高度 (slider, box, the dashed line across the page while it is edited; fullscreen only, the one viewport with a floor),
- *  then 恢复默认 / 取消 / 完成. 大小 ends at the largest size the shell says her viewport shows. Esc is 取消: her
+ *  地面高度 (slider, box, the dashed line across the page while it is edited), then 恢复默认 / 取消 / 完成. 大小 ends at the
+ *  largest size the shell says it shows her at. Esc is 取消: her
  *  size and her line go back to before this session; Enter is 完成. */
 export function ResizeRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
@@ -78,7 +78,7 @@ export function ResizeRoot() {
       {CORNERS.map((c) => (
         <span key={c} aria-hidden="true" className={`${styles.bracket} ${styles[c]}`} style={bracketStyle(c, frame)} />
       ))}
-      {state.fullscreen && (guide.hover || guide.focus) && <i className={styles.ground} data-line="ground" aria-hidden="true" style={{ top: page.height - ground }} />}
+      {(guide.hover || guide.focus) && <i className={styles.ground} data-line="ground" aria-hidden="true" style={{ top: page.height - ground }} />}
       <section ref={box} className={panel.panel} data-region data-side={at.side} aria-label={t('resize.title')} style={{ left: at.x, top: at.y }}>
         <DeskRow
           label={sizeLabel}
@@ -96,7 +96,7 @@ export function ResizeRoot() {
             </div>
           }
         />
-        {state.fullscreen && <DeskRow
+        <DeskRow
           label={groundLabel}
           value={<ValueBox label={groundLabel} value={ground} min={-top} max={top} unit="px" onCommit={groundTo} />}
           role="group"
@@ -108,7 +108,7 @@ export function ResizeRoot() {
           onBlur={() => setGuide((g) => ({ ...g, focus: false }))}
         >
           <Slider label={groundLabel} min={-top} max={top} value={ground} unit="px" onChange={groundTo} />
-        </DeskRow>}
+        </DeskRow>
         <div className={panel.foot}>
           <Btn size="sm" variant="secondary" onClick={() => void resize.act('restoreDefault')}>
             {t('common:actions.resetToDefault')}

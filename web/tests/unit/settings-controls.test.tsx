@@ -210,7 +210,7 @@ describe('TimeField', () => {
 describe('Switch', () => {
   it('draws a two-option 关闭 / on row of 角色 › 设定 as a switch, other two-option rows as segments', async () => {
     const demo = await demoNative(null);
-    const n = { ...demo, saved: { ...demo.saved, 'beh.range': 'window' } };
+    const n = demo;
     const set = vi.fn(async () => true);
     render(<SettingRows n={n} tab="render" set={set} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} />);
     const dof = screen.getByRole('switch', { name: '景深效果' });
@@ -221,7 +221,7 @@ describe('Switch', () => {
     expect(screen.getByText('总览任务进行时')).toBeTruthy();
     cleanup();
     render(<SettingRows n={n} tab="behavior" set={set} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} />);
-    expect(screen.getByRole('radiogroup', { name: '活动范围' })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: '展示方式' })).toBeTruthy();
   });
 });
 

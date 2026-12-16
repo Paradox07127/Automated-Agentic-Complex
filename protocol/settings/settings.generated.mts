@@ -115,16 +115,6 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
-    "key": "viewport",
-    "kind": "choice",
-    "options": [
-      "window",
-      "fullscreen"
-    ],
-    "default": "fullscreen",
-    "restart": "avatar"
-  },
-  {
     "key": "scene_mode",
     "kind": "choice",
     "options": [

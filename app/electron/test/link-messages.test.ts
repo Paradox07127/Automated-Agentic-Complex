@@ -478,7 +478,7 @@ test('set_render stations: the room camera motion settings go out when both side
   });
 });
 
-const FRAME = { type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' };
+const FRAME = { type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 } };
 const CAPSULES = { type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] };
 
 test('cursor: hit leaves out the above and pass-through rects of setHitExclusions; without them the line is as before', async () => {

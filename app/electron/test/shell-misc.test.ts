@@ -126,17 +126,9 @@ test('both views count each PID once, including nested workers, without subtract
   assert.deepEqual(rows.agentd!.history, history.of('agentd'));
 });
 
-test("current screen: her placement's display in the fullscreen viewport, else the screen under her window's bottom middle", () => {
-  const screens = [{ id: 1, frame: { x: 0, y: 0, w: 1000, h: 800 }, visibleFrame: { x: 0, y: 0, w: 1000, h: 780 } },
-    { id: 2, frame: { x: 1000, y: 0, w: 800, h: 600 }, visibleFrame: { x: 1000, y: 0, w: 800, h: 580 } }];
-  assert.equal(currentScreen('fullscreen', 2, { x: 10, y: 10, w: 100, h: 100 }, screens), '2');
-  assert.equal(currentScreen('fullscreen', null, { x: 10, y: 10, w: 100, h: 100 }, screens), null);
-  // Her foot (x 1050, y 100) is on the second screen, though most of the window is on the first.
-  assert.equal(currentScreen('window', null, { x: 900, y: 100, w: 300, h: 400 }, screens), '2');
-  assert.equal(currentScreen('window', null, { x: 400, y: 0, w: 200, h: 300 }, screens), '1');
-  // The right and top edges are outside, as CGRect.contains.
-  assert.equal(currentScreen('window', null, { x: 1700, y: 600, w: 200, h: 100 }, screens), null);
-  assert.equal(currentScreen('window', 1, null, screens), null);
+test("current screen: her placement's display", () => {
+  assert.equal(currentScreen(2), '2');
+  assert.equal(currentScreen(null), null);
 });
 
 test("desktop.onState's screens mark the one she stands on as current, none when she is on none", () => {

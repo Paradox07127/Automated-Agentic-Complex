@@ -22,7 +22,7 @@ const CAMERA_DEMO: CameraOverlayState = {
   framing: 'full',
 };
 
-const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, ground: GROUND, fullscreen: true, maxPercent: 200 };
+const RESIZE_DEMO: ResizeOverlayState = { frame: FRAME, scale: 1.2, ground: GROUND, maxPercent: 200 };
 
 export const PHOTO_DEMO: PhotoOverlayState = { anchor: FRAME, capture: true };
 

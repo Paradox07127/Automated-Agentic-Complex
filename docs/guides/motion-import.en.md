@@ -10,7 +10,7 @@ In the app, import motion from 角色 › 导入 (Character › Import), or drop
 
 ## Desktop window motion
 
-Select the full-screen activity area and turn off the stage. Moving a regular window across the character hides the overlapping parts and gives the pointer to that window. Picking up the character and placing them in front changes their depth. Dragging the character along an exposed side alternates the limbs. An autonomous climb also needs locomotion, a window-top seat in the character pack, a side within reach and a clear landing.
+Turn off the stage. Moving a regular window across the character hides the overlapping parts and gives the pointer to that window. Picking up the character and placing them in front changes their depth. Dragging the character along an exposed side alternates the limbs. An autonomous climb also needs locomotion, a window-top seat in the character pack, a side within reach and a clear landing.
 
 Pushing real windows is off by default. When enabled, drop the character at an exposed side of a normal window to trigger a short push. macOS requires Accessibility access. The helper checks window identity, current bounds and the work area before the move. Reducing motion preserves occlusion and suppresses the additional contact gestures.
 
@@ -147,7 +147,7 @@ The character package installer refuses to replace an existing package with the 
 
 - Supported: VMD 0002 body, root motion, Bezier interpolation, fingers, twist and standard foot/toe IK. The source model must be PMD. Coverage of unknown control bones is written to each import report.
 - Expressions: when the VMD has morphs and the character package has `original-face-controls.json` (`endfield-original-face-controls-v2`) and `emotion-lipsync.json`, `import_vmd.py` uses `mmd/morph.py` to write the mappable morphs to `animation/face/<clip>.json` and registers it in the expression library `facial-animations.json`; the host plays it with the motion. A `mmd-morph-map.json` in the package overrides the default mapping.
-- Camera: when `motion_tool.py`'s import recognizes a camera VMD among the input files, `import_vmd.py` writes `animation/camera/<clip>.json`; the host frames by it in the stage box only in the fullscreen viewport with `set_render.camera.track` set to `stage`. The `build.py import_vmd` command line takes no camera VMD.
+- Camera: when `motion_tool.py`'s import recognizes a camera VMD among the input files, `import_vmd.py` writes `animation/camera/<clip>.json`; the host frames by it in the stage box only with `set_render.camera.track` set to `stage`. The `build.py import_vmd` command line takes no camera VMD.
 - Lights and PMX models are not imported, and there is no full MMD physics.
 - Portrait framing keeps the character's original composition; large sideways moves or stretches can leave the frame.
 

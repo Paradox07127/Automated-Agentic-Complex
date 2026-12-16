@@ -600,7 +600,6 @@ export interface Resources {
     "scene": {
       "background": "切换全屏角色的背景",
       "interact": "保留当前装扮，可在动作列表中选择角色动作。",
-      "requiresFull": "请先在行为设置中将活动范围改为全屏",
       "failed": "{{what}}未完成：{{reason}}",
       "more": "更多"
     },
@@ -8198,7 +8197,6 @@ export interface Resources {
       "cheek_pinch": "捏脸互动",
       "greet_on_resume": "唤醒或解锁时问候",
       "state_affects_behavior": "角色状态影响行为表现",
-      "viewport": "活动范围",
       "scene_mode": "场景模式",
       "scene_id": "本地场景",
       "scene_parallax": "背景视差",
@@ -8295,10 +8293,6 @@ export interface Resources {
       "framing": {
         "full": "全身",
         "bust": "半身"
-      },
-      "viewport": {
-        "window": "小窗口",
-        "fullscreen": "全屏"
       },
       "scene_mode": {
         "off": "关闭",

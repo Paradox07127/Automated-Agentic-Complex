@@ -92,7 +92,6 @@ class Connection {
   capsulesGlobal = false;
   frame: Box | null = null;
   dragging = false;
-  fullscreen = false;
   displayId: number | null = null;
   visual: Box | null = null;
   stand: Box | null = null;
@@ -305,7 +304,6 @@ export class SurfaceSource {
         c.displayId = m.display_id;
         c.restart = true; c.pendingPush = null;
       }
-      c.fullscreen = m.viewport === 'fullscreen';
       const f = m.frame as Record<string, number>;
       c.frame = { x: f.x!, y: f.y!, w: f.w!, h: f.h! };
     } else if (m.type === 'character_changed') {
@@ -338,7 +336,7 @@ export class SurfaceSource {
     const body = this.body(c);
     const coverPaused = (this.ports.systemPaused?.() ?? false) || c.dragging || link.hidden || c.tracking?.attached != null;
     let interval = Infinity;
-    if (this.playing(c) && body) {
+    if (this.playing() && body) {
       // Geometry notifications can be unavailable without Accessibility. Follow a moving pointer near her or a title bar.
       const p = this.ports.cursor();
       if (c.pointer && (p.x !== c.pointer.x || p.y !== c.pointer.y)) {
@@ -388,10 +386,10 @@ export class SurfaceSource {
     link.setHitExclusions({ above: c.tracking?.attachedAbove ?? c.playPose.rects, passThrough: c.passThrough.rects });
   }
 
-  /** Depth play: fullscreen viewport, the setting on and the renderer listing `window_play`. */
-  private playing(c: Connection): boolean {
+  /** Depth play: the setting on and the renderer listing `window_play`. */
+  private playing(): boolean {
     const link = this.ports.link;
-    return c.fullscreen && this.ports.desktopPlay?.() !== false && !!link.sendWindowPlay && link.capabilities.includes('window_play');
+    return this.ports.desktopPlay?.() !== false && !!link.sendWindowPlay && link.capabilities.includes('window_play');
   }
 
   /** The listed window the press that is down began on, on its frame or title band within reach of her; null without.
@@ -433,7 +431,7 @@ export class SurfaceSource {
 
   /** What agentd needs to decide; null when nothing is to be decided. */
   private scene(c: Connection, body: Box | null): WindowScene | null {
-    const link = this.ports.link, input = c.input, play = this.playing(c);
+    const link = this.ports.link, input = c.input, play = this.playing();
     if (c.restart) {
       c.restart = false;
       return null;
@@ -526,7 +524,7 @@ export class SurfaceSource {
     const link = this.ports.link;
     const d = this.late(now) ? restDecision : c.decision;
     let pose = restWindowPose;
-    if (this.playing(c) && body && c.input && !link.hidden && !this.ports.systemPaused?.() && !c.tracking?.attached) {
+    if (this.playing() && body && c.input && !link.hidden && !this.ports.systemPaused?.() && !c.tracking?.attached) {
       const windows = c.coverSurfaces.all;
       pose = c.dragging ? { ...restWindowPose, climb: d.drag_gesture ? dragPhase(body, windows) : 0 }
         : applyDecision(d, windows, c.visual ? boxUnion(body, c.visual) : body);

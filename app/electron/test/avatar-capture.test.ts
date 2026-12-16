@@ -182,7 +182,7 @@ test('over C3: click-through all pins cursor.hit false', { skip: UNIX_LINK }, as
     const a = new FakeAvatar(link);
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack'] });
     assert.ok(await until(2, () => link.hello?.pid === 99));
-    a.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, viewport: 'window' });
+    a.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 } });
     a.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
     assert.ok(await until(1, () => a.last('cursor')?.hit === true));
 

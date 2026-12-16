@@ -226,13 +226,13 @@ test('the ops pass show.room and control station to the host, check them, and an
   assert.deepEqual(await call(null, 'avatar.preview.room'), { ok: false, error: { code: 'not_implemented', detail: 'avatar.preview.room' } });
 });
 
-test('previewRoom is the selected studio room in any viewport, and nothing without scene_studio, box mode or a room package', () => {
+test('previewRoom is the selected studio room, and nothing without scene_studio, box mode or a room package', () => {
   const support = mkdtempSync(join(tmpdir(), 'preview-room-support-'));
   try {
     mkdirSync(join(support, 'scene-projects', 'inn', 'room'), { recursive: true });
     writeFileSync(join(support, 'scene-projects', 'inn', 'scene.json'), JSON.stringify({ label: '客栈' }));
     writeFileSync(join(support, 'scene-projects', 'inn', 'room', 'room.json'), '{}');
-    const s = { plugins: { scene_studio: true }, viewport: 'window', scene_mode: 'box', scene_id: 'studio:inn' };
+    const s = { plugins: { scene_studio: true }, scene_mode: 'box', scene_id: 'studio:inn' };
     assert.deepEqual(previewRoom(s, support, 'si'), { id: 'inn', dir: join(support, 'scene-projects', 'inn', 'room') });
     assert.equal(previewRoom({ ...s, plugins: { scene_studio: false } }, support, 'si'), null);
     assert.equal(previewRoom({ ...s, scene_mode: 'stage' }, support, 'si'), null);

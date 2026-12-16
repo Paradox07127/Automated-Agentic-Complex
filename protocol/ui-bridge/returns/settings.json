@@ -139,7 +139,6 @@
         "grain": "value",
         "beh.stay": "value",
         "beh.framing": "full",
-        "beh.range": "value",
         "rnd.fps": "value",
         "beh.watch": "value",
         "rnd.yaw": 0,

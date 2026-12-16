@@ -67,7 +67,7 @@ test('a launch with a room package reports the scene and its stations once the r
     assert.deepEqual(r.posted, []);
     reports.connected();
     assert.deepEqual(r.posted, [['/scene/active', SUMMARY]]);
-    settings = { ...settings, viewport: 'window' };
+    settings = { ...settings, scene_mode: 'off' };
     await renderer.restart();
     assert.ok(await until(10, () => rooms.length === 2), JSON.stringify(renderer.state));
     assert.deepEqual(rooms[1], null);

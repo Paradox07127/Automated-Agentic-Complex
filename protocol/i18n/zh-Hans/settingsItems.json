@@ -17,7 +17,6 @@
     "cheek_pinch": "捏脸互动",
     "greet_on_resume": "唤醒或解锁时问候",
     "state_affects_behavior": "角色状态影响行为表现",
-    "viewport": "活动范围",
     "scene_mode": "场景模式",
     "scene_id": "本地场景",
     "scene_parallax": "背景视差",
@@ -114,10 +113,6 @@
     "framing": {
       "full": "全身",
       "bust": "半身"
-    },
-    "viewport": {
-      "window": "小窗口",
-      "fullscreen": "全屏"
     },
     "scene_mode": {
       "off": "关闭",

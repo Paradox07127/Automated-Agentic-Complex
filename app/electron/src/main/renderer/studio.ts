@@ -42,14 +42,14 @@ export function studioScenes(support: string | null, character: string | null | 
 
 export function activeStudio(settings: Record<string, unknown>): string | null {
   const plugins = settings.plugins as Record<string, unknown> | undefined;
-  return plugins?.scene_studio === true && settings.viewport !== 'window' && settings.scene_mode === 'box'
+  return plugins?.scene_studio === true && settings.scene_mode === 'box'
     && typeof settings.scene_id === 'string' && settings.scene_id.startsWith(studioPrefix) ? settings.scene_id : null;
 }
 
-/** The room scene selected for the character page's preview, whatever the viewport: scene_studio on, scene_mode box and a studio
- *  scene with a room package; null otherwise. */
+/** The room scene selected for the character page's preview: scene_studio on, scene_mode box and a studio scene with a room
+ *  package; null otherwise. */
 export function previewRoom(settings: Record<string, unknown>, support: string, character?: string): { id: string; dir: string } | null {
-  const key = activeStudio({ ...settings, viewport: 'fullscreen' });
+  const key = activeStudio(settings);
   const scene = key ? studioScenes(support, character, key)[0] : undefined;
   return scene?.room ? { id: scene.id, dir: scene.room } : null;
 }

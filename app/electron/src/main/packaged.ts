@@ -184,7 +184,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
       // Not control+space: macOS switches the input source on it.
       voice_hotkey: current({}, null, platform).values.voice_hotkey, hotkey_quick_input: 'control+option+space', hotkey_look: 'control+option+l',
       hotkey_toggle_avatar: 'control+option+h', hotkey_click_through: 'control+option+p', hotkey_radial_menu: 'control+option+r',
-      hotkey_selection: 'control+option+s', viewport: 'fullscreen',
+      hotkey_selection: 'control+option+s',
       sense_input_counts: true,
       share_page_text: false, share_window_text: false, share_typed_text: false, share_actions: false, share_agent_sessions: false,
       share_screenshots: false,

@@ -22,7 +22,7 @@ type Dotted<S> = S extends `${infer A}/${infer B}` ? `${A}.${B}` : never;
 type SectionKey = Dotted<SectionId>;
 
 export const CHAR_SECTIONS: readonly CharSection[] = [
-  section('behavior', 'behavior/common', ['beh.stay', 'beh.framing', 'beh.range', 'avatar_click']),
+  section('behavior', 'behavior/common', ['beh.stay', 'beh.framing', 'avatar_click']),
   section('behavior', 'behavior/window', ['beh.sit', 'beh.lean', 'beh.push', 'beh.inertia']),
   section('behavior', 'behavior/touch', ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse']),
   section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.face', 'beh.mood']),

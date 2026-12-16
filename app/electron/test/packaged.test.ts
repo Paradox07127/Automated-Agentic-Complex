@@ -28,7 +28,7 @@ test('a portable app writes a fresh config from its components with the defaults
     agentd_port: 48810, characters: [],
     voice_hotkey: 'right_option', hotkey_quick_input: 'control+option+space', hotkey_look: 'control+option+l',
     hotkey_toggle_avatar: 'control+option+h', hotkey_click_through: 'control+option+p', hotkey_radial_menu: 'control+option+r',
-    hotkey_selection: 'control+option+s', viewport: 'fullscreen',
+    hotkey_selection: 'control+option+s',
     sense_input_counts: true,
     share_page_text: false, share_window_text: false, share_typed_text: false, share_actions: false, share_agent_sessions: false,
     share_screenshots: false,

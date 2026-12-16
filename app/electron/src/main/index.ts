@@ -1871,8 +1871,8 @@ void app.whenReady().then(async () => {
           (line) => appendLog(config!.supportDir, 'companion', line));
       },
     });
-    // The window goes to its place once the keys of the displays as they are now are read.
-    const screensChanged = () => (screenKeys ? void screenKeys.read().then(() => p.screensChanged()) : p.screensChanged());
+    // The files name the displays by their keys as they are now.
+    const screensChanged = () => void screenKeys?.read();
     screen.on('display-added', screensChanged);
     screen.on('display-removed', screensChanged);
     screen.on('display-metrics-changed', screensChanged);
