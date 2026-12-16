@@ -66,8 +66,10 @@ function toolResult(message) {
 async function callTool(name, toolCallId, args, signal) {
   const run = active;
   if (!run || run.cancelled || run.limit || signal?.aborted) throw new Error("run_cancelled");
-  if (name === "observation_image" && !acceptsImages) {
-    return { content: [{ type: "text", text: JSON.stringify({ error: { code: "model_images_unavailable" } }) }],
+  if (!acceptsImages && (name === "observation_image" || name === "screenshot" ||
+      (name === "desktop_observe" && args?.include_image))) {
+    return { content: [{ type: "text", text: JSON.stringify({ error: { code: "model_images_unavailable",
+      message: "This model accepts text only. Use the control tree without images if available." } }) }],
       isError: true };
   }
   if (pending.has(toolCallId)) throw new Error("duplicate_tool_call");
@@ -254,7 +256,17 @@ async function init(message) {
   if (!model) throw new Error("pi_model_unavailable");
   acceptsImages = model.input?.includes("image") === true;
   priced = !!listed && Object.values(model.cost ?? {}).some(value => typeof value === "number" && value > 0);
-  const definitions = Array.isArray(message.tools) ? message.tools : [];
+  // The selected model, not the adapter name, determines whether image tools make sense.
+  const definitions = (Array.isArray(message.tools) ? message.tools : []).filter(tool =>
+    acceptsImages || tool.name !== "screenshot");
+  if (!acceptsImages) {
+    for (const tool of definitions) {
+      if (tool.name === "desktop_observe") {
+        if (tool.input_schema?.properties) delete tool.input_schema.properties.include_image;
+        tool.description = "Read the window's controls as text, including element IDs. Images are unavailable.";
+      }
+    }
+  }
   const names = definitions.map(tool => tool.name);
   const reserved = new Set(["read", "write", "edit", "bash", "grep", "find", "ls", "powershell", "codemode", "tool_search"]);
   if (names.some(name => typeof name !== "string" || !/^[a-zA-Z_][a-zA-Z0-9_]{0,127}$/.test(name)) ||
@@ -297,7 +309,9 @@ async function init(message) {
     agentDir: path.join(config.state_dir, "agent"), modelRuntime, model,
     thinkingLevel: config.thinking_level, ...(config.native_tools ? { tools: [...expected, ...MCP_TOOLS] } : { noTools: "builtin", tools: expected }),
     customTools, settingsManager, sessionManager: sdk.SessionManager.inMemory(path.join(config.state_dir, "workspace")),
-    resourceLoader: ownResources(message.system_prompt, own, extensionRuntime, skills) }));
+    resourceLoader: ownResources(!acceptsImages && names.includes("desktop_observe")
+      ? message.system_prompt + "\nThis model accepts text only. Use desktop_observe and control IDs. If the control tree lacks the target, stop and explain."
+      : message.system_prompt, own, extensionRuntime, skills) }));
   // The allowlist lets codemode, tool_search and MCP tools register; the MCP extension activates them as servers connect.
   if (config.native_tools) session.setActiveToolsByName(expected);
   const actual = session.getActiveToolNames().sort();

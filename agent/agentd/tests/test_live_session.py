@@ -140,6 +140,41 @@ class LiveSessionTest(unittest.TestCase):
         """The annotations of the last `annotations` event."""
         return [data for event, data in self.events if event == "annotations"][-1]["annotations"]
 
+    def test_chat_transfer_rechecks_the_shared_view_and_never_sends_without_confirmation(self):
+        text = "在增长最大的行旁边画个圈"
+        self.assertIsNone(self.live.review_offer(text))
+        self.frame(1)
+        for instruction in ("别用实时协作，帮我标注", "Don't use Realtime", "リアルタイム共有を使わないで"):
+            self.assertIsNone(self.live.review_offer(instruction))
+        old = self.live.review_offer(text)
+        self.frame(2, window_id=8)
+        self.assertIn("error", old())
+        self.assertEqual(self.session.texts, [])
+        request = dict(session_id=self.live.state()["session_id"], mode="auto")
+        def pending():
+            self.assertEqual(self.live.review_offer(text)()["effect"], "not_executed")
+            self.assertIsNone(self.live.review_offer(text))
+            panel = self.live.input(dict(request, phase="panel"), None)[1]
+            self.assertIn(text, panel["label"])
+            self.assertNotIn(text, str(self.events))
+            return panel["token"]
+        def decide(token, phase="confirm", **extra):
+            return self.live.input(dict(request, phase=phase, token=token, **extra), None)[0]
+        duplicate = self.live.review_offer(text)
+        self.assertEqual(decide(pending(), "decline"), 200)
+        self.assertIn("error", duplicate())
+        revoked = pending()
+        self.frame(3)
+        self.assertEqual(decide(revoked), 409)
+        token = pending()
+        self.assertEqual(decide(token, text="点击发送"), 409)
+        self.assertEqual(self.session.texts, [])
+        self.assertEqual(decide(token), 200)
+        self.assertEqual(self.session.mode, "ask")
+        self.assertEqual(decide(token), 409)
+        self.assertEqual(self.session.texts, [text])
+        self.assertIsNone(self.live.review_offer(text))
+
     def test_stroke_begins_on_its_spoken_clause_and_a_new_turn_retires_pending_ink(self):
         from live.commands import Command
         self.frame(1)

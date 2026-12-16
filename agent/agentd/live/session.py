@@ -14,6 +14,7 @@ from live.guidance import takeover_reply
 from live.geometry import overlaps
 from live.intent import classify, destination
 from live.journal import Journal
+from live.language import forbids_live
 from live.metrics import Timings
 from live.turn import Turn, message
 from live.provider import CLOUD, Config, Ended, ProviderError, Say, Transcript, Unmark, open_session
@@ -39,6 +40,7 @@ class _Live:
         self.jobs = {}
         self.browser = None
         self.notice = None
+        self.view_epoch = 0
         self.requests = OrderedDict()
         self.scope, self.fps, self.video = scope, fps, video
         self.audio_mode = self.voice_target = self.voice_egress = None
@@ -268,6 +270,7 @@ class LiveSessions:
             if error:
                 live.capture_error = error
             live.frames.clear()
+            live.view_epoch += 1
             live.browser = None
             live.takeover = []
             live.last = None
@@ -317,10 +320,42 @@ class LiveSessions:
             live.session.frame(seq, jpeg, width, height, 0 if screens else window_id, captured_at, views)
         return 200, {"taken": True, "reason": None}
 
+    def review_offer(self, text):
+        """Bind a one-shot proposal to this idle shared view. No screen access or model call here."""
+        text = text.strip()
+        if not text or len(text) > 2000 or forbids_live(text) or takes_over(text) or background_request(text) or \
+                parse_command(text, names=()) == {"action": "stop"}:
+            return None
+        writing = destination(text) is not None or classify(text) == "act"
+
+        def eligible(live):
+            return (live is not None and self.enabled() and not self._paused() and live.last is not None
+                    and not live.turn and not live.notice and not live.audio_mode
+                    and (not writing or plugins.on("computer_use")))
+
+        with self._lock:
+            live = self._live
+            if not eligible(live):
+                return None
+            bound = live.session_id, live.view_epoch, live.revision
+
+        def propose():
+            with self._lock:
+                now = self._live
+                if not eligible(now) or (now.session_id, now.view_epoch, now.revision) != bound:
+                    return {"error": {"code": "live_view_changed"}}
+                now.view_epoch += 1  # Consume this offer even if the user declines it.
+                title = {"en": "Send this request to live collaboration? API usage is billed separately.",
+                         "ja": "この依頼をリアルタイム共有に送りますか？ API の利用料が別途かかります。"}.get(
+                             self._language(), "将以下请求交给实时桌面协作？使用 API 单独计费。")
+                self._notice(now, "review", token=secrets.token_hex(12), label=title + "\n" + text, transfer=text)
+                return {"status": "awaiting_user_confirmation", "effect": "not_executed"}
+        return propose
+
     def _notice(self, live, code, **details):
         # Keep review text out of the shared replay history. Only the host may read a pending proposal.
         live.notice = {"code": code, **details} if code in ("acting", "review", "practice", "manual") else None
-        public = {key: value for key, value in details.items() if key in ("token", "hint")}
+        public = {} if "transfer" in details else {key: value for key, value in details.items() if key in ("token", "hint")}
         self._publish("live.notice", {"session_id": live.session_id, "code": code, **public})
 
     def _new_picture(self, turn, after, timeout):
@@ -356,7 +391,7 @@ class LiveSessions:
                 turn.read_done.set()
                 return 200, {"ok": True}
             if phase == "panel":
-                return 200, dict(live.notice or {"code": "ready"})
+                return 200, {k: v for k, v in (live.notice or {"code": "ready"}).items() if k != "transfer"}
             if phase == "dismiss":
                 if not live.notice or live.notice["code"] != "manual" or live.notice["token"] != data["token"]:
                     return 409, {"error": "stale_turn"}
@@ -384,6 +419,15 @@ class LiveSessions:
             if phase in ("text", "begin") and self._voice() is not None:
                 self._wake_voice()
             if phase in ("confirm", "decline"):
+                if live.notice and "transfer" in live.notice:
+                    if live.notice["token"] != data.get("token") or "text" in data or live.turn or live.audio_mode:
+                        return 409, {"error": "stale_review"}
+                    text = live.notice["transfer"]
+                    self._notice(live, "ready")
+                    if phase == "decline":
+                        return 200, {"ok": True}
+                    # Re-enter the panel's normal text path, including intent, permissions and fresh target checks.
+                    return self.input({"session_id": live.session_id, "phase": "text", "mode": "auto", "text": text}, egress)
                 turn = live.turn
                 if not turn or not turn.review_id or data.get("token") != turn.review_id:
                     return 409, {"error": "stale_review"}

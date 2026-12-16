@@ -1,5 +1,6 @@
 """Prompt, history egression, and live turn-context assembly for CharacterAgentController."""
 import json
+import re
 
 from brain.egress import redact
 from brain.language import SYSTEM_RULE
@@ -7,6 +8,7 @@ from brain.persona import catchphrases_in, prompt_user, render_guide_examples, r
 from character_agent.services import worklog_digest
 from character_agent.services.personal import PERSONAL_INSTRUCTIONS
 from infra.platform import USER_MACHINE
+from live.language import forbids_live, outside, read_only
 
 SIDE_INSTRUCTIONS = (
     "<side_session>\n"
@@ -54,10 +56,38 @@ WAYS_NOTE = ("The user's window is in the material as controls. Help the way the
              "{act}"
              "For example, 「字号在哪里改？」 or \"Where is the font size?\" is explain; 「带我把字号改成 24」 or \"Walk me through "
              "changing it\" is guide; {act_example}")
-ACT_WAY = ("- Act, when they want it done for them: call desktop_task with mode act.\n", "「帮我把字号改成 24」 or \"Change it for me\" is act.")
+ACT_WAY = ("- Act, for a requested change to one named control use desktop_observe, desktop_act and check the returned diff. "
+           "For dependent steps, if offered by the tool, use desktop_task with mode act.\n",
+           "「帮我把字号改成 24」 or \"Change it for me\" is act.")
 ACT_OFF_WAY = ("- When they want it done for them, guide them with mode guide instead, and say in one sentence that you can only "
                "show the way while computer use is off.\n",
                "「帮我把字号改成 24」 or \"Change it for me\" is guide too, with that sentence.")
+
+
+# These hints are priorities for the existing foreground decision, never permissions or commands.
+# Match only the user's own words. In particular, a file or screen containing "click" is not a GUI request.
+_PROGRAM = re.compile(r"脚本|命令行|批量|编译|跑测试|转换格式|重命名|スクリプト|一括|コマンド|"
+                      r"\b(?:cli|script|shell|python|batch|rename|compile|run tests|csv|json|git)\b", re.I)
+_VISUAL = re.compile(r"实时协作|实时桌面|一边.*一边|边.{1,10}边|跟着我|标注|便签|圈出|画个|画一|简笔画|"
+                     r"リアルタイム|注釈|付箋|囲んで|\b(?:annotate|live guidance|real[- ]time|sticky note|draw|as i)\b", re.I)
+_CONTROL = re.compile(r"点击|点一下|勾选|按一下|切换|输入框|クリック|チェックを|\b(?:click|press|toggle|check the box)\b", re.I)
+
+
+def execution_hint(text, offered):
+    request = outside(text)
+    if _PROGRAM.search(request) and not read_only(text):
+        return ("Prefer an available file tool or workspace command for this request. Check the resulting data. "
+                "If asked only for a script, provide it without executing it. Respect explicit GUI instructions.")
+    if _VISUAL.search(request) and not forbids_live(text):
+        if 'desktop_live' in offered:
+            return ("For this changing view or on-screen annotation prefer desktop_live if the user wants it. "
+                    "It transfers only this message after approval. Do not perform the same steps here.")
+        return ("If this needs live annotation or continuous visual feedback, explain how to start or return to live "
+                "desktop collaboration. Do not imply sharing has started.")
+    if _CONTROL.search(request) and 'desktop_act' in offered and not read_only(text):
+        return ("If the requested change is one control, use desktop_observe with text and desktop_act on the "
+                "identified control directly. Read back the effect. A question or example authorizes no change.")
+    return ""
 
 
 def controls_material(card, controls):
@@ -103,11 +133,19 @@ def foreground_instructions(offered):
         "- No folder scope but files needed: ask the user to pick folders in settings.\n" +
         ("- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
          if "reminder_create" in offered else "") +
-        "- In a window, check each step before the next.\n" +
-        ("- When the user wants to learn how to do something in a window, or says \"teach me\" or \"walk me through it\", "
-         "use desktop_task with mode guide; when they say \"do it for me\", use mode act." +
-         ("" if "desktop_act" in offered else " With computer use off, only mode guide is available.") + "\n"
+        "- In a window, check each step before the next. Choose by the requested result. Prefer a domain tool, file operation, script or CLI for data processing, "
+        "batch changes, builds and reproducible work when available and authorized. Check the output directly. "
+        "Never drive a terminal through clicks or use shell automation to bypass desktop permissions. "
+        "Respect the requested method and keep teaching and explanation read-only.\n" +
+        ("- For one visible change, observe the target window as text, use desktop_act with a control ID and check "
+         "the returned diff. Only request an image when visual evidence is needed and supported.\n"
+         if "desktop_act" in offered else "") +
+        ("- For several dependent steps in one window use desktop_task in an offered mode. "
+         "For a walkthrough choose guide when available. Check the final state before reporting success.\n"
          if "desktop_task" in offered else "") +
+        ("- For live drawing or a changing shared view, use desktop_live before any desktop action. "
+         "It requests user confirmation in the collaboration panel. Stop there and report that it is pending.\n"
+         if "desktop_live" in offered else "") +
         "- Report the result first (done and where, or where stuck), citing only receipts; never state or guess a background result before it "
         "ends; name failed or unchecked parts and the next step.\n"
         "</main_session>")
@@ -165,6 +203,10 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     offered: the tool names this turn's run offers the model."""
     used = []
     directives = []
+    if not side and source in ("text", "voice") and trace.get("remember", True) and not resume_run_id:
+        hint = execution_hint(text, offered)
+        if hint:
+            directives.append(hint)
     server.sync_privacy()  # a consent revoked in the saved config holds for the observation context too
     observed = controller.observations.context() if getattr(controller, 'observations', None) and trace.get('remember', True) else None
     front = server.capture.window_text() if server.capture is not None else None

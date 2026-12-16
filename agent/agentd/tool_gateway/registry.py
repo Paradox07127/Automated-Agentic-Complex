@@ -58,6 +58,7 @@ BUILTIN = {
         ("task_plan", "write", "run_actions", False), ("artifact_read_previous", "read", "scope", False)]),
     **_family("memory", ("actions",), _FOREGROUND, [("memory_propose", "write", "run_actions", False)]),
     **_family("orchestration", ("actions",), _FOREGROUND, [
+        ("desktop_live", "write", "native_panel", False),
         ("schedule_propose", "write", "run_actions", False), ("schedules_list", "read", "none", False),
         ("schedule_update", "write", "card", False), ("settings_read", "read", "none", False), ("settings_update", "write", "card", False),
         ("dispatch_session", "external_write", "card", False), ("dispatch_status", "read", "none", False),

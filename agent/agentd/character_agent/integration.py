@@ -1995,8 +1995,13 @@ class CharacterAgentController:
         card = called(localized(card, self.reply_language.current(setting)),
                       None if server.memory is None else server.memory.title())
         main_session = not side
+        native = main_session and source in ("text", "voice") and trace.get("remember", True)
+        # A live proposal is a user-initiated, fresh request. Never transfer private context or a checkpoint.
+        live_offer = None
+        if native and not resume_run_id and not scope_id and plugins.on("screen_live") and server.live.active():
+            live_offer = server.live.review_offer(egress.user_text(text))
         orchestration = OrchestrationTurn(self, egress.user_text(text), snapshot, server.character, scope_id, line_id,
-            utterance=text) if main_session and trace.get('remember', True) else None
+            utterance=text, live_offer=live_offer) if main_session and trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) else None
         offered = {d['name'] for d in [*runtime.native_tools, *runtime.task_tool_definitions(),
@@ -2012,7 +2017,6 @@ class CharacterAgentController:
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent"})
         # Only the user's own remembered turn gets the harness's own file and shell tools; no other turn reuses its session.
-        native = main_session and source in ("text", "voice") and trace.get("remember", True)
         self._turn.native_tools = native
         try:
             # The native grant outlives the run by minutes and blocks the next run's session with desktop_busy.

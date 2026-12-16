@@ -105,6 +105,24 @@ class DesktopTaskTests(unittest.TestCase):
         return self.module().run_desktop_task(self.bridge, args or {'target': TARGET, 'goal': 'Open the tab'},
             config=CONFIG, session_factory=factory, is_current=current, report=self.trace.append)
 
+    def test_text_only_pi_can_refresh_the_tree_and_act_without_an_image_or_pixel_guess(self):
+        class TextSession(Session):
+            def stream(self, *args, **options):
+                for event in super().stream(*args, **options):
+                    if event["type"] == "ready":
+                        event["modalities"] = ["text"]
+                    yield event
+        with patch.dict(CONFIG, backend="pi"):
+            result = self.run_task(("screenshot", {}), ("click", {"x": 50, "y": 40}),
+                                   ("desktop_observe", {}), ("press", {"element_id": "e0"}),
+                                   ("done", {"result": "Check the result"}), kernel=TextSession)
+        self.assertEqual(result["code"], "completed")
+        self.assertEqual(self.session.results[0][1]["error"]["code"], "model_images_unavailable")
+        self.assertEqual(self.session.results[1][1]["error"]["code"], "element_required")
+        self.assertEqual([name for name, _, _ in self.bridge.calls], ["desktop_observe", "desktop_observe", "desktop_act"])
+        self.assertFalse(any(args.get("include_image") for _, args, _ in self.bridge.calls))
+        self.assertEqual(self.bridge.calls[-1][1], {"action": "press", "element_id": "e0", "snapshot_id": "s2"})
+
     def test_product_tool_registered_for_character_actions_only(self):
         spec = BUILTIN['desktop_task']
         self.assertEqual((spec.family, spec.effect, spec.grant, spec.receipt),

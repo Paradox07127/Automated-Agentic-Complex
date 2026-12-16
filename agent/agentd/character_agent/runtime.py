@@ -432,8 +432,10 @@ class PersonalAgentRuntime:
                         save_checkpoint()
                         self._emit(run_id, "task_started", task_id=task_id)
 
+            desktop_path = None
+
             def call(name, args, tool_call_id=None, **_context):
-                nonlocal native_verified, planned_outputs, pending_tool, suspended
+                nonlocal desktop_path, native_verified, planned_outputs, pending_tool, suspended
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
                 if not knowledge.valid(knowledge.dependencies(), strict=False):
@@ -444,6 +446,15 @@ class PersonalAgentRuntime:
                     return {"error": {"code": "tool_not_available"}}
                 if offer.refusal(name):
                     return offer.refusal(name)
+                # Parallel tool calls may race. A pending transfer and ordinary desktop inputs
+                # for the same instruction must not both reach their executors.
+                if "desktop_live" in offer.families and name in (
+                        "desktop_live", "desktop_act", "desktop_task", "desktop_show", "desktop_wait_user"):
+                    path = "live" if name == "desktop_live" else "ordinary"
+                    with self._lock:
+                        if desktop_path and (desktop_path != path or path == "live"):
+                            return {"error": {"code": "desktop_path_already_selected"}}
+                        desktop_path = path
                 if family == 'interaction':
                     from character_agent.services.interactions import ASK_TOOL
                     from character_agent.services.workspace import _validate_arguments

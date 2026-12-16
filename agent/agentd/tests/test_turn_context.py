@@ -285,6 +285,44 @@ class TurnContextTests(unittest.TestCase):
         (_, directives), _ = turn(False, False, controls=controls)
         self.assertNotIn('- Explain,', directives)
 
+    def test_tool_selection_uses_only_the_request_and_existing_user_grants(self):
+        from infra import plugins
+        self.server.computer_control = object()
+        with patch.dict(plugins.resolved, computer_use=True, screen_live=True), \
+                patch("tool_gateway.computer_toolset.available", return_value=("act", "guide")):
+            self.prepare("请批量处理 CSV 并核对总数", controls="1 button 点击确认")
+            self.assertIn("workspace command", self.sessions[-1].calls[-1]["prompt"])
+            self.prepare("点击工具栏的居中按钮")
+            self.assertIn("identified control directly", self.sessions[-1].calls[-1]["prompt"])
+            self.prepare("在桌面上标注两组差异")
+            self.assertNotIn("desktop_live", self.sessions[-1].calls[-1]["system_prompt"])
+            self.assertIn("start or return", self.sessions[-1].calls[-1]["prompt"])
+
+    def test_live_offer_is_foreground_only_and_cannot_be_combined_with_an_ordinary_click(self):
+        from infra import plugins
+        from test_live_session import LiveSessionTest
+        live = LiveSessionTest()
+        live.setUp()
+        self.addCleanup(live.doCleanups)
+        self.server.computer_control = object()
+        live.frame(1)
+        def propose(session, prompt, options):
+            yield from session.use(options, "desktop_live", {})
+            yield from session.use(options, "desktop_act", {"action": "press", "snapshot_id": "s", "element_id": "x"})
+            yield from chat(session, prompt, options)
+        self.fixture.script = propose
+        text = "把两笔差异在报表上圈出"
+        with patch.dict(plugins.resolved, computer_use=True, screen_live=True), \
+                patch.object(self.server, "live", live.live), \
+                patch("tool_gateway.computer_toolset.available", return_value=("act", "guide")):
+            self.prepare(text)
+            result, blocked = self.sessions[-1].responses
+            self.assertEqual(result[2]["status"], "awaiting_user_confirmation")
+            self.assertEqual(blocked[2]["error"]["code"], "desktop_path_already_selected")
+            self.assertEqual(live.session.texts, [])
+            self.prepare(text, remember=False)
+            self.assertEqual(self.sessions[-1].responses[0][2]["error"]["code"], "tool_not_available")
+
     def test_guide_examples_follow_a_control_tree_and_stay_out_of_the_system_prompt(self):
         card = self.server.characters.load_card('aster')
         guide = [{'scene': 'guide', 'live': f'窗口 {n}\n1 window 设置\n\t2 button 保存', 'user': f'怎么保存 {n}',

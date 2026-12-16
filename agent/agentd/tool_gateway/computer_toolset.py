@@ -17,8 +17,8 @@ MAX_SECONDS = 180
 GUIDE_SECONDS = 600  # mode guide: each step waits for the user's own hand
 DONE_LINGER = 0.5  # seconds the kernel turn goes on after done, so done's answer reaches the model before the turn is cut
 MAX_RESULT = 2000  # characters of the one-sentence result
-# Kernels whose adapters pass image tool results to the model; acp depends on the agent.
-IMAGE_KERNELS = frozenset({'pi', 'codex', 'claude'})
+# Kernels with a desktop adapter. Pi reports the selected model input types at session startup.
+DESKTOP_KERNELS = frozenset({'pi', 'codex', 'claude'})
 # The shell's refusals that end the task for the user's reason: the feature is off, or the user stopped it.
 USER_CODES = frozenset({'disabled', 'stopped'})
 USER_ACTED_MAX = 3  # actions in a row the user's own input cut short before the run ends
@@ -99,11 +99,12 @@ Call done with one sentence on what is now visible when the goal is reached.
 Call done without further actions, and say why in one sentence, when the target is not visible after a scroll or two, when the goal needs another window, when a step would delete, send, buy or change settings the goal did not name, or when the remaining steps cannot finish the task.
 </stop>'''
 # Mode guide: the user does every step; the run reads the window as text, frames the next control and waits.
-GUIDE_TOOLS = [
-    {'name': 'desktop_observe', 'description': 'Read the window\'s controls as a text tree, one per line indented by depth; the number '
+READ_CONTROLS = {'name': 'desktop_observe', 'description': 'Read the window\'s controls as a text tree, one per line indented by depth; the number '
         'that starts a line is its element_id. When the window was read shortly before, the tree is a diff against that read '
         '(diff yes): ~ changed, + appeared, - disappeared, and only those lines are listed.',
-     'input_schema': schema()},
+     'input_schema': schema()}
+GUIDE_TOOLS = [
+    READ_CONTROLS,
     {'name': 'desktop_show', 'description': 'Frame one control of the latest tree on the user\'s screen with a short instruction beside '
         f'it. text: at most {SHOW_TEXT} characters, in the language of the goal.',
      'input_schema': schema({'element_id': ID, 'text': {**TEXT, 'minLength': 1}}, ('element_id', 'text'))},
@@ -147,10 +148,9 @@ Call done, and say why in one sentence, when the goal needs another window, when
 
 
 def available(config, bridge, acp_capabilities=None):
-    """The modes desktop_task can run in now, () for none: act needs a kernel that sees images and computer use on,
-    guide (a text tree only) screen reading on."""
+    """The modes available now. Pi can run from the text tree alone. ACP needs an image-capable probe."""
     prompt = (acp_capabilities or {}).get('promptCapabilities') or {}
-    images = config.get('backend') in IMAGE_KERNELS or config.get('backend') == 'acp' and prompt.get('image') is True
+    capable = config.get('backend') in DESKTOP_KERNELS or config.get('backend') == 'acp' and prompt.get('image') is True
     if bridge is None:
         return ()
     from tool_gateway.desktop import status
@@ -158,7 +158,7 @@ def available(config, bridge, acp_capabilities=None):
         on = status(bridge, 'character:desktop-task-status')
     except ComputerUseError:
         return ()
-    return tuple(mode for mode, ready in (('act', images and on.get('enabled') is True), ('guide', on.get('reading') is True))
+    return tuple(mode for mode, ready in (('act', capable and on.get('enabled') is True), ('guide', on.get('reading') is True))
                  if ready)
 
 
@@ -193,6 +193,7 @@ class _Window:
         self.bridge, self.target = bridge, dict(target)
         self.deadline, self.is_current = deadline, is_current
         self.snapshot_id, self.image_size, self.window_size, self.elements, self.pressable = None, None, None, (), ()
+        self.allow_images = True
         self.acted = False
         self.user_acted = 0  # the actions in a row the user's own input cut short
         self.seen = set()  # snapshot ids of the window this run read: a read after one it did not is the whole tree
@@ -282,7 +283,7 @@ class _Window:
     def take(self, result):
         """The model's view of a read of this window (a screenshot, or an action's settled window), now the latest snapshot;
         with its image when it has one."""
-        image = result.get('image')
+        image = result.get('image') if self.allow_images else None
         try:
             target = result['target']
             if any(target.get(k) != v for k, v in self.target.items()):
@@ -328,6 +329,8 @@ class _Window:
             if box is None:
                 raise _ActionError('invalid_action', 'That control has no place on screen; use x, y of the screenshot.')
             return {'x': box['x'] + box['width'] / 2, 'y': box['y'] + box['height'] / 2}
+        if not self.allow_images:
+            raise _ActionError('element_required', 'Use a control ID from desktop_observe. No pixel targeting on a text-only model.')
         if self.image_size is None:
             raise _ActionError('screenshot_required', 'Take a screenshot before an action at x, y.')
         x, y = args.get('x'), args.get('y')
@@ -403,6 +406,8 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
     seconds = GUIDE_SECONDS if guide else MAX_SECONDS
     deadline = time.monotonic() + seconds
     window = _Window(bridge, args['target'], deadline=deadline, is_current=is_current, guide=guide)
+    pi = config.get('backend') == 'pi'
+    window.allow_images = not pi  # The Pi runner reports the selected model's actual input types.
     lock, stop, done_at = threading.Lock(), None, None
 
     def ended():
@@ -438,12 +443,18 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
                         value = window.wait(params)
                     else:
                         raise _ActionError('invalid_action', 'Unsupported tool: this run only shows and waits.')
+                elif pi and name == 'desktop_observe':
+                    if params:
+                        raise _ActionError('invalid_action', 'desktop_observe takes no arguments here.')
+                    value = {'content': [{'type': 'text', 'text': window.start(False)}]}
                 elif name == 'screenshot':
+                    if not window.allow_images:
+                        raise _ActionError('model_images_unavailable', 'Use desktop_observe for the current text tree and act by element_id.')
                     if params:
                         raise _ActionError('invalid_action', 'screenshot takes no arguments.')
                     value = window.screenshot()
                 elif name in ACT_TOOLS and window.snapshot_id is None:
-                    value = {'error': {'code': 'screenshot_required'}}
+                    value = {'error': {'code': 'screenshot_required' if window.allow_images else 'observe_required'}}
                 else:
                     value = window.act(name, params)
                 report({'member': name, 'count': steps, 'code': value.get('error', {}).get('code', 'ok')})
@@ -462,10 +473,17 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
     try:
         window.check()
         prompt = f"{args['goal']}\n\n<window>\n{window.start(guide)}\n</window>"
-        session = session_factory(GUIDE_TOOLS if guide else TOOLS,
-                                  {**config, 'timeout_seconds': seconds, 'max_turns': maximum + 2})
-        for event in session.stream(prompt, system_prompt=GUIDE_SYSTEM if guide else SYSTEM, history=[],
-                                    cancelled=ended, tool_handler=call):
+        definitions, system = (GUIDE_TOOLS, GUIDE_SYSTEM) if guide else (TOOLS, SYSTEM)
+        if pi and not guide:
+            definitions = [*TOOLS, READ_CONTROLS]
+            system += ("\nUse desktop_observe to refresh the control tree. When image input is unavailable, "
+                       "use only the tree and control IDs. Never guess screen coordinates.")
+        session = session_factory(definitions, {**config, 'timeout_seconds': seconds, 'max_turns': maximum + 2})
+        for event in session.stream(prompt, system_prompt=system, history=[], cancelled=ended, tool_handler=call):
+            if pi and not guide and event.get('type') == 'ready':
+                window.allow_images = 'image' in (event.get('modalities') or ())
+                if not window.allow_images:
+                    window.again = ('observe_required', 'Refresh the controls with desktop_observe.')
             if event.get('type') == 'text_delta':
                 text.append(event.get('text', ''))
             elif event.get('type') in ('result', 'error'):

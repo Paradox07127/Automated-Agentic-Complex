@@ -32,6 +32,17 @@ def outside(text):
     return _LITERAL.sub(" … ", text or "").strip()
 
 
+_NO_LIVE = re.compile(
+    r"(?:不要|别|不用|不许|禁止|无需|不必|不走|不想|不使用|不需要)(?:再|调用|走|用|使用|开启|转交给|转到|切到|切换到|\s)*"
+    r"(?:实时|付费|realtime|api)|"
+    r"\b(?:do not|don['’]?t|never|without|avoid|no)\s+(?:(?:use|using|start|switch to|send to|the|a|paid)\s+)*"
+    r"(?:real[ -]?time|live|api)\b|(?:リアルタイム|API)[^。！？\n]{0,10}(?:使わず|使わない|しないで)", re.I)
+
+
+def forbids_live(text):
+    return bool(_NO_LIVE.search(outside(text)))
+
+
 def wants_help(text):
     return bool(_GUIDE.search(outside(text)))
 

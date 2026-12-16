@@ -40,7 +40,8 @@ def tool(name, description, properties=None, required=()):
 
 
 class OrchestrationTurn:
-    def __init__(self, controller, text, config, character_id, scope_id, source_run_id, *, utterance=None):
+    def __init__(self, controller, text, config, character_id, scope_id, source_run_id, *, utterance=None, live_offer=None):
+        self.live_offer = live_offer
         self.controller, self.text, self.config = controller, text, dict(config)
         self.character_id, self.scope_id, self.source_run_id = character_id, scope_id, source_run_id
         self.current = lambda: False
@@ -62,7 +63,12 @@ class OrchestrationTurn:
     def tool_definitions(self):
         """The tools this controller can carry out: job tools need its job store, dispatch the task ledger."""
         c = self.controller
-        return self.catalog(jobs=c.jobs is not None, dispatch=c.server.tasks is not None)
+        tools = self.catalog(jobs=c.jobs is not None, dispatch=c.server.tasks is not None)
+        if self.live_offer:
+            tools.append(tool("desktop_live", "Propose the current user message for a live walkthrough, annotation "
+                              "or changing shared view. Only the user's own message goes to the protected panel "
+                              "for review. No new request until the user accepts. Do not repeat the task elsewhere."))
+        return tools
 
     @staticmethod
     def catalog(*, jobs=True, dispatch=True):
@@ -189,6 +195,8 @@ class OrchestrationTurn:
         try:
             if name not in definitions: raise ValueError('unknown_orchestration_tool')
             _validate_arguments(args, definitions[name])
+            if name == 'desktop_live':
+                return self.live_offer()
             if c.jobs is None:
                 raise ValueError('job_store_unavailable')
             if name == 'settings_read':
