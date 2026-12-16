@@ -26,7 +26,8 @@ imported); this file holds the macOS replay of examples/ok-*.ndjson and its answ
   control.observe, control.act and control.read on the replay's own window (ac-helper-testwindow, a panel that never
   takes focus) under AC_HELPER_INPUT_RECORD, so that no input is posted; ax.watch's watch ids, reads at subscription,
   text, keys and window on the same window, whose app reports its text field as the focus without taking the keyboard;
-  ax.watch and ax.window_text also while that window's app is stopped (SIGSTOP), so that its AX messages time out.
+  ax.window_text's one read of it, and ax.watch and ax.window_text also while that window's app is stopped (SIGSTOP), so
+  that its AX messages time out.
 Events may arrive between answers (input.activity while the user types); they stay in the transcript validate.check
 reads. Opens no window but its own panel and asks for no permission; failure lines print result shapes, never what was read. Ends with `HELPER-MAC: <n> checks, <m> failed`; exits 1 when one failed.
 """
@@ -423,10 +424,12 @@ def session_checks(exe, checks, trusted):
     got = helper.request({'v': PROTOCOL, 'id': 99, 'op': 'cancel', 'params': {'target': 98}}) or {}
     checks.expect(got.get('result') == {'cancelled': False}, 'cancel of an id never sent', f'answer {got!r:.200}')
     for n, (op, params) in enumerate([
-            ('ax.window_text', {'pid': me, 'level': 'page'}), ('ax.window_text', {'pid': me, 'level': 'window', 'max_nodes': 0}),
+            ('ax.window_text', {'pid': me, 'level': 'page'}), ('ax.window_text', {'pid': me, 'level': 'window', 'window_bounds': {'x': 1}}),
             ('ax.watch', {'pid': me, 'notifications': ['bogus']}), ('ax.watch', {'pid': 0, 'notifications': []}),
             ('ax.hit_chain', {'point': {'x': 1}}), ('attention.sample', {'include_input': 'yes'}),
             ('input.watch', {'enabled': 1}), ('browser.front_tab', {'app_id': ''}), ('control.observe', {'pid': me}),
+            ('control.observe', {'pid': me, 'window_id': 1}), ('control.observe', {'pid': me, 'window_id': 1, 'lifetime_ms': 999}),
+            ('control.observe', {'pid': me, 'window_id': 1, 'lifetime_ms': 300001}),
             ('control.act', {'snapshot_id': 'o', 'action': 'paste'}), ('control.act', {'snapshot_id': 'o', 'action': 'scroll', 'delta_y': 1.5}),
             ('control.read', {'snapshot_id': '', 'element_id': 'e0'}), ('control.listen', {'endpoint': ''}),
             ('control.respond', {'conn': 0, 'response': {}}), ('control.respond', {'conn': 1, 'response': []})], start=100):
@@ -702,7 +705,7 @@ def denied_checks(exe, checks):
             ('ax.selected_text', {'pid': me}), ('ax.video_rect', {'pid': me}),
             ('ax.watch', {'pid': me, 'notifications': ['focus']}), ('input.watch', {'enabled': True}),
             ('capture.window', {'window_id': ABSENT_WINDOW}), ('ocr.recognize', {'window_id': ABSENT_WINDOW}), ('mic.start', {'session': 'denied', 'locale': 'en-US'}),
-            ('ptt.register', {'combo': 'right_option'}), ('control.observe', {'pid': me, 'window_id': ABSENT_WINDOW}),
+            ('ptt.register', {'combo': 'right_option'}), ('control.observe', {'pid': me, 'window_id': ABSENT_WINDOW, 'lifetime_ms': 60000}),
             ('control.act', {'snapshot_id': 'o-none-1', 'action': 'click', 'x': 1, 'y': 1})]
     for n, (op, params) in enumerate(asks, start=2):
         got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
@@ -901,7 +904,7 @@ def window_checks(exe, checks, trusted):
 
         def observe(**extra):
             for _ in range(20):
-                got = ask('control.observe', dict({'pid': pid, 'window_id': wid, 'include_text': True}, **extra))
+                got = ask('control.observe', dict({'pid': pid, 'window_id': wid, 'lifetime_ms': 60000, 'include_text': True}, **extra))
                 if code(got) != 'window_gone':
                     break
                 helper.events_named('control.request', 0.1)  # the window server lists the panel a moment after it shows
@@ -1193,9 +1196,10 @@ def ax_watch_checks(exe, checks, trusted):
 
 
 def window_text_checks(exe, checks, trusted):
-    """ax.window_text on the replay's own window (ac-helper-testwindow, whose app reports its text field as the focus): a
-    field value longer than a page's scalar budget comes whole over the cursors, and a summary cut to max_scalars says
-    char_budget. Needs the Accessibility grant; prints a note and checks nothing without."""
+    """ax.window_text on the replay's own window (ac-helper-testwindow, whose app reports its text field as the focus): one
+    read gives the window's tree with a long field value whole and no cursor, the password field left out; the focused
+    level gives the field's line without its value; a window whose app stopped answering answers ax_timeout after one
+    message timed out. Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         print('note: no Accessibility grant; ax.window_text on the replay window is not checked', flush=True)
         return
@@ -1223,33 +1227,35 @@ def window_text_checks(exe, checks, trusted):
             n += 1
             return (helper.request({'v': PROTOCOL, 'id': n, 'op': 'ax.window_text', 'params': params}) or {}).get('result', {})
 
-        values, cursor, pages = [], None, 0
-        while pages < 30:
-            result = ask(dict({'pid': pid, 'level': 'window', 'max_scalars': 40}, **({'cursor': cursor} if cursor else {})))
-            pages += 1
-            values += [node['value'] for node in result.get('nodes', []) if node['role'] == 'AXTextField']
-            cursor = result.get('coverage', {}).get('next_cursor')
-            if not cursor:
-                break
-        checks.expect(''.join(values) == long_value, 'a field value longer than a page comes whole over the cursors',
-                      f'{len(values)} parts of {len("".join(values))} scalars in {pages} pages, {len(long_value)} written')
-        result = ask({'pid': pid, 'level': 'focused', 'max_scalars': 20})
+        result = ask({'pid': pid, 'level': 'window'})
         coverage = result.get('coverage', {})
-        checks.expect(len(result.get('text', '')) == 20 and coverage.get('status') == 'partial'
-                      and 'char_budget' in coverage.get('reasons', []),
-                      'a focused summary cut to max_scalars is partial with char_budget', f'coverage {coverage}')
-        cursor = ask({'pid': pid, 'level': 'window', 'max_nodes': 1}).get('coverage', {}).get('next_cursor')
+        fields = [node for node in result.get('nodes', []) if node['role'] == 'AXTextField']
+        lines = result.get('text', '').split('\n')
+        checks.expect(result.get('matched') is True and coverage.get('status') == 'complete' and 'next_cursor' not in coverage
+                      and [node.get('value') for node in fields] == [long_value] and lines[0].startswith('0 window')
+                      and any(line.endswith(f'text field, Value: {long_value}') for line in lines)
+                      and coverage.get('captured_nodes') == len(result.get('nodes', [])),
+                      'one ax.window_text read gives the window\'s tree with a long field value whole and no password field',
+                      f'answer {shape(result)!r:.300}')
+        result = ask({'pid': pid, 'level': 'focused'})
+        nodes = result.get('nodes', [])
+        head = result.get('text', '').split('\n')[0]
+        checks.expect(len(nodes) == 1 and nodes[0].get('role') == 'AXTextField' and nodes[0].get('value') is None
+                      and head.startswith('0 text field') and 'Value:' not in head
+                      and result.get('coverage', {}).get('status') == 'complete',
+                      'ax.window_text at the focused level gives the focused field\'s line without its value',
+                      f'answer {shape(result)!r:.300}')
         # Stopped, the window's app lets each AX message wait out its 250 ms; the first one puts it on the skip list.
         os.kill(window.pid, signal.SIGSTOP)
         try:
             n += 1
             started = time.monotonic()
-            got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'ax.window_text', 'params': {'pid': pid, 'level': 'window', 'cursor': cursor}})
+            got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'ax.window_text', 'params': {'pid': pid, 'level': 'window'}})
             took = time.monotonic() - started
         finally:
             os.kill(window.pid, signal.SIGCONT)
-        checks.expect(bool(cursor) and (got or {}).get('error', {}).get('code') == 'ax_timeout' and took < 0.45,
-                      'a cursor whose app stopped answering answers ax_timeout after one message timed out',
+        checks.expect((got or {}).get('error', {}).get('code') == 'ax_timeout' and took < 0.45,
+                      'a window whose app stopped answering answers ax_timeout after one message timed out',
                       f'answer {shape(got)!r:.200} after {took:.2f} s')
     finally:
         status = helper.exit_code()

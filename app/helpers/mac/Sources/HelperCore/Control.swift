@@ -16,11 +16,9 @@ struct ControlTarget: Equatable {
 }
 
 /// The observations `control.act` and `control.read` name (the grants stay in the
-/// main process): each lives 15 s, at most 16 are kept, and any action ends all of them. Ids carry a prefix drawn per
-/// process, so an id from an earlier helper is stale here.
+/// main process): each lives the lifetime it was taken with, at most 16 are kept, and any action ends all of them. Ids
+/// carry a prefix drawn per process, so an id from an earlier helper is stale here.
 final class ControlSnapshots: @unchecked Sendable {
-    static let lifetime = TimeInterval(C12Ops.Limits.controlObserveSnapshotLifetimeMs) / 1000
-
     struct Snapshot {
         let target: ControlTarget
         var elements: [String: AXUIElement]
@@ -28,8 +26,12 @@ final class ControlSnapshots: @unchecked Sendable {
         /// Its lines carry names and values (include_text).
         let text: Bool
         let at: TimeInterval
+        let lifetime: TimeInterval
         /// An action ended it: its elements are gone, its lines stay for a diff.
         var ended = false
+
+        /// A clock that went back does not revive it.
+        func alive(_ now: TimeInterval) -> Bool { now >= at && now - at < lifetime }
     }
 
     private let lock = NSLock()
@@ -39,20 +41,21 @@ final class ControlSnapshots: @unchecked Sendable {
 
     init(prefix: String = String(UInt32.random(in: 1...UInt32.max), radix: 36)) { self.prefix = prefix }
 
-    func add(_ target: ControlTarget, _ elements: [String: AXUIElement], lines: [TreeLine], text: Bool, now: TimeInterval) -> String {
+    func add(_ target: ControlTarget, _ elements: [String: AXUIElement], lines: [TreeLine], text: Bool, now: TimeInterval,
+             lifetime: TimeInterval) -> String {
         lock.withLock {
-            kept = kept.filter { now - $0.value.at < Self.lifetime }
+            kept = kept.filter { $0.value.alive(now) }
             if kept.count >= C12Ops.Limits.controlObserveSnapshotsKept, let oldest = kept.min(by: { $0.value.at < $1.value.at })?.key { kept[oldest] = nil }
             counter += 1
             let id = "o-\(prefix)-\(counter)"
-            kept[id] = Snapshot(target: target, elements: elements, lines: lines, text: text, at: now)
+            kept[id] = Snapshot(target: target, elements: elements, lines: lines, text: text, at: now, lifetime: lifetime)
             return id
         }
     }
 
     func find(_ id: String, now: TimeInterval) -> Snapshot? {
         lock.withLock {
-            guard let found = kept[id], !found.ended, now >= found.at, now - found.at < Self.lifetime else { return nil }
+            guard let found = kept[id], !found.ended, found.alive(now) else { return nil }
             return found
         }
     }
@@ -62,7 +65,7 @@ final class ControlSnapshots: @unchecked Sendable {
     func lines(_ id: String, of target: ControlTarget, text: Bool, now: TimeInterval) -> [TreeLine]? {
         lock.withLock {
             guard let found = kept[id], found.target.pid == target.pid, found.target.windowId == target.windowId, found.text == text,
-                  now >= found.at, now - found.at < Self.lifetime else { return nil }
+                  found.alive(now) else { return nil }
             return found.lines
         }
     }
@@ -357,6 +360,13 @@ enum Control {
     private static var lastAction: TimeInterval = 0
 
     private static var now: TimeInterval { Date().timeIntervalSince1970 }
+
+    /// A process launched less than `youngSeconds` ago; `launchedAt` 0 is unknown, not young.
+    static func young(_ launchedAt: TimeInterval) -> Bool { launchedAt > 0 && now - launchedAt < youngSeconds }
+
+    /// The end of a walk of a window that starts now, the window lookup included: `walkSeconds`, and `youngWait` more for
+    /// a young process.
+    static func walkDeadline(young: Bool) -> Date { Date().addingTimeInterval(walkSeconds + (young ? TimeInterval(youngWait) : 0)) }
     /// The tests' switch: secure event input is a session-wide state they do not turn on.
     static var secureInputOn: () -> Bool = { IsSecureEventInputEnabled() }
 
@@ -381,6 +391,10 @@ enum Control {
     }
 
     static func observe(_ params: [String: Any], cancelled: @escaping () -> Bool) -> Outcome {
+        guard let lifetimeMs = JSON.int(params["lifetime_ms"]),
+              (C12Ops.Limits.controlObserveMinLifetimeMs...C12Ops.Limits.controlObserveMaxLifetimeMs).contains(lifetimeMs) else {
+            return fail("bad_request", "lifetime_ms must be \(C12Ops.Limits.controlObserveMinLifetimeMs) to \(C12Ops.Limits.controlObserveMaxLifetimeMs)")
+        }
         guard AX.trusted else { return AX.denied }
         let text = flag(params, "include_text"), image = flag(params, "include_image")
         if image && !ScreenGrant.granted { return ScreenGrant.denied }
@@ -396,8 +410,8 @@ enum Control {
                 Thread.sleep(forTimeInterval: min(0.05, max(0, until.timeIntervalSinceNow)))
             }
         }
-        let young = target.launchedAt > 0 && now - target.launchedAt < youngSeconds
-        let deadline = Date().addingTimeInterval(walkSeconds + (young ? TimeInterval(youngWait) : 0))
+        let young = self.young(target.launchedAt)
+        let deadline = walkDeadline(young: young)
         let first = AXReader(pid: pid, limit: young ? youngWait : AX.probe, deadline: deadline)
         guard let window = axWindow(first, target) else {
             return first.timedOut ? AX.timeout(young ? youngWait : AX.probe) : fail("window_gone", "no AX window of the app matches that window")
@@ -411,24 +425,12 @@ enum Control {
             var found: AXUIElement?
             if probe.note(AXUIElementCopyElementAtPosition(app, Float(mouse.x), Float(mouse.y), &found)) { hit = found }
         }
-        var reader = AXReader(pid: pid, limit: AX.probe, deadline: deadline)
-        var skipped = false, visited: Set<CFHashCode> = [], shown = lineText
+        var shown = lineText
         shown.names = text
-        let walked = WindowTree.outline(window, read: { element -> (node: TreeNode, children: [AXUIElement])? in
-            guard visited.insert(CFHash(element)).inserted else { return nil }
-            var item = WindowTree.node(element, reader, values: text ? .visible : .unread).flatMap { keeps($0.node, in: target) ? $0 : nil }
-            item?.node.actions = actions(actionNames(element, reader))
-            // A subtree that timed out is left out; the walk goes on with a reader of its own.
-            if reader.timedOut {
-                skipped = true
-                reader = AXReader(pid: pid, limit: AX.probe, deadline: deadline)
-                return nil
-            }
-            return item
-        }, focus: { element in focus.map { CFEqual($0, element) } ?? false },
-           pointer: { element in hit.map { CFEqual($0, element) } ?? false },
-           maxLines: C12Ops.Limits.controlObserveMaxLines, maxScalars: C12Ops.Limits.controlObserveMaxScalars,
-           text: shown, stop: { reader.expired || cancelled() })
+        let read = walk(window, pid: pid, bounds: target.bounds, focus: focus, pointer: hit, values: text ? .visible : .unread,
+                        limit: AX.probe, deadline: deadline, maxLines: C12Ops.Limits.controlObserveMaxLines,
+                        maxScalars: C12Ops.Limits.controlObserveMaxScalars, text: shown, cancelled: cancelled)
+        let walked = read.tree, skipped = read.skipped
         if cancelled() { return cancelledOutcome }
         if walked.lines.isEmpty && skipped { return AX.timeout(AX.probe) }
         let after = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(afterSeconds))
@@ -465,8 +467,48 @@ enum Control {
             }
         }
         let refs = Dictionary(uniqueKeysWithValues: walked.nodes.enumerated().map { (String($0.offset), $0.element.element) })
-        result["snapshot_id"] = snapshots.add(target, refs, lines: walked.lines, text: text, now: now)
+        result["snapshot_id"] = snapshots.add(target, refs, lines: walked.lines, text: text, now: now,
+                                              lifetime: TimeInterval(lifetimeMs) / 1000)
         return .success(result)
+    }
+
+    /// What `walk` read of a window: `skipped` when a subtree timed out, `stopped` when the deadline or a cancel ended
+    /// the walk, `secure` when a password control was left out.
+    struct Walked {
+        var tree: TreeWalk<AXUIElement>
+        var skipped = false
+        var stopped = false
+        var secure = false
+    }
+
+    /// A window as `control.observe`, `ax.window_tree` and `ax.window_text` read it: `WindowTree.outline` over each
+    /// element once with its actions and its value as `values` says, password controls and elements wholly outside
+    /// `bounds` left out with what is under them. A subtree that times out is left out; the walk goes on with a reader
+    /// of its own until `deadline`.
+    static func walk(_ window: AXUIElement, pid: Int32, bounds: CGRect?, focus: AXUIElement?, pointer: AXUIElement?,
+                     values: TreeValues, limit: Float, deadline: Date, maxLines: Int, maxScalars: Int, text: TreeText,
+                     cancelled: () -> Bool) -> Walked {
+        var reader = AXReader(pid: pid, limit: limit, deadline: deadline)
+        var skipped = false, stopped = false, secure = false, visited: Set<CFHashCode> = []
+        let tree = WindowTree.outline(window, read: { element -> (node: TreeNode, children: [AXUIElement])? in
+            guard visited.insert(CFHash(element)).inserted else { return nil }
+            let got = WindowTree.node(element, reader, values: values)
+            secure = secure || got?.node.secure == true
+            var item = got.flatMap { keeps($0.node, in: bounds) ? $0 : nil }
+            item?.node.actions = actions(actionNames(element, reader))
+            if reader.timedOut {
+                skipped = true
+                reader = AXReader(pid: pid, limit: limit, deadline: deadline)
+                return nil
+            }
+            return item
+        }, focus: { element in focus.map { CFEqual($0, element) } ?? false },
+           pointer: { element in pointer.map { CFEqual($0, element) } ?? false },
+           maxLines: maxLines, maxScalars: maxScalars, text: text, stop: {
+            stopped = stopped || reader.expired || cancelled()
+            return stopped
+        })
+        return Walked(tree: tree, skipped: skipped, stopped: stopped, secure: secure)
     }
 
     /// What an observation answers of its walk, apart from the snapshot id, the selection and the image: the whole tree,
@@ -492,11 +534,11 @@ enum Control {
         }
     }
 
-    /// Password controls and elements wholly outside the window are left out with what is under them.
-    static func keeps(_ node: TreeNode, in target: ControlTarget) -> Bool {
+    /// Password controls and elements wholly outside the window's `bounds` are left out with what is under them.
+    static func keeps(_ node: TreeNode, in bounds: CGRect?) -> Bool {
         guard !node.secure else { return false }
-        guard let frame = node.frame, !frame.isEmpty else { return true }
-        return target.bounds.intersects(frame)
+        guard let bounds, let frame = node.frame, !frame.isEmpty else { return true }
+        return bounds.intersects(frame)
     }
 
     /// The protocol's actions of an element with these AX actions: `AXPress` when one of them presses it, and `AXShowMenu`.

@@ -51,7 +51,8 @@ the test window; its images must decode to the size they claim; without a deskto
 the fields Windows always answers the same way: from ssh the helper runs in session 0, with no desktop and no input.
 The ax.* requests are aimed at the replay's pid and the test window; each must succeed or fail with one of its op's
 codes, ax.watch answers watching, pid, watch_id, element and window (no doc) and manual_accessibility false when asked
-for, ax.window_tree is a tree of its line count or no window, ax.focused has no app_pid, and an unknown cursor resets.
+for, ax.window_tree is a tree of its line count or no window, and ax.focused has no app_pid. control.observe with a
+lifetime_ms outside ops.json's bounds answers bad_request.
 attention.sample's focus roles come in pairs, a window's being AXWindow. browser.front_tab of the fixtures names an app id
 that is no browser (null fields); browser_tab checks the replay's own app id and an absent chrome.exe (process_gone).
 With a desktop (winhost.py test helper-win --interactive) one more session checks real readings, and one helper
@@ -67,18 +68,19 @@ test window in front and its edit focused, ax.focused is
 an AXTextField with a caret inside the window, ax.selected_text is the edit's selection, ax.window_text holds its text,
 ax.hit_chain at its centre starts with it, ax.dialog_buttons is empty, attention.sample's focus roles are the edit's
 and its window's and its secure_input (also with signals_only) false, true with the password edit focused; ax.watch answers the edit with its value and selection and sends a focus ax.notification when the
-focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and both
-edits, secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
+focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and the
+edit, not the password edit, and is secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
 the test window's thread asleep ax.overlays leaves it out and answers at once, ax.focused answers ax_timeout at
 once and control.observe ax_timeout, and once it wakes ax.focused reads the edit again; no
 line of that session holds the password edit's text. control.observe pins the test window and answers its tree of
 numbered lines from the window's: the edit's line with its text and the button's, both with elements (line numbers,
 no title or value) inside the window, the button's and the check box's with AXPress, no line for the password edit
 or the empty pane (its check box and button go under the window's line) or for the static text of the button's own
-name in that button, which ax.window_tree lists; the focused edit with its selection, the pointer a line only while
+name in that button, which ax.window_tree leaves out too; the focused edit with its selection, the pointer a line only while
 the cursor is over the window, and a whole PNG for include_image; against its own snapshot an empty diff; without
-include_text the same lines without names, values or selection, also against a snapshot with them (full); with the password edit focused the window's line as
-focused and no selection. control.read reads the edit; a click outside the window is invalid_point and voids nothing; with the edit made a
+include_text the same lines without names, values or selection, also against a snapshot with them (full); a snapshot
+taken with the shortest lifetime_ms reads within it, and after it is stale_snapshot and no base for previous; with the
+password edit focused secure_input. control.read reads the edit; a click outside the window is invalid_point and voids nothing; with the edit made a
 password edit (ES_PASSWORD) after the snapshot set_value and read are secure_element; set_value is confirmed, a second
 act right after it waits out the 250 ms and finds its snapshot stale, as does a read, a new snapshot reads the new
 text back and, against the snapshot the action ended, is one ~ line with it; press on the button with PUMPING_APP in
@@ -115,8 +117,8 @@ and the up there over drag_ms, key ctrl+shift+a the modifiers down, the key down
 right an extended key, and insert_text into the button, which has no text value, KEYEVENTF_UNICODE units; every
 record carries INPUT_MARKER. The second test window's plain
 edit (no ES_PASSWORD), which UIA names
-after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree gives its
-line with that name and no value and is secure, ax.window_text and control.observe leave it out, and no line of that
+after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree, which is
+secure, ax.window_text and control.observe leave it out, and no line of that
 session holds its text. windows.list, as the shell's desktop surfaces read it, gives both test windows front to back
 whichever was raised last and leaves the second one out while it is cloaked (DWMWA_CLOAK) and while it is click-through
 (layered with WS_EX_TRANSPARENT). input.actions turns on and off; no input.action is checked, which
@@ -274,6 +276,7 @@ EVENTS = {name for name, event in SPEC['events'].items() if 'windows' in event['
 PROTOCOL = SPEC['protocol']
 HELLO = {'v': PROTOCOL, 'id': 1, 'op': 'hello', 'params': {'protocol': PROTOCOL, 'client': 'replay'}}
 OBSERVE_LIMITS = SPEC['ops']['control.observe']['limits']
+LIFETIME_MS = 60000  # the lifetime_ms the replay's observations give their snapshots
 TITLE_SCALARS = OBSERVE_LIMITS['title_scalars']
 # Each line about TITLE_SCALARS + 10 scalars: together well over max_scalars, the run's first 20, last 5 and two more
 # well under it.
@@ -1203,9 +1206,6 @@ def check_ax(checks, name, request, got):
                       f'{name} is a tree of its line count, or no window', f'result {result!r:.300}')
     elif op == 'ax.focused':
         checks.expect('app_pid' not in result, f'{name} has no app_pid on Windows', f'result {result!r:.300}')
-    elif op == 'ax.window_text' and 'cursor' in params:
-        checks.expect('cursor_reset' in result['coverage']['reasons'], f'{name} of a cursor it never gave resets it',
-                      f'coverage {result["coverage"]}')
 
 
 def check_control(checks, name, request, got, target):
@@ -2100,7 +2100,7 @@ def hung_window(ask, checks, window, me):
                       f'desktop {op} with the front window hung answers {wanted or "success"} at once',
                       f'{took * 1000:.0f} ms, answer {got!r:.300}')
     # As while an app opens a context menu: the shell waits such a read out as a busy window.
-    got = ask('control.observe', pid=me, window_id=window.hwnd)
+    got = ask('control.observe', pid=me, window_id=window.hwnd, lifetime_ms=LIFETIME_MS)
     checks.expect(got.get('error', {}).get('code') == 'ax_timeout',
                   'desktop control.observe of the hung window answers ax_timeout', f'answer {got!r:.300}')
     time.sleep(3)
@@ -2111,18 +2111,18 @@ def hung_window(ask, checks, window, me):
 
 
 def desktop_tree(ask, checks, window, me, bounds):
-    """ax.window_tree of the test window: the window's line first, both edits, the password edit's without its text,
-    secure; against its own version no_change, and after a new text in the edit one ~ line with it."""
+    """ax.window_tree of the test window: the window's line first, the edit and not the password edit, secure; against
+    its own version no_change, and after a new text in the edit one ~ line with it."""
     got = ask('ax.window_tree', pid=me, window_bounds=bounds)
     result = got.get('result') or {}
     lines = result.get('text', '').split('\n')
     edits = [line for line in lines if re.match(r'\t*\d+ text field\b', line)]
     print(f'note: desktop ax.window_tree of the test window: {lines!a:.1200}', flush=True)
     checks.expect(result.get('matched') is True and result.get('mode') == 'full' and result.get('secure') is True
-                  and result.get('lines') == len(lines) and lines[0] == f'0 window {WINDOW_TITLE}' and len(edits) == 2
-                  and any(line.endswith(f', Value: {EDIT_TEXT}') for line in edits)
+                  and result.get('lines') == len(lines) and lines[0] == f'0 window {WINDOW_TITLE}' and len(edits) == 1
+                  and edits[0].endswith(f', Value: {EDIT_TEXT}')
                   and not any(PASSWORD_TEXT in line for line in lines),
-                  'desktop ax.window_tree holds the window and both edits, the password one without its text',
+                  'desktop ax.window_tree holds the window and the edit and leaves out the password edit, secure',
                   f'answer {got!a:.600}')
     got = ask('ax.window_tree', pid=me, window_bounds=bounds, previous=result.get('tree_id', 't-0'))
     again = got.get('result') or {}
@@ -2155,7 +2155,8 @@ def desktop_control(exe, checks, window, target):
         return got.get('error', {}).get('code')
 
     def observe(**params):
-        got = ask('control.observe', **dict({'pid': me, 'window_id': window.hwnd, 'include_text': True}, **params))
+        got = ask('control.observe', **dict({'pid': me, 'window_id': window.hwnd, 'lifetime_ms': LIFETIME_MS,
+                                            'include_text': True}, **params))
         return got, got.get('result') or {}
 
     def element(result, hwnd):
@@ -2202,7 +2203,7 @@ def desktop_control(exe, checks, window, target):
     checks.expect(not element(result, window.password) and not any(PASSWORD_TEXT in l for l in lines),
                   'desktop control.observe leaves out the password edit', f'elements {elements!a:.600}')
     # The pane has no text: its check box and button go under the window's line, and the button's static text of the
-    # same name, which ax.window_tree lists under it, is left out.
+    # same name is left out, by ax.window_tree too.
     send = element(result, window.send)
     send_line = line(result, send.get('element_id'))
     send_at = lines.index(send_line) if send_line in lines else -1
@@ -2213,10 +2214,12 @@ def desktop_control(exe, checks, window, target):
                   and not any(re.fullmatch(r'\t*\d+ group\b.*', l) for l in lines),
                   'desktop control.observe gives the empty pane no line and the check box AXPress',
                   f'check {check}, lines {lines!a:.800}')
+    tree_lines = tree.get('text', '').split('\n')
+    tree_send = [k for k, l in enumerate(tree_lines) if re.fullmatch(rf'\t+\d+ button {SEND_TEXT}', l)]
     checks.expect(send_at >= 0 and not (send_at + 1 < len(lines) and lines[send_at + 1].startswith('\t\t'))
-                  and re.search(rf'\n\t+\d+ button {SEND_TEXT}\n\t+\d+ static text, Value: {SEND_TEXT}(\n|$)',
-                                tree.get('text', '')),
-                  'desktop control.observe leaves out the button\'s static text of its name, which ax.window_tree has',
+                  and len(tree_send) == 1 and not any(re.fullmatch(rf'\t+\d+ static text, Value: {SEND_TEXT}', l)
+                                                      for l in tree_lines),
+                  'desktop control.observe and ax.window_tree leave out the button\'s static text of its name',
                   f'tree {tree.get("text", "")!a:.800}')
     checks.expect(result.get('focused') == edit.get('element_id') and result.get('selected_text') == SELECTED,
                   'desktop control.observe has the focused edit and its selection',
@@ -2248,13 +2251,25 @@ def desktop_control(exe, checks, window, target):
     checks.expect(crossed.get('mode') == 'full' and crossed.get('tree') == bare.get('tree'),
                   'desktop control.observe without include_text against a snapshot with it is the full tree, without text',
                   f'answer {got!a:.400}')
+    shortest = OBSERVE_LIMITS['min_lifetime_ms']
+    got, brief = observe(lifetime_ms=shortest)
+    brief_snap = brief.get('snapshot_id', 'o-missing')
+    brief_edit = element(brief, window.edit).get('element_id', 'e-missing')
+    alive = ask('control.read', snapshot_id=brief_snap, element_id=brief_edit)
+    time.sleep(shortest / 1000 + 0.2)
+    late = ask('control.read', snapshot_id=brief_snap, element_id=brief_edit)
+    _, after = observe(previous=brief_snap)
+    checks.expect((alive.get('result') or {}).get('value') == EDIT_TEXT and code(late) == 'stale_snapshot'
+                  and after.get('mode') == 'full',
+                  f'desktop control.observe with lifetime_ms {shortest}: its snapshot reads within it, and after it is '
+                  'stale_snapshot and no base for previous',
+                  f'within {alive!a:.200}, after {late!a:.200}, mode {after.get("mode")!r}')
     window.focus_control(PASSWORD_ID)
     time.sleep(0.2)
-    got, secret = observe()
+    got, _ = observe()
     window.focus_control(EDIT_ID)
-    checks.expect(secret.get('focused') == '0' and secret.get('selected_text', 'absent') is None,
-                  'desktop control.observe with the password edit focused names the window\'s line and no selection',
-                  f'answer {got!a:.300}')
+    checks.expect(code(got) == 'secure_input',
+                  'desktop control.observe with the password edit focused answers secure_input', f'answer {got!a:.300}')
     got = ask('control.read', snapshot_id=snap, element_id=edit_id)
     checks.expect((got.get('result') or {}).get('value') == EDIT_TEXT, 'desktop control.read reads the edit',
                   f'answer {got!a:.300}')
@@ -2502,7 +2517,7 @@ def desktop_input(exe, checks, window, target):
         return got.get('error', {}).get('code')
 
     def snapshot():
-        got = ask('control.observe', pid=me, window_id=window.hwnd)
+        got = ask('control.observe', pid=me, window_id=window.hwnd, lifetime_ms=LIFETIME_MS)
         return (got.get('result') or {}).get('snapshot_id', 'o-missing')
 
     def sent(count):
@@ -2631,10 +2646,12 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     checks.expect([code(g) for g in refused] == ['invalid_point', 'action_refused', 'action_refused', 'invalid_key', 'invalid_text'],
                   'desktop control.act refuses a drag that ends outside the window, alt+f4, the Windows key, a modifier '
                   'twice and an empty insert_text', f'answers {refused!r:.600}')
+    # Observed before: with the password edit focused control.observe answers secure_input.
+    taken = [snapshot(), snapshot()]
     window.focus_control(PASSWORD_ID)
     time.sleep(0.2)
-    secret = [ask('control.act', snapshot_id=snapshot(), action='key', key='return'),
-              ask('control.act', snapshot_id=snapshot(), action='insert_text', text='typed')]
+    secret = [ask('control.act', snapshot_id=taken[0], action='key', key='return'),
+              ask('control.act', snapshot_id=taken[1], action='insert_text', text='typed')]
     window.focus_control(EDIT_ID)
     checks.expect([code(g) for g in secret] == ['secure_element', 'secure_element'],
                   'desktop control.act key and insert_text with the password edit focused are secure_element',
@@ -2646,7 +2663,7 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     checks.expect(other and took and code(behind) == 'foreground_required',
                   'desktop control.act key with another app in front that locks the foreground is foreground_required',
                   f'other app in front {other}, test window back in front {took}, answer {behind!r:.300}')
-    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd, lifetime_ms=LIFETIME_MS).get('result') or {})
     r = physical_rect(window.send)
     send = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
     window.bounce = window.edit
@@ -2662,7 +2679,7 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     window.secret_in_send(True)
     window.bounce = window.secret
     try:
-        result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+        result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd, lifetime_ms=LIFETIME_MS).get('result') or {})
         send = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
         guarded = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='key', key='a',
                       element_id=send.get('element_id', 'e-missing'))
@@ -2673,7 +2690,7 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     checks.expect(code(guarded) == 'secure_element',
                   'desktop control.act key on a button that hands the focus on to a password edit inside it is '
                   'secure_element', f'answer {guarded!r:.300}')
-    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd, lifetime_ms=LIFETIME_MS).get('result') or {})
     send = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
     window.slow_focus = 2
     try:
@@ -2691,7 +2708,7 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     checks.expect(refusals == [], 'desktop control.act refusals of the new actions record no input', f'stderr {refusals!r:.300}')
     window.focus_control(0)
     time.sleep(0.2)
-    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd, lifetime_ms=LIFETIME_MS).get('result') or {})
     r = physical_rect(window.edit)
     edit = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
     got = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='key', key='right',
@@ -2749,7 +2766,7 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     arrow = keys(sent(2))
     checks.expect(got.get('result') == {'effect': 'unverifiable'} and [(k[0], k[2]) if k else k for k in arrow] == [(0x27, 1), (0x27, 3)],
                   'desktop control.act key right records an extended key', f'answer {got!r:.300}, records {arrow!r:.300}')
-    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd).get('result') or {})
+    result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd, lifetime_ms=LIFETIME_MS).get('result') or {})
     r = physical_rect(window.button)
     button = next((e for e in result.get('elements', []) if e.get('bounds') == dict(r, x=r['x'] - bounds['x'], y=r['y'] - bounds['y'])), {})
     got = ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='insert_text', text='h\u00e9',
@@ -2892,7 +2909,8 @@ def desktop_combo(exe, checks, window):
 
     def set_value(text):
         """The observed combo box's element and the answer to set_value of text on it."""
-        got = ask('control.observe', pid=os.getpid(), window_id=window.combo_window, include_text=True)
+        got = ask('control.observe', pid=os.getpid(), window_id=window.combo_window, lifetime_ms=LIFETIME_MS,
+                  include_text=True)
         result = got.get('result') or {}
         box = next((e for e in result.get('elements', []) if e.get('role') == 'AXComboBox'), {})
         return box, ask('control.act', snapshot_id=result.get('snapshot_id', 'o-missing'), action='set_value',
@@ -2944,7 +2962,8 @@ def desktop_crowd(exe, checks, window):
 
     def observe(text=True):
         got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'control.observe',
-                              'params': {'pid': me, 'window_id': window.crowd, 'include_text': text}}) or {}
+                              'params': {'pid': me, 'window_id': window.crowd, 'lifetime_ms': LIFETIME_MS,
+                                         'include_text': text}}) or {}
         return got, got.get('result') or {}
 
     def shown(result):
@@ -3047,15 +3066,15 @@ def desktop_named(exe, checks, window):
         lines = result.get('text', '').split('\n')
         print(f'note: desktop ax.window_tree of the second test window: {lines!a:.600}', flush=True)
         checks.expect(result.get('matched') is True and result.get('secure') is True
-                      and any(re.fullmatch(rf'\t*\d+ text field {NAMED_LABEL}', line) for line in lines),
-                      'desktop ax.window_tree gives the keyword-named edit its name and no value, secure',
+                      and not any(re.fullmatch(rf'\t*\d+ text field\b.*', line) for line in lines),
+                      'desktop ax.window_tree leaves out the keyword-named edit, secure',
                       f'answer {got!a:.600}')
         got = ask('ax.window_text', pid=me, level='window', window_bounds=bounds)
         result = got.get('result') or {}
         checks.expect(result.get('matched') is True
                       and not any(n.get('role') == 'AXTextField' for n in result.get('nodes', [])),
                       'desktop ax.window_text leaves out the keyword-named edit', f'answer {got!a:.600}')
-        got = ask('control.observe', pid=me, window_id=window.second, include_text=True)
+        got = ask('control.observe', pid=me, window_id=window.second, lifetime_ms=LIFETIME_MS, include_text=True)
         elements = (got.get('result') or {}).get('elements', [])
         checks.expect(got.get('ok') is True and not any(e.get('role') == 'AXTextField' for e in elements),
                       'desktop control.observe leaves out the keyword-named edit', f'answer {got!a:.600}')
@@ -3606,6 +3625,12 @@ def session_rules(exe, checks):
     got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'capture.window', 'params': {'window_id': 1, 'format': 'png|jpeg'}})
     checks.expect(got and got.get('error', {}).get('code') == 'bad_request',
                   'capture.window format png|jpeg is bad_request', f'answer {got!r:.200}')
+    for n, lifetime in enumerate((OBSERVE_LIMITS['min_lifetime_ms'] - 1, OBSERVE_LIMITS['max_lifetime_ms'] + 1), start=3):
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'control.observe',
+                              'params': {'pid': os.getpid(), 'window_id': 1, 'lifetime_ms': lifetime}})
+        checks.expect(got and got.get('error', {}).get('code') == 'bad_request',
+                      f'control.observe lifetime_ms {lifetime}, outside ops.json\'s bounds, is bad_request',
+                      f'answer {got!r:.200}')
     checks.expect(helper.exit_code() == 0, 'bad format session exit', '')
 
     helper = Helper(exe)

@@ -721,8 +721,8 @@ json::Value input_idles() {
     return v;
 }
 
-// secure_input: the focused element is a password control (UIA's IsPassword), as macOS's secure event input is on
-// while one has the focus; false when UIA does not answer in time.
+}  // namespace
+
 bool focus_password(DWORD front) {
     auto password = std::make_shared<bool>(false);
     auto work = [password, front](IUIAutomation* automation) {
@@ -733,8 +733,6 @@ bool focus_password(DWORD front) {
     };
     return uia::available() && !(front && uia::skipped(front)) && uia::call(uia::kSampleMs, 0, work) && *password;
 }
-
-}  // namespace
 
 bool keyboard_watched() { return g_counting; }
 

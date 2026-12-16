@@ -254,7 +254,7 @@ interface ObservationNode {
 
 /** What was actually read, not what a transport page fits. */
 interface ObservationCoverage {
-  status: string; scope: string; reasons: string[]; capturedNodes: number; capturedChars: number; nextCursor: string | null;
+  status: string; scope: string; reasons: string[]; capturedNodes: number; capturedChars: number;
 }
 
 export interface Observation { snapshotId: string; text: string; nodes: ObservationNode[]; coverage: ObservationCoverage }
@@ -288,7 +288,7 @@ export function axObservation(result: Obj, redact: boolean): { matched: boolean;
       coverage: {
         status: str(c?.status) ?? 'partial', scope: str(c?.scope) ?? '',
         reasons: Array.isArray(c?.reasons) ? c.reasons.filter((r): r is string => typeof r === 'string') : [],
-        capturedNodes: nodes.length, capturedChars: scalarCount(text), nextCursor: str(c?.next_cursor),
+        capturedNodes: nodes.length, capturedChars: scalarCount(text),
       },
     },
   };
@@ -310,7 +310,7 @@ export function ocrObservation(result: Obj, snapshotId: string, redact: boolean)
   return {
     snapshotId, text, nodes,
     coverage: { status: 'partial', scope: 'window_image_ocr_normalized_bottom_left', reasons: ['ocr_can_miss_visual_content'],
-      capturedNodes: nodes.length, capturedChars: scalarCount(text), nextCursor: null },
+      capturedNodes: nodes.length, capturedChars: scalarCount(text) },
   };
 }
 
@@ -337,9 +337,7 @@ function nodeJson(n: ObservationNode): Obj {
 }
 
 function coverageJson(c: ObservationCoverage): Obj {
-  const out: Obj = { status: c.status, scope: c.scope, reasons: c.reasons, captured_nodes: c.capturedNodes, captured_chars: c.capturedChars };
-  if (c.nextCursor !== null) out.next_cursor = c.nextCursor;
-  return out;
+  return { status: c.status, scope: c.scope, reasons: c.reasons, captured_nodes: c.capturedNodes, captured_chars: c.capturedChars };
 }
 
 /** The pages of `POST /context/text`, and the signature an automatic read is deduplicated by; null

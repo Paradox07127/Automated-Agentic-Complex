@@ -44,7 +44,7 @@ final class ControlTests: XCTestCase {
                       pointer: Fake? = nil, stop: @escaping () -> Bool = { false }) -> TreeWalk<Fake> {
         var text = Control.lineText
         text.names = names
-        return WindowTree.outline(root, read: { Control.keeps($0.node, in: self.target) ? ($0.node, $0.children) : nil },
+        return WindowTree.outline(root, read: { Control.keeps($0.node, in: self.target.bounds) ? ($0.node, $0.children) : nil },
                                   focus: { $0 === focus }, pointer: { $0 === pointer }, maxLines: maxLines, maxScalars: maxScalars,
                                   text: text, stop: stop)
     }
@@ -62,9 +62,9 @@ final class ControlTests: XCTestCase {
         ((answer["elements"] as? [[String: Any]]) ?? []).compactMap { $0["element_id"] as? String }
     }
 
-    func testSnapshotsLiveFifteenSeconds() {
+    func testSnapshotsLiveTheLifetimeTheyWereTakenWith() {
         let snapshots = ControlSnapshots(prefix: "t")
-        let id = snapshots.add(target, ["0": element], lines: [], text: true, now: 100)
+        let id = snapshots.add(target, ["0": element], lines: [], text: true, now: 100, lifetime: 15)
         XCTAssertEqual(id, "o-t-1")
         XCTAssertEqual(snapshots.find(id, now: 114.9)?.target, target)
         XCTAssertNotNil(snapshots.find(id, now: 114.9)?.elements["0"])
@@ -72,9 +72,40 @@ final class ControlTests: XCTestCase {
         XCTAssertNil(snapshots.find(id, now: 99), "a clock that went back does not revive a snapshot")
     }
 
+    func testASixtySecondSnapshotStillAnswersAndIsABaseAfterTwentySeconds() {
+        let snapshots = ControlSnapshots(prefix: "t")
+        let lines = walk(window([])).lines
+        let id = snapshots.add(target, ["0": element], lines: lines, text: true, now: 100, lifetime: 60)
+        XCTAssertNotNil(snapshots.find(id, now: 120)?.elements["0"], "control.act and control.read still find it")
+        XCTAssertEqual(snapshots.lines(id, of: target, text: true, now: 120), lines, "it is still a base for a diff")
+        XCTAssertNil(snapshots.find(id, now: 160))
+        XCTAssertNil(snapshots.lines(id, of: target, text: true, now: 160))
+        let other = snapshots.add(target, [:], lines: lines, text: true, now: 121, lifetime: 60)
+        XCTAssertNotNil(snapshots.find(id, now: 121), "a later snapshot does not drop it")
+        XCTAssertNotNil(snapshots.find(other, now: 121))
+    }
+
+    func testAOneSecondSnapshotIsStaleAfterTwoSeconds() {
+        let snapshots = ControlSnapshots(prefix: "t")
+        let lines = walk(window([])).lines
+        let id = snapshots.add(target, ["0": element], lines: lines, text: true, now: 100, lifetime: 1)
+        XCTAssertNotNil(snapshots.find(id, now: 100.5))
+        XCTAssertNil(snapshots.find(id, now: 102))
+        XCTAssertNil(snapshots.lines(id, of: target, text: true, now: 102))
+    }
+
+    func testObserveRefusesALifetimeOutsideItsBounds() {
+        for lifetime: Any in [999, 300_001, "60000"] {
+            guard case let .failure(code, _, _) = Control.observe(["pid": 42, "window_id": 7, "lifetime_ms": lifetime], cancelled: { false }) else {
+                return XCTFail("observe answered lifetime_ms \(lifetime)")
+            }
+            XCTAssertEqual(code, "bad_request", "lifetime_ms \(lifetime)")
+        }
+    }
+
     func testSixteenSnapshotsAreKeptAndAnActionEndsThemAll() {
         let snapshots = ControlSnapshots(prefix: "t")
-        let ids = (0..<17).map { snapshots.add(target, [:], lines: [], text: true, now: 100 + Double($0) / 10) }
+        let ids = (0..<17).map { snapshots.add(target, [:], lines: [], text: true, now: 100 + Double($0) / 10, lifetime: 15) }
         XCTAssertNil(snapshots.find(ids[0], now: 102), "the oldest goes when a seventeenth comes")
         XCTAssertTrue(ids.dropFirst().allSatisfy { snapshots.find($0, now: 102) != nil })
         snapshots.invalidate()
@@ -83,10 +114,10 @@ final class ControlTests: XCTestCase {
 
     func testSnapshotIdsOfAnotherHelperAreStale() {
         let first = ControlSnapshots(), second = ControlSnapshots()
-        let id = first.add(target, [:], lines: [], text: true, now: 100)
+        let id = first.add(target, [:], lines: [], text: true, now: 100, lifetime: 15)
         XCTAssertNotNil(first.find(id, now: 100))
         XCTAssertNil(second.find(id, now: 100))
-        XCTAssertNotEqual(second.add(target, [:], lines: [], text: true, now: 100), id)
+        XCTAssertNotEqual(second.add(target, [:], lines: [], text: true, now: 100, lifetime: 15), id)
     }
 
     func testLinesAreNumberedAndEmptyContainersTakeNoNumberAndNoElement() {
@@ -208,9 +239,6 @@ final class ControlTests: XCTestCase {
             "\t9 button Cut", "\t\t10 static text, Value: Cut", "\t\t\t11 static text, Value: Cut",
             "\t12 static text, Value: notes", "\t13 static text, Value: memo",
         ], "the line a text is under is the one it shows under, past bare containers; under the window, which cannot be pressed, a text in its name stays")
-        let tree = WindowTree.walk(root, read: { ($0.node, $0.children) }, maxLines: 800, maxScalars: 32000, stop: { false })
-        XCTAssertEqual(Array(tree.lines.map(\.text)[1...2]), ["\t1 button Send", "\t\t2 static text, Value:  Send "],
-                       "ax.window_tree keeps every text")
     }
 
     func testTitlesAndValuesAreCutAndTheLineAndScalarLimitsTruncate() {
@@ -264,7 +292,7 @@ final class ControlTests: XCTestCase {
         let after = walk(window([Fake(TreeNode(role: "AXTextField", value: "eggs", frame: at(120, 60))),
                                  Fake(TreeNode(role: "AXButton", title: "A", frame: at(120, 90), actions: ["AXPress"]))]))
         let snapshots = ControlSnapshots(prefix: "t")
-        let id = snapshots.add(target, [:], lines: before.lines, text: true, now: 100)
+        let id = snapshots.add(target, [:], lines: before.lines, text: true, now: 100, lifetime: 15)
         snapshots.invalidate()
         XCTAssertNil(snapshots.find(id, now: 101))
         let previous = snapshots.lines(id, of: target, text: true, now: 101)
@@ -288,11 +316,11 @@ final class ControlTests: XCTestCase {
                                 Fake(TreeNode(role: "AXButton", title: "Pay Alice", frame: at(120, 90), actions: ["AXPress"]))]))
         let without = walk(window([Fake(TreeNode(role: "AXTextField", value: "milk", frame: at(120, 60)))]), names: false)
         let snapshots = ControlSnapshots(prefix: "t")
-        let id = snapshots.add(target, [:], lines: with.lines, text: true, now: 100)
+        let id = snapshots.add(target, [:], lines: with.lines, text: true, now: 100, lifetime: 15)
         let got = answer(without, previous: snapshots.lines(id, of: target, text: false, now: 101))
         XCTAssertEqual(got["mode"] as? String, "full")
         XCTAssertEqual(got["tree"] as? String, "0 window\n\t1 text field", "the removed lines of the observation with text")
-        let bare = snapshots.add(target, [:], lines: without.lines, text: false, now: 100)
+        let bare = snapshots.add(target, [:], lines: without.lines, text: false, now: 100, lifetime: 15)
         XCTAssertNil(snapshots.lines(bare, of: target, text: true, now: 101), "nor one with text against one without")
         XCTAssertEqual(snapshots.lines(bare, of: target, text: false, now: 101), without.lines)
     }
@@ -413,7 +441,7 @@ final class ControlTests: XCTestCase {
         let was = Control.secureInputOn
         Control.secureInputOn = { true }
         defer { Control.secureInputOn = was }
-        let id = Control.snapshots.add(target, ["0": element], lines: [], text: true, now: Date().timeIntervalSince1970)
+        let id = Control.snapshots.add(target, ["0": element], lines: [], text: true, now: Date().timeIntervalSince1970, lifetime: 15)
         guard case let .failure(code, _, _) = Control.read(["snapshot_id": id, "element_id": "0"], cancelled: { false }) else { return XCTFail("read answered") }
         XCTAssertEqual(code, "secure_input")
     }

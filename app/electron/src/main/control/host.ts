@@ -346,8 +346,8 @@ export class ControlHost {
   private async read(session: string, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
     signal: AbortSignal): Promise<Record<string, unknown>> {
     const input = this.inputMonitorAvailable ? this.inputRevision : null;
-    const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, include_text: text, include_image: image,
-      ...(previous !== undefined && { previous }) }, signal);
+    const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT.seconds * 1000,
+      include_text: text, include_image: image, ...(previous !== undefined && { previous }) }, signal);
     await this.current(target, signal);
     await this.require('read', session, target);
     throwIfAborted(signal);

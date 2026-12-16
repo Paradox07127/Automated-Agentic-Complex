@@ -54,9 +54,8 @@
       "optional": {"label": "str?", "value": "str?", "selection": "str?", "bounds": "rect?"}
     },
     "coverage": {
-      "fields": {"status": "enum(complete|partial|empty)", "scope": "str", "reasons": "arr<str>",
-                 "captured_nodes": "uint", "captured_chars": "uint"},
-      "optional": {"next_cursor": "str?"}
+      "fields": {"status": "enum(complete|truncated)", "scope": "str", "reasons": "arr<str>",
+                 "captured_nodes": "uint", "captured_chars": "uint"}
     },
     "ax_element": {
       "fields": {"role": "str?", "native_role": "str?", "subrole": "str?", "label": "str?", "value_length": "uint?",
@@ -212,14 +211,16 @@
     },
     "ax.window_text": {
       "group": "ax", "platforms": ["macos", "windows"], "timeout_ms": 3000,
+      "description": "One read of the window through control.observe's walk and trimming, password controls and what is under them left out: text is its tree (window level) or the focused control's line and its selection (focused level), nodes one per numbered line with the line number as id. truncated when the lines or scalars ran out or the walk did not finish.",
       "params": {"pid": "int+", "level": "enum(focused|window)"},
-      "params_optional": {"window_bounds": "rect", "cursor": "str", "max_nodes": "int+", "max_scalars": "int+"},
-      "limits": {"max_nodes": 2048, "max_scalars": 6000, "focused_max_scalars": 2000},
+      "params_optional": {"window_bounds": "rect"},
+      "limits": {"max_lines": 800, "max_scalars": 24000, "value_scalars": 6000, "focused_max_scalars": 2000},
       "result": {"snapshot_id": "str+", "matched": "bool", "text": "str", "nodes": "arr<ax_node>", "coverage": "coverage"},
       "errors": ["permission_denied", "ax_timeout", "ax_unavailable", "process_gone"]
     },
     "ax.window_tree": {
       "group": "ax", "platforms": ["macos", "windows"], "timeout_ms": 2000,
+      "description": "The window's lines through control.observe's walk and trimming, password controls and what is under them left out; secure when the window holds one.",
       "params": {"pid": "int+"},
       "params_optional": {"window_bounds": "rect", "previous": "str+"},
       "limits": {"max_lines": 800, "max_scalars": 32000, "value_scalars": 500},
@@ -315,10 +316,11 @@
     },
     "control.observe": {
       "group": "control", "platforms": ["macos", "windows"], "timeout_ms": 5000,
-      "params": {"pid": "int+", "window_id": "int+"},
+      "description": "lifetime_ms (min_lifetime_ms to max_lifetime_ms, else bad_request): how long the snapshot answers control.act and control.read and stays a base for previous; the main process sends the lifetime it gives the snapshot.",
+      "params": {"pid": "int+", "window_id": "int+", "lifetime_ms": "int+"},
       "params_optional": {"include_text": "bool", "include_image": "bool", "previous": "str+"},
       "limits": {"max_lines": 800, "max_scalars": 24000, "selected_text_scalars": 500, "title_scalars": 256, "value_scalars": 512,
-                 "snapshot_lifetime_ms": 15000, "snapshots_kept": 16, "image_bytes": 2500000, "walk_ms": 1000},
+                 "min_lifetime_ms": 1000, "max_lifetime_ms": 300000, "snapshots_kept": 16, "image_bytes": 2500000, "walk_ms": 1000},
       "result": {"snapshot_id": "str+", "target": "control_target", "tree": "str", "mode": "enum(full|diff)", "lines": "uint",
                  "truncated": "bool", "elements": "arr<control_element>", "focused": "str?", "selected_text": "str?",
                  "pointer": "str?"},

@@ -33,6 +33,10 @@ Outcome browser_front_tab(const json::Value& params);
 Outcome control_observe(const json::Value& params);
 Outcome control_act(const json::Value& params);
 Outcome control_read(const json::Value& params);
+// ops_attention.cpp: the focused element is a password control (UIA's IsPassword), as macOS's secure event input is on
+// while one has the focus; false when UIA does not answer in time. front: the foreground app. Calls the UIA thread, so
+// never from it.
+bool focus_password(DWORD front);
 
 namespace uia {
 

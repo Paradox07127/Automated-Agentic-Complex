@@ -59,7 +59,7 @@ inline const std::vector<Op>& ops() {
         {"ax.dialog_buttons", Platforms::both, {{"pid", "int+"}}, {}, {}},
         {"ax.overlays", Platforms::both, {}, {}, {}},
         {"ax.hit_chain", Platforms::both, {{"point", "point"}}, {{"exclude_pids", "arr<int+>"}}, {}},
-        {"ax.window_text", Platforms::both, {{"pid", "int+"}, {"level", "enum(focused|window)"}}, {{"window_bounds", "rect"}, {"cursor", "str"}, {"max_nodes", "int+"}, {"max_scalars", "int+"}}, {}},
+        {"ax.window_text", Platforms::both, {{"pid", "int+"}, {"level", "enum(focused|window)"}}, {{"window_bounds", "rect"}}, {}},
         {"ax.window_tree", Platforms::both, {{"pid", "int+"}}, {{"window_bounds", "rect"}, {"previous", "str+"}}, {}},
         {"ax.selected_text", Platforms::both, {{"pid", "int+"}}, {}, {}},
         {"ax.video_rect", Platforms::both, {{"pid", "int+"}}, {}, {}},
@@ -73,7 +73,7 @@ inline const std::vector<Op>& ops() {
         {"speech.fetch", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {}, {}},
         {"ptt.register", Platforms::both, {{"combo", "str+"}}, {}, {}},
         {"ptt.unregister", Platforms::both, {}, {}, {}},
-        {"control.observe", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}}, {{"include_text", "bool"}, {"include_image", "bool"}, {"previous", "str+"}}, {}},
+        {"control.observe", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}, {"lifetime_ms", "int+"}}, {{"include_text", "bool"}, {"include_image", "bool"}, {"previous", "str+"}}, {}},
         {"control.act", Platforms::both, {{"snapshot_id", "str+"}, {"action", "enum(press|set_value|type|click|scroll|key|right_click|double_click|drag|select|insert_text)"}}, {{"element_id", "str+"}, {"text", "str"}, {"x", "num"}, {"y", "num"}, {"delta_y", "int"}, {"to_x", "num"}, {"to_y", "num"}, {"key", "enum(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|return|escape|tab|space|delete|backspace|up|down|left|right|home|end|pageup|pagedown|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12)"}, {"modifiers", "arr<enum(cmd|ctrl|alt|shift)>"}, {"start", "uint"}, {"length", "uint"}}, {}},
         {"control.read", Platforms::both, {{"snapshot_id", "str+"}, {"element_id", "str+"}}, {}, {}},
         {"control.listen", Platforms::both, {{"endpoint", "str+"}}, {}, {}},
@@ -138,8 +138,9 @@ inline const std::vector<const char*>& refused_keys() {
 
 // ops.json "limits": the default budgets of the ops, by op and name.
 namespace limits {
-constexpr size_t ax_window_text_max_nodes = 2048;
-constexpr size_t ax_window_text_max_scalars = 6000;
+constexpr size_t ax_window_text_max_lines = 800;
+constexpr size_t ax_window_text_max_scalars = 24000;
+constexpr size_t ax_window_text_value_scalars = 6000;
 constexpr size_t ax_window_text_focused_max_scalars = 2000;
 constexpr size_t ax_window_tree_max_lines = 800;
 constexpr size_t ax_window_tree_max_scalars = 32000;
@@ -149,7 +150,8 @@ constexpr size_t control_observe_max_scalars = 24000;
 constexpr size_t control_observe_selected_text_scalars = 500;
 constexpr size_t control_observe_title_scalars = 256;
 constexpr size_t control_observe_value_scalars = 512;
-constexpr size_t control_observe_snapshot_lifetime_ms = 15000;
+constexpr size_t control_observe_min_lifetime_ms = 1000;
+constexpr size_t control_observe_max_lifetime_ms = 300000;
 constexpr size_t control_observe_snapshots_kept = 16;
 constexpr size_t control_observe_image_bytes = 2500000;
 constexpr size_t control_observe_walk_ms = 1000;

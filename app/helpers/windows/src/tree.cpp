@@ -1,4 +1,4 @@
-// The window tree ax.window_tree and control.observe share (tree.h).
+// The window tree control.observe, ax.window_tree and ax.window_text share (tree.h).
 #include "tree.h"
 
 #include <algorithm>
@@ -9,9 +9,24 @@ namespace tree {
 namespace {
 
 using uia::elements;
+using uia::Reads;
 
 // Above this many old-by-new line pairs the changed middle is all - lines, then all + lines.
 constexpr size_t kDiffCells = 4000000;
+// After it the values are not asked for.
+constexpr ULONGLONG kWalkMs = c12_generated::limits::control_observe_walk_ms;
+// After it no more of a window's subtrees read one at a time are asked for.
+constexpr ULONGLONG kSplitMs = 1500;
+constexpr int kOwnerDepth = 32;  // ancestors searched for an element's line
+
+// A container with more than over child lines shows its first head and last tail children and the pinned ones, and
+// one unnumbered line for each run of the others.
+struct Cut {
+    size_t over = SIZE_MAX, head = 0, tail = 0;
+};
+
+// The window's lines whole, then with the middle of runs of over 30 siblings left out, then of over 12.
+constexpr Cut kCuts[] = {Cut(), {30, 20, 5}, {12, 8, 2}};
 
 // AXStaticText -> static text.
 std::string role_words(const std::string& role) {
@@ -24,20 +39,6 @@ std::string role_words(const std::string& role) {
         previous = c;
     }
     return name;
-}
-
-// One line per element: line breaks are written as \n, tabs as spaces.
-std::string flat(const std::string& text) {
-    std::string out;
-    for (size_t k = 0; k < text.size(); ++k) {
-        if (text[k] == '\r' || text[k] == '\n') {
-            out += "\\n";
-            if (text[k] == '\r' && k + 1 < text.size() && text[k + 1] == '\n') ++k;
-        } else {
-            out += text[k] == '\t' ? ' ' : text[k];
-        }
-    }
-    return out;
 }
 
 bool value_role(const std::string& role) {
@@ -70,15 +71,7 @@ std::pair<std::string, std::string> describe(const Node& node, const Text& text)
     return {head, tail};
 }
 
-// A container with nothing of its own and one child gives no line; the child takes its place.
-bool folds(const Node& node, size_t children) {
-    static const std::set<std::string> roles = {"AXGroup", "AXUnknown", "AXLayoutArea", "AXLayoutItem",
-                                                "AXSplitGroup"};
-    return children == 1 && roles.count(node.role) && node.title.empty() && node.description.empty() &&
-           node.value.empty() && !node.selected && !node.disabled && node.expanded < 0 && !node.total;
-}
-
-// The types control.observe gives no line when they have nothing of their own (Rules).
+// The types the walk gives no line when they have nothing of their own (Rules).
 bool structural(CONTROLTYPEID type) {
     return type == UIA_PaneControlTypeId || type == UIA_GroupControlTypeId || type == UIA_CustomControlTypeId ||
            type == UIA_ImageControlTypeId || type == UIA_DataItemControlTypeId ||
@@ -272,6 +265,82 @@ std::vector<std::pair<size_t, size_t>> common_lines(const std::vector<std::strin
     return pairs;
 }
 
+// The lines of items in preorder with cut; a line that does not fit max_lines or max_scalars ends them, truncated.
+Walked render(const Items& items, const Text& text, size_t max_lines, size_t max_scalars, const Cut& cut,
+              const std::vector<bool>& pinned) {
+    Walked out;
+    out.line_of.assign(items.items.size(), kNone);
+    struct Entry {
+        size_t item, depth, more;  // more > 0: the line of that many left-out siblings
+    };
+    std::vector<Entry> stack;
+    auto push = [&](const std::vector<size_t>& row, size_t depth) {
+        std::vector<Entry> shown;
+        size_t gap = 0;
+        for (size_t k = 0; k < row.size(); ++k) {
+            if (row.size() <= cut.over || k < cut.head || k + cut.tail >= row.size() ||
+                (row[k] < pinned.size() && pinned[row[k]])) {
+                if (gap) shown.push_back({kNone, depth, gap});
+                gap = 0;
+                shown.push_back({row[k], depth, 0});
+            } else {
+                ++gap;
+            }
+        }
+        if (gap) shown.push_back({kNone, depth, gap});
+        stack.insert(stack.end(), shown.rbegin(), shown.rend());
+    };
+    push(items.roots, 0);
+    size_t used = 0;
+    while (!stack.empty()) {
+        if (out.lines.size() >= max_lines) {
+            out.truncated = true;
+            break;
+        }
+        Entry entry = stack.back();
+        stack.pop_back();
+        Line line;
+        line.depth = entry.depth;
+        if (entry.more) {
+            line.numbered = false;
+            line.head = "… " + std::to_string(entry.more) + " more";
+        } else {
+            std::pair<std::string, std::string> parts = describe(items.items[entry.item].node, text);
+            line.id = out.items.size();
+            line.head = std::move(parts.first);
+            line.tail = std::move(parts.second);
+        }
+        size_t cost = uia::scalars(line.text()) + 1;
+        if (used + cost > max_scalars) {
+            out.truncated = true;
+            break;
+        }
+        used += cost;
+        out.lines.push_back(std::move(line));
+        if (entry.more) continue;
+        const Item& item = items.items[entry.item];
+        out.line_of[entry.item] = out.items.size();
+        out.items.push_back(entry.item);
+        push(item.children, entry.depth + 1);
+    }
+    return out;
+}
+
+// The item whose line is element's or its nearest ancestor's; kNone when none of them is in items.
+size_t item_of(IUIAutomation* automation, ComPtr<IUIAutomationElement> element, const Items& items,
+               IUIAutomationCacheRequest* cache, Reads& reads) {
+    ComPtr<IUIAutomationTreeWalker> walker;
+    if (!element || FAILED(automation->get_ControlViewWalker(&walker))) return kNone;
+    for (int depth = 0; element && depth < kOwnerDepth; ++depth) {
+        auto found = items.keys.find(key(element.Get()));
+        if (found != items.keys.end()) return found->second;
+        ComPtr<IUIAutomationElement> parent;
+        if (!reads.ok(walker->GetParentElementBuildCache(element.Get(), cache, &parent))) return kNone;
+        element = parent;
+    }
+    return kNone;
+}
+
 }  // namespace
 
 std::string state(IUIAutomationElement* element, CONTROLTYPEID type) {
@@ -416,23 +485,19 @@ Items gather(IUIAutomationElement* root, const std::map<std::string, std::string
             item.has_bounds = true;
         }
         std::string at = key(element);
-        bool gives_place = false;
-        if (rules.observe) {
-            BOOL off = FALSE;
-            if (item.node.secure || (SUCCEEDED(element->get_CachedIsOffscreen(&off)) && off != FALSE) ||
-                (item.has_bounds && !uia::intersects(rules.window, item.bounds))) {
-                continue;
-            }
-            item.press = press_pattern(element);
-            cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, item.chosen);
-            const Node& n = item.node;
-            bool kept = n.selected || item.chosen || (!at.empty() && at == rules.focused);
-            gives_place = !kept && ((structural(item.type) && n.title.empty() && n.description.empty() &&
-                                     n.value.empty() && !item.press) ||
-                                    repeats_parent(item, kids.empty(), entry.parent, out));
-        } else {
-            gives_place = folds(item.node, kids.size());
+        BOOL off = FALSE;
+        if (item.node.secure || (SUCCEEDED(element->get_CachedIsOffscreen(&off)) && off != FALSE) ||
+            (item.has_bounds && !uia::intersects(rules.window, item.bounds))) {
+            out.secure = out.secure || item.node.secure;
+            continue;
         }
+        item.press = press_pattern(element);
+        cached_bool(element, UIA_SelectionItemIsSelectedPropertyId, item.chosen);
+        const Node& n = item.node;
+        bool kept = n.selected || item.chosen || (!at.empty() && at == rules.focused);
+        bool gives_place = !kept && ((structural(item.type) && n.title.empty() && n.description.empty() &&
+                                      n.value.empty() && !item.press) ||
+                                     repeats_parent(item, kids.empty(), entry.parent, out));
         if (gives_place) {
             if (!at.empty()) out.keys[at] = entry.parent;
             for (auto kid = kids.rbegin(); kid != kids.rend(); ++kid) stack.push_back({*kid, entry.parent});
@@ -449,63 +514,100 @@ Items gather(IUIAutomationElement* root, const std::map<std::string, std::string
     return out;
 }
 
-Walked render(const Items& items, const Text& text, size_t max_lines, size_t max_scalars, const Cut& cut,
-              const std::vector<bool>& pinned) {
-    Walked out;
-    out.line_of.assign(items.items.size(), kNone);
-    struct Entry {
-        size_t item, depth, more;  // more > 0: the line of that many left-out siblings
-    };
-    std::vector<Entry> stack;
-    auto push = [&](const std::vector<size_t>& row, size_t depth) {
-        std::vector<Entry> shown;
-        size_t gap = 0;
-        for (size_t k = 0; k < row.size(); ++k) {
-            if (row.size() <= cut.over || k < cut.head || k + cut.tail >= row.size() ||
-                (row[k] < pinned.size() && pinned[row[k]])) {
-                if (gap) shown.push_back({kNone, depth, gap});
-                gap = 0;
-                shown.push_back({row[k], depth, 0});
+Outcome walk(IUIAutomation* automation, HWND hwnd, DWORD pid, const RECT& window, bool values, bool pointer,
+             const Request& request, Read& out) {
+    ULONGLONG started = GetTickCount64();
+    ComPtr<IUIAutomationCacheRequest> whole = cache_request(automation, true, TreeScope_Subtree);
+    ComPtr<IUIAutomationCacheRequest> one = cache_request(automation, true, TreeScope_Element);
+    if (!whole || !one) return failure("internal", "cannot make a UIA cache request");
+    Reads reads;
+    reads.pid = pid;
+    ComPtr<IUIAutomationElement> root;
+    std::vector<ComPtr<IUIAutomationElement>> parts;
+    bool split = false;
+    if (!reads.ok(automation->ElementFromHandleBuildCache(hwnd, whole.Get(), &root)) || !root) {
+        if (!reads.timed_out) return failure("window_gone", "UI Automation has no element of that window");
+        // A subtree did not answer in time: the window's children are read one at a time, and those that do not
+        // answer are left out.
+        ComPtr<IUIAutomationCacheRequest> shallow =
+            cache_request(automation, true, static_cast<TreeScope>(TreeScope_Element | TreeScope_Children));
+        Reads again;
+        again.pid = pid;
+        if (!shallow || !again.ok(automation->ElementFromHandleBuildCache(hwnd, shallow.Get(), &root)) || !root) {
+            return again.timed_out ? uia::timeout()
+                                   : failure("window_gone", "UI Automation has no element of that window");
+        }
+        split = true;
+        for (const auto& child : children(root.Get())) {
+            if (GetTickCount64() - started >= kSplitMs || !request.open) {
+                out.skipped = true;
+                break;
+            }
+            Reads part;
+            part.pid = pid;
+            ComPtr<IUIAutomationElement> full;
+            if (part.ok(child->BuildUpdatedCache(whole.Get(), &full)) && full) {
+                parts.push_back(full);
             } else {
-                ++gap;
+                out.skipped = true;
             }
         }
-        if (gap) shown.push_back({kNone, depth, gap});
-        stack.insert(stack.end(), shown.rbegin(), shown.rend());
-    };
-    push(items.roots, 0);
-    size_t used = 0;
-    while (!stack.empty()) {
-        if (out.lines.size() >= max_lines) {
-            out.truncated = true;
-            break;
+    }
+    if (!request.open) return failure("cancelled", "the request was answered before the window was read");
+    std::map<std::string, std::string> read;
+    for (const auto& from : split ? parts : std::vector<ComPtr<IUIAutomationElement>>{root}) {
+        if (!values || !has_text_controls(from.Get())) continue;
+        Reads asked;
+        asked.pid = pid;
+        if (GetTickCount64() - started > kWalkMs || !read_values(automation, from.Get(), asked, read)) {
+            out.skipped = true;
         }
-        Entry entry = stack.back();
-        stack.pop_back();
-        Line line;
-        line.depth = entry.depth;
-        if (entry.more) {
-            line.numbered = false;
-            line.head = "… " + std::to_string(entry.more) + " more";
+    }
+    Reads after;
+    after.pid = pid;
+    ComPtr<IUIAutomationElement> hit;
+    if (!after.ok(automation->GetFocusedElementBuildCache(one.Get(), &out.focus))) out.focus.Reset();
+    POINT p{};
+    if (pointer && GetCursorPos(&p) && PtInRect(&window, p)) {
+        HWND under = WindowFromPoint(p);
+        if (under && GetAncestor(under, GA_ROOT) == hwnd &&
+            !after.ok(automation->ElementFromPointBuildCache(p, one.Get(), &hit))) {
+            hit.Reset();
+        }
+    }
+    Rules rules;
+    rules.window = window;
+    if (out.focus) rules.focused = key(out.focus.Get());
+    out.items = gather(root.Get(), read, rules, split ? &parts : nullptr);
+    out.focused = item_of(automation, out.focus, out.items, one.Get(), after);
+    out.pointed = item_of(automation, hit, out.items, one.Get(), after);
+    return success(json::object());
+}
+
+Walked outline(const Items& items, const Text& text, size_t max_lines, size_t max_scalars,
+               const std::vector<size_t>& held) {
+    std::vector<bool> pinned(items.items.size(), false);
+    for (size_t at : held) {
+        for (; at != kNone && !pinned[at]; at = items.items[at].parent) pinned[at] = true;
+    }
+    for (size_t k = 0; k < items.items.size(); ++k) pinned[k] = pinned[k] || items.items[k].chosen;
+    Walked walked;
+    for (const Cut& cut : kCuts) {
+        walked = render(items, text, max_lines, max_scalars, cut, pinned);
+        if (!walked.truncated) break;
+    }
+    return walked;
+}
+
+std::string flat(const std::string& text) {
+    std::string out;
+    for (size_t k = 0; k < text.size(); ++k) {
+        if (text[k] == '\r' || text[k] == '\n') {
+            out += "\\n";
+            if (text[k] == '\r' && k + 1 < text.size() && text[k + 1] == '\n') ++k;
         } else {
-            std::pair<std::string, std::string> parts = describe(items.items[entry.item].node, text);
-            line.id = out.items.size();
-            line.head = std::move(parts.first);
-            line.tail = std::move(parts.second);
+            out += text[k] == '\t' ? ' ' : text[k];
         }
-        size_t cost = uia::scalars(line.text()) + 1;
-        if (used + cost > max_scalars) {
-            out.truncated = true;
-            break;
-        }
-        used += cost;
-        out.lines.push_back(std::move(line));
-        if (entry.more) continue;
-        const Item& item = items.items[entry.item];
-        out.line_of[entry.item] = out.items.size();
-        out.items.push_back(entry.item);
-        out.secure = out.secure || item.node.secure;
-        push(item.children, entry.depth + 1);
     }
     return out;
 }

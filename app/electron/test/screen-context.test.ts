@@ -31,7 +31,7 @@ function sample(over: Partial<AttentionSample> = {}): AttentionSample {
 
 const observation = (text = 'hello', roles: string[] = ['AXStaticText']): Observation => ({
   snapshotId: 's1', text, nodes: roles.map((role, id) => ({ id, parent: -1, role, label: null, value: null, selection: null, bounds: null })),
-  coverage: { status: 'complete', scope: 'visible_window', reasons: [], capturedNodes: roles.length, capturedChars: text.length, nextCursor: null },
+  coverage: { status: 'complete', scope: 'visible_window', reasons: [], capturedNodes: roles.length, capturedChars: text.length },
 });
 
 // ---- Consent
@@ -246,7 +246,7 @@ const windowText = {
     { id: 4, parent: 0, role: 'AXSecureTextField', native_role: 'AXSecureTextField', value: 'x' },
     { id: 5, parent: 0, role: 'AXStaticText', native_role: 'AXStaticText', label: 'Password hint', value: 'Use 8+ chars' },
   ],
-  coverage: { status: 'partial', scope: 'visible_window', reasons: ['ax_time_slice'], captured_nodes: 6, captured_chars: 31, next_cursor: 'snap-1' },
+  coverage: { status: 'truncated', scope: 'visible_window', reasons: ['ax_time_slice'], captured_nodes: 6, captured_chars: 31 },
 };
 
 test('axObservation: the text and node texts are redacted when redact_sensitive is on', () => {
@@ -264,12 +264,12 @@ test('axObservation: password nodes and what hangs under them are left out, whil
   assert.equal(o.coverage.capturedNodes, 3);
 });
 
-test('axObservation: nodes as ObservationNode, coverage counted after redaction, the cursor kept', () => {
+test('axObservation: nodes as ObservationNode, coverage counted after redaction', () => {
   const r = axObservation(windowText, true);
   assert.equal(r.matched, true);
   assert.deepEqual(r.observation.nodes[0], { id: 0, parent: -1, role: 'AXWindow', label: 'Mail', value: null, selection: null, bounds: [0, 25, 800, 600] });
-  assert.deepEqual(r.observation.coverage, { status: 'partial', scope: 'visible_window', reasons: ['ax_time_slice'], capturedNodes: 3,
-    capturedChars: [...r.observation.text].length, nextCursor: 'snap-1' });
+  assert.deepEqual(r.observation.coverage, { status: 'truncated', scope: 'visible_window', reasons: ['ax_time_slice'], capturedNodes: 3,
+    capturedChars: [...r.observation.text].length });
   assert.equal(axObservation({ ...windowText, matched: false }, true).matched, false);
 });
 
@@ -282,7 +282,7 @@ test('ocrObservation: lines as OCRText nodes, boxes moved to a bottom-left origi
   assert.deepEqual(o.nodes.map((n) => [n.id, n.parent, n.role, n.value]), [[0, -1, 'OCRText', 'Hello'], [1, -1, 'OCRText', 'World']]);
   assert.deepEqual(o.nodes[0]?.bounds?.map((v) => Math.round(v * 100) / 100), [0.1, 0.7, 0.5, 0.2]);
   assert.deepEqual(o.coverage, { status: 'partial', scope: 'window_image_ocr_normalized_bottom_left', reasons: ['ocr_can_miss_visual_content'],
-    capturedNodes: 2, capturedChars: 11, nextCursor: null });
+    capturedNodes: 2, capturedChars: 11 });
 });
 
 test('ocrObservation: the text and each line redacted when redact_sensitive is on, chars counted after', () => {

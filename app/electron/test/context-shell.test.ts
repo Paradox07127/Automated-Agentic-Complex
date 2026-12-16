@@ -53,7 +53,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id }),
     'ax.window_text': ok({ snapshot_id: 'snap', matched: true, text: 'hello',
       nodes: [{ id: 0, parent: -1, role: 'AXStaticText', native_role: 'AXStaticText', value: 'hello', bounds: { x: 1, y: 2, width: 300, height: 20 } }],
-      coverage: { status: 'complete', scope: 'visible_window', reasons: [], captured_nodes: 1, captured_chars: 5, next_cursor: null } }),
+      coverage: { status: 'complete', scope: 'visible_window', reasons: [], captured_nodes: 1, captured_chars: 5 } }),
     'capture.window': ok({ image: { format: 'jpeg', width: 800, height: 600, data: 'SlBFRw==' }, scale: 2 }),
     ...o.helper,
   };

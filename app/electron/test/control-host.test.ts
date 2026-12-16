@@ -229,7 +229,7 @@ test('with computer use on, observe and act go through at once: no grant is aske
   try {
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true, include_image: true });
     assert.equal(r.result?.snapshot_id, 'o-t-1');
-    assert.deepEqual(h.sent('control.observe')[0][1], { pid: 702, window_id: 640, include_text: true, include_image: true });
+    assert.deepEqual(h.sent('control.observe')[0][1], { pid: 702, window_id: 640, lifetime_ms: 60_000, include_text: true, include_image: true });
     assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to [邮箱已遮蔽]');
     assert.equal(r.result?.selected_text, '[邮箱已遮蔽]');
     assert.deepEqual(r.result?.image, { mime_type: 'image/png', data: 'iVBORw0=' });
@@ -316,7 +316,7 @@ test('observe passes the last live snapshot as previous and returns the helper\'
   try {
     const first = await h.observe();
     const r = await h.ask('desktop_observe', TARGET);
-    assert.deepEqual(h.sent('control.observe')[1][1], { pid: 702, window_id: 640, include_text: false, include_image: false, previous: first });
+    assert.deepEqual(h.sent('control.observe')[1][1], { pid: 702, window_id: 640, lifetime_ms: 60_000, include_text: false, include_image: false, previous: first });
     assert.deepEqual(r.result, { snapshot_id: 'o-t-2', target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640,
       process_generation: 1000, bounds: WINDOWS[0].bounds }, tree: '', mode: 'diff', lines: 2, truncated: false,
     elements: [{ element_id: 'e0', role: 'AXWindow', enabled: true, actions: [] },
@@ -333,7 +333,7 @@ test('observe with fresh: the whole tree, not a diff against the session\'s last
   try {
     await h.observe();
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true, fresh: true });
-    assert.deepEqual(h.sent('control.observe')[1][1], { pid: 702, window_id: 640, include_text: true, include_image: false });
+    assert.deepEqual(h.sent('control.observe')[1][1], { pid: 702, window_id: 640, lifetime_ms: 60_000, include_text: true, include_image: false });
     assert.deepEqual([r.result?.mode, r.result?.tree], ['full', 'e0 window notes.txt\n\te1 text field To = write to [邮箱已遮蔽]']);
     await h.ask('desktop_observe', { ...TARGET, include_text: true });
     assert.equal(h.sent('control.observe')[2][1].previous, r.result?.snapshot_id);
@@ -424,7 +424,7 @@ test('act: the window is read again until two reads in a row match; the act retu
     // Reads at 0, 300 and 600 ms: the second and the third match.
     assert.deepEqual(h.sleeps, [300, 300]);
     const reads = h.sent('control.observe').slice(1).map(([, p]) => p);
-    assert.deepEqual(reads, Array(3).fill({ pid: 702, window_id: 640, include_text: true, include_image: false, previous: id }));
+    assert.deepEqual(reads, Array(3).fill({ pid: 702, window_id: 640, lifetime_ms: 60_000, include_text: true, include_image: false, previous: id }));
     assert.deepEqual(r.result, { action_id: r.result?.action_id, effect: 'confirmed', verified: true, snapshot_id: 'o-s-3',
       target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000, bounds: WINDOWS[0].bounds },
       tree: '~1 text field To, Value: ab', mode: 'diff', lines: 3, truncated: false,

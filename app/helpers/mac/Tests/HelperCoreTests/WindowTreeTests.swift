@@ -1,5 +1,5 @@
-// ax.window_tree's text: its lines, the folded containers, the visible ranges, the secure nodes, the budgets and the
-// diff against a kept version.
+// ax.window_tree's text through control.observe's walk: its lines, the bare containers, the visible ranges, the password
+// controls, the budgets and the diff against a kept version.
 import ApplicationServices
 @testable import HelperCore
 import XCTest
@@ -16,9 +16,11 @@ private final class FakeNode {
 }
 
 final class WindowTreeTests: XCTestCase {
-    private func walk(_ root: FakeNode, maxLines: Int = 800, maxScalars: Int = 32000, stop: @escaping () -> Bool = { false })
+    private func walk(_ root: FakeNode, maxLines: Int = C12Ops.Limits.axWindowTreeMaxLines,
+                      maxScalars: Int = C12Ops.Limits.axWindowTreeMaxScalars, stop: @escaping () -> Bool = { false })
         -> TreeWalk<FakeNode> {
-        WindowTree.walk(root, read: { ($0.node, $0.children) }, maxLines: maxLines, maxScalars: maxScalars, stop: stop)
+        WindowTree.outline(root, read: { Control.keeps($0.node, in: nil) ? ($0.node, $0.children) : nil }, focus: { _ in false },
+                           pointer: { _ in false }, maxLines: maxLines, maxScalars: maxScalars, text: TreeText(), stop: stop)
     }
 
     private func text(_ root: FakeNode) -> String { walk(root).lines.map(\.text).joined(separator: "\n") }
@@ -71,22 +73,29 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertEqual(WindowTree.roleName("AXWebArea"), "web area")
     }
 
-    func testPureContainersWithOneChildAreFoldedIntoTheirParent() {
+    func testBareContainersGiveTheirPlaceToTheirChildren() {
         let root = window([
             FakeNode(TreeNode(role: "AXGroup"), [FakeNode(TreeNode(role: "AXUnknown"), [FakeNode(TreeNode(role: "AXButton", title: "OK"))])]),
             FakeNode(TreeNode(role: "AXGroup", title: "Tools"), [FakeNode(TreeNode(role: "AXButton", title: "A"))]),
             FakeNode(TreeNode(role: "AXLayoutArea"), [FakeNode(TreeNode(role: "AXButton", title: "B")),
                                                        FakeNode(TreeNode(role: "AXButton", title: "C"))]),
+            FakeNode(TreeNode(role: "AXToolbar")),
         ])
         XCTAssertEqual(text(root), """
             0 window notes.txt
             \t1 button OK
             \t2 group Tools
             \t\t3 button A
-            \t4 layout area
-            \t\t5 button B
-            \t\t6 button C
+            \t4 button B
+            \t5 button C
+            \t6 toolbar
             """)
+    }
+
+    func testATextRepeatingTheNameOfTheButtonItIsUnderGivesNoLine() {
+        let root = window([FakeNode(TreeNode(role: "AXButton", title: "Send", actions: ["AXPress"]),
+                                    [FakeNode(TreeNode(role: "AXStaticText", value: "Send"))])])
+        XCTAssertEqual(text(root), "0 window notes.txt\n\t1 button Send")
     }
 
     func testAContainerShowingPartOfItsItemsSaysWhichAndWalksOnlyThose() {
@@ -143,12 +152,12 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertEqual(value("AXTextArea", .whole), "the whole document")
     }
 
-    func testASecureControlGivesNoValueAndMarksTheTreeSecure() {
-        let walked = walk(window([FakeNode(TreeNode(role: "AXTextField", subrole: "AXSecureTextField", value: "hunter2")),
-                                  FakeNode(TreeNode(role: "AXTextField", title: "Password", value: "hunter2"))]))
-        XCTAssertEqual(walked.lines.map(\.text), ["0 window notes.txt", "\t1 text field", "\t2 text field Password"])
-        XCTAssertTrue(walked.secure)
-        XCTAssertFalse(walk(window([])).secure)
+    func testPasswordControlsAreLeftOutWithWhatIsUnderThem() {
+        let walked = walk(window([FakeNode(TreeNode(role: "AXTextField", subrole: "AXSecureTextField", value: "hunter2"),
+                                           [FakeNode(TreeNode(role: "AXStaticText", value: "hunter2"))]),
+                                  FakeNode(TreeNode(role: "AXTextField", title: "Password", value: "hunter2")),
+                                  FakeNode(TreeNode(role: "AXTextField", title: "Name", value: "Ada"))]))
+        XCTAssertEqual(walked.lines.map(\.text), ["0 window notes.txt", "\t1 text field Name, Value: Ada"])
     }
 
     func testTheLineScalarAndTimeLimitsTruncate() {
@@ -161,8 +170,8 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertEqual(scalars.lines.count, 2)
         XCTAssertTrue(scalars.truncated)
         var reads = 0
-        let timed = WindowTree.walk(root, read: { reads += 1; return ($0.node, $0.children) }, maxLines: 800, maxScalars: 32000,
-                                    stop: { reads >= 1 })
+        let timed = WindowTree.outline(root, read: { reads += 1; return ($0.node, $0.children) }, focus: { _ in false },
+                                       pointer: { _ in false }, maxLines: 800, maxScalars: 32000, text: TreeText(), stop: { reads >= 1 })
         XCTAssertEqual(timed.lines.count, 1)
         XCTAssertTrue(timed.truncated)
     }

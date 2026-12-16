@@ -43,7 +43,7 @@ const TEXTEDIT_FRONT = { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit
 const axText = (text: string, over: Record<string, unknown> = {}) => ok({
   snapshot_id: 'snap', matched: true, text,
   nodes: [{ id: 0, parent: -1, role: 'AXStaticText', native_role: 'AXStaticText', value: text, bounds: { x: 1, y: 2, width: 300, height: 20 } }],
-  coverage: { status: 'complete', scope: 'visible_window', reasons: [], captured_nodes: 1, captured_chars: [...text].length, next_cursor: null },
+  coverage: { status: 'complete', scope: 'visible_window', reasons: [], captured_nodes: 1, captured_chars: [...text].length },
   ...over,
 });
 
@@ -576,37 +576,38 @@ test('text area: sent with a whole-window read and its window area, never with a
   assert.ok(!('text_area_ratio' in ocr!) && !('window_area' in ocr!));
 });
 
-test('text area: a walk over several reads is measured once it ends, over every node it read', async () => {
-  const pages = [
-    axText('first', { nodes: [{ id: 0, parent: -1, role: 'AXWindow', native_role: 'AXWindow', label: 'TextEdit',
-      bounds: { x: 0, y: 25, width: 800, height: 600 } }],
-      coverage: { status: 'partial', scope: 'visible_window', reasons: ['node_budget'], captured_nodes: 1, captured_chars: 5, next_cursor: 'c1' } }),
-    axText('second', { nodes: [{ id: 1, parent: 0, role: 'AXStaticText', native_role: 'AXStaticText', value: 'half',
-      bounds: { x: 0, y: 25, width: 800, height: 300 } }] }),
-  ];
+test('text area: each read is one whole read, measured over the nodes it read, even when the helper truncated it', async () => {
   const s = await running({ policy: WINDOW_TEXT });
-  s.helper['ax.window_text'] = () => pages.shift() ?? axText('again');
+  s.helper['ax.window_text'] = () => axText('0 window TextEdit\n\t1 static text, Value: half', {
+    nodes: [{ id: 0, parent: -1, role: 'AXWindow', native_role: 'AXWindow', label: 'TextEdit', bounds: { x: 0, y: 25, width: 800, height: 600 } },
+      { id: 1, parent: 0, role: 'AXStaticText', native_role: 'AXStaticText', value: 'half', bounds: { x: 0, y: 25, width: 800, height: 300 } }],
+    coverage: { status: 'truncated', scope: 'visible_window', reasons: ['char_budget'], captured_nodes: 2, captured_chars: 40 } });
   await s.request('text', 640, 'judge', 'r1');
   await s.beat();
   await s.beat();
   await s.request('text', 640, 'judge', 'r2');
   await s.beat();
   await s.beat();
+  const reads = s.requests.filter(([op]) => op === 'ax.window_text');
+  assert.ok(reads.length >= 2 && reads.every(([, p]) => !('cursor' in p)), 'no read continues another');
   const [first, second] = textPosts(s.posts);
-  assert.equal(first?.request_id, 'r1');
-  assert.ok(!('text_area_ratio' in first!), 'the walk has not ended');
-  assert.equal(second?.request_id, 'r2');
-  assert.equal(second?.window_area, 800 * 600);
-  // The window node has a child, so only the half-height text counts.
-  assert.ok(typeof second?.text_area_ratio === 'number' && Math.abs(second.text_area_ratio - 0.5) < 0.03, String(second?.text_area_ratio));
+  for (const [post, id] of [[first, 'r1'], [second, 'r2']] as const) {
+    assert.equal(post?.request_id, id);
+    assert.equal(post?.window_area, 800 * 600);
+    // The window node has a child, so only the half-height text counts.
+    assert.ok(typeof post?.text_area_ratio === 'number' && Math.abs(post.text_area_ratio - 0.5) < 0.03, String(post?.text_area_ratio));
+  }
 });
 
-test('text area: an automatic whole-window read is measured against the front window\'s bounds', async () => {
+test('text area: an automatic whole-window read is one read, measured against the front window\'s bounds even when truncated', async () => {
   const s = setup({ policy: WINDOW_TEXT });
+  s.helper['ax.window_text'] = () => axText('hello', {
+    coverage: { status: 'truncated', scope: 'visible_window', reasons: ['char_budget'], captured_nodes: 1, captured_chars: 5 } });
   s.c.start();
   const front = sample({ frontBounds: { x: 0, y: 25, width: 800, height: 600 } });
   await s.beat(front);
   await s.beat(front);
+  assert.deepEqual(s.requests.find(([op]) => op === 'ax.window_text')?.[1], { pid: 702, level: 'window' });
   const [body] = textPosts(s.posts);
   assert.equal(body?.request_id, null);
   assert.equal(body?.window_area, 800 * 600);

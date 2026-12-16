@@ -1,5 +1,5 @@
-// The window tree ax.window_tree and control.observe share: a window's cached UIA subtree as indented lines in reading
-// order, one element a line, and the diff of two versions of it. UIA thread only.
+// The window tree control.observe, ax.window_tree and ax.window_text share: one walk of a window's cached UIA subtree,
+// its lines in reading order, one element a line, and the diff of two versions of it. UIA thread only.
 #pragma once
 
 #include "uia.h"
@@ -48,14 +48,12 @@ struct Text {
     size_t value_scalars = c12_generated::limits::ax_window_tree_value_scalars;
 };
 
-// How the walk keeps elements. ax.window_tree's (observe unset): every element, and a container with nothing of its
-// own and one child gives its place to the child. control.observe's: password controls, off-screen elements and those
-// wholly outside window are left out with what is under them; a structural element with nothing of its own and
-// nothing to press gives its place to its children, and a Text or Image control without children whose every name,
-// description and value is in the name of the pressable line it goes under gives no line; neither when it is the
-// focus (focused: the focused element's key) or selected.
+// How the walk keeps elements: password controls, off-screen elements and those wholly outside window are left out
+// with what is under them; a structural element with nothing of its own and nothing to press gives its place to its
+// children, and a Text or Image control without children whose every name, description and value is in the name of
+// the pressable line it goes under gives no line; neither when it is the focus (focused: the focused element's key) or
+// selected.
 struct Rules {
-    bool observe = false;
     RECT window{};
     std::string focused;
 };
@@ -67,7 +65,7 @@ struct Item {
     CONTROLTYPEID type = 0;
     RECT bounds{};
     bool has_bounds = false;
-    PATTERNID press = 0;  // press_pattern's, under control.observe's rules
+    PATTERNID press = 0;  // press_pattern's
     bool chosen = false;  // SelectionItem's IsSelected
     size_t parent = kNone;
     std::vector<size_t> children;
@@ -79,22 +77,27 @@ struct Items {
     // The key of each element walked and not left out: its own item, or the item its children went to (kNone at the
     // top) when it gave its place to them.
     std::map<std::string, size_t> keys;
-};
-
-// A container with more than over child lines shows its first head and last tail children and the pinned ones, and
-// one unnumbered line for each run of the others.
-struct Cut {
-    size_t over = SIZE_MAX, head = 0, tail = 0;
+    bool secure = false;  // a password control was left out
 };
 
 struct Walked {
     std::vector<Line> lines;
     std::vector<size_t> items;    // the item of each line number
     std::vector<size_t> line_of;  // each item's line number, or kNone
-    bool truncated = false, secure = false;
+    bool truncated = false;
 };
 
-// A cache request over scope with the properties the walk reads, and control.observe's when observe is set.
+// What walk read of a window.
+struct Read {
+    Items items;
+    ComPtr<IUIAutomationElement> focus;  // the focused element, of any app; null when UIA gave none
+    // The items of the focus and of the element under the pointer, or of their nearest ancestor that has one; kNone
+    // for none.
+    size_t focused = kNone, pointed = kNone;
+    bool skipped = false;  // a subtree or the text controls' values were not read in time
+};
+
+// A cache request over scope with the properties a line reads, and the walk's bounds and patterns when observe is set.
 ComPtr<IUIAutomationCacheRequest> cache_request(IUIAutomation* automation, bool observe, TreeScope scope);
 std::vector<ComPtr<IUIAutomationElement>> children(IUIAutomationElement* element);
 // The cached RuntimeId's parts in hex; empty without one.
@@ -114,10 +117,21 @@ bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Rea
 // The elements from root in preorder that the rules keep; root_children, when given, stand for root's children.
 Items gather(IUIAutomationElement* root, const std::map<std::string, std::string>& values, const Rules& rules,
              const std::vector<ComPtr<IUIAutomationElement>>* root_children = nullptr);
-// The lines of items in preorder; a line that does not fit max_lines or max_scalars (each line with its newline) ends
-// the walk, truncated.
-Walked render(const Items& items, const Text& text, size_t max_lines, size_t max_scalars, const Cut& cut = Cut(),
-              const std::vector<bool>& pinned = {});
+// A window as control.observe, ax.window_tree and ax.window_text read it: one subtree cache request (when it times out
+// the window's children one at a time, those that do not answer or come after 1500 ms left out), with values the text
+// controls' values in one more within control.observe's walk_ms, the focused element and, with pointer, the element
+// under the pointer when the window is what is under it; then gather under window's bounds. Fails with window_gone when
+// UIA has no element of hwnd, ax_timeout, or cancelled when request was answered first.
+Outcome walk(IUIAutomation* automation, HWND hwnd, DWORD pid, const RECT& window, bool values, bool pointer,
+             const Request& request, Read& out);
+// The lines of items in preorder within max_lines and max_scalars (each line with its newline): all of them, else with
+// the middle of each run of over 30 siblings left out but the first 20 and the last 5, else of over 12 but 8 and 2,
+// as one unnumbered "… N more" line per gap; else those of the last that fit, truncated. What holds an item of held and
+// what is chosen stays in a run.
+Walked outline(const Items& items, const Text& text, size_t max_lines, size_t max_scalars,
+               const std::vector<size_t>& held);
+// One line per element: line breaks are written as \n, tabs as spaces.
+std::string flat(const std::string& text);
 // + added and - removed lines; a removed and an added line at the same place with the same depth, role and title are
 // one ~ line with the new text. Unchanged lines are left out.
 std::vector<std::string> diff(const std::vector<Line>& old, const std::vector<Line>& now);

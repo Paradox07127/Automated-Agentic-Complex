@@ -22,7 +22,7 @@ struct TreeNode {
     var shown: TreeRange? = nil
     /// In CG global points; nil when the app gives none or a non-finite one.
     var frame: CGRect? = nil
-    /// The protocol's actions (`control.observe` reads them; `ax.window_tree` does not).
+    /// The protocol's actions.
     var actions: [String] = []
 
     var secure: Bool { AXRules.isSecure(role: role, subrole: subrole, title: title, description: description) }
@@ -54,7 +54,6 @@ struct TreeWalk<Node> {
     var lines: [TreeLine] = []
     var nodes: [(element: Node, node: TreeNode)] = []
     var truncated = false
-    var secure = false
 }
 
 extension TreeWalk where Node: Hashable {
@@ -81,8 +80,8 @@ struct TreeLine: Equatable {
     var place: String { "\(depth)\u{1F}\(head)" }
 }
 
-/// `ax.window_tree`: one window's elements as indented lines in preorder, and against a kept version only
-/// the lines that changed. The text is not redacted (the main process does that).
+/// `ax.window_tree`: one window's elements as `control.observe` walks them (`Control.walk`), as indented lines in
+/// preorder, and against a kept version only the lines that changed. The text is not redacted (the main process does that).
 enum WindowTree {
     /// The whole read, the window lookup included.
     static let seconds: TimeInterval = 0.25
@@ -90,7 +89,6 @@ enum WindowTree {
     private static let diffCells = 4_000_000
     private static let valueRoles: Set<String> = ["AXStaticText", "AXTextField", "AXTextArea", "AXComboBox", "AXCheckBox",
                                                   "AXRadioButton", "AXPopUpButton"]
-    private static let foldRoles: Set<String> = ["AXGroup", "AXUnknown", "AXLayoutArea", "AXLayoutItem", "AXSplitGroup"]
     private static let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                      kAXHiddenAttribute, kAXSelectedAttribute, kAXEnabledAttribute, kAXExpandedAttribute,
                                      kAXVisibleRowsAttribute, kAXRowsAttribute, kAXVisibleChildrenAttribute, kAXChildrenAttribute,
@@ -151,49 +149,12 @@ enum WindowTree {
     }
 
     /// One line per element: line breaks are written as `\n`, tabs as spaces.
-    private static func flat(_ text: String) -> String {
+    static func flat(_ text: String) -> String {
         text.replacingOccurrences(of: "\r\n", with: "\\n").replacingOccurrences(of: "\n", with: "\\n")
             .replacingOccurrences(of: "\r", with: "\\n").replacingOccurrences(of: "\t", with: " ")
     }
 
-    /// A container with nothing of its own and one child gives no line; the child takes its place.
-    private static func folds(_ node: TreeNode, children: Int) -> Bool {
-        children == 1 && foldRoles.contains(node.role) && present(node.title) == nil && present(node.description) == nil
-            && present(node.value) == nil && !node.selected && !node.disabled && node.expanded == nil && node.shown == nil
-    }
-
-    /// Preorder from `root`. `read` gives a node and the children to walk, nil for one to leave out with what is under it;
-    /// `stop` is checked before each read. A line that does not fit `maxScalars` (each line with its newline) is left out.
-    static func walk<Node>(_ root: Node, read: (Node) -> (node: TreeNode, children: [Node])?, maxLines: Int, maxScalars: Int,
-                           stop: () -> Bool) -> TreeWalk<Node> {
-        var walked = TreeWalk<Node>(), scalars = 0
-        var stack: [(node: Node, depth: Int)] = [(root, 0)]
-        while let entry = stack.popLast() {
-            if stop() || walked.lines.count >= maxLines {
-                walked.truncated = true
-                break
-            }
-            guard let item = read(entry.node) else { continue }
-            if folds(item.node, children: item.children.count) {
-                stack.append((item.children[0], entry.depth))
-                continue
-            }
-            let (head, tail) = describe(item.node)
-            let line = TreeLine(depth: entry.depth, id: walked.lines.count, head: head, tail: tail)
-            let cost = line.text.unicodeScalars.count + 1
-            guard scalars + cost <= maxScalars else {
-                walked.truncated = true
-                break
-            }
-            scalars += cost
-            walked.secure = walked.secure || item.node.secure
-            walked.lines.append(line)
-            stack.append(contentsOf: item.children.reversed().map { ($0, entry.depth + 1) })
-        }
-        return walked
-    }
-
-    // MARK: control.observe's tree
+    // MARK: the walk's tree
 
     private static let bareRoles: Set<String> = ["AXGroup", "AXCell", "AXImage", "AXSplitGroup", "AXScrollArea", "AXSplitter",
                                                  "AXUnknown", "AXLayoutArea", "AXLayoutItem"]
@@ -423,23 +384,25 @@ enum WindowTree {
                 "truncated": truncated, "secure": secure]
     }
 
+    static let unavailable = Outcome.failure(code: "ax_unavailable", message: "the app does not answer AX reads of its windows")
+
+    /// The window `params` names: the one window whose frame is within 2 points of `window_bounds`, else the app's focused one.
+    static func window(_ params: [String: Any], _ reader: AXReader) -> AXUIElement? {
+        let app = reader.app()
+        guard let bounds = rectParam(params["window_bounds"]) else { return reader.element(app, kAXFocusedWindowAttribute) }
+        let windows = reader.elements(app, kAXWindowsAttribute)
+        return AXRules.matchWindow(frames: windows.map { reader.frame($0) }, target: bounds).map { windows[$0] }
+    }
+
     static func read(_ params: [String: Any], cancelled: @escaping () -> Bool) -> Outcome {
         guard AX.trusted else { return AX.denied }
         guard let pid = AX.livePid(params["pid"]) else { return AX.gone }
         guard !AX.skipped(pid) else { return AX.timeout(AX.text) }
-        let reader = AXReader(pid: pid, limit: AX.text, deadline: Date().addingTimeInterval(seconds))
-        let app = reader.app()
-        let window: AXUIElement?
-        if let bounds = rectParam(params["window_bounds"]) {
-            let windows = reader.elements(app, kAXWindowsAttribute)
-            window = AXRules.matchWindow(frames: windows.map { reader.frame($0) }, target: bounds).map { windows[$0] }
-        } else {
-            window = reader.element(app, kAXFocusedWindowAttribute)
-        }
+        let deadline = Date().addingTimeInterval(seconds)
+        let reader = AXReader(pid: pid, limit: AX.text, deadline: deadline)
+        let window = self.window(params, reader)
         if reader.timedOut { return AX.timeout(AX.text) }
-        if window == nil, reader.failure != nil {
-            return .failure(code: "ax_unavailable", message: "the app does not answer AX reads of its windows")
-        }
+        if window == nil, reader.failure != nil { return unavailable }
         guard let window else {
             let id = lock.withLock { () -> String in
                 made += 1
@@ -447,13 +410,12 @@ enum WindowTree {
             }
             return .success(["matched": false, "tree_id": id, "mode": "full", "text": "", "lines": 0, "truncated": false, "secure": false])
         }
-        var visited: Set<CFHashCode> = []
-        let walked = walk(window, read: { element in visited.insert(CFHash(element)).inserted ? node(element, reader, values: .whole) : nil },
-                          maxLines: C12Ops.Limits.axWindowTreeMaxLines,
-                          maxScalars: C12Ops.Limits.axWindowTreeMaxScalars,
-                          stop: { reader.expired || cancelled() })
-        if reader.timedOut && walked.lines.isEmpty { return AX.timeout(AX.text) }
-        return .success(answer(lines: walked.lines, truncated: walked.truncated, secure: walked.secure,
+        let walked = Control.walk(window, pid: pid, bounds: reader.frame(window), focus: reader.element(reader.app(), kAXFocusedUIElementAttribute),
+                                  pointer: nil, values: .whole, limit: AX.text, deadline: deadline,
+                                  maxLines: C12Ops.Limits.axWindowTreeMaxLines, maxScalars: C12Ops.Limits.axWindowTreeMaxScalars,
+                                  text: TreeText(), cancelled: cancelled)
+        if walked.skipped && walked.tree.lines.isEmpty { return AX.timeout(AX.text) }
+        return .success(answer(lines: walked.tree.lines, truncated: walked.tree.truncated || walked.skipped, secure: walked.secure,
                                window: "\(pid):\(CFHash(window))", previous: params["previous"] as? String))
     }
 

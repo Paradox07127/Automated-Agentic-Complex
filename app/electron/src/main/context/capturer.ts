@@ -108,8 +108,6 @@ export class ContextCapturer {
   private sending: Promise<void> = Promise.resolve();
   /** The pid the `context` watch is on; undefined after a helper change, so the next observe() always sets the subscription. */
   private observedPid: number | null | undefined = null;
-  /** An unfinished `ax.window_text` walk, continued by the next automatic or front-window read of the same app and level. */
-  private walk: { pid: number; level: string; cursor: string; nodes: ObservationNode[] } | null = null;
   private skipped = 0;
   private skippedSince = 0;
   private ocrOffUntil = -Infinity;
@@ -178,12 +176,11 @@ export class ContextCapturer {
     void this.observe(null);
   }
 
-  /** The helper said hello (true) or went (false); a new helper has no watches and no walks. */
+  /** The helper said hello (true) or went (false); a new helper has no watches. */
   helper(_running: boolean): void {
     this.observedPid = undefined;
     this.watchAvailable = this.observesValue = false;
     this.sampleKey = null;
-    this.walk = null;
     this.ocrOffUntil = -Infinity;
     this.ocrFailures = new Set();
   }
@@ -435,24 +432,16 @@ export class ContextCapturer {
     }
   }
 
-  /** The app's focused window at `level`, continuing an unfinished walk of the same app and level, with the text area
-   *  of a walk it ends in `window`; null for our own processes, a refused read or no focused window. */
+  /** The app's focused window at `level` in one read, with its text area in `window`; null for our own processes, a
+   *  refused read or no focused window. */
   private async axText(pid: number, level: string, window: Rect | null): Promise<{ observation: Observation; area: Record<string, number> } | null> {
     if (this.ports.ownPids().includes(pid)) return null;
-    const params: Record<string, unknown> = { pid, level };
-    const walk = this.walk && this.walk.pid === pid && this.walk.level === level ? this.walk : null;
-    if (walk) params.cursor = walk.cursor;
     const redact = this.policy.redact;
-    const r = await this.ports.helper.request('ax.window_text', params);
-    this.walk = null;
+    const r = await this.ports.helper.request('ax.window_text', { pid, level });
     if (!r.ok) return null;
     const read = axObservation(r.result, redact);
     if (!read.matched) return null;
-    const { nextCursor: cursor, reasons } = read.observation.coverage;
-    // A reset walk starts over, its node ids with it.
-    const nodes = [...(walk && !reasons.includes('cursor_reset') ? walk.nodes : []), ...read.observation.nodes];
-    if (cursor !== null) this.walk = { pid, level, cursor, nodes };
-    return { observation: read.observation, area: cursor === null ? textArea(nodes, level, window) : {} };
+    return { observation: read.observation, area: textArea(read.observation.nodes, level, window) };
   }
 
   /** The window whose CG bounds are `bounds` at `level`; `matched` is false when the helper found no single such window. */
@@ -462,8 +451,7 @@ export class ContextCapturer {
     if (!r.ok) return { matched: false, observation: null, area: {} };
     const read = axObservation(r.result, redact);
     if (!read.matched) return { matched: false, observation: null, area: {} };
-    // This read is never continued: only one that took in the whole window is measured.
-    return { ...read, area: read.observation.coverage.nextCursor === null ? textArea(read.observation.nodes, level, bounds) : {} };
+    return { ...read, area: textArea(read.observation.nodes, level, bounds) };
   }
 
   /** A capture of ours (screenshot or OCR) lights the capture indicator, which the attention sampler must not count. */

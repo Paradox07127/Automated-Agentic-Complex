@@ -1,90 +1,116 @@
-// ax.window_text's text: its order, filters and lines, its scalar budget, and the per-node budget.
+// ax.window_text's answer from the walk control.observe uses: its nodes, one per numbered line with its parent, the
+// selection as the text's last line, the password controls left out and the coverage.
 import CoreGraphics
 @testable import HelperCore
 import XCTest
 
+/// An element of a made-up window.
+private final class Fake {
+    let node: TreeNode
+    let children: [Fake]
+
+    init(_ node: TreeNode, _ children: [Fake] = []) {
+        self.node = node
+        self.children = children
+    }
+}
+
 final class WindowTextTests: XCTestCase {
-    private func node(_ id: Int, _ parent: Int, _ role: String, title: String? = nil, description: String? = nil,
-                      value: String? = nil, frame: CGRect?) -> PageNode {
-        PageNode(id: id, parent: parent, node: TextNode(role: role, title: title, description: description, value: value), frame: frame)
+    private let frame = CGRect(x: 200, y: 120, width: 900, height: 600)
+
+    private func walk(_ root: Fake, maxLines: Int = C12Ops.Limits.axWindowTextMaxLines) -> TreeWalk<Fake> {
+        WindowTree.outline(root, read: { Control.keeps($0.node, in: self.frame) ? ($0.node, $0.children) : nil },
+                           focus: { _ in false }, pointer: { _ in false }, maxLines: maxLines,
+                           maxScalars: C12Ops.Limits.axWindowTextMaxScalars, text: WindowText.lineText, stop: { false })
     }
 
-    private var page: [PageNode] {
-        [node(0, -1, "AXWindow", title: "notes.txt", frame: CGRect(x: 200, y: 120, width: 900, height: 600)),
-         node(1, 0, "AXButton", title: "Save", description: "Save", frame: CGRect(x: 210, y: 130, width: 60, height: 20)),
-         node(2, 0, "AXTextArea", description: "editor", value: "Shopping list", frame: CGRect(x: 220, y: 180, width: 860, height: 520)),
-         node(3, 0, "AXStaticText", value: "hidden", frame: CGRect(x: 300, y: 300, width: 1, height: 1)),
-         node(4, 0, "AXScrollArea", frame: CGRect(x: 220, y: 180, width: 100, height: 100)),
-         node(5, 4, "AXStaticText", value: "outside", frame: CGRect(x: 400, y: 400, width: 50, height: 20)),
-         node(6, 4, "AXStaticText", value: "inside", frame: CGRect(x: 230, y: 190, width: 50, height: 20)),
-         node(7, 0, "AXStaticText", value: "inside", frame: CGRect(x: 230, y: 230, width: 50, height: 20))]
+    private func nodes(_ walked: TreeWalk<Fake>, focused: Int? = nil, selection: String? = nil) -> [[String: Any]] {
+        WindowText.nodes(walked.lines, walked.nodes.map(\.node), focused: focused, selection: selection)
     }
 
-    func testTextNodesFirstThenTheRestWithoutHiddenClippedOrRepeatedLines() {
-        var clips: [Int: CGRect] = [:]
-        let text = WindowText.windowSummary(focused: nil, nodes: page, windowFrame: CGRect(x: 200, y: 120, width: 900, height: 600),
-                                            scalarLimit: 6000, clips: &clips)
-        XCTAssertEqual(text.text, "可见文字: Shopping list\n可见文字: inside\n标签: notes.txt\n标签: Save")
-        XCTAssertFalse(text.cut)
+    func testTheTextIsTheTreeWithoutPasswordControlsOrBareContainers() {
+        let root = Fake(TreeNode(role: "AXWindow", title: "notes.txt", frame: frame), [
+            Fake(TreeNode(role: "AXGroup", frame: CGRect(x: 210, y: 130, width: 400, height: 300)), [
+                Fake(TreeNode(role: "AXTextArea", description: "editor", value: "Shopping list\nmilk", frame: CGRect(x: 220, y: 180, width: 300, height: 200))),
+            ]),
+            Fake(TreeNode(role: "AXTextField", subrole: "AXSecureTextField", value: "hunter2", frame: CGRect(x: 220, y: 400, width: 100, height: 20)),
+                 [Fake(TreeNode(role: "AXStaticText", value: "hunter2"))]),
+            Fake(TreeNode(role: "AXStaticText", value: "outside", frame: CGRect(x: 2000, y: 2000, width: 50, height: 20))),
+        ])
+        let walked = walk(root)
+        XCTAssertEqual(WindowText.text(walked.lines, selection: nil, maxScalars: 24000).text,
+                       "0 window notes.txt\n\t1 text area editor, Value: Shopping list\\nmilk")
     }
 
-    func testTheFocusedControlComesFirstAndAPageWithoutItsParentsStillReads() {
-        let focused = TextNode(role: "AXTextArea", title: "Body", selection: "milk")
-        var clips: [Int: CGRect] = [:]
-        let text = WindowText.windowSummary(focused: focused, nodes: [page[6]], windowFrame: nil, scalarLimit: 6000, clips: &clips)
-        XCTAssertEqual(text.text, "焦点控件: AXTextArea\n标签: Body\n选中: milk\n可见文字: inside")
+    func testNodesAreTheNumberedLinesWithTheLineTheyAreUnderAsParent() {
+        let root = Fake(TreeNode(role: "AXWindow", title: "notes.txt", frame: frame), [
+            Fake(TreeNode(role: "AXList", description: "files"), (0..<31).map { k in
+                Fake(TreeNode(role: "AXRow"), [Fake(TreeNode(role: "AXStaticText", value: "file \(k)"))])
+            }),
+            Fake(TreeNode(role: "AXTextField", title: "Search", value: String(repeating: "v", count: 7000),
+                          frame: CGRect(x: 210, y: 130, width: 60, height: 20))),
+        ])
+        let walked = walk(root, maxLines: 60)
+        XCTAssertTrue(walked.lines.contains { $0.id == nil }, "a run of rows is left out")
+        let got = nodes(walked, focused: walked.nodes.count - 1, selection: "milk")
+        XCTAssertEqual(got.count, walked.nodes.count)
+        XCTAssertEqual(got.map { $0["id"] as? Int }, Array(0..<walked.nodes.count))
+        XCTAssertEqual(got[0]["parent"] as? Int, -1)
+        XCTAssertEqual(got[1]["parent"] as? Int, 0)
+        XCTAssertEqual(got[1]["label"] as? String, "files")
+        XCTAssertEqual(got[2]["role"] as? String, "AXRow")
+        XCTAssertEqual(got[2]["parent"] as? Int, 1)
+        XCTAssertEqual(got[3]["parent"] as? Int, 2)
+        XCTAssertEqual(got[3]["value"] as? String, "file 0")
+        let last = got[got.count - 1]
+        XCTAssertEqual(last["parent"] as? Int, 0, "the line after a left-out run is still under the window")
+        XCTAssertEqual(last["label"] as? String, "Search")
+        XCTAssertEqual((last["value"] as? String)?.count, 6000, "a value is cut as its line cuts it")
+        XCTAssertEqual(last["selection"] as? String, "milk", "the focused line carries the selection")
+        XCTAssertTrue(got[0]["selection"] is NSNull)
+        XCTAssertEqual((last["bounds"] as? [String: Any])?["x"] as? Double, 210)
+        XCTAssertTrue(got[1]["bounds"] is NSNull)
     }
 
-    func testTheScalarLimitCutsALineAtAScalarBoundary() {
-        var clips: [Int: CGRect] = [:]
-        let text = WindowText.windowSummary(focused: nil, nodes: page, windowFrame: nil, scalarLimit: 12, clips: &clips)
-        XCTAssertEqual(text.text, "可见文字: Shoppi")
-        XCTAssertTrue(text.cut)
+    func testTheSelectionIsTheLastLineCutToTheScalarsLeft() {
+        let lines = walk(Fake(TreeNode(role: "AXWindow", title: "notes.txt", frame: frame))).lines
+        XCTAssertEqual(WindowText.text(lines, selection: nil, maxScalars: 100).text, "0 window notes.txt")
+        XCTAssertEqual(WindowText.text(lines, selection: "", maxScalars: 100).text, "0 window notes.txt")
+        let whole = WindowText.text(lines, selection: "milk\neggs", maxScalars: 100)
+        XCTAssertEqual(whole.text, "0 window notes.txt\nselected text: milk\\neggs")
+        XCTAssertFalse(whole.cut)
+        let cut = WindowText.text(lines, selection: "milk and eggs", maxScalars: 38)
+        XCTAssertEqual(cut.text, "0 window notes.txt\nselected text: milk")
+        XCTAssertEqual(cut.text.unicodeScalars.count, 38)
+        XCTAssertTrue(cut.cut)
+        let none = WindowText.text(lines, selection: "milk", maxScalars: 34)
+        XCTAssertEqual(none.text, "0 window notes.txt")
+        XCTAssertTrue(none.cut)
+        XCTAssertEqual(WindowText.text([], selection: "milk", maxScalars: 100).text, "selected text: milk")
     }
 
-    func testALineLeftOutWholeByTheScalarLimitCountsAsCut() {
-        var clips: [Int: CGRect] = [:]
-        let fits = WindowText.windowSummary(focused: nil, nodes: [page[2]], windowFrame: nil, scalarLimit: 19, clips: &clips)
-        XCTAssertEqual(fits.text, "可见文字: Shopping list")
-        XCTAssertFalse(fits.cut)
-        let dropped = WindowText.windowSummary(focused: nil, nodes: [page[2], page[6]], windowFrame: nil, scalarLimit: 19, clips: &clips)
-        XCTAssertEqual(dropped.text, "可见文字: Shopping list")
-        XCTAssertTrue(dropped.cut)
-        XCTAssertTrue(WindowText.focusedSummary(TextNode(role: "AXTextArea", selection: "milk"), scalarLimit: 10).cut)
+    func testCoverageIsCompleteOrTruncatedAndCountsWhatWasSent() {
+        let lines = walk(Fake(TreeNode(role: "AXWindow", title: "notes.txt", frame: frame))).lines
+        let nodes = WindowText.nodes(lines, [TreeNode(role: "AXWindow", title: "notes.txt")], focused: nil, selection: nil)
+        let whole = WindowText.answer(matched: true, text: "0 window notes.txt", nodes: nodes, truncated: false, reasons: [],
+                                      scope: "visible_window")
+        let coverage = whole["coverage"] as? [String: Any]
+        XCTAssertEqual(coverage?["status"] as? String, "complete")
+        XCTAssertEqual(coverage?["scope"] as? String, "visible_window")
+        XCTAssertEqual(coverage?["captured_nodes"] as? Int, 1)
+        XCTAssertEqual(coverage?["captured_chars"] as? Int, 18)
+        XCTAssertNil(coverage?["next_cursor"])
+        XCTAssertTrue((whole["snapshot_id"] as? String)?.hasPrefix("s-") == true)
+        let cut = WindowText.answer(matched: true, text: "", nodes: [], truncated: true, reasons: ["char_budget"], scope: "visible_window")
+        XCTAssertEqual((cut["coverage"] as? [String: Any])?["status"] as? String, "truncated")
+        XCTAssertEqual((cut["coverage"] as? [String: Any])?["reasons"] as? [String], ["char_budget"])
+        XCTAssertNotEqual(cut["snapshot_id"] as? String, whole["snapshot_id"] as? String)
     }
 
-    func testAPageWhoseScrollAreaCameOnAnEarlierPageStillClipsToIt() {
-        let frame = CGRect(x: 200, y: 120, width: 900, height: 600)
-        var clips: [Int: CGRect] = [:]
-        let first = WindowText.windowSummary(focused: nil, nodes: Array(page[0...4]), windowFrame: frame, scalarLimit: 6000,
-                                             clips: &clips)
-        XCTAssertEqual(first.text, "可见文字: Shopping list\n标签: notes.txt\n标签: Save")
-        let next = WindowText.windowSummary(focused: nil, nodes: Array(page[5...7]), windowFrame: frame, scalarLimit: 6000,
-                                            clips: &clips)
-        XCTAssertEqual(next.text, "可见文字: inside")
-    }
-
-    func testFocusedLevelReadsOnlyTheFocusedControlAndNeverASecureOne() {
-        XCTAssertEqual(WindowText.focusedSummary(TextNode(role: "AXTextField", title: "Search", value: "kept out"), scalarLimit: 2000).text,
-                       "焦点控件: AXTextField\n标签: Search")
-        XCTAssertEqual(WindowText.focusedSummary(TextNode(role: "AXTextField", subrole: "AXSecureTextField"), scalarLimit: 2000).text, "")
-        XCTAssertEqual(WindowText.focusedSummary(nil, scalarLimit: 2000).text, "")
-    }
-
-    func testTheNodeBudgetCutsAtAScalarBoundaryAndSaysSo() {
-        var budget = TextBudget(scalars: 5)
-        XCTAssertEqual(budget.take("ab"), "ab")
-        XCTAssertNil(budget.take(nil))
-        XCTAssertFalse(budget.exhausted)
-        XCTAssertEqual(budget.take("中文字🙂x"), "中文字")
-        XCTAssertTrue(budget.cut)
-        XCTAssertTrue(budget.exhausted)
-        XCTAssertEqual(budget.take("y"), "")
-    }
-
-    func testCoverageStatus() {
-        XCTAssertEqual(WindowText.status(nodes: 0, chars: 0, reasons: []), "empty")
-        XCTAssertEqual(WindowText.status(nodes: 2, chars: 0, reasons: []), "complete")
-        XCTAssertEqual(WindowText.status(nodes: 0, chars: 0, reasons: ["node_budget"]), "partial")
+    /// A read walks with `control.observe`'s budget, not a shorter one of its own: launchd is no young app.
+    func testAReadWalksWithControlObserveBudget() {
+        XCTAssertEqual(WindowText.deadline(pid: 1).timeIntervalSinceNow, Control.walkSeconds, accuracy: 0.05)
+        XCTAssertEqual(Control.walkDeadline(young: true).timeIntervalSinceNow, Control.walkSeconds + TimeInterval(Control.youngWait),
+                       accuracy: 0.05)
     }
 }

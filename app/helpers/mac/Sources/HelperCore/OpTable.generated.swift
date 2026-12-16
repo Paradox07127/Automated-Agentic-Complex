@@ -46,7 +46,7 @@ enum C12Ops {
         Op(name: "ax.dialog_buttons", platforms: .both, params: [("pid", "int+")], optional: [], oneOf: []),
         Op(name: "ax.overlays", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "ax.hit_chain", platforms: .both, params: [("point", "point")], optional: [("exclude_pids", "arr<int+>")], oneOf: []),
-        Op(name: "ax.window_text", platforms: .both, params: [("pid", "int+"), ("level", "enum(focused|window)")], optional: [("window_bounds", "rect"), ("cursor", "str"), ("max_nodes", "int+"), ("max_scalars", "int+")], oneOf: []),
+        Op(name: "ax.window_text", platforms: .both, params: [("pid", "int+"), ("level", "enum(focused|window)")], optional: [("window_bounds", "rect")], oneOf: []),
         Op(name: "ax.window_tree", platforms: .both, params: [("pid", "int+")], optional: [("window_bounds", "rect"), ("previous", "str+")], oneOf: []),
         Op(name: "ax.selected_text", platforms: .both, params: [("pid", "int+")], optional: [], oneOf: []),
         Op(name: "ax.video_rect", platforms: .both, params: [("pid", "int+")], optional: [], oneOf: []),
@@ -60,7 +60,7 @@ enum C12Ops {
         Op(name: "speech.fetch", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [], oneOf: []),
         Op(name: "ptt.register", platforms: .both, params: [("combo", "str+")], optional: [], oneOf: []),
         Op(name: "ptt.unregister", platforms: .both, params: [], optional: [], oneOf: []),
-        Op(name: "control.observe", platforms: .both, params: [("pid", "int+"), ("window_id", "int+")], optional: [("include_text", "bool"), ("include_image", "bool"), ("previous", "str+")], oneOf: []),
+        Op(name: "control.observe", platforms: .both, params: [("pid", "int+"), ("window_id", "int+"), ("lifetime_ms", "int+")], optional: [("include_text", "bool"), ("include_image", "bool"), ("previous", "str+")], oneOf: []),
         Op(name: "control.act", platforms: .both, params: [("snapshot_id", "str+"), ("action", "enum(press|set_value|type|click|scroll|key|right_click|double_click|drag|select|insert_text)")], optional: [("element_id", "str+"), ("text", "str"), ("x", "num"), ("y", "num"), ("delta_y", "int"), ("to_x", "num"), ("to_y", "num"), ("key", "enum(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|return|escape|tab|space|delete|backspace|up|down|left|right|home|end|pageup|pagedown|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12)"), ("modifiers", "arr<enum(cmd|ctrl|alt|shift)>"), ("start", "uint"), ("length", "uint")], oneOf: []),
         Op(name: "control.read", platforms: .both, params: [("snapshot_id", "str+"), ("element_id", "str+")], optional: [], oneOf: []),
         Op(name: "control.listen", platforms: .both, params: [("endpoint", "str+")], optional: [], oneOf: []),
@@ -110,8 +110,9 @@ enum C12Ops {
 
     /// ops.json "limits": the default budgets of the ops, by op and name.
     enum Limits {
-        static let axWindowTextMaxNodes = 2048
-        static let axWindowTextMaxScalars = 6000
+        static let axWindowTextMaxLines = 800
+        static let axWindowTextMaxScalars = 24000
+        static let axWindowTextValueScalars = 6000
         static let axWindowTextFocusedMaxScalars = 2000
         static let axWindowTreeMaxLines = 800
         static let axWindowTreeMaxScalars = 32000
@@ -121,7 +122,8 @@ enum C12Ops {
         static let controlObserveSelectedTextScalars = 500
         static let controlObserveTitleScalars = 256
         static let controlObserveValueScalars = 512
-        static let controlObserveSnapshotLifetimeMs = 15000
+        static let controlObserveMinLifetimeMs = 1000
+        static let controlObserveMaxLifetimeMs = 300000
         static let controlObserveSnapshotsKept = 16
         static let controlObserveImageBytes = 2500000
         static let controlObserveWalkMs = 1000

@@ -26,12 +26,7 @@ using uia::elements;
 using uia::Info;
 using uia::Reads;
 
-constexpr ULONGLONG kSliceMs = 1500;  // one ax.window_text page's walk, inside kTextMs
 namespace limits = c12_generated::limits;
-
-constexpr size_t kDefaultNodes = limits::ax_window_text_max_nodes, kWindowScalars = limits::ax_window_text_max_scalars,
-                 kFocusedScalars = limits::ax_window_text_focused_max_scalars;
-constexpr size_t kKeptWalks = 8;
 
 RECT rect_param(const json::Value& r) {
     double x = r.get("x")->n, y = r.get("y")->n;
@@ -195,145 +190,18 @@ Outcome hit_read(IUIAutomation* automation, HWND hwnd, DWORD pid, POINT p) {
 
 // ---- ax.window_text
 
-struct Node {
-    int id = 0, parent = -1;
-    CONTROLTYPEID type = 0;
-    json::Value bounds;
-    bool tiny = false;  // 1 px or less across: kept out of the text
-    std::optional<std::string> label, description, value, selection;
-};
+constexpr size_t kTextLines = limits::ax_window_text_max_lines, kWindowScalars = limits::ax_window_text_max_scalars,
+                 kTextValueScalars = limits::ax_window_text_value_scalars,
+                 kFocusedScalars = limits::ax_window_text_focused_max_scalars;
 
 struct TextParams {
     DWORD pid = 0;
     bool focused_level = false;
     std::optional<RECT> bounds;
-    std::optional<std::string> cursor;
-    size_t max_nodes = 0, max_scalars = 0;
 };
 
-// One snapshot's breadth-first walk of one window; a cursor continues it.
-struct Walk {
-    std::string id, title;
-    DWORD pid = 0;
-    HWND hwnd = nullptr;
-    bool focused_level = false, pinned = false, first = true, has_keep = false;
-    RECT keep{};  // the window's bounds; nodes outside it are left out
-    std::optional<Node> focused, rest;  // rest: the texts of a node the scalar budget cut, sent first on the next page
-    std::deque<std::pair<ComPtr<IUIAutomationElement>, int>> queue;  // elements to write, with their parent's id
-    int made = 0;
-    bool complete() const { return queue.empty() && !rest; }
-};
-
-// UIA thread only: the walks kept for their cursors, oldest first.
-std::deque<std::shared_ptr<Walk>> g_walks;
+// UIA thread only.
 int g_snapshots = 0;
-
-std::optional<std::string> text_of(const std::wstring& text) {
-    if (text.empty()) return std::nullopt;
-    return uia::utf8(text);
-}
-
-json::Value json_of(const std::optional<std::string>& text) { return text ? json::str(*text) : json::null(); }
-
-bool is_text(CONTROLTYPEID type) {
-    return type == UIA_TextControlTypeId || type == UIA_EditControlTypeId || type == UIA_DocumentControlTypeId;
-}
-
-// The texts of node that do not fit in budget scalars, as a node holding only those; budget shrinks by what fits.
-std::optional<Node> fit(Node& node, size_t& budget) {
-    Node left = node;
-    bool cut = false;
-    for (std::optional<std::string> Node::*field : {&Node::label, &Node::description, &Node::value}) {
-        std::optional<std::string>& text = node.*field;
-        (left.*field).reset();
-        if (!text) continue;
-        size_t count = uia::scalars(*text);
-        if (count <= budget) {
-            budget -= count;
-            continue;
-        }
-        std::string kept = uia::first_scalars(*text, budget);
-        left.*field = text->substr(kept.size());
-        text = kept;
-        budget = 0;
-        cut = true;
-    }
-    return cut ? std::optional<Node>(left) : std::nullopt;
-}
-
-// The answer's text, as the Mac helper writes it: one line per label and visible text, without repeats.
-class Lines {
-public:
-    explicit Lines(size_t limit) : remaining_(limit) {}
-
-    void add(const char* label, const std::optional<std::string>& value) {
-        if (!value || value->empty()) return;
-        std::string line = std::string(label) + ": " + *value;
-        if (seen_.count(line)) return;
-        if (remaining_ == 0) {
-            cut_ = true;
-            return;
-        }
-        seen_.insert(line);
-        std::string clipped = uia::first_scalars(line, remaining_);
-        if (clipped.size() < line.size()) cut_ = true;
-        size_t used = uia::scalars(clipped) + 1;
-        remaining_ = used >= remaining_ ? 0 : remaining_ - used;
-        text_ += (text_.empty() ? "" : "\n") + clipped;
-    }
-
-    void focused(const std::optional<Node>& node) {
-        if (!node) return;
-        add("焦点控件", uia::role(node->type));
-        add("标签", node->label);
-        add("说明", node->description);
-        add("选中", node->selection);
-    }
-
-    const std::string& text() const { return text_; }
-    bool cut() const { return cut_; }
-
-private:
-    size_t remaining_;
-    std::set<std::string> seen_;
-    std::string text_;
-    bool cut_ = false;
-};
-
-// Text controls before the rest, each in walk order; a text control's help text is not written.
-std::string summary(const std::optional<Node>& focused, const std::vector<Node>& nodes, size_t limit, bool& cut) {
-    Lines lines(limit);
-    lines.focused(focused);
-    for (bool texts : {true, false}) {
-        for (const Node& node : nodes) {
-            if (is_text(node.type) != texts || node.tiny) continue;
-            lines.add("标签", node.label);
-            if (!texts && node.description != node.label) lines.add("说明", node.description);
-            if (texts) lines.add("可见文字", node.value);
-        }
-    }
-    cut = lines.cut();
-    return lines.text();
-}
-
-Node make_node(IUIAutomationElement* element, const Info& i, int id, int parent, Reads& reads, bool& partial) {
-    Node node;
-    node.id = id;
-    node.parent = parent;
-    node.type = i.type;
-    node.bounds = uia::frame(i);
-    node.tiny = i.has_bounds && (i.bounds.right - i.bounds.left <= 1 || i.bounds.bottom - i.bounds.top <= 1);
-    // A Text control's name is its visible text.
-    (i.type == UIA_TextControlTypeId ? node.value : node.label) = text_of(i.name);
-    node.description = text_of(i.help);
-    if (i.type == UIA_EditControlTypeId || i.type == UIA_DocumentControlTypeId) {
-        bool cut = false;
-        json::Value value = uia::value_text(element, i, uia::kMaxTextUnits, reads, &cut);
-        if (value.type == json::Type::Str) node.value = value.s;
-        partial = partial || cut;
-    }
-    return node;
-}
 
 // The one on-screen window of pid within 2 px of target, else nullptr.
 HWND matching_window(DWORD pid, const RECT& target) {
@@ -350,114 +218,21 @@ HWND matching_window(DWORD pid, const RECT& target) {
     return matches == 1 ? found : nullptr;
 }
 
-// The window is still the one the walk started in: still open (pinned) or still in front, with the same title.
-bool still_current(const Walk& walk) {
-    return IsWindow(walk.hwnd) && (walk.pinned || uia::front_window(walk.pid) == walk.hwnd) &&
-           uia::window_title(walk.hwnd) == walk.title;
+// The window's bounds as windows.list reads them.
+RECT window_rect(HWND hwnd) {
+    RECT r{};
+    if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(hwnd, &r);
+    return r;
 }
 
-std::shared_ptr<Walk> begin_walk(IUIAutomation* automation, IUIAutomationElement* window, HWND hwnd,
-                                 const TextParams& p, Reads& reads) {
-    auto walk = std::make_shared<Walk>();
-    walk->id = "s-" + std::to_string(++g_snapshots);
-    walk->pid = p.pid;
-    walk->hwnd = hwnd;
-    walk->focused_level = p.focused_level;
-    walk->pinned = p.bounds.has_value();
-    walk->title = uia::window_title(hwnd);
-    Info w = uia::info(window);
-    walk->has_keep = w.has_bounds;
-    if (w.has_bounds) walk->keep = w.bounds;
-    // The focused control is in this window only while the window has the foreground.
-    HWND front = GetForegroundWindow();
-    ComPtr<IUIAutomationElement> element;
-    if (front && GetAncestor(front, GA_ROOT) == hwnd) element = uia::focused(automation, p.pid, reads);
-    Info i = uia::info(element.Get());
-    if (element && !i.secure && (!i.has_bounds || !walk->has_keep || uia::intersects(walk->keep, i.bounds))) {
-        Node node;
-        node.type = i.type;
-        node.label = text_of(i.name);
-        node.description = text_of(i.help);
-        json::Value selection = uia::selected_text(element.Get(), i, reads);
-        if (selection.type == json::Type::Str) node.selection = selection.s;
-        walk->focused = node;
-    }
-    if (!p.focused_level) walk->queue.emplace_back(ComPtr<IUIAutomationElement>(window), -1);
-    return walk;
-}
+Outcome unavailable() { return failure("ax_unavailable", "the app does not answer UI Automation reads of its window"); }
 
-struct Page {
-    std::optional<Node> focused;
-    std::vector<Node> nodes;
-    std::vector<std::string> reasons;
-    bool timed_out_first = false;  // nothing was read: the app timed out at once
-    bool cut = false;              // the scalar budget cut a node's text
-};
-
-// A cancel of request ends the page early; its answer is dropped.
-Page next_page(IUIAutomation* automation, Walk& walk, const TextParams& p, Reads& reads, const Request& request) {
-    Page page;
-    ULONGLONG deadline = GetTickCount64() + kSliceMs;
-    if (walk.first) page.focused = walk.focused;
-    walk.first = false;
-    size_t budget = p.max_scalars;
-    bool unreadable = false, node_budget = false, cut = false;
-    if (walk.rest) {
-        Node left = *walk.rest;
-        walk.rest = fit(left, budget);
-        cut = walk.rest.has_value();
-        page.nodes.push_back(std::move(left));
-    }
-    IUIAutomationCacheRequest* cache = uia::cache_request(automation);
-    ComPtr<IUIAutomationCondition> view;
-    if (FAILED(automation->get_ControlViewCondition(&view))) view.Reset();
-    while (!walk.rest && !walk.queue.empty() && budget > 0 && GetTickCount64() < deadline && !reads.timed_out &&
-           request.open) {
-        if (page.nodes.size() >= p.max_nodes) {
-            node_budget = true;
-            break;
-        }
-        auto entry = walk.queue.front();
-        walk.queue.pop_front();
-        Info i = uia::info(entry.first.Get());
-        if (i.secure || i.offscreen || (walk.has_keep && i.has_bounds && !uia::intersects(walk.keep, i.bounds))) {
-            continue;
-        }
-        Node node = make_node(entry.first.Get(), i, walk.made, entry.second, reads, unreadable);
-        if (reads.timed_out) {
-            walk.queue.push_front(entry);
-            break;
-        }
-        ++walk.made;
-        walk.rest = fit(node, budget);
-        cut = cut || walk.rest.has_value();
-        int id = node.id;
-        page.nodes.push_back(std::move(node));
-        ComPtr<IUIAutomationElementArray> children;
-        if (view && reads.ok(entry.first->FindAllBuildCache(TreeScope_Children, view.Get(), cache, &children))) {
-            for (const auto& child : elements(children.Get())) walk.queue.emplace_back(child, id);
-        } else {
-            unreadable = true;
-        }
-    }
-    page.timed_out_first = reads.timed_out && walk.made == 0 && page.nodes.empty() && !walk.focused_level;
-    if (!walk.complete()) {
-        page.reasons.push_back(node_budget ? "node_budget" : budget == 0 ? "char_budget" : "ax_time_slice");
-    }
-    page.cut = cut;
-    if (unreadable) page.reasons.push_back("ax_unreadable_nodes_or_text");
-    return page;
-}
-
-json::Value coverage(const char* scope, const std::vector<std::string>& reasons, size_t nodes, size_t chars) {
-    bool partial = false;
+json::Value coverage(const char* scope, bool truncated, const std::vector<std::string>& reasons, size_t nodes,
+                     size_t chars) {
     json::Value list = json::array();
-    for (const std::string& reason : reasons) {
-        partial = partial || reason != "cursor_reset";
-        list.push(json::str(reason));
-    }
+    for (const std::string& reason : reasons) list.push(json::str(reason));
     json::Value v = json::object();
-    v.set("status", json::str(partial ? "partial" : nodes == 0 && chars == 0 ? "empty" : "complete"));
+    v.set("status", json::str(truncated ? "truncated" : "complete"));
     v.set("scope", json::str(scope));
     v.set("reasons", std::move(list));
     v.set("captured_nodes", json::integer(static_cast<int64_t>(nodes)));
@@ -465,9 +240,9 @@ json::Value coverage(const char* scope, const std::vector<std::string>& reasons,
     return v;
 }
 
-Outcome text_answer(std::string snapshot, bool matched, std::string text, json::Value nodes, json::Value covered) {
+Outcome text_answer(bool matched, std::string text, json::Value nodes, json::Value covered) {
     json::Value result = json::object();
-    result.set("snapshot_id", json::str(std::move(snapshot)));
+    result.set("snapshot_id", json::str("s-" + std::to_string(++g_snapshots)));
     result.set("matched", json::boolean(matched));
     result.set("text", json::str(std::move(text)));
     result.set("nodes", std::move(nodes));
@@ -475,77 +250,102 @@ Outcome text_answer(std::string snapshot, bool matched, std::string text, json::
     return success(std::move(result));
 }
 
-// A bounded projection of one window, page by page; the text is not redacted (the main process does).
+// One read of a window through tree::walk: at the window level its lines, at the focused level the focused control's
+// line alone without its value, each with the focused control's selection as a last line, cut to what the scalars
+// leave; one node per numbered line, the line number its id. The text is not redacted (the main process does).
 Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request& request) {
+    const char* scope = p.focused_level ? "focused_control" : "visible_window";
+    HWND hwnd = p.bounds ? matching_window(p.pid, *p.bounds) : uia::front_window(p.pid);
+    if (!hwnd) return text_answer(false, "", json::array(), coverage(scope, false, {}, 0, 0));
+    RECT window = window_rect(hwnd);
+    size_t max_scalars = p.focused_level ? kFocusedScalars : kWindowScalars;
     Reads reads;
     reads.pid = p.pid;
-    const char* scope = p.focused_level ? "focused_control" : "visible_window";
-    std::vector<std::string> reasons;
-    std::shared_ptr<Walk> walk;
-    if (p.cursor) {
-        for (auto k = g_walks.begin(); k != g_walks.end(); ++k) {
-            if ((*k)->id != *p.cursor) continue;
-            walk = *k;
-            g_walks.erase(k);
-            break;
-        }
-        if (walk && !(walk->pid == p.pid && walk->focused_level == p.focused_level && still_current(*walk))) {
-            walk.reset();
-        }
-        if (!walk) reasons.push_back("cursor_reset");
-    }
-    if (!walk) {
-        HWND hwnd = p.bounds ? matching_window(p.pid, *p.bounds) : uia::front_window(p.pid);
-        if (!hwnd) {
-            return text_answer("s-" + std::to_string(++g_snapshots), false, "", json::array(),
-                               coverage(scope, reasons, 0, 0));
-        }
-        ComPtr<IUIAutomationElement> window;
-        if (!reads.ok(automation->ElementFromHandleBuildCache(hwnd, uia::cache_request(automation), &window)) ||
-            !window) {
-            if (reads.timed_out) return uia::timeout();
-            return failure("ax_unavailable", "the app does not answer UI Automation reads of its window");
-        }
-        walk = begin_walk(automation, window.Get(), hwnd, p, reads);
+    tree::Items items;
+    ComPtr<IUIAutomationElement> focus;
+    size_t focused = tree::kNone;
+    bool skipped = false;
+    if (p.focused_level) {
+        // The focused control is in this window only while the window has the foreground.
+        HWND front = GetForegroundWindow();
+        ComPtr<IUIAutomationCacheRequest> one = tree::cache_request(automation, true, TreeScope_Element);
+        if (!one) return failure("internal", "cannot make a UIA cache request");
+        ComPtr<IUIAutomationElement> found;
+        if (front && GetAncestor(front, GA_ROOT) == hwnd) found = uia::focused(automation, p.pid, reads);
+        if (found && !(reads.ok(found->BuildUpdatedCache(one.Get(), &focus)) && focus)) focus.Reset();
         if (reads.timed_out) return uia::timeout();
+        if (focus) {
+            tree::Rules rules;
+            rules.window = window;
+            rules.focused = tree::key(focus.Get());
+            const std::vector<ComPtr<IUIAutomationElement>> none;
+            items = tree::gather(focus.Get(), {}, rules, &none);
+        }
+        if (!items.items.empty()) {
+            items.items[0].node.value.clear();
+            focused = 0;
+        }
+    } else {
+        tree::Read read;
+        Outcome walked = tree::walk(automation, hwnd, p.pid, window, true, false, request, read);
+        if (!walked.ok) return walked.code == "window_gone" ? unavailable() : walked;
+        items = std::move(read.items);
+        focus = read.focus;
+        skipped = read.skipped;
+        auto own = focus ? items.keys.find(tree::key(focus.Get())) : items.keys.end();
+        if (own != items.keys.end()) focused = own->second;
     }
-    Page page = next_page(automation, *walk, p, reads, request);
-    if (page.timed_out_first) return uia::timeout();
-    reasons.insert(reasons.end(), page.reasons.begin(), page.reasons.end());
+    tree::Text shown;
+    shown.value_scalars = kTextValueScalars;
+    tree::Walked lines = tree::outline(items, shown, p.focused_level ? 1 : kTextLines, max_scalars, {focused});
+    size_t focused_line = focused == tree::kNone ? tree::kNone : lines.line_of[focused];
+    json::Value selection = focused_line == tree::kNone
+                                ? json::null()
+                                : uia::selected_text(focus.Get(), uia::info(focus.Get()), reads);
+    std::vector<std::string> parts;
+    size_t used = 0;
+    for (const tree::Line& line : lines.lines) {
+        parts.push_back(line.text());
+        used += uia::scalars(parts.back()) + 1;
+    }
     bool cut = false;
-    std::string text = p.focused_level ? summary(page.focused, {}, p.max_scalars, cut)
-                                       : summary(page.focused, page.nodes, p.max_scalars, cut);
-    bool counted = false;
-    for (const std::string& reason : reasons) counted = counted || reason == "char_budget";
-    if ((cut || page.cut) && !counted) reasons.push_back("char_budget");
+    if (selection.type == json::Type::Str) {
+        const std::string head = "selected text: ", flat = tree::flat(selection.s);
+        used += uia::scalars(head);
+        std::string kept = used < max_scalars ? uia::first_scalars(flat, max_scalars - used) : std::string();
+        cut = kept.size() < flat.size();
+        if (used < max_scalars) parts.push_back(head + kept);
+    }
+    std::string text;
+    for (const std::string& part : parts) text += (text.empty() ? "" : "\n") + part;
     json::Value nodes = json::array();
-    for (const Node& n : page.nodes) {
+    for (size_t id = 0; id < lines.items.size(); ++id) {
+        const tree::Item& item = items.items[lines.items[id]];
+        const tree::Node& n = item.node;
+        const std::string& label = n.title.empty() ? n.description : n.title;
         json::Value v = json::object();
-        v.set("id", json::integer(n.id));
-        v.set("parent", json::integer(n.parent));
-        v.set("role", json::str(uia::role(n.type)));
-        v.set("native_role", json::str(uia::native_role(n.type)));
-        v.set("label", json_of(n.label ? n.label : n.description));
-        v.set("value", json_of(n.value));
-        v.set("selection", json::null());
-        v.set("bounds", n.bounds);
+        v.set("id", json::integer(static_cast<int64_t>(id)));
+        v.set("parent", json::integer(item.parent == tree::kNone ? -1 : static_cast<int64_t>(lines.line_of[item.parent])));
+        v.set("role", json::str(n.role));
+        v.set("native_role", json::str(uia::native_role(item.type)));
+        v.set("label", label.empty() ? json::null() : json::str(label));
+        v.set("value", n.value.empty() ? json::null() : json::str(uia::first_scalars(n.value, kTextValueScalars)));
+        v.set("selection", id == focused_line ? selection : json::null());
+        v.set("bounds", item.has_bounds ? uia::rect(item.bounds) : json::null());
         nodes.push(std::move(v));
     }
-    json::Value covered = coverage(scope, reasons, page.nodes.size(), uia::scalars(text));
-    covered.set("next_cursor", walk->complete() ? json::null() : json::str(walk->id));
-    if (!walk->complete()) {
-        g_walks.push_back(walk);
-        if (g_walks.size() > kKeptWalks) g_walks.pop_front();
-    }
-    return text_answer(walk->id, true, std::move(text), std::move(nodes), std::move(covered));
+    std::vector<std::string> reasons;
+    if (skipped) reasons.push_back("ax_time_slice");
+    if (lines.truncated || cut) reasons.push_back("char_budget");
+    json::Value covered = coverage(scope, skipped || lines.truncated || cut, reasons, lines.items.size(),
+                                   uia::scalars(text));
+    return text_answer(true, std::move(text), std::move(nodes), std::move(covered));
 }
 
 // ---- ax.window_tree
 
 constexpr size_t kTreeLines = limits::ax_window_tree_max_lines, kTreeScalars = limits::ax_window_tree_max_scalars,
                  kKeptTrees = 8;
-// After this much of the op's time the values are not asked for: the tree is answered truncated without them.
-constexpr ULONGLONG kTreeValuesBy = 1000;
 
 struct TreeVersion {
     std::string id, window;
@@ -571,7 +371,8 @@ json::Value tree_result(bool matched, std::string id, const char* mode, std::str
 
 // Kept as a new version; against previous when it is a kept version of window and this walk was not truncated, whose
 // unread lines a diff would give as removed.
-Outcome tree_answer(tree::Walked walked, const std::string& window, const std::optional<std::string>& previous) {
+Outcome tree_answer(tree::Walked walked, bool secure, const std::string& window,
+                    const std::optional<std::string>& previous) {
     std::string id = "t-" + std::to_string(++g_tree_ids);
     std::optional<std::vector<tree::Line>> old;
     for (const TreeVersion& version : g_trees) {
@@ -590,7 +391,7 @@ Outcome tree_answer(tree::Walked walked, const std::string& window, const std::o
     size_t count = walked.lines.size();
     g_trees.push_back({id, window, std::move(walked.lines)});
     if (g_trees.size() > kKeptTrees) g_trees.pop_front();
-    return success(tree_result(true, std::move(id), mode, std::move(joined), count, walked.truncated, walked.secure));
+    return success(tree_result(true, std::move(id), mode, std::move(joined), count, walked.truncated, secure));
 }
 
 struct TreeParams {
@@ -599,31 +400,18 @@ struct TreeParams {
     std::optional<std::string> previous;
 };
 
-// One window's controls as text lines, read with one subtree cache request (and one more for the text
-// controls' values); the text is not redacted (the main process does).
+// One window's lines through tree::walk, secure when it left out a password control; the text is not redacted (the
+// main process does).
 Outcome tree_read(IUIAutomation* automation, const TreeParams& p, const Request& request) {
-    ULONGLONG started = GetTickCount64();
-    Reads reads;
-    reads.pid = p.pid;
     HWND hwnd = p.bounds ? matching_window(p.pid, *p.bounds) : uia::front_window(p.pid);
     if (!hwnd) return success(tree_result(false, "t-" + std::to_string(++g_tree_ids), "full", "", 0, false, false));
-    ComPtr<IUIAutomationCacheRequest> cache = tree::cache_request(automation, false, TreeScope_Subtree);
-    if (!cache) return failure("internal", "cannot make a UIA cache request");
-    ComPtr<IUIAutomationElement> root;
-    if (!reads.ok(automation->ElementFromHandleBuildCache(hwnd, cache.Get(), &root)) || !root) {
-        if (reads.timed_out) return uia::timeout();
-        return failure("ax_unavailable", "the app does not answer UI Automation reads of its window");
-    }
-    if (!request.open) return failure("cancelled", "the request was answered before the values were read");
-    std::map<std::string, std::string> values;
-    bool unread = tree::has_text_controls(root.Get()) &&
-                  (GetTickCount64() - started > kTreeValuesBy ||
-                   !tree::read_values(automation, root.Get(), reads, values));
-    tree::Walked walked =
-        tree::render(tree::gather(root.Get(), values, tree::Rules()), tree::Text(), kTreeLines, kTreeScalars);
-    walked.truncated = walked.truncated || unread;
+    tree::Read read;
+    Outcome walked = tree::walk(automation, hwnd, p.pid, window_rect(hwnd), true, false, request, read);
+    if (!walked.ok) return walked.code == "window_gone" ? unavailable() : walked;
+    tree::Walked lines = tree::outline(read.items, tree::Text(), kTreeLines, kTreeScalars, {read.focused});
+    lines.truncated = lines.truncated || read.skipped;
     std::string window = std::to_string(p.pid) + ":" + std::to_string(reinterpret_cast<uintptr_t>(hwnd));
-    return tree_answer(std::move(walked), window, p.previous);
+    return tree_answer(std::move(lines), read.items.secure, window, p.previous);
 }
 
 // ---- browser.front_tab
@@ -826,11 +614,6 @@ Outcome ax_window_text(const json::Value& params) {
     if (uia::skipped(p.pid)) return uia::timeout();
     p.focused_level = params.get("level")->s == "focused";
     if (const json::Value* bounds = params.get("window_bounds")) p.bounds = rect_param(*bounds);
-    if (const json::Value* cursor = params.get("cursor")) p.cursor = cursor->s;
-    const json::Value* nodes = params.get("max_nodes");
-    const json::Value* chars = params.get("max_scalars");
-    p.max_nodes = nodes ? static_cast<size_t>(nodes->i) : kDefaultNodes;
-    p.max_scalars = chars ? static_cast<size_t>(chars->i) : p.focused_level ? kFocusedScalars : kWindowScalars;
     std::shared_ptr<Request> request = this_request();
     return uia::on_uia(uia::kTextMs, p.pid,
                        [p, request](IUIAutomation* automation) { return text_read(automation, p, *request); });
