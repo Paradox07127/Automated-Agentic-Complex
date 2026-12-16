@@ -67,8 +67,10 @@ def valid_report(body):
 
 
 def valid_receipt(body):
+    """{"request_id", "seq" of its feed event, "ok", "reason"?}"""
     return isinstance(body, dict) and isinstance(body.get("request_id"), str) \
-        and REQUEST_ID.fullmatch(body["request_id"]) is not None and isinstance(body.get("ok"), bool) \
+        and REQUEST_ID.fullmatch(body["request_id"]) is not None and type(body.get("seq")) is int \
+        and body["seq"] >= 1 and isinstance(body.get("ok"), bool) \
         and (body.get("reason") is None or isinstance(body["reason"], str) and len(body["reason"]) <= 200)
 
 
@@ -88,6 +90,7 @@ class Stations:
         self.scene = scene  # {"scene", "default", "stations"} of the report, or None
         self._revision += 1
         self.current = None  # {"station", "camera"} the shell last confirmed
+        self._applied = 0  # feed seq of the station event whose receipt took effect last; an older one comes too late
         self.situation = None  # the situation the last poll derived
         self._served = None  # the situation whose station was settled
         self._since = self.clock()  # when she last came to a station or settled where she was
@@ -170,8 +173,9 @@ class Stations:
             if sent is None:
                 return False
             revision, station, camera = sent
-            if revision != self._revision:
+            if revision != self._revision or body["seq"] < self._applied:
                 return True
+            self._applied = body["seq"]
             reason = body.get("reason")
             if body["ok"]:
                 self.current = {"station": station, "camera": camera}

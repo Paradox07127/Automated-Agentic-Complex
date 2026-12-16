@@ -128,9 +128,10 @@ const event = (data: unknown) => ({ event: 'station', id: '1', data: JSON.string
 
 test('a feed `station` event decodes; anything malformed is not one', () => {
   assert.deepEqual(feedStation(event({ seq: 3, request_id: RID, station: 'desk', camera: 'desk_wide' })),
-    { requestId: RID, station: 'desk', camera: 'desk_wide' });
-  assert.deepEqual(feedStation(event({ seq: 3, request_id: RID, station: 'desk' })), { requestId: RID, station: 'desk' });
+    { seq: 3, requestId: RID, station: 'desk', camera: 'desk_wide' });
+  assert.deepEqual(feedStation(event({ seq: 3, request_id: RID, station: 'desk' })), { seq: 3, requestId: RID, station: 'desk' });
   for (const data of [{ seq: 3, request_id: 'r', station: 'desk' }, { seq: 3, request_id: RID }, { seq: 3, request_id: RID, station: '' },
+    { request_id: RID, station: 'desk' }, { seq: 1.5, request_id: RID, station: 'desk' },
     { seq: 3, request_id: RID, station: 'desk', camera: 4 }, { seq: 3, request_id: RID, station: 'desk', extra: 1 }]) {
     assert.equal(feedStation(event(data)), null, JSON.stringify(data));
   }
@@ -152,8 +153,8 @@ test('a station event goes to sendStation and its result back to agentd', async 
   answer!({ ok: false, reason: 'unknown_station' });
   answer!({ ok: true });
   assert.ok(await until(5, () => r.log.length === 2));
-  assert.deepEqual(r.posted, [['/scene/receipts', { request_id: RID, ok: false, reason: 'unknown_station' }],
-    ['/scene/receipts', { request_id: RID, ok: true }]]);
+  assert.deepEqual(r.posted, [['/scene/receipts', { request_id: RID, seq: 3, ok: false, reason: 'unknown_station' }],
+    ['/scene/receipts', { request_id: RID, seq: 3, ok: true }]]);
   feed({ event: 'looks', id: '2', data: '{}' });
   assert.equal(asked.length, 1);
 });
@@ -163,5 +164,5 @@ test('a renderer that does not list stations gets nothing; agentd hears no_capab
   const feed = stationCommands({ link: { sendStation: (s) => { asked.push(s); return false; } }, post: r.post, log: r.logLine });
   feed(event({ seq: 4, request_id: RID, station: 'counter' }));
   assert.ok(await until(5, () => r.log.length === 1));
-  assert.deepEqual(r.posted, [['/scene/receipts', { request_id: RID, ok: false, reason: 'no_capability' }]]);
+  assert.deepEqual(r.posted, [['/scene/receipts', { request_id: RID, seq: 4, ok: false, reason: 'no_capability' }]]);
 });

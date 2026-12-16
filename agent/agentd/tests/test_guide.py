@@ -256,6 +256,32 @@ class GuideTest(unittest.TestCase):
         FakeTimer.made[-1].fn()
         self.assertEqual(self.shown(), [])
 
+    def test_a_linger_that_fires_as_the_next_place_goes_up_leaves_that_place_up(self):
+        self.guide.show("snap-1", "2")
+        self.guide.settle()
+        old = FakeTimer.made[-1]
+        clear = self.guide.clear
+
+        def late_clear(*args, **kwargs):  # the next place goes up once the old timer let go of the lock
+            self.guide.show("snap-1", "4")
+            return clear(*args, **kwargs)
+        self.guide.clear = late_clear
+        old.fn()
+        del self.guide.clear
+        self.assertEqual([(a["kind"], a["rect"]["y"]) for a in self.shown()], [("box", 60), ("box", 120), ("pointer", 120)])
+        FakeTimer.made[-1].fn()
+        self.assertEqual(self.shown(), [])
+
+    def test_a_turn_that_never_ends_takes_its_places_and_cues_down_after_the_longest_wait_for_the_user_and_a_linger(self):
+        self.guide.show("snap-1", "2")
+        self.guide.cue("s1", "snap-1", ["4"])
+        live = [t for t in FakeTimer.made if not t.cancelled]
+        self.assertEqual([t.seconds for t in live], [126.0])
+        live[0].fn()
+        self.assertEqual((self.shown(), self.changes[-1]), ([], None))
+        self.guide.reached("s1")
+        self.assertEqual(self.shown(), [])
+
     def test_a_turn_that_no_longer_owns_the_guide_neither_cues_settles_nor_clears(self):
         old, new = object(), object()
         self.guide.own(old)
@@ -268,7 +294,7 @@ class GuideTest(unittest.TestCase):
         self.guide.settle(old)
         self.guide.clear("cancelled", old)
         self.guide.reached("s2")
-        self.assertEqual(([a["rect"]["y"] for a in self.shown()], FakeTimer.made), ([90, 90], []))
+        self.assertEqual(([a["rect"]["y"] for a in self.shown()], [t.seconds for t in FakeTimer.made]), ([90, 90], [126.0]))
         self.guide.settle(new)
         self.assertEqual(FakeTimer.made[-1].seconds, 6.0)
         self.guide.clear("cancelled", new)

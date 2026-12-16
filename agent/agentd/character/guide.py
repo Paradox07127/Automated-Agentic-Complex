@@ -5,7 +5,7 @@ import logging
 import threading
 import time
 
-from tool_gateway.computer_use import ComputerUseError, observation_text
+from tool_gateway.computer_use import WAIT_MAX, ComputerUseError, observation_text
 from tool_gateway.desktop import revoke_session
 
 LOG = logging.getLogger(__name__)
@@ -17,6 +17,8 @@ PLACES = 6  # boxes up at once; past it the oldest goes
 DRAW_MS = 350
 LINGER = 6.0  # seconds all stays up after the turn ends, the last place shown since, or her arrival at it
 ON_WAY_HOLD = 15.0  # seconds from setting out a place she has not got to stays up at most: to stand up and walk, not forever
+# seconds the last place shown stays up while its turn has not ended: a step may wait that long for the user, then LINGER
+UNSETTLED_HOLD = WAIT_MAX + LINGER
 MAX_TEXT = 80  # characters of a box's text the shell takes
 ACT_WAIT = 1.5  # seconds an act waits for her to get to its place
 ACT_ON_WAY = 6.0  # once she set out for its place (stands up, walks), an act waits this long, then goes as if she were there
@@ -297,6 +299,8 @@ class Guide:
             self._places = (self._places + [place])[-PLACES:]
             if self._settled and not self._cues:
                 self._arm()
+            elif not self._settled:
+                self._arm(UNSETTLED_HOLD)
             self._send()
             self._change({"window_id": place["window_id"], "rect": dict(rect), "target": target,
                           **({"act": True} if arrival is not None else {})})
@@ -356,11 +360,12 @@ class Guide:
             if not self._cues:
                 self._arm()
 
-    def clear(self, reason, owner=None):
+    def clear(self, reason, owner=None, timer=None):
         """Her places go now, the cues still to play too, and the guide's session goes back to the shell; marks stay.
-        owner: the turn that ended; None, whichever (the user spoke, she hid, a cut)."""
+        owner: the turn that ended; None, whichever (the user spoke, she hid, a cut). timer: _expire's, which clears
+        only while it is still the current one."""
         with self._lock:
-            if owner is not None and owner is not self._owner:
+            if owner is not None and owner is not self._owner or timer is not None and timer is not self._timer:
                 return
             self._cues.clear()
             self._generation += 1
@@ -424,9 +429,9 @@ class Guide:
 
     def _expire(self, timer):
         """All goes, unless the pointed place is one she is on her way to: then it waits for her, up to ON_WAY_HOLD; or
-        a cue still waits to play: the last of them to reach the user starts LINGER again."""
+        the turn ended and a cue still waits to play: the last of them to reach the user starts LINGER again."""
         with self._lock:
-            if self._timer is not timer or self._cues:
+            if self._timer is not timer or self._settled and self._cues:
                 return
             held = self._held
             pointed = next(((p["window_id"], p["rect"]) for p in self._places if p["pointer"]), None)
@@ -434,7 +439,8 @@ class Guide:
             if left > 0:
                 self._arm(left)
                 return
-        self.clear("turn_end")
+            reason = "turn_end" if self._settled else "turn_unsettled"
+        self.clear(reason, timer=timer)
 
     def _send(self):
         """Under _lock: the whole list, the boxes oldest first, then the one pointer, then the marks oldest first."""

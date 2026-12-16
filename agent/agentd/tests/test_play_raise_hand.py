@@ -65,7 +65,8 @@ class PlayRaiseHandTest(unittest.TestCase):
             {"id": "cards", "cameras": ["main"], "when": list(when), "side": "left"}]}))
         status, body = self.server.stations.name("cards")
         self.assertEqual(status, 200)
-        self.assertTrue(self.server.stations.receipt({"request_id": body["request_id"], "ok": True}))
+        self.assertTrue(self.server.stations.receipt({"request_id": body["request_id"], "seq": self.server.feed.seq,
+                                                      "ok": True}))
 
     def raised(self):
         return [spec["action"]["id"] for spec in self.offered]

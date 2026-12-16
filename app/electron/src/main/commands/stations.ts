@@ -62,7 +62,8 @@ export function sceneReporter(o: SceneReporterOptions): { launched(room: Launche
   };
 }
 
-export interface FeedStation { requestId: string; station: string; camera?: string }
+/** seq: the feed event's, which agentd orders the receipts of one scene by. */
+export interface FeedStation { seq: number; requestId: string; station: string; camera?: string }
 
 const STATION_KEYS = ['seq', 'request_id', 'station', 'camera'];
 
@@ -79,7 +80,7 @@ export function feedStation(e: { event: string; data: string }): FeedStation | n
   const { seq, request_id: requestId, station, camera } = v;
   if (!Number.isInteger(seq) || typeof requestId !== 'string' || !/^[0-9a-f]{16}$/.test(requestId)
     || typeof station !== 'string' || station === '' || (camera !== undefined && (typeof camera !== 'string' || camera === ''))) return null;
-  return { requestId, station, ...(camera !== undefined && { camera: camera as string }) };
+  return { seq: seq as number, requestId, station, ...(camera !== undefined && { camera: camera as string }) };
 }
 
 export interface StationCommandOptions extends SceneReporterOptions {
@@ -93,7 +94,7 @@ export function stationCommands(o: StationCommandOptions): (e: StreamEvent) => v
     const c = feedStation(e);
     if (c === null) return;
     const answer = (r: CommandResult) => {
-      void o.post('/scene/receipts', { request_id: c.requestId, ok: r.ok, ...(r.ok ? {} : { reason: r.reason }) }).then(
+      void o.post('/scene/receipts', { request_id: c.requestId, seq: c.seq, ok: r.ok, ...(r.ok ? {} : { reason: r.reason }) }).then(
         ({ status }) => o.log(`FEED station request=${c.requestId} ok=${r.ok}${r.ok ? '' : ` reason=${r.reason}`} receipt=${status}`),
         (error: unknown) => o.log(`FEED station request=${c.requestId} failed: ${error instanceof Error ? error.message : String(error)}`));
     };

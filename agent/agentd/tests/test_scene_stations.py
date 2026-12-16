@@ -33,11 +33,14 @@ class Harness:
     def __init__(self, case, on=True):
         self.sent, self.traces, self.clock = [], [], Clock()
         self.on = on
-        self.stations = Stations(lambda data: self.sent.append(data), self.traces.append, clock=self.clock,
-                                 rng=random.Random(3), enabled=lambda: self.on)
+        # numbered as the feed numbers its events
+        self.stations = Stations(lambda data: self.sent.append({"seq": len(self.sent) + 1, **data}), self.traces.append,
+                                 clock=self.clock, rng=random.Random(3), enabled=lambda: self.on)
 
     def receipt(self, ok=True, reason=None, which=-1):
-        body = {"request_id": self.sent[which]["request_id"], "ok": ok, **({} if reason is None else {"reason": reason})}
+        sent = self.sent[which]
+        body = {"request_id": sent["request_id"], "seq": sent["seq"], "ok": ok,
+                **({} if reason is None else {"reason": reason})}
         return self.stations.receipt(body)
 
     def tick(self, level="routine", playing=False, after=0.0):
@@ -222,6 +225,29 @@ class NamedTest(unittest.TestCase):
         h.tick("speech", after=NAMED_HOLD)
         self.assertEqual([d["station"] for d in h.sent], ["desk", "shelf", "desk"])
 
+    def test_a_late_receipt_of_an_older_move_does_not_undo_a_newer_one(self):
+        h = self.h
+        for name in ("shelf", "sofa", "window"):
+            h.stations.name(name)
+        self.assertTrue(h.receipt(which=-1))
+        self.assertTrue(h.receipt(which=-2))
+        self.assertTrue(h.receipt(ok=False, reason="unsupported", which=-3))
+        self.assertEqual(h.stations.view()["current"], {"station": "window", "camera": None})
+        h.tick("speech", after=NAMED_HOLD)
+        self.assertEqual([d["station"] for d in h.sent], ["shelf", "sofa", "window", "desk"])
+
+    def test_a_new_scene_takes_receipts_from_its_own_moves_on(self):
+        h = self.h
+        h.stations.name("shelf")
+        h.stations.name("sofa")
+        self.assertTrue(h.receipt(which=-1))
+        h.stations.report(ROOM)
+        h.stations.name("window")
+        self.assertTrue(h.receipt(which=-3))
+        self.assertIsNone(h.stations.view()["current"], "the old scene's receipt is not this scene's")
+        self.assertTrue(h.receipt())
+        self.assertEqual(h.stations.view()["current"], {"station": "window", "camera": None})
+
     def test_unknown_ids_and_no_scene_are_refused(self):
         h = self.h
         self.assertEqual(h.stations.name("attic"), (404, {"error": "unknown_station"}))
@@ -275,6 +301,9 @@ class SceneRoutesTest(unittest.TestCase):
         self.assertEqual((event["event"], event["data"]["station"], event["data"]["camera"]),
                          ("station", "desk", "desk_close"))
         self.assertEqual(self.call("POST", "/scene/receipts", {"request_id": body["request_id"], "ok": True}),
+                         (400, {"error": "invalid_receipt"}), "a receipt without its event's seq")
+        self.assertEqual(self.call("POST", "/scene/receipts", {"request_id": body["request_id"],
+                                                               "seq": event["data"]["seq"], "ok": True}),
                          (200, {"applied": True}))
         self.assertEqual(self.call("GET", "/scene")[1]["current"], {"station": "desk", "camera": "desk_close"})
         self.assertEqual(self.call("POST", "/scene/receipts", {"request_id": "x"})[0], 400)
