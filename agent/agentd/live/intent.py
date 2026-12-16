@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import re
 from urllib.parse import urlencode, urlsplit
 
-from live.desktop import background_request, permits
+from live.desktop import background_request, permits, title_transfer
 from live.language import outside, read_only, wants_help
 
 _ALIASES = {
@@ -110,7 +110,7 @@ def classify(text):
         return "ask"
     if not permits(text):
         return "ask"
-    if background_request(text) or (
+    if title_transfer(text) or background_request(text) or (
             _ACTION.match(instruction) or re.search(r"(?:して|してください|てください|お願いします)[。！!]*$", text)):
         return "act"
     return "ask"

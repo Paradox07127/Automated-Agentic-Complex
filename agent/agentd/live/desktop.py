@@ -8,7 +8,7 @@ import unicodedata
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.geometry import contains, overlaps, projection
-from live.language import NAVIGATION, click_words, forbids_save, forbids_send, needs_save, outside, read_only
+from live.language import NAVIGATION, click_words, draft_name, forbids_save, forbids_send, needs_save, outside, read_only
 from tool_gateway.gateway import SessionKey
 
 _FIELDS = {"AXTextField", "AXTextArea", "AXComboBox"}
@@ -62,25 +62,36 @@ def permits(text):
                 (_POSITIVE.search(goal) or _RISK.search(goal) or background_request(text)))
 
 
+def title_transfer(goal):
+    """Recognize the two-window request even when its direction or destination is unsafe."""
+    words = outside(goal)
+    return bool(re.search(r"左|\bleft\b", words, re.I) and re.search(r"右|\bright\b", words, re.I)
+                and re.search(r"标题|タイトル|\btitle\b", words, re.I)
+                and re.search(r"填入|写入|复制|抄|填到|填进|输入|移入|転記|入力|コピー|"
+                              r"\b(?:copy|type|write|fill|put|insert|paste)\b", words, re.I))
+
+
 def copies_title(goal):
-    """The single supported two-window operation must name both sides and prohibit submission."""
-    goal = outside(goal)
-    return bool(goal and forbids_send(goal) and re.search(r"填入|写入|复制|抄|填到|填进|输入|移入|転記|入力|コピー|"
-                                                         r"\b(?:copy|type|write|fill|put|insert|paste)\b", goal, re.I)
-                and re.search(r"(?:左|\bleft\b)[^左右,，。]{0,32}(?:标题|タイトル|\btitle\b)|"
-                              r"\btitle\s+(?:of|from)\s+(?:the\s+)?left\b", goal, re.I)
-                and re.search(r"(?:右|\bright\b)[^左右,，。]{0,32}(?:草稿|下書き|\bdraft\b)|"
-                              r"\bdraft\s+(?:on|in)\s+(?:the\s+)?right\b", goal, re.I))
+    """Only an explicitly unsent draft, with the source title before the destination."""
+    if not title_transfer(goal) or not forbids_send(goal) or not draft_name(goal):
+        return False
+    words = outside(goal)
+    title = re.search(r"(?:左|\bleft\b)[^左右,，。]{0,32}(?:标题|タイトル|\btitle\b)|"
+                      r"\btitle\s+(?:of|from)\s+(?:the\s+)?left\b", words, re.I)
+    target = re.search(r"右|\bright\b", words, re.I)
+    return bool(title and target and title.end() <= target.start())
 
 
 def check_intent(command, goal):
     if not permits(goal) or background_request(goal):
         raise Refused("read_only")
+    if title_transfer(goal) and not copies_title(goal):
+        raise Refused("source")
     named_request = click_words(goal)
-    goal = outside(goal)
     op = command.op
-    if op in ("insert", "fill") and not _WRITE.search(goal):
+    if op in ("insert", "fill") and not _WRITE.search(outside(goal)) and not copies_title(goal):
         raise Refused("read_only")
+    goal = outside(goal)
     if op in ("click", "right", "double") and forbids_save(goal):
         # The only exception is an explicitly named navigation button, bound by AX.
         label = canonical(command.args[-1])
@@ -321,12 +332,18 @@ def window_title(view):
     return names[0] if len(names) == 1 else ""
 
 
-def draft_field(view):
-    fields = [c for c in controls(view) if c.role in ("AXTextField", "AXTextArea") and c.enabled and c.rect]
-    candidates = [c for c in fields if re.search(r"草稿|下書き|\bdraft\b", c.label, re.I)]
-    if len(candidates) != 1 or view.get("truncated"):
+def draft_field(view, goal):
+    name = canonical(draft_name(goal) or "")
+    aliases = {"草稿", "下書き", "draft"}
+    allowed = aliases if name in aliases else {name}
+    fields = [c for c in controls(view) if c.role in ("AXTextField", "AXTextArea")]
+    candidates = [c for c in fields if canonical(c.label) in allowed]
+    if not name or len(candidates) != 1 or view.get("truncated"):
         raise Refused("ambiguous")
-    return candidates[0]
+    field = candidates[0]
+    if not field.enabled or not field.rect or re.search(r"搜索|筛选|検索|\b(?:search|filter)\b", field.label, re.I):
+        raise Refused("source")
+    return field
 
 
 def same_selection(before, now):

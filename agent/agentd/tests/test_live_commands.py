@@ -476,8 +476,23 @@ class DesktopStream(unittest.TestCase):
     def test_no_local_transfer_on_reversed_or_quoted_instructions(self):
         from live.desktop import copies_title
         for request in ("把右窗标题填入左窗草稿，不要发送", "在草稿输入「把左窗标题填入右窗草稿」，不要发送",
-                        "把左窗标题填入右窗草稿后发送"):
+                        "把左窗标题填入右窗草稿后发送", "把右窗草稿抄到左窗标题，不发送", "把左窗标题填入右窗草稿搜索框，不发送"):
             self.assertFalse(copies_title(request))
+
+    def test_a_named_draft_is_not_a_search_or_a_different_draft_in_another_layout(self):
+        from live.desktop import Refused, draft_field
+        from live.intent import classify
+        for instruction, name in (("把左窗标题填入右侧窗口的「内部草稿」，不发送", "内部草稿"),
+                                  ("Copy the title of the left window into the right window QA draft, do not send", "QA draft"),
+                                  ("左のウィンドウのタイトルを右のウィンドウの「企画下書き」に転記して、送信しないで", "企画下書き")):
+            self.assertEqual(classify(instruction), "act")
+            def fields(*labels):
+                return dict(elements=[control(str(i), "AXTextField", 200-i*45) for i in range(len(labels))],
+                            tree="\n".join(f"{i} text field {text}" for i, text in enumerate(labels)))
+            self.assertEqual(draft_field(fields("客户草稿", "搜索草稿", name), instruction).id, "2")
+            for wrong in (fields("客户草稿"), fields("搜索草稿"), fields(name, name)):
+                with self.assertRaises(Refused):
+                    draft_field(wrong, instruction)
 
     def test_cross_window_draft_only_uses_the_twice_read_title_and_never_submits(self):
         self.live.stop()
@@ -510,6 +525,39 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual(changes, [dict(snapshot_id="right", action="set_value", element_id="1", text=self.state)])
         self.assertNotIn(self.state, str(self.provider.receipts))
         self.assertEqual(self.provider.texts, [], "this user-selected field transfer stays local")
+
+    def test_a_changed_source_or_nonempty_draft_never_receives_a_write_or_uses_a_model_guess(self):
+        self.live.stop()
+        self.session = self.live.start("desktop")[1]["session_id"]
+        left = dict(pid=74, window_id=211, bounds=dict(x=-1600, y=45, width=800, height=520))
+        self.live.frame(1, "dGVzdA==", 1000, 520, 123, dict(x=-1600, y=45, width=1600, height=520),
+                        1.0, 1, pid=88, screens=[BOUNDS, left["bounds"]], left=left, focus=BOUNDS,
+                        views=[dict(x=0, y=0, width=800, height=520), dict(x=800, y=0, width=200, height=130)])
+        seen = []
+        def read(method, params, **kw):
+            if method == "desktop_act":
+                self.dispatches.append(params)
+            if method != "desktop_observe":
+                return {}
+            if params["target"]["pid"] == 74:
+                seen.append(1)
+                title = "New" if case == "changed" and len(seen) > 1 else "Old"
+                return dict(mode="full", target=left, snapshot_id="a", elements=[control("0", "AXWindow", 0)],
+                            tree="0 window " + title, user_inputs=0)
+            return dict(mode="full", target=TARGET, snapshot_id="b", elements=[control("1", "AXTextField", 10)],
+                        tree="1 text field 内部草稿" + (", Value: existing" if case == "occupied" else ""), user_inputs=0)
+        self.client.call = read
+        for case, goal, reads in (("occupied", "把左窗标题填入右窗内部草稿，不要发送", 1),
+                                  ("changed", "把左窗标题填入右窗内部草稿，不要发送", 2),
+                                  ("reversed", "把右窗草稿写入左窗标题，不要发送", 0),
+                                  ("missing", "把左窗标题填入右窗客户草稿，不要发送", 0)):
+            self.events.clear()
+            seen.clear()
+            self.request(goal, "auto")
+            self.assertTrue(support.wait_for(lambda: any(e == "live.notice" and d["code"] == "ready" for e,d in self.events)))
+            self.assertEqual(len(seen), reads, case)
+            self.assertFalse(self.dispatches)
+            self.assertFalse(self.provider.texts)
 
     def test_changed_selection_without_a_key_event_cannot_be_overwritten(self):
         selection = iter(("old", "other"))

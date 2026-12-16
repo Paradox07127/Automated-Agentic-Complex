@@ -64,6 +64,26 @@ def click_words(text):
     return _NO_BOTH.sub("", _LITERAL.sub(replace, text or ""))
 
 
+_RIGHT = (r"(?:右(?:边|侧|側)?(?:的|の)?(?:窗口|窗|ウィンドウ)?(?:的|の)?(?:名为)?|"
+          r"\bright(?:[- ]hand)?\b(?:\s+(?:window|pane))?(?:\s+the)?)\s*")
+_DRAFT = r"(?:草稿|下書き|\bdraft\b)"
+_DRAFT_NAME = r"[\w .·-]{0,32}?" + _DRAFT
+
+
+def draft_name(text):
+    """Only a field label can come from quotes. Source, direction, verb and no-submit stay outside."""
+    def label(match):
+        value = match[0][1:-1].strip()
+        if re.search(_RIGHT + r"$", text[:match.start()], re.I) and re.fullmatch(_DRAFT_NAME, value, re.I):
+            return value
+        return " … "
+    words = _LITERAL.sub(label, text or "")
+    names = re.findall(_RIGHT + "(" + _DRAFT_NAME + r")(?=$|[\s,，.。！!、]|里|中|内|に|へ|を|不|别)", words, re.I)
+    names += re.findall(r"\b(?:to|into|in)\s+(?:the\s+)?(" + _DRAFT_NAME +
+                        r")\s+(?:on|in)\s+(?:the\s+)?right\b", words, re.I)
+    return names[0].strip() if len(names) == 1 else None
+
+
 def wants_help(text):
     return bool(_GUIDE.search(outside(text)))
 

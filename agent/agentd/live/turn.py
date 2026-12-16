@@ -13,7 +13,7 @@ from infra import plugins
 from infra.platform.launch import applications, launch
 from live import editor, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
-from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, copies_title, draft_field, explicit_result,
+from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, copies_title, title_transfer, draft_field, explicit_result,
                           edit_anchor, edit_changes, format_controls, format_requested, insertion_verified, mentioned, named, peak_target, resolve,
                           same_document_after_edit, same_edit, same_review, same_selection, switch_verified, toggle_verified, visible, window_title)
 from live.effects import Effects, save_key
@@ -361,19 +361,20 @@ class Turn:
         source = frame.get("left")
         if not source or not frame.get("focus") or self.sent:
             raise Refused("source")
-        previous = draft_field(self.desktop.view)
+        previous = draft_field(self.desktop.view, self.goal)
         left = Desktop(self.owner._controller(), source, self.current, read_only=True, journal=self.journal)
         try:
             left.acquire()
             title = window_title(left.view)
-            if not title or len(title) > 120 or any(c in title for c in ("\n", "\r", "…", "\x00")):
+            if left.view.get("truncated") or not title or len(title) > 120 or any(c in title for c in ("\n", "\r", "…", "\x00")):
                 raise Refused("source")
             if previous.value and previous.value != title:
                 raise Refused("source")
             current = self.desktop.observe()
-            if draft_field(current) != previous or not same_edit(self._initial, current):
+            if draft_field(current, self.goal) != previous or not same_edit(self._initial, current):
                 raise Refused("target_changed")
-            if title != window_title(left.observe()):
+            latest = left.observe()
+            if latest.get("truncated") or title != window_title(latest):
                 raise Refused("target_changed")
             self._record(receipt, source_verified=True)
             return Action({"action": "set_value", "element_id": previous.id, "text": title},
@@ -578,8 +579,8 @@ class Turn:
             if action.switch is not None:
                 return switch_verified(action, view)
             if copying:
-                field = draft_field(view)
-                return field.id == action.params["element_id"] and field.value == action.params["text"]
+                field = draft_field(view, self.goal)
+                return field.id == action.params["element_id"] and field.rect == action.rect and field.value == action.params["text"]
             if op == "insert":
                 return after.get("verified") is True or insertion_verified(old, view, action.params["text"])
             if op == "fill":
@@ -1121,6 +1122,8 @@ class Turn:
             if self.destination:
                 self._open()
                 return
+            if title_transfer(self.goal) and not copies_title(self.goal):
+                raise Refused("source")
             if background_request(self.goal):
                 self._handoff()
                 return
