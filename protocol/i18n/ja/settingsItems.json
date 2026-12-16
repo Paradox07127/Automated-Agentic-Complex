@@ -14,7 +14,7 @@
     "speech_expressions": "音声に合わせた表情",
     "touch_regions": "部位ごとのタッチ反応",
     "head_pat": "なでなで",
-    "cheek_pinch": "ほっぺつまみ（ほっぺを押したままドラッグ）",
+    "cheek_pinch": "ほっぺつまみ",
     "greet_on_resume": "スリープ・ロック解除時にあいさつ",
     "state_affects_behavior": "オペレーターの状態を行動に反映",
     "viewport": "行動範囲",

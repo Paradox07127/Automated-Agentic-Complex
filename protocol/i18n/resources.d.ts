@@ -8210,7 +8210,7 @@ export interface Resources {
       "speech_expressions": "语音同步表情",
       "touch_regions": "分区域触碰响应",
       "head_pat": "头部抚摸互动",
-      "cheek_pinch": "脸颊捏持互动（按住脸颊拖动）",
+      "cheek_pinch": "捏脸互动",
       "greet_on_resume": "唤醒或解锁时问候",
       "state_affects_behavior": "角色状态影响行为表现",
       "viewport": "活动范围",

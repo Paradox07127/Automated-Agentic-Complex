@@ -14,7 +14,7 @@
     "speech_expressions": "Expressions Synced with Voice",
     "touch_regions": "Per-Region Touch Responses",
     "head_pat": "Head Pat Interaction",
-    "cheek_pinch": "Cheek Pinch Interaction (Hold and Drag the Cheek)",
+    "cheek_pinch": "Pinch Her Cheek",
     "greet_on_resume": "Greet on Wake or Unlock",
     "state_affects_behavior": "Operator State Affects Behavior",
     "viewport": "Activity Area",
