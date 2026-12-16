@@ -57,7 +57,6 @@
     "frontWindow": "最前面のウィンドウ"
   },
   "desktop": {
-    "testMessage": "これはテストメッセージです",
     "nothingPending": "今は対応が必要なものはありません",
     "notReady": "デスクトップ表示の準備ができていません"
   },
@@ -110,7 +109,6 @@
     "lookUnavailable": "画面読み取りは使用できません（設定エラー）",
     "hookPreview": "変更内容をプレビュー",
     "hookInstall": "確定してインストール",
-    "cardsHidden": "デスクトップカードを表示できません。先にオペレーターを表示してください",
     "cameraUnavailable": "オペレーターが非表示か、視点移動に対応していません",
     "quickInputUnavailable": "クイック入力は使用できません（設定エラー）"
   },

@@ -219,13 +219,6 @@
     "approveDangerous": "Approve this risky action?\n\n{{summary}}",
     "allowWorkspaceWrite": "Let this task change files in the workspace?\n\n{{prompt}}",
     "reminder": "Reminder",
-    "testApproval": {
-      "tool": "Test Approval",
-      "summary": "Allow one demo action?",
-      "preview": "The test only updates this card.",
-      "approved": "Test Approved",
-      "denied": "Test Denied"
-    },
     "recovering": "Operator Recovering",
     "lookReceipt": "Read: {{title}}",
     "drop": "Handed to Operator",

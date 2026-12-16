@@ -219,13 +219,6 @@ export interface Resources {
       "approveDangerous": "批准这条危险操作？\n\n{{summary}}",
       "allowWorkspaceWrite": "允许这个任务改写工作区里的文件？\n\n{{prompt}}",
       "reminder": "提醒",
-      "testApproval": {
-        "tool": "测试审批",
-        "summary": "允许一次演示操作？",
-        "preview": "测试只更新这张卡片。",
-        "approved": "测试已批准",
-        "denied": "测试已拒绝"
-      },
       "recovering": "角色恢复中",
       "lookReceipt": "已识读：{{title}}",
       "drop": "拖给角色",
@@ -310,7 +303,6 @@ export interface Resources {
       "frontWindow": "前台窗口"
     },
     "desktop": {
-      "testMessage": "这是一条测试消息",
       "nothingPending": "现在没有要处理的",
       "notReady": "桌面悬浮层尚未就绪"
     },
@@ -363,7 +355,6 @@ export interface Resources {
       "lookUnavailable": "屏幕识读不可用（配置异常）",
       "hookPreview": "预览将修改的项",
       "hookInstall": "确认并执行安装",
-      "cardsHidden": "桌面卡片无法显示，请先显示角色",
       "cameraUnavailable": "角色未显示或当前角色不支持调整镜头",
       "quickInputUnavailable": "快速输入不可用（配置异常）"
     },
@@ -6801,7 +6792,6 @@ export interface Resources {
       "mute": "角色语音输出",
       "replyLang": "回复语言",
       "quiet_hours": "免打扰时段",
-      "testcard": "发送测试卡片",
       "k_ask": "允许角色通过提问卡向用户提问",
       "webAccess": "允许角色联网",
       "scope": "授权访问目录",
@@ -6907,7 +6897,6 @@ export interface Resources {
       "n_brief": "通知",
       "n_remind": "通知 提醒 闹钟",
       "sysnotify": "系统通知 全屏",
-      "testcard": "测试 通知卡",
       "k_ask": "提问 提问卡 澄清 补充信息",
       "webAccess": "联网 搜索 网页 读网页 web search fetch Brave Tavily Exa SearXNG 密钥",
       "scope": "资料范围 文件夹 授权 撤销授权",
@@ -7677,18 +7666,7 @@ export interface Resources {
       "notifications": "通知送达",
       "notifyAll": "各类通知",
       "notifyCell": "{{kind}}：{{level}}",
-      "sysnotifyDesc": "角色隐藏或前台应用全屏时改为通过系统通知中心送达",
-      "testcardDesc": "在桌面角色旁展示测试卡片，以校验位置与提示音效果",
-      "testApproval": {
-        "button": "测试审批卡",
-        "shown": "测试审批卡已显示在桌面角色旁",
-        "failed": "无法显示测试审批卡，请先确保角色已在桌面显示"
-      },
-      "testMessage": {
-        "button": "测试消息",
-        "shown": "测试消息已显示在桌面角色旁",
-        "failed": "无法显示测试消息，请先确保角色已在桌面显示"
-      }
+      "sysnotifyDesc": "角色隐藏或前台应用全屏时改为通过系统通知中心送达"
     },
     "hooks": {
       "steps": {

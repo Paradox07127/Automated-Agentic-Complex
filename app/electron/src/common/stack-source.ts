@@ -112,7 +112,6 @@ export const AVATAR_STAGE_TITLES: Readonly<Record<string, string>> = {
   get failed() { return i18n.t('appCommon:stack.stages.failed'); },
 };
 
-export const TEST_APPROVAL_ID = 'settings-test-approval';
 const AVATAR_LOADING_ID = 'avatar-loading';
 const COMPUTER_USE_ID = 'computer-use';
 /** ComputerUsePhase.title of the phases that show the computer use card. */
@@ -820,26 +819,6 @@ export class StackSource implements EventSource {
 
   entryOf(id: string): Readonly<Entry> | undefined { return this.entries.get(id); }
 
-  /** Exercises the real desktop approval card. Its decision is kept in this stack. */
-  showTestApproval(): boolean {
-    if (this.offline || this.options.avatarHidden() || this.options.frontFullscreen()) return false;
-    const now = this.clock();
-    const a: Approval = {
-      request_id: TEST_APPROVAL_ID, generation: now, display_session: null, source: 'agentd', session_id: null, tool_name: i18n.t('appCommon:stack.testApproval.tool'),
-      tool_summary: i18n.t('appCommon:stack.testApproval.summary'), kind: 'tool', content_preview: i18n.t('appCommon:stack.testApproval.preview'), cwd: null, danger_rule: null,
-      status: 'pending', dispatch: null, summary_truncated: false, dangerous: false, summary_length: null, options: ['allow', 'deny'],
-      session_scope: null, window_s: 55, seconds_left: 55,
-    };
-    if (!this.entries.has(TEST_APPROVAL_ID)) this.order.push(TEST_APPROVAL_ID);
-    const entry = this.entry({ kind: 'approval', approval: a, fetchedAt: now }, approvalCard(a, now), now, titleOf(a), 'native', String(now));
-    entry.until = now + 55_000;
-    this.entries.set(TEST_APPROVAL_ID, entry);
-    if (this.options.notify().modes.waiting === 'sound') this.options.playSound();
-    this.publish();
-    this.focusNow();
-    return true;
-  }
-
   /** P2 avatar loading: loading and recovering follow the host, failed waits for 重新启动 or 关闭, hidden takes it away. */
   setAvatarLoading(state: AvatarLoading): void {
     const id = AVATAR_LOADING_ID;
@@ -957,12 +936,6 @@ export class StackSource implements EventSource {
     this.entries.delete(id);
     this.order = this.order.filter((x) => x !== id);
     this.publish();
-  }
-
-  decideTestApproval(id: string, verdict: string): void {
-    const e = this.entries.get(id);
-    if (e) e.until = this.clock() + LINGER_MS;
-    this.settle(id, verdict === 'allow' ? 'approved' : 'denied', i18n.t(verdict === 'allow' ? 'appCommon:stack.testApproval.approved' : 'appCommon:stack.testApproval.denied'));
   }
 
   /** This panel's decision went through: the card shows `receipt` and goes to history once agentd drops it. */
@@ -1167,7 +1140,7 @@ export class StackDecisions {
     this.inFlight.add(id);
     try {
       const r = entry.record, kind = d.kind;
-      if (kind === 'approval' && r.kind === 'approval') await this.approve(id, r.approval, entry.part, d);
+      if (kind === 'approval' && r.kind === 'approval') await this.approve(id, r.approval, d);
       else if (kind === 'answer' && r.kind === 'question') await this.answer(id, r.question, d);
       else if (kind === 'cancel-question' && r.kind === 'question') {
         const expected = d.expected_version;
@@ -1190,7 +1163,7 @@ export class StackDecisions {
     }
   }
 
-  private async approve(id: string, a: Approval, part: Part, d: Json): Promise<void> {
+  private async approve(id: string, a: Approval, d: Json): Promise<void> {
     const verdict = d.verdict, generation = d.generation;
     if (typeof verdict !== 'string' || !['allow', 'allow_session', 'deny'].includes(verdict) || !a.options.includes(verdict)
       || !Number.isInteger(generation)) throw invalid('verdict and generation');
@@ -1203,7 +1176,6 @@ export class StackDecisions {
       if (modes.length > 0 && !modes.includes(mode)) throw invalid(`mode ${mode}`);
     }
     if (generation !== a.generation) throw new BridgeFailure('stale', 'generation_changed');
-    if (id === TEST_APPROVAL_ID && part === 'native') return this.source.decideTestApproval(id, verdict);
     const question = approvalQuestion(a, verdict, mode);
     if (question !== null) await this.gesture(question, a.dangerous && verdict !== 'deny');
     const body: Json = { decision: verdict, generation: a.generation };

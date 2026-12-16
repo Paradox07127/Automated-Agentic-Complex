@@ -217,13 +217,6 @@
     "approveDangerous": "批准这条危险操作？\n\n{{summary}}",
     "allowWorkspaceWrite": "允许这个任务改写工作区里的文件？\n\n{{prompt}}",
     "reminder": "提醒",
-    "testApproval": {
-      "tool": "测试审批",
-      "summary": "允许一次演示操作？",
-      "preview": "测试只更新这张卡片。",
-      "approved": "测试已批准",
-      "denied": "测试已拒绝"
-    },
     "recovering": "角色恢复中",
     "lookReceipt": "已识读：{{title}}",
     "drop": "拖给角色",

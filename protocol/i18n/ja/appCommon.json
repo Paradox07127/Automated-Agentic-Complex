@@ -217,13 +217,6 @@
     "approveDangerous": "この危険な操作を承認しますか？\n\n{{summary}}",
     "allowWorkspaceWrite": "このタスクにワークスペース内のファイルの書き換えを許可しますか？\n\n{{prompt}}",
     "reminder": "リマインダー",
-    "testApproval": {
-      "tool": "テスト承認",
-      "summary": "デモ操作を 1 回許可しますか？",
-      "preview": "テストではこのカードだけが更新されます。",
-      "approved": "テスト承認済み",
-      "denied": "テスト拒否済み"
-    },
     "recovering": "オペレーター復旧中",
     "lookReceipt": "読み取り済み：{{title}}",
     "drop": "オペレーターへ渡す",

@@ -378,18 +378,7 @@
     "notifications": "Notifications",
     "notifyAll": "Notification Types",
     "notifyCell": "{{kind}}: {{level}}",
-    "sysnotifyDesc": "Delivers through the system’s notification center while the Operator is hidden or the front app is full screen",
-    "testcardDesc": "Shows a test card beside the desktop Operator to check its position and sound",
-    "testApproval": {
-      "button": "Test Approval Card",
-      "shown": "A test approval card is showing beside the desktop Operator",
-      "failed": "Couldn’t show a test approval card. Make sure the Operator is on the desktop first"
-    },
-    "testMessage": {
-      "button": "Test Message",
-      "shown": "A test message is showing beside the desktop Operator",
-      "failed": "Couldn’t show a test message. Make sure the Operator is on the desktop first"
-    }
+    "sysnotifyDesc": "Delivers through the system’s notification center while the Operator is hidden or the front app is full screen"
   },
   "hooks": {
     "steps": {

@@ -374,18 +374,7 @@
     "notifications": "通知送达",
     "notifyAll": "各类通知",
     "notifyCell": "{{kind}}：{{level}}",
-    "sysnotifyDesc": "角色隐藏或前台应用全屏时改为通过系统通知中心送达",
-    "testcardDesc": "在桌面角色旁展示测试卡片，以校验位置与提示音效果",
-    "testApproval": {
-      "button": "测试审批卡",
-      "shown": "测试审批卡已显示在桌面角色旁",
-      "failed": "无法显示测试审批卡，请先确保角色已在桌面显示"
-    },
-    "testMessage": {
-      "button": "测试消息",
-      "shown": "测试消息已显示在桌面角色旁",
-      "failed": "无法显示测试消息，请先确保角色已在桌面显示"
-    }
+    "sysnotifyDesc": "角色隐藏或前台应用全屏时改为通过系统通知中心送达"
   },
   "hooks": {
     "steps": {

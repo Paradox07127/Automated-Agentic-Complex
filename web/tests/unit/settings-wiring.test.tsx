@@ -240,18 +240,16 @@ describe('native app actions', () => {
     expect(screen.getByTestId('toast').textContent).toBe('已删除所有本地数据');
   });
 
-  it('sends the test cards and opens the folders in a shell without avatar or revealInFinder', async () => {
+  it('opens the folders in a shell without avatar or revealInFinder', async () => {
     const caps = window.agenticComplex!.capabilities as { avatar: boolean; revealInFinder: boolean };
     caps.avatar = false;
     caps.revealInFinder = false;
     try {
       const action = vi.spyOn(window.agenticComplex!.app, 'action');
       render(<Harness d={d}><GeneralGroup /><DataSections /><AboutGroup /></Harness>);
-      await click(screen.getByRole('button', { name: '测试审批卡' }));
-      await click(screen.getByRole('button', { name: '测试消息' }));
       await click(within(document.getElementById('set-datadir')!).getByRole('button', { name: /打开/ }));
       await click(within(document.getElementById('set-logdir')!).getByRole('button', { name: /打开/ }));
-      expect(action.mock.calls.map((c) => c[0])).toEqual(['test_approval_card', 'test_announcement', 'open_data_folder', 'reveal_logs']);
+      expect(action.mock.calls.map((c) => c[0])).toEqual(['open_data_folder', 'reveal_logs']);
     } finally {
       caps.avatar = true;
       caps.revealInFinder = true;

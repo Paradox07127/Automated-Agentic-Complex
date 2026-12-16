@@ -102,7 +102,6 @@ const RAW: Raw[] = [
   ['n_brief', 'general', 'notifications', 'settingsItems:items.notify_brief'],
   ['n_remind', 'general', 'notifications', 'settingsItems:items.notify_reminder'],
   ['sysnotify', 'general', 'notifications', 'settingsItems:items.system_notifications'],
-  ['testcard', 'general', 'notifications'],
   ['k_ask', 'perm', 'act'],
   ['webAccess', 'perm', 'act'],
   ['plugins.computer_use', 'perm', 'act', 'plugins:computer_use'],
@@ -290,7 +289,7 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 };
 
 /** Troubleshooting tools, how the AI engine is wired up, and a feature no model is fitted for yet. Otherwise a row whose effect the user sees, hears or pays for is not one of them. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live']);
+export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];

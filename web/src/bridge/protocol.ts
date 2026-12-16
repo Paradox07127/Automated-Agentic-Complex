@@ -101,8 +101,6 @@ export type AppActionName =
   | 'reveal_logs'
   | 'open_config'
   | 'copy_diagnostics'
-  | 'test_approval_card'
-  | 'test_announcement'
   | 'quit'
   | 'check_updates';
 

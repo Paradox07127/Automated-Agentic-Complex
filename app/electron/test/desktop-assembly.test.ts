@@ -136,6 +136,22 @@ afterEach(() => {
   for (const done of [...open]) done();
 });
 
+/** A pending approval as agentd's `GET /approvals` lists it. */
+function pendingApproval(id: string): Record<string, unknown> {
+  return {
+    request_id: id, generation: 1, display_session: 'own:c07a1b2c3d4e', source: 'claude', session_id: 's-1', agent_id: null,
+    tool_name: 'Bash', tool_summary: 'rm -rf build', kind: 'tool', dispatch: null, summary_truncated: false, summary_length: 12,
+    content_preview: null, cwd: '/repo', dangerous: false, danger_rule: null, options: ['allow', 'deny'], session_scope: null,
+    status: 'pending', created_at: Date.now() / 1000, window_s: 55, seconds_left: 50,
+  };
+}
+
+/** agentd answering `GET /approvals` with `pending` as it is at each read, and every other request as the default 503. */
+function approvalsAgentd(pending: Record<string, unknown>[]): AgentdApi['text'] {
+  return async (method, path) => (method === 'GET' && path === '/approvals'
+    ? { status: 200, body: JSON.stringify({ approvals: pending }) } : { status: 503, body: '{}' });
+}
+
 test('--no-attention registers no 快速输入 hot key, at start or when it is saved; without it both register', () => {
   const quiet = setup(['--no-attention']);
   quiet.desktop.start();
@@ -174,7 +190,7 @@ test('the 快速输入 hot key and desktop-offsets.json follow the config.json t
 });
 
 test('pushState sends desktop.onState now; notice and openStack reach desktop.onCommand; openSessions opens the sessions page', async () => {
-  const h = setup(['--no-attention']);
+  const h = setup(['--no-attention'], { request: approvalsAgentd([pendingApproval('a1')]) });
   h.desktop.start();
   const states = h.watchState();
   h.desktop.pushState();
@@ -184,7 +200,7 @@ test('pushState sends desktop.onState now; notice and openStack reach desktop.on
   // 去处理 with no card says so in the bubble; with one the stack expands.
   assert.equal(await h.call('/bubble', 'desktop.action', ['openStack']), null);
   h.desktop.agentd(true);
-  assert.equal(h.desktop.testCard('approval'), true);
+  await h.desktop.source.refresh();
   assert.equal(await h.call('/bubble', 'desktop.action', ['openStack']), null);
   assert.deepEqual(commands, [{ kind: 'notice', text: '角色在忙，等这一轮做完' }, { kind: 'notice', text: '现在没有要处理的' },
     { kind: 'expandStack' }]);
@@ -397,10 +413,10 @@ const confirmCard = (h: { call: (route: string, op: string, args: unknown[]) => 
 };
 
 test('A hidden bubble that gets an approval presents first and shows at her stroke', async () => {
-  const h = setup(['--no-attention']);
+  const h = setup(['--no-attention'], { request: approvalsAgentd([pendingApproval('a1')]) });
   h.desktop.start();
   h.desktop.agentd(true);
-  assert.equal(h.desktop.testCard('approval'), true);
+  await h.desktop.source.refresh();
   confirmCard(h);
   const token = presented.at(-1)!;
   assert.deepEqual(h.calls, [`present ${token} right open`]);
@@ -410,20 +426,20 @@ test('A hidden bubble that gets an approval presents first and shows at her stro
   assert.deepEqual(h.calls, [`present ${token} right open`, 'show /bubble']);
   h.done();
   // Without the link's present the bubble shows as before.
-  const bare = setup(['--no-attention'], { present: false });
+  const bare = setup(['--no-attention'], { present: false, request: approvalsAgentd([pendingApproval('a1')]) });
   bare.desktop.start();
   bare.desktop.agentd(true);
-  assert.equal(bare.desktop.testCard('approval'), true);
+  await bare.desktop.source.refresh();
   confirmCard(bare);
   assert.deepEqual(bare.calls, ['show /bubble']);
   bare.done();
 });
 
 test('A bubble left with no approval closes her snap at the push', async () => {
-  const h = setup(['--no-attention']);
+  const h = setup(['--no-attention'], { request: approvalsAgentd([pendingApproval('a1')]) });
   h.desktop.start();
   h.desktop.agentd(true);
-  assert.equal(h.desktop.testCard('approval'), true);
+  await h.desktop.source.refresh();
   confirmCard(h);
   const token = presented.at(-1)!;
   h.desktop.stroke(token);
@@ -801,10 +817,11 @@ test('a hidden wheel or console window is used again for 10 minutes and destroye
   }
 });
 
-test('a push of cards the bubble already had does not load a reaped bubble again; a new card or one brought back does', (t) => {
+test('a push of cards the bubble already had does not load a reaped bubble again; a new card or one brought back does', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const kinds: string[] = [];
-  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind) });
+  const pending = [pendingApproval('a1')];
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), request: approvalsAgentd(pending) });
   const bubbles = () => kinds.filter((k) => k === 'bubble').length;
   try {
     h.desktop.start();
@@ -815,14 +832,15 @@ test('a push of cards the bubble already had does not load a reaped bubble again
     assert.equal(bubbles(), 1, 'nothing new to show');
     h.desktop.source.onPush(['a', 'b']);
     assert.equal(bubbles(), 2, 'a new card');
-    assert.equal(h.desktop.testCard('approval'), true);
+    await h.desktop.source.refresh();
     const id = (h.desktop.source.snapshot().cards[0] as { id: string }).id;
     h.call('/bubble', 'stack.collapse', [id]);
     t.mock.timers.tick(12_001);
     h.desktop.source.onPush([id]);
     assert.equal(bubbles(), 2, 'a card put away');
-    assert.equal(h.desktop.testCard('approval'), true);
-    assert.equal(bubbles(), 3, 'the card brought back');
+    pending.push(pendingApproval('a2'));
+    await h.desktop.source.refresh();
+    assert.equal(bubbles(), 3, 'a newer approval after one put away');
   } finally {
     h.done();
   }

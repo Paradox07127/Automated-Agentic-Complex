@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import type { PluginId } from '../../../shell/plugins';
 import { hotkeyText } from '../../../bridge/platformText';
-import { Btn, RadioDot, RadioDotGroup, Switch } from '../../../ui';
+import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { REPLY_LANGUAGE } from '../fields';
@@ -183,17 +183,6 @@ export function GeneralGroup() {
           desc={t('general.sysnotifyDesc')}
           control={<Switch checked={model.value('sysnotify') === true} label={labelOf('sysnotify')} disabled={ro} onChange={(on) => void sysNotify(on)} />}
         />
-        <SetRow
-          id="testcard"
-          title={labelOf('testcard')}
-          desc={t('general.testcardDesc')}
-          control={
-            <>
-              <Btn onClick={() => void testCard('test_approval_card', 'testApproval')}>{t('general.testApproval.button')}</Btn>
-              <Btn onClick={() => void testCard('test_announcement', 'testMessage')}>{t('general.testMessage.button')}</Btn>
-            </>
-          }
-        />
       </SetSection>
     </>
   );
@@ -207,14 +196,5 @@ export function GeneralGroup() {
       return model.notify({ message: t('act.perm.cantAsk', { name: labelOf('sysnotify') }), severity: 'warning' });
     }
     await recheckPerms('notifications');
-  }
-  async function testCard(action: 'test_approval_card' | 'test_announcement', what: 'testApproval' | 'testMessage') {
-    try {
-      await bridge.app.action(action);
-      model.notify({ message: t(`general.${what}.shown`) });
-    } catch (e) {
-      const detail = (e as { detail?: string } | null)?.detail;
-      model.notify({ message: detail || t(`general.${what}.failed`), severity: 'warning' });
-    }
   }
 }

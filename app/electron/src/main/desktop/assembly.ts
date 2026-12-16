@@ -359,12 +359,6 @@ export class DesktopAssembly {
     else this.source.stop();
   }
 
-  /** `app.action`'s `test_approval_card` and `test_announcement`; the sample goes through the 简短消息 mode like any brief. */
-  testCard(kind: 'approval' | 'announcement'): boolean {
-    if (kind === 'approval') return this.source.showTestApproval();
-    return this.source.announce(JSON.stringify({ seq: -Date.now(), level: 'P2', kind: 'settings_test', headline: i18n.t('appMain:desktop.testMessage') }));
-  }
-
   stop(): void {
     this.started = this.presenceWanted = false;
     this.stopOutsideClicks?.();

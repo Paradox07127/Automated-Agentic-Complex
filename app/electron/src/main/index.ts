@@ -1257,7 +1257,6 @@ function opsContext(surface: Surface): OpsContext {
       set: (on) => app.setLoginItemSettings(windowsLauncher ? { path: windowsLauncher, openAtLogin: on } : { openAtLogin: on }),
     },
     desktopShortcut: windowsLauncher && !explicitConfig ? (on) => windowsDesktopShortcut(windowsLauncher, on) : undefined,
-    testCard: desktop && ((kind) => desktop!.testCard(kind)),
     uiLanguage: uiLanguageNow,
     saved: {
       fps: () => { hostLink?.fpsSettingsChanged(); },

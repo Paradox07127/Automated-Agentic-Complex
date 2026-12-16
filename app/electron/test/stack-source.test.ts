@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ComputerUseActivity } from '../src/common/computer-control.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
-import { type Notify, StackDecisions, StackSource, TEST_APPROVAL_ID } from '../src/common/stack-source.ts';
+import { type Notify, StackDecisions, StackSource } from '../src/common/stack-source.ts';
 
 type Json = Record<string, unknown>;
 
@@ -318,19 +318,6 @@ test('with a feed that had nothing live at start, an approval the feed brings is
   } finally {
     h.source.stop();
   }
-});
-
-test('the settings test approval shows and settles locally', async () => {
-  const h = new Harness();
-  await h.source.refresh();
-  const decisions = new StackDecisions(h.source, h.transport.request, async () => true, () => null, () => h.now);
-  assert.equal(h.source.showTestApproval(), true);
-  const card = h.card(TEST_APPROVAL_ID)!;
-  const item = card.item as Json;
-  assert.equal(item.title, '测试审批: 允许一次演示操作？');
-  await decisions.decide(TEST_APPROVAL_ID, { kind: 'approval', verdict: 'allow', generation: item.generation });
-  assert.equal(h.card(TEST_APPROVAL_ID)!.receipt, '测试已批准');
-  assert.equal(h.transport.calls.filter((c) => c.method === 'POST').length, 0);
 });
 
 test('allow sends the decision with the card generation and settles the card', async () => {

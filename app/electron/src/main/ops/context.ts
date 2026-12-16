@@ -150,8 +150,6 @@ export interface OpsContext {
   /** The system login item; null on an instance that must not touch it. */
   loginItem: { enabled(): boolean | null; set(on: boolean): void };
   desktopShortcut?: (enabled?: boolean) => boolean;
-  /** `app.action`'s desktop test cards; false when the desktop cannot show one; absent without the desktop panels. */
-  testCard?: ((kind: 'approval' | 'announcement') => boolean) | null;
   /** A saved setting the running shell takes at once (`fpsSettingsSaved`, `hotkeySaved`, `touchSettingsSaved`,
    *  `renderLiveSaved`: renderer/saved.ts; `appearance`: the 外观 rows onto the main window; `weather`: renderer/weather.ts;
    *  `language`: 界面语言 onto the menus and every page); absent without one. */

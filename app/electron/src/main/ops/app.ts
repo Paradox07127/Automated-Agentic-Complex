@@ -15,7 +15,7 @@ import { watch } from './events.ts';
 import { clearGuideSeen } from './guide.ts';
 
 const ACTIONS = new Set(['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder', 'open_config',
-  'test_approval_card', 'test_announcement', 'quit', 'check_updates']);
+  'quit', 'check_updates']);
 
 const readText = (path: string) => {
   try {
@@ -128,13 +128,6 @@ export function appOps(ctx: OpsContext): Ops {
             errorLineCounts(readTail(logPath(support, 'companion'), 256 * 1024), readTail(logPath(support, 'agentd'), 256 * 1024))));
           return null;
         }
-        case 'test_approval_card':
-        case 'test_announcement':
-          if (!ctx.testCard) throw new BridgeFailure('not_implemented', name);
-          if (!ctx.testCard(name === 'test_approval_card' ? 'approval' : 'announcement')) {
-            throw new BridgeFailure('failed', i18n.t('appMain:app.cardsHidden'));
-          }
-          return null;
         case 'quit':
           if (!ctx.quit) throw new BridgeFailure('not_implemented', name);
           ctx.quit();

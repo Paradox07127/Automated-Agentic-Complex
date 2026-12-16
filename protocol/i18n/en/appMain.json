@@ -57,7 +57,6 @@
     "frontWindow": "Front window"
   },
   "desktop": {
-    "testMessage": "This is a test message",
     "nothingPending": "Nothing to handle right now",
     "notReady": "The desktop overlays aren’t ready yet"
   },
@@ -110,7 +109,6 @@
     "lookUnavailable": "Read My Screen is unavailable (config error)",
     "hookPreview": "Preview Changes",
     "hookInstall": "Confirm and Install",
-    "cardsHidden": "Desktop cards can’t be shown; show the Operator first",
     "cameraUnavailable": "The Operator is hidden or doesn’t support Adjust View",
     "quickInputUnavailable": "Quick Input is unavailable (config error)"
   },

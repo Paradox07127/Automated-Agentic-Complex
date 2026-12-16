@@ -57,7 +57,6 @@
     "frontWindow": "前台窗口"
   },
   "desktop": {
-    "testMessage": "这是一条测试消息",
     "nothingPending": "现在没有要处理的",
     "notReady": "桌面悬浮层尚未就绪"
   },
@@ -110,7 +109,6 @@
     "lookUnavailable": "屏幕识读不可用（配置异常）",
     "hookPreview": "预览将修改的项",
     "hookInstall": "确认并执行安装",
-    "cardsHidden": "桌面卡片无法显示，请先显示角色",
     "cameraUnavailable": "角色未显示或当前角色不支持调整镜头",
     "quickInputUnavailable": "快速输入不可用（配置异常）"
   },
