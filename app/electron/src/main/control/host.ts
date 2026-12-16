@@ -4,11 +4,12 @@
 import { i18n } from '../../common/i18n.ts';
 import type { BlacklistRules } from '../../common/attention.ts';
 import {
-  ACTIONS, actEffect, actParams, appRefusal, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
-  computerUseState, type ControlEnabled, ControlError, type ControlRequest, type ControlResponse, ControlSnapshots, type ControlTarget,
+  ACTIONS, actEffect, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
+  computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
+  controlScreen, ControlSnapshots, type ControlTarget,
   decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, helperFailure, initialActivity, MESSAGES,
   observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, safeText, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
-  SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, titleRefusal, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
+  SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
 import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
@@ -252,28 +253,37 @@ export class ControlHost {
   private async statusTargets(raw: Record<string, unknown>): Promise<Record<string, unknown>[]> {
     const pid = requestedInteger(raw, 'pid', PID_MAX), bundle = typeof raw.bundle_id === 'string' ? raw.bundle_id : null;
     if (pid === null && bundle === null) throw new ControlError('target_required', 'targetRequired');
-    const ownPids = this.ports.ownPids();
     let app;
     try {
-      app = chooseApp(decodeApps(await this.call('apps.running', {})), pid, bundle, ownPids);
+      app = chooseApp(decodeApps(await this.call('apps.running', {})), pid, bundle, this.ports.ownPids());
     } catch (e) {
       if (e instanceof ControlError && e.code === 'target_ambiguous') throw new ControlError('target_ambiguous', 'targetAmbiguous');
       throw e;
     }
-    const refusal = appRefusal(app, this.ports.blacklist(), ownPids);
+    const { secureInput, state } = await this.readState();
+    const refusal = controlRefusal(app, undefined, secureInput, state);
     if (refusal) throw refusal;
     const windows = decodeWindows(await this.call('windows.list', { pid: app.pid, layer0_only: true, include_titles: true }));
-    return windows.filter((w) => w.pid === app.pid && titleRefusal(app, w.title, this.ports.blacklist(), ownPids) === null).slice(0, 32)
+    return windows.filter((w) => w.pid === app.pid && controlRefusal(app, w.title, secureInput, state) === null).slice(0, 32)
       .map((w) => ({ window_id: w.windowId, pid: app.pid, bundle_id: app.appId, bounds: w.bounds }));
   }
 
+  /** What controlRefusal judges besides the window, now. */
+  private async readState(signal?: AbortSignal): Promise<{ secureInput: boolean; state: ControlReadState }> {
+    const screen = controlScreen(await this.ports.helper.request('attention.sample', { signals_only: true, include_media: false }, signal));
+    throwIfAborted(signal);
+    // observedTree redacts control's text whatever redact_sensitive says; this host is not given that setting.
+    return { secureInput: screen.secureInput, state: { purpose: 'control', rules: this.ports.blacklist(), ownPids: this.ports.ownPids(),
+      readPlugin: this.ports.enabled().read, screenOff: screen.locked, redact: true } };
+  }
+
   /** The one running app and its one visible window the request names, or why not. Every
-   *  observe, act and verify passes the title rules here. */
+   *  observe, act and verify passes controlRefusal here. */
   private async resolve(raw: Record<string, unknown>, signal: AbortSignal): Promise<{ target: ControlTarget }> {
     const pid = requestedInteger(raw, 'pid', PID_MAX), bundle = typeof raw.bundle_id === 'string' ? raw.bundle_id : null;
-    const ownPids = this.ports.ownPids();
-    const app = chooseApp(decodeApps(await this.call('apps.running', {}, signal)), pid, bundle, ownPids);
-    const refusal = appRefusal(app, this.ports.blacklist(), ownPids);
+    const app = chooseApp(decodeApps(await this.call('apps.running', {}, signal)), pid, bundle, this.ports.ownPids());
+    const { secureInput, state } = await this.readState(signal);
+    const refusal = controlRefusal(app, undefined, secureInput, state);
     if (refusal) throw refusal;
     // Layer 0 only: system permission, login and password dialogs sit above it and are never a target.
     const windows = decodeWindows(await this.call('windows.list', { pid: app.pid, layer0_only: true, include_titles: true }, signal))
@@ -282,7 +292,7 @@ export class ControlHost {
     const candidates = windows.filter((w) => requested === null || w.windowId === requested);
     if (candidates.length !== 1) throw new ControlError('target_ambiguous', 'windowAmbiguous');
     const w = candidates[0];
-    const titled = titleRefusal(app, w.title, this.ports.blacklist(), ownPids);
+    const titled = controlRefusal(app, w.title, secureInput, state);
     if (titled) throw titled;
     this.names.set(app.pid, app.name);
     return { target: { bundleId: app.appId, pid: app.pid, windowId: w.windowId, launchedAt: app.launchedAt, frame: w.bounds } };

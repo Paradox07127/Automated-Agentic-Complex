@@ -318,6 +318,7 @@
     "appExcluded": "このアプリは除外されています",
     "titleUnreadable": "ウィンドウタイトルを読めないため、タイトルの除外ルールを確認できません",
     "titleExcluded": "このウィンドウタイトルは除外されています",
+    "screenLocked": "画面がロックされているため、ウィンドウの読み取りと操作を控えます",
     "invalidRequest": "リクエストにセッションまたはメソッドがありません",
     "unknownMethod": "不明なデスクトップツールです",
     "targetRequired": "アプリを bundle_id か pid で指定してください",

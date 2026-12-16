@@ -564,6 +564,7 @@ export interface Resources {
       "appExcluded": "此应用已被排除",
       "titleUnreadable": "读不到窗口标题，无法核对标题排除规则",
       "titleExcluded": "此窗口标题被排除",
+      "screenLocked": "屏幕已锁定，暂不读取或操作窗口",
       "invalidRequest": "请求缺少会话或方法",
       "unknownMethod": "未知的桌面工具",
       "targetRequired": "请指定应用bundle_id或pid",

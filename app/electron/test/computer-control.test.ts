@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import spec from '../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
-import { EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
+import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import {
-  ACTIONS, actParams, appRefusal, chooseApp, computerUseState, ControlError, ControlSnapshots, type ControlTarget, decodeApps, decodeRequest,
-  errorResponse, helperFailure, initialActivity, observedElements, observedTree, okResponse, requestedInteger, type RunningApp, sameFrame,
-  KEYS, MODIFIERS, POINT_ACTIONS, sameTarget, scrollDelta, SNAPSHOT, titleRefusal, validSession,
+  ACTIONS, actParams, chooseApp, computerUseState, ControlError, type ControlReadState, controlRefusal, controlScreen, ControlSnapshots,
+  type ControlTarget, decodeApps, decodeRequest, errorResponse, helperFailure, initialActivity, observedElements, observedTree, okResponse,
+  requestedInteger, type RunningApp, sameFrame, KEYS, MODIFIERS, POINT_ACTIONS, sameTarget, scrollDelta, SNAPSHOT, validSession,
 } from '../src/common/computer-control.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -172,8 +172,29 @@ test('chooseApp: exactly one running app, never this shell, never one without a 
   assert.equal(code(() => chooseApp(APPS, 702, 'com.apple.Notes', [50])), 'target_ambiguous');
 });
 
+const readState = (rules: BlacklistRules, ownPids: number[], over: Partial<ControlReadState> = {}): ControlReadState =>
+  ({ purpose: 'control', rules, ownPids, readPlugin: true, screenOff: false, redact: true, ...over });
+/** controlRefusal before a window is chosen, and for a window's title. */
+const appRefusal = (app: RunningApp, rules: BlacklistRules, ownPids: number[]) => controlRefusal(app, undefined, false, readState(rules, ownPids));
+const titleRefusal = (app: RunningApp, title: string | null, rules: BlacklistRules, ownPids: number[]) =>
+  controlRefusal(app, title, false, readState(rules, ownPids));
+
+test('controlRefusal: the plug-ins off, secure input and a locked screen, with or without a window chosen', () => {
+  const app = APPS.find((a) => a.pid === 702)!;
+  for (const title of [undefined, 'notes.txt']) {
+    assert.equal(controlRefusal(app, title, false, readState(NO_RULES, [], { readPlugin: false }))?.message,
+      '屏幕识读和电脑操作都没有打开：请在「设置 › 功能」中打开其中一项');
+    assert.equal(controlRefusal(app, title, true, readState(NO_RULES, []))?.code, 'secure_input');
+    assert.equal(controlRefusal(app, title, false, readState(NO_RULES, [], { screenOff: true }))?.code, 'screen_locked');
+    assert.equal(controlRefusal(app, title, false, readState(NO_RULES, [])), null);
+  }
+  assert.deepEqual(controlScreen({ ok: true, result: { locked: true, secure_input: false } }), { secureInput: false, locked: true });
+  assert.deepEqual(controlScreen({ ok: false, error: { code: 'timeout' } }), { secureInput: true, locked: false });
+});
+
 test('appRefusal and titleRefusal: browsers, the blacklisted app and the blacklisted or unreadable window title', () => {
   const app = (pid: number) => APPS.find((a) => a.pid === pid)!;
+  assert.equal(appRefusal(app(702), parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }), [])?.message, '此应用已被排除');
   assert.equal(appRefusal(app(900), NO_RULES, [])?.code, 'browser_driver_required');
   for (const appId of ['com.vivaldi.Vivaldi', 'com.operasoftware.Opera', 'org.chromium.Chromium', 'vivaldi.exe']) {
     assert.equal(appRefusal({ ...app(702), name: 'Browser', appId }, NO_RULES, [])?.code, 'browser_driver_required', appId);

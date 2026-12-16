@@ -200,6 +200,7 @@ test('computer control: each published state reaches the stack card and computer
         if (op === 'control.listen') return ok({ endpoint: params.endpoint });
         if (op === 'input.watch') return ok({ watching: params.enabled === true });
         if (op === 'permissions.status') return ok({ accessibility: 'granted', screenRecording: 'granted' });
+        if (op === 'attention.sample') return ok({ ts: 0, front: null, locked: false, secure_input: false });
         if (op === 'control.respond') {
           respond.push(params);
           return ok({ sent: true });

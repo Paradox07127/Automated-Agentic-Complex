@@ -1,9 +1,11 @@
 // Computer control's rules: what the plug-ins allow, the snapshots an act may point at, the socket
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
-import { type BlacklistRules, hides, isBrowser, type Rect, redactText } from './attention.ts';
+import { type Rect, redactText } from './attention.ts';
+import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
 import { asObject } from './json.ts';
+import type { HelperAnswer } from './push-to-talk.ts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
 export const PERMISSIONS: readonly ControlPermission[] = ['observation', 'text', 'image', 'control'];
@@ -394,23 +396,27 @@ export function chooseApp(apps: readonly RunningApp[], pid: number | null, bundl
   return found[0];
 }
 
-/** The refusals of an app: browsers, then the blacklist by app. */
-export function appRefusal(app: RunningApp, rules: BlacklistRules, ownPids: readonly number[]): ControlError | null {
-  if (isBrowser(app.appId)) return new ControlError('browser_driver_required', 'browserUnsupported');
-  if (hides(rules, { app: app.name, bundleId: app.appId, pid: app.pid, windowId: null, title: null, urlHost: null }, ownPids)) {
-    return new ControlError('blacklisted', 'appExcluded');
-  }
-  return null;
+/** What control's reads are judged by besides the window: capture-rules' ReadState for `control`. */
+export type ControlReadState = Extract<ReadState, { purpose: 'control' }>;
+
+/** The screen as `attention.sample` gives it; a helper that does not answer counts as secure input. */
+export function controlScreen(r: HelperAnswer): { secureInput: boolean; locked: boolean } {
+  return { secureInput: !r.ok || r.result.secure_input === true, locked: r.ok && r.result.locked === true };
 }
 
-/** The refusal by window title. `title` is the window's CG title, null when it cannot be read (no
- *  Screen Recording): while any title rule exists such a window is refused, since the AX observation would still read it. */
-export function titleRefusal(app: RunningApp, title: string | null, rules: BlacklistRules, ownPids: readonly number[]): ControlError | null {
-  if (title === null) {
-    return rules.titles.length > 0 ? new ControlError('blacklisted', 'titleUnreadable') : null;
+/** readGate for reading `app`'s window titled `title`, as the refusal agentd is given. `title` is the window's CG title,
+ *  null when it cannot be read (no Screen Recording): while any title rule exists such a window is refused, since the AX
+ *  observation would still read it. `title` undefined: no window is chosen yet; `hides` reads an empty title as it reads
+ *  none, so only the app's rules hold. */
+export function controlRefusal(app: RunningApp, title: string | null | undefined, secureInput: boolean, s: ControlReadState): ControlError | null {
+  const window = { app: app.name, bundleId: app.appId, pid: app.pid, windowId: null, title: title === undefined ? '' : title, urlHost: null };
+  // Browsers are refused before their private state would matter.
+  switch (readGate({ window, incognito: false, secureInput }, s).refusal) {
+    case null: return null;
+    case 'disabled': return new ControlError('disabled', 'readOff');
+    case 'browser_driver_required': return new ControlError('browser_driver_required', 'browserUnsupported');
+    case 'secure_input': return new ControlError('secure_input', 'secureInput');
+    case 'screen_off': return new ControlError('screen_locked', 'screenLocked');
+    default: return new ControlError('blacklisted', title === undefined ? 'appExcluded' : title === null ? 'titleUnreadable' : 'titleExcluded');
   }
-  if (hides(rules, { app: app.name, bundleId: app.appId, pid: app.pid, windowId: null, title, urlHost: null }, ownPids)) {
-    return new ControlError('blacklisted', 'titleExcluded');
-  }
-  return null;
 }

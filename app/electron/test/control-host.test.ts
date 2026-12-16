@@ -82,6 +82,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     'permissions.status': ok({ accessibility: 'granted', screenRecording: 'granted', microphone: 'denied', automation: 'notDetermined',
       inputMonitoring: 'granted' }),
     'input.watch': (p) => ok({ watching: p.enabled === true }),
+    'attention.sample': ok({ ts: 0, front: null, locked: false, secure_input: false }),
     'control.observe': (p) => {
       observed += 1;
       const text = p.include_text === true;
@@ -686,6 +687,22 @@ test('a password field is neither filled nor read, and secure input stops readin
     assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).error?.code, 'secure_input');
     h.helper['control.observe'] = err('secure_input');
     assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'secure_input');
+  } finally { h.cleanup(); }
+});
+
+test('the shell refuses to read or act while secure input is on or the screen is locked, whatever the helper would do', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe();
+    h.helper['attention.sample'] = ok({ ts: 0, front: null, locked: false, secure_input: true });
+    assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'secure_input');
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'secure_input');
+    h.helper['attention.sample'] = err('timeout');
+    assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'secure_input', 'an unanswered sample counts as secure input');
+    h.helper['attention.sample'] = ok({ ts: 0, front: null, locked: true, secure_input: false });
+    const locked = await h.ask('desktop_observe', TARGET);
+    assert.deepEqual(locked.error, { code: 'screen_locked', message: '屏幕已锁定，暂不读取或操作窗口', retryable: false });
+    assert.deepEqual([h.sent('control.observe').length, h.sent('control.act').length], [1, 0]);
   } finally { h.cleanup(); }
 });
 

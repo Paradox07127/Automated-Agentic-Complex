@@ -202,6 +202,18 @@ test('an action recorded before the pause and still queued is posted after it', 
   assert.deepEqual(t.records().map((r) => [r.kind, r.keys]), [['window', null], ['shortcut', 'command+s'], ['window', null]]);
 });
 
+test('a tree read due while the screen is asleep is not made; the action goes without a tree', async () => {
+  const t = setup();
+  await t.start();
+  await t.run(5000);
+  const reads = t.ops('ax.window_tree').length;
+  t.act('click');
+  t.show(sample({ asleep: true }));
+  await t.run(6000);
+  assert.equal(t.ops('ax.window_tree').length, reads);
+  assert.deepEqual(t.records().map((r) => [r.kind, r.tree?.mode ?? null]), [['window', 'full'], ['click', null]]);
+});
+
 test('a new front window is one window record with the full tree, every key sent', async () => {
   const t = setup();
   await t.start();

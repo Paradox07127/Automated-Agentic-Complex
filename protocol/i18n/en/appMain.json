@@ -319,6 +319,7 @@
     "appExcluded": "This app is excluded",
     "titleUnreadable": "Cannot read the window title to check the title exclusions",
     "titleExcluded": "This window title is excluded",
+    "screenLocked": "The screen is locked; windows are not read or acted on",
     "invalidRequest": "The request has no session or method",
     "unknownMethod": "Unknown desktop tool",
     "targetRequired": "Name the app by bundle_id or pid",

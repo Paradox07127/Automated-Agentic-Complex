@@ -1,5 +1,6 @@
-// The window and node rules every capture path shares: the activity recorder (activity.ts) and the screen context capture (screen-context.ts).
-import { type AttentionWindow, type BlacklistRules, hides } from './attention.ts';
+// The window and node rules every capture path shares: the activity recorder (activity.ts) and the screen context capture (screen-context.ts),
+// and `readGate`, the one judgement of every read of a window's text.
+import { type AttentionWindow, type BlacklistRules, hides, isBrowser } from './attention.ts';
 
 /** `incognito` null is a browser window whose incognito state and URL host couldn't be read. */
 export interface CaptureWindow { window: AttentionWindow; incognito: boolean | null; secureInput: boolean }
@@ -16,6 +17,41 @@ export function captureBlockReason(w: CaptureWindow, rules: BlacklistRules, ownP
   if (w.incognito === null) return 'browser_unknown';
   if (w.secureInput) return 'secure_input';
   return null;
+}
+
+/** Who reads a window's text: `perception` (ax.window_text) and `timeline` (ax.window_tree) read in the background on
+ *  their own; `control` (control.observe) reads for the guide and computer operation. */
+export type ReadPurpose = 'perception' | 'timeline' | 'control';
+
+/** What a read is judged by. A background read needs share_window_text and observation not paused. Control needs the
+ *  screen_reading or computer_use plug-in, whose turning on is the consent, and agentd decides whether a pause holds it. */
+export type ReadState = {
+  rules: BlacklistRules;
+  ownPids: readonly number[];
+  /** The screen is locked or asleep. */
+  screenOff: boolean;
+  /** config.json's redact_sensitive. */
+  redact: boolean;
+} & ({ purpose: 'perception' | 'timeline'; shareWindowText: boolean; paused: boolean } | { purpose: 'control'; readPlugin: boolean });
+
+export type ReadRefusal = BlockReason | 'browser_driver_required' | 'window_text_off' | 'paused' | 'screen_off' | 'disabled';
+
+/** Whether `w`'s text may be read for `s.purpose`: the refusal, null when it may, and whether the text read is
+ *  redacted. The helpers leave password controls out of every read; `isSecureNode` drops what they missed. */
+export function readGate(w: CaptureWindow, s: ReadState): { refusal: ReadRefusal | null; redact: boolean } {
+  return { refusal: readRefusal(w, s), redact: s.redact };
+}
+
+function readRefusal(w: CaptureWindow, s: ReadState): ReadRefusal | null {
+  if (s.purpose === 'control') {
+    if (!s.readPlugin) return 'disabled';
+    if (isBrowser(w.window.bundleId)) return 'browser_driver_required';
+  } else {
+    if (!s.shareWindowText) return 'window_text_off';
+    if (s.paused) return 'paused';
+  }
+  if (s.screenOff) return 'screen_off';
+  return captureBlockReason(w, s.rules, s.ownPids);
 }
 
 const PASSWORD_ROLES = new Set(['AXSecureTextField', 'IsPassword']);

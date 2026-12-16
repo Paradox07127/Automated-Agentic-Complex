@@ -3,7 +3,7 @@
 // tree and the actions with what changed in it, while agentd runs and plugins.screen_awareness and share_actions are on.
 import { type ActivityEvent, captureWindow } from '../../common/activity.ts';
 import type { AttentionSample, AttentionWindow, BlacklistRules, Rect } from '../../common/attention.ts';
-import { type CaptureWindow, captureBlockReason } from '../../common/capture-rules.ts';
+import { type CaptureWindow, captureBlockReason, readGate, type ReadRefusal } from '../../common/capture-rules.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import {
   filterRecord, type TimelineKind, type TimelinePolicy, TimelineQueue, type TimelineRecord, type TimelineTree, toTarget,
@@ -50,10 +50,10 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const sameShown = (a: Shown | null, b: Shown | null): boolean => a === b || (a !== null && b !== null && a.pid === b.pid
   && a.windowId === b.windowId && a.title === b.title && a.urlHost === b.urlHost && a.incognito === b.incognito);
 
-/** `s` shows `w` in front, down to the title and URL host its record is filtered on, unlocked and without secure input. */
-function shows(s: AttentionSample | null, w: CaptureWindow): boolean {
+/** `s` shows `w` in front, down to the title and URL host its record is filtered on. */
+function shows(s: AttentionSample | null, w: CaptureWindow): s is AttentionSample {
   const f = s?.front;
-  return !!s && !!f && !s.locked && !s.secureInput && f.pid === w.window.pid && f.windowId === w.window.windowId
+  return !!s && !!f && f.pid === w.window.pid && f.windowId === w.window.windowId
     && f.title === w.window.title && f.urlHost === w.window.urlHost && s.frontIncognito === w.incognito;
 }
 
@@ -137,13 +137,16 @@ export class TimelineRecorder {
   update(sample: AttentionSample): void {
     this.latestSample = sample;
     const reading = this.inflight.at(-1);
-    if (reading && (!shows(sample, reading.window) || !sameRect(sample.frontBounds, this.readBounds))) this.readClean = false;
+    if (reading && (!shows(sample, reading.window) || this.treeRefusal(sample, reading.window) !== null
+      || !sameRect(sample.frontBounds, this.readBounds))) {
+      this.readClean = false;
+    }
     const held = this.held;
     if (reading && held && sample.ts >= held.after) {
       const batch = this.inflight;
       this.held = null;
       this.inflight = [];
-      this.carry(batch, this.readClean && this.ports.policy().allowWindowText ? held.reply : null, held.windowRead);
+      this.carry(batch, this.readClean ? held.reply : null, held.windowRead);
       this.next(false);
     }
     const early = this.early;
@@ -223,6 +226,13 @@ export class TimelineRecorder {
     return { window: f, incognito: s.frontIncognito, secureInput: s.secureInput };
   }
 
+  /** readGate for the tree of `w`, which `s` shows in front; the tree's text is redacted by filterRecord. */
+  private treeRefusal(s: AttentionSample, w: CaptureWindow): ReadRefusal | null {
+    const policy = this.ports.policy();
+    return readGate({ ...w, secureInput: s.secureInput }, { purpose: 'timeline', rules: this.ports.blacklist(), ownPids: this.ports.ownPids(),
+      shareWindowText: policy.allowWindowText, paused: this.ports.intakePaused(), screenOff: s.locked || s.asleep, redact: policy.redact }).refusal;
+  }
+
   private setActions(on: boolean): void {
     this.actions = on;
     this.actionsFailed = false;
@@ -278,7 +288,8 @@ export class TimelineRecorder {
     if (batch.length === 0) return;
     this.windowPending = null;
     let retry = false;
-    if (!this.ports.policy().allowWindowText || !shows(s, batch.at(-1)!.window)) {
+    const last = batch.at(-1)!.window;
+    if (!shows(s, last) || this.treeRefusal(s, last) !== null) {
       this.carry(batch, null, windowRead !== null);
     } else {
       this.reading = true;

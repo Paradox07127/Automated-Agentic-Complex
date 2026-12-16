@@ -527,6 +527,19 @@ test('look_window: every refusal is reported so agentd can ask for an image', as
   }
 });
 
+test('look_window and text requests: while the last beat is locked or asleep nothing is read; look_window reports permission_denied', async () => {
+  for (const over of [{ locked: true }, { asleep: true }]) {
+    const s = await running({ policy: WINDOW_TEXT });
+    await s.beat(sample(over));
+    s.requests.length = s.posts.length = s.logs.length = 0;
+    await s.request('text', 77, 'look_window');
+    await s.request('text', 640, 'judge', 'r2');
+    assert.ok(!s.ops().includes('ax.window_text'), JSON.stringify(over));
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'permission_denied' }]);
+    assert.ok(s.logs.includes('CAPTURE request_blocked id=r2 reason=screen_off'), JSON.stringify(s.logs));
+  }
+});
+
 // ---- the window's text area
 
 const node = (id: number, parent: number, bounds: number[] | null, label: string | null = null, value: string | null = null) =>
