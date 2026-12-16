@@ -101,6 +101,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['mask', 'privacy', 'redact_sensitive'],
   ['login', 'about', 'launch_at_login'],
   ['update', 'about', 'auto_update_check'], ['updateChannel', 'about', 'update_channel'],
+  ['liveAppearance', 'services', 'live_appearance'],
   ['liveModel', 'services', 'live_provider'],
   ['voiceProvider', 'services', 'voice_provider'], ['gsvVariant', 'services', 'gsv_variant'],
   ['appTheme', 'display', 'app_theme'], ['winBg', 'display', 'window_background'], ['glassAlpha', 'display', 'window_glass_alpha'],

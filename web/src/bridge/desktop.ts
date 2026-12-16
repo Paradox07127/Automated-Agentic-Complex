@@ -31,6 +31,15 @@ export interface GlassRect {
   h: number;
 }
 
+export interface PageTypography {
+  family: 'sans' | 'serif' | 'mono';
+  size: number;
+  weight: number;
+  ink: string;
+  paper: string;
+  layout: 'inline' | 'aside' | 'card';
+}
+
 export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand' | 'note' | 'sketch';
 
 /** One of her annotations over another app's window, in page px (top left of the page). */
@@ -43,6 +52,7 @@ export interface PageAnnotation {
   points?: { x: number; y: number }[];
   fading?: boolean;
   breaks?: number[];
+  typography?: PageTypography;
   angles?: [number, number];
   /** label always; the other kinds may have one. */
   text?: string;

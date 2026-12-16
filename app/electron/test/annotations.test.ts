@@ -8,6 +8,20 @@ import { handleAnnotations } from '../src/main/wiring.ts';
 const rect = { x: 10, y: 20, width: 100, height: 40 };
 const win = (id: number, x: number, y: number) => ({ id, pid: 1, layer: 0, alpha: 1, bounds: { x, y, w: 800, h: 600 } });
 
+test('page typography survives window placement and DPI scaling without arbitrary styles', () => {
+  const typography = { family: 'mono', size: 15, weight: 600, ink: '#abcd90', paper: '#121212', layout: 'inline' };
+  const note = { id: 'memo', kind: 'note', text: 'Verify', window_id: 9, rect, typography };
+  const { annotations, invalid } = parseAnnotations({ annotations: [note,
+    { ...note, id: 'bad', typography: { ...typography, paper: 'url(x)' } },
+    { ...note, id: 'action', kind: 'ring' }] });
+  assert.equal(invalid, 2);
+  const { placed } = placeAnnotations(annotations, [win(9, 100, 200)]);
+  const page = pageAnnotation(placed[0]!, { helperY: appKitY, mainHeight: 900, fromC3: b => b,
+    visible: { x: 0, y: 0, w: 1600, h: 900 }, scale: 2 });
+  assert.deepEqual(page.typography, typography);
+  assert.equal(page.rect.x, 55);
+});
+
 test('an invalid annotation is dropped whole and counted; the rest keep their order', () => {
   const body = { annotations: [
     { id: 'a1', kind: 'box', rect },

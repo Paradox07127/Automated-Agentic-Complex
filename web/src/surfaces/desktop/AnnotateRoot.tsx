@@ -469,6 +469,22 @@ function Shape({ a, calm }: { a: PageAnnotation; calm: boolean }) {
   }
 }
 
+// Keep page colors when legible. Contrast is checked against the actual opaque fill, never the desktop behind it.
+function readableInk(ink: string, paper: string) {
+  const luminance = (hex: string) => {
+    const linear = (i: number) => {
+      const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5) + 0.05;
+  };
+  const fg = luminance(ink), bg = luminance(paper);
+  if (Math.max(fg, bg) / Math.min(fg, bg) >= 4.5) return ink;
+  return bg / 0.05 >= 1.05 / bg ? 'black' : 'white';
+}
+
+const pageFonts = { sans: 'system-ui, sans-serif', serif: 'ui-serif, serif', mono: 'ui-monospace, monospace' };
+
 /** The text pill beside the annotation, shown once its line is drawn; a label in ink has a short stroke under it. */
 function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; ink?: string; pointer: Point | null }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -480,11 +496,24 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
   // An ink loop lies wider round its control than a plain line: the label goes beside the loop.
   const room = ink !== undefined && (a.kind === 'box' || a.kind === 'ring') ? INK_PAD + inkWidth(a.rect) * 2 + 4 : 0;
   const r = { x: a.rect.x - room, y: a.rect.y - room, width: a.rect.width + 2 * room, height: a.rect.height + 2 * room };
-  const at = a.kind === 'hand' ? { left: clamp(r.x, 0, window.innerWidth - size.w), top: clamp(r.y, 0, window.innerHeight - size.h) }
+  const at = a.kind === 'hand' || a.typography?.layout === 'inline' ? { left: clamp(r.x, 0, window.innerWidth - size.w), top: clamp(r.y, 0, window.innerHeight - size.h) }
     : labelPosition(r, size.w, size.h);
   const style = { ...at, '--draw-ms': `${a.kind === 'label' ? 0 : a.drawMs}ms` } as CSSProperties;
-  const inked = ink !== undefined && (a.kind === 'label' || a.kind === 'hand');
+  const inked = !a.typography && ink !== undefined && (a.kind === 'label' || a.kind === 'hand');
   const under = useMemo(() => (inked ? inkUnderline(size.w, size.h, seeded(a.id)) : []), [inked, a.id, size.w, size.h]);
+  if (a.typography) {
+    const { family, size: fontSize, weight: fontWeight, ink: foreground, paper, layout } = a.typography;
+    const [heading, ...lines] = a.text!.split(/\r?\n/);
+    const over = pointer && within({ x: at.left, y: at.top, width: size.w, height: size.h }, pointer, HOVER_PAD);
+    return (
+      <span ref={ref} className={styles.pageText} data-kind={a.kind} data-layout={layout}
+        style={{ ...at, fontSize, fontWeight, fontFamily: pageFonts[family], backgroundColor: paper,
+          color: readableInk(foreground, paper) }}>
+        {a.kind === 'note' && lines.length > 0 ? <><strong>{heading}</strong>{lines.join('\n')}</> : a.text}
+        {over && <CloseMark id={a.id} />}
+      </span>
+    );
+  }
   if (a.kind === 'note') {
     const [title, ...body] = a.text!.split(/\r?\n/);
     const over = pointer && within({ x: at.left, y: at.top, width: size.w, height: size.h }, pointer, HOVER_PAD);
@@ -545,7 +574,7 @@ export function AnnotateRoot() {
 
   const list = state.annotations, ink = state.style?.stroke === 'ink' ? state.style.color : undefined;
   // The one drawn last is on top.
-  const hovered = pointer ? list.findLast((a) => !a.fading && a.kind !== 'note' && within(a.rect, pointer, HOVER_PAD)) : undefined;
+  const hovered = pointer ? list.findLast((a) => !a.fading && !a.typography && a.kind !== 'note' && within(a.rect, pointer, HOVER_PAD)) : undefined;
   const corner = hovered && {
     left: clamp(hovered.rect.x + hovered.rect.width, CLOSE_HALF, window.innerWidth - CLOSE_HALF),
     top: clamp(hovered.rect.y, CLOSE_HALF, window.innerHeight - CLOSE_HALF),
@@ -558,7 +587,7 @@ export function AnnotateRoot() {
         </svg>
       )}
       <svg className={ink === undefined ? styles.layer : `${styles.layer} ${styles.ink}`} aria-hidden="true">
-        {list.filter(a => a.kind !== 'highlight' && a.kind !== 'note').map((a) => (
+        {list.filter(a => !a.typography && a.kind !== 'highlight' && a.kind !== 'note').map((a) => (
           <g key={`${a.id}:${a.kind}`} data-kind={a.kind} className={a.fading && !calm ? styles.vanish : undefined}>
             {a.points || a.angles ? <Pen a={a} color={ink} calm={calm} /> :
               ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} />}

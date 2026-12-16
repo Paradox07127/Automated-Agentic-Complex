@@ -65,7 +65,9 @@ class LiveSessions:
     the language she speaks. voice() -> the relay to voice a reply on, None to show it only."""
 
     def __init__(self, guide, publish, enabled, paused, provider, language, voice, clock=time.monotonic,
-                 api_key=lambda: "", character=lambda: "", controller=lambda: None, wake_voice=lambda: None):
+                 api_key=lambda: "", character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
+                 appearance=lambda: "game"):
+        self._appearance = appearance
         self._wake_voice = wake_voice
         self.enabled = enabled
         self._api_key, self._character = api_key, character
@@ -173,12 +175,14 @@ class LiveSessions:
                 prompt += f" You are the user's desktop companion {character}."
             try:
                 timings = Timings()
-                session = open_session(name, Config(prompt, side, language, key, timings))
+                page_text = self._appearance() == "page"
+                session = open_session(name, Config(prompt, side, language, key, timings, page_text=page_text))
             except ProviderError as error:
                 LOG.info("live session not opened: %s", error.code)
                 return (409 if error.code in ("no_model", "missing_api_key") else 502), {"error": error.code}
             live = _Live(session, Reactor(self._voice, self._guide, self._publish, language, self._clock,
-                                          lambda key: self._dismissed(live, key)), self._clock(), scope, fps, video, timings, name)
+                                          lambda key: self._dismissed(live, key), page_text=page_text),
+                         self._clock(), scope, fps, video, timings, name)
             with self._lock:
                 if self._opening is not ticket:
                     session.close()

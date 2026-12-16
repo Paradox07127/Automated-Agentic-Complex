@@ -43,6 +43,23 @@ function mount(state: AnnotateOverlayState = ALL) {
 const kind = (c: HTMLElement, k: string) => c.querySelector(`[data-kind="${k}"]`);
 
 describe('AnnotateRoot', () => {
+  it('renders page text without the brush, protects contrast and dismisses only the hovered entry', () => {
+    const typography = { family: 'mono', size: 16, weight: 500, ink: '#d5dfeb', paper: '#121923', layout: 'inline' } as const;
+    const { container, calls } = mount({ style: { stroke: 'ink', color: '#101010' }, annotations: [
+      { id: 'memo', kind: 'label', rect, typography, text: 'Q3 - Q2', drawMs: 300 },
+      { id: 'light', kind: 'note', rect: { ...rect, y: 300 }, typography: { ...typography, paper: '#eeeeee' }, text: '复核', drawMs: 300 },
+    ] });
+    const label = screen.getByText('Q3 - Q2');
+    expect(label.style.fontFamily).toContain('monospace');
+    expect(label.style.fontSize).toBe('16px');
+    expect(label.style.color).toBe('rgb(213, 223, 235)');
+    expect(screen.getByText('复核').style.color).toBe('black');
+    expect(container.querySelector('[data-underline]')).toBeNull();
+    fireEvent.mouseMove(window, { clientX: rect.x, clientY: rect.y });
+    fireEvent.click(screen.getByRole('button', { name: '关闭标注' }));
+    expect(calls.dismiss).toHaveBeenCalledWith('memo');
+  });
+
   it('keeps a multi-line note beside a corner target and treats its title and body as text', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(310);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(130);

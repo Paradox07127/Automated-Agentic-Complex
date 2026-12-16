@@ -5,7 +5,7 @@ import math
 import secrets
 import threading
 
-from live.commands import SHAPES
+from live.commands import PAGE_LAYOUTS, SHAPES
 from live.geometry import contains, projection
 from live.provider import Mark
 from voice.clauses import MIN_CLAUSE, ClauseSplitter
@@ -19,7 +19,8 @@ class Reactor:
     marks go up on, owned by this reactor. publish(event, data): the feed's. language: she speaks it, as the splitter
     cuts clauses. dismissed(mark_id): the user closed one of her marks."""
 
-    def __init__(self, voice, guide, publish, language, clock, dismissed):
+    def __init__(self, voice, guide, publish, language, clock, dismissed, *, page_text=False):
+        self._page_text = page_text
         self._voice, self._guide, self._publish, self._clock = voice, guide, publish, clock
         self._dismissed = dismissed
         self._language = language if language in MIN_CLAUSE else "zh"
@@ -180,10 +181,12 @@ class Reactor:
             mark = Mark(a[0], op, bounds(points), seq, points=points)
         elif op == "arrow":
             mark = Mark(a[0], op, box(max(0, a[3] - 1), max(0, a[4] - 1), 2, 2), seq, start={"x": a[1], "y": a[2]})
+        elif op in PAGE_LAYOUTS:
+            mark = Mark(a[0], "note", box(a[1], a[2], 1, 1), seq, a[3], typography=(*a[4:], op))
         else:
             mark = Mark(a[0], op, box(*a[1:5]), seq, a[5] if len(a) == 6 else None)
         self._discard_mark(mark.id)
-        if with_speech and op in SHAPES and self._voice() is not None:
+        if with_speech and mark.shape in SHAPES and self._voice() is not None:
             self._pending[mark.id] = (mark, frame)
             return True
         return self.mark(mark, frame, gesture=op if op in ("look", "walk", "unit") else None)
@@ -253,10 +256,17 @@ class Reactor:
             duration = min(2000, max(1, round(1000 * length / mark.speed)))
         elif mark.speed:
             duration = min(2000, max(1, round(100000 / mark.speed)))
+        # The session owns the style. A model cannot opt into page formatting in game mode.
+        typography = None
+        if self._page_text and mark.shape in ("note", "label"):
+            family, size, weight, ink, paper, layout = mark.typography or (
+                "sans", 14, 400, "#242424", "#FFFFFF", "card")
+            typography = dict(family=family, size=size, weight=weight, ink=ink, paper=paper, layout=layout)
         self._guide.mark(self, mark.id, mark.shape, window_id,
                          {"x": left, "y": top, "width": right - left, "height": bottom - top}, mark.text, start,
                          closed=lambda: self._dismissed(mark.id), target=target,
-                         points=points, angles=mark.angles, duration=duration, gesture=gesture or "live", breaks=mark.breaks)
+                         points=points, angles=mark.angles, duration=duration, gesture=gesture or "live", breaks=mark.breaks,
+                         typography=typography)
         return True
 
     def unmark(self, key):

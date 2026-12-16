@@ -6,6 +6,15 @@ import { placementToCss } from './desktop-layout.ts';
 import type { Point, Rect } from './placement.ts';
 import type { RawWindow } from './surfaces.ts';
 
+export interface PageTypography {
+  family: 'sans' | 'serif' | 'mono';
+  size: number;
+  weight: number;
+  ink: string;
+  paper: string;
+  layout: 'inline' | 'aside' | 'card';
+}
+
 export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand' | 'note' | 'sketch';
 
 /** `rect` and `from` are in global points (top-left origin, y down, as `windows.list` bounds), or inside the window
@@ -19,6 +28,7 @@ export interface Annotation {
   points?: Point[];
   fading?: boolean;
   breaks?: number[];
+  typography?: PageTypography;
   angles?: [number, number];
   text?: string;
   window_id?: number;
@@ -41,6 +51,7 @@ export interface PageAnnotation {
   points?: Point[];
   fading?: boolean;
   breaks?: number[];
+  typography?: PageTypography;
   angles?: [number, number];
   text?: string;
   drawMs: number;
@@ -58,11 +69,24 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const absent = (v: unknown) => v === undefined || v === null;
 
+function readTypography(value: unknown): PageTypography | null {
+  if (!isObject(value)) return null;
+  const { family, size, weight, ink, paper, layout } = value;
+  const color = (s: unknown): s is string => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
+  if ((family !== 'sans' && family !== 'mono' && family !== 'serif') ||
+      (layout !== 'inline' && layout !== 'aside' && layout !== 'card') ||
+      !finite(size) || !Number.isInteger(size) || size < 12 || size > 28 ||
+      !finite(weight) || ![400, 500, 600, 700].includes(weight) || !color(ink) || !color(paper)) return null;
+  return { family, size, weight, ink, paper, layout };
+}
+
 function readOne(v: unknown): Annotation | null {
   if (!isObject(v)) return null;
   const { id, kind, rect: r, from: f, text, window_id: windowId, draw_ms: drawMs } = v;
   if (typeof id !== 'string' || id.length === 0 || id.length > MAX_ID || typeof kind !== 'string' || !KINDS.includes(kind)) return null;
   if (!isObject(r) || ![r.x, r.y, r.width, r.height].every(finite) || !((r.width as number) > 0 && (r.height as number) > 0)) return null;
+  const typography = readTypography(v.typography);
+  if (v.typography !== undefined && (!typography || (kind !== 'note' && kind !== 'label'))) return null;
   const pointed = (kind === 'arrow' || kind === 'pointer') && !(kind === 'pointer' && absent(f));
   if (pointed && !(isObject(f) && finite(f.x) && finite(f.y))) return null;
   let points: Point[] | undefined, breaks: number[] | undefined, angles: [number, number] | undefined;
@@ -95,6 +119,7 @@ function readOne(v: unknown): Annotation | null {
   if (!absent(drawMs) && !(finite(drawMs) && drawMs >= 0 && drawMs <= MAX_DRAW_MS)) return null;
   return {
     id, kind: kind as AnnotationKind, rect: { x: r.x as number, y: r.y as number, w: r.width as number, h: r.height as number },
+    ...(typography && { typography }),
     ...(v.fading === true && { fading: true }), ...(points && { points }), ...(breaks && { breaks }), ...(angles && { angles }),
     ...(pointed && { from: { x: (f as Point).x, y: (f as Point).y } }),
     ...(typeof text === 'string' && { text }),
@@ -190,5 +215,6 @@ export function pageAnnotation(a: Annotation, s: PageSpace): PageAnnotation {
   const rect = globalToPage(a.rect, s);
   const points = a.points?.map(p => ({ x: rect.x + rect.width * p.x, y: rect.y + rect.height * p.y }));
   return { id: a.id, kind: a.kind, rect, ...(a.fading && { fading: true }), ...(points && { points }), ...(a.breaks && { breaks: a.breaks }), ...(a.angles && { angles: a.angles }), ...(from && { from: { x: from.x, y: from.y } }),
+    ...(a.typography && { typography: a.typography }),
     ...(a.text !== undefined && { text: a.text }), drawMs: a.draw_ms };
 }

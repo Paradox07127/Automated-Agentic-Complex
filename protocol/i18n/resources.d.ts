@@ -6908,6 +6908,7 @@ export interface Resources {
       "wintext": "读取窗口文本"
     },
     "keywords": {
+      "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
       "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
       "plugins": {
         "voice": "语音插件 角色语音输出 朗读 按住语音输入 麦克风 TTS",
@@ -7335,6 +7336,8 @@ export interface Resources {
   };
   "settingsGroups": {
     "liveScreen": {
+      "appearanceDesc": "选择角色在桌面上显示便签和文字的样式。",
+      "appearanceTip": "融入页面时，角色会参考画面选择字体、字号和颜色。说明可关闭，不会写进原文件。请在开始协作前选择。",
       "transfer": "本机画面传输",
       "transferDesc": "视频使用 H.264 编码，发给模型的仍是选取的图片。",
       "images": "逐帧图片",
@@ -8267,6 +8270,7 @@ export interface Resources {
   };
   "settingsItems": {
     "items": {
+      "live_appearance": "桌面说明风格",
       "live_provider": "协作模型",
       "launch_at_login": "登录后自动启动",
       "auto_update_check": "自动检查更新",
@@ -8374,6 +8378,10 @@ export interface Resources {
       "render_extra_lights": "附加灯光"
     },
     "options": {
+      "live_appearance": {
+        "game": "游戏风格",
+        "page": "融入页面"
+      },
       "live_provider": {
         "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
         "gpt-realtime-2.1": "Realtime 2.1"

@@ -173,6 +173,41 @@
   animation: fade var(--ef-dur-base) var(--ef-ease-standard) calc(var(--draw-ms) * 0.5) both;
 }
 
+/* Page-matched annotations are read-only text, separate from her brush and the game panel. */
+.pageText {
+  position: absolute;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(36ch, 85vw);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.pageText strong {
+  display: block;
+  margin-bottom: var(--ef-sp-4);
+  font-weight: var(--ef-fw-semibold);
+}
+
+.pageText[data-layout='aside'] {
+  padding: var(--ef-sp-4) var(--ef-sp-12);
+  border-inline-start: 2px solid currentColor;
+}
+
+.pageText[data-layout='card'] {
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  border-radius: var(--ef-r-card);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.pageText .close {
+  top: 0;
+  right: 0;
+  transform: none;
+}
+
 .note {
   composes: plate from '../../ui/game/HudBrief.module.css';
   position: absolute;

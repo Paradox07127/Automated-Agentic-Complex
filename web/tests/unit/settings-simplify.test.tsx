@@ -10,7 +10,7 @@ import { setDevMode } from '../../src/shell/devMode';
 import { DEFAULT_PLUGINS } from '../../src/shell/plugins';
 import { switchRoute } from '../../src/shell/switches';
 
-const DEV = ['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live', 'liveModel'];
+const DEV = ['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live', 'liveAppearance', 'liveModel'];
 
 beforeEach(() => {
   localStorage.clear();

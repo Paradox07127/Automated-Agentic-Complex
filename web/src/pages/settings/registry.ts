@@ -106,6 +106,7 @@ const RAW: Raw[] = [
   ['webAccess', 'perm', 'act'],
   ['plugins.computer_use', 'perm', 'act', 'plugins:computer_use'],
   ['plugins.screen_live', 'perm', 'act', 'plugins:screen_live'],
+  ['liveAppearance', 'perm', 'act', 'settingsItems:items.live_appearance'],
   ['liveModel', 'perm', 'act', 'settingsItems:items.live_provider'],
   ['plugins.personal_agent', 'perm', 'act', 'plugins:personal_agent'],
   ['scope', 'perm', 'act'],
@@ -289,7 +290,7 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 };
 
 /** Troubleshooting tools, how the AI engine is wired up, and the experimental live screen session. Otherwise a row whose effect the user sees, hears or pays for is not one of them. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live', 'liveModel']);
+export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live', 'liveAppearance', 'liveModel']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];

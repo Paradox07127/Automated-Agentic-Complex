@@ -592,6 +592,7 @@
     "wintext": "ウィンドウのテキスト読み取り"
   },
   "keywords": {
+    "liveAppearance": "デスクトップ メモ 注釈 文字サイズ ゲーム ページ",
     "liveModel": "Realtime 2.1 Mini 画面共有 操作 音声 料金",
     "plugins": {
       "voice": "ボイス プラグイン オペレーターの音声出力 読み上げ 長押しで音声入力 マイク TTS",

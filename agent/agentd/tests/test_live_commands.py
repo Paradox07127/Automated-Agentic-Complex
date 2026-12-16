@@ -60,6 +60,17 @@ class StreamParsing(unittest.TestCase):
         results = list(Lines(1, 1, 100, 100).feed('["click","Review"]["click", "Review"]', final=True))
         self.assertEqual(results, [Command("click", ("Review",), 1, 1)])
 
+    def test_page_text_cannot_carry_css_or_change_geometry(self):
+        line = '["aside","n",40,50,"Draft","mono",16,500,"#c5e3fd","#123456"]'
+        result = next(Lines(1, 2, 2000, 1000, True).feed(line, final=True))
+        self.assertEqual(result.args[1:4], (80, 50, "Draft"))
+        self.assertEqual(result.args[4:], ("mono", 16, 500, "#c5e3fd", "#123456"))
+        for invalid in ("url(x)", "#FFF", "#00FFFF00"):
+            self.assertEqual(next(Lines(1, 2, 800, 400).feed(line.replace("#123456", invalid), final=True)).op, "invalid")
+        for bad in (line.replace("16,", "true,"), line.replace("500,", "501,"),
+                    line.replace("16,", "290,"), line.replace("aside", "button"), line.replace("mono", "url(x)")):
+            self.assertEqual(next(Lines(1, 2, 800, 400).feed(bad, final=True)).op, "invalid")
+
     def test_normalized_geometry_including_secondary_screen_and_off_target(self):
         reply = next(Lines(1, 1, 1600, 1040, True).feed('["scroll",250,500,50]', final=True))
         frame = dict(width=1600, height=1040, bounds=BOUNDS, pid=88, window_id=123)
@@ -114,7 +125,9 @@ class DesktopStream(unittest.TestCase):
             mock.start()
             self.addCleanup(mock.stop)
         self.live = LiveSessions(self.guide, self.publish, lambda: True, lambda: False, lambda: "local",
-                                 lambda: "zh-Hans", lambda: None, controller=lambda: self.controller)
+                                 lambda: "zh-Hans", lambda: None, controller=lambda: self.controller,
+                                 appearance=lambda: self.appearance)
+        self.appearance = "game"
         self.session = self.live.start()[1]["session_id"]
         self.addCleanup(self.live.stop)
         self.frame(1)
@@ -156,6 +169,28 @@ class DesktopStream(unittest.TestCase):
         self.provider.emit(provider.Say("", True, 1, self.revision))
         self.assertTrue(support.wait_for(lambda: any(e == "live.notice" and d["code"] == "ready" for e,d in self.events)))
         return "".join(d["text_delta"] for e,d in self.events if e == "line")
+
+    def test_user_style_controls_the_same_model_note_in_both_sessions(self):
+        for appearance in ("game", "page"):
+            if appearance == "page":
+                self.live.stop()
+                self.appearance = "page"
+                self.session = self.live.start()[1]["session_id"]
+                self.frame(1)
+                self.revision = 0
+            self.events.clear()
+            self.assertEqual(self.provider.config.page_text, appearance == "page")
+            self.request("留一句旁注", "ask")
+            self.emit("aside", "memo", 50, 30, "待核对", "mono", 15, 500, "#eef2ff", "#1e2129")
+            self.done()
+            memo = next(m for e, d in self.events if e == "annotations" for m in d["annotations"] if m["kind"] == "note")
+            self.assertEqual(memo["text"], "待核对")
+            if appearance == "game":
+                self.assertNotIn("typography", memo)
+            else:
+                self.assertEqual(memo["typography"], dict(family="mono", size=15, weight=500,
+                                                          ink="#eef2ff", paper="#1e2129", layout="aside"))
+        self.assertFalse(self.dispatches)
 
     def test_single_lease_points_before_dispatch_and_truthful_readback_beats_forecast(self):
         def effect(args):

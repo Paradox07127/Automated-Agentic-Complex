@@ -592,6 +592,7 @@
     "wintext": "读取窗口文本"
   },
   "keywords": {
+    "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
     "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
     "plugins": {
       "voice": "语音插件 角色语音输出 朗读 按住语音输入 麦克风 TTS",

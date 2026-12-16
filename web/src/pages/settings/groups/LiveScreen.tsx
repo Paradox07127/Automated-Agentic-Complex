@@ -15,6 +15,7 @@ const keyQuery = ['settings', 'live-key'] as const;
 export function LiveScreen() {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, ro, native, model } = useSettings();
+  const appearance = String(model.value('liveAppearance') ?? native?.rows.liveAppearance?.default ?? '');
   const selected = String(model.value('liveModel') ?? native?.rows.liveModel?.default ?? '');
   const client = useQueryClient();
   const running = usePlugins();
@@ -144,6 +145,14 @@ export function LiveScreen() {
           onChange={async value => {
             setWriting(true);
             try { await model.set('liveModel', value); } finally { setWriting(false); }
+          }} />} />
+      <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')}
+        desc={t('liveScreen.appearanceDesc')} tip={t('liveScreen.appearanceTip')}
+        control={<GameSeg variant="setting" label={labelOf('liveAppearance')} value={appearance}
+          options={native?.rows.liveAppearance?.options ?? []} disabled={active || ro || writing || !enabled || !native}
+          onChange={async value => {
+            setWriting(true);
+            try { await model.set('liveAppearance', value); } finally { setWriting(false); }
           }} />} />
       <SRow data-keep-description id="live-test" indent title={t('liveScreen.connection')}
         desc={testing ? t('liveScreen.testing') : tested && !needsKey ? t('liveScreen.tested') : t('liveScreen.testDesc')}

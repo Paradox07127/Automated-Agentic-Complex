@@ -169,7 +169,7 @@ class Guide:
         self._tell()
 
     def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None, target=None,
-             points=None, angles=None, duration=None, pressed=False, gesture=None, breaks=()):
+             points=None, angles=None, duration=None, pressed=False, gesture=None, breaks=(), typography=None):
         """Shows owner's mark key, a box, ring, arrow (from start) or label (text) at rect, in points of window_id with
         its top left as origin, apart from her places. With a target and no other place she can attend to the box. owner's
         mark of the same key goes first. It stays until unmark or the shell takes it down; closed(), if given, once the
@@ -178,7 +178,7 @@ class Guide:
             kept = [m for m in self._marks if m["owner"] is not owner or m["key"] != key]
             mark = {"n": next(self._ids), "owner": owner, "key": key, "kind": kind, "window_id": window_id,
                     "rect": dict(rect), "text": text[:160 if kind == "note" else MAX_TEXT] if text else None, "start": start, "closed": closed,
-                    "points": points, "angles": angles, "duration": duration, "breaks": breaks}
+                    "points": points, "angles": angles, "duration": duration, "breaks": breaks, "typography": typography}
             self._marks = (kept + [mark])[-MARKS:]
             self._send()
             if target is not None and not self._places:
@@ -500,6 +500,7 @@ class Guide:
                     "window_id": place["window_id"], "draw_ms": DRAW_MS} for place in self._places if place["pointer"]]
         listed += [{"id": f"m{m['n']}", "kind": m["kind"], "rect": dict(m["rect"]), "window_id": m["window_id"],
                     "draw_ms": m["duration"] or DRAW_MS, **({"text": m["text"]} if m["text"] else {}),
+                    **({"typography": m["typography"]} if m["typography"] else {}),
                     **({"points": m["points"]} if m["points"] else {}),
                     **({"breaks": list(m["breaks"])} if m["breaks"] else {}),
                     **({"angles": list(m["angles"])} if m["angles"] else {}),

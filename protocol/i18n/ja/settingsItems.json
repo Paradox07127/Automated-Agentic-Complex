@@ -1,5 +1,6 @@
 {
   "items": {
+    "live_appearance": "デスクトップの注釈",
     "live_provider": "協力用モデル",
     "launch_at_login": "ログイン時に起動",
     "auto_update_check": "アップデートを自動で確認",
@@ -107,6 +108,10 @@
     "render_extra_lights": "追加ライト"
   },
   "options": {
+    "live_appearance": {
+      "game": "ゲーム風",
+      "page": "ページに合わせる"
+    },
     "live_provider": {
       "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
       "gpt-realtime-2.1": "Realtime 2.1"

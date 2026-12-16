@@ -24,7 +24,9 @@ class LiveWireTest(unittest.TestCase):
         self.socket = None
         self.live = LiveSessions(Guide(self.emit), self.emit, lambda: True, lambda: False,
                                  lambda: provider.REALTIME, lambda: "zh-Hans", lambda: None,
-                                 api_key=lambda: "offline_test", character=lambda: "Aster")
+                                 api_key=lambda: "offline_test", character=lambda: "Aster",
+                                 appearance=lambda: self.appearance)
+        self.appearance = "game"
         server = serve(self.peer, "127.0.0.1", 0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -85,6 +87,24 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(request["input"][0]["id"], ref)
         self.reply("response.created", response={"id": ident, "metadata": request["metadata"]})
         return request["input"][-1]["content"][0]["text"]
+
+    def test_two_page_annotations_stream_independently_without_scaling_the_fonts(self):
+        self.appearance = "page"
+        self.begin()
+        self.frame(1)
+        self.request("text", text="在两个区域标注")
+        self.response(self.ack(1), "first")
+        for chunk in ('["inline","left",22,28,"West +24.0%","serif",18,400,',
+                      '"#263729","#faf8f1"]\n["inline","right",320,257,"Check previous",',
+                      '"mono",14,500,"#88d4a9","#17212d"]\n'):
+            self.reply("response.output_text.delta", response_id="first", delta=chunk)
+        self.reply("response.done", response={"id": "first", "status": "completed"})
+        self.assertTrue(support.wait_for(lambda: any(n == "annotations" and len(d["annotations"]) == 2
+                                                    for n, d in self.events)))
+        left, right = next(d["annotations"] for n, d in self.events if n == "annotations" and len(d["annotations"]) == 2)
+        self.assertEqual((left["rect"]["x"], left["typography"]["size"], left["text"]), (44, 18, "West +24.0%"))
+        self.assertEqual((right["rect"]["x"], right["typography"]["family"], right["typography"]["ink"]),
+                         (640, "mono", "#88d4a9"))
 
     def test_frames_continue_during_text_then_ground_a_box_on_the_last_picture(self):
         self.begin()

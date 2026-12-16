@@ -1,5 +1,6 @@
 {
   "items": {
+    "live_appearance": "Desktop annotation style",
     "live_provider": "Collaboration model",
     "launch_at_login": "Open at Login",
     "auto_update_check": "Check for Updates Automatically",
@@ -107,6 +108,10 @@
     "render_extra_lights": "Extra Lights"
   },
   "options": {
+    "live_appearance": {
+      "game": "Game",
+      "page": "Match page"
+    },
     "live_provider": {
       "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
       "gpt-realtime-2.1": "Realtime 2.1"

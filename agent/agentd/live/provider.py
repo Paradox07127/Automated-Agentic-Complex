@@ -22,6 +22,7 @@ class Config:
     api_key: str = field(default="", repr=False)
     timings: Timings = field(default_factory=Timings)
     normalized: bool = False
+    page_text: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class Mark:
     angles: tuple = ()
     speed: float = 0
     breaks: tuple = ()
+    typography: tuple = ()
 
 
 @dataclass(frozen=True)

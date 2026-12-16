@@ -882,6 +882,16 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
+    "key": "live_appearance",
+    "kind": "choice",
+    "options": [
+      "game",
+      "page"
+    ],
+    "default": "game",
+    "restart": "none"
+  },
+  {
     "key": "live_provider",
     "kind": "choice",
     "options": [

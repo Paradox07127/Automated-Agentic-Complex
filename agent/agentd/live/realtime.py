@@ -8,7 +8,7 @@ import secrets
 import threading
 import time
 
-from live.commands import DRAW_EXAMPLE, INSTRUCTIONS, Lines
+from live.commands import DRAW_EXAMPLE, GAME_TEXT, INSTRUCTIONS, PAGE_EXAMPLE, PAGE_TEXT, Lines
 from live.provider import CLOUD, REALTIME, Ended, ProviderError, Say, Transcript
 
 URL = "wss://api.openai.com/v1/realtime?model={model}"
@@ -89,12 +89,13 @@ class Realtime:
         self._submitted = None
         self._timings = config.timings
         self._normalized = config.normalized
+        self._drawing = PAGE_EXAMPLE if config.page_text else DRAW_EXAMPLE
         started = time.monotonic()
         self._ws = connect(config.api_key, model)
         try:
             self._expect("session.created")
             self._send("session.update", session={"type": "realtime", "output_modalities": ["text"],
-                       "instructions": config.system_prompt + "\n" + INSTRUCTIONS,
+                       "instructions": config.system_prompt + "\n" + INSTRUCTIONS.format(drawing=PAGE_TEXT if config.page_text else GAME_TEXT),
                        "reasoning": {"effort": "minimal"},
                        "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "turn_detection": None}},
                        "max_output_tokens": 1024})
@@ -356,7 +357,7 @@ class Realtime:
                 if mode == "act":
                     prompt += ' Use ["click","title"] for a button. Use ["insert","text"] for a selection.'
                 else:
-                    prompt += "\n" + DRAW_EXAMPLE
+                    prompt += "\n" + self._drawing
                     if mode == "guide":
                         prompt += '\nOnly if teaching a control, give a tight ["point",x,y,width,height,"exact title"] then ["say","explanation"].'
                 question = ""

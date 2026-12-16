@@ -1,5 +1,6 @@
 {
   "items": {
+    "live_appearance": "桌面说明风格",
     "live_provider": "协作模型",
     "launch_at_login": "登录后自动启动",
     "auto_update_check": "自动检查更新",
@@ -107,6 +108,10 @@
     "render_extra_lights": "附加灯光"
   },
   "options": {
+    "live_appearance": {
+      "game": "游戏风格",
+      "page": "融入页面"
+    },
     "live_provider": {
       "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
       "gpt-realtime-2.1": "Realtime 2.1"
