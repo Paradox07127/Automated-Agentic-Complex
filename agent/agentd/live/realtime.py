@@ -78,6 +78,7 @@ class Realtime:
         self._next = self._question = self._window = None
         self._recording = False
         self._audio = []
+        self._audio_epoch = 0
         self._rapid_until = 0
         self._revision = self._epoch = 0
         self._dismissed = False
@@ -140,6 +141,7 @@ class Realtime:
     def audio(self, phase, pcm, mode):
         with self._lock:
             if phase == "discard":
+                self._audio_epoch += 1
                 self._audio.clear()
             self._recording = phase in ("begin", "pcm")
             if len(self._audio) >= 48:
@@ -222,6 +224,7 @@ class Realtime:
                 epoch, revision = self._epoch, self._revision
                 prompt, self._question = self._question, None
                 chunks, self._audio = self._audio, []
+                audio_epoch = self._audio_epoch
                 mode, receipts, dismissed = self._mode, self._receipts, self._dismissed
                 resume, self._resume = self._resume, False
                 if switched:
@@ -265,6 +268,11 @@ class Realtime:
             if resume and goal:
                 question = goal + "\nContinue from the new picture. Never replay a dispatched action."
             for phase, pcm, source, queued in chunks:
+                # send() can block with an entire batch already detached from the shared queue. A discard,
+                # change of target or takeover must reach the rest of that batch before its next chunk.
+                with self._lock:
+                    if self._closed.is_set() or (epoch, revision, audio_epoch) != (self._epoch, self._revision, self._audio_epoch):
+                        break
                 if phase == "begin":
                     if transcribe != (source == "act"):
                         transcribe = source == "act"
@@ -273,6 +281,8 @@ class Realtime:
                     buffering = True
                 elif phase == "pcm" and buffering:
                     self._send("input_audio_buffer.append", audio=pcm)
+                    size = len(pcm) // 4 * 3 - int(pcm.endswith("=")) - int(pcm.endswith("=="))
+                    self._timings.count(audio_samples=size // 2)
                     self._timings.elapsed("audio_queue_to_send", queued, turn=revision)
                 elif phase == "commit" and buffering:
                     self._send("input_audio_buffer.commit")
@@ -290,7 +300,7 @@ class Realtime:
                 raise ProviderError("response_timeout")
             if offer:
                 with self._lock:
-                    if self._epoch != epoch:
+                    if self._closed.is_set() or self._epoch != epoch:
                         continue
                 seq, jpeg, width, height, captured, queued, views = offer
                 waiting = Picture(epoch, _id(), seq, width, height, captured, queued, now, views)
@@ -298,6 +308,7 @@ class Realtime:
                 header = self._header(waiting, rtt, mode, receipts, dismissed)
                 self._send("conversation.item.create", item={"id": waiting.item, "type": "message", "role": "user",
                            "content": [{"type": "input_image", "image_url": image}, {"type": "input_text", "text": header}]})
+                self._timings.count(images_sent=1, image_pixels=width * height)
                 self._timings.elapsed("video_queue_to_send", queued, seq=seq)
                 if submitted is not None:
                     self._timings.elapsed("submit_to_first_frame", submitted, seq=seq, turn=revision)
@@ -308,7 +319,7 @@ class Realtime:
                     retained.remove(old)
             if ready and not active and not waiting and not flush and question:
                 with self._lock:
-                    if (self._epoch, self._revision) != (epoch, revision):
+                    if self._closed.is_set() or (self._epoch, self._revision) != (epoch, revision):
                         continue
                 prompt = self._header(ready, rtt, mode, receipts, dismissed)
                 if previous and mode != "act":
@@ -327,6 +338,7 @@ class Realtime:
                                {"type": "item_reference", "id": ready.item},
                                *([{"type": "item_reference", "id": audio_id}] if audio_id else []),
                                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": prompt}]}]})
+                self._timings.count(requests=1)
             try:
                 event = json.loads(self._ws.recv(timeout=.012))
             except TimeoutError:

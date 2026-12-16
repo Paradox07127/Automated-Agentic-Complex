@@ -258,6 +258,8 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(self.frame(1), "paused")
         state = self.live.state()
         self.assertTrue(state.pop("session_id"))
+        usage = state.pop("usage")
+        self.assertEqual((usage["frames_received"], usage["images_sent"], usage["requests"]), (0, 0, 0))
         self.assertEqual(state, {"on": True, "wanted": False, "reason": "paused", "ended": None,
                                              "frame_side": 1280, "receiving": False, "scope": "window", "fps": 30, "video": False})
         self.later()

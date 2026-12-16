@@ -76,6 +76,7 @@ class LiveSessions:
         self._frames = threading.Condition(self._lock)
         self._live = None
         self._ended = None  # why the last session ended
+        self._last_usage = None  # totals only, from the last session in this process
 
     def active(self):
         """For the ambient speech gate, including during negotiation. No acquisition of the switch lock."""
@@ -257,6 +258,7 @@ class LiveSessions:
             while len(live.frames) > FRAMES_KEPT:
                 live.frames.popitem(last=False)
             live.last, live.active = (seq, (pid, window_id)), now
+            live.timings.count(frames_received=1)
             self._frames.notify_all()
             live.session.frame(seq, jpeg, width, height, 0 if screens else window_id, captured_at, views)
         return 200, {"taken": True, "reason": None}
@@ -444,6 +446,11 @@ class LiveSessions:
                 state["capture_error"] = live.capture_error
             if live and live.notice:
                 state["panel_pending"] = True
+            # Queried explicitly by the host. Do not broadcast, persist or poll for usage.
+            if live:
+                state["usage"] = {"model": live.model, **live.timings.usage()}
+            elif self._last_usage:
+                state["usage"] = self._last_usage.copy()
             return {**state, "receiving": live is not None and bool(live.frames)}
 
     def expire(self):
@@ -542,6 +549,7 @@ class LiveSessions:
             if self._live is not live:
                 return False
             self._live, self._ended = None, reason
+            self._last_usage = {"model": live.model, **live.timings.usage()}
             live.done.set()
             live.cancel_turn()
             self._frames.notify_all()

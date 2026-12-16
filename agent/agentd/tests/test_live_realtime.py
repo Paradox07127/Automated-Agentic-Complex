@@ -171,6 +171,42 @@ class LiveWireTest(unittest.TestCase):
         request = self.receive("response.create")["response"]
         self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "spoken"])
 
+    def test_discard_during_a_blocked_audio_send_retires_the_rest_of_the_batch(self):
+        self.begin()
+        picture, audio = threading.Event(), threading.Event()
+        resume_picture, resume_audio = threading.Event(), threading.Event()
+        send = realtime.Realtime._send
+
+        def slow(peer, kind, **payload):
+            send(peer, kind, **payload)
+            if kind == "conversation.item.create":
+                picture.set()
+                resume_picture.wait(3)
+            if kind == "input_audio_buffer.append":
+                audio.set()
+                resume_audio.wait(3)
+
+        with patch.object(realtime.Realtime, "_send", slow):
+            try:
+                self.frame(1)
+                self.assertTrue(picture.wait(2))
+                self.ack(1)
+                self.request("begin")
+                for n in (202, 404, 606):
+                    self.request("pcm", pcm=base64.b64encode(bytes(n)).decode())
+                resume_picture.set()
+                self.assertTrue(audio.wait(2))
+                self.receive("input_audio_buffer.append")
+                self.request("discard")
+                resume_audio.set()
+                self.receive("input_audio_buffer.clear")
+            finally:
+                resume_audio.set()
+                resume_picture.set()
+        self.live.stop()
+        usage = self.live.state()["usage"]
+        self.assertEqual((usage["audio_samples"], usage["images_sent"], usage["requests"]), (101, 1, 0))
+
     def test_audio_keeps_priority_over_changes_and_commit_includes_only_latest(self):
         with patch.object(realtime, "IMAGE_INTERVAL", 60):
             self.begin()
@@ -184,9 +220,20 @@ class LiveWireTest(unittest.TestCase):
             self.request("commit")
             self.receive("input_audio_buffer.commit")
             self.reply("input_audio_buffer.committed", item_id="latest-voice")
-            self.ack(3)
+            latest = self.ack(3)
             self.receive("conversation.item.delete")
-            self.receive("response.create")
+            self.response(latest, "current")
+            self.reply("response.output_text.delta", response_id="current", delta='["say","看到了"]\n')
+            self.reply("response.done", response={"id": "current", "status": "completed", "usage": {
+                "input_tokens": 45, "output_tokens": 3,
+                "input_token_details": {"cached_tokens": 4, "image_tokens": 27, "audio_tokens": 9}}})
+            self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["responses"] == 1))
+            self.live.stop()
+            usage = self.live.state()["usage"]
+            self.assertEqual((usage["frames_received"], usage["images_sent"], usage["image_pixels"]), (3, 2, 640 * 360 * 2))
+            self.assertEqual((usage["image_tokens"], usage["audio_tokens"], usage["output_tokens"]), (27, 9, 3))
+            self.assertEqual((usage["requests"], usage["audio_samples"]), (1, 4800))
+            self.assertNotIn("latest-voice", json.dumps(usage))
 
     def test_guidance_uses_only_the_shared_view_even_without_a_controllable_window(self):
         self.begin()
