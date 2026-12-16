@@ -78,11 +78,11 @@ test('a station the room lacks rejects that request alone; the room load stays l
   s.disconnect();
 });
 
-test('a service that refuses the room (Windows) gets the same load without it, and later loads of that room go without it', async () => {
+test('a service that cannot load the room gets the same load without it, and later loads of that room go without it', async () => {
   const { s, transport, log } = session();
   let live = false;
   const loaded = s.load(selection({ room: { dir: ROOM, station: 'chat' } })).then(() => { live = true; });
-  transport.emit({ event: 'error', load_id: 1, reason: 'preview_request_invalid', detail: 'Preview room scenes are not supported on Windows' });
+  transport.emit({ event: 'error', load_id: 1, reason: 'preview_request_invalid', detail: 'the room has no station chat' });
   await settle();
   const again = transport.loads()[1]!;
   assert.equal(again.load_id, 2);

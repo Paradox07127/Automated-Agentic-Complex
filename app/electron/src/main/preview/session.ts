@@ -195,7 +195,7 @@ export class PreviewSession<S> {
   private stageAt = 0;
   /** The last position reported was not null. */
   private positioned = false;
-  /** Room packages the service would not load (Windows has none): their loads go without the room. */
+  /** Room packages the service could not load (a broken package, a station it lacks): their loads go without the room. */
   private readonly roomRefused = new Set<string>();
   /** The room the current load asked for; null without one. */
   private roomSent: string | null = null;
