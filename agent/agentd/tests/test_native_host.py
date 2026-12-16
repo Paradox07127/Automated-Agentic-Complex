@@ -68,6 +68,16 @@ class StandaloneNativeHostTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
+    def test_live_results_keep_only_public_origins_and_visible_titles(self):
+        self.write_state(self.state)
+        message = {"type": "live", "url_host": "search.example", "title": "Results", "links": [
+            {"url": "https://www.icbc.com.cn/", "title": "A"},
+            {"url": "https://a.example/", "title": "private"},
+            {"url": "https://a.example/path?detail=1", "title": "B", "other": "drop"},
+            {"url": "http://b.example/", "title": "C"}, {"url": "https://[", "title": "D"}]}
+        clean = native_host.scrub(message, native_host.Blacklist(self.state / "blacklist.json"))
+        self.assertEqual(clean["links"], [{"url": "https://a.example/", "title": "B"}])
+
     def write_state(self, state):
         (state / "blacklist.json").write_text(json.dumps(self.rules), encoding="utf-8")
         (state / "hook.token").write_text(HOOK + "\n", encoding="utf-8")
@@ -329,6 +339,22 @@ class NativeHostTest(unittest.TestCase):
         (self.state / "hook.token").chmod(0o600)
         (self.state / "ui-runtime.json").write_text(json.dumps(
             {"base_url": f"http://127.0.0.1:{self.server.server_port}", "ui_token": UI}), encoding="utf-8")
+
+    def test_only_an_enabled_live_session_can_navigate_the_matched_document(self):
+        from infra import plugins
+        with mock.patch.dict(plugins.resolved, computer_use=True, screen_live=True), \
+                mock.patch.object(self.server.live, "active", return_value=True), \
+                mock.patch.object(self.server.live, "browser_step", return_value={"ticket": "one", "action": "back"}) as step:
+            msg = dict(type="live", title="Title", browser_session="b", tab_id=1, document_id="doc",
+                       revision=2, url_host="example.org")
+            config, reply = self.run_host([msg])
+            self.assertTrue(config["live"])
+            self.assertEqual((reply["type"], reply["action"], reply["ticket"]), ("navigate", "back", "one"))
+            step.assert_called_once_with(("b", 1, "doc", 2, "example.org"), None, None,
+                                         title="Title", loaded=False, root=False, links=None)
+            self.server.attention.blacklist.add("domains", "example.org")
+            self.assertEqual(len(self.run_host([msg])), 1)
+            self.assertEqual(step.call_count, 1)
 
     def run_host(self, messages):
         stdin, stdout = io.BytesIO(b"".join(frame(m) for m in messages)), io.BytesIO()

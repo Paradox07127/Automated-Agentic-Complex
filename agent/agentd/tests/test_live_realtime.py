@@ -106,6 +106,99 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual((right["rect"]["x"], right["typography"]["family"], right["typography"]["ink"]),
                          (640, "mono", "#88d4a9"))
 
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_voice_opens_only_the_committed_destination_without_a_frame(self, launch):
+        self.begin()
+        self.request("begin", "auto")
+        self.request("pcm", "auto", pcm=base64.b64encode(bytes(9600)).decode())
+        self.receive("session.update")
+        self.receive("input_audio_buffer.append")
+        self.request("commit", "auto")
+        self.receive("input_audio_buffer.commit")
+        self.reply("input_audio_buffer.committed", item_id="launch")
+        self.reply("conversation.item.input_audio_transcription.delta", item_id="launch", delta="打开")
+        launch.assert_not_called()
+        self.reply("conversation.item.input_audio_transcription.completed", item_id="launch", transcript="打开 example.org。")
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["launches"] == 1))
+        launch.assert_called_once_with("https://example.org", website=True)
+        self.assertEqual(self.live.state()["usage"]["requests"], 0)
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    def test_spoken_question_gets_one_read_only_response_after_transcription(self):
+        self.begin()
+        self.frame(1)
+        self.ack(1)
+        self.request("begin", "auto")
+        self.request("pcm", "auto", pcm=base64.b64encode(bytes(9600)).decode())
+        self.receive("session.update")
+        self.receive("input_audio_buffer.append")
+        self.request("commit", "auto")
+        self.receive("input_audio_buffer.commit")
+        self.reply("input_audio_buffer.committed", item_id="speech")
+        self.reply("conversation.item.input_audio_transcription.completed", item_id="speech", transcript="怎么打开这个应用？")
+        request = self.receive("response.create")["response"]
+        self.assertIn("Active mode: guide", request["input"][-1]["content"][0]["text"])
+        self.assertEqual(request["input"][1]["id"], "speech")
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    @patch("live.sites.lookup", return_value={"tool.example.org": "Sample tools"})
+    def test_searched_site_is_bound_to_one_review(self, lookup, launch):
+        self.begin()
+        self.frame(1)
+        self.ack(1)
+        self.request("text", "auto", text="帮我打开示例工具官网")
+        req = self.receive("response.create")["response"]
+        self.assertEqual([item["type"] for item in req["input"]], ["message"])
+        self.assertIn("示例工具", req["input"][0]["content"][0]["text"])
+        self.reply("response.created", response={"id": "web", "metadata": req["metadata"]})
+        self.reply("response.output_text.delta", response_id="web", delta='["site","tool.example.org"]\n')
+        self.reply("response.done", response={"id": "web", "status": "completed"})
+        self.assertTrue(support.wait_for(lambda: any(d.get("code") == "review" for _, d in self.events)))
+        launch.assert_not_called()
+        review = self.live.input(dict(session_id=self.live.state()["session_id"], phase="panel", mode="auto"), None)[1]
+        self.assertIn("https://tool.example.org/", review["label"])
+        self.request("confirm", "auto", token=review["token"])
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["launches"] == 1))
+        launch.assert_called_once_with("https://tool.example.org/", website=True)
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    @patch("live.sites.lookup", return_value={"a.example.org": "Unrelated"})
+    def test_site_without_a_candidate_searches_only_for_the_original_words(self, lookup, launch):
+        self.begin()
+        self.request("text", "auto", text="请打开示例项目官网")
+        req = self.receive("response.create")["response"]
+        self.reply("response.created", response={"id": "uncertain", "metadata": req["metadata"]})
+        self.reply("response.output_text.delta", response_id="uncertain", delta='["site",""]\n')
+        self.reply("response.done", response={"id": "uncertain", "status": "completed"})
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["launches"] == 1))
+        from urllib.parse import urlsplit, parse_qs
+        self.assertEqual(parse_qs(urlsplit(launch.call_args.args[0]).query), {"q": ["示例项目官网"]})
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    @patch("live.sites.lookup", return_value={"example.org": "Sample"})
+    def test_site_proposal_with_a_path_never_executes(self, lookup, launch):
+        self.begin()
+        self.request("text", "auto", text="open Sample official site")
+        req = self.receive("response.create")["response"]
+        self.reply("response.created", response={"id": "invalid-site", "metadata": req["metadata"]})
+        self.reply("response.output_text.delta", response_id="invalid-site", delta='["site","example.org/path"]\n')
+        self.reply("response.done", response={"id": "invalid-site", "status": "completed"})
+        self.assertTrue(support.wait_for(lambda: any(d.get("code") == "invalid" for _, d in self.events)))
+        launch.assert_not_called()
+
+    def test_question_can_be_answered_before_any_window_is_shared(self):
+        self.begin()
+        self.request("text", "auto", text="你能做什么？")
+        request = self.receive("response.create")["response"]
+        self.assertEqual([item["type"] for item in request["input"]], ["message"])
+        self.reply("response.created", response={"id": "no-frame", "metadata": request["metadata"]})
+        self.reply("response.output_text.delta", response_id="no-frame", delta='["say","可以提问。"]\n')
+        self.assertTrue(support.wait_for(lambda: any(n == "line" for n, _ in self.events)))
+
     def test_frames_continue_during_text_then_ground_a_box_on_the_last_picture(self):
         self.begin()
         self.frame(1)
@@ -156,6 +249,8 @@ class LiveWireTest(unittest.TestCase):
         self.reply("response.done", response={"id": "new", "status": "cancelled", "usage": {"output_tokens": 4}})
         self.request("text", text="再看这里")
         self.assertIn("再看这里", self.response(picture, "valid"))
+        # Starting the next reply is independent of receiving the cancelled reply's bill.
+        self.assertTrue(support.wait_for(lambda: self.live.measurements()["usage"]["responses"] == 1))
         self.assertEqual(self.live.measurements()["usage"]["output_tokens"], 4)
         self.assertFalse(any(d.get("text_delta") in ("obsolete", "invalid") for _, d in self.events))
 

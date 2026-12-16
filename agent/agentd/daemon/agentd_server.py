@@ -357,8 +357,12 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.stations = Stations(lambda data: self.feed.publish("station", data),
                                  lambda attrs: self.motion_lane.write("scene.station", self.spatial.trace_id(), None, attrs))
         self.spatial.polled = lambda: self.stations.tick(self.spatial.director.level, self.card_table.game is not None)
-        self.live = LiveSessions(self.guide, self.feed.publish, enabled=lambda: plugins.on("screen_live"),
+        self.live = LiveSessions(self.guide, self.feed.publish, trace=self._trace, enabled=lambda: plugins.on("screen_live"),
                                  paused=self.screen_paused,
+                                 allow_text=lambda: saved_value(self.privacy_config, "share_window_text") is True
+                                 and saved_value(self.privacy_config, "screen_context_level") in ("focused", "window"),
+                                 allow_browser=lambda: bool(self.attention and self.attention.browser_capture_allowed()),
+                                 allow_page=self.page_text_allowed,
                                  provider=lambda: saved_value(self.privacy_config, "live_provider"),
                                  appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                                  controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),

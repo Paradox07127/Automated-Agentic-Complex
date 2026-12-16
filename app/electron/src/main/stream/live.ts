@@ -1,5 +1,6 @@
 // User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
 // sharing a single front window uses the helper's isolated per-window stream.
+import { FrameReader } from './frame-reader.ts';
 import type { PageSurface } from './page-surface.ts';
 import type { FrameHub, DesktopFrame } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
@@ -13,6 +14,7 @@ export interface LiveStreamPorts {
   frames?: Pick<FrameHub, 'share' | 'windowVideo'>;
   panel?(id: string | null, desktop: boolean): void;
   panelFocused?(): boolean;
+  allowText?(): boolean;
   notice?(code: string, request?: PanelRequest): void;
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   agentd: Pick<AgentdApi, 'json'>;
@@ -50,6 +52,7 @@ interface Target { pid: number; windowId: number; stopped: boolean }
 export class LiveStream {
   private readonly ports: LiveStreamPorts;
   private readonly own = new OwnCapture();
+  private readonly reader = new FrameReader();
   /** agentd runs with the plug-in on. */
   private active = false;
   /** agentd's live session is on. */
@@ -165,6 +168,15 @@ export class LiveStream {
   }
 
   private feed(e: { event: string; data: string }): void {
+    if (e.event === 'live.read') {
+      try {
+        const { session_id, seq, token } = JSON.parse(e.data);
+        if (session_id && this.sessionId === session_id && Number.isSafeInteger(seq) && typeof token === 'string') {
+          void this.readTable(session_id, seq, token);
+        }
+      } catch { /* No valid frame identity. */ }
+      return;
+    }
     if (e.event === 'live.notice') {
       try {
         const { session_id, code, token, hint } = JSON.parse(e.data);
@@ -187,6 +199,16 @@ export class LiveStream {
       return;
     }
     if (typeof state === 'object' && state !== null) this.state(state as Record<string, unknown>);
+  }
+
+  private async readTable(id: string, seq: number, token: string) {
+    const safe = () => this.active && this.on && this.helperUp && this.sessionId === id &&
+      !this.ports.paused() && !!this.sample && !this.sample.locked && !this.sample.asleep && !this.sample.secureInput &&
+      !!this.ports.allowText?.() && (this.desktop ? !!this.release : !!this.front());
+    const lines = await this.reader.read(this.ports.helper, seq, token, safe);
+    if (lines && this.sessionId === id && this.on) {
+      await this.call('POST', '/live/input', { session_id: id, phase: 'evidence', mode: 'auto', seq, token, lines });
+    }
   }
 
   private async readState(): Promise<void> {
@@ -217,6 +239,7 @@ export class LiveStream {
   private state(s: Record<string, unknown>): void {
     const id = s.on === true && typeof s.session_id === 'string' ? s.session_id : null;
     if (this.sessionId !== id) {
+      this.reader.reset();
       if (this.target !== null) this.stopStream();
       this.stopDesktop();
       this.failed = false;
@@ -248,6 +271,7 @@ export class LiveStream {
   }
 
   private invalidateDesktop(error?: string) {
+    this.reader.reset();
     this.surface = null;
     if (!this.active || !this.sessionId) return;
     void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq, ...(error && { error }) });
@@ -264,6 +288,7 @@ export class LiveStream {
   private async desktopFrame({ picture, screens, bounds, target, left }: DesktopFrame) {
     if (!this.release || this.ports.paused()) return;
     const seq = ++this.seq;
+    this.reader.offer(seq, picture);
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, seq, jpeg_base64: picture.data,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
@@ -370,6 +395,7 @@ export class LiveStream {
   }
 
   private dropFrames(error?: 'permission_denied' | 'capture_failed'): void {
+    this.reader.reset();
     this.surface = null;
     this.latest = null;
     this.sending = false;
@@ -429,6 +455,7 @@ export class LiveStream {
       jpeg = image.data;
     }
     const seq = ++this.seq;
+    this.reader.offer(seq, { data: jpeg, width: frame.width, height: frame.height });
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, pid: target.pid, seq, jpeg_base64: jpeg,
       width: frame.width, height: frame.height, window_id: frame.windowId,

@@ -1,5 +1,5 @@
 """Line protocol for the foreground model. Only complete, bounded commands reach the dispatcher."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import math
 import re
@@ -90,6 +90,8 @@ class Command:
     args: tuple
     seq: int
     revision: int
+    failure: str = field(default="", compare=False)
+    line: int = field(default=0, compare=False)
 
 
 def _number(value):
@@ -123,6 +125,14 @@ def _box(args, size):
 
 def _valid(op, a, size):
     n = len(a)
+    if op == "uncertain":
+        return n == 0
+    if op == "table":
+        return 2 <= n <= 17 and a[0] in ("select", "max", "min", "sum", "average") and all(_text(x, 64) for x in a[1:])
+    if op == "settings":
+        return n == 1 and isinstance(a[0], dict) and 0 < len(a[0]) <= 8
+    if op == "site":
+        return n == 1 and isinstance(a[0], str) and len(a[0]) <= 253
     if op in ("say", "insert", "check"):
         return n == 1 and _text(a[0], {"insert": 4000, "say": 600}.get(op, 100))
     if op == "wait":
@@ -196,6 +206,20 @@ def _pixels(op, args, width, height):
         args[:2] = point(*args[:2])
 
 
+def _members(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
+
+
+def _nonfinite(_value):
+    raise ValueError
+
+
+_DECODER = json.JSONDecoder(object_pairs_hook=_members, parse_constant=_nonfinite)
+
+
 class Lines:
     """Each response has its own parser and immutable source. A broken line poisons the rest of this response."""
 
@@ -207,6 +231,7 @@ class Lines:
         self.pending = ""
         self.count = 0
         self.failed = False
+        self.line = 0
 
     def feed(self, delta, final=False):
         if self.failed:
@@ -214,13 +239,16 @@ class Lines:
         lines = (self.pending + delta).split("\n")
         self.pending = "" if final else lines.pop()
         for raw in lines:
+            self.line += 1
             if not raw.strip():
                 continue
+            cause = "line_size"
             try:
                 if len(raw) > MAX_LINE:
                     raise ValueError
                 # Read-only replies can include an introductory sentence or omit the newline
                 # between drawings. Validate the entire line before releasing any of it.
+                cause = "preamble"
                 first = raw.strip()
                 prefixed = self.read_only and not self.count and not first.startswith("[")
                 if prefixed:
@@ -230,14 +258,28 @@ class Lines:
                     first = bracket + drawing
                 commands = []
                 while first:
-                    value, end = json.JSONDecoder().raw_decode(first)
+                    cause = "syntax"
+                    value, end = _DECODER.raw_decode(first)
                     first = first[end:].strip()
+                    # A read-only reply can wrap an entire group in a list. Preserve atomic
+                    # validation and never reinterpret nested data as an executable action.
+                    if self.read_only and not commands and not prefixed and not first and isinstance(value, list) and \
+                            value and isinstance(value[0], list):
+                        if len(value) > MAX_LINES or not all(
+                                isinstance(item, list) and item and isinstance(item[0], str) and
+                                (item[0] in SHAPES or item[0] in PAGE_LAYOUTS or item[0] in ("point", "say", "table"))
+                                for item in value):
+                            raise ValueError
+                        first = "".join(json.dumps(item, ensure_ascii=False) for item in value[1:])
+                        value = value[0]
+                    cause = "shape"
                     if not isinstance(value, list) or not value or not isinstance(value[0], str):
                         raise ValueError
                     op, *args = value
+                    cause = "multiple_commands"
                     if not self.read_only and first:
                         # Only tolerate an identical duplicate action, and dispatch it exactly once.
-                        if json.loads(first) != value:
+                        if _DECODER.decode(first) != value:
                             raise ValueError
                         first = ""
                     if self.read_only and (first or commands or prefixed) and op not in SHAPES and op not in PAGE_LAYOUTS and \
@@ -246,16 +288,41 @@ class Lines:
                     if prefixed and not commands and op == "say":
                         raise ValueError
                     self.count += 1
-                    if self.count > MAX_LINES or not _valid(op, args, (1000, 1000) if self.normalized else self.size):
+                    cause = "count" if self.count > MAX_LINES else "invalid_arguments"
+                    if self.count > MAX_LINES:
+                        raise ValueError
+                    if self.read_only and op == "say" and len(args) == 1 and _text(args[0], 2000) and len(args[0]) > 600:
+                        # Preserve a bounded explanation without raising the per-utterance limit.
+                        chunks = [args[0][i:i + 500] for i in range(0, len(args[0]), 500)]
+                        self.count += len(chunks) - 1
+                        if self.count > MAX_LINES:
+                            raise ValueError
+                        commands.extend(Command(op, (chunk,), self.seq, self.revision, line=self.line) for chunk in chunks)
+                        continue
+                    if not _valid(op, args, (1000, 1000) if self.normalized else self.size):
+                        if self.read_only and op == "point" and not first and not commands and not prefixed and \
+                                3 <= len(args) <= 5 and all(_number(v) for v in args[:-1]) and _text(args[-1]):
+                            # Drop an invalid rectangle. Look up a unique native title, never reuse its pixels.
+                            commands.append(Command("locate", (args[-1],), self.seq, self.revision, "invalid_geometry", self.line))
+                            break
+                        if op == "key":
+                            cause = "invalid_key"
+                        elif op not in ACTIONS and op not in SHAPES and op not in PAGE_LAYOUTS and op not in (
+                                "say", "site", "settings", "table", "check", "wait", "up", "release", "lift",
+                                "handoff", "pen", "stroke", "down", "look", "walk", "unit", "move", "point", "erase"):
+                            cause = "unknown_command"
+                        if self.read_only and not commands and not first and not prefixed and (op in SHAPES or op in PAGE_LAYOUTS):
+                            commands.append(Command("skipped", (), self.seq, self.revision, cause, self.line))
+                            break
                         raise ValueError
                     if self.normalized:
                         _pixels(op, args, *self.size)
-                    commands.append(Command(op, tuple(args), self.seq, self.revision))
+                    commands.append(Command(op, tuple(args), self.seq, self.revision, line=self.line))
             except (ValueError, RecursionError, OverflowError):
                 self.failed = True
-                yield Command("invalid", (), self.seq, self.revision)
+                yield Command("invalid", (), self.seq, self.revision, cause, self.line)
                 return
             yield from commands
         if len(self.pending) > MAX_LINE or final and not self.count:
             self.failed = True
-            yield Command("invalid", (), self.seq, self.revision)
+            yield Command("invalid", (), self.seq, self.revision, "line_size" if self.pending else "empty", self.line)

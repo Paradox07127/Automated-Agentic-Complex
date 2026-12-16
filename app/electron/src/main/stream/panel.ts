@@ -21,10 +21,10 @@ const html = `<!doctype html><html><head><style>
     background:radial-gradient(#fff100 0 2px,#fff10023 3px 5px,#fff100 6px 8px,transparent 8px)}
   span{flex:1;min-width:0;max-height:28px;overflow:auto;overflow-wrap:anywhere;color:#dededb;font:12px/14px system-ui}
   form,#review,#manual{height:42px;margin-top:3px}
-  button,select,textarea{min-width:0;border:1px solid #ffffff32;padding:6px 12px;border-radius:18px;font:inherit;background:#373839;color:inherit;-webkit-app-region:no-drag}
-  button,select{flex:none;cursor:pointer}
+  button,textarea{min-width:0;border:1px solid #ffffff32;padding:6px 12px;border-radius:18px;font:inherit;background:#373839;color:inherit;-webkit-app-region:no-drag}
+  button{flex:none;cursor:pointer}
   textarea{resize:none;flex:1;height:33px;line-height:19px;border-radius:5px;background:#0b0b0b}textarea::placeholder{color:#bfbfbc}
-  button:hover,select:hover{border-color:#fff100}button:disabled{opacity:.6}button:focus-visible,textarea:focus,select:focus{outline:2px solid #fff100;outline-offset:1px}
+  button:hover{border-color:#fff100}button:disabled{opacity:.6}button:focus-visible,textarea:focus{outline:2px solid #fff100;outline-offset:1px}
   #send,#approve,#copy{background:#fff100;color:#101010;font-weight:650;padding-inline:18px}
   #send:hover,#approve:hover,#copy:hover{background:#fff67b}
   header button{font-size:12px;padding:3px 12px;background:#141415}
@@ -39,7 +39,7 @@ const html = `<!doctype html><html><head><style>
   #summary:focus-visible{outline:1px solid #fff100}
   #proposal{flex:1.3}
   </style></head><body><header><b></b><span role="status"></span><button id="interrupt" hidden></button><button id="end"></button></header>
-  <form><select><option value="ask"></option><option value="guide"></option><option value="act"></option></select>
+  <form>
   <textarea id="request" rows="1" maxlength="2000" autocomplete="off"></textarea><button id="mic" type="button"></button><button id="send"></button></form>
   <div id="manual" hidden><textarea id="original" readonly></textarea><button id="dismiss"></button><button id="copy"></button></div>
   <div id="review" hidden><div id="summary" role="alert" tabindex="0"></div><textarea id="proposal" hidden maxlength="4000" rows="1"></textarea>
@@ -129,13 +129,12 @@ export class CollaborationPanel {
         if (win !== this.win) return;
         // Give the previously focused editor its selection back before the helper checks the front window.
         if (win.isFocused() && (data.phase === 'confirm' ||
-            (data.mode === 'act' && (data.phase === 'text' || data.phase === 'commit')))) win.blur();
+            data.phase === 'text' || data.phase === 'commit')) win.blur();
         const r = await this.client.json('POST', '/live/input', { ...data, session_id: id });
         if (win !== this.win) return;
         // Moving to Stop can already have interrupted this turn. Leave newer notices intact.
         if (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn') return;
         if (r.status !== 200) this.notice(String(r.body?.error ?? 'failed'));
-        else if (data.phase === 'text' || data.phase === 'commit') this.notice('sent');
       }).catch(end).finally(() => { queued--; });
     });
     void win.loadURL(ORIGIN + '/isolated').then(() => {

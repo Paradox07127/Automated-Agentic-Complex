@@ -12,6 +12,8 @@ from live.commands import Command
 from live.desktop import Desktop, Refused, background_request, edit_anchor, permits, takes_over
 from live.guidance import takeover_reply
 from live.geometry import overlaps
+from live.intent import classify, destination
+from live.journal import Journal
 from live.metrics import Timings
 from live.turn import Turn, message
 from live.provider import CLOUD, Config, Ended, ProviderError, Say, Transcript, Unmark, open_session
@@ -35,6 +37,7 @@ class _Live:
         self.receipts = []
         self.takeover = []
         self.jobs = {}
+        self.browser = None
         self.notice = None
         self.requests = OrderedDict()
         self.scope, self.fps, self.video = scope, fps, video
@@ -66,10 +69,15 @@ class LiveSessions:
 
     def __init__(self, guide, publish, enabled, paused, provider, language, voice, clock=time.monotonic,
                  api_key=lambda: "", character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
-                 appearance=lambda: "game"):
+                 appearance=lambda: "game", trace=None, allow_text=lambda: False,
+                 allow_browser=lambda: False, allow_page=lambda: False):
+        self.allow_browser, self.allow_page = allow_browser, allow_page
+        self.allow_text = allow_text
+        self.trace = trace
         self._appearance = appearance
         self._wake_voice = wake_voice
         self.enabled = enabled
+        self.blacklist = None
         self._api_key, self._character = api_key, character
         self._controller = controller
         self._opening = None
@@ -84,6 +92,42 @@ class LiveSessions:
     def active(self):
         """For the ambient speech gate, including during negotiation. No acquisition of the switch lock."""
         return self._live is not None or self._opening is not None
+
+    def browser_step(self, identity, reply, ok, *, title="", loaded=False, root=False, links=None):
+        """One foreground document per live session. A lost acknowledgement must not replay a step."""
+        with self._lock:
+            live = self._live
+            if not live or not self.enabled() or not plugins.on("computer_use") or self._paused():
+                return {}
+            # A dispatch acknowledgment describes the source tab, possibly after a newer
+            # document has already connected. Never replace a fresh document with a stale ACK.
+            if not reply:
+                live.browser = (identity, self._clock())
+            turn = live.turn
+            if turn and turn.landing and turn.current() and self.allow_browser():
+                follow = turn.landing.observe(identity, title, loaded, root, reply, links, self.allow_page)
+                return {"active": True, **follow}
+            if not turn or not turn.current() or not turn.browser or turn.browser_done.is_set():
+                return {"active": True}
+            action = turn.destination.value
+            if reply:
+                if turn.issued and turn.browser == identity and reply == turn.input_id:
+                    turn.browser_ok = ok is True
+                    if not turn.browser_ok or action in ("up", "down") or turn.browser_changed:
+                        turn.browser_done.set()
+            elif turn.browser != identity:
+                if turn.issued and identity[:2] == turn.browser[:2] and action in ("back", "forward", "reload"):
+                    if identity[2] != turn.browser[2] and loaded and title.strip():
+                        turn.browser_changed = True
+                        if turn.browser_ok is True:
+                            turn.browser_done.set()
+                else:
+                    turn.browser = None
+                    turn.browser_done.set()
+            elif not turn.issued:
+                turn.issued = True
+                return {"ticket": turn.input_id, "action": action}
+            return {"active": True}
 
     def reached(self, speech_id):
         with self._lock:
@@ -224,15 +268,19 @@ class LiveSessions:
             if error:
                 live.capture_error = error
             live.frames.clear()
+            live.browser = None
             live.takeover = []
             live.last = None
-            interrupted = live.turn is not None or live.audio_mode is not None
+            # Opening a browser intentionally replaces the shared window. Keep only its readback;
+            # no desktop lease or pending review can survive a window change.
+            landing = live.turn and (live.turn.landing or live.turn.issued) and not error and not live.turn.review_id
+            interrupted = (live.turn is not None and not landing) or live.audio_mode is not None
             live.audio_mode = live.voice_target = live.voice_egress = None
             live.voice_anchor = None
             if interrupted:
                 self._interrupt(live)
                 self._notice(live, "interrupted")
-            else:
+            elif not landing:
                 live.reactor.close(True)
                 if live.notice:
                     self._notice(live, "ready")
@@ -298,6 +346,15 @@ class LiveSessions:
             if live is None or data["session_id"] != live.session_id or self._paused() or not self.enabled():
                 return 409, {"error": "no_session"}
             mode, phase = data["mode"], data["phase"]
+            if phase == "evidence":
+                turn = live.turn
+                if not turn or not turn.current() or turn.context != "table" or data["token"] != turn.read_id or \
+                        data["seq"] != turn.first_seq or turn.read_done.is_set():
+                    return 409, {"error": "stale_turn"}
+                if self.allow_text() and plugins.on("screen_reading"):
+                    turn.lines = data["lines"]
+                turn.read_done.set()
+                return 200, {"ok": True}
             if phase == "panel":
                 return 200, dict(live.notice or {"code": "ready"})
             if phase == "dismiss":
@@ -359,7 +416,8 @@ class LiveSessions:
                 stop = parse_command(text, names=()) == {"action": "stop"}
                 if not stop:
                     was_acting = live.turn and live.turn.mode == "act"
-                    self._interrupt(live, keep_notes=mode != "act" and not was_acting)
+                    writing = mode == "act" or mode == "auto" and (destination(text) or classify(text) == "act")
+                    self._interrupt(live, keep_notes=not writing and not was_acting)
                     if takes_over(text):
                         self._acknowledge(live, live.receipts if was_acting else live.takeover)
                         return accepted()
@@ -375,14 +433,14 @@ class LiveSessions:
                     self._interrupt(live, keep_notes=mode != "act" and not was_acting)
                     if was_acting:
                         live.takeover = live.receipts
-                    if mode != "act":
+                    if mode not in ("act", "auto"):
                         live.takeover = []
                     live.audio_mode, live.audio_bytes = mode, 0
                     live.voice_target = live.last[1] if live.last else None
                     live.voice_egress = egress
                     frame = live.frames.get(live.last[0]) if live.last else None
                     live.reactor.listen(frame, lambda: not live.done.is_set() and self.enabled() and not self._paused())
-                    if mode == "act" and frame and frame["pid"]:
+                    if mode in ("act", "auto") and frame and frame["pid"] and plugins.on("computer_use"):
                         threading.Thread(target=self._pin_edit, args=(live, live.revision, frame),
                                          name="live-voice-target", daemon=True).start()
                 elif mode != live.audio_mode:
@@ -421,7 +479,7 @@ class LiveSessions:
     def _pin_edit(self, live, revision, frame):
         # Read once during speech. Neither this snapshot nor its selection goes to the model.
         def current():
-            return live is self._live and live.revision == revision and live.audio_mode == "act" and \
+            return live is self._live and live.revision == revision and live.audio_mode in ("act", "auto") and \
                 self.enabled() and plugins.on("computer_use") and not self._paused()
 
         if not current():
@@ -453,20 +511,41 @@ class LiveSessions:
         live.reactor.say(Say(takeover_reply(receipts, self._language()), True, live.high_water, live.revision))
         self._notice(live, "ready")
 
-    def _request(self, live, text, mode):
+    def _request(self, live, text, mode, *, spoken=False, journal=None):
+        journal = journal or Journal(self.trace)
+        journal.step("input", source="voice" if text is None or spoken else "text", model=live.model)
+        try:
+            self._route(live, text, mode, spoken, journal)
+        except ProviderError as exc:
+            journal.step("end", "blocked", reason=exc.code)
+            raise
+
+    def _route(self, live, text, mode, spoken, journal):
+        target = None
+        if mode == "auto" and text is not None:
+            target = destination(text)
+            mode = "act" if target else classify(text)
+        if mode == "auto":
+            # Wait for the final transcript. Stop or a changed view revokes this pending turn.
+            live.turn = Turn(self, live, mode, None, None, journal=journal)
+            return
         frame = live.frames.get(live.last[0]) if live.last else None
-        if mode == "act" and (not frame or not frame["pid"] or frame.get("screens") and
-                              not (frame.get("focus") and overlaps(frame["screens"][0], frame["focus"]))):
-            raise ProviderError("no_live_window")
-        if mode == "act" and text is not None and not permits(text):
-            mode = "guide"
+        journal.step("route", mode=mode, destination=target.kind if target else None,
+                     has_view=bool(frame), has_target=bool(frame and frame["pid"]))
+        if mode == "act" and not target:
+            if not background_request(text) and (
+                    not frame or not frame["pid"] or frame.get("screens") and
+                    not (frame.get("focus") and overlaps(frame["screens"][0], frame["focus"]))):
+                raise ProviderError("no_live_window")
+            if text is not None and not permits(text):
+                mode = "guide"
         if mode == "act" and not plugins.on("computer_use"):
             raise ProviderError("computer_use_off")
-        live.turn = Turn(self, live, mode, frame, text)
+        live.turn = Turn(self, live, mode, frame, text, destination=target, spoken=spoken, journal=journal)
         live.voice_anchor = None
         if mode == "act":
             self._notice(live, "acting", token=live.turn.input_id)
-        if text is not None and not (mode == "act" and background_request(text)):
+        if text is not None and not target and not live.turn.context and not (mode == "act" and background_request(text)):
             live.session.text(text, mode)
         live.turn.start()
 
@@ -555,7 +634,25 @@ class LiveSessions:
                     self._acknowledge(live, live.takeover)
                     return
                 live.takeover = []
-                turn.goal = live.voice_egress.user_text(text) if live.voice_egress else text
+                goal = live.voice_egress.user_text(text) if live.voice_egress else text
+                if event.mode == "auto":
+                    live.timings.elapsed("submit_to_transcript", turn.started, turn=turn.revision)
+                    live.turn = None
+                    try:
+                        if not goal:
+                            raise ProviderError("short_audio")
+                        if parse_command(goal, names=()) == {"action": "stop"}:
+                            self._end(live, "stopped", cut=True)
+                            return
+                        self._request(live, goal, "auto", spoken=True, journal=turn.journal)
+                    except ProviderError as error:
+                        live.voice_anchor = None
+                        live.session.finish(live.revision)
+                        live.reactor.rest()
+                        live.reactor.end()
+                        self._notice(live, error.code)
+                    return
+                turn.goal = goal
                 turn.transcribed.set()
                 live.timings.elapsed("submit_to_transcript", turn.started, turn=turn.revision)
             return

@@ -1,21 +1,44 @@
 """Dispatch one foreground reply in order, off the WebSocket reader. A new user turn revokes this lease."""
+import json
 import logging
 import queue
+import re
 import secrets
+import subprocess
 import threading
 import time
+from urllib.parse import urlsplit
 
 from infra import plugins
+from infra.platform.launch import applications, launch
+from live import editor, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
 from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, check_intent, controls, copies_title, draft_field, explicit_result,
-                          edit_anchor, format_controls, format_requested, insertion_verified, mentioned, named, resolve,
-                          same_edit, same_selection, switch_verified, toggle_verified, visible, window_title)
+                          edit_anchor, edit_changes, format_controls, format_requested, insertion_verified, mentioned, named, resolve,
+                          same_document_after_edit, same_edit, same_selection, switch_verified, toggle_verified, visible, window_title)
+from live.effects import Effects, save_key
 from live.guidance import Practice, progress
+from live.journal import Journal
+from live.intent import app_names, proposed_homepage, search_for
+from live.language import outside
 from live.provider import Say
 
 LOG = logging.getLogger(__name__)
 # Speak only a local observation. The model may predict the desired outcome before the app receives any input.
 _MESSAGES = {
+    "search_disabled": ("搜索已关闭。你可以直接提供网页地址。", "Search is off. You can give me the web address.", "検索がオフです。ウェブのアドレスを教えてください。"),
+    "search_unavailable": ("目前无法核对搜索结果，还没有打开网站。", "I couldn't verify the search results. I haven't opened a site.", "検索結果を確認できないためサイトを開いていません。"),
+    "page_loaded": ("浏览器显示了已确认地址的首页和标题。", "The browser showed the requested homepage and its title.", "指定したホームページとタイトルをブラウザーで確認しました。"),
+    "browser_verified": ("已核对网页变化。", "I verified the page changed.", "ページの変化を確認しました。"),
+    "browser_failed": ("网页没有执行这一步。", "The page couldn't perform that step.", "ページで操作できませんでした。"),
+    "unconfirmed": ("已发出浏览器操作，还没确认结果。", "I couldn't confirm the browser action.", "ブラウザーの操作結果を確認できませんでした。"),
+    "browser": ("浏览器已接收操作。", "The browser accepted the action.", "ブラウザーが操作を受け付けました。"),
+    "website": ("已把网址交给默认浏览器。", "I sent the address to your default browser.", "既定のブラウザーにアドレスを渡しました。"),
+    "search": ("已在默认浏览器发起搜索，请核对结果。", "I started a search in your browser. Check the results.", "既定のブラウザーで検索を開始しました。結果をご確認ください。"),
+    "app": ("已请系统打开应用。", "I asked the system to open the app.", "アプリの起動を要求しました。"),
+    "app_missing": ("没找到这个应用，请说出安装时的名称。", "I couldn't find that installed app. What's its full name?", "アプリが見つかりません。正式名を教えてください。"),
+    "blocked": ("目标在隐私设置的限制范围内。", "Privacy settings block this destination.", "プライバシー設定で制限されています。"),
+    "launch_failed": ("系统没能打开它。", "The system couldn't open it.", "開けませんでした。"),
     "composition_active": ("你还在选字，我先停下了。", "I paused while you're composing text.", "入力の変換中なので止めました。"),
     "corrected": ("已核对你改过的文字，后面的操作先停下了。", "I checked your corrected text and paused the remaining steps.", "修正した文字を確認し、続きの操作は止めました。"),
     "desktop_busy": ("另一项任务正在操作电脑，我先停下了。", "Another task is using the desktop. I've paused.", "別のタスクが操作中なので止めました。"),
@@ -25,6 +48,13 @@ _MESSAGES = {
     "job_done": ("后台任务有结果了，请到任务页查看。", "Your result is ready in Tasks.", "タスクに結果が届きました。"),
     "job_failed": ("后台任务没完成，原因在任务页里。", "The background task didn't finish. See Tasks for details.", "バックグラウンド処理は完了しませんでした。タスクで理由を確認できます。"),
     "job_waiting": ("后台任务需要你确认，请看任务页。", "The background task needs your input in Tasks.", "タスクに確認が必要です。"),
+    "table_uncertain": ("没能核对表格的行列。请放大目标区域或提供原文。", "I couldn't verify the rows and columns. Zoom in or share the text.", "行と列を確認できません。表を拡大するか、原文を共有してください。"),
+    "table_image": ("只能从画面估读，数字还没有核实。", "I can only estimate from the picture. I haven't verified the numbers.", "画像からの読み取りです。数字は未確認です。"),
+    "editor_required": ("我现在只能指导。请在可信的编辑器窗口打开本机用户设置，并启用设置审阅扩展。", "I can only guide you. Open local user settings in a trusted window with Settings Review enabled.", "案内のみできます。信頼済みのウィンドウで設定確認の拡張機能を有効にしてユーザー設定を開いてください。"),
+    "editor_invalid": ("没有可核对的设置改动。请检查设置名称、类型和相关扩展。", "I couldn't validate this change. Check the setting names, types and installed extensions.", "設定名、種類、拡張機能を確認してください。変更していません。"),
+    "editor_changed": ("设置文件或选区有变化，已停止。请检查编辑器。", "The settings or selection changed. I stopped. Check the editor.", "設定や選択範囲が変わったため停止しました。エディターを確認してください。"),
+    "editor_uncertain": ("未能确认保存结果，请在编辑器里检查。我不会重复提交。", "I couldn't verify the save. Check the editor. I won't submit it again.", "保存結果を確認できません。再実行せずに停止しました。エディターで確認してください。"),
+    "editor_saved": ("已保存并核对你确认的设置，其余配置值未变。", "I verified the approved settings on disk. Other settings are unchanged.", "確認した設定を保存し、ほかの設定値が変わっていないことを確認しました。"),
     "outside_target": ("目标不在当前可操作的窗口里。", "The target is outside the active window.", "操作できるウィンドウの外です。"),
     "disabled": ("这个控件现在不能操作。", "That control is disabled.", "この項目は今は操作できません。"),
     "draft": ("左窗标题已经填入右窗草稿，核对过了，没有发送。", "I checked the right draft. It has the left title and is unsent.", "左のタイトルを右の下書きに入れて確認しました。送信していません。"),
@@ -49,8 +79,10 @@ _MESSAGES = {
     "browser_driver_required": ("这个网页需要浏览器连接，我可以先指给你看。", "This page needs a browser connection. I can point things out.", "ブラウザー接続が必要です。場所は案内できます。"),
     "review": ("请在协作栏确认这一步。", "Please review this step in the panel.", "パネルでこの操作を確認してください。"),
     "declined": ("这一步没有执行。", "I skipped this step.", "この操作は行いませんでした。"),
+    "missing_steps": ("还有步骤没有完成，请核对当前内容。", "Some requested steps are still missing. Please check the current content.", "未完了の手順があります。内容を確認してください。"),
+    "not_saved": ("已核对编辑结果，还没有保存。", "I verified the edit. It has not been saved.", "編集を確認しました。まだ保存していません。"),
     "read_only": ("我没动手。请再说清楚要我做什么。", "I didn't act. What would you like me to do?", "操作していません。もう一度お願いします。"),
-    "invalid": ("这一步我没听清，先停一下。", "I couldn't understand this step, so I stopped.", "この操作を判断できないので止めました。"),
+    "invalid": ("我没能解析这一步，已暂停操作。", "I couldn't understand this step, so I stopped.", "この操作を判断できないので止めました。"),
     "unavailable": ("现在没法继续操作，请检查目标窗口和权限。", "I stopped. Check the window and permissions.", "対象ウィンドウと権限を確認してください。"),
 }
 
@@ -64,10 +96,33 @@ def message(code, language, expected=""):
 
 
 class Turn:
-    def __init__(self, owner, live, mode, frame, goal):
+    def __init__(self, owner, live, mode, frame, goal, *, destination=None, spoken=False, journal=None):
         self.owner, self.live = owner, live
         self.mode, self.goal = mode, goal
-        self.voice = mode == "act" and goal is None
+        self.journal = journal or Journal(owner.trace)
+        self.effects = Effects(goal) if goal and mode == "act" and not destination else None
+        self.destination = destination
+        self.context = "editor" if goal and not destination and not background_request(goal) and editor.eligible(goal) else None
+        if not self.context and goal and mode in ("guide", "ask") and frame and frame["pid"] and tables.requested(goal):
+            self.context = "table"
+        if goal and mode == "act" and not self.context and self.effects and (self.effects.styles or self.effects.edit) and \
+                re.search(r"选区|选中|选段|选择的|選択|題名|\b(?:selected|selection|highlighted)\b", outside(goal), re.I) and \
+                not re.search(r"点击|另存为|保存为|全选|\b(?:click|select all|save as|submit|send)\b", outside(goal), re.I):
+            self.context = "selection"
+        self.read_done = threading.Event()
+        self.read_id = secrets.token_hex(12)
+        self.lines = []
+        self.landing = None
+        self.browser = None
+        self.browser_done = threading.Event()
+        self.issued = False
+        self.browser_ok = None
+        self.browser_changed = False
+        if destination and destination.kind == "browser" and live.browser:
+            identity, observed = live.browser
+            if owner._clock() - observed < 2:
+                self.browser = identity
+        self.voice = mode == "act" and (goal is None or spoken)
         self._anchor = live.voice_anchor if self.voice else None
         self.revision = live.revision
         self.frame = frame
@@ -94,7 +149,7 @@ class Turn:
         self._waiting = None
         self._last_action = 0
         self._last_rect = None
-        self._spoken = self._marked = False
+        self._spoken = self._marked = self._missed_mark = False
         self._progress = 0
         self._continued = 0
 
@@ -106,9 +161,14 @@ class Turn:
             self.owner.enabled() and not self.owner._paused()
 
     def cancel(self):
+        self.journal.step("end", "cancelled", reason="revoked", dispatched=sum(r.get("sent") is True for r in self.receipts))
         self.cancelled.set()
+        self.read_done.set()
         self.transcribed.set()
         self.reviewed.set()
+        self.browser_done.set()
+        if self.landing:
+            self.landing.done.set()
         self.attempted.set()
         if self.desktop:
             self.desktop.cancel()
@@ -118,6 +178,9 @@ class Turn:
             pass
 
     def submit(self, event):
+        if isinstance(event, Command):
+            self.journal.step("command", "failed" if event.failure else "ok", op=event.op,
+                              line=event.line, reason=event.failure, seq=event.seq)
         try:
             self.queue.put_nowait(event)
         except queue.Full:
@@ -135,6 +198,7 @@ class Turn:
 
     def _record(self, entry, **values):
         entry.update(values)
+        self.journal.step("receipt", **{key: entry[key] for key in ("op", "sent", "verified", "reason") if key in entry})
         self.live.session.feedback(self.revision, [dict(e) for e in self.receipts])
 
     def _review(self, action, command, frame):
@@ -327,7 +391,12 @@ class Turn:
                 # A selection can drift without a keyboard or mouse event, e.g. an editor finishing a refresh.
                 latest = preflight or self.desktop.observe()
                 if not same_edit(old, latest):
-                    raise Refused("target_changed")
+                    rebound = bool(save_key(command) and self.effects and self.effects.edited and
+                                   same_document_after_edit(old, latest))
+                    self.journal.step("preflight", "ok" if rebound else "blocked",
+                                      changed=edit_changes(old, latest), rebound=rebound)
+                    if not rebound:
+                        raise Refused("target_changed")
                 refreshed = resolve(command, frame, latest, self.goal)
                 if refreshed != action:
                     raise Refused("target_changed")
@@ -449,6 +518,9 @@ class Turn:
 
     def _handle(self, command):
         op, args = command.op, command.args
+        if command.seq == -1 and self.mode in ("ask", "guide") and op == "say":
+            self._speak(args[0])
+            return
         frame = self.live.frames.get(command.seq)
         # A busy 60 Hz view can evict a reply's source before its last line. Geometry changes invalidate
         # the whole turn. Only non-coordinate operations with an independent native check can outlive it.
@@ -458,9 +530,19 @@ class Turn:
             frame = self.frame
         if frame is None or self._waiting is not None:
             raise Refused("stale_snapshot")
+        if self.context == "selection" and op not in ("insert", "format", "say") and not save_key(command):
+            raise Refused("invalid")
+        if op == "skipped" and self.mode != "act":
+            self._missed_mark = True
+            return
+        if op in ("settings", "table", "uncertain") or self.context == "editor" and op not in ("say", "check", "wait"):
+            raise Refused("invalid")
         if op == "invalid" or self._pen and op not in ("stroke", "lift", "release") or \
                 self._mouse and op not in ("move", "up", "release"):
             raise Refused("invalid")
+        if self.mode != "act" and op in ("check", "wait"):
+            self.journal.step("ignored", reason="read_only_check")
+            return
         if op == "say":
             # A speculative completion statement cannot outrun the native readback.
             if not self.receipts and self.mode != "act":
@@ -468,6 +550,10 @@ class Turn:
             elif not self.receipts and self.mode == "act":
                 # Never play a model's unsubstantiated success announcement as the result of a write.
                 self._answer = message("read_only", self.owner._language())
+                if re.search(r"请先|需要|缺少|未提供|未安装|不支持|无法|没法|看不到|未找到|找不到|请选择|请提供|请确认|"
+                             r"\b(?:cannot|can't|need|please select|please provide|unable|missing|unavailable|which)\b|必要|できません|ください", args[0], re.I) and not re.search(
+                                 r"完成了|已(?:经|保存|发送|执行)|成功|\b(?:done|saved|completed|sent)\b|完了|保存しました", args[0], re.I):
+                    self._answer = args[0]
         elif op == "check":
             if explicit_result(self.goal) and explicit_result(self.goal) != args[0]:
                 raise Refused("unverified")
@@ -512,13 +598,12 @@ class Turn:
         elif op == "handoff":
             self._handoff()
         else:
-            self._marked = True
-            if op == "point" and self.frame:
+            if op in ("point", "locate") and self.frame:
                 if self.desktop is None and self.frame["pid"] and (plugins.on("screen_reading") or plugins.on("computer_use")):
                     self._prepare(optional=True)
                 if self.desktop:
                     self.practice = None
-                    match = named(self.desktop.view, args[4]) if len(args) > 4 else []
+                    match = named(self.desktop.view, args[-1]) if op == "locate" or len(args) > 4 else []
                     direct = mentioned(self.desktop.view, self.goal)
                     if not direct:
                         direct = [c for kind in FORMATS if format_requested(kind, self.goal)
@@ -529,12 +614,20 @@ class Turn:
                         self._show(lambda r: r.candidates(frame, [c for c in match if c.rect]))
                         raise Refused("ambiguous")
                     if len(match) == 1 and match[0].rect:
+                        self._marked = True
+                        if op == "locate":
+                            self.journal.step("native_match", reason="recovered_title")
                         self._show(lambda r: r.target(frame, match[0].rect, match[0].label))
                         if self.mode == "guide":
                             lesson = Practice(match[0], self.desktop.view, self.goal)
                             if lesson.available:
                                 self.practice = lesson
                         return
+            if op == "locate":
+                self._missed_mark = True
+                self.journal.step("ignored", "unknown", reason="no_unique_title")
+                return
+            self._marked = True
             if not self._show(lambda r: r.draw(command, frame, with_speech=self.mode != "act")):
                 raise Refused("outside_target")
 
@@ -549,22 +642,301 @@ class Turn:
             if not optional:
                 raise
 
+    def _homepage(self):
+        query = self.destination.value
+        choices = sites.lookup(self.owner._controller(), query, self.owner.blacklist)
+        opened = choices is None
+        if opened:
+            # Use the user's browser when no search service is configured. Only a consented,
+            # matching search document can supply titles and HTTPS origins. Never invent a host.
+            page = self._launch("search", search_for(query).value, inspect=self.owner.allow_page())
+            choices = sites.candidates(page.rows, self.owner.blacklist) if page and self.owner.allow_page() else {}
+        self.journal.step("search", count=len(choices), source="browser" if opened else "service")
+        if not choices:
+            if opened:
+                return None
+            raise Refused("search_unavailable")
+        with self.owner._lock:
+            if not self.current():
+                raise Refused("interrupted")
+            self.live.session.text(sites.choice(query, choices), "site")
+        # Wait for the whole response. Never pass an unverified model suggestion straight to the OS.
+        try:
+            event = self.queue.get(timeout=35)
+            if not self.current():
+                raise Refused("interrupted")
+            if not isinstance(event, Command) or event.op != "site":
+                raise Refused("invalid")
+            end = self.queue.get(timeout=35)
+            if not isinstance(end, Say) or not end.final or not self.current():
+                raise Refused("invalid")
+        except queue.Empty:
+            raise Refused("invalid") from None
+        if not event.args[0]:
+            if opened:
+                return None
+            target = search_for(query)
+            return target.kind, target.value
+        url = proposed_homepage(event.args[0])
+        if not url or event.args[0].lower() not in choices:
+            raise Refused("invalid")
+        self.candidate_title = choices[event.args[0].lower()]
+        return "website", url
+
+    def _open(self):
+        kind, value = self.destination.kind, self.destination.value
+        if kind == "site":
+            selected = self._homepage()
+            if not selected:
+                return
+            kind, value = selected
+        if kind == "browser":
+            if not self.browser:
+                raise Refused("browser_driver_required")
+            self.browser_done.wait(5)
+            if not self.current():
+                return
+            if self.browser_ok is False:
+                raise Refused("browser_failed")
+            if self.browser_ok is None:
+                raise Refused("unconfirmed" if self.issued else "browser_driver_required")
+            verified = value in ("up", "down") or self.browser_changed
+            self.receipts.append(dict(op=value, sent=True, verified=verified, actor="assistant",
+                                      reason="browser_readback" if verified else "dispatched"))
+            self.journal.step("navigation", "ok" if verified else "unknown", op=value, verified=verified)
+            self.result = "browser_verified" if verified else kind
+            return
+        self._launch(kind, value)
+
+    def _launch(self, kind, value, *, inspect=False):
+        website = kind != "app"
+        try:
+            if website:
+                target, window = value, {"url_host": urlsplit(value).hostname}
+            else:
+                names = app_names(value)
+                matches = {path: (name, bundle) for name, path, bundle in applications()
+                           if name.casefold() in names}
+                if len(matches) != 1:
+                    raise Refused("ambiguous" if matches else "app_missing")
+                target, (name, bundle) = matches.popitem()
+                window = {"app": name, "bundle_id": bundle}
+            if self.owner.blacklist and self.owner.blacklist.hides(window):
+                raise Refused("blocked")
+            if self.destination.kind == "site" and kind == "website":
+                title = {"en": "Search result. Official status unverified. Open?", "ja": "検索結果です。公式かは未確認です。開きますか？"}.get(
+                    self.owner._language(), "搜索结果，尚未核实官网身份。要打开吗？")
+                self._approve(title + "\n" + target + "\n" + self.candidate_title)
+                if self.owner.blacklist and self.owner.blacklist.hides(window):
+                    raise Refused("blocked")
+            if not self.current() or not plugins.on("computer_use"):
+                raise Refused("interrupted")
+            if website and self.owner.allow_browser() and (inspect or kind == "website"):
+                self.landing = sites.Landing(target, self.live.browser, inspect=inspect)
+            launch(target, website=website)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise Refused("launch_failed") from None
+        # Acceptance by the OS is not proof of a loaded page. Never repeat an uncertain dispatch.
+        self.live.timings.count(launches=1)
+        receipt = dict(op=kind, sent=True, verified=False, actor="assistant")
+        self.receipts.append(receipt)
+        self.result = kind
+        pending = self.landing
+        if pending:
+            try:
+                with self.owner._lock:
+                    if self.current() and not pending.done.is_set():
+                        self.owner._notice(self.live, "acting", token=self.input_id,
+                                           hint=message(kind, self.owner._language()))
+                pending.done.wait(12)
+                if not self.current():
+                    raise Refused("interrupted")
+                if pending.loaded and self.owner.allow_browser():
+                    receipt.update(verified=True, reason="browser_readback")
+                    self.result = "page_loaded"
+            finally:
+                self.landing = None
+        self.journal.step("launch", "ok" if receipt["verified"] else "unknown", op=kind, verified=receipt["verified"])
+        return pending
+
+    def _submit_context(self, kind, rules):
+        with self.owner._lock:
+            if not self.current():
+                raise Refused("interrupted")
+            prompt = rules + "\nCurrent user: " + json.dumps(self.goal, ensure_ascii=False)
+            self.live.timings.elapsed("context_prepare", self.started, turn=self.revision)
+            self.live.session.text(prompt, kind)
+
+    def _selection(self):
+        # Native proof exists before a response. Only share affordances, not the user's text.
+        if not self._initial.get("selected_text"):
+            raise Refused("focus")
+        styles = [kind for kind in FORMATS if len(format_controls(self._initial, kind)) == 1]
+        if self.effects.styles and any(s not in styles for s in self.effects.styles):
+            raise Refused("not_found")
+        self.journal.step("selection", selected=True, controls=len(styles))
+        rules = ('A range of text is already selected in the current document. This was verified locally. '
+                 'Do not select or click anything. The client handles any explicitly requested save after verification. '
+                 'No key commands. Do not announce completion. ')
+        if self.effects.styles:
+            rules += ('For each requested style send one ["format","style",true] per line, in the requested order. '
+                      'Use false to remove. Valid style names available on this selection: ' + ", ".join(styles) + '. ')
+        if self.effects.edit:
+            rules += 'For a text replacement use ["insert","exact replacement"] on its own line. '
+        self._submit_context("selection", rules)
+
+    def _can_read(self):
+        return self.current() and plugins.on("screen_reading") and self.owner.allow_text()
+
+    def _table(self):
+        if self._can_read():
+            self.owner._publish("live.read", dict(session_id=self.live.session_id, seq=self.first_seq, token=self.read_id))
+            self._prepare(optional=True)
+            self.read_done.wait(4)
+        if not self.current():
+            raise Refused("interrupted")
+        data = tables.grid(self.lines, self.frame) if self._can_read() else None
+        self.lines = []
+        self.journal.step("grid", "ok" if data else "unknown", rows=len(data) - 1 if data else 0,
+                          columns=len(data[0]) if data else 0, seq=self.first_seq)
+        if not data:
+            self._speak(message("table_image", self.owner._language()))
+            with self.owner._lock:
+                if self.current():
+                    self.live.session.text(self.goal, self.mode)
+            return False
+        if not self._can_read():
+            raise Refused("interrupted")
+        if self.desktop and not self.desktop.view.get("truncated"):
+            view = self.desktop.view
+            text = next((c.value for c in controls(view) if c.id == view.get("focused") and c.role == "AXTextArea"), "")
+            checked = tables.reconcile(data, text)
+            self.journal.step("crosscheck", corrected=sum(a != b for row, other in zip(data, checked) for a, b in zip(row, other)))
+            data = checked
+        subset = tables.focus_rows(data, self.goal)
+        if not subset:
+            raise Refused("table_uncertain")
+        data, column = subset
+        self.journal.step("scope", filtered=column is not None, rows=len(data) - 1)
+        self._submit_context("table", tables.instructions(data, column))
+        command = self.queue.get(timeout=40)
+        if not isinstance(command, Command) or command.op != "table":
+            raise Refused("table_uncertain")
+        end = self.queue.get(timeout=40)
+        if not isinstance(end, Say) or not end.final or not self._can_read():
+            raise Refused("table_uncertain")
+        bound = tables.resolve(data, command.args, self.goal)
+        if bound is None:
+            self.journal.step("calculation", "blocked", reason="ambiguous_operation")
+            raise Refused("table_uncertain")
+        answer = tables.compute(data, bound, self.owner._language())
+        if answer is None:
+            raise Refused("table_uncertain")
+        self.journal.step("calculation", seq=self.first_seq, op=bound[0], adjusted=bound != command.args)
+        self._answer = answer
+        return True
+
+    def _settings(self):
+        writing = self.mode == "act"
+        if writing and (not editor.action_requested(self.goal) or not self.desktop):
+            raise Refused("read_only")
+        if not writing and self.frame and self.frame["pid"] and (plugins.on("screen_reading") or plugins.on("computer_use")):
+            self._prepare(optional=True)
+        link = None
+        try:
+            if self.desktop and editor.supported(self.desktop.view):
+                link = editor.Settings(self.desktop.view, self.goal, self.current)
+        except Refused as exc:
+            if writing or exc.code == "interrupted":
+                raise
+        self.journal.step("definitions", "ok" if link else "unknown", count=len(link.entries) if link else 0)
+        if not link and writing:
+            raise Refused("editor_required")
+        if writing:
+            if self.voice and (not self._anchor or edit_anchor(self._initial) != self._anchor):
+                raise Refused("voice_target")
+            if self._initial.get("user_inputs") is None:
+                raise Refused("input_monitor_unavailable")
+            if re.search(r"全选|全部選択|select(?:ed)? all|entire selection", self.goal, re.I) and not link.selected:
+                raise Refused("focus")
+        rules = link.context(writing) if link else (
+            'Use ["say","..."] only. Guide the user. State that the settings are unavailable for checking. '
+            'Be precise about settings and types, conditional on installed extensions.')
+        self._submit_context("settings" if writing else "explain", rules)
+        if not writing:
+            return
+        # The whole response, including its final marker, must describe a single proposal.
+        command = self.queue.get(timeout=40)
+        if not isinstance(command, Command) or command.op not in ("settings", "say"):
+            raise Refused("editor_invalid")
+        final = self.queue.get(timeout=40)
+        if not isinstance(final, Say) or not final.final or not self.current():
+            raise Refused("editor_invalid")
+        if command.op == "say":
+            self._handle(command)
+            return
+        receipt = dict(op="settings", planned=True, sent=False, verified=False, actor=None)
+        self.receipts.append(receipt)
+        label = link.plan(command.args[0], self.owner._language())
+        if not label:
+            self._record(receipt, verified=True, reason="already")
+            self.result = "already"
+            return
+        self.journal.step("review", op="settings")
+        self._approve(label)
+        if not plugins.on("computer_use") or not self.current():
+            raise Refused("interrupted")
+        now = self.desktop.observe()
+        if not same_edit(self._initial, now):
+            self.journal.step("preflight", "blocked", changed=edit_changes(self._initial, now))
+            raise Refused("editor_changed")
+        self._record(receipt, sent=None, reason="pending")
+        self.live.timings.elapsed("submit_to_first_action", self.started, seq=command.seq, turn=self.revision)
+        start = time.monotonic()
+        try:
+            reply = link.apply()
+        except Refused:
+            raise Refused("editor_uncertain") from None
+        self.live.timings.elapsed("action_to_readback", start, seq=command.seq, turn=self.revision)
+        verified = reply.get("saved") is True and reply.get("edited") is True
+        self._record(receipt, sent=reply.get("edited") is True, actor="assistant", verified=verified,
+                     reason="disk_readback" if verified else "editor_uncertain")
+        self.result = "editor_saved" if verified else "editor_uncertain"
+
     def _commands(self):
         if self.mode == "act":
             if not plugins.on("computer_use"):
                 raise Refused("computer_use_off")
+            if self.destination:
+                self._open()
+                return
             if background_request(self.goal):
                 self._handoff()
                 return
             self._prepare()
+        if self.context == "selection":
+            self._selection()
+        if self.context == "table" and self._table():
+            return
+        if self.context == "editor":
+            self._settings()
+            if self.mode == "act":
+                return
         while self.current():
             event = self.queue.get(timeout=40)
             if not self.current() or event is None:
                 return
             if isinstance(event, Command):
-                self._handle(event)
-                if self.corrected or self.result in ("draft", "background"):
-                    return
+                if self.mode == "act" and self.effects is None and self.goal and not self.destination:
+                    self.effects = Effects(self.goal)
+                steps = self.effects.before(event) if self.effects else (event,)
+                for step in steps:
+                    n = len(self.receipts)
+                    self._handle(step)
+                    if self.effects and len(self.receipts) > n:
+                        self.effects.applied(step, self.receipts[-1])
+                    if self.corrected or self.result in ("draft", "background"):
+                        return
                 continue
             if self._mouse or self._pen:
                 raise Refused("invalid")
@@ -585,6 +957,17 @@ class Turn:
             if self.practice:
                 self._practice()
                 return
+            if self.effects and (self.receipts or self.effects.pending):
+                if self.effects.missing() and (self.effects.styles or self.effects.save):
+                    raise Refused("missing_steps")
+                last = self.effects.final_save(self.first_seq, self.revision)
+                if last:
+                    if self.result != "sent" or not self.desktop or not self.frame or not all(
+                            r.get("verified") for r in self.receipts):
+                        raise Refused("not_saved")
+                    self.journal.step("required", op="save")
+                    self._action(last, self.frame)
+                    self.effects.applied(last, self.receipts[-1])
             expected = explicit_result(self.goal)
             if self.result == "sent" and expected:
                 self._check(expected)
@@ -596,6 +979,8 @@ class Turn:
         self._answer = ""
         try:
             self._commands()
+        except queue.Empty:
+            self.result = "unverified" if self.receipts else "unavailable"
         except Refused as exc:
             if self.receipts and self.receipts[-1].get("sent") is not True:
                 refused = exc.code in ("composition_active", "desktop_busy", "input_monitor_unavailable",
@@ -625,8 +1010,11 @@ class Turn:
                 self.live.reactor.fade_actions()
             if self.result == "verified" and self.receipts and all("format" in r and r["verified"] for r in self.receipts):
                 self.result = "format"
-            if self._marked and not self._spoken and not self._answer and not self.result:
-                self.result = "shown"
+            if not self._spoken and not self._answer and not self.result:
+                if self._marked:
+                    self.result = "shown"
+                elif self._missed_mark:
+                    self.result = "invalid"
             if self.result:
                 text = message(self.result, self.owner._language(), self.expected)
                 self.live.reactor.say(Say(text, True, self.live.high_water, self.revision))
@@ -635,9 +1023,16 @@ class Turn:
             else:
                 self.live.reactor.end()
             self.live.receipts = [dict(e) for e in self.receipts]
+            self.journal.step("end", "ok" if self.result in (None, "verified", "already", "format", "shown", "draft", "background", "editor_saved", "page_loaded", "browser_verified") else
+                              "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app", "browser", "editor_uncertain") else "blocked",
+                              reason=self.result or ("clarification" if self._answer and self.mode == "act" else "answer"),
+                              dispatched=sum(r.get("sent") is True for r in self.receipts),
+                              verified=sum(r.get("verified") is True for r in self.receipts))
             self.live.reactor.rest()
             self.live.turn = None
-            if self.manual:
+            if self.destination:
+                self.owner._notice(self.live, "ready" if self.result == "declined" else self.result)
+            elif self.manual:
                 self.owner._notice(self.live, "manual", token=self.input_id, label=self.manual)
             else:
                 self.owner._notice(self.live, "ready")

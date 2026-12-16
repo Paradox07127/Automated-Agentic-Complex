@@ -506,6 +506,7 @@ def main(secret_store=None):
     if plugins.on("screen_live"):
         from live.credential import LiveCredential
         server.live_key = LiveCredential(state_dir, secret_store)
+        server.live.blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir), errors)
     server.privacy_config = args.privacy_config
     server.muted = args.mute
     server.voice_volume = args.voice_volume
@@ -586,7 +587,7 @@ def main(secret_store=None):
     if awareness or plugins.on("screen_reading"):
         server.capture = build_capture(server.feed, attention, None, state_dir,
                                        args.share_window_text, args.share_screenshots, budget_db=store_db, budget_lock=store_lock)
-    elif plugins.on("screen_live") or plugins.on("computer_use"):
+    elif plugins.on("computer_use") and not plugins.on("screen_live"):
         # A fresh profile needs the shell's privacy rules even when it has no observation stores.
         Blacklist(paths.blacklist(state_dir), errors)
     startup_privacy(server)

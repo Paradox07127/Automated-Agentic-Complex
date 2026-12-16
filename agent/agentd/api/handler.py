@@ -344,7 +344,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         attention = self.server.attention
         enabled = (attention is not None and not self.server.screen_paused()
                    and not self.server.resetting and attention.browser_capture_allowed())
-        return self._json(200, {"enabled": enabled, "text_enabled": enabled and self.server.page_text_allowed()})
+        policy = {"enabled": enabled, "text_enabled": enabled and self.server.page_text_allowed()}
+        if enabled and self.server.live.active() and plugins.on("computer_use"):
+            policy["live"] = True
+        return self._json(200, policy)
 
     def _agent_snapshot(self):
         # Read the locked watermark before any body so changes during collection remain replayable.

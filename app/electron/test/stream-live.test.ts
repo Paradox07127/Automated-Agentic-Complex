@@ -47,7 +47,7 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown>;
     feed: null as ((e: { event: string; data: string }) => void) | null,
     reload: null as (() => void) | null,
     now: 1_000_000,
-    paused: false,
+    paused: false, text: false,
     rules: parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'] }),
     calls, frames, logs, invalidated, inputs: [] as unknown[],
     ops: () => calls.map(([op]) => op),
@@ -55,6 +55,7 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown>;
   };
   const stream = new LiveStream({
     notice: o.notice,
+    allowText: () => h.text,
     helper: { request: async (op, params = {}) => {
       calls.push([op, params]);
       const answer = h.answers[op];
@@ -109,6 +110,36 @@ async function streaming(o: Parameters<typeof harness>[0] = {}) {
   await settle(5);
   return { h, stream };
 }
+
+test('table recognition requires text consent and the exact shared frame, never a new capture', async () => {
+  const { h, stream } = await streaming();
+  const read = (seq: number, token: string) => h.feed?.({ event: 'live.read', data: JSON.stringify({ session_id: 'session', seq, token }) });
+  const line = { text: 'Amount', bounds: { x: .1, y: .1, width: .3, height: .1 } };
+  h.answers['ocr.recognize'] = () => ({ ok: true, result: { lines: [{ ...line, confidence: .9 }] } });
+  stream.event('stream.frame', frame(640, 2));
+  await settle(5);
+  const seq = Number(h.frames.at(-1)?.seq);
+  read(seq, 'off');
+  await settle(5);
+  assert.equal(h.ops().includes('ocr.recognize'), false);
+  h.text = true;
+  read(seq, 'one');
+  read(seq, 'one');
+  await settle(5);
+  assert.deepEqual(h.calls.filter(([op]) => op === 'ocr.recognize'), [
+    ['ocr.recognize', { image: { format: 'jpeg', width: 4, height: 3, data: 'JPEG2' } }],
+  ]);
+  assert.deepEqual(h.inputs.at(-1), { session_id: 'session', mode: 'auto', phase: 'evidence', seq, token: 'one', lines: [line] });
+  read(seq, 'late');
+  stream.sampled(sample(641));
+  await settle(5);
+  assert.equal(JSON.stringify(h.inputs).includes('late'), false);
+  read(seq, 'retired');
+  await settle(5);
+  assert.equal(h.ops().filter(op => op === 'ocr.recognize').length, 2);
+  assert.equal(JSON.stringify(h.logs).includes('Amount'), false);
+  stream.stop();
+});
 
 test('page color sampling only has the accepted view until the user changes windows or ends sharing', async () => {
   const { h, stream } = await streaming({ state: { ...ON, page_text: true } });

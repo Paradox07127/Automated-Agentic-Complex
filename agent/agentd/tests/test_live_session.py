@@ -8,7 +8,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import support  # noqa: E402,F401
+import support  # noqa: E402
+from infra import plugins  # noqa: E402
 
 from character.guide import Guide  # noqa: E402
 from live import provider  # noqa: E402
@@ -249,6 +250,74 @@ class LiveSessionTest(unittest.TestCase):
         self.assertIsNone(self.shown()[0].get("window_id"))
         screen.emit(Mark("gap", "box", dict(x=50, y=10, width=5, height=5), 1))
         self.assertEqual(len(self.shown()), 1)
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_unified_input_routes_each_request_independently(self, launch):
+        self.live.stop()
+        self.live.start("desktop", 30)
+        self.session = self.opened[-1]
+        self.live.frame(1, "anBlZw==", 640, 400, 0, BOUNDS, 1, 1, pid=0, screens=[BOUNDS])
+        for text, mode in [("这个是什么", "ask"), ("教我怎么打开计算器", "guide"),
+                           ("别打开计算器", "ask"), ("打开计算器会怎样？", "ask")]:
+            self.assertEqual(self.ask(text, "auto")[0], 200)
+            self.assertEqual(self.session.mode, mode)
+        launch.assert_not_called()
+        request = dict(session_id=self.live.state()["session_id"], phase="text", mode="auto",
+                       text="帮我打开 https://github.com/", request_id="same")
+        for _ in range(2):
+            self.assertEqual(self.live.input(request, None)[0], 200)
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["launches"] == 1))
+        launch.assert_called_once_with("https://github.com/", website=True)
+        with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
+            self.ask("把选中的文字加粗", "auto")
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_launch_requires_an_exact_installed_app_and_respects_privacy(self, launch):
+        with patch("live.turn.applications", return_value=[("Calculator", "calculator-id", "calculator")]):
+            self.ask("启动计算器", "auto")
+            self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["launches"] == 1))
+        launch.assert_called_once_with("calculator-id", website=False)
+        self.live.blacklist = unittest.mock.Mock()
+        self.live.blacklist.hides.return_value = True
+        self.ask("访问 https://example.org/path", "auto")
+        self.assertTrue(support.wait_for(lambda: any(d.get("code") == "blocked" for _, d in self.events)))
+        self.assertEqual(launch.call_count, 1)
+        with patch.dict(plugins.resolved, computer_use=False), self.assertRaisesRegex(provider.ProviderError, "computer_use_off"):
+            self.ask("打开计算器", "auto")
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    def test_browser_navigation_is_one_shot_and_document_bound(self):
+        page = ("client", 5, "doc", 1, "example.org")
+        self.live.browser_step(page, None, False)
+        self.ask("刷新网页", "auto")
+        changed = (*page[:3], 2, page[-1])
+        self.assertNotIn("ticket", self.live.browser_step(changed, None, False))
+        self.assertNotIn("ticket", self.live.browser_step(page, None, False))
+        self.ask("浏览器后退", "auto")
+        action = self.live.browser_step(page, None, False)
+        self.assertEqual(action["action"], "back")
+        self.assertNotIn("ticket", self.live.browser_step(page, None, False))
+        self.live.browser_step(page, action["ticket"], True)
+        self.assertIsNotNone(self.live._live.turn)
+        next_page = ("client", 5, "next", 1, "other.example.org")
+        self.live.browser_step(next_page, None, None, title="Next", loaded=True)
+        self.assertTrue(support.wait_for(lambda: any(data.get("code") == "browser_verified" for _, data in self.events)))
+        self.assertTrue(self.live.measurements()["receipts"][-1]["verified"])
+        self.live.stop()
+        self.assertFalse(self.live.browser_step(page, None, False))
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_search_encodes_the_query_and_rejects_non_web_addresses(self, launch):
+        self.ask("帮我搜索 C++ & Python", "auto")
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["launches"] == 1))
+        launch.assert_called_once_with("https://www.google.com/search?q=C%2B%2B+%26+Python", website=True)
+        for value in ["file:///tmp/example", "https://a@example.org", "javascript:alert(1)", "https://example.org:22"]:
+            self.ask("打开 " + value, "auto")
+            self.assertEqual(self.session.mode, "ask")
+        self.assertEqual(launch.call_count, 1)
 
     def test_ask_only_never_interprets_a_phrase_as_an_action(self):
         self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)

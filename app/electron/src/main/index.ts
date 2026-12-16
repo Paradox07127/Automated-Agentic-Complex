@@ -34,6 +34,7 @@ import { readObject, readSaved } from './saved.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
 import { DEFAULT_PLUGINS, enabledPlugins, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { PushSource } from '../common/push.ts';
+import { allowsOCR, contextPolicy } from '../common/screen-context.ts';
 import { desktopScreens } from '../common/desktop-screens.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { RecentAnnouncements } from '../common/recent-announcements.ts';
@@ -924,6 +925,7 @@ const frames = helper && sharedBlacklist && new FrameHub({
 /** No sharing before explicit start. The ambient sampler contributes only safety and focus information. */
 const live = config && helper && agentdClient !== null && sharedBlacklist && attention && store ? new LiveStream({
   helper, agentd: agentdClient, frames: frames ?? undefined,
+  allowText: () => allowsOCR(contextPolicy(readObject(configPath))),
   panel: (id, desktop) => {
     collaborating = id !== null;
     syncAttentionDemand();

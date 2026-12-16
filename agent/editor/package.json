@@ -1,0 +1,17 @@
+{
+  "name": "live-settings",
+  "publisher": "agentic-complex",
+  "displayName": "Agentic Complex Settings Review",
+  "description": "Review a proposed change to the active local user settings with your desktop companion.",
+  "version": "0.1.0",
+  "engines": { "vscode": "^1.90.0" },
+  "activationEvents": ["onLanguage:jsonc", "onLanguage:json"],
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": {"supported": false},
+    "virtualWorkspaces": {"supported": false}
+  },
+  "main": "./extension.js",
+  "scripts": { "test": "node --test test*.cjs" },
+  "dependencies": { "jsonc-parser": "^3.3.1" }
+}

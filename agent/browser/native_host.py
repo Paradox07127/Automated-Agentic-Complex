@@ -13,6 +13,7 @@ import struct
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
 HIDDEN = {"app": "<hidden>"}
 MAX_MESSAGE = 1024 * 1024  # Chrome's limit for messages from the extension
@@ -125,6 +126,27 @@ def write_message(stream, obj):
     stream.flush()
 
 
+def result_origins(links, blacklist):
+    """Repeat page consent's data minimization at the native boundary."""
+    if not isinstance(links, list):
+        return []
+    allowed = []
+    for row in links[:8]:
+        if not isinstance(row, dict) or not isinstance(row.get("url"), str) or not isinstance(row.get("title"), str):
+            continue
+        try:
+            parsed = urlsplit(row["url"])
+            host = parsed.hostname
+        except ValueError:
+            continue
+        title = row["title"][:140]
+        if not host or parsed.scheme != "https" or parsed.netloc.lower() != host or \
+                blacklist.hides({"url_host": host, "title": title}):
+            continue
+        allowed.append({"url": f"https://{host}/", "title": title})
+    return allowed
+
+
 def scrub(message, blacklist):
     """The message to forward, or None to drop it."""
     blacklist._load()
@@ -132,6 +154,8 @@ def scrub(message, blacklist):
         return None
     host = message.get("url_host")
     if not blacklist.hides({"url_host": host, "title": message.get("title")}):
+        if message.get("type") == "live" and "links" in message:
+            return {**message, "links": result_origins(message["links"], blacklist)}
         return message
     if message.get("type") != "heartbeat":
         return None
@@ -179,6 +203,8 @@ def serve(state_dir, stdin, stdout, timeout=3.0):
                                           and not policy.get("text_enabled")):
             continue
         message = scrub(message, blacklist) if isinstance(message, dict) else None
+        if message and message.get("type") == "live" and not policy.get("text_enabled"):
+            message.pop("links", None)
         if message is None or live_base(runtime) != base:
             continue
         request = urllib.request.Request(
@@ -186,7 +212,12 @@ def serve(state_dir, stdin, stdout, timeout=3.0):
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
         try:
             with OPENER.open(request, timeout=timeout) as response:
-                response.read()
+                if message.get("type") == "live":
+                    data = json.load(response)
+                    write_message(stdout, {"type": "navigate", **data,
+                                           **{k: message.get(k) for k in ("browser_session", "tab_id", "document_id", "revision", "url_host")}})
+                else:
+                    response.read()
         except (urllib.error.URLError, OSError):
             pass  # agentd down or busy: drop this one; the next heartbeat comes within a minute
 

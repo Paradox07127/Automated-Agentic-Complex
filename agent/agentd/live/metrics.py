@@ -11,7 +11,7 @@ class Timings:
         self.clock = clock
         self._samples = deque(maxlen=512)
         self._lock = threading.Lock()
-        self._usage = {"frames_received": 0, "images_sent": 0, "image_pixels": 0, "audio_samples": 0,
+        self._usage = {"launches": 0, "frames_received": 0, "images_sent": 0, "image_pixels": 0, "audio_samples": 0,
                        "requests": 0, "responses": 0, "missing_usage": 0, "input_tokens": 0,
                        "image_tokens": 0, "audio_tokens": 0, "output_tokens": 0, "cached_tokens": 0,
                        "transcriptions": 0, "transcription_tokens": 0, "transcription_seconds": 0}

@@ -7,20 +7,16 @@ import unicodedata
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.geometry import contains, projection
+from live.language import forbids_save, forbids_send, needs_save, outside, read_only
 from tool_gateway.gateway import SessionKey
 
 _FIELDS = {"AXTextField", "AXTextArea", "AXComboBox"}
 _TOGGLES = {"AXCheckBox", "AXRadioButton", "AXSwitch"}
 _PRESS = _TOGGLES | {"AXButton", "AXMenuButton", "AXPopUpButton", "AXLink", "AXMenuItem"}
-_NEGATIVE = re.compile(
-    r"别(?!名)|不要|不用|先不|取消操作|我自己|我来[吧做点操作]|停下|住手|只(?:用|需|说|讲|告诉|看|指|教)|"
-    r"怎么|如何|在哪|哪[里儿]|能否|[?？]|"
-    r"\b(?:do not|don['’]?t|never|stop|cancel|just show|only|how|where|can i|myself)\b|"
-    r"しないで|やめて|自分で|しなくて|どこ|教えて|だけ", re.I)
 _POSITIVE = re.compile(
-    r"点|按|运行|执行|输入|填写|填入|填上|填进|填到|写入|插入|改成|改为|替换|打开|关闭|勾选|加粗|粗体|居中|斜体|对齐|下划线|保存|选择|选中|滚|拖|翻页|"
+    r"点|按|运行|执行|输入|填写|填入|填上|填进|填到|写入|插入|修改|编辑|设置为|设为|调整|改成|改为|替换|打开|关闭|勾选|加粗|粗体|居中|斜体|对齐|下划线|保存|选择|选中|滚|拖|翻页|"
     r"\b(?:click|press|type|write|select|fill|open|close|run|enter|save|insert|replace|bold|italic|underline|align|center|scroll|drag|"
-    r"check|uncheck|enable|disable|turn on|turn off)\b|"
+    r"check|uncheck|enable|disable|turn on|turn off|set|change|modify|edit|update|configure|adjust|make)\b|"
     r"押し|クリック|書い|入力|実行|選択|置換|太字|下線|中央|開い|閉じ|保存|スクロール|ドラッグ", re.I)
 _RISK = re.compile(
     r"发送|发出|发表|分享|外发|提交|发布|付款|支付|转账|购买|下单|订阅|删除|清空|移除|卸载|抹掉|销毁|授权|允许|"
@@ -39,12 +35,9 @@ class Refused(Exception):
         self.code = code
 
 
-_NO_SEND = re.compile(r"(?:别|不要|先不|不)(?:要)?(?:点(?:击)?)?(?:发(?:送)?|提交|发布|付款|分享)|"
-                      r"\b(?:do not|don['’]?t|without)\s+(?:send(?:ing)?|submit(?:ting)?|publish(?:ing)?)\b|"
-                      r"送信しないで", re.I)
 # Never grant a write solely because the panel says 'act'. A draft can explicitly exclude submission.
-_WRITE = re.compile(r"输入|填写|填入|填上|填进|填到|写入|草稿|插入|改成|改为|替换|编辑|"
-                    r"\b(?:type|write|draft|fill|enter|insert|replace|edit)\b|入力|書い|置換", re.I)
+_WRITE = re.compile(r"输入|填写|填入|填上|填进|填到|写入|草稿|插入|改成|改为|替换|编辑|修改|"
+                    r"\b(?:type|write|draft|fill|enter|insert|replace|edit|modify|change|update)\b|入力|書い|置換", re.I)
 _CLICK = re.compile(r"点|按|打开|关闭|加粗|居中|保存|选中|切换|选择|勾选|运行|"
                     r"\b(?:click|press|open|close|bold|center|select|save|toggle|run|check|uncheck|enable|disable|turn on|turn off)\b|"
                     r"クリック|押し|開い|閉じ|保存|選択", re.I)
@@ -55,23 +48,22 @@ _TAKEOVER = re.compile(r"我自己来|我来[吧做点操作]|(?:剩下|后面|�
 
 
 def takes_over(text):
-    return bool(_TAKEOVER.search(text or ""))
+    return bool(_TAKEOVER.search(outside(text)))
 
 
 def background_request(text):
-    return bool(_HANDOFF.search(text or "") and not _NEGATIVE.search(text) and not takes_over(text))
+    return bool(_HANDOFF.search(outside(text)) and not read_only(text) and not takes_over(text))
 
 
 def permits(text):
-    goal = re.sub(r"不要重复(?:点击)?|不要做其他操作|do not repeat|don't repeat", "", text or "", flags=re.I)
-    goal = _NO_SEND.sub("", goal)
-    return bool(goal and not _NEGATIVE.search(goal) and not takes_over(goal) and
-                (_POSITIVE.search(goal) or _RISK.search(goal) or background_request(goal)))
+    goal = outside(text)
+    return bool(goal and not read_only(text) and not takes_over(text) and
+                (_POSITIVE.search(goal) or _RISK.search(goal) or background_request(text)))
 
 
 def copies_title(goal):
     """The single supported two-window operation must name both sides and prohibit submission."""
-    return bool(goal and _NO_SEND.search(goal) and _WRITE.search(goal)
+    return bool(goal and forbids_send(goal) and _WRITE.search(goal)
                 and re.search(r"左|\bleft\b", goal, re.I) and re.search(r"右|\bright\b", goal, re.I)
                 and re.search(r"标题|タイトル|\btitle\b", goal, re.I)
                 and re.search(r"草稿|下書き|\bdraft\b", goal, re.I))
@@ -80,21 +72,24 @@ def copies_title(goal):
 def check_intent(command, goal):
     if not permits(goal) or background_request(goal):
         raise Refused("read_only")
+    goal = outside(goal)
     op = command.op
     if op == "draft_title" and not copies_title(goal):
         raise Refused("read_only")
     if op in ("insert", "fill") and not _WRITE.search(goal):
         raise Refused("read_only")
+    if op in ("click", "right", "double") and forbids_save(goal):
+        raise Refused("read_only")
     if op in ("click", "right", "double") and (not _CLICK.search(goal) and not _RISK.search(goal) or
-            _NO_SEND.search(goal) and _RISK.search(command.args[-1])):
+            forbids_send(goal) and _RISK.search(command.args[-1])):
         raise Refused("read_only")
     if op == "key":
         key = command.args[0]
         if key in ("cmd+a", "ctrl+a") and not re.search(r"全选|すべて選択|select all", goal, re.I):
             raise Refused("read_only")
-        if _NO_SEND.search(goal) and key.endswith("return"):
+        if (forbids_send(goal) or forbids_save(goal)) and key.endswith("return"):
             raise Refused("read_only")
-        if key.endswith("+s") and not re.search(r"保存|\bsave\b", goal, re.I):
+        if key.endswith("+s") and not needs_save(goal):
             raise Refused("read_only")
     if op in ("drag", "scroll") and not re.search(r"滚|拖|翻页|\b(?:drag|scroll)\b|スクロール|ドラッグ", goal, re.I):
         raise Refused("read_only")
@@ -217,7 +212,9 @@ def formatting(label):
 
 
 def format_requested(kind, goal):
-    return any(_fold(name) in _fold(goal or "") for name in FORMATS[kind])
+    words = outside(goal)
+    return any((re.search(r"\b" + re.escape(name) + r"\b", words, re.I) if name.isascii()
+                else _fold(name) in _fold(words)) for name in FORMATS[kind])
 
 
 def toggled(c):
@@ -311,8 +308,33 @@ def edit_anchor(view):
             view.get("selection_start"), view.get("selection_length"))
 
 
+def edit_changes(before, now):
+    names = ("target", "title", "focus", "field", "selection", "start", "length")
+    return [key for key, a, b in zip(names, edit_anchor(before), edit_anchor(now)) if a != b]
+
+
 def same_edit(before, now):
-    return edit_anchor(before) == edit_anchor(now)
+    return not edit_changes(before, now)
+
+
+def same_document_after_edit(before, now):
+    """AX element numbers are snapshot-local. Rebind only for a verified edit's Save,
+    with an exact and unique focused editor in each fresh observation."""
+    if not window_title(before) or any(v.get("truncated") or v.get("user_inputs") is None for v in (before, now)):
+        return False
+    if before["user_inputs"] != now["user_inputs"] or set(edit_changes(before, now)) - {"field", "focus"}:
+        return False
+    fields = []
+    for v in (before, now):
+        field = edit_anchor(v)[3]
+        if not field or not field.rect or field.role != "AXTextArea" or not field.enabled:
+            return False
+        # Never use an old element id to send the action.
+        peers = [c for c in controls(v) if (c.role, c.label, c.rect) == (field.role, field.label, field.rect)]
+        if len(peers) != 1:
+            return False
+        fields.append((field.role, field.label, field.rect, field.value, field.pressable))
+    return fields[0] == fields[1]
 
 
 def projected_editor(view, text):
@@ -370,7 +392,7 @@ def resolve(command, frame, view, goal):
         button = _button(view, text, point)
         if button:
             label = button.label
-            if _NO_SEND.search(goal) and _RISK.search(label):
+            if forbids_send(goal) and _RISK.search(label):
                 raise Refused("read_only")
             direct = mentioned(view, goal)
             if direct and button not in direct:

@@ -33,7 +33,7 @@ async function harness() {
     },
   };
   class Clock extends Date { static now() { return now; } }
-  vm.runInNewContext(source, { ...helpers, chrome, Date: Clock, crypto: { randomUUID: () => "session" }, Map, RegExp });
+  vm.runInNewContext(source, { ...helpers, chrome, setTimeout: () => 1, clearTimeout: () => {}, Date: Clock, crypto: { randomUUID: () => "session" }, Map, RegExp });
   const flush = async () => { for (let i = 0; i < 20; ++i) await new Promise(setImmediate); };
   const emit = (type, extra = {}) => chrome.runtime.onMessage.fire({ type, captured_at: now, ...extra }, { tab: { ...tab }, url: tab.url, frameId: 0, documentId: "D1" });
   emit("hello"); await flush();
@@ -252,4 +252,31 @@ test("short IPC delays preserve the capture timestamp instead of relabeling old 
   assert.equal(h.out.filter(m => m.type === "metrics").at(-1).ts, captured / 1000);
   h.emit("selection", { text: "captured selection", captured_at: captured }); await h.flush();
   assert.equal(h.out.filter(m => m.type === "selection").at(-1).ts, captured / 1000);
+});
+
+test("only the current visible document can receive a live browser action", async () => {
+  const h = await harness();
+  const reloads = [];
+  h.chrome.tabs.reload = async id => { reloads.push(id); };
+  h.setPolicy({ live: true });
+  await h.tick();
+  const heartbeat = h.out.filter(m => m.type === "heartbeat").at(-1);
+  const step = { ...heartbeat, type: "navigate", action: "reload", ticket: "once" };
+  h.port.onMessage.fire(step);
+  await h.flush();
+  assert.deepEqual(reloads, [1]);
+  assert.ok(h.out.some(m => m.type === "live" && m.ticket === "once" && m.ok === true));
+  h.port.onMessage.fire(step);
+  await h.flush();
+  assert.deepEqual(reloads, [1]);
+  h.port.onMessage.fire({ ...step, ticket: "different", document_id: "replaced" });
+  await h.flush();
+  h.tab.incognito = true;
+  h.port.onMessage.fire({ ...step, ticket: "private" });
+  await h.flush();
+  h.tab.incognito = false;
+  h.tab.url += "#other";
+  h.port.onMessage.fire({ ...step, ticket: "new-url" });
+  await h.flush();
+  assert.deepEqual(reloads, [1]);
 });

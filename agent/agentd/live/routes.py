@@ -5,6 +5,7 @@ import math
 
 from infra.secrets import ModelError
 from live.commands import input_text
+from live.tables import valid_lines
 from live.geometry import contains, overlaps
 from live.provider import ProviderError
 from live.session import DESKTOP_SIDE, FRAME_SIDE, PLUGIN
@@ -93,9 +94,12 @@ def _start(server, body):
 def _input(body):
     if not isinstance(body, dict) or not isinstance(body.get("session_id"), str) or not body["session_id"]:
         return None
-    if body.get("mode") not in ("ask", "guide", "act"):
+    if body.get("mode") not in ("auto", "ask", "guide", "act"):
         return None
     keys = {"session_id", "mode", "phase"}
+    if body.get("phase") == "evidence":
+        return body if set(body) == keys | {"token", "seq", "lines"} and body["mode"] == "auto" and _envelope(body) \
+            and isinstance(body["token"], str) and valid_lines(body["lines"]) else None
     if body.get("phase") == "panel":
         return body if set(body) == keys else None
     if body.get("phase") == "confirm" and "text" in body:

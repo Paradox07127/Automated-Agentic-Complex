@@ -6,6 +6,10 @@
 
 The Chrome MV3 extension `agent/browser/extension` passes the tab state of regular windows to the local agentd over Native Messaging. The 浏览器与网站 (Browser and websites) panel in the control panel shows the statistics. The message format between the extension, the native host, and agentd is in [agentd](../architecture/agentd.en.md#browser-extension-messages).
 
+When live collaboration and computer control are both on, the floating panel accepts requests to go back, go forward, reload or scroll. The extension checks the active tab, its document and its address before acting. It ignores private windows. These commands work with page text sharing off. Opening a site or starting a search uses the default browser without the extension. With the extension, the companion can check that a fresh homepage loaded and wait for a new document in the same tab after back, forward or reload.
+
+For an official website, the companion first uses the configured search service. When searching through the browser with page text sharing enabled, the extension checks the search page and the exact query. It can return titles and HTTPS origins for up to eight visible external links. The model may propose a site from these results. Check the address before approving it.
+
 ## Collection scope and privacy
 
 - The only permissions are `tabs`, `alarms`, `nativeMessaging`, and `storage`; it requests no history, cookies, downloads, debugger, or scripting. It does not run in incognito windows. The content script matches HTTP(S) pages only.

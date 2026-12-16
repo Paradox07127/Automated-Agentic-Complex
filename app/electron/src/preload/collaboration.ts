@@ -6,19 +6,17 @@ export function installCollaboration() {
   ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: PanelRequest) => {
     if (!labels) return notify(code, request);
     const get = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-    const form = get<HTMLFormElement>('form'), input = get<HTMLTextAreaElement>('#request'), select = get<HTMLSelectElement>('select');
+    const form = get<HTMLFormElement>('form'), input = get<HTMLTextAreaElement>('#request');
     const mic = get<HTMLButtonElement>('#mic'), send = get<HTMLButtonElement>('#send');
     const state = get('span'), end = get('#end');
     let ctx: AudioContext | null = null, stream: MediaStream | null = null, node: AudioWorkletNode | null = null;
     let recording = false, flushing = false, timeout = 0;
     get('b').textContent = labels.desktop ? labels.all : labels.window;
-    for (const option of select.options) option.textContent = labels[option.value];
     input.placeholder = labels.prompt;
-    select.setAttribute('aria-label', labels.mode);
     input.setAttribute('aria-label', labels.prompt);
     send.textContent = labels.send;
     end.textContent = labels.stop;
-    const action = (phase: string, data = {}) => ipcRenderer.send(PANEL_ACTION, { phase, mode: select.value, ...data });
+    const action = (phase: string, data = {}) => ipcRenderer.send(PANEL_ACTION, { phase, mode: 'auto', ...data });
     const interrupt = get<HTMLButtonElement>('#interrupt');
     interrupt.textContent = labels.interrupt;
     let activeToken = '';
@@ -37,7 +35,7 @@ export function installCollaboration() {
       window.clearTimeout(timeout);
       mic.textContent = labels.mic;
       mic.setAttribute('aria-pressed', 'false');
-      select.disabled = input.disabled = mic.disabled = send.disabled = false;
+      input.disabled = mic.disabled = send.disabled = false;
       stream?.getTracks().forEach(t => t.stop());
       stream = null;
       if (node) node.port.onmessage = null;
@@ -156,9 +154,9 @@ export function installCollaboration() {
       event.preventDefault();
       if (recording || reviewToken || !input.value.trim()) return;
       setActive();
+      status(labels.sent);
       action('text', { text: input.value.trim(), request_id: crypto.randomUUID() });
       input.value = '';
-      select.value = 'ask';
     };
     document.onkeydown = e => {
       if (e.key !== 'Escape' || e.isComposing) return;
@@ -173,7 +171,7 @@ export function installCollaboration() {
       setActive();
       recording = true;
       action('begin');
-      send.disabled = input.disabled = select.disabled = true;
+      send.disabled = input.disabled = true;
       let opened: AudioContext | null = null;
       try {
         const ac = opened = ctx = new AudioContext({ sampleRate: 24000 });
@@ -187,9 +185,9 @@ export function installCollaboration() {
         node.port.onmessage = ({ data }: MessageEvent<Int16Array | null>) => {
           if (!recording || ctx !== ac) return;
           if (data === null) {
+            status(labels.sent);
             action('commit', { request_id: crypto.randomUUID() });
             reset();
-            select.value = 'ask';
             return;
           }
           action('pcm', { pcm: btoa(String.fromCharCode(...new Uint8Array(data.buffer))) });

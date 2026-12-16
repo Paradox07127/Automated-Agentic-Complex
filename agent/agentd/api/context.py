@@ -257,6 +257,19 @@ class ContextInputMixin:
         store = self.server.attention
         if store is None:
             return self._json(503, {"error": "no_attention"})
+        if isinstance(body, dict) and body.get("type") == "live":
+            # The extension can only collect a locally requested navigation for its current document.
+            identity = tuple(body.get(k) for k in ("browser_session", "tab_id", "document_id", "revision", "url_host"))
+            if not (all(isinstance(identity[i], str) and 0 < len(identity[i]) <= 255 for i in (0, 2, 4))
+                    and all(type(identity[i]) is int and identity[i] >= 0 for i in (1, 3))
+                    and _url_host(identity[4]) and isinstance(body.get("title"), str)
+                    and store.browser_capture_allowed() and not self.server.screen_paused()
+                    and not self.server.resetting and not store.blacklist.hides(body)):
+                return self._json(200, {})
+            links = body.get("links") if self.server.page_text_allowed() else None
+            return self._json(200, self.server.live.browser_step(
+                identity, body.get("ticket"), body.get("ok"), title=body["title"],
+                loaded=body.get("loaded") is True, root=body.get("root") is True, links=links))
         optional_str = lambda v: v is None or isinstance(v, str)
         optional_id = lambda v: v is None or isinstance(v, str) and len(v) <= 64
         # The upper bound is SQLite's INTEGER range.
