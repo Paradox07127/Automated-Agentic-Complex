@@ -137,6 +137,8 @@ class CodexPolicyTests(unittest.TestCase):
     def test_current_native_cli_is_checked_by_protocol_not_a_version_list(self):
         binary=shutil.which('codex')
         if not binary: self.skipTest('No local Codex CLI')
+        # Discovery counts a CLI that cannot say its version as absent (e.g. a fresh download macOS holds for a check).
+        if runtime_version(binary,'codex',timeout=15) is None: self.skipTest('The local Codex CLI does not answer --version')
         with tempfile.TemporaryDirectory() as tmp, ResponsesFixture() as fixture:
             session=ManagedCodexSession(CodexConfig(Path(tmp)/'state','gpt-6.1-sol','synthetic-key',
                 cli_path=binary,runtime_source='local',base_url=fixture.url, **WORK),[])
