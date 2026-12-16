@@ -1920,6 +1920,26 @@ class HostCapabilityTest(SpatialCase):
         self.step()
         self.assertIn('attend_session', [m['type'] for m in self.sent])
 
+    def test_a_room_report_rules_out_her_walks_and_the_ground_sit_whatever_the_places(self):
+        # hc_capability_room_keys: in a room the renderer gives short_walk and sit a reason, here with a floor seat and free sides.
+        self.use(random.Random(0))
+        self.live(0)
+        room = '房间场景下不可用'
+        self.spatial.set_capabilities('aster', {key: room for key in ('short_walk', 'sit', 'sit@window', 'hold_window_edge', 'climb_window_top')})
+        self.spatial.body_report({**BODY, 'places': {**BODY['places'], 'floor_seat': True,
+                                                     'walk': {'left_pt': 0, 'right_pt': 1000, 'free_left': 400, 'free_right': 400}}})
+        for _ in range(200):
+            self.step(ROUND)
+        stage = ['quiet']
+        self.spatial.stage = lambda: stage[0]
+        self.spatial.stage_event('stage.quiet')
+        self.step()
+        self.assertTrue(self.sent)
+        self.assertFalse([m for m in self.sent if m['type'] in ('short_walk', 'sit', 'hold_window_edge', 'climb_window_top')])
+        self.assertTrue(self.spatial.diag()['parked'])  # the quiet stage's edge walk: unsupported, not sent
+        self.assertEqual(self.spatial.diag()['unsupported'], {})
+        self.assertValid()
+
 class CapabilityServerTest(ServerCase):
     def test_loaded_character_report_auth_validation_and_scope(self):
         path = '/behavior/capabilities'
