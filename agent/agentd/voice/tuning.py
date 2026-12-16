@@ -79,8 +79,11 @@ class VoiceTuning:
             saved = None
         if not isinstance(saved, dict) or not isinstance(saved.get("characters"), dict):
             aside = self.path.with_name(self.path.name + ".unreadable")
-            os.replace(self.path, aside)
-            LOG.warning("voice-tuning.json unreadable; moved to %s, starting without tuning", aside.name)
+            try:
+                os.replace(self.path, aside)
+                LOG.warning("voice-tuning.json unreadable; moved to %s, starting without tuning", aside.name)
+            except OSError as error:
+                LOG.warning("voice-tuning.json unreadable and not moved aside (%s); starting without tuning", error)
             saved = {"characters": {}}
         # a value that does not hold reads as unset
         self._characters = {cid: {key: tuning.get(key) if valid({**EMPTY, key: tuning.get(key)}) else None

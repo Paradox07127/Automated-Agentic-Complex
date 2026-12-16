@@ -122,7 +122,9 @@ def load_entry(entry):
     try:
         runtime=residency.load(engine_key(entry),lambda:Runtime(entry.dir,entry.lang,variant=entry['variant'],game_lexicon=entry['game_lexicon']))
         # bound: the residency_key whose weights the runtime holds; None after its voice pack was replaced.
-        if getattr(runtime,'bound',key)!=key:runtime.switch(entry.dir,entry.lang)
+        if getattr(runtime,'bound',key)!=key:
+            runtime.bound=None  # a switch that raises may leave some of the new weights loaded
+            runtime.switch(entry.dir,entry.lang)
         runtime.bound=key;loaded=runtime;loaded_key=key
         remember(key)
     except GpuBudgetUnavailable as error:

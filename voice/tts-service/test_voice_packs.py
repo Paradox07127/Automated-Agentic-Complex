@@ -145,6 +145,12 @@ class VoiceRoutesTest(unittest.TestCase):
         self.assertEqual((voices/'si/zh/s1.ckpt').read_bytes(),b'gpt-v2');self.assertEqual(self.ns['registry']()['si:zh']['version'],'2')
         self.assertEqual(self.ns['voices'](),{'voices':[{'voice_id':'pe','version':'1','languages':['zh'],'bytes':voice_packs.size(voices/'pe')},
                                                         {'voice_id':'si','version':'2','languages':['zh'],'bytes':voice_packs.size(voices/'si')}]})
+    def test_a_switch_that_fails_midway_switches_again_for_the_previous_voice(self):
+        self.put(pack_bytes(voice_json()));self.put(pack_bytes(voice_json('pe')),'pe')
+        registry=self.ns['registry']();self.ns['load_entry'](registry['pe:zh']);turbo,=self.ns['built']
+        def fail(voice,lang):turbo.switched.append((voice.name,lang));raise OSError('weights half loaded')
+        with mock.patch.object(turbo,'switch',fail),self.assertRaises(OSError):self.ns['load_entry'](registry['si:zh'])
+        self.ns['load_entry'](registry['pe:zh']);self.assertEqual(turbo.switched,[('si','zh'),('pe','zh')])
     def test_put_refusals(self):
         body=pack_bytes(voice_json());incoming=self.root/'voices/.incoming'
         self.assertEqual(self.put(body,length=False),(411,{'error':'length_required'}))

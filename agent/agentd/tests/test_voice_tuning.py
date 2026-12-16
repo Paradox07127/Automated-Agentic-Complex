@@ -167,6 +167,16 @@ class TuningTest(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"characters": {"aster": FULL}})
             self.assertEqual(aside.read_bytes(), damaged)
 
+    def test_an_unreadable_file_that_cannot_be_moved_aside_starts_without_tuning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "voice-tuning.json"
+            (Path(tmp) / "voice-tuning.json.unreadable").mkdir()
+            path.write_bytes(b'{"characters": {')
+            with self.assertLogs("voice.tuning", "WARNING"):
+                store = VoiceTuning(tmp)
+            self.assertEqual(store.get("aster"), EMPTY)
+            self.assertEqual(path.read_bytes(), b'{"characters": {')
+
     def test_a_damaged_field_reads_as_unset_and_an_unknown_one_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "voice-tuning.json").write_text(json.dumps({"renamed": 1, "characters": {
