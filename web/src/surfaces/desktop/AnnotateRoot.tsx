@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { AnnotateOverlayState, PageAnnotation, Rect } from '../../bridge/protocol';
 import { IconBtn } from '../../ui';
+import { HudBrief } from '../../ui/game';
 import { fxCalm } from '../../ui/fx/motion';
 import { useRegions } from './hooks/useRegions';
 import styles from './AnnotateRoot.module.css';
@@ -43,11 +44,13 @@ function arrowPath(from: Point, r: Rect): string {
 function labelPosition(r: Rect, w: number, h: number) {
   const vw = window.innerWidth, vh = window.innerHeight;
   const midX = r.x + r.width / 2 - w / 2, midY = r.y + r.height / 2 - h / 2;
+  // At screen corners slide along the available side before considering a position over the target.
+  const top = clamp(midY, 0, vh - h), left = clamp(midX, 0, vw - w);
   const sides = [
-    { left: r.x + r.width + LABEL_GAP, top: midY },
-    { left: r.x - LABEL_GAP - w, top: midY },
-    { left: midX, top: r.y + r.height + LABEL_GAP },
-    { left: midX, top: r.y - LABEL_GAP - h },
+    { left: r.x + r.width + LABEL_GAP, top },
+    { left: r.x - LABEL_GAP - w, top },
+    { left, top: r.y + r.height + LABEL_GAP },
+    { left, top: r.y - LABEL_GAP - h },
   ];
   const p = sides.find((s) => s.left >= 0 && s.top >= 0 && s.left + w <= vw && s.top + h <= vh) ?? sides[0]!;
   return { left: clamp(p.left, 0, vw - w), top: clamp(p.top, 0, vh - h) };
@@ -486,9 +489,8 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
     const [title, ...body] = a.text!.split(/\r?\n/);
     const over = pointer && within({ x: at.left, y: at.top, width: size.w, height: size.h }, pointer, HOVER_PAD);
     return (
-      <span ref={ref} className={calm ? styles.note : styles.noteIn} data-kind="note"
-        style={{ ...at, '--note-ink': ink ?? 'var(--ef-bg-canvas)' } as CSSProperties}>
-        <strong>{title}</strong>{body.length > 0 && <span>{body.join('\n')}</span>}
+      <span ref={ref} className={calm ? styles.note : styles.noteIn} data-kind="note" style={at}>
+        <HudBrief heading={title!}>{body.join('\n')}</HudBrief>
         {over && <CloseMark id={a.id} />}
       </span>
     );
@@ -556,7 +558,7 @@ export function AnnotateRoot() {
         </svg>
       )}
       <svg className={ink === undefined ? styles.layer : `${styles.layer} ${styles.ink}`} aria-hidden="true">
-        {list.filter(a => a.kind !== 'highlight').map((a) => (
+        {list.filter(a => a.kind !== 'highlight' && a.kind !== 'note').map((a) => (
           <g key={`${a.id}:${a.kind}`} data-kind={a.kind} className={a.fading && !calm ? styles.vanish : undefined}>
             {a.points || a.angles ? <Pen a={a} color={ink} calm={calm} /> :
               ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} />}

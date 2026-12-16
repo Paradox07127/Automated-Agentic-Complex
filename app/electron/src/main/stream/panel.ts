@@ -9,25 +9,40 @@ import { isolated } from './media.ts';
 
 // Never load web content or expose the general application bridge on this surface.
 const html = `<!doctype html><html><head><style>
-  *{box-sizing:border-box}body{margin:0;padding:10px 13px;background:#202224;color:#f4f4ef;font:13px system-ui}
-  header,form{display:flex;align-items:center;gap:9px}header{height:29px;-webkit-app-region:drag}
-  b{font-size:13px}b:before{content:'';display:inline-block;width:8px;height:8px;background:#ffd910;border-radius:50%;margin-right:7px}
-  span{flex:1;color:#c6cacd;font-size:12px}form{margin-top:7px}
-  button,select,textarea{min-width:0;border:0;padding:7px 10px;border-radius:8px;font:inherit;background:#383c3f;color:inherit;-webkit-app-region:no-drag}
-  textarea{resize:none;flex:1;height:33px;line-height:19px;background:#131517}textarea::placeholder{color:#b4b6b8}
-  button{cursor:pointer}button:hover{background:#53585a}button:disabled{opacity:.6}button:focus-visible,textarea:focus,select:focus{outline:2px solid #ffd910}
-  #send{background:#ffe100;color:#171717;font-weight:650}#end{border-radius:18px;font-size:12px;padding:4px 11px}
+  *{box-sizing:border-box}
+  body{margin:0;padding:9px 14px;color:#fafaf7;font:13px system-ui;color-scheme:dark;border-top:1px solid #686969;
+    background:linear-gradient(110deg,#292a2b,transparent 65%),
+    repeating-linear-gradient(120deg,#ffffff0e 0 1px,transparent 1px 5px) right top / 76px 100% no-repeat,#171819}
+  body:after{content:'';position:fixed;inset:auto 14px 0;height:2px;background:linear-gradient(90deg,#fff100 10%,transparent 10% 11%,#ffffff40 11%,transparent)}
+  header,form,#review,#manual{display:flex;align-items:center;gap:9px}
+  header{height:33px;padding-bottom:6px;border-bottom:1px solid #ffffff30;-webkit-app-region:drag}
+  b{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:14px}
+  b:before{content:'';width:16px;height:16px;border-radius:50%;box-shadow:0 0 8px #fff10055;
+    background:radial-gradient(#fff100 0 2px,#fff10023 3px 5px,#fff100 6px 8px,transparent 8px)}
+  span{flex:1;min-width:0;max-height:28px;overflow:auto;overflow-wrap:anywhere;color:#dededb;font:12px/14px system-ui}
+  form,#review,#manual{height:42px;margin-top:3px}
+  button,select,textarea{min-width:0;border:1px solid #ffffff32;padding:6px 12px;border-radius:18px;font:inherit;background:#373839;color:inherit;-webkit-app-region:no-drag}
+  button,select{flex:none;cursor:pointer}
+  textarea{resize:none;flex:1;height:33px;line-height:19px;border-radius:5px;background:#0b0b0b}textarea::placeholder{color:#bfbfbc}
+  button:hover,select:hover{border-color:#fff100}button:disabled{opacity:.6}button:focus-visible,textarea:focus,select:focus{outline:2px solid #fff100;outline-offset:1px}
+  #send,#approve,#copy{background:#fff100;color:#101010;font-weight:650;padding-inline:18px}
+  #send:hover,#approve:hover,#copy:hover{background:#fff67b}
+  header button{font-size:12px;padding:3px 12px;background:#141415}
+  #interrupt{color:#fff100;border-color:currentColor}
   #mic{touch-action:none;user-select:none}#mic[aria-pressed=true]{background:#a33238}
-  [hidden]{display:none!important}#review,#manual{display:flex;gap:9px;align-items:center;margin-top:7px}
-  #original{height:42px;font:12px/16px monospace;padding:0 8px;border-block:5px solid #131517;white-space:pre}
-  #summary{flex:1;min-width:0;max-height:42px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:19px}
+  [hidden]{display:none!important}
+  #original{height:42px;font:12px/16px monospace;padding:0 8px;border-block:5px solid #0b0b0b;white-space:pre}
+  #summary{flex:1;min-width:0;max-height:42px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/14px system-ui}
+  #summary::-webkit-scrollbar{width:6px}
+  #summary::-webkit-scrollbar-track{background:#101010}
+  #summary::-webkit-scrollbar-thumb{background:#fff100;border-radius:3px}
+  #summary:focus-visible{outline:1px solid #fff100}
   #proposal{flex:1.3}
-  #approve{background:#ffe100;color:#171717;font-weight:650}header span{min-width:0}
-  </style></head><body><header><b></b><span role="status"></span><button id="end"></button></header>
+  </style></head><body><header><b></b><span role="status"></span><button id="interrupt" hidden></button><button id="end"></button></header>
   <form><select><option value="ask"></option><option value="guide"></option><option value="act"></option></select>
   <textarea id="request" rows="1" maxlength="2000" autocomplete="off"></textarea><button id="mic" type="button"></button><button id="send"></button></form>
   <div id="manual" hidden><textarea id="original" readonly></textarea><button id="dismiss"></button><button id="copy"></button></div>
-  <div id="review" hidden><div id="summary" role="alert"></div><textarea id="proposal" hidden maxlength="4000" rows="1"></textarea>
+  <div id="review" hidden><div id="summary" role="alert" tabindex="0"></div><textarea id="proposal" hidden maxlength="4000" rows="1"></textarea>
     <button id="decline"></button><button id="approve"></button></div>
   </body></html>`;
 
@@ -117,6 +132,8 @@ export class CollaborationPanel {
             (data.mode === 'act' && (data.phase === 'text' || data.phase === 'commit')))) win.blur();
         const r = await this.client.json('POST', '/live/input', { ...data, session_id: id });
         if (win !== this.win) return;
+        // Moving to Stop can already have interrupted this turn. Leave newer notices intact.
+        if (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn') return;
         if (r.status !== 200) this.notice(String(r.body?.error ?? 'failed'));
         else if (data.phase === 'text' || data.phase === 'commit') this.notice('sent');
       }).catch(end).finally(() => { queued--; });

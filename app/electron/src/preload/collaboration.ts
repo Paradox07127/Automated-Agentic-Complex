@@ -19,6 +19,18 @@ export function installCollaboration() {
     send.textContent = labels.send;
     end.textContent = labels.stop;
     const action = (phase: string, data = {}) => ipcRenderer.send(PANEL_ACTION, { phase, mode: select.value, ...data });
+    const interrupt = get<HTMLButtonElement>('#interrupt');
+    interrupt.textContent = labels.interrupt;
+    let activeToken = '';
+    const setActive = (token = '') => {
+      activeToken = token;
+      interrupt.hidden = !token;
+    };
+    interrupt.onclick = () => {
+      if (!activeToken) return;
+      action('interrupt', { mode: 'act', token: activeToken });
+      setActive();
+    };
     const status = (text: string) => { state.textContent = text; };
     const reset = () => {
       recording = flushing = false;
@@ -105,7 +117,8 @@ export function installCollaboration() {
     approve.onclick = () => decide('confirm');
     decline.onclick = () => decide('decline');
     notify = (code, request) => {
-      if (code === 'sent' && (reviewToken || !manual.hidden)) return;
+      if (code === 'sent' && (activeToken || reviewToken || !manual.hidden)) return;
+      setActive(code === 'acting' && !recording ? request?.token : '');
       if (!manual.hidden) clearOriginal();
       if (code === 'manual' && request?.label) {
         if (recording) return;
@@ -142,6 +155,7 @@ export function installCollaboration() {
     form.onsubmit = event => {
       event.preventDefault();
       if (recording || reviewToken || !input.value.trim()) return;
+      setActive();
       action('text', { text: input.value.trim(), request_id: crypto.randomUUID() });
       input.value = '';
       select.value = 'ask';
@@ -156,6 +170,7 @@ export function installCollaboration() {
     const start = async () => {
       if (reviewToken || recording) return;
       // User intent revokes the previous reply before audio setup or a permission dialog can delay it.
+      setActive();
       recording = true;
       action('begin');
       send.disabled = input.disabled = select.disabled = true;

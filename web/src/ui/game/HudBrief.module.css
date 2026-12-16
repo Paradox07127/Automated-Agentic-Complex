@@ -1,0 +1,112 @@
+/* The target's double ring stays in the title band. Only the halo expands. */
+.brief {
+  display: block;
+  min-width: 0;
+  font: var(--ef-t-text);
+  color: var(--ef-hud-text-2);
+  text-shadow: var(--ef-hud-text-shadow);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-height: 31px;
+  padding-bottom: var(--ef-sp-4);
+  color: var(--ef-popup-band);
+  font: var(--ef-t-h3);
+  border-bottom: 1px solid var(--ef-hud-ink-rule);
+}
+
+.head:only-child {
+  border: none;
+  padding-bottom: 0;
+}
+
+.head strong {
+  min-width: 0;
+  font-weight: var(--ef-fw-semibold);
+}
+
+.target,
+.target::before,
+.target::after {
+  border-radius: 50%;
+}
+
+.target {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 2px solid var(--ef-accent);
+  color: var(--ef-accent);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 56%, transparent));
+}
+
+.target::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+}
+
+.target::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--ef-sp-2));
+  border: 1px solid currentColor;
+  opacity: 0;
+}
+
+.count {
+  flex: none;
+  margin-left: auto;
+  font: var(--ef-t-num);
+  color: var(--ef-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.content {
+  display: block;
+  padding-top: var(--ef-sp-8);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not(.still)) .target::after {
+    animation: ripple 1500ms linear 2;
+  }
+}
+
+@keyframes ripple {
+  0% { opacity: 0; transform: scale(1); }
+  50% { opacity: 0.8; }
+  100% { opacity: 0; transform: scale(2.28); }
+}
+
+/* The quiet end of the strip remains opaque enough to read over a white window. */
+.plate {
+  background:
+    linear-gradient(110deg, var(--ef-hud-head), transparent 64%),
+    repeating-linear-gradient(120deg, var(--ef-hud-bubble-rim) 0 1px, transparent 1px 5px) right top / 52px 100% no-repeat,
+    color-mix(in srgb, var(--ef-popup-text) 85%, transparent);
+  border-top: 1px solid var(--ef-hud-ink-rail);
+  border-bottom: 1px solid var(--ef-hud-ink-rule);
+  box-shadow: var(--ef-shadow-card);
+}
+
+.plate::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: var(--ef-sp-8);
+  right: var(--ef-sp-8);
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--ef-accent) 0 10%, transparent 10% 11%, var(--ef-hud-ink-rail) 11%, transparent);
+}

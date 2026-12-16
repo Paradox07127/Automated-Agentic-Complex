@@ -164,7 +164,7 @@ export class LiveStream {
         this.noticeVersion++;
         this.inputToken = code === 'acting' && typeof token === 'string' ? token : null;
         this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
-        if (code === 'acting' && this.inputToken && typeof hint === 'string') this.ports.notice?.(code, { token: this.inputToken, label: hint });
+        if (code === 'acting' && this.inputToken) this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
         else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
         else if (this.ports.notice) void this.refreshPanel();
       } catch { /* A bad notice is not a change of scope. */ }
@@ -194,11 +194,12 @@ export class LiveStream {
     if (!id) return;
     const r = await this.call('POST', '/live/input', { session_id: id, phase: 'panel', mode: 'ask' });
     if (this.sessionId !== id || version !== this.noticeVersion || r.status !== 200 || !r.body) return;
-    const { code, token, label, proposal } = r.body;
+    const { code, token, hint, label, proposal } = r.body;
     if (typeof code !== 'string') return;
     this.inputToken = code === 'acting' && typeof token === 'string' ? token : null;
     this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
-    if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
+    if (this.inputToken) this.ports.notice?.(code, { token: this.inputToken, label: typeof hint === 'string' ? hint : '' });
+    else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
     else if (typeof token === 'string' && typeof label === 'string') {
       this.ports.notice?.(code, { token, label, ...(typeof proposal === 'string' && { proposal }) });
     }

@@ -43,6 +43,24 @@ function mount(state: AnnotateOverlayState = ALL) {
 const kind = (c: HTMLElement, k: string) => c.querySelector(`[data-kind="${k}"]`);
 
 describe('AnnotateRoot', () => {
+  it('keeps a multi-line note beside a corner target and treats its title and body as text', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(310);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(130);
+    const x = window.innerWidth - 48, y = window.innerHeight - 30;
+    const { container, calls } = mount({ annotations: [
+      { id: 'memo', kind: 'note', rect: { x, y, width: 40, height: 20 }, text: '周报\n<em>明细</em>\n三笔未核对', drawMs: 300 },
+    ] });
+    const note = kind(container, 'note') as HTMLElement;
+    expect(Number.parseFloat(note.style.left) + 310).toBeLessThan(x);
+    expect(Number.parseFloat(note.style.top) + 130).toBeLessThanOrEqual(window.innerHeight);
+    expect(screen.getByText('周报')).toBeTruthy();
+    expect(note.textContent).toContain('<em>明细</em>\n三笔未核对');
+    expect(screen.queryByRole('button')).toBeNull();
+    fireEvent.mouseMove(window, { clientX: x - 70, clientY: y - 30 });
+    fireEvent.click(screen.getByRole('button', { name: '关闭标注' }));
+    expect(calls.dismiss).toHaveBeenCalledWith('memo');
+  });
+
   it('draws each kind as its own shape', () => {
     const { container } = mount();
     expect(kind(container, 'box')?.querySelector('rect')).toBeTruthy();

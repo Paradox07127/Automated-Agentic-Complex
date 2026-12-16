@@ -173,40 +173,30 @@
   animation: fade var(--ef-dur-base) var(--ef-ease-standard) calc(var(--draw-ms) * 0.5) both;
 }
 
-.note,
-.noteIn {
+.note {
+  composes: plate from '../../ui/game/HudBrief.module.css';
   position: absolute;
-  display: grid;
-  gap: var(--ef-sp-4);
   box-sizing: border-box;
   width: max-content;
-  max-width: min(320px, 80vw);
+  min-width: min(200px, 80vw);
+  max-width: min(310px, 80vw);
   padding: var(--ef-sp-12) var(--ef-sp-16);
   padding-right: var(--ef-sp-32);
-  border-radius: var(--ef-r-card);
-  border-inline-start: 4px solid var(--note-ink);
-  background: var(--ef-paper);
-  color: var(--note-ink);
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--ef-bg-canvas) 26%, transparent);
-  font: var(--ef-t-meta);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.note strong,
-.noteIn strong {
-  font: var(--ef-t-h3);
-  font-weight: var(--ef-fw-semibold);
 }
 
 .noteIn {
-  animation: fade var(--ef-dur-base) var(--ef-ease-standard) both;
+  composes: note;
+  animation: trackIn 417ms cubic-bezier(.2,.75,.25,1) both;
 }
 
-.note .close,
-.noteIn .close {
-  top: var(--ef-sp-12);
-  right: 0;
+@keyframes trackIn {
+  from { opacity: 0; transform: translateX(-40px); }
+  to { opacity: 1; transform: none; }
+}
+
+.note .close {
+  top: var(--ef-sp-24);
+  right: var(--ef-sp-4);
   transform: translate(0, -50%);
 }
 

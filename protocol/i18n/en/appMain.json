@@ -15,6 +15,7 @@
     "review": "Check the action and target",
     "confirm": "Confirm",
     "decline": "Cancel",
+    "interrupt": "Stop task",
     "interrupted": "Paused. Ask to continue.",
     "micHint": "Hold to talk or click to start",
     "all": "Sharing all displays",

@@ -140,15 +140,13 @@
 .her {
   position: absolute;
   pointer-events: auto;
-  background: var(--ef-surface-1);
   color: var(--ef-text-1);
-  border-top: 1px solid var(--guide-line);
-  box-shadow: var(--ef-shadow-card);
   outline: none;
 }
 
 .card {
-  width: min(300px, calc(100vw - var(--ef-sp-24)));
+  composes: plate from '../ui/game/HudBrief.module.css';
+  width: min(310px, calc(100vw - var(--ef-sp-24)));
   padding: var(--ef-sp-12) var(--ef-sp-16);
 }
 
@@ -156,7 +154,7 @@
 .card::before {
   content: '';
   position: absolute;
-  background: var(--ef-surface-1);
+  background: var(--ef-hud-head);
 }
 
 .card[data-side='right']::before,
@@ -195,6 +193,7 @@
 
 /* Her box: the head in a framed square, then her name over her line. */
 .her {
+  composes: plate from '../ui/game/HudBrief.module.css';
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
   gap: var(--ef-sp-16);
@@ -218,33 +217,8 @@
   min-width: 0;
 }
 
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
-}
-
-.who {
-  min-width: 0;
-  overflow: hidden;
-  font: var(--ef-t-h3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.count {
-  margin-left: auto;
-  color: var(--ef-text-2);
-  font: var(--ef-t-num);
-}
-
-.text {
-  margin: var(--ef-sp-8) 0 var(--ef-sp-12);
-  font: var(--ef-t-text);
-  overflow-wrap: anywhere;
-}
-
 .foot {
+  margin-top: var(--ef-sp-12);
   display: flex;
   align-items: center;
   justify-content: flex-end;

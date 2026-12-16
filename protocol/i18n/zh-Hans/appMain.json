@@ -15,6 +15,7 @@
     "review": "请核对操作及目标",
     "confirm": "确认执行",
     "decline": "取消",
+    "interrupt": "停止操作",
     "interrupted": "已暂停，你可以继续提问",
     "micHint": "按住说话或点击开始",
     "all": "协作 │ 全部屏幕",

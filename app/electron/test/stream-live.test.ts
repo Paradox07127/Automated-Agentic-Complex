@@ -33,7 +33,7 @@ const frame = (windowId: number, seq = 1) => ({ seq, window_id: windowId, width:
   change_ratio: 0.4, jpeg: `JPEG${seq}`, downscaled: false });
 
 function harness(o: { enabled?: boolean; state?: Record<string, unknown>;
-  review?: Promise<Record<string, unknown>>; notice?: (code: string) => void } = {}) {
+  review?: Promise<Record<string, unknown>>; notice?: (code: string, request?: { token: string; label: string }) => void } = {}) {
   const calls: [string, Record<string, unknown>][] = [];
   const frames: Record<string, unknown>[] = [];
   const logs: string[] = [];
@@ -124,6 +124,19 @@ test('move revokes just the active turn, never a panel review or another session
   notice('review', 'check');
   stream.event('input.activity', { kind: 'mouse_down' });
   assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+  stream.stop();
+});
+
+test('the panel can stop the current action before a hint arrives and after reconnecting', async () => {
+  const shown: unknown[] = [];
+  const { h, stream } = await streaming({ review: Promise.resolve({ code: 'acting', token: 'two', hint: 'Saving' }),
+    notice: (code, request) => shown.push([code, request]) });
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one' }) });
+  h.state = { ...ON, panel_pending: true };
+  h.reload!();
+  await settle(8);
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'interrupted' }) });
+  assert.deepEqual(shown, [['acting', { token: 'one', label: '' }], ['acting', { token: 'two', label: 'Saving' }], ['interrupted', undefined]]);
   stream.stop();
 });
 

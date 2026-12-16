@@ -5,6 +5,7 @@ import { anchorOf, boxOf, fillKeys, nextStep, placeHer, placeTip, shownAfter, ty
 import type { Narrator } from './narrate';
 import type { GuideTour } from './tours';
 import { navigate } from '../shell/nav';
+import { HudBrief } from '../ui/game';
 import styles from './Guide.module.css';
 
 /** A strong step without a target takes a click anywhere only this long after it opens, so a click meant for the last step does not skip it. */
@@ -212,15 +213,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
           </span>
         )}
         <div className={styles.body}>
-          <div className={styles.head}>
-            {who && <b className={styles.who}>{who}</b>}
-            <span className={styles.count} aria-hidden="true">
-              {count}
-            </span>
-          </div>
-          <p className={styles.text} aria-live="polite">
-            {text}
-          </p>
+          <HudBrief key={index} heading={who ?? t('run.label')} count={count}>{text}</HudBrief>
           <div className={styles.foot}>
             {strong && <span className={styles.hint}>{button ? '' : aimed ? t('run.aimed') : armed ? t('run.armed') : ''}</span>}
             <Btn size="sm" variant="text" kbd="esc" onClick={() => live.current.end('skip')}>

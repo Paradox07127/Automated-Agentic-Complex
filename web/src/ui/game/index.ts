@@ -11,6 +11,7 @@ export * from './GameSeg';
 export * from './GameTable';
 export * from './GameTabs';
 export * from './GameWheel';
+export * from './HudBrief';
 export * from './IndexCell';
 export * from './LoadBar';
 export * from './Marks';
