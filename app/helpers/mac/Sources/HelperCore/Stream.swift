@@ -137,7 +137,7 @@ final class WindowStream: @unchecked Sendable {
     private var seq = 0
 
     /// One window of the stream. Its gate and held frame are only touched on `queue`.
-    final class Target {
+    final class Target: @unchecked Sendable {
         let windowId: Int
         let pid: Int
         let maxSide: Int
