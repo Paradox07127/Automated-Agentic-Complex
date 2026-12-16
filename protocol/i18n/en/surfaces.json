@@ -86,6 +86,8 @@
     "load": "High GPU load",
     "quiet": "Do Not Disturb",
     "quietTip": "Click to end Do Not Disturb",
+    "muted": "Muted",
+    "mutedTip": "Muted: click to turn on Operator Voice Output in Settings › Features",
     "loadBackground": "Other apps are using the GPU heavily; motion may stutter",
     "loadSettings": "Picture quality is too much for the GPU; lower it in Settings › Graphics",
     "moodDoing": "{{mood}}: {{doing}}"

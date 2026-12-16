@@ -189,7 +189,7 @@ export interface PrimaryMark {
 }
 
 /** What she is doing, state only, in the column's order. */
-export type AmbientKind = 'quiet' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
+export type AmbientKind = 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
 
 export interface AmbientMark {
   kind: AmbientKind;
@@ -274,6 +274,7 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
   const doneUntil = Math.max(0, ...finished) + CHIP_DONE_MS;
   const ambient = [
     quiet && 'quiet',
+    p.voice?.muted === true && 'muted',
     listening && 'listening',
     working && 'working',
     (p.observation.active || looked) && 'watching',

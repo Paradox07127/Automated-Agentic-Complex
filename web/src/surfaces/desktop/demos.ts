@@ -1,7 +1,7 @@
 // Screenshot-able desktop panel states: open `stack.html#<path>?<params>` (plus `still=1`, `theme=light|dark`).
 // The fake bridge reads `demo=` for the anchor, desktop state and presence, `mode=` for the layer the cmd page opens
 // (`mode=input`: 快速输入 in the bubble) and `dock=` for her hover buttons. `demo=chip-offline` takes agentd away on any
-// panel, `plugins=light_ai` leaves 屏幕识读 off, `demo=logged-out` leaves no model, and `gpu=background|settings` sends high GPU load in the stats.
+// panel, `plugins=light_ai` leaves 屏幕识读 off, `demo=logged-out` leaves no model, `gpu=background|settings` sends high GPU load in the stats, and `mute=1` mutes her voice.
 // Pure data so an e2e spec can import the list.
 
 export type DesktopPath = '/cmd' | '/console' | '/bubble' | '/chip' | '/dock';
@@ -33,6 +33,7 @@ export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'chip-error', path: '/chip', params: { demo: 'chip-failed', dock: 'closed' } },
   { name: 'chip-offline', path: '/chip', params: { demo: 'chip-offline', dock: 'closed' } },
   { name: 'chip-gpu-load', path: '/chip', params: { demo: 'busy', gpu: 'settings', dock: 'closed' } },
+  { name: 'chip-muted', path: '/chip', params: { demo: 'quiet', mute: '1', dock: 'closed' } },
   { name: 'dock-right', path: '/dock', params: { dock: 'right' } },
   { name: 'dock-left', path: '/dock', params: { dock: 'left' } },
   { name: 'dock-split', path: '/dock', params: { dock: 'split', demo: 'quiet' } },

@@ -176,7 +176,7 @@ export function createFakeDesktop(
       focus: col === 'many' ? { until: NOW / 1000 + 18 * 60, minutes: 25 } : null,
       proactive_speech: true,
       thought: null,
-      voice: { state: 'off', muted: false },
+      voice: { state: 'off', muted: query().get('mute') === '1' },
       observation: { paused: false, active: col === 'many' },
     };
   };

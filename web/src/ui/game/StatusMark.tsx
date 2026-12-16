@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
+import { ICON_PATHS } from '../iconPaths';
 import styles from './StatusMark.module.css';
 
 /** 圆标里的形状：主图标（要你处理或没看的）和次图标（她在做什么）。 */
 export type MarkShape =
   | 'waiting' | 'error' | 'reminder' | 'unread' | 'report' | 'morning' | 'birthday' | 'plug'
-  | 'quiet' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
+  | 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
 
 // Shapes on a 24 grid; `data-cut` parts take the disc's colour, cut out of a filled shape.
 const SHAPE: Record<MarkShape, ReactNode> = {
@@ -49,6 +50,14 @@ const SHAPE: Record<MarkShape, ReactNode> = {
   ),
   plug: <path data-plug="" d="M7.5 3.5v4.5M13.5 3.5v4.5M5 8h11v3.8a5.5 5.5 0 0 1-11 0zM10.5 17.3v2.2a2 2 0 0 0 2 2h7" />,
   quiet: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />,
+  // The 角色语音输出 row's glyph, struck through.
+  muted: (
+    <>
+      <path d={ICON_PATHS.voice} fill="currentColor" stroke="none" />
+      <path data-cut="" d="M3 3 21 21" strokeWidth="4.2" />
+      <path d="M3 3 21 21" strokeWidth="2" />
+    </>
+  ),
   listening: (
     <>
       <path d="M9 4.5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.5M8.5 20.5h7" />
@@ -85,7 +94,7 @@ const SHAPE: Record<MarkShape, ReactNode> = {
   done: <path d="M4.5 12.5 9.5 17.5 19.5 7" strokeWidth="2.8" />,
 };
 
-/** 状态圆标（游戏头顶 IconHolder + StateNode 胶囊）：深底白 .75 描边的圆，里面是形状——待批准橙菱形带 !、出错红三角带 !、提醒蓝铃、未读消息、仪式（日报、太阳、礼物）、未接入灰插头；次图标有录音、转圈、眼睛、计时、叠层、指针偏到高位的仪表（显卡负载高）、黄勾。不加阴影。她头旁的状态列用；页面行里用 StatusLamp。 */
+/** 状态圆标（游戏头顶 IconHolder + StateNode 胶囊）：深底白 .75 描边的圆，里面是形状——待批准橙菱形带 !、出错红三角带 !、提醒蓝铃、未读消息、仪式（日报、太阳、礼物）、未接入灰插头；次图标有月亮、划掉的说话人（静音）、录音、转圈、眼睛、计时、叠层、指针偏到高位的仪表（显卡负载高）、黄勾。不加阴影。她头旁的状态列用；页面行里用 StatusLamp。 */
 export interface StatusMarkProps {
   shape: MarkShape;
   /** 读屏名称（带计数） */

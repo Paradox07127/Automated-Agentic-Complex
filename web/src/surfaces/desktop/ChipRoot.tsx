@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } 
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { AvatarStats } from '../../bridge/avatar';
+import { navRoute } from '../../shell/nav';
 import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isStackApproval } from '../stack/model';
@@ -73,7 +74,7 @@ interface Item {
 /**
  * `stack.html#/chip`, the status column beside her head, its marks the panel's regions: her face on top, then up to three
  * marks for what waits on the user or is unseen (待批准, 出错, 提醒, 未读, a ritual), then a row of up to four for what she is
- * doing (免打扰, which a click ends, 录音, 思考或执行, 观察桌面, 专注, 后台任务, 显卡负载高, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
+ * doing (免打扰, which a click ends, 已静音, which opens 角色语音输出, 录音, 思考或执行, 观察桌面, 专注, 后台任务, 显卡负载高, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
  * goes away from her; the column aligns to her side, and drags the panel (native lets a press without travel click a mark).
  * Hidden while she is docked or her hover buttons are open.
  */
@@ -193,6 +194,11 @@ export function ChipRoot() {
         return {
           key: m.kind, shape: 'quiet', label: t('chip.quiet'), tip: t('chip.quietTip'),
           onClick: () => void runCmdAction({ id: 'quietEnd', label: t('ring.quietEnd') }, { bridge, state, now: Date.now }).then((o) => o.kind === 'receipt' && bridge.desktop.notice(o.text)),
+        };
+      case 'muted':
+        return {
+          key: m.kind, shape: 'muted', label: t('chip.muted'), tip: t('chip.mutedTip'),
+          onClick: () => bridge.window.openMain(navRoute({ page: 'settings', group: 'perm', item: 'mute' })),
         };
       case 'listening':
         return { key: m.kind, shape: 'listening', label: t('common:status.recording'), tip: t('common:status.recording') };

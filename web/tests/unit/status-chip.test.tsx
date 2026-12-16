@@ -6,6 +6,7 @@ import type { DesktopAnchor, DesktopCommand, DesktopState, AgenticComplexBridge,
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import { stackScenario } from '../../src/mock/stack';
+import { navRoute } from '../../src/shell/nav';
 import { stubMatchMedia } from './mediaStub';
 
 // The status column beside her (`#/chip`, its pure part in status-column.test.ts), and the bubble drawing no card for what it marks.
@@ -217,6 +218,18 @@ describe('the status column page', () => {
     expect(notice.mock.calls).toEqual([['免打扰已结束']]);
     await c.push(presenceOf(), { meeting: true });
     expect(items()).toEqual(['mood', 'quiet']);
+  });
+
+  it('her voice muted shows in the state row; a click opens the setting that turns it back on', async () => {
+    const c = mountChip();
+    await c.push(presenceOf({ voice: { state: 'idle', muted: false } }));
+    expect(items()).toEqual(['mood']);
+    await c.push(presenceOf({ voice: { state: 'idle', muted: true } }), { quietUntil: NOW + 60 * 60_000 });
+    expect(items()).toEqual(['mood', 'quiet', 'muted']);
+    expect(screen.getByRole('button', { name: '已静音' }).querySelector('svg')?.getAttribute('data-shape')).toBe('muted');
+    expect(tip('muted')).toBe('已静音：点一下前往「设置 › 功能」打开「角色语音输出」');
+    press('muted');
+    expect(c.openMain).toHaveBeenLastCalledWith(navRoute({ page: 'settings', group: 'perm', item: 'mute' }));
   });
 
   it('marks no wait the bubble shows on an approval card', async () => {
