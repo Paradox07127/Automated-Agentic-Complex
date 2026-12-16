@@ -19,7 +19,8 @@ def route(h, method, path):
         h.json(409, {"error": "plugin_off", "plugin": PLUGIN})
     elif path == "/live/invalidate":
         body = h.body_or_none()
-        if not _envelope(body) or set(body) != {"seq", "session_id"}:
+        if not _envelope(body) or set(body) - {"seq", "session_id", "error"} \
+                or body.get("error") not in (None, "permission_denied", "capture_failed"):
             h.json(400, {"error": "invalid_payload"})
         else:
             h.json(200, {"ok": live.invalidate(**body)})

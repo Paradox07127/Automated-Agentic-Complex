@@ -12,6 +12,9 @@ from live.provider import REALTIME, Ended, Mark, ProviderError, Say
 URL = f"wss://api.openai.com/v1/realtime?model={REALTIME}"
 # Even global debug logging must not dump handshake headers, images or text.
 _WIRE_LOG = logging.Logger("live.socket", level=logging.WARNING)
+# The native helper follows short changes locally. Upload the latest idle view at most
+# once a second, but flush the newest view immediately when the user asks about it.
+IMAGE_INTERVAL = 1.0
 ACK_LIMIT = 10
 RESPONSE_LIMIT = 35
 GUIDANCE = """
@@ -139,7 +142,8 @@ class Realtime:
         epoch = revision = 0
         question = previous = ""
         first = True
-        deadline = ack_until = 0
+        deadline = ack_until = upload_after = 0
+        flush = False
         while not self._closed.is_set():
             now = time.monotonic()
             with self._lock:
@@ -147,11 +151,17 @@ class Realtime:
                 revised = revision != self._revision
                 epoch, revision = self._epoch, self._revision
                 prompt, self._question = self._question, None
-                # Once an image is acknowledged, a continuous backlog must not starve a question.
-                if waiting is None and not (ready and not switched and (prompt or question or first) and not active):
+                if switched:
+                    upload_after = 0
+                    self._dismissed = False
+                if switched or revised:
+                    flush = bool(prompt and self._next)
+                due = now >= upload_after and not (ready and not switched and (question or first) and not active)
+                offer = None
+                if waiting is None and self._next and (flush or due):
                     offer, self._next = self._next, None
-                else:
-                    offer = None
+                    flush = False
+                    upload_after = now + IMAGE_INTERVAL
                 dismissed = self._dismissed
             if switched or revised:
                 if active and active["id"]:
@@ -182,7 +192,7 @@ class Realtime:
                 if (not ready or old != ready[1]) and (not active or old != active["frame"][1]):
                     self._send("conversation.item.delete", item_id=old)
                     retained.remove(old)
-            if ready and not active and not waiting and (question or first):
+            if ready and not active and not waiting and not flush and (question or first):
                 ask = question or "Briefly describe what is currently visible in one sentence."
                 first = False
                 question = ""

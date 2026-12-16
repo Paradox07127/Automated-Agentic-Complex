@@ -25,6 +25,7 @@ class _Live:
         self.session, self.reactor = session, reactor
         self.session_id = secrets.token_hex(12)
         self.high_water = -1
+        self.capture_error = None
         self.started = self.active = now  # active: when the last frame went on or the model last gave something
         self.last = None  # (seq, (pid, window_id)) of the last frame sent on
         self.frames = OrderedDict()  # seq -> {"window_id", "width", "height", "bounds"} of the current window's
@@ -104,7 +105,7 @@ class LiveSessions:
             live = self._live
         return live is not None and self._end(live, "stopped", cut=True)
 
-    def invalidate(self, session_id=None, seq=None):
+    def invalidate(self, session_id=None, seq=None, error=None):
         """Drop the old view immediately, including while waiting for the next permitted frame."""
         with self._lock:
             live = self._live
@@ -114,6 +115,8 @@ class LiveSessions:
                 if seq <= live.high_water:
                     return False
                 live.high_water = seq
+            if error:
+                live.capture_error = error
             live.frames.clear()
             live.cancel_step()
             live.reactor.close(True)
@@ -133,6 +136,7 @@ class LiveSessions:
                 return 200, {"taken": False, "reason": reason}
             now = self._clock()
             live.high_water = seq
+            live.capture_error = None
             if live.last is not None and live.last[1] != (pid, window_id):
                 live.session.invalidate()
                 live.cancel_step()
@@ -196,7 +200,11 @@ class LiveSessions:
         """{"on", "wanted": whether the shell should take a frame now, "reason" it should not, "ended": why the last
         session ended while none is on, "frame_side"}."""
         with self._lock:
-            return {**self._state(), "receiving": self._live is not None and bool(self._live.frames)}
+            live = self._live
+            state = self._state()
+            if live and live.capture_error:
+                state["capture_error"] = live.capture_error
+            return {**state, "receiving": live is not None and bool(live.frames)}
 
     def expire(self):
         """Ends the session on once it ran MAX_SECONDS or gave and took nothing for IDLE_SECONDS: the seconds until

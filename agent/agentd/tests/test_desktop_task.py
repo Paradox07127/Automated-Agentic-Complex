@@ -497,6 +497,45 @@ class DesktopTaskTests(unittest.TestCase):
         controller.server.computer_control = None
         self.assertEqual(CharacterAgentController._desktop_task_modes(controller, config), ())
 
+    def test_live_request_uses_the_character_route_and_points_before_a_window_scoped_click(self):
+        from character.guide import Guide
+        from character_agent.integration import CharacterAgentController
+        from infra import plugins
+        from live.desktop import DesktopStep, command
+        from tool_gateway.gateway import ToolGateway
+
+        bridge, order = Bridge(), []
+        guide = Guide(lambda event, data: None)
+        guide.on_change(lambda place: order.append('point') if place and place.get('act') else None)
+
+        def call(name, args, **kw):
+            if name == 'desktop_status':
+                return {'enabled': True, 'reading': True}
+            if name == 'desktop_act':
+                order.append('act')
+            return bridge(name, args, **kw)
+
+        client = SimpleNamespace(call=call, timeout=5, snapshot=lambda _: bridge.window(),
+                                 config=object(), session_id='fixture')
+        controller = object.__new__(CharacterAgentController)
+        controller.server = SimpleNamespace(guide=guide, computer_control=client.config)
+        controller.runtime = None
+        controller.settings = SimpleNamespace(snapshot=lambda: {**CONFIG, 'effort': None, 'routes': {}})
+        controller.tools = ToolGateway(Mock(), computer_control=lambda: client.config)
+        kernel = Session([('screenshot', {}), ('click', {'x': 400, 'y': 150}), ('screenshot', {}),
+                          ('done', {'result': 'Inspect the visible result.'})])
+        controller._session_factory = Mock(return_value=kernel)
+        with patch.dict(plugins.resolved, computer_use=True), \
+                patch('tool_gateway.desktop.ComputerControlClient', return_value=client), \
+                patch('tool_gateway.desktop.revoke_session'):
+            step = DesktopStep(controller, TARGET, *command('帮我操作，打开标签页'))
+            self.assertEqual(step.run(), 'check_visible_result')
+        self.assertEqual(order, ['point', 'act'])
+        self.assertEqual(bridge.calls[0][1]['target'], TARGET)
+        self.assertEqual(bridge.calls[2][1], {'snapshot_id': 's2', 'action': 'click', 'x': 200, 'y': 75})
+        self.assertEqual(bridge.calls[-1][0], 'desktop_observe')
+        self.assertTrue(kernel.closed)
+
     def test_controller_runs_task_on_the_computer_route_config(self):
         from character_agent.integration import CharacterAgentController
         from character_agent.services.settings import RuntimeSettings

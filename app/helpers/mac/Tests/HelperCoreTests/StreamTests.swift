@@ -169,7 +169,7 @@ final class StreamTests: XCTestCase {
     func testFramesFollowTheAnswerAtMostOnceASecondAndOnlyWhenChanged() throws {
         let capture = FakeCapture()
         let stream = stream(capture)
-        guard case let .success(result) = stream.start(["pid": 501, "window_id": 11], request) else { return XCTFail("start") }
+        guard case let .success(result) = stream.start(["pid": 501, "window_id": 11, "max_fps": 1], request) else { return XCTFail("start") }
         XCTAssertEqual(result["window_id"] as? Int, 11)
         XCTAssertEqual(result["capturer_pid"] as? Int, Int(getpid()))
         XCTAssertEqual(result["replaced"] as? Bool, false)
@@ -264,7 +264,7 @@ final class StreamTests: XCTestCase {
         let capture = FakeCapture()
         let stream = stream(capture)
         XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        for params: [String: Any] in [["max_fps": 2], ["max_fps": 0], ["max_side": 1281], ["quality": 0], ["quality": 1.5]] {
+        for params: [String: Any] in [["max_fps": 6], ["max_fps": 0], ["max_side": 1281], ["quality": 0], ["quality": 1.5]] {
             XCTAssertEqual(code(stream.start(params.merging(["pid": 502, "window_id": 12]) { a, _ in a }, request)), "bad_request",
                            "\(params)")
         }

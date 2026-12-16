@@ -112,6 +112,21 @@ class LiveWireTest(unittest.TestCase):
         self.assertFalse(self.live.state()["receiving"])
         self.assertEqual(self.events[-1][1]["annotations"], [])
 
+    def test_a_question_flushes_only_the_newest_idle_picture(self):
+        with patch.object(realtime, "IMAGE_INTERVAL", 60):
+            self.begin()
+            self.frame(1)
+            self.response(self.ack(1), "first")
+            self.reply("response.output_text.delta", response_id="first", delta="ready")
+            self.reply("response.done", response={"id": "first", "status": "completed"})
+            self.assertTrue(support.wait_for(lambda: any(e.get("final") for _, e in self.events)))
+            self.frame(2)
+            self.frame(3)
+            self.live.text("刚才变成什么了")
+            latest = self.ack(3)
+            self.receive("conversation.item.delete")
+            self.assertIn("刚才变成什么了", self.response(latest, "followup"))
+
     def test_no_key_never_opens_a_socket(self):
         self.live._api_key = lambda: ""
         self.assertEqual(self.live.start(), (409, {"error": "missing_api_key"}))

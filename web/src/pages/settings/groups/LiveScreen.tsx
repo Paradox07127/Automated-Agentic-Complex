@@ -12,7 +12,8 @@ export function LiveScreen() {
   const { agentdOff, ro, models } = useSettings();
   const running = usePlugins();
   const enabled = !agentdOff && running.screen_live && running.screen_reading;
-  const saved = models?.backends.openai.has_key === true;
+  const official = models?.backends.openai.base_url?.replace(/\/+$/, '') === 'https://api.openai.com/v1';
+  const saved = official && models?.backends.openai.has_key === true;
   const [phase, setPhase] = useState<'idle' | 'starting' | 'watching' | 'stopping' | 'waiting'>('idle');
   const [error, setError] = useState('');
   const generation = useRef(0);
@@ -31,7 +32,8 @@ export function LiveScreen() {
         const s = await liveState();
         if (!alive || at !== generation.current || phase === 'starting' || phase === 'stopping') return;
         setPhase(s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
-        if (!s.on && s.ended && s.ended !== 'stopped') setError(s.ended);
+        if (s.on) setError(s.capture_error ?? '');
+        else if (s.ended && s.ended !== 'stopped') setError(s.ended);
       } catch {
         if (alive && at === generation.current) setError('connection_failed');
       } finally {
@@ -65,11 +67,13 @@ export function LiveScreen() {
     : error === 'missing_api_key' || error === 'invalid_key' ? t('liveScreen.key')
     : error === 'rate_limit' || error === 'quota' ? t('liveScreen.limit')
     : error === 'model_denied' ? t('liveScreen.denied')
+    : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
+    : !official && models ? t('liveScreen.key')
     : error ? t('liveScreen.failed') : t(`liveScreen.${phase}`);
   return (
     <>
-      <SRow id="live-key" indent wrap title="OpenAI API Key" desc={keyNote(saved)}
-        control={<ApiKeyControl provider="openai" label="OpenAI API Key" />} />
+      {official && <SRow id="live-key" indent wrap title="OpenAI API Key" desc={keyNote(saved)}
+        control={<ApiKeyControl provider="openai" label="OpenAI API Key" />} />}
       <SRow id="live-session" indent title="GPT-Realtime-2.1" desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}
         control={<Btn disabled={phase === 'stopping' || (!active && (ro || !enabled || !saved))}
           disabledReason={!saved ? t('liveScreen.key') : status} onClick={() => void change()}>

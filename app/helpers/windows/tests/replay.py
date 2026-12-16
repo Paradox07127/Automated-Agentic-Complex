@@ -1072,8 +1072,8 @@ def check_stream(checks, name, request, got, helper, target, window):
     if op == 'stream.stop':
         checks.expect(isinstance(got.get('result', {}).get('stopped'), bool), f'{name} answers stopped', f'answer {got!r:.300}')
         return
-    if params.get('max_fps', 1) > 1:
-        checks.expect(code == 'bad_request', f'{name} with max_fps over 1 answers bad_request', f'answer {got!r:.300}')
+    if params.get('max_fps', 1) > 5:
+        checks.expect(code == 'bad_request', f'{name} with max_fps over 5 answers bad_request', f'answer {got!r:.300}')
         return
     if params['window_id'] == window.gone:
         checks.expect(code == 'window_gone', f'{name} of a destroyed window answers window_gone', f'answer {got!r:.300}')
@@ -3711,7 +3711,7 @@ def stream_rules(exe, checks, window):
     helper = Helper(exe)
     helper.request(HELLO)
     me = os.getpid()
-    asks = [({'max_fps': 2}, 'bad_request'), ({'max_fps': 0}, 'bad_request'), ({'max_side': 1281}, 'bad_request'),
+    asks = [({'max_fps': 6}, 'bad_request'), ({'max_fps': 0}, 'bad_request'), ({'max_side': 1281}, 'bad_request'),
             ({'quality': 0}, 'bad_request'), ({'quality': 1.5}, 'bad_request'), ({'window_id': window.gone}, 'window_gone'),
             ({'pid': helper.proc.pid}, 'window_gone')]
     for n, (given, want) in enumerate(asks, start=2):

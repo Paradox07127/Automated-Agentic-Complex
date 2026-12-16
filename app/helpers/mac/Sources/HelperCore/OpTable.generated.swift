@@ -121,7 +121,7 @@ enum C12Ops {
         static let axWindowTreeMaxLines = 800
         static let axWindowTreeMaxScalars = 32000
         static let axWindowTreeValueScalars = 500
-        static let streamStartMaxFps = 1
+        static let streamStartMaxFps = 5
         static let streamStartMaxSide = 1280
         static let streamStartQualityPercent = 70
         static let streamStartGridWidth = 64

@@ -200,7 +200,7 @@ export class LiveStream {
     }
     this.ports.log(`LIVE stream.start failed window=${want.windowId} code=${r.error.code}`);
     target.stopped = true;
-    this.dropFrames();
+    this.dropFrames(r.error.code === 'permission_denied' ? 'permission_denied' : 'capture_failed');
     this.holdCapture(false);
     // A failed move can leave the last window's stream running.
     void this.ports.helper.request('stream.stop', {});
@@ -222,12 +222,12 @@ export class LiveStream {
     this.holdCapture(false);
   }
 
-  private dropFrames(): void {
+  private dropFrames(error?: 'permission_denied' | 'capture_failed'): void {
     this.latest = null;
     this.sending = false;
     if (this.target && this.active && this.sessionId) {
       // Overtake an outstanding frame POST. agentd rejects frames below this sequence.
-      void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq });
+      void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq, ...(error && { error }) });
     }
   }
 
@@ -278,7 +278,7 @@ export class LiveStream {
     if (t === null || t.stopped || data.window_id !== t.windowId) return;
     this.generation += 1;
     t.stopped = true;
-    this.dropFrames();
+    this.dropFrames(!this.retryLeft && data.reason !== 'window_gone' ? 'capture_failed' : undefined);
     this.holdCapture(false);
     this.ports.log(`LIVE stream ended window=${t.windowId} reason=${String(data.reason)}`);
     if (!this.retryLeft) return;

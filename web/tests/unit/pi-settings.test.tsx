@@ -18,6 +18,7 @@ import { PiSections } from '../../src/pages/settings/groups/Model';
 import type { ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
+import { isDisabled } from './dom';
 import { pluginsOn, pluginsReset } from './plugins';
 import { openSteps, SettingsHost } from './settingsHarness';
 
@@ -65,6 +66,8 @@ const pi = (over: Partial<WireRuntimePublic> = {}): Loaded => ({ ...d, runtime: 
 const compatible = (base_url: string): WireModelSettings => ({ ...d.models, provider: 'compatible', backends: { ...d.models.backends, compatible: { ...d.models.backends.compatible, base_url } } });
 
 describe('屏幕实时共看', () => {
+  beforeEach(() => { d.models = structuredClone(d.models); });
+
   it('saves the OpenAI key through model settings without changing the selected service', async () => {
     const models = compatible('https://example.org/v1');
     models.backends.openai.has_key = false;
@@ -73,6 +76,14 @@ describe('屏幕实时共看', () => {
     await click(screen.getByRole('button', { name: '保存' }));
     expect(sent('POST', '/model/settings')).toEqual({ provider: 'openai', api_key: 'mock-credential' });
     expect(request.mock.calls.some(([, path]) => path === '/live/start')).toBe(false);
+  });
+
+  it('does not invite entry of an official key into a custom endpoint slot', async () => {
+    d.models.backends.openai.base_url = 'https://example.org/v1';
+    render(<Harness d={d}><LiveScreen /></Harness>);
+    await settle();
+    expect(screen.queryByLabelText('OpenAI API Key', { selector: 'input' })).toBeNull();
+    expect(isDisabled(screen.getByRole('button', { name: '开始共看' }))).toBe(true);
   });
 
   it('starts only on request and can stop while waiting for a window', async () => {

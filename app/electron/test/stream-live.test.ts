@@ -236,6 +236,16 @@ test('stream.ended starts the stream once more on the front window, not again af
   assert.deepEqual(h.ops(), ['stream.start', 'stream.start', 'stream.start'], 'a new front window starts it');
 });
 
+test('a capture refusal is visible to the session without forwarding native details', async () => {
+  const { h, stream } = await streaming();
+  h.answers['stream.start'] = () => ({ ok: false, error: { code: 'permission_denied', message: 'private' } });
+  stream.sampled(sample(646));
+  await settle(5);
+  assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', seq: 2, error: 'permission_denied' });
+  stream.event('stream.frame', frame(646));
+  assert.equal(h.frames.length, 0);
+});
+
 test('a helper that restarts runs no stream: it is started again on the new helper', async () => {
   const { h, stream } = await streaming();
   assert.equal(stream.ownCaptureRecent(), true);

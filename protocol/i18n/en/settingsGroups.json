@@ -7,6 +7,7 @@
     "watching": "Receiving frames. Ask by voice or text.",
     "stopping": "Stopping sharing.",
     "waiting": "Connected. Switch to the window to share.",
+    "capture": "Can’t capture this window. Check screen recording permission and start sharing again.",
     "off": "Enable screen reading and live screen watch and apply changes.",
     "paused": "Show the character and resume observation first.",
     "ended": "Session ended. Start again when needed.",

@@ -20,7 +20,7 @@ export const clock = appNow;
 /** PUT /character/runtime preserves omitted settings (bodies.runtimeSettings). */
 export const saveRuntime = (body: Partial<WireRuntimeSettings>) => put<WireRuntimePublic>('/character/runtime', body);
 
-type LiveState = { on: boolean; receiving: boolean; ended: string | null };
+type LiveState = { on: boolean; receiving: boolean; ended: string | null; capture_error?: string };
 export const liveState = () => get<LiveState>('/live/state');
 export const liveStart = () => post<LiveState>('/live/start');
 export const liveStop = () => post<{ stopped: boolean }>('/live/stop');
