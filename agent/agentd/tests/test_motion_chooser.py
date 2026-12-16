@@ -1123,21 +1123,41 @@ class MotionSettingsTest(unittest.TestCase):
         self.assertEqual(chooser.send({"kind": "event", "key": "user.greet"})[0]["clip"], "wave")
         self.assertAlmostEqual(chooser.playhead()[2], 0.2, places=6)
 
-    def test_bust_framing_chooses_only_standing_clips(self):
+    def test_bust_framing_keeps_standing_gestures_but_not_floor_poses(self):
         self.assertIn("crouch", self.clips(MotionChooser(self.pack)))
         chooser = MotionChooser(self.pack)
         chooser.set_framing("bust")
         clips = self.clips(chooser)
-        self.assertNotIn("crouch", clips)
         self.assertTrue({"nod", "shrug"} <= clips, clips)
+        self.assertFalse({"kneel", "crouch"} & clips)
+
+    def test_bust_framing_skips_travel_including_its_lead_in_until_full(self):
+        root = prefs_pack(self.root / "travel")
+        metadata = root / "interaction/motion-metadata.json"
+        rows = json.loads(metadata.read_text())
+        rows["clips"]["glance"]["stance_end"] = "air"
+        rows["clips"]["crouch"].update(stance_start="stand", stance_end="move")
+        rows["clips"]["nod"].update(stance_end="move", root_motion={"yaw": [0, 90], "x": [0, 0]})
+        metadata.write_text(json.dumps(rows))
+        mapping = root / "animation/intent-motion-map.json"
+        rows = json.loads(mapping.read_text())
+        rows["clips"]["shrug"]["next"] = "glance"
+        mapping.write_text(json.dumps(rows))
+        chooser = MotionChooser(root)
+        chooser.set_framing("bust")
+        clips = self.clips(chooser)
+        self.assertIn("nod", clips)
+        self.assertFalse({"glance", "shrug", "crouch"} & clips)
         chooser.set_framing("full")
         self.assertIn("crouch", self.clips(chooser))
 
-    def test_bust_framing_still_plays_a_required_row_s_clips(self):
+    def test_required_row_does_not_force_a_floor_pose_in_the_bust(self):
         rows = {**ROWS, "animation": ROWS["animation"] + [
             {"id": "idle_crouch", "section": "idle", "clips": ["kneel", "crouch"], "required_reason": "rest"}]}
         chooser = MotionChooser(prefs_pack(self.root / "required", rows))
         chooser.set_framing("bust")
+        self.assertNotIn("crouch", self.clips(chooser))
+        chooser.set_framing("full")
         self.assertIn("crouch", self.clips(chooser))
 
     def test_a_held_loop_turned_off_gives_way_to_the_next_pick(self):

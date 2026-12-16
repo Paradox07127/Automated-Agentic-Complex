@@ -219,6 +219,41 @@ class PoseFamilies:
         return max(gaps) if gaps else None
 
 
+def _outside_bust(row):
+    stances = (row["stance_start"], row["stance_end"])
+    if any(stance in ("air", "sit", "floor", "lie") for stance in stances):
+        return True
+    if "move" not in stances:
+        return False
+    # A turn with only root yaw is still at the same desktop position.
+    root = row.get("root_motion")
+    if not isinstance(root, dict):
+        return True
+
+    def excursion(axis, limit):
+        values = root.get(axis)
+        return isinstance(values, list) and any(isinstance(x, (int, float)) and abs(x) > limit for x in values)
+
+    return not excursion("yaw", 1) or excursion("x", 0.01) or excursion("z", 0.01)
+
+
+def _locomotion(root, pack):
+    """Also exclude walk cycles whose translation is supplied by the spatial executor."""
+    for file in ("locomotion.json", "directional-locomotion.json"):
+        try:
+            path = pack_rows.find(root, pack, "interaction", file)
+            doc = _read(path) if path is not None else None
+        except (OSError, ValueError):
+            continue
+        if not isinstance(doc, dict):
+            continue
+        roles, profiles = doc.get("clips"), doc.get("profiles")
+        if isinstance(roles, dict):
+            yield from (c for key, c in roles.items() if key.startswith("walk") and isinstance(c, str))
+        if isinstance(profiles, list):
+            yield from (r["clip"] for r in profiles if isinstance(r, dict) and isinstance(r.get("clip"), str))
+
+
 class Pack:
     """The policy tables of one character package; root: its root, a Traversable."""
 
@@ -252,6 +287,20 @@ class Pack:
         self.entries = {c: Entry.load(m["clips"][c]) for c in self.ordered}
         metadata = _read(root / "interaction" / "motion-metadata.json")["clips"]
         self.stances = {c: (r["stance_start"], r["stance_end"]) for c, r in metadata.items()}
+        self.outside_bust = {c for c, row in metadata.items() if _outside_bust(row)}
+        self.outside_bust.update(_locomotion(root, pack))
+        # A stationary intro must not take us into a walk or strand us before a flying exit.
+        previous = {}
+        for clip, entry in self.entries.items():
+            for dest in (self.next_clip(clip), entry.exit):
+                if dest:
+                    previous.setdefault(dest, []).append(clip)
+        pending = list(self.outside_bust)
+        while pending:
+            for source in previous.get(pending.pop(), ()):
+                if source not in self.outside_bust:
+                    self.outside_bust.add(source)
+                    pending.append(source)
         # Optional directed moves. The destination is the move's normal next clip,
         # so a manual preview and a draw use the same chain.
         self.moves = {}
@@ -747,7 +796,7 @@ class MotionChooser:
         return adjusted
 
     def set_framing(self, framing):
-        """`bust`: only clips that start and end standing play, but the required rows' clips."""
+        """Allow standing gestures and in-place turns in the desktop bust camera."""
         if framing != self.framing:
             self.framing = framing
             self._rebuild_disabled()
@@ -759,8 +808,7 @@ class MotionChooser:
             if not self.switches.get(r["id"], r.get("default_enabled") is not False):
                 disabled.update(r.get("clips") or [])
         if self.framing == "bust":
-            required = {c for r in p.actions if r.get("required_reason") is not None for c in r.get("clips") or []}
-            disabled |= {c for c in p.stances if not p.standing(c) and c not in required}
+            disabled.update(p.outside_bust)
         self.disabled = disabled
         self._recheck = True
 

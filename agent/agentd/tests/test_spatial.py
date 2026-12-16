@@ -642,13 +642,17 @@ class SwitchTest(SpatialCase):
         self.assertGreater(len(sent), 100)
         self.assertFalse({m["type"] for m in sent} & set(c1.MOVING))
 
-    def test_bust_framing_never_walks_climbs_sits_or_holds(self):
+    def test_bust_framing_keeps_stationary_interactions(self):
         sent = self.ticks({**SWITCHES, "bust_framing": True})
         self.assertGreater(len(sent), 100)
-        self.assertFalse({m["type"] for m in sent} & set(c1.MOVING + c1.BUST_HELD))
+        self.assertFalse([m for m in sent if m["type"] in c1.MOVING or m["type"] == "sit"])
+        self.assertTrue(self.spatial.forbidden("sit", None, False))
+        self.assertFalse(self.spatial.forbidden("face", window(101), False))
+        self.assertFalse(self.spatial.forbidden("hold_window_edge", window(101), False))
+        self.assertTrue(self.spatial.forbidden("sit", window(101), False))
 
     def test_turning_a_switch_on_cancels_the_running_behavior_it_rules_out(self):
-        for name, switch in (("window_edge", "bust_framing"), ("walk", "stay_in_place")):
+        for name, switch in (("walk", "bust_framing"), ("walk", "stay_in_place")):
             with self.subTest(switch=switch):
                 self.setUp()
                 self.use(Prefer("left"))

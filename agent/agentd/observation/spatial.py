@@ -546,7 +546,7 @@ class Spatial:
     def set_switches(self, switches):
         """PUT /behavior/switches (body checked by c1.check_switches): a running behavior they now forbid gets
         `behavior_cancel` / `switch_off`, but an expired sit the renderer stands her up from; `bust_framing` also limits
-        the chooser to standing clips; `hold_free_walks` only stops new ones (Director._free). Returns the stored values."""
+        the chooser to standing activities; `hold_free_walks` only stops new ones (Director._free). Returns the stored values."""
         with self._lock:
             self.switches = dict(switches)
             self._trace_input("behavior.switches", {"switches": dict(switches)})
@@ -1937,7 +1937,7 @@ class Spatial:
         return kind in c1.MOVING and (switches["stay_in_place"] or typing) \
             or not switches["sit_window_top"] and (kind == "climb_window_top" or kind == "sit" and on_window) \
             or not switches["hold_window_edge"] and kind == "hold_window_edge" \
-            or switches.get("bust_framing", False) and kind in c1.MOVING + c1.BUST_HELD
+            or switches.get("bust_framing", False) and (kind in c1.MOVING or kind == "sit")
 
     def running_key(self, key):
         return any(_key(record["spec"]) == key for record in self.active.values())
