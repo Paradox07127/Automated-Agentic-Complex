@@ -733,6 +733,17 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(order, [])
 
+    def test_a_voiced_proactive_line_wakes_the_engine_and_a_text_only_one_does_not(self):
+        wakes = []
+        self.server.voice.wake = lambda: wakes.append(1)
+        self.server.start_line("p1", "（主动搭话）")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(len(wakes), 1)
+        self.server.character_voice_enabled = False
+        self.server.start_line("p2", "（主动搭话）")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(len(wakes), 1)
+
     def test_barge_in_cuts_a_proactive_line_at_once(self):
         tts, relay = relay_for(self, segments=20, delay=0.05)
         self.server.speech = relay

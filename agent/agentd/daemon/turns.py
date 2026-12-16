@@ -276,6 +276,8 @@ class TurnsMixin:
             if resume_run_id is not None:
                 trace["resume_run_id"] = resume_run_id
             self._live_lines.add(cancel)  # live from now, not from when its thread first runs (see claim_line)
+            if not self._text_only(source):
+                self.voice.wake()  # as a user turn: a stopped local engine warms while the line is written
             if scripted is not None:
                 event, reply = scripted
                 self._last_scripted[self.character, event] = reply
