@@ -126,7 +126,7 @@ class ScriptedLinesTest(unittest.TestCase):
                 self.card = card
                 self.assertEqual(self.request("POST", "/interaction/tap", {}), (200, {"kind": None}))
         self.server.mouth = None
-        self.assertEqual(self.request("POST", "/interaction/tap", {}), (503, {"error": "no_llm"}))
+        self.assertEqual(self.request("POST", "/interaction/tap", {}), (200, {"kind": None}))
         self.assertFalse(any(i["event"] == "line" for i in self.server.feed.since(0)))
 
     def test_cheek_pinch_uses_its_own_lines_and_falls_back_to_tap(self):

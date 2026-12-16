@@ -105,7 +105,7 @@ class Tailer:
             return
         listed.add(directory)
         for item in entries:
-            if item.is_symlink():
+            if item.is_symlink() or item.is_junction():  # a Windows junction is no symlink to DirEntry
                 continue
             appeared = fresh or self._appeared(directory, item.path)
             if item.is_dir(follow_symlinks=False):

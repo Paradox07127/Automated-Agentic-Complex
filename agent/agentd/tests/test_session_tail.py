@@ -237,6 +237,34 @@ class TailerTest(unittest.TestCase):
         self.assertEqual(self.lines, [])
         self.assertEqual(set(self.stats), set())
 
+    def test_no_junction_is_followed(self):
+        # On Windows a junction is no symlink to DirEntry and is a directory with follow_symlinks=False; a real
+        # directory whose entry says is_junction() stands in for one.
+        junction = self.root / "junction"
+        junction.mkdir()
+        target = junction / "secret.jsonl"
+        scandir = os.scandir
+
+        class Entry:
+            def __init__(self, item):
+                self._item = item
+                self.name, self.path = item.name, item.path
+
+            def is_junction(self):
+                return self.path == str(junction)
+
+            def __getattr__(self, name):
+                return getattr(self._item, name)
+
+        with mock.patch.object(tail.os, "scandir", lambda directory: [Entry(e) for e in scandir(directory)]):
+            self.tailer.poll_once()
+            self.write(target, b'{"secret":1}\n')
+            self.discover()
+            self.write(target, b'{"secret":2}\n')
+            self.tick()
+        self.assertEqual(self.tailer._files, {})
+        self.assertEqual(self.lines, [])
+
     def test_stop_forgets_offsets(self):
         path = self.active_file()
         self.write(path, b"{}\n")

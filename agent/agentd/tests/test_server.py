@@ -2516,7 +2516,7 @@ class RitualTapTest(FeedServerCase):
         self.assertEqual(self.tap(), (409, {"error": "switching"}))
         self.server.switch = None
         mouth, self.server.mouth = self.server.mouth, None
-        self.assertEqual(self.tap(), (503, {"error": "no_llm"}))
+        self.assertEqual(self.tap(), (200, {"kind": None}))
         self.server.mouth = mouth
         self.assertEqual(self.tap(token=EVENTS)[0], 401)
         self.assertEqual(self.tap(token=HOOK)[0], 401)

@@ -214,6 +214,16 @@ class SessionsMixin:
             return self._json(503, {'error': 'no_schedules'})
         if not store.delete(schedule_id):
             return self._json(404, {'error': 'unknown_schedule'})
+        # The create's receipt holds the schedule's text; a resend of its key then makes a new one.
+        server = self.server
+        with server._receipts_lock:
+            for key in [key for key, receipt in server._receipts.items() if receipt['done'].is_set() and receipt['answer']
+                        and (receipt['answer'][1].get('schedule') or {}).get('schedule_id') == schedule_id]:
+                del server._receipts[key]
+            if server.receipts_db is not None:
+                with server.receipts_db as db:
+                    db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64"
+                               " AND json_extract(answer, '$[1].schedule.schedule_id') = ?", (schedule_id,))
         return self._json(200, {'deleted': True})
 
     def _schedule_run(self, schedule_id, body):

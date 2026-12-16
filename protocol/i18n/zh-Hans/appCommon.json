@@ -48,7 +48,6 @@
       "working": "角色正在处理上一轮对话，请稍候",
       "speaking": "角色正在说话，请稍后再试",
       "switching": "正在切换角色，请稍后再试",
-      "noEngine": "内核尚未就绪",
       "nothingToPlay": "本次没有可播放的回应",
       "noResponse": "未能收到角色回应，请稍后再试"
     },

@@ -49,7 +49,6 @@
       "working": "The Operator is still working on the last message; please wait",
       "speaking": "The Operator is speaking; try again later",
       "switching": "Switching Operators; try again later",
-      "noEngine": "The AI Engine isn’t ready yet",
       "nothingToPlay": "No response to play this time",
       "noResponse": "No response from the Operator; try again later"
     },

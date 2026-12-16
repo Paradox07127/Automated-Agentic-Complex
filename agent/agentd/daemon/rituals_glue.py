@@ -72,8 +72,8 @@ class RitualsGlueMixin:
                 elif not picked:
                     event = "head_pat" if region in ("head", "head_top", "hair") else "tap"
                     scripted = self._scripted_line(event)
-                if scripted is None:
-                    return (503, {"error": "no_llm"}) if self.mouth is None else (200, {"kind": None})
+                if scripted is None:  # no line: she reacts to the click without speaking
+                    return 200, {"kind": None}
             if self.resetting or self.busy() or self._live_lines:
                 speaking = self._mouth_lock.locked() or self._streaming_lines > 0 or (self.speech is not None and self.speech.busy())
                 working = not speaking and (bool(self._live_lines) or

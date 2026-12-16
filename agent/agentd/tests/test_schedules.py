@@ -442,6 +442,20 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-2'})[0], 201)
         self.assertEqual(len(self.store().list()), 2)
 
+    def test_deleting_a_schedule_deletes_the_receipt_that_holds_its_text(self):
+        self.server.load_receipts(self.db)
+        body = {'title': '日报', 'instruction': '总结今天的工作', 'trigger': DAILY, 'enabled': True}
+        kept = self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-2'})[1]['schedule']
+        created = self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-1'})[1]['schedule']
+        self.assertEqual(self.request('DELETE', '/schedules/' + created['schedule_id']), (200, {'deleted': True}))
+        rows = self.db.execute('SELECT key FROM idempotency_receipts').fetchall()
+        self.assertEqual(rows, [('save-2',)])
+        self.assertNotIn('save-1', self.server._receipts)
+        self.assertIn('save-2', self.server._receipts)
+        self.assertEqual(self.request('POST', '/schedules', body, headers={'Idempotency-Key': 'save-1'})[0], 201)
+        self.assertEqual(len(self.store().list()), 2)
+        self.assertNotEqual(kept['schedule_id'], created['schedule_id'])
+
     def test_a_create_that_failed_runs_again_on_a_resend_with_its_key(self):
         body = {'title': '日报', 'instruction': '总结', 'trigger': DAILY, 'enabled': True}
         ready = self.server.schedules_store
