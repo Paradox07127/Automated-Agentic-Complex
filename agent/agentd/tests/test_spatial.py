@@ -4371,6 +4371,20 @@ class HandoverTest(SpatialCase):
         self.assertNotIn("local", self.spatial.diag()["refused"])
         self.assertValid()
 
+    def test_her_in_place_turn_holds_the_chosen_performs_until_it_ends(self):
+        self.run_clock(1)
+        [loop] = self.performs()
+        self.spatial.body_report({**BODY, "rev": 1, "holder": "turn"})
+        self.receipt(loop["behavior_id"], "cancelled", "replaced")  # the turn clip took the base layer
+        self.sent.clear()
+        self.run_clock(2)
+        self.assertEqual(self.performs(), [])  # resending her loop would cut the turn short
+        self.spatial.body_report({**BODY, "rev": 2, "holder": None})
+        self.flush()
+        [again] = self.performs()
+        self.assertEqual((again["clip"]["id"], again["layer"]), (loop["clip"]["id"], "base"))
+        self.assertValid()
+
     def test_a_held_chain_perform_is_not_a_one_shot_she_performs(self):
         self.think(HELD_THINK)
         self.run_clock(60)

@@ -38,6 +38,8 @@ GIVE_WAY_CLEAR = 9.0
 TAKEN = ("drag", "user", "local", "pose")  # body_state holders that keep every body behavior of agentd's off her body
 # body_state holders of a seat; with no seated behavior of agentd's running, the renderer seated her itself (a drop)
 SEATS = ("seat", "window_seat")
+# body_state holder of the renderer's in-place turn: a chosen perform sent meanwhile cuts the turn short and it starts over
+TURNING = "turn"
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 # receipt phase -> what agentd records once a behavior ends with it
@@ -2003,9 +2005,10 @@ class Spatial:
         self.lane.write("director.level", self.trace_id(), None, {"from": previous, "to": level, "reason": reason})
 
     def _taken_from_chooser(self):
-        """What keeps the chooser's performs off her body: her local reaction as its motion states tell, or a
-        body_state holder that takes her body."""
-        return self._local_busy or self.body_state.holder in TAKEN
+        """What keeps the chooser's performs off her body: her local reaction as its motion states tell, a body_state
+        holder that takes her body, or her in-place turn."""
+        holder = self.body_state.holder
+        return self._local_busy or holder in TAKEN or holder == TURNING
 
     def returning(self):
         """The return performance plays or waits for the chooser."""
