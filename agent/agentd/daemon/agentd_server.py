@@ -35,13 +35,14 @@ from character.routine import Routine
 from character.stations import Stations
 from sessions.day_summary import DEFAULT_ROOT
 from observation.desktop_presence import PresenceFeed
-from observation.privacy import ConsentPolicy, saved_switch
+from observation.privacy import ConsentPolicy, saved_switch, saved_value
 from sessions.registry import Registry
 from sessions.dispatch import Dispatcher
 from observation.spatial import Spatial
 from observation.user_now import UserNow
 from observation.user_state import UserState
 from play.table import Table
+from live.session import LiveSessions
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
 from infra.localtime import wall
@@ -354,6 +355,13 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.stations = Stations(lambda data: self.feed.publish("station", data),
                                  lambda attrs: self.motion_lane.write("scene.station", self.spatial.trace_id(), None, attrs))
         self.spatial.polled = lambda: self.stations.tick(self.spatial.director.level, self.card_table.game is not None)
+        # The live session the /live routes serve. Off: protocol/plugins/plugins.json has no screen_live entry yet,
+        # which has to stay out of 设置 until a model is fitted.
+        self.live = LiveSessions(self.guide, self.feed.publish, enabled=lambda: False, paused=self.screen_paused,
+                                 provider=lambda: saved_value(self.privacy_config, "live_provider"),
+                                 language=lambda: self.reply_language_code() or "zh-Hans",
+                                 voice=lambda: self.speech if self.speech is not None and self.voice.voiced()
+                                 and not self._text_only("text") else None)
         self.session_logs = None  # SessionLogs: the coding-session log tailer main() builds
         self.spatial_thread = None  # the thread running spatial's poll, once main() starts it
         self._line_cancel = threading.Event()

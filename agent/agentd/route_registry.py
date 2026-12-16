@@ -79,6 +79,7 @@ INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
 PLAY = "api.play"
 SCENE = "api.scene"
+LIVE = "live.routes"
 
 
 PLUGIN_PREFIXES = {}
@@ -463,6 +464,14 @@ REGISTRY = (
           summary="An annotation of hers the user closed, whose window went or whose overlay was lost"),
     Route("POST", "/annotations/pressed", UI, "host_only", (),
           owner=SERVER, action="_annotations_pressed", summary="The user pressed inside one of her box annotations"),
+    Route("POST", "/live/start", UI, "host_only", (),
+          owner=LIVE, summary="Open a live session on the user's front window", no_body=("/live/start",)),
+    Route("POST", "/live/stop", UI, "host_only", (),
+          owner=LIVE, summary="End the live session", no_body=("/live/stop",)),
+    Route("POST", "/live/frame", UI, "host_only", (),
+          owner=LIVE, summary="A picture of the user's front window for the live session"),
+    Route("GET", "/live/state", UI, "host_only", (),
+          owner=LIVE, summary="Whether the live session wants a frame now, and why not"),
     Route("POST", "/context/timeline", UI, "host_only", (),
           owner=SERVER, action="_timeline_post", summary="Timeline record batch"),
     Route("GET", "/context/timeline/summaries", UI, "read", ("main",),

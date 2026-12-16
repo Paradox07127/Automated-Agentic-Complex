@@ -890,6 +890,12 @@ export const SETTINGS = [
     ],
     "default": "system",
     "restart": "none"
+  },
+  {
+    "key": "live_provider",
+    "kind": "text",
+    "default": "",
+    "restart": "none"
   }
 ] as const;
 

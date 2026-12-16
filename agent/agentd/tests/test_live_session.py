@@ -1,0 +1,236 @@
+"""The live session (live/session.py, live/reactor.py): which frames of the user's window reach a scripted model, and
+what its replies and marks become: her utterance, the bubble's line and the guide's annotations."""
+from pathlib import Path
+import queue
+import sys
+import threading
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import support  # noqa: E402,F401
+
+from character.guide import Guide  # noqa: E402
+from live import provider  # noqa: E402
+from live.provider import Ended, Mark, Say, Unmark  # noqa: E402
+from live.session import IDLE_SECONDS, MAX_SECONDS, LiveSessions  # noqa: E402
+
+BOUNDS = {"x": 10, "y": 20, "width": 1280, "height": 800}  # points; the frames are 640 by 400 pixels: 2 points a pixel
+
+
+class ScriptedSession:
+    """A provider session the test speaks for: emit hands the manager one event and returns once it was carried out."""
+
+    def __init__(self, config):
+        self.config, self.frames, self.closed = config, [], threading.Event()
+        self._queue = queue.Queue()
+
+    def frame(self, seq, jpeg, width, height, window_id, captured_at):
+        if not self.closed.is_set():
+            self.frames.append(seq)
+
+    def text(self, text):
+        pass
+
+    def events(self):
+        done = None
+        while True:
+            if done is not None:
+                done.set()
+            event, done = self._queue.get()
+            if event is None:
+                done.set()
+                return
+            yield event
+
+    def emit(self, event, wait=True):
+        done = threading.Event()
+        self._queue.put((event, done))
+        if wait:
+            assert done.wait(5), f"{event} was not carried out"
+
+    def close(self):
+        self.closed.set()
+        self._queue.put((None, threading.Event()))
+
+
+class FakeRelay:
+    """SpeechRelay's utterance calls, recorded; playing: what busy() says."""
+
+    def __init__(self):
+        self.calls, self.playing = [], False
+
+    def begin_utterance(self, turn_id, generation=None, trace_id=None, interrupt_policy="immediate"):
+        self.calls.append(("begin", turn_id))
+        return "u1"
+
+    def add_clause(self, utterance_id, text, text_language=None):
+        self.calls.append(("clause", utterance_id, str(text)))
+        return f"s{len(self.calls)}"
+
+    def end_utterance(self, utterance_id):
+        self.calls.append(("end", utterance_id))
+
+    def cancel_utterance(self, utterance_id, reason="client_cancel", immediate=False):
+        self.calls.append(("cancel", utterance_id, immediate))
+
+    def busy(self):
+        return self.playing
+
+
+class LiveSessionTest(unittest.TestCase):
+    def setUp(self):
+        self.now, self.paused, self.events, self.opened = 100.0, False, [], []
+        self.relay = FakeRelay()
+        self.guide = Guide(lambda event, data: self.events.append((event, data)))
+        registered = patch.dict(provider.PROVIDERS, {"scripted": self.open})
+        registered.start()
+        self.addCleanup(registered.stop)
+        self.live = LiveSessions(self.guide, lambda event, data: self.events.append((event, data)),
+                                 enabled=lambda: True, paused=lambda: self.paused, provider=lambda: "scripted",
+                                 language=lambda: "zh-Hans", voice=lambda: self.relay, clock=lambda: self.now)
+        self.assertEqual(self.live.start()[0], 200)
+        self.addCleanup(self.live.stop)
+        self.session = self.opened[0]
+
+    def open(self, config):
+        session = ScriptedSession(config)
+        self.opened.append(session)
+        return session
+
+    def frame(self, seq, window_id=7, change=0.5):
+        status, body = self.live.frame(seq, b"jpeg", 640, 400, window_id, BOUNDS, 1765800000.0 + seq, change)
+        self.assertEqual(status, 200)
+        return body["reason"]
+
+    def later(self, seconds=1.0):
+        self.now += seconds
+
+    def lines(self):
+        return [data for event, data in self.events if event == "line"]
+
+    def shown(self):
+        """The annotations of the last `annotations` event."""
+        return [data for event, data in self.events if event == "annotations"][-1]["annotations"]
+
+    def test_a_frame_goes_on_at_most_once_a_second_and_not_when_the_window_did_not_change(self):
+        self.assertIsNone(self.frame(1))
+        self.assertEqual(self.frame(2), "rate")
+        self.later(0.9)
+        self.assertEqual(self.frame(3), "rate")
+        self.later(0.1)
+        self.assertEqual(self.frame(4, change=0.001), "unchanged")
+        self.assertIsNone(self.frame(5, window_id=8, change=0.0))  # another window is news whatever its change
+        self.later()
+        self.assertIsNone(self.frame(6, window_id=8))
+        self.assertEqual(self.session.frames, [1, 5, 6])
+
+    def test_frames_are_dropped_and_not_wanted_while_the_screen_is_paused(self):
+        self.paused = True
+        self.assertEqual(self.frame(1), "paused")
+        self.assertEqual(self.live.state(), {"on": True, "wanted": False, "reason": "paused", "ended": None,
+                                             "frame_side": 1280})
+        self.later()
+        self.paused = False
+        self.assertIsNone(self.frame(2))
+        self.assertEqual(self.session.frames, [2])
+
+    def test_the_next_frame_waits_until_her_reply_is_said_and_heard(self):
+        self.frame(1)
+        self.session.emit(Say("这个按钮是保存。", False, 1))
+        self.later(5)
+        self.assertEqual(self.frame(2), "held")  # the reply is still coming
+        self.relay.playing = True
+        self.session.emit(Say("", True, 1))
+        self.assertEqual(self.frame(3), "held")  # its voice still plays
+        self.assertEqual(self.live.state()["reason"], "held")
+        self.relay.playing = False
+        self.assertTrue(self.live.state()["wanted"])
+        self.assertIsNone(self.frame(4))
+        self.assertEqual(self.session.frames, [1, 4])
+
+    def test_a_reply_and_mark_made_on_the_window_left_are_dropped(self):
+        self.frame(1, window_id=7)
+        self.later()
+        self.frame(2, window_id=8)
+        self.session.emit(Mark("old", "box", {"x": 0, "y": 0, "width": 10, "height": 10}, 1))
+        self.session.emit(Say("刚才那个窗口里……", True, 1))
+        self.assertEqual([e for e, _ in self.events if e in ("annotations", "line")], [])
+        self.assertEqual(self.relay.calls, [])
+        self.session.emit(Mark("new", "box", {"x": 0, "y": 0, "width": 10, "height": 10}, 2))
+        self.assertEqual([(a["kind"], a["window_id"]) for a in self.shown()], [("box", 8)])
+
+    def test_a_reply_is_one_utterance_its_clauses_and_one_line_in_the_bubble(self):
+        self.frame(1)
+        self.session.emit(Say("我看到右上角有一个保存按钮，", False, 1))
+        self.session.emit(Say("你改完以后点它就好。别忘了先检查一遍。", True, 1))
+        calls = self.relay.calls
+        self.assertEqual(calls[0][0], "begin")
+        self.assertEqual(calls[-1], ("end", "u1"))
+        clauses = [c[2] for c in calls if c[0] == "clause"]
+        self.assertGreater(len(clauses), 1)
+        self.assertEqual("".join(clauses), "我看到右上角有一个保存按钮，你改完以后点它就好。别忘了先检查一遍。")
+        self.assertEqual([c[0] for c in calls].count("begin"), 1)
+        lines = self.lines()
+        self.assertEqual({line["line_id"] for line in lines}, {calls[0][1]})
+        self.assertEqual("".join(line["text_delta"] for line in lines), "".join(clauses))
+        self.assertEqual([line["final"] for line in lines], [False, False, True])
+        self.assertTrue(all(line["speak"] and line["utterance_id"] == "u1" for line in lines))
+
+    def test_a_mark_in_frame_pixels_lands_on_its_window_in_points(self):
+        self.frame(1)
+        self.session.emit(Mark("save", "box", {"x": 100, "y": 50, "width": 40, "height": 20}, 1))
+        self.session.emit(Mark("tip", "arrow", {"x": 600, "y": 380, "width": 80, "height": 60}, 1,
+                               start={"x": 300, "y": 200}))
+        self.session.emit(Mark("name", "label", {"x": 10, "y": 10, "width": 30, "height": 10}, 1, text="名称"))
+        box, arrow, label = self.shown()
+        self.assertEqual((box["kind"], box["window_id"], box["rect"]),
+                         ("box", 7, {"x": 200, "y": 100, "width": 80, "height": 40}))
+        # clipped to the window's 1280 by 800 points
+        self.assertEqual((arrow["rect"], arrow["from"]),
+                         ({"x": 1200, "y": 760, "width": 80, "height": 40}, {"x": 600, "y": 400}))
+        self.assertEqual((label["kind"], label["text"]), ("label", "名称"))
+        self.session.emit(Unmark("save"))
+        self.assertEqual([a["kind"] for a in self.shown()], ["arrow", "label"])
+
+    def test_stop_cuts_her_utterance_and_takes_her_marks_down(self):
+        self.frame(1)
+        self.session.emit(Mark("save", "ring", {"x": 100, "y": 50, "width": 40, "height": 20}, 1))
+        self.session.emit(Say("先点这里，然后", False, 1))
+        self.assertTrue(self.live.stop())
+        self.assertIn(("cancel", "u1", True), self.relay.calls)
+        self.assertEqual(self.shown(), [])
+        self.assertTrue(self.lines()[-1]["final"] and self.lines()[-1]["cancelled"])
+        self.assertTrue(self.session.closed.is_set())
+        self.assertEqual(self.events[-1], ("live", {"on": False, "wanted": False, "reason": "no_session",
+                                                    "ended": "stopped", "frame_side": 1280}))
+        self.assertEqual(self.live.frame(2, b"jpeg", 640, 400, 7, BOUNDS, 0.0, 0.5), (409, {"error": "no_session"}))
+
+    def test_the_session_ends_with_the_reason_its_model_gives(self):
+        self.frame(1)
+        self.session.emit(Say("好的，", False, 1))
+        self.session.emit(Ended("expired"), wait=False)
+        self.assertTrue(support.wait_for(lambda: not self.live.state()["on"]))
+        self.assertEqual(self.live.state()["ended"], "expired")
+        self.assertTrue(self.session.closed.is_set())
+        self.assertNotIn("cancel", [c[0] for c in self.relay.calls])  # what she still says of it is said
+        self.assertEqual(self.relay.calls[-1], ("end", "u1"))
+
+    def test_a_session_ends_once_idle_and_once_it_ran_its_length(self):
+        self.later(IDLE_SECONDS - 1)
+        self.assertEqual(self.live.expire(), 1)
+        self.later(1)
+        self.assertIsNone(self.live.expire())
+        self.assertEqual(self.live.state()["ended"], "idle")
+        self.live.start()
+        started, seq = self.now, 0
+        while self.live.state()["on"]:  # a frame each minute: never idle
+            seq += 1
+            self.later(60)
+            self.frame(seq)
+            self.live.expire()
+        self.assertEqual((self.now - started, self.live.state()["ended"]), (MAX_SECONDS, "expired"))
+
+
+if __name__ == "__main__":
+    unittest.main()

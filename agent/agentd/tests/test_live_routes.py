@@ -1,0 +1,89 @@
+"""The /live routes (live/routes.py) on a running agentd: refused while the screen_live plug-in is off, with no session
+opened; once on, a session on the live_provider setting's model, or plainly none without one."""
+import base64
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import support  # noqa: E402
+
+from daemon.agentd_server import AgentdServer  # noqa: E402
+from live import provider  # noqa: E402
+from test_live_session import ScriptedSession  # noqa: E402
+
+HOOK = "hook-token"
+
+
+def jpeg(width, height):
+    """A JPEG start and frame header of width by height pixels: what image_size reads."""
+    frame = b"\xff\xc0\x00\x11\x08" + height.to_bytes(2, "big") + width.to_bytes(2, "big") + b"\x03" + b"\x00" * 9
+    return b"\xff\xd8" + frame + b"\xff\xd9"
+
+
+def frame_body(seq, **changes):
+    return {"seq": seq, "jpeg_base64": base64.b64encode(jpeg(640, 400)).decode(), "width": 640, "height": 400,
+            "window_id": 7, "window": {"x": 0, "y": 25, "width": 1280, "height": 800}, "captured_at": 1765800000.5,
+            "change_ratio": 0.4, **changes}
+
+
+class LiveRoutesTest(unittest.TestCase):
+    request = support.request
+
+    def setUp(self):
+        self.opened = []
+        registered = patch.dict(provider.PROVIDERS, {"scripted": self.open})
+        registered.start()
+        self.addCleanup(registered.stop)
+        self.server = AgentdServer(("127.0.0.1", 0), HOOK, support.UI)
+        thread = support.serve_in_thread(self.server)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.server.live.stop)
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
+        self.addCleanup(tmp.cleanup)
+        self.config = Path(tmp.name) / "config.json"
+
+    def open(self, config):
+        session = ScriptedSession(config)
+        self.opened.append(session)
+        return session
+
+    def provide(self, name):
+        self.config.write_text(json.dumps({"live_provider": name}), encoding="utf-8")
+        self.server.privacy_config = str(self.config)
+
+    def test_every_route_is_refused_and_nothing_runs_while_the_plug_in_is_off(self):
+        self.provide("scripted")
+        off = (409, {"error": "plugin_off", "plugin": "screen_live"})
+        self.assertEqual(self.request("POST", "/live/start"), off)
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(1)), off)
+        self.assertEqual(self.request("GET", "/live/state"), off)
+        self.assertEqual(self.request("POST", "/live/stop"), off)
+        self.assertEqual(self.opened, [])
+        self.assertFalse([t for t in threading.enumerate() if t.name.startswith("live-")])
+        self.assertFalse([d for e, d in [(i["event"], i["data"]) for i in self.server.feed.since(0)] if e == "live"])
+
+    def test_once_on_a_session_takes_frames_of_the_named_model_and_none_without_one(self):
+        self.server.live.enabled = lambda: True
+        self.server.avatar["visible"] = True
+        self.provide("")
+        self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "no_model"}))
+        self.provide("scripted")
+        status, state = self.request("POST", "/live/start")
+        self.assertEqual((status, state["on"], state["wanted"]), (200, True, True))
+        self.assertEqual(self.opened[0].config.frame_side, state["frame_side"])
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(1)), (200, {"taken": True, "reason": None}))
+        self.assertEqual(self.opened[0].frames, [1])
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(2, width=641)), (400, {"error": "invalid_payload"}))
+        self.assertEqual(self.request("POST", "/live/stop"), (200, {"stopped": True}))
+        self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "stopped")
+
+
+if __name__ == "__main__":
+    unittest.main()

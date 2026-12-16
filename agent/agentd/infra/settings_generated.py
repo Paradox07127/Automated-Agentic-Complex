@@ -392,4 +392,5 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
   'kind': 'dropdown',
   'options': ['system', 'zh-Hans', 'en', 'ja'],
   'default': 'system',
-  'restart': 'none'}]
+  'restart': 'none'},
+ {'key': 'live_provider', 'kind': 'text', 'default': '', 'restart': 'none'}]

@@ -23,6 +23,7 @@ ACT_ON_WAY = 6.0  # once she set out for its place (stands up, walks), an act wa
 ACT_POLL = 0.05  # seconds between looks at whether the turn still runs while an act waits
 ACT_LINGER = 0.6  # seconds an act's place stays up after the act
 ACT_SPOT = 24  # points of the box around an act's x, y
+MARKS = 4  # a live session's marks up at once; past it the oldest goes
 
 
 class Guide:
@@ -44,6 +45,7 @@ class Guide:
         self._lock = threading.Lock()
         self._ids = itertools.count(1)
         self._places = []  # {"n", "window_id", "rect", "target", "text", "pointer"}, oldest first
+        self._marks = []  # {"n", "owner", "key", "kind", "window_id", "rect", "text", "start"}, oldest first
         self._owner = None  # own's: the turn whose cues, settle and clear take effect
         self._read = False  # the guide's session read a window since it was last released
         self._releasing = None  # Event of the last release of the session, set once it is done
@@ -147,6 +149,27 @@ class Guide:
         client = client or self.client
         found = client.element_rect(snapshot_id, element_id) if client is not None else None
         return self._frame(found, text, snapshot_id, element_id) is not None
+
+    def mark(self, owner, key, kind, window_id, rect, text=None, start=None):
+        """Shows owner's mark key, a box, ring, arrow (from start) or label (text) at rect, in points of window_id with
+        its top left as origin, apart from her places: no pointer goes to it and on_change hears nothing of it. owner's
+        mark of the same key goes first. It stays until unmark, clear, or the shell takes it down."""
+        with self._lock:
+            kept = [m for m in self._marks if m["owner"] is not owner or m["key"] != key]
+            mark = {"n": next(self._ids), "owner": owner, "key": key, "kind": kind, "window_id": window_id,
+                    "rect": dict(rect), "text": text[:MAX_TEXT] if text else None, "start": start}
+            self._marks = (kept + [mark])[-MARKS:]
+            self._send()
+
+    def unmark(self, owner, key=None):
+        """owner's mark key goes, or with key None each of owner's; False when none was up."""
+        with self._lock:
+            kept = [m for m in self._marks if m["owner"] is not owner or key is not None and m["key"] != key]
+            if len(kept) == len(self._marks):
+                return False
+            self._marks = kept
+            self._send()
+        return True
 
     def attend(self, present):
         """present() -> whether she is on stage to go to a place; from then on an act waits for her arrival there."""
@@ -335,12 +358,13 @@ class Guide:
                 self._timer = None
             pointed = any(p["pointer"] for p in self._places)
             places, self._places = self._places, []
-            if places:
+            marks, self._marks = self._marks, []
+            if places or marks:
                 self._send()
             if pointed:
                 self._change(None)
         self._release()
-        if not places:
+        if not places and not marks:
             return
         LOG.info("guide cleared: %s", reason)
         if pointed:
@@ -348,6 +372,13 @@ class Guide:
 
     def gone(self, annotation_id, reason):
         """The shell took annotation_id down (user, window_gone, overlay_lost); False when it is none of hers."""
+        with self._lock:
+            mark = next((m for m in self._marks if annotation_id == f"m{m['n']}"), None)
+            if mark is not None:
+                self._marks.remove(mark)
+        if mark is not None:
+            LOG.info("guide mark gone: %s", reason)
+            return True
         with self._lock:
             for place in self._places:
                 if annotation_id == f"g{place['n']}-box":
@@ -390,7 +421,7 @@ class Guide:
         self.clear("turn_end")
 
     def _send(self):
-        """Under _lock: the whole list, the boxes oldest first, then the one pointer."""
+        """Under _lock: the whole list, the boxes oldest first, then the one pointer, then the marks oldest first."""
         listed = []
         for place in self._places:
             box = {"id": f"g{place['n']}-box", "kind": "box", "rect": dict(place["rect"]),
@@ -398,6 +429,9 @@ class Guide:
             listed.append({**box, "text": place["text"]} if place["text"] else box)
         listed += [{"id": f"g{place['n']}-pointer", "kind": "pointer", "rect": dict(place["rect"]),
                     "window_id": place["window_id"], "draw_ms": DRAW_MS} for place in self._places if place["pointer"]]
+        listed += [{"id": f"m{m['n']}", "kind": m["kind"], "rect": dict(m["rect"]), "window_id": m["window_id"],
+                    "draw_ms": DRAW_MS, **({"text": m["text"]} if m["text"] else {}),
+                    **({"from": dict(m["start"])} if m["start"] else {})} for m in self._marks]
         style = self._style()
         self._publish("annotations", {"annotations": listed, **({"style": style} if style else {})})
 
