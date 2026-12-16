@@ -22,6 +22,8 @@ export type GoneReason = 'user' | 'window_gone' | 'overlay_lost';
 export interface AnnotationOverlayOptions extends OverlayOptions {
   /** `stack.html#/annotate`. */
   url: string;
+  /** Match new inline text to a shared surface once, never on the window poll. */
+  matchPage?(list: Annotation[], previous: Annotation[]): Annotation[];
   /** The connected displays, the main one first. */
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. It picks the screen and starts a pointer without `from`. */
@@ -71,7 +73,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
 
   /** Replaces the annotations and the style they are drawn in; an empty list takes the window down. */
   set(list: Annotation[], style: AnnotationStyle | null = null): void {
-    this.list = [...list];
+    this.list = this.o.matchPage?.(list, this.list) ?? [...list];
     this.hadText ||= list.some(a => a.text !== undefined);
     this.style = style;
     this.generation += 1;

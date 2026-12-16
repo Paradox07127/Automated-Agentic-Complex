@@ -20,7 +20,7 @@ class Reactor:
     cuts clauses. dismissed(mark_id): the user closed one of her marks."""
 
     def __init__(self, voice, guide, publish, language, clock, dismissed, *, page_text=False):
-        self._page_text = page_text
+        self.page_text = page_text
         self._voice, self._guide, self._publish, self._clock = voice, guide, publish, clock
         self._dismissed = dismissed
         self._language = language if language in MIN_CLAUSE else "zh"
@@ -258,7 +258,7 @@ class Reactor:
             duration = min(2000, max(1, round(100000 / mark.speed)))
         # The session owns the style. A model cannot opt into page formatting in game mode.
         typography = None
-        if self._page_text and mark.shape in ("note", "label"):
+        if self.page_text and mark.shape in ("note", "label"):
             family, size, weight, ink, paper, layout = mark.typography or (
                 "sans", 14, 400, "#242424", "#FFFFFF", "card")
             typography = dict(family=family, size=size, weight=weight, ink=ink, paper=paper, layout=layout)

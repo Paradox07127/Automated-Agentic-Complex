@@ -518,7 +518,8 @@ class LiveSessions:
         reason = "paused" if self._paused() else None
         return {"on": True, "wanted": reason is None, "reason": reason, "ended": None,
                 "frame_side": DESKTOP_SIDE if live.scope == "desktop" else FRAME_SIDE, "scope": live.scope,
-                "fps": live.fps, "video": live.video, "session_id": live.session_id}
+                "fps": live.fps, "video": live.video, "session_id": live.session_id,
+                **({"page_text": True} if live.reactor.page_text else {})}
 
     def _read(self, live):
         """The session's events, carried out until it ends."""

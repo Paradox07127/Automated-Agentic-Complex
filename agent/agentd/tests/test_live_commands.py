@@ -180,6 +180,7 @@ class DesktopStream(unittest.TestCase):
                 self.revision = 0
             self.events.clear()
             self.assertEqual(self.provider.config.page_text, appearance == "page")
+            self.assertEqual(self.live.state().get("page_text", False), appearance == "page")
             self.request("留一句旁注", "ask")
             self.emit("aside", "memo", 50, 30, "待核对", "mono", 15, 500, "#eef2ff", "#1e2129")
             self.done()

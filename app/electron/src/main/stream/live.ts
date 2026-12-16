@@ -1,5 +1,6 @@
 // User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
 // sharing a single front window uses the helper's isolated per-window stream.
+import type { PageSurface } from './page-surface.ts';
 import type { FrameHub, DesktopFrame } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
@@ -54,6 +55,8 @@ export class LiveStream {
   /** agentd's live session is on. */
   private on = false;
   private desktop = false;
+  private pageText = false;
+  private surface: PageSurface | null = null;
   private fps = 30;
   private video = false;
   private decoder: ReturnType<FrameHub['windowVideo']> | null = null;
@@ -84,6 +87,11 @@ export class LiveStream {
 
   constructor(ports: LiveStreamPorts) {
     this.ports = ports;
+  }
+
+  /** Only a previously filtered frame, available locally while the same sharing grant is active. */
+  pageSurface(): PageSurface | null {
+    return this.active && this.on && this.pageText && !this.ports.paused() ? this.surface : null;
   }
 
   /** agentd runs (true) or stopped (false); the stream works only while the plug-in is on too. */
@@ -212,6 +220,8 @@ export class LiveStream {
       if (this.target !== null) this.stopStream();
       this.stopDesktop();
       this.failed = false;
+      this.surface = null;
+      this.pageText = s.page_text === true;
       this.sessionId = id;
       this.inputToken = this.practiceToken = null;
       this.desktop = s.scope === 'desktop';
@@ -238,6 +248,7 @@ export class LiveStream {
   }
 
   private invalidateDesktop(error?: string) {
+    this.surface = null;
     if (!this.active || !this.sessionId) return;
     void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq, ...(error && { error }) });
   }
@@ -252,12 +263,14 @@ export class LiveStream {
 
   private async desktopFrame({ picture, screens, bounds, target, left }: DesktopFrame) {
     if (!this.release || this.ports.paused()) return;
+    const seq = ++this.seq;
     const r = await this.call('POST', '/live/frame', {
-      session_id: this.sessionId, seq: ++this.seq, jpeg_base64: picture.data,
+      session_id: this.sessionId, seq, jpeg_base64: picture.data,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
       window: bounds, screens, views: picture.views, left, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
     if (r.status !== 200 || r.body?.taken !== true) throw new Error('capture_failed');
+    if (this.pageText && this.seq === seq) this.surface = { picture, screens, target };
   }
 
   /** Aims the stream at the front window readGate allows, or stops it. `retry`: the start after a `stream.ended`. */
@@ -357,6 +370,7 @@ export class LiveStream {
   }
 
   private dropFrames(error?: 'permission_denied' | 'capture_failed'): void {
+    this.surface = null;
     this.latest = null;
     this.sending = false;
     if (this.target && this.active && this.sessionId) {
@@ -414,12 +428,19 @@ export class LiveStream {
       }
       jpeg = image.data;
     }
+    const seq = ++this.seq;
     const r = await this.call('POST', '/live/frame', {
-      session_id: this.sessionId, pid: target.pid, seq: ++this.seq, jpeg_base64: jpeg,
+      session_id: this.sessionId, pid: target.pid, seq, jpeg_base64: jpeg,
       width: frame.width, height: frame.height, window_id: frame.windowId,
       window: frame.bounds, captured_at: frame.capturedAt, change_ratio: frame.changeRatio,
     });
     if (target !== this.target || target.stopped) return;
+    if (this.pageText && this.seq === seq) {
+      this.surface = r.status === 200 && r.body?.taken === true ? {
+        picture: { data: jpeg, width: frame.width, height: frame.height },
+        screens: [frame.bounds], target: { windowId: target.windowId, bounds: frame.bounds },
+      } : null;
+    }
     this.sending = false;
     const failed = r.status === 200 ? null : r.status;
     if (failed !== this.loggedFrame) {

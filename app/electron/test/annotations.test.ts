@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY } from '../src/common/attention.ts';
 import { boxAt, globalToPage, MAX_ANNOTATIONS, pageAnnotation, parseAnnotations, placeAnnotations, pointerStart } from '../src/common/annotations.ts';
+import type { NativeImage } from 'electron';
+import { matchPage } from '../src/main/stream/page-surface.ts';
 import { handleAnnotations } from '../src/main/wiring.ts';
 
 const rect = { x: 10, y: 20, width: 100, height: 40 };
@@ -20,6 +22,35 @@ test('page typography survives window placement and DPI scaling without arbitrar
     visible: { x: 0, y: 0, w: 1600, h: 900 }, scale: 2 });
   assert.deepEqual(page.typography, typography);
   assert.equal(page.rect.x, 55);
+});
+
+test('only a new inline note samples its own tile and a textured area keeps the specified fill', () => {
+  const typography = { family: 'mono', size: 15, weight: 600, ink: '#abcd90', paper: '#121212', layout: 'inline' };
+  const { annotations } = parseAnnotations({ annotations: [
+    { id: 'a', kind: 'note', text: 'one', rect, typography, window_id: 7 },
+    { id: 'b', kind: 'note', text: 'two', rect: { ...rect, x: 20 }, typography, window_id: 7 },
+    { id: 'c', kind: 'note', text: 'elsewhere', rect, typography, window_id: 8 },
+  ] });
+  const surface = {
+    picture: { data: 'AA==', width: 900, height: 400, views: [{ x: 0, y: 0, width: 800, height: 400 },
+      { x: 800, y: 100, width: 100, height: 50 }] },
+    screens: [{ x: 0, y: 0, width: 800, height: 400 }, { x: -200, y: 0, width: 200, height: 100 }],
+    target: { windowId: 7, bounds: { x: -180, y: 0, width: 140, height: 100 } },
+  };
+  let decodes = 0;
+  const decoder = { createFromBuffer: () => {
+    decodes++;
+    return { getSize: () => surface.picture, crop: ({ x, y, width, height }: typeof rect) => {
+      assert.equal(y, 110);
+      const data = Buffer.alloc(width * height * 4, Buffer.from([0x56, 0x34, 0x12, 255]));
+      if (x !== 815) data.fill(255, 0, 80);
+      return { toBitmap: () => data };
+    } } as unknown as NativeImage;
+  } };
+  const result = matchPage(annotations, [], surface, decoder);
+  assert.deepEqual(result.map(a => a.typography?.paper), ['#123456', '#121212', '#121212']);
+  assert.deepEqual(matchPage(annotations, result, surface, decoder), result);
+  assert.equal(decodes, 1);
 });
 
 test('an invalid annotation is dropped whole and counted; the rest keep their order', () => {

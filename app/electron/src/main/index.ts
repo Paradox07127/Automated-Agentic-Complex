@@ -71,6 +71,7 @@ import { FrameHub } from './stream/frames.ts';
 import { cursorScreen, displays, ScreenReader } from './stream/media.ts';
 import { CollaborationPanel } from './stream/panel.ts';
 import { LiveStream } from './stream/live.ts';
+import { matchPage } from './stream/page-surface.ts';
 import { shellControl } from './control/shell.ts';
 import { syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
@@ -1921,6 +1922,7 @@ void app.whenReady().then(async () => {
     });
     // A press outside the close buttons belongs to the app under them; one inside a box is also told to agentd.
     annotationOverlay = new AnnotationOverlayWindow({
+      matchPage: (list, previous) => matchPage(list, previous, live?.pageSurface() ?? null, nativeImage),
       url: `${ORIGIN}/stack.html#/annotate`,
       makeWindow: () => {
         const win = new BrowserWindow({ ...overlayOptions(), width: 100, height: 100,

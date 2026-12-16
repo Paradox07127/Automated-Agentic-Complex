@@ -110,6 +110,27 @@ async function streaming(o: Parameters<typeof harness>[0] = {}) {
   return { h, stream };
 }
 
+test('page color sampling only has the accepted view until the user changes windows or ends sharing', async () => {
+  const { h, stream } = await streaming({ state: { ...ON, page_text: true } });
+  stream.event('stream.frame', frame(640));
+  await settle(5);
+  assert.equal(stream.pageSurface()?.picture.data, 'JPEG1');
+  stream.sampled(sample(641));
+  assert.equal(stream.pageSurface(), null);
+  await settle(5);
+  stream.event('stream.frame', frame(641, 2));
+  await settle(5);
+  assert.equal(stream.pageSurface()?.target?.windowId, 641);
+  h.live(OFF);
+  assert.equal(stream.pageSurface(), null);
+  h.live({ ...ON, session_id: 'game' });
+  await settle(5);
+  stream.event('stream.frame', frame(641, 3));
+  await settle(5);
+  assert.equal(stream.pageSurface(), null);
+  stream.stop();
+});
+
 test('move revokes just the active turn, never a panel review or another session', async () => {
   const { h, stream } = await streaming();
   const notice = (code: string, token: string, id = 'session') =>
