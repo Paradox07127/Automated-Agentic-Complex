@@ -122,9 +122,20 @@ describe('AnnotateRoot', () => {
     expect(v.calls.regions.mock.calls.at(-1)![0]).toEqual([]);
   });
 
+  it('reports the measured area of a label without intercepting input and releases it on fade', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(209, 182, 124, 26));
+    const box = { id: 'target', kind: 'box', rect, text: '地址', drawMs: 300 } as const;
+    const v = mount({ annotations: [box] });
+    await act(async () => {});
+    expect(v.calls.regions.mock.calls.at(-1)).toEqual([[], [{ x: 209, y: 182, w: 124, h: 26 }]]);
+    await v.show({ annotations: [{ ...box, fading: true }] });
+    await act(async () => {});
+    expect(v.calls.regions.mock.calls.at(-1)).toEqual([[], []]);
+  });
+
   it('without a style draws the plain lines it always drew', () => {
     const { container } = mount({ annotations: ALL.annotations.map((a) => (a.kind === 'box' ? { ...a, text: '地址' } : a)) });
-    expect(container.innerHTML).toMatchInlineSnapshot(`"<div class="_root_a66c89" data-theme="dark"><svg class="_layer_a66c89" aria-hidden="true"><g data-kind="box"><rect class="_line_a66c89 _draw_a66c89 _box_a66c89" style="--draw-ms: 300ms;" pathLength="1" x="100" y="100" width="200" height="40"></rect></g><g data-kind="ring"><ellipse class="_line_a66c89 _draw_a66c89" style="--draw-ms: 300ms;" pathLength="1" cx="200" cy="220" rx="106" ry="26"></ellipse></g><g data-kind="arrow"><path class="_line_a66c89 _draw_a66c89" style="--draw-ms: 300ms;" pathLength="1" d="M 600 500 L 248.0921304651449 341.6414587093152 M 255.44242268306056 351.12687932788816 L 248.0921304651449 341.6414587093152 L 260.0661317961248 340.8519701877453"></path></g><g data-kind="label"></g><g data-kind="pointer"><g class="_fly_a66c89" style="--draw-ms: 300ms; --dx: 500px; --dy: -420px;"><circle class="_dot_a66c89" cx="200" cy="520" r="6"></circle></g></g></svg><span class="_label_a66c89 _fade_a66c89" style="left: 308px; top: 120px; --draw-ms: 300ms;">地址</span><span class="_label_a66c89 _fade_a66c89" style="left: 308px; top: 420px; --draw-ms: 0ms;" data-kind="label">保存按钮</span></div>"`);
+    expect(container.innerHTML).toMatchInlineSnapshot(`"<div class="_root_a66c89" data-theme="dark"><svg class="_layer_a66c89" aria-hidden="true"><g data-kind="box"><rect class="_line_a66c89 _draw_a66c89 _box_a66c89" style="--draw-ms: 300ms;" pathLength="1" x="100" y="100" width="200" height="40"></rect></g><g data-kind="ring"><ellipse class="_line_a66c89 _draw_a66c89" style="--draw-ms: 300ms;" pathLength="1" cx="200" cy="220" rx="106" ry="26"></ellipse></g><g data-kind="arrow"><path class="_line_a66c89 _draw_a66c89" style="--draw-ms: 300ms;" pathLength="1" d="M 600 500 L 248.0921304651449 341.6414587093152 M 255.44242268306056 351.12687932788816 L 248.0921304651449 341.6414587093152 L 260.0661317961248 340.8519701877453"></path></g><g data-kind="label"></g><g data-kind="pointer"><g class="_fly_a66c89" style="--draw-ms: 300ms; --dx: 500px; --dy: -420px;"><circle class="_dot_a66c89" cx="200" cy="520" r="6"></circle></g></g></svg><span data-glass="" class="_label_a66c89 _fade_a66c89" style="left: 308px; top: 120px; --draw-ms: 300ms;">地址</span><span data-glass="" class="_label_a66c89 _fade_a66c89" style="left: 308px; top: 420px; --draw-ms: 0ms;" data-kind="label">保存按钮</span></div>"`);
   });
 
   describe('in ink', () => {
