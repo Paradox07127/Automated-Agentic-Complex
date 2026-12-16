@@ -111,7 +111,8 @@ class Reactor:
         bounds = frame.get("focus") or frame["bounds"]
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
         self.unmark("press")
-        self._guide.mark(self, "target", "box", frame["window_id"], rect, title, target=target,
+        # On the shared desktop the label is already on the control. Keep its local text off the drawing canvas.
+        self._guide.mark(self, "target", "box", frame["window_id"], rect, None if frame.get("screens") else title, target=target,
                          closed=lambda: self._dismissed("target"), duration=120, gesture="live")
         self._guide.mark(self, "pointer", "pointer", frame["window_id"], rect, duration=140)
 

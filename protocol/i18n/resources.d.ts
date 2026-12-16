@@ -7337,7 +7337,7 @@ export interface Resources {
       "transfer": "本机画面传输",
       "transferDesc": "视频使用 H.264 编码，发给模型的仍是选取的图片。",
       "images": "逐帧图片",
-      "video": "硬件视频",
+      "video": "视频",
       "videoError": "视频采集失败。检查录屏权限，或结束共享后改用逐帧图片。",
       "modelDesc": "使用所选的实时模型理解画面和请求。",
       "modelTip": "Mini 费用较低。协作按实际用量单独计费，语音代操作还会产生转写费用。",

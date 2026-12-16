@@ -1,4 +1,4 @@
-// The isolated capture document owns the hardware codecs. A native window supplies Annex B directly.
+// The isolated capture document requests hardware acceleration. A native window supplies Annex B directly.
 // For desktop sharing only the masked canvas can enter the encoder. No microphone or motion pixels here.
 import type { VideoPicture } from '../common/capture.ts';
 

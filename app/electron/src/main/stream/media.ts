@@ -1,8 +1,8 @@
 // Sandboxed media surface with its own non-persistent session. There is no page script or main-window bridge.
 import { BrowserWindow, desktopCapturer, screen, session } from 'electron';
-import { MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, type MediaReader, type Picture, type RenderRequest, type VideoPicture } from '../../common/capture.ts';
+import { MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, PANEL_ROLE, type MediaReader, type Picture, type RenderRequest, type VideoPicture } from '../../common/capture.ts';
 import { ORIGIN, SCHEME } from '../../common/ui.ts';
-import { captureBounds } from '../platform/index.ts';
+import { captureBounds, overlayOptions } from '../platform/index.ts';
 
 export function cursorScreen() {
   return captureBounds(screen, screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds);
@@ -31,6 +31,7 @@ export function isolated(preload: string, role: string, html: string, size: { wi
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'" } });
   });
   const win = new BrowserWindow({ ...size, show: false, frame: false, movable: true, resizable: false, fullscreenable: false,
+    type: role === PANEL_ROLE ? overlayOptions().type : undefined,
     minimizable: false, maximizable: false, skipTaskbar: true, backgroundColor: '#202224',
     webPreferences: { session: partition, additionalArguments: [role], preload,
       nodeIntegration: false, sandbox: true, contextIsolation: true, backgroundThrottling: false } });

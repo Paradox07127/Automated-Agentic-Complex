@@ -22,6 +22,9 @@ interface Ports {
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   blacklist(): BlacklistRules;
   ownPids(): readonly number[];
+  /** The shell's dedicated text-free drawing canvas. No other overlay qualifies. */
+  drawing?(): number | null;
+  panelBounds?(): Rect | null;
   paused(): boolean;
   front(): AttentionSample | null;
   // The panel may briefly take focus while the user types their request.
@@ -31,6 +34,7 @@ interface Ports {
 interface Snapshot {
   page: string | null;
   masks: Rect[];
+  blocked: Rect[];
   allowed: Rect[] | undefined;
   target: DesktopFrame['target'];
   windows: ReturnType<typeof decodeWindows>;
@@ -45,13 +49,17 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null): Prom
   if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals.ok
     || signals.result.locked !== false || signals.result.secure_input !== false || !list.ok
     || !Array.isArray(list.result.windows)) throw new Error('paused');
-  const windows = decodeWindows(list.result);
-  if (!windows.length || windows.length !== list.result.windows.length) throw new Error('paused');
+  const listed = decodeWindows(list.result);
+  if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
+  const drawing = p.drawing?.();
+  const windows = listed.filter(w => w.pid !== process.pid || w.windowId !== drawing);
   const front = sample.front;
   const tab = front?.bundleId && mayBePrivate(front.bundleId)
     ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }))
     : { host: null, incognito: false };
-  const rules = p.blacklist(), own = p.ownPids(), masks: Rect[] = [], visible: Rect[] = [];
+  const rules = p.blacklist(), own = p.ownPids(), masks: Rect[] = [], blocked: Rect[] = [], visible: Rect[] = [];
+  const panel = p.panelBounds?.();
+  if (panel) masks.push(panel);
   let target: DesktopFrame['target'] = null;
   for (const w of windows) {
     const focused = w.windowId === front?.windowId && w.pid === front.pid;
@@ -59,8 +67,10 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null): Prom
       bundleId: w.appId, urlHost: focused ? tab.host : null }, secureInput: false,
       incognito: focused ? tab.incognito : mayBePrivate(w.appId) ? null : false },
     { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false, redact: false });
-    if (gate.refusal || (!w.appId && !w.appName)) masks.push(w.bounds);
-    else {
+    if (gate.refusal || (!w.appId && !w.appName)) {
+      masks.push(w.bounds);
+      if (!own.includes(w.pid)) blocked.push(w.bounds);
+    } else {
       visible.push(w.bounds);
       if (focused || (retained?.pid === w.pid && retained.windowId === w.windowId && p.panelFocused())) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
     }
@@ -77,12 +87,12 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null): Prom
   // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
   const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title,
     windows.find(w => w.pid === front.pid && w.windowId === front.windowId)?.title]) : null;
-  return { masks, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page };
+  return { masks, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page };
 }
 
-function sameProtection(a: Snapshot, b: Snapshot) {
-  return a.page === b.page &&
-    JSON.stringify([a.masks, a.allowed, a.target, a.source]) === JSON.stringify([b.masks, b.allowed, b.target, b.source]);
+function viewKey(id: string, s: Snapshot) {
+  // The companion's bubbles are masked on each read. Moving one must never cancel her own reply.
+  return JSON.stringify([id, s.target, s.blocked, s.allowed, s.source, s.page]);
 }
 
 export class FrameHub {
@@ -155,7 +165,7 @@ export class FrameHub {
       const bounds = extent(tiles.map(s => s.bounds));
       this.desktop = { tiles, fps, epoch };
       await this.sync();
-      let last = '', force = true, active = tiles[0];
+      let last = '', covered = '', force = true, active = tiles[0];
       const tick = async () => {
         if (!current()) return;
         const start = Date.now();
@@ -166,30 +176,35 @@ export class FrameHub {
         const ordered = [active, ...tiles.filter(t => t !== active)];
         const before = await snapshot(this.p, this.focus);
         if (!current()) return;
-        const key = JSON.stringify([active.id, before.target, before.masks, before.allowed, before.source, before.page]);
+        const key = viewKey(active.id, before), masks = JSON.stringify(before.masks);
         if (last && key !== last) {
           failed('view_changed');
           force = true;
           last = '';
         }
         const picture = await this.p.reader.read({ tiles: ordered, crop: null, masks: before.masks, allowed: before.allowed,
-          side, video, generation: epoch, purpose: 'desktop', force: force || key !== last });
+          side, video, generation: epoch, purpose: 'desktop', force: force || key !== last || masks !== covered });
         if (!current()) return;
         if (picture) {
           const after = await snapshot(this.p, this.focus);
           if (!current()) return;
           const cursor = this.p.cursorScreen();
-          if (sameProtection(before, after) && !this.p.paused() && (this.p.panelFocused() ||
-              (active.bounds.x === cursor.x && active.bounds.y === cursor.y))) {
+          if (key !== viewKey(active.id, after) || this.p.paused() || (!this.p.panelFocused() &&
+              (active.bounds.x !== cursor.x || active.bounds.y !== cursor.y))) {
+            force = true;
+            last = '';
+            this.focus = null;
+            failed('view_changed');
+          } else if (masks !== JSON.stringify(after.masks)) {
+            // Even if only our own window moved, discard the entire in-flight picture.
+            force = true;
+          } else {
             this.focus = after.target;
             last = key;
+            covered = masks;
             const left = after.source && ordered.some(tile => contains(tile.bounds, after.source!.bounds)) ? after.source : null;
             await send({ picture, screens: ordered.map(t => t.bounds), bounds, target: this.focus, left });
             force = false;
-          } else {
-            force = true;
-            this.focus = null;
-            failed('view_changed');
           }
         }
         // The source controls cadence. Never queue a second capture behind an upload.

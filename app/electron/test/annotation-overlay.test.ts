@@ -19,6 +19,7 @@ function fakeWindow(calls: string[], handlers: Map<string, Handler>) {
     webContents: { id: 44, isDestroyed: () => false, send: () => {}, on: (name: string, fn: Handler) => handlers.set(name, fn) },
     on: (name: string, fn: Handler) => handlers.set(`win:${name}`, fn),
     isDestroyed: () => false,
+    getMediaSourceId: () => 'window:720:0',
     loadURL: async (url: string) => { calls.push(`load ${url}`); },
     showInactive: () => calls.push('showInactive'),
     focus: () => calls.push('focus'),
@@ -86,6 +87,22 @@ function overlayWith(o: { screens?: ScreenInfo[]; listed?: () => Promise<HelperR
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('a label stays private while it may still be on the compositor, even after replacement', () => {
+  const { overlay } = overlayWith();
+  try {
+    overlay.set(BOX);
+    assert.equal(overlay.drawingWindow, 720);
+    overlay.set([{ ...BOX[0], text: 'local control title' }]);
+    assert.equal(overlay.drawingWindow, null);
+    overlay.set(BOX);
+    assert.equal(overlay.drawingWindow, null);
+    overlay.set([]);
+    assert.equal(overlay.drawingWindow, null);
+    overlay.set(BOX);
+    assert.equal(overlay.drawingWindow, 720);
+  } finally { overlay.stop(); }
+});
 
 test('an empty list makes no window and starts no timer; a list makes one, its clearing destroys it', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });

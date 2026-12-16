@@ -10,9 +10,9 @@ const target = { x: 10, y: 20, width: 960, height: 540 };
 const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor', bounds: target };
 const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Secret', bounds: left };
 
-function fixture(open?: (fps: number) => Promise<void>) {
+function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => typeof target | null) {
   const requests: RenderRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [];
-  const h = { cursor: right, locked: false, stopped: 0, windows: [foreground, privateWindow], onDraw: () => {} };
+  const h = { cursor: right, locked: false, stopped: 0, windows: [foreground, privateWindow], drawing: 0, onDraw: () => {} };
   const hub = new FrameHub({
     reader: {
       async sources(ids, fps, owner) { tracks.push(ids); owners.push(owner); await open?.(fps); },
@@ -28,7 +28,7 @@ function fixture(open?: (fps: number) => Promise<void>) {
     displays: async () => [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     helper: { request: async op => ({ ok: true, result: op === 'windows.list' ? { windows: h.windows } :
       { secure_input: false, locked: h.locked } }) },
-    ownPids: () => [1], panelFocused: () => false, paused: () => false,
+    ownPids: () => [process.pid], drawing: () => h.drawing, panelBounds, panelFocused: () => false, paused: () => false,
     blacklist: () => parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }),
     front: () => ({ front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample),
   });
@@ -62,6 +62,31 @@ test('two displays, one shared source for pose and a native-scale window crop fo
     assert.equal(h.stopped, 1);
     await assert.rejects(hub.motionFrame('follow'));
   } finally { stop(); hub.stopMotion(); }
+});
+
+test('a brush does not obscure the entire desktop, a moving bubble drops its frame and a private window interrupts', async () => {
+  const panel = { x: 110, y: 815, width: 610, height: 98 };
+  const { h, hub, requests } = fixture(undefined, () => panel);
+  const paper = { ...foreground, pid: process.pid, window_id: 100, bounds: right };
+  const bubble = { ...paper, window_id: 101, bounds: { x: 75, y: 90, width: 120, height: 38 } };
+  const events: string[] = [];
+  const done = Promise.withResolvers<void>();
+  h.drawing = paper.window_id;
+  h.windows.unshift(paper, bubble);
+  h.onDraw = () => {
+    if (requests.length === 1) bubble.bounds = { ...bubble.bounds, x: 127 };
+    if (requests.length === 3) h.windows.unshift({ ...privateWindow, window_id: 80, bounds: right });
+  };
+  const stop = hub.share(60, 2560, async () => {
+    events.push('published-' + requests.length);
+    if (requests.length >= 3) done.reject(new Error('private frame escaped'));
+  }, reason => { events.push(reason); done.resolve(); });
+  try {
+    await done.promise;
+    assert.deepEqual(events, ['published-2', 'view_changed']);
+    assert.deepEqual(requests[1].masks, [panel, bubble.bounds, left], 'the system list omitted the protected panel');
+    assert.equal(requests[1].force, true);
+  } finally { stop(); }
 });
 
 test('a competing or protected left window cannot be a silent draft source', async () => {

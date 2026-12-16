@@ -3,7 +3,7 @@
     "transfer": "Local picture transfer",
     "transferDesc": "H.264 runs locally. Only selected images go to the model.",
     "images": "Images",
-    "video": "Hardware video",
+    "video": "Video",
     "videoError": "Video capture failed. Check permissions or stop sharing and select Images.",
     "modelDesc": "Choose the realtime model for your screen and requests.",
     "modelTip": "Mini costs less. Collaboration is billed separately. Voice commands in Act for me also incur transcription charges.",

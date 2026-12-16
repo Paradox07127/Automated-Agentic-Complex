@@ -1,8 +1,10 @@
-import type { BrowserWindow } from 'electron';
+import { screen, type BrowserWindow } from 'electron';
 import { PANEL_ACTION, PANEL_ROLE, PANEL_STATE, type PanelRequest } from '../../common/capture.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { i18n } from '../../common/i18n.ts';
 import { ORIGIN } from '../../common/ui.ts';
+import { captureBounds } from '../platform/index.ts';
+import type { MacAddon } from '../preview/window.ts';
 import { isolated } from './media.ts';
 
 // Never load web content or expose the general application bridge on this surface.
@@ -58,8 +60,18 @@ export class CollaborationPanel {
   private pending?: { code: string; request?: PanelRequest };
   private readonly preload: string;
   private readonly client: Pick<AgentdApi, 'json'>;
-  constructor(preload: string, client: Pick<AgentdApi, 'json'>) { this.preload = preload; this.client = client; }
+  private readonly addon: Pick<MacAddon, 'setPreventsActivation'> | null;
+  constructor(preload: string, client: Pick<AgentdApi, 'json'>, addon: Pick<MacAddon, 'setPreventsActivation'> | null = null) {
+    this.preload = preload;
+    this.client = client;
+    this.addon = addon;
+  }
   focused() { return this.win?.isFocused() === true; }
+  /** Protected panels can be absent from the system window list. Also mask their known bounds. */
+  bounds() {
+    const win = this.win;
+    return win && !win.isDestroyed() ? captureBounds(screen, win.getBounds()) : null;
+  }
   notice(code: string, request?: PanelRequest) {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
@@ -76,6 +88,12 @@ export class CollaborationPanel {
     old?.destroy();
     if (!id) return;
     const win = this.win = isolated(this.preload, PANEL_ROLE, html, { width: 610, height: 98 }, worklet);
+    this.addon?.setPreventsActivation(win.getNativeWindowHandle());
+    // Leave the document centre open, especially when a draft and a source share the display.
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    const [width, height] = win.getSize();
+    win.setPosition(area.x + Math.max(0, Math.floor((area.width - width) / 2)),
+      area.y + Math.max(0, area.height - height - 12));
     const end = () => {
       if (this.win !== win) return;
       this.win = null;
@@ -84,7 +102,7 @@ export class CollaborationPanel {
     };
     win.setAlwaysOnTop(true, 'floating');
     win.setContentProtection(true);
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.on('closed', end);
     win.webContents.once('render-process-gone', end);
     let chain = Promise.resolve(), queued = 0;

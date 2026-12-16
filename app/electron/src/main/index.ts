@@ -899,11 +899,13 @@ const context = config && helper && agentdClient !== null && axWatch && sharedBl
 }) : null;
 // ContextCapturer.attach: agentd's `request`s come over the app's one `/feed` connection.
 store?.subscribe((e) => context?.feed(e));
-const collaboration = agentdClient && new CollaborationPanel(PRELOAD, agentdClient);
+const collaboration = agentdClient && new CollaborationPanel(PRELOAD, agentdClient, macAddon);
 const media = new ScreenReader(PRELOAD);
 let motionSources = new Set<string>();
 const frames = helper && sharedBlacklist && new FrameHub({
   reader: media, displays, cursorScreen, helper, blacklist: () => sharedBlacklist.rules(),
+  drawing: () => annotationOverlay?.drawingWindow ?? null,
+  panelBounds: () => collaboration?.bounds() ?? null,
   ownPids: () => helper.pid === undefined ? [process.pid] : [process.pid, helper.pid],
   paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration?.focused() ?? false,
@@ -1914,6 +1916,7 @@ void app.whenReady().then(async () => {
         const win = new BrowserWindow({ ...overlayOptions(), width: 100, height: 100,
           webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
         makeOverlay(win, 'annotate', macAddon);
+        win.setContentProtection(true);
         guardWebContents(win.webContents, 'stack', webGuard);
         return win;
       },

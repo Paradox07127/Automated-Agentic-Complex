@@ -45,6 +45,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   /** `annotate.onState`: the annotations in the page; the last one replayed to a new page. */
   readonly states = new PushSource('state');
   private list: Annotation[] = [];
+  private hadText = false;
   private style: AnnotationStyle | null = null;
   /** The last `windows.list`; null before one. */
   private windows: RawWindow[] | null = null;
@@ -59,9 +60,19 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
 
   get open(): boolean { return this.list.length > 0; }
 
+  /** Only a canvas that has never displayed text can be treated as transparent.
+   * The compositor may still hold an earlier label after the list changes. */
+  get drawingWindow(): number | null {
+    if (!this.open || this.hadText || !this.win || this.win.isDestroyed()) return null;
+    const match = /^window:(\d+):\d+$/.exec(this.win.getMediaSourceId());
+    const id = Number(match?.[1]);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  }
+
   /** Replaces the annotations and the style they are drawn in; an empty list takes the window down. */
   set(list: Annotation[], style: AnnotationStyle | null = null): void {
     this.list = [...list];
+    this.hadText ||= list.some(a => a.text !== undefined);
     this.style = style;
     this.generation += 1;
     if (!this.open) {
@@ -108,6 +119,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   /** Drops the annotations, stops the polls and destroys the window. */
   protected end(): void {
     this.list = [];
+    this.hadText = false;
     this.windows = null;
     this.screenId = null;
     this.stopPoll();
