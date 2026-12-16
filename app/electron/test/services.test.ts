@@ -703,7 +703,8 @@ test('a local command whose port does not listen within 90 s is stopped and fail
   }
 });
 
-test('an end or restart while the 90 s deadline stops the command is not undone by that stop\'s failure', async () => {
+test('an end or restart while the 90 s deadline stops the command is not undone by that stop\'s failure',
+  { skip: process.platform === 'win32' ? 'kill(SIGTERM) ends the process at once on Windows; no handler runs' : false }, async () => {
   const s = setup({ mode: 'slow' });
   const port = await freePort();
   // The deadline at 900 ms; the command exits 600 ms after its SIGTERM.
