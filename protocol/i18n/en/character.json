@@ -121,7 +121,7 @@
       "lean": "Holds onto a window when near its edge",
       "mouse": "Eyes follow the pointer",
       "inertia": "Glides on a little after you let go",
-      "importedPhysics": "In MMD dances, generated motions and motion capture, clothes and hair stay apart, hang naturally and sway with her",
+      "importedPhysics": "In MMD dances, generated motions and motion capture, clothes and hair stay out of her body, hang naturally and sway with her",
       "clothLightness": "Higher lets clothes and ribbons lift with the motion more easily and float longer",
       "mood": "Moves more slowly when Energy is low"
     },
