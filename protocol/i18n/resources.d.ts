@@ -7614,8 +7614,8 @@ export interface Resources {
           "note": "任务执行出错"
         },
         "n_brief": {
-          "label": "简短消息",
-          "note": "进度摘要消息"
+          "label": "用量提醒",
+          "note": "快到每日费用上限时"
         },
         "n_remind": {
           "label": "提醒",
@@ -8284,7 +8284,7 @@ export interface Resources {
       "notify_done": "完成",
       "notify_approval": "待批准",
       "notify_error": "出错",
-      "notify_brief": "简短消息",
+      "notify_brief": "用量提醒",
       "notify_reminder": "提醒",
       "avatar_click": "点击角色",
       "hotkey_look": "触发屏幕识读",

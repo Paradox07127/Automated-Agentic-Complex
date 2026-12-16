@@ -88,7 +88,7 @@
     "notify_done": "完了",
     "notify_approval": "承認待ち",
     "notify_error": "エラー",
-    "notify_brief": "短いメッセージ",
+    "notify_brief": "使用量の通知",
     "notify_reminder": "リマインダー",
     "avatar_click": "オペレーターをクリック",
     "hotkey_look": "画面読み取りを実行",

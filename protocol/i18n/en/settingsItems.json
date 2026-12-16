@@ -88,7 +88,7 @@
     "notify_done": "Completed",
     "notify_approval": "Awaiting Approval",
     "notify_error": "Error",
-    "notify_brief": "Short Messages",
+    "notify_brief": "Usage Alerts",
     "notify_reminder": "Reminder",
     "avatar_click": "Clicking the Operator",
     "hotkey_look": "Trigger Read My Screen",

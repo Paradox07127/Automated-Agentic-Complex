@@ -321,8 +321,8 @@
         "note": "A task ran into an error"
       },
       "n_brief": {
-        "label": "Short Messages",
-        "note": "Progress summaries"
+        "label": "Usage Alerts",
+        "note": "When near the daily cost cap"
       },
       "n_remind": {
         "label": "Reminder",

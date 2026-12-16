@@ -268,13 +268,13 @@ describe('通知方式', () => {
 describe('通知方式 kinds whose source is off', () => {
   const kinds = () => [...document.querySelectorAll('[role="radiogroup"][data-row^="n_"]')].map((g) => g.getAttribute('aria-label'));
 
-  it('fold into one line while their feature is off; 完成, 简短消息 and 提醒 stay', async () => {
+  it('fold into one line while their feature is off; 完成, 用量提醒 and 提醒 stay', async () => {
     render(
       <Host>
         <GeneralGroup />
       </Host>,
     );
-    expect(kinds()).toEqual(['完成', '简短消息', '提醒']);
+    expect(kinds()).toEqual(['完成', '用量提醒', '提醒']);
     expect(screen.getByText('另有 2 类在对应功能开启后可设置')).toBeTruthy();
   });
 
@@ -285,7 +285,7 @@ describe('通知方式 kinds whose source is off', () => {
         <GeneralGroup />
       </Host>,
     );
-    expect(kinds()).toEqual(['完成', '待批准', '出错', '简短消息', '提醒']);
+    expect(kinds()).toEqual(['完成', '待批准', '出错', '用量提醒', '提醒']);
     expect(screen.queryByText(/在对应功能开启后可设置/)).toBeNull();
     cleanup();
     pluginsReset();
@@ -306,7 +306,7 @@ describe('通知方式 kinds whose source is off', () => {
         <GeneralGroup />
       </Host>,
     );
-    expect(kinds()).toEqual(['完成', '待批准', '出错', '简短消息', '提醒']);
+    expect(kinds()).toEqual(['完成', '待批准', '出错', '用量提醒', '提醒']);
   });
 });
 

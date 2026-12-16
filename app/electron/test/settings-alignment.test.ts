@@ -38,7 +38,7 @@ test('the notify rows are general', () => {
   for (const id of ['n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind', 'sysnotify']) {
     assert.equal(rows.find((r) => r.id === id)!.group, 'general', id);
   }
-  assert.equal(rows.find((r) => r.id === 'n_brief')!.label, '简短消息');
+  assert.equal(rows.find((r) => r.id === 'n_brief')!.label, '用量提醒');
 });
 
 test('a change of any avatar-restart row restarts the renderer; viewport only when where she may go changes', () => {
