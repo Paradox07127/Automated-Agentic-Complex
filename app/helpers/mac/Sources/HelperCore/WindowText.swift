@@ -31,15 +31,36 @@ enum WindowText {
     }
 
     /// The lines, then `selected text: ` and the selection cut to what `maxScalars` leaves; `cut` when it did not fit whole.
-    static func text(_ lines: [TreeLine], selection: String?, maxScalars: Int) -> (text: String, cut: Bool) {
+    /// `selection` is the selection cut to that room for the focused node, nil when no room was left.
+    static func text(_ lines: [TreeLine], selection: String?, maxScalars: Int) -> (text: String, cut: Bool, selection: String?) {
         var parts = lines.map(\.text)
-        guard let selection, !selection.isEmpty else { return (parts.joined(separator: "\n"), false) }
+        guard let selection, !selection.isEmpty else { return (parts.joined(separator: "\n"), false, selection) }
         let head = "selected text: ", flat = WindowTree.flat(selection)
         let room = maxScalars - parts.reduce(head.unicodeScalars.count) { $0 + $1.unicodeScalars.count + 1 }
-        guard room > 0 else { return (parts.joined(separator: "\n"), true) }
+        guard room > 0 else { return (parts.joined(separator: "\n"), true, nil) }
         let kept = WindowTree.cut(flat, room)
         parts.append(head + kept)
-        return (parts.joined(separator: "\n"), kept.unicodeScalars.count < flat.unicodeScalars.count)
+        return (parts.joined(separator: "\n"), kept.unicodeScalars.count < flat.unicodeScalars.count, WindowTree.cut(selection, room))
+    }
+
+    /// The reasons a read is truncated: `walk`'s, then `ax_time_slice` for a selection read that timed out, `char_budget`
+    /// for a kept value longer than its line shows or a selection cut to the scalars left, and `ax_unreadable_nodes_or_text`
+    /// for a text area of which only the visible text was read.
+    static func reasons(_ walk: [String], kept: [TreeNode], selectionCut: Bool, selectionTimedOut: Bool) -> [String] {
+        var reasons = walk
+        func add(_ reason: String) { if !reasons.contains(reason) { reasons.append(reason) } }
+        if selectionTimedOut { add("ax_time_slice") }
+        if selectionCut || WindowTree.cuts(kept, lineText) { add("char_budget") }
+        if kept.contains(where: \.partial) { add("ax_unreadable_nodes_or_text") }
+        return reasons
+    }
+
+    /// The focused control's line alone, without its value; nil when a read of `reader` timed out.
+    static func focusedLine(_ focus: AXUIElement?, in frame: CGRect?, reader: AXReader, maxScalars: Int) -> TreeWalk<Int>? {
+        let node = focus.flatMap { WindowTree.node($0, reader, values: .unread) }.flatMap { Control.keeps($0.node, in: frame) ? $0.node : nil }
+        if reader.timedOut { return nil }
+        return WindowTree.outline(0, read: { _ in node.map { ($0, []) } }, focus: { _ in true }, pointer: { _ in false },
+                                  maxLines: 1, maxScalars: maxScalars, text: lineText, stop: { false })
     }
 
     static func answer(matched: Bool, text: String, nodes: [[String: Any]], truncated: Bool, reasons: [String],
@@ -75,10 +96,7 @@ enum WindowText {
         let lines: [TreeLine], kept: [TreeNode], focused: Int?
         var truncated = false, reasons: [String] = []
         if focusedLevel {
-            // The focused control's line alone, without its value.
-            let node = focus.flatMap { WindowTree.node($0, reader, values: .unread) }.flatMap { Control.keeps($0.node, in: frame) ? $0.node : nil }
-            let walked = WindowTree.outline(0, read: { _ in node.map { ($0, []) } }, focus: { _ in true }, pointer: { _ in false },
-                                            maxLines: 1, maxScalars: maxScalars, text: lineText, stop: { false })
+            guard let walked = focusedLine(focus, in: frame, reader: reader, maxScalars: maxScalars) else { return AX.timeout(AX.text) }
             (lines, kept, focused) = (walked.lines, walked.nodes.map(\.node), walked.lines.isEmpty ? nil : 0)
             truncated = walked.truncated
             if truncated { reasons.append("char_budget") }
@@ -94,9 +112,9 @@ enum WindowText {
         }
         let after = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(Control.afterSeconds))
         let selection = focused == nil ? nil : focus.flatMap { after.string($0, kAXSelectedTextAttribute) }
-        let (text, cut) = self.text(lines, selection: selection, maxScalars: maxScalars)
-        if cut && !reasons.contains("char_budget") { reasons.append("char_budget") }
-        return .success(answer(matched: true, text: text, nodes: nodes(lines, kept, focused: focused, selection: selection),
-                               truncated: truncated || cut, reasons: reasons, scope: scope))
+        let (text, cut, shown) = self.text(lines, selection: selection, maxScalars: maxScalars)
+        reasons = self.reasons(reasons, kept: kept, selectionCut: cut, selectionTimedOut: after.timedOut)
+        return .success(answer(matched: true, text: text, nodes: nodes(lines, kept, focused: focused, selection: shown),
+                               truncated: truncated || !reasons.isEmpty, reasons: reasons, scope: scope))
     }
 }

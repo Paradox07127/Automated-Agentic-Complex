@@ -123,7 +123,10 @@ record carries INPUT_MARKER. The second test window's plain
 edit (no ES_PASSWORD), which UIA names
 after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree, which is
 secure, ax.window_text and control.observe leave it out, and no line of that
-session holds its text. windows.list, as the shell's desktop surfaces read it, gives both test windows front to back
+session holds its text. The document window's RichEdit (a UIA Document) with a text longer than ax.window_text's
+value_scalars: ax.window_text holds its text cut to value_scalars, truncated with char_budget, and ax.window_tree holds
+it cut to its own line, which the timeline's tree does not count as truncated; at the focused level, with all of it selected, the focused node's selection is no longer than the text
+leaves room for. windows.list, as the shell's desktop surfaces read it, gives both test windows front to back
 whichever was raised last and leaves the second one out while it is cloaked (DWMWA_CLOAK) and while it is click-through
 (layered with WS_EX_TRANSPARENT). input.actions turns on and off; no input.action is checked, which
 needs a real click or key, and no synthetic input is sent to the host. Edge and Chrome windows the replay opens in
@@ -221,6 +224,13 @@ COMBO_TITLE = 'C12 replay combo window'
 COMBO_RECT = {'x': 1060, 'y': 160, 'width': 320, 'height': 140}
 COMBO_TEXT, COMBO_NEW = 'Courier New', 'Arial'
 COMBO_ID, COMBO_BUTTON_ID = 110, 111
+# The document window: a RichEdit (Msftedit's RICHEDIT50W, a UIA Document) whose text is longer than ax.window_text's
+# value_scalars.
+DOC_TITLE = 'C12 replay document window'
+DOC_RECT = {'x': 1060, 'y': 340, 'width': 360, 'height': 200}
+DOC_HEAD = 'C12 replay document: '
+DOC_TEXT = DOC_HEAD + 'tea ' * 1800
+DOC_ID = 113
 # The second window's label and the plain edit after it, which UIA names after the label.
 NAMED_LABEL = '密码'
 NAMED_TEXT = 'c12-replay-named-4Kp'
@@ -489,12 +499,13 @@ class TestWindow:
     send, a button with a SEND_TEXT static text in it. The second holds named, a plain edit with NAMED_TEXT after a
     NAMED_LABEL label. crowd holds crowd_buttons, one button for each name of CROWD. combo_window, hidden until
     show_combo, holds combo, an editable combo box with COMBO_TEXT whose text its owner takes (adopted) only on
-    CBN_EDITCHANGE, and combo_button."""
+    CBN_EDITCHANGE, and combo_button. doc_window, hidden until show_document, holds doc, a RichEdit with DOC_TEXT."""
 
     def __init__(self):
         self.hwnd = self.second = self.edit = self.password = self.button = self.named = None
         self.pane = self.check = self.send = self.crowd = None
         self.combo_window = self.combo = self.combo_button = None
+        self.doc_window = self.doc = None
         self.crowd_buttons = []
         self.clicks = 0
         self.slow_change = 0  # seconds the window's thread sleeps on each change of the edit's text
@@ -581,6 +592,10 @@ class TestWindow:
                     return 0
             if msg == WM_FOCUS_CONTROL and hwnd == self.combo_window:
                 user32.SetFocus(self.combo_button)
+                return 0
+            if msg == WM_FOCUS_CONTROL and hwnd == self.doc_window:
+                user32.SetFocus(self.doc)
+                user32.SendMessageW(self.doc, 0x00B1, 0, -1)  # EM_SETSEL: all of it
                 return 0
             if msg == WM_FOCUS_CONTROL and hwnd == self.hwnd and not wparam:
                 user32.SetFocus(None)
@@ -677,6 +692,15 @@ class TestWindow:
         self.combo_button = user32.CreateWindowExW(0, 'BUTTON', 'Other', 0x40000000 | 0x10000000 | 0x00010000, 216, 8,
                                                    80, 24, self.combo_window, COMBO_BUTTON_ID, instance, None)
         self.reset_combo()
+        kernel32.LoadLibraryW.restype = wintypes.HMODULE
+        kernel32.LoadLibraryW('Msftedit.dll')  # registers RICHEDIT50W
+        r = DOC_RECT
+        self.doc_window = user32.CreateWindowExW(0, 'C12ReplayWindow', DOC_TITLE, 0x00CF0000, r['x'], r['y'],
+                                                 r['width'], r['height'], None, None, instance, None)
+        # WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | WS_VSCROLL, ES_MULTILINE | ES_AUTOVSCROLL
+        self.doc = user32.CreateWindowExW(0, 'RICHEDIT50W', DOC_TEXT, 0x40000000 | 0x10000000 | 0x00800000
+                                          | 0x00010000 | 0x00200000 | 0x0004 | 0x0040, 8, 8, 320, 140,
+                                          self.doc_window, DOC_ID, instance, None)
         self.ready.set()
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
@@ -816,6 +840,23 @@ class TestWindow:
 
     def uncheck(self):
         user32().SendMessageW(self.check, 0x00F1, 0, 0)  # BM_SETCHECK BST_UNCHECKED
+
+    def show_document(self, on):
+        """Shows the document window at DOC_RECT, on top and not activated, or hides it."""
+        r = DOC_RECT
+        user32().SetWindowPos(self.doc_window, None, r['x'], r['y'], 0, 0,
+                              0x0040 | 0x0010 | 0x0001 if on else 0x0080 | 0x0010 | 0x0004 | 0x0001)
+
+    def focus_document(self):
+        """Gives the document window the foreground and the keyboard focus to doc with all of its text selected;
+        whether it has the foreground within 2 s."""
+        user = user32()
+        user.SetForegroundWindow(self.doc_window)
+        deadline = time.monotonic() + 2
+        while user.GetForegroundWindow() != self.doc_window and time.monotonic() < deadline:
+            time.sleep(0.05)
+        user.SendMessageW(self.doc_window, WM_FOCUS_CONTROL, 0, 0)
+        return user.GetForegroundWindow() == self.doc_window
 
     def close(self):
         if self.second:
@@ -1948,6 +1989,7 @@ def desktop(exe, checks, window, target):
     desktop_crowd(exe, checks, window)
     desktop_input(exe, checks, window, target)
     desktop_named(exe, checks, window)
+    desktop_document(exe, checks, window)
     desktop_surfaces(exe, checks, window)
     checks.expect(window.close_second(), 'desktop: the second test window closes', '')
     got = ask('capture.window', window_id=window.second)
@@ -3121,6 +3163,65 @@ def desktop_named(exe, checks, window):
     checks.expect(not leaked, 'desktop: no line of the named-edit session holds the edit\'s text', f'{len(leaked)} lines')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'desktop named-edit session validate.check', problem)
+
+
+def desktop_document(exe, checks, window):
+    """The document window's RichEdit, a Document control, with DOC_TEXT, longer than ax.window_text's value_scalars
+    (see the module docstring)."""
+    helper = Helper(exe)
+    ids = iter(range(2, 1000))
+    me = os.getpid()
+    limits = SPEC['ops']['ax.window_text']['limits']
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    helper.request(HELLO)
+    window.show_document(True)
+    try:
+        time.sleep(0.3)
+        got = ask('windows.list', pid=me, include_titles=True)
+        listed = (got.get('result') or {}).get('windows', [])
+        bounds = next((w['bounds'] for w in listed if w['window_id'] == window.doc_window), None)
+        checks.expect(bounds is not None, 'desktop windows.list finds the document window', f'answer {got!a:.300}')
+        if bounds:
+            got = ask('ax.window_text', pid=me, level='window', window_bounds=bounds)
+            result = got.get('result') or {}
+            coverage = result.get('coverage') or {}
+            areas = [n for n in result.get('nodes', []) if n.get('role') == 'AXTextArea']
+            value = (areas[0].get('value') if areas else None) or ''
+            print(f'note: desktop ax.window_text of the document window: {result.get("text", "")!a:.300}, '
+                  f'coverage {coverage}', flush=True)
+            checks.expect(result.get('matched') is True and DOC_HEAD + 'tea tea' in result.get('text', '')
+                          and value.startswith(DOC_HEAD) and len(value) == limits['value_scalars'],
+                          'desktop ax.window_text reads the RichEdit document\'s text, cut to value_scalars',
+                          f'answer {got!a:.600}')
+            checks.expect(coverage.get('status') == 'truncated' and 'char_budget' in coverage.get('reasons', []),
+                          'desktop ax.window_text of a value longer than value_scalars is truncated with char_budget',
+                          f'coverage {coverage}')
+            got = ask('ax.window_tree', pid=me, window_bounds=bounds)
+            result = got.get('result') or {}
+            checks.expect(result.get('matched') is True and f', Value: {DOC_HEAD}tea' in result.get('text', ''),
+                          'desktop ax.window_tree holds the RichEdit document\'s text',
+                          f'answer {got!a:.600}')
+            took = window.focus_document()
+            time.sleep(0.3)
+            got = ask('ax.window_text', pid=me, level='focused', window_bounds=bounds)
+            result = got.get('result') or {}
+            nodes = result.get('nodes') or [{}]
+            selection = nodes[0].get('selection')
+            room = limits['focused_max_scalars'] - len('\n'.join(result.get('text', '').split('\n')[:-1]) + '\nselected text: ')
+            checks.expect(took and isinstance(selection, str) and selection.startswith(DOC_HEAD)
+                          and len(selection) <= room and len(result.get('text', '')) <= limits['focused_max_scalars'],
+                          'desktop ax.window_text at the focused level cuts the focused node\'s selection as its text',
+                          f'took the foreground {took}, room {room}, selection {len(selection or "")} scalars, '
+                          f'answer {got!a:.400}')
+    finally:
+        window.focus_first()
+        window.show_document(False)
+    checks.expect(helper.exit_code() == 0, 'desktop document session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop document session validate.check', problem)
 
 
 def desktop_surfaces(exe, checks, window):

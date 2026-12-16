@@ -138,7 +138,7 @@ final class WindowTreeTests: XCTestCase {
                 var r = CFRange()
                 guard AXValueGetValue(parameter as! AXValue, .cfRange, &r) else { return nil }
                 return "\(r.location)+\(r.length)" as CFString
-            })
+            }).text
         }
         XCTAssertNil(value("AXTextArea", .unread))
         XCTAssertNil(value("AXStaticText", .unread))
@@ -150,6 +150,41 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertNil(value("AXTextArea", .visible), "a text area without a visible range")
         XCTAssertEqual(asked, [kAXVisibleCharacterRangeAttribute])
         XCTAssertEqual(value("AXTextArea", .whole), "the whole document")
+    }
+
+    /// A whole text area is read by its length first, then by its value; only its visible text is a partial read.
+    func testAWholeTextAreaIsReadByItsLengthThenItsValueThenItsVisibleTextAsPartial() {
+        var answers: [String: CFTypeRef] = [kAXNumberOfCharactersAttribute: 12 as NSNumber, kAXValueAttribute: "the value" as CFString,
+                                            kAXVisibleTextAttribute: "on screen" as CFString]
+        var ranges = true
+        var asked: [String] = []
+        func value() -> (text: String?, partial: Bool) {
+            asked = []
+            return WindowTree.value(role: "AXTextArea", values: .whole, read: { name in
+                asked.append(name)
+                return answers[name]
+            }, ranged: { name, parameter in
+                asked.append(name)
+                var r = CFRange()
+                guard ranges, AXValueGetValue(parameter as! AXValue, .cfRange, &r) else { return nil }
+                return "\(r.location)+\(r.length)" as CFString
+            })
+        }
+        var got = value()
+        XCTAssertEqual(got.text, "0+12")
+        XCTAssertFalse(got.partial)
+        XCTAssertEqual(asked, [kAXNumberOfCharactersAttribute, kAXStringForRangeParameterizedAttribute])
+        ranges = false
+        got = value()
+        XCTAssertEqual(got.text, "the value")
+        XCTAssertFalse(got.partial)
+        answers[kAXValueAttribute] = nil
+        got = value()
+        XCTAssertEqual(got.text, "on screen")
+        XCTAssertTrue(got.partial, "only the visible text was read")
+        XCTAssertEqual(asked, [kAXNumberOfCharactersAttribute, kAXStringForRangeParameterizedAttribute, kAXValueAttribute,
+                               kAXVisibleTextAttribute])
+        XCTAssertEqual(WindowTree.value(role: "AXTextField", values: .whole, read: { answers[$0] }, ranged: { _, _ in nil }).partial, false)
     }
 
     func testPasswordControlsAreLeftOutWithWhatIsUnderThem() {

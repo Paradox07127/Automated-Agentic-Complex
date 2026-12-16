@@ -24,6 +24,8 @@ struct TreeNode {
     var frame: CGRect? = nil
     /// The protocol's actions.
     var actions: [String] = []
+    /// Of its value only the text on screen was read.
+    var partial = false
 
     var secure: Bool { AXRules.isSecure(role: role, subrole: subrole, title: title, description: description) }
 }
@@ -419,6 +421,11 @@ enum WindowTree {
                                window: "\(pid):\(CFHash(window))", previous: params["previous"] as? String))
     }
 
+    /// A node's value is longer than a line of `text` shows.
+    static func cuts(_ nodes: [TreeNode], _ text: TreeText) -> Bool {
+        nodes.contains { ($0.value?.unicodeScalars.count ?? 0) > text.valueScalars }
+    }
+
     /// What a node is walked through, all and on screen: its rows when it gives some and visible rows, else its children
     /// (Chromium's web area gives empty rows beside its children).
     static func items<T>(rows: [T]?, visibleRows: [T]?, children: [T]?, visibleChildren: [T]?) -> (all: [T], visible: [T]?) {
@@ -430,14 +437,26 @@ enum WindowTree {
     static func valueText(_ value: CFTypeRef?) -> String? { value as? String ?? (value as? NSNumber)?.stringValue }
 
     /// The value a line of `role` shows, as `values` says, from `read` (an attribute) and `ranged` (a parameterized one).
-    static func value(role: String, values: TreeValues, read: (String) -> CFTypeRef?, ranged: (String, CFTypeRef) -> CFTypeRef?) -> String? {
+    /// A whole text area is read by its length, else its value; `partial` when only its visible text could be read.
+    static func value(role: String, values: TreeValues, read: (String) -> CFTypeRef?,
+                      ranged: (String, CFTypeRef) -> CFTypeRef?) -> (text: String?, partial: Bool) {
         switch values {
-        case .unread: return nil
+        case .unread: return (nil, false)
         case .visible where role == "AXTextArea":
             guard let range = read(kAXVisibleCharacterRangeAttribute), CFGetTypeID(range) == AXValueGetTypeID(),
-                  AXValueGetType(range as! AXValue) == .cfRange else { return nil }
-            return ranged(kAXStringForRangeParameterizedAttribute, range) as? String
-        case .visible, .whole: return valueText(read(kAXValueAttribute))
+                  AXValueGetType(range as! AXValue) == .cfRange else { return (nil, false) }
+            return (ranged(kAXStringForRangeParameterizedAttribute, range) as? String, false)
+        case .whole where role == "AXTextArea":
+            if let length = (read(kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue, length > 0 {
+                var range = CFRange(location: 0, length: length)
+                if let parameter = AXValueCreate(.cfRange, &range),
+                   let text = ranged(kAXStringForRangeParameterizedAttribute, parameter) as? String {
+                    return (text, false)
+                }
+            }
+            if let text = valueText(read(kAXValueAttribute)) { return (text, false) }
+            return (read(kAXVisibleTextAttribute) as? String, true)
+        case .visible, .whole: return (valueText(read(kAXValueAttribute)), false)
         }
     }
 
@@ -454,8 +473,8 @@ enum WindowTree {
             node.shown = range(first: all.firstIndex { CFEqual($0, head) }, shown: visible.count, total: all.count)
         }
         if valueRoles.contains(role), !node.secure {
-            node.value = value(role: role, values: values, read: { reader.value(element, $0) },
-                               ranged: { reader.parameterized(element, $0, $1) })
+            (node.value, node.partial) = value(role: role, values: values, read: { reader.value(element, $0) },
+                                               ranged: { reader.parameterized(element, $0, $1) })
         }
         return (node, visible ?? all)
     }

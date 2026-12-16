@@ -227,6 +227,14 @@ RECT window_rect(HWND hwnd) {
 
 Outcome unavailable() { return failure("ax_unavailable", "the app does not answer UI Automation reads of its window"); }
 
+// A line of walked holds its item's value cut to value_scalars.
+bool clips(const tree::Items& items, const tree::Walked& walked, size_t value_scalars) {
+    for (size_t at : walked.items) {
+        if (uia::scalars(items.items[at].node.value) > value_scalars) return true;
+    }
+    return false;
+}
+
 json::Value coverage(const char* scope, bool truncated, const std::vector<std::string>& reasons, size_t nodes,
                      size_t chars) {
     json::Value list = json::array();
@@ -309,12 +317,17 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
         used += uia::scalars(parts.back()) + 1;
     }
     bool cut = false;
+    // The focused node's selection, cut to the room the text's last line has.
+    json::Value kept_selection = json::null();
     if (selection.type == json::Type::Str) {
         const std::string head = "selected text: ", flat = tree::flat(selection.s);
         used += uia::scalars(head);
         std::string kept = used < max_scalars ? uia::first_scalars(flat, max_scalars - used) : std::string();
         cut = kept.size() < flat.size();
-        if (used < max_scalars) parts.push_back(head + kept);
+        if (used < max_scalars) {
+            parts.push_back(head + kept);
+            kept_selection = json::str(uia::first_scalars(selection.s, max_scalars - used));
+        }
     }
     std::string text;
     for (const std::string& part : parts) text += (text.empty() ? "" : "\n") + part;
@@ -330,15 +343,14 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
         v.set("native_role", json::str(uia::native_role(item.type)));
         v.set("label", label.empty() ? json::null() : json::str(label));
         v.set("value", n.value.empty() ? json::null() : json::str(uia::first_scalars(n.value, kTextValueScalars)));
-        v.set("selection", id == focused_line ? selection : json::null());
+        v.set("selection", id == focused_line ? kept_selection : json::null());
         v.set("bounds", item.has_bounds ? uia::rect(item.bounds) : json::null());
         nodes.push(std::move(v));
     }
     std::vector<std::string> reasons;
-    if (skipped) reasons.push_back("ax_time_slice");
-    if (lines.truncated || cut) reasons.push_back("char_budget");
-    json::Value covered = coverage(scope, skipped || lines.truncated || cut, reasons, lines.items.size(),
-                                   uia::scalars(text));
+    if (skipped || reads.timed_out) reasons.push_back("ax_time_slice");
+    if (lines.truncated || cut || clips(items, lines, kTextValueScalars)) reasons.push_back("char_budget");
+    json::Value covered = coverage(scope, !reasons.empty(), reasons, lines.items.size(), uia::scalars(text));
     return text_answer(true, std::move(text), std::move(nodes), std::move(covered));
 }
 

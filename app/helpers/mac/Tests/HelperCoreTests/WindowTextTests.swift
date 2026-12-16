@@ -89,6 +89,46 @@ final class WindowTextTests: XCTestCase {
         XCTAssertEqual(WindowText.text([], selection: "milk", maxScalars: 100).text, "selected text: milk")
     }
 
+    /// The focused node carries the selection as the text cut it, none when the text had no room for it.
+    func testTheFocusedNodesSelectionIsCutAsTheTextCutsIt() {
+        let walked = walk(Fake(TreeNode(role: "AXWindow", title: "notes.txt", frame: frame)))
+        let cut = WindowText.text(walked.lines, selection: "milk and eggs", maxScalars: 38)
+        XCTAssertEqual(nodes(walked, focused: 0, selection: cut.selection)[0]["selection"] as? String, "milk")
+        let whole = WindowText.text(walked.lines, selection: "milk\neggs", maxScalars: 100)
+        XCTAssertEqual(nodes(walked, focused: 0, selection: whole.selection)[0]["selection"] as? String, "milk\neggs")
+        let none = WindowText.text(walked.lines, selection: "milk", maxScalars: 34)
+        XCTAssertTrue(nodes(walked, focused: 0, selection: none.selection)[0]["selection"] is NSNull)
+        let long = String(repeating: "s", count: 3000)
+        let focusedLevel = WindowText.text(walked.lines, selection: long, maxScalars: C12Ops.Limits.axWindowTextFocusedMaxScalars)
+        let sent = nodes(walked, focused: 0, selection: focusedLevel.selection)[0]["selection"] as? String
+        XCTAssertEqual(sent?.unicodeScalars.count, C12Ops.Limits.axWindowTextFocusedMaxScalars - "0 window notes.txt\nselected text: ".count)
+    }
+
+    /// A value cut to the line's scalars, a text area of which only the visible text was read and a selection read that
+    /// timed out each make the read truncated.
+    func testWhatTheLinesLeaveOutIsAReason() {
+        let limit = C12Ops.Limits.axWindowTextValueScalars
+        XCTAssertEqual(WindowText.reasons([], kept: [TreeNode(role: "AXTextArea", value: String(repeating: "v", count: limit))],
+                                          selectionCut: false, selectionTimedOut: false), [])
+        XCTAssertEqual(WindowText.reasons([], kept: [TreeNode(role: "AXTextArea", value: String(repeating: "v", count: limit + 1))],
+                                          selectionCut: false, selectionTimedOut: false), ["char_budget"])
+        XCTAssertEqual(WindowText.reasons(["char_budget"], kept: [TreeNode(role: "AXTextArea", value: String(repeating: "v", count: 10_000))],
+                                          selectionCut: true, selectionTimedOut: false), ["char_budget"])
+        XCTAssertEqual(WindowText.reasons([], kept: [TreeNode(role: "AXTextArea", value: "on screen", partial: true)],
+                                          selectionCut: false, selectionTimedOut: false), ["ax_unreadable_nodes_or_text"])
+        XCTAssertEqual(WindowText.reasons([], kept: [], selectionCut: false, selectionTimedOut: true), ["ax_time_slice"])
+        XCTAssertEqual(WindowText.reasons(["ax_time_slice"], kept: [], selectionCut: false, selectionTimedOut: true), ["ax_time_slice"])
+    }
+
+    /// A focused read whose reads timed out (the window's frame, the focus, the focused control) answers no line.
+    func testAFocusedReadThatTimedOutGivesNoLine() {
+        let fresh = AXReader(pid: 999_999, limit: AX.text)
+        XCTAssertEqual(WindowText.focusedLine(nil, in: frame, reader: fresh, maxScalars: 2000)?.lines.count, 0)
+        let timedOut = AXReader(pid: 999_999, limit: AX.text)
+        timedOut.note(.cannotComplete)
+        XCTAssertNil(WindowText.focusedLine(nil, in: frame, reader: timedOut, maxScalars: 2000))
+    }
+
     func testCoverageIsCompleteOrTruncatedAndCountsWhatWasSent() {
         let lines = walk(Fake(TreeNode(role: "AXWindow", title: "notes.txt", frame: frame))).lines
         let nodes = WindowText.nodes(lines, [TreeNode(role: "AXWindow", title: "notes.txt")], focused: nil, selection: nil)
