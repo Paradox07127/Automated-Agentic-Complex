@@ -528,7 +528,7 @@ class DesktopTaskTests(unittest.TestCase):
         with patch.dict(plugins.resolved, computer_use=True), \
                 patch('tool_gateway.desktop.ComputerControlClient', return_value=client), \
                 patch('tool_gateway.desktop.revoke_session'):
-            step = DesktopStep(controller, TARGET, 'act', '打开标签页')
+            step = DesktopStep(controller, TARGET, '打开标签页')
             self.assertEqual(step.run(), 'check_visible_result')
         self.assertEqual(order, ['point', 'act'])
         self.assertEqual(bridge.calls[0][1]['target'], TARGET)

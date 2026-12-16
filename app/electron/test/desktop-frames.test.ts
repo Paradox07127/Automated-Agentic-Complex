@@ -10,12 +10,12 @@ const target = { x: 10, y: 20, width: 960, height: 540 };
 const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor', bounds: target };
 const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Secret', bounds: left };
 
-function fixture() {
+function fixture(open?: (fps: number) => Promise<void>) {
   const requests: RenderRequest[] = [], tracks: string[][] = [];
   const h = { locked: false, stopped: 0, windows: [foreground, privateWindow], onDraw: () => {} };
   const hub = new FrameHub({
     reader: {
-      async sources(ids) { tracks.push(ids); },
+      async sources(ids, fps) { tracks.push(ids); await open?.(fps); },
       async read(req) {
         requests.push(req);
         h.onDraw();
@@ -60,6 +60,26 @@ test('two displays, one shared source for pose and a native-scale window crop fo
     assert.equal(h.stopped, 1);
     await assert.rejects(hub.motionFrame('follow'));
   } finally { stop(); hub.stopMotion(); }
+});
+
+test('motion never samples a closed track during a display rate change', async () => {
+  const entering = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
+  const { hub, requests } = fixture(async fps => {
+    if (fps === 60) {
+      entering.resolve();
+      await resume.promise;
+    }
+  });
+  await hub.startMotion('solo', 'one');
+  const stop = hub.share(60, 2560, async () => {}, assert.fail);
+  try {
+    await entering.promise;
+    const frame = hub.motionFrame('solo');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 0);
+    resume.resolve();
+    assert.equal((await frame).data, 'motion');
+  } finally { resume.resolve(); stop(); hub.stopMotion(); }
 });
 
 test('a lock or a protected window moving during a read drops the entire composite', async () => {

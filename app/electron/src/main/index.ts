@@ -819,6 +819,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
     log: (line) => appendLog(config!.supportDir, 'companion', line),
   });
 })() : null;
+let collaborating = false;
 let mocapLiveActive = false;
 let mocapLiveEndedAt = 0;
 /** AttentionSampler over the helper; none with `--no-attention`. */
@@ -852,7 +853,8 @@ function attentionMediaNeeded(): boolean {
 
 function syncAttentionDemand(): void {
   const recovering = visibility.reason === 'fullscreen';
-  const needed = attentionMediaNeeded() || recovering || plan().has('context');
+  // Collaboration needs the lock and focus signals even during renderer startup. It never enables /context/attention.
+  const needed = collaborating || attentionMediaNeeded() || recovering || plan().has('context');
   attention?.agentd(agentdState.kind === 'running' && needed);
 }
 
@@ -909,7 +911,12 @@ const frames = helper && sharedBlacklist && new FrameHub({
 /** No sharing before explicit start. The ambient sampler contributes only safety and focus information. */
 const live = config && helper && agentdClient !== null && sharedBlacklist && attention && store ? new LiveStream({
   helper, agentd: agentdClient, frames: frames ?? undefined,
-  panel: (id, desktop) => collaboration?.show(id, desktop), notice: code => collaboration?.notice(code),
+  panel: (id, desktop) => {
+    collaborating = id !== null;
+    syncAttentionDemand();
+    collaboration?.show(id, desktop);
+  },
+  notice: code => collaboration?.notice(code),
   panelFocused: () => collaboration?.focused() ?? false,
   feed: (onEvent, onReload) => {
     const events = store.subscribe(onEvent), reloads = store.onReload(onReload);

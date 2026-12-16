@@ -8,7 +8,7 @@ import secrets
 import threading
 import time
 
-from live.provider import REALTIME, Ended, Mark, ProviderError, Say, Transcript
+from live.provider import REALTIME, VISUAL_GUIDE, Ended, Mark, ProviderError, Say, Transcript
 
 URL = f"wss://api.openai.com/v1/realtime?model={REALTIME}"
 # Even global debug logging must not dump handshake headers, images or text.
@@ -259,9 +259,10 @@ class Realtime:
                 key = event["item_id"]
                 if owner[:2] != (epoch, revision):
                     self._send("conversation.item.delete", item_id=key)
-                elif owner[2] == "ask":
+                elif owner[2] in ("ask", "guide"):
                     audio_id = key
-                    question = "Answer my recorded voice question about this screen."
+                    question = (VISUAL_GUIDE + "Listen to my recording." if owner[2] == "guide"
+                                else "Answer my recorded voice question about this screen.")
                     with self._lock:
                         flush = self._next is not None
                 else:

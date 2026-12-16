@@ -170,14 +170,16 @@ export class FrameHub {
   async motionFrame(stream: string) {
     const ticket = this.motion;
     if (!ticket || ticket.stream !== stream) throw new Error('stream_ended');
+    const delay = ticket.last + 1000 / 24 - Date.now();
+    if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
+    // Starting or ending 60 Hz sharing can reopen this same track at a different rate.
+    await this.opening;
+    if (ticket !== this.motion) throw new Error('stream_ended');
     const sample = this.p.front();
     if (sample?.locked || sample?.asleep || sample?.secureInput) {
       this.stopMotion(stream);
       throw new Error('stream_ended');
     }
-    const delay = ticket.last + 1000 / 24 - Date.now();
-    if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
-    if (ticket !== this.motion) throw new Error('stream_ended');
     const bounds = { x: 0, y: 0, width: 1, height: 1 };
     const picture = await this.p.reader.read({ tiles: [{ id: ticket.id, bounds }], crop: null, masks: [],
       side: 512, purpose: 'motion', generation: 0 });

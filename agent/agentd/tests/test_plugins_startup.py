@@ -68,6 +68,8 @@ def probe():
         if os.environ.get("TEST_USER_COARSE"):
             snapshot["coarse"] = request(server, "POST", "/user/coarse", {"ts": time.time(), "idle_s": 0})[0]
             snapshot["attention_db"] = paths.attention_db(state).exists()
+            snapshot["privacy_rules"] = paths.blacklist(state).exists()
+            snapshot["ambient_capture"] = server.capture is not None
         if os.environ.get("TEST_PLUGIN_RESET"):
             status, answer = server.reset()
             assert status == 200, answer
@@ -149,6 +151,14 @@ class PluginStartupTest(unittest.TestCase):
         state = self.snapshot("--plugin-off", "screen_awareness", TEST_USER_COARSE="1")
         self.assertEqual(state["coarse"], 200)
         self.assertFalse(state["attention_db"])
+
+    def test_live_alone_initializes_window_privacy_without_observers(self):
+        state = self.snapshot("--plugin-on", "screen_live", "--plugin-off", "screen_awareness",
+                              "--plugin-off", "screen_reading", TEST_USER_COARSE="1")
+        self.assertTrue(state["privacy_rules"])
+        self.assertFalse(state["ambient_capture"])
+        self.assertFalse(state["attention_db"])
+        self.assertFalse(state["services"]["observations"])
 
     def test_brief_with_no_sources_is_empty(self):
         state = self.snapshot("--plugin-on", "daily_brief", TEST_PLUGIN_BRIEF="1")

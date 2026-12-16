@@ -1,4 +1,4 @@
-"""One foreground session. The helper samples, the provider coalesces and the reactor presents."""
+"""One user-started desktop or window session, separate from ambient observation and chat."""
 from collections import OrderedDict
 import logging
 import secrets
@@ -7,7 +7,7 @@ import time
 
 from brain.parser import parse_command
 from live.desktop import DesktopStep
-from live.provider import REALTIME, Config, Ended, ProviderError, Say, Transcript, Unmark, open_session
+from live.provider import REALTIME, VISUAL_GUIDE, Config, Ended, ProviderError, Say, Transcript, Unmark, open_session
 from live.reactor import Reactor
 
 LOG = logging.getLogger(__name__)
@@ -20,8 +20,7 @@ FRAMES_KEPT = 64  # frames of the current window a reply or mark may still be ma
 PROMPT = ("The user started an explicit session to work together on {scope}. Only respond to their requests. "
           "Answer briefly in {language}. For a visible target use the latest picture's pixels. "
           "Black areas may be private windows or gaps between displays. Never infer their contents.")
-START = {"zh-Hans": ("我来指给你看。", "我来操作当前窗口。"), "en": ("I'll show you.", "I'll work in this window."),
-         "ja": ("場所を案内します。", "このウィンドウで操作します。")}
+START = {"zh-Hans": "我来检查当前窗口。", "en": "I'll check this window.", "ja": "このウィンドウを確認します。"}
 
 
 class _Live:
@@ -223,16 +222,17 @@ class LiveSessions:
         if egress:
             text = egress.user_text(text)
         self._interrupt(live)
-        if mode == "ask":
+        if mode != "act":
+            # A guide can point anywhere in the shared view without observing or controlling an app.
             live.revision += 1
-            live.session.text(text)
+            live.session.text(VISUAL_GUIDE + text if mode == "guide" else text)
             return
         frame = live.frames.get(live.last[0]) if live.last else None
         if not frame or not frame["pid"]:
             raise ProviderError("no_live_window")
         target = {k: frame[k] for k in ("pid", "window_id")}
-        step = live.step = DesktopStep(self._controller(), target, mode, text)
-        label = START.get(self._language(), START["en"])[int(mode == "act")]
+        step = live.step = DesktopStep(self._controller(), target, text)
+        label = START.get(self._language(), START["en"])
         self._publish("live.notice", {"session_id": live.session_id, "code": "acting"})
         live.reactor.say(Say(label, True, live.last[0], live.revision))
         threading.Thread(target=self._desktop, args=(live, step), name="live-desktop", daemon=True).start()
@@ -333,6 +333,8 @@ class LiveSessions:
         if isinstance(event, Say):
             if frame is not None:
                 live.reactor.say(event)
+                if event.final:
+                    self._publish("live.notice", {"session_id": live.session_id, "code": "ready"})
         elif frame is not None and event.seq == live.last[0]:
             live.reactor.mark(event, frame)
 

@@ -150,6 +150,26 @@ class LiveWireTest(unittest.TestCase):
         request = self.receive("response.create")["response"]
         self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "spoken"])
 
+    def test_guidance_uses_only_the_shared_view_even_without_a_controllable_window(self):
+        self.begin()
+        self.frame(1)
+        picture = self.ack(1)
+        with patch("live.session.DesktopStep") as task:
+            self.request("text", "guide", text="帮我操作保存")
+            self.assertIn("帮我操作保存", self.response(picture, "guide"))
+            self.reply("response.output_text.delta", response_id="guide", delta="看这里")
+            self.assertTrue(support.wait_for(lambda: any(n == "line" for n, _ in self.events)))
+            self.request("begin", "guide")
+            self.request("pcm", "guide", pcm=base64.b64encode(bytes(9600)).decode())
+            self.receive("response.cancel")
+            self.receive("input_audio_buffer.append")
+            self.request("commit", "guide")
+            self.receive("input_audio_buffer.commit")
+            self.reply("input_audio_buffer.committed", item_id="voice-guide")
+            request = self.receive("response.create")["response"]
+            self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "voice-guide"])
+            task.assert_not_called()
+
     def test_voice_cannot_dispatch_before_commit_or_after_target_changed(self):
         self.begin()
         self.live.frame(1, b"image\x01", 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1.0, .5, pid=44)

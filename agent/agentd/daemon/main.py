@@ -583,6 +583,9 @@ def main(secret_store=None):
     if awareness or plugins.on("screen_reading"):
         server.capture = build_capture(server.feed, attention, None, state_dir,
                                        args.share_window_text, args.share_screenshots, budget_db=store_db, budget_lock=store_lock)
+    elif plugins.on("screen_live") or plugins.on("computer_use"):
+        # A fresh profile needs the shell's privacy rules even when it has no observation stores.
+        Blacklist(paths.blacklist(state_dir), errors)
     startup_privacy(server)
     server.startup_stage = "character_agent"
     if needs_runtime:

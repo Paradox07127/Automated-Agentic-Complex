@@ -2,6 +2,8 @@
 from dataclasses import dataclass, field
 from typing import Iterator, Protocol
 
+VISUAL_GUIDE = ("Guide me through the next visible step. Use point on the relevant control if visible. "
+                "I will operate the computer myself. My request: ")
 SHAPES = ("box", "ring", "arrow", "label")
 
 
