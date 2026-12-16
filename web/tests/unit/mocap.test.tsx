@@ -13,15 +13,10 @@ const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'ht
 const mocapService = (mode: ServiceRecord['mode']) =>
   vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), motion: record('off'), mocap: record(mode), llm: record('off') });
 
-/** Sets the video's frame callback; jsdom's video has none. */
-const frameCallback = (fn: (cb: VideoFrameRequestCallback) => number) =>
-  Object.defineProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback', { configurable: true, writable: true, value: fn });
-
 beforeEach(() => {
   pluginsOn('motion_capture');
   bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
-  frameCallback((cb) => window.setTimeout(() => cb(performance.now(), {} as VideoFrameCallbackMetadata), 8));
 });
 
 afterEach(() => {
@@ -31,7 +26,6 @@ afterEach(() => {
   window.location.hash = '';
   vi.restoreAllMocks();
   toast.mockReset();
-  Reflect.deleteProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback');
 });
 
 const CLIP: Extract<MocapCaptureResult, { ok: true }> = {
@@ -101,8 +95,8 @@ describe('视频动捕', () => {
 
   it('points a refused screen capture to the system settings instead of showing the browser’s error', async () => {
     mocapService('url');
-    const { getUserMedia } = liveStubs();
-    getUserMedia.mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'));
+    const { start } = liveStubs();
+    start.mockResolvedValueOnce({ ok: false, streamId: 'demo', reason: 'permission_denied' });
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
@@ -214,7 +208,7 @@ describe('视频动捕', () => {
     ]);
     const pushFrame = vi.spyOn(bridge.mocap, 'pushFrame').mockResolvedValue({
       ok: true,
-      streamId: 'live-1',
+      streamId: 'live-1', preview: 'AAAA', dt: .04,
       detected: true,
       detectedFace: true,
       hasHands: true,
@@ -224,30 +218,16 @@ describe('视频动捕', () => {
       timingMs: { analyze: 34, retarget: 2.2, total: 36.5 },
     });
     const stopLive = vi.spyOn(bridge.mocap, 'stopLive').mockResolvedValue({ ok: true, streamId: 'live-1' });
-    const trackStop = vi.fn();
-    const fakeStream = {
-      getTracks: () => [{ stop: trackStop }],
-      getVideoTracks: () => [{ stop: trackStop, addEventListener: vi.fn() }],
-    } as unknown as MediaStream;
-    const getUserMedia = vi.fn().mockResolvedValue(fakeStream);
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: { getUserMedia },
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage: vi.fn(),
-    } as unknown as CanvasRenderingContext2D);
-    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['AAAA'], { type: 'image/jpeg' })));
-
+    const start = vi.spyOn(bridge.mocap, 'startLive');
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     expect(listSources).toHaveBeenCalled();
 
     await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({sourceId: 'window:77:0'}));
     await waitFor(() => expect(pushFrame).toHaveBeenCalled());
     expect(pushFrame.mock.calls[0]?.[0]).toMatchObject({
-      imageBase64: 'QUFBQQ==',
+      streamId: start.mock.calls[0]![0].streamId,
       includeHands: true,
       includeFace: true,
       animeStyle: true,
@@ -258,12 +238,12 @@ describe('视频动捕', () => {
 
     await click(screen.getByRole('button', { name: /停止跟跳/ }));
     await waitFor(() => expect(stopLive).toHaveBeenCalled());
-    expect(trackStop).toHaveBeenCalled();
+    expect(stopLive).toHaveBeenCalledWith({ streamId: start.mock.calls[0]![0].streamId });
   });
 
   it('turns 开始实时跟跳 off with the reason when the renderer takes no live poses, and keeps it on while that is not known', async () => {
     mocapService('url');
-    const { getUserMedia } = liveStubs();
+    liveStubs();
     const details = await bridge.avatar.details();
     vi.spyOn(bridge.avatar, 'details').mockResolvedValue({ ...details, livePose: false });
     const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
@@ -272,195 +252,58 @@ describe('视频动捕', () => {
     await waitFor(() => expect(start.getAttribute('aria-disabled')).toBe('true'));
     expect(start.getAttribute('title')).toBe('当前渲染器不支持实时跟跳');
     await click(start);
-    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(bridge.mocap.startLive).not.toHaveBeenCalled();
     view.unmount();
 
     vi.spyOn(bridge.avatar, 'details').mockResolvedValue({ ...details, livePose: null });
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(bridge.mocap.startLive).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps 开始实时跟跳 off while the capture is asked for, and stops a stream that comes back after the follow ended', async () => {
+  it('keeps a single request in flight and ignores a late result after hiding', async () => {
     mocapService('url');
-    const { streams, getUserMedia } = liveStubs();
-    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('button', { name: 'Bilibili Dance' });
-    const start = screen.getByRole('button', { name: /开始实时跟跳/ });
-    await click(start);
-    await click(start);
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
-    expect(start.getAttribute('aria-busy')).toBe('true');
-    view.rerender(<MocapTry character="si" toast={toast} hidden={false} />);
-    await act(async () => streams[0]!.resolve());
-    expect(streams[0]!.stop).toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: /停止跟跳/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /开始实时跟跳/ }).getAttribute('aria-busy')).toBeNull();
-  });
-
-  it('tells the shell of a follow before it asks for the capture, and ends it there when the start is cancelled or fails', async () => {
-    mocapService('url');
-    const { getUserMedia } = liveStubs();
-    const startLive = vi.spyOn(bridge.mocap, 'startLive');
-    const stopLive = vi.mocked(bridge.mocap.stopLive);
+    const { pushFrame, stopLive } = liveStubs();
+    const pending = deferred<Awaited<ReturnType<typeof bridge.mocap.pushFrame>>>();
+    pushFrame.mockReturnValueOnce(pending.promise);
     const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
     await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    expect(startLive).toHaveBeenCalledTimes(1);
-    expect(startLive.mock.invocationCallOrder[0]).toBeLessThan(getUserMedia.mock.invocationCallOrder[0]!);
-    const first = startLive.mock.calls[0]![0].streamId;
-    view.rerender(<MocapTry character="si" toast={toast} hidden={false} />);
-    expect(stopLive).toHaveBeenCalledWith({ streamId: first });
-
-    getUserMedia.mockRejectedValueOnce(new Error('NotAllowedError'));
-    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    expect(startLive).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(stopLive).toHaveBeenCalledWith({ streamId: startLive.mock.calls[1]![0].streamId }));
-  });
-
-  it('a pump of a stopped follow sends nothing more after 停止 then 开始', async () => {
-    mocapService('url');
-    const { streams, frames, pushes, pushFrame } = liveStubs();
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('button', { name: 'Bilibili Dance' });
-    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    await act(async () => streams[0]!.resolve());
-    await act(async () => frames.splice(0).forEach((f) => f()));
     await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(1));
-    await click(screen.getByRole('button', { name: /停止跟跳/ }));
-    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    await act(async () => streams[1]!.resolve());
-    await act(async () => frames.splice(0).forEach((f) => f()));
-    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(2));
-    expect(pushFrame.mock.calls[1]![0].streamId).not.toBe(pushFrame.mock.calls[0]![0].streamId);
-    // The stopped follow's answer comes back while the new one waits for its own.
-    await act(async () => pushes[0]!());
-    await act(async () => new Promise((r) => setTimeout(r, 40)));
-    await act(async () => frames.splice(0).forEach((f) => f()));
-    expect(pushFrame).toHaveBeenCalledTimes(2);
-  });
-
-  it('takes the newest browser frame immediately after a slow pose and discards the intervening frames', async () => {
-    mocapService('url');
-    const { streams, frames, pushes, pushFrame } = liveStubs();
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('button', { name: 'Bilibili Dance' });
-    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    await act(async () => streams[0]!.resolve());
-    const tick = async () => act(async () => frames.splice(0).forEach((f) => f()));
-    clock.t = 100;
-    await tick();
-    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(1));
-    for (const at of [140, 180, 220]) {
-      clock.t = at;
-      await tick();
-    }
-    expect(pushFrame).toHaveBeenCalledTimes(1);
-    await act(async () => pushes[0]!());
-    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(2));
-    expect(pushFrame.mock.calls[1]![0].dt).toBeCloseTo(.12);
-    await act(async () => pushes[1]!());
-    expect(pushFrame).toHaveBeenCalledTimes(2);
-  });
-
-  it('sends a frame only once the video has a new one, and counts FPS from one send to the next', async () => {
-    mocapService('url');
-    clock.t = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => clock.t);
-    const { streams, frames, pushFrame } = liveStubs({ encodeMs: 40, rpcMs: 10 });
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('button', { name: 'Bilibili Dance' });
-    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    await act(async () => streams[0]!.resolve());
-    await act(async () => frames.splice(0).forEach((f) => f()));
-    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(1));
-    await act(async () => new Promise((r) => setTimeout(r, 40)));
-    expect(pushFrame).toHaveBeenCalledTimes(1);
-    await act(async () => frames.splice(0).forEach((f) => f()));
-    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(2));
-    const status = await screen.findByRole('status', { name: '实时动捕状态' });
-    // Encoding takes 40 ms and the answer 10 ms: sends are 50 ms apart.
-    await waitFor(() => expect(status.textContent).toContain('20.0 FPS'));
-  });
-
-  it('keeps the capture surface across equal frames and resizes when the video changes', async () => {
-    mocapService('url');
-    const { streams, frames, pushFrame } = liveStubs({ rpcMs: 1 });
-    const writeWidth = vi.spyOn(HTMLCanvasElement.prototype, 'width', 'set');
-    const writeHeight = vi.spyOn(HTMLCanvasElement.prototype, 'height', 'set');
-    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('button', { name: 'Bilibili Dance' });
-    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    await act(async () => streams[0]!.resolve());
-    const video = view.container.querySelector('video')!;
-    const frame = async (width: number, height: number) => {
-      Object.defineProperty(video, 'videoWidth', { value: width, configurable: true });
-      Object.defineProperty(video, 'videoHeight', { value: height, configurable: true });
-      const next = pushFrame.mock.calls.length + 1;
-      await act(async () => frames.splice(0).forEach((f) => f()));
-      await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(next));
-    };
-    await frame(480, 270);
-    writeWidth.mockClear();
-    writeHeight.mockClear();
-    await frame(480, 270);
-    expect(writeWidth).not.toHaveBeenCalled();
-    expect(writeHeight).not.toHaveBeenCalled();
-    await frame(1024, 768);
-    expect(writeWidth).toHaveBeenLastCalledWith(512);
-    expect(writeHeight).toHaveBeenLastCalledWith(384);
-    expect(pushFrame).toHaveBeenCalledTimes(3);
-  });
-
-  it('shows no stats row once the follow stopped by hiding the tab', async () => {
-    mocapService('url');
-    const { streams, frames, pushFrame } = liveStubs({ rpcMs: 1 });
-    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('button', { name: 'Bilibili Dance' });
-    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    await act(async () => streams[0]!.resolve());
-    await act(async () => frames.splice(0).forEach((f) => f()));
-    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(1));
-    await screen.findByRole('status', { name: '实时动捕状态' });
+    const streamId = pushFrame.mock.calls[0]![0].streamId;
     view.rerender(<MocapTry character="voice_a" toast={toast} hidden />);
+    expect(stopLive).toHaveBeenCalledWith({ streamId });
+    await act(async () => pending.resolve({ ok: false, reason: 'timeout', streamId }));
     view.rerender(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('button', { name: /开始实时跟跳/ });
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('status', { name: '实时动捕状态' })).toBeNull();
+    expect(pushFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases a source whose start is outstanding when the character changes', async () => {
+    mocapService('url');
+    const { start, pushFrame, stopLive } = liveStubs();
+    const opening = deferred<{ok: boolean; streamId: string}>();
+    start.mockReturnValueOnce(opening.promise);
+    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    const streamId = start.mock.calls[0]![0].streamId;
+    view.rerender(<MocapTry character="si" toast={toast} hidden={false} />);
+    await act(async () => opening.resolve({ ok: true, streamId }));
+    expect(stopLive).toHaveBeenCalledWith({ streamId });
+    expect(pushFrame).not.toHaveBeenCalled();
   });
 });
 
-/** The time performance.now answers where a test stubs it; the stubs below move it on either way. */
-const clock = { t: 0 };
-
-/** getUserMedia holding one stream per call, a pushFrame that answers after `rpcMs` (or waits in `pushes` without it), and the
- *  video's frame callbacks held in `frames` until run. */
-function liveStubs(opts: { encodeMs?: number; rpcMs?: number } = {}) {
+function liveStubs() {
   vi.spyOn(bridge.mocap, 'listSources').mockResolvedValue([{ id: 'window:77:0', name: 'Bilibili Dance', kind: 'window', thumbnailDataUrl: '' }]);
-  const ok = { ok: true as const, streamId: 'x', detected: true, detectedFace: true, hasHands: true, hasFace: true, faceControls: 20, delivered: true, timingMs: { analyze: 4, retarget: 1, total: 5 } };
-  const pushes: Array<() => void> = [];
-  const pushFrame = vi.spyOn(bridge.mocap, 'pushFrame').mockImplementation(async () => {
-    if (opts.rpcMs === undefined) await new Promise<void>((r) => pushes.push(r));
-    else clock.t += opts.rpcMs;
-    return ok;
-  });
-  vi.spyOn(bridge.mocap, 'stopLive').mockResolvedValue({ ok: true, streamId: 'x' });
-  const streams: Array<{ resolve: () => void; stop: ReturnType<typeof vi.fn> }> = [];
-  const getUserMedia = vi.fn(
-    () =>
-      new Promise<MediaStream>((resolve) => {
-        const stop = vi.fn();
-        const stream = { getTracks: () => [{ stop }], getVideoTracks: () => [{ stop, addEventListener: vi.fn() }] } as unknown as MediaStream;
-        streams.push({ resolve: () => resolve(stream), stop });
-      }),
-  );
-  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
-  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => {
-    clock.t += opts.encodeMs ?? 0;
-    done(new Blob(['AAAA'], { type: 'image/jpeg' }));
-  });
-  const frames: Array<() => void> = [];
-  frameCallback((cb) => frames.push(() => cb(clock.t, {} as VideoFrameCallbackMetadata)));
-  return { streams, frames, pushes, pushFrame, getUserMedia };
+  return { start: vi.spyOn(bridge.mocap, 'startLive'), stopLive: vi.spyOn(bridge.mocap, 'stopLive'), pushFrame: vi.spyOn(bridge.mocap, 'pushFrame') };
+}
+
+function deferred<T>() {
+  let resolve!: (result: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
 }

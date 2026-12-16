@@ -487,14 +487,12 @@
     "permissions": [
       "screenRecording"
     ],
-    "asks_permissions": [],
+    "asks_permissions": ["microphone"],
     "required_services": [],
-    "requires": [
-      "screen_reading"
-    ],
+    "requires": [],
     "cost": "model_high",
     "outbound": [
-      "shot"
+      "collaboration"
     ],
     "agentd": {
       "routes": [

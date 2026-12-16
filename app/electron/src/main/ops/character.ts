@@ -1139,29 +1139,29 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return ctx.mocapLive.listSources();
     },
     'mocap.pushFrame': async ([opts]) => {
-      if (!isObject(opts) || typeof opts.imageBase64 !== 'string' || !opts.imageBase64 || opts.imageBase64.length > 3_000_000) {
-        throw new BridgeFailure('invalid_args', '{imageBase64: string, streamId?, dt?, includeHands?, includeFace?, animeStyle?}');
+      if (!isObject(opts) || typeof opts.streamId !== 'string' || !opts.streamId || opts.streamId.length > 64) {
+        throw new BridgeFailure('invalid_args', '{streamId: string, includeHands?, includeFace?, animeStyle?}');
       }
-      const streamId = opts.streamId === undefined ? 'live-1' : String(opts.streamId);
-      if (opts.streamId !== undefined && (typeof opts.streamId !== 'string' || !streamId || streamId.length > 64)) {
-        throw new BridgeFailure('invalid_args', 'streamId: non-empty string (<= 64)');
-      }
-      if (opts.dt !== undefined && (typeof opts.dt !== 'number' || !Number.isFinite(opts.dt) || opts.dt < 0.005 || opts.dt > 0.5)) {
-        throw new BridgeFailure('invalid_args', 'dt: 0.005..0.5');
-      }
+      const streamId = opts.streamId;
       for (const flag of ['includeHands', 'includeFace', 'animeStyle'] as const) {
         if (opts[flag] !== undefined && typeof opts[flag] !== 'boolean') {
           throw new BridgeFailure('invalid_args', `${flag}: boolean`);
         }
       }
       if (!ctx.agentd) return { ok: false, streamId, reason: 'offline' };
-      const payload: Record<string, unknown> = { jpeg_b64: opts.imageBase64, stream_id: streamId };
-      if (opts.dt !== undefined) payload.dt = opts.dt;
+      if (!ctx.mocapLive) return { ok: false, streamId, reason: 'capture_unavailable' };
+      const frame = liveFrame = { streamId };
+      let picture;
+      try {
+        picture = await ctx.mocapLive.frame(streamId);
+      } catch {
+        return { ok: false, streamId, reason: 'capture_unavailable' };
+      }
+      if (frame !== liveFrame) return { ok: false, streamId, reason: 'stream_ended' };
+      const payload: Record<string, unknown> = { jpeg_b64: picture.data, stream_id: streamId, dt: picture.dt };
       if (opts.includeHands !== undefined) payload.include_hands = opts.includeHands;
       if (opts.includeFace !== undefined) payload.include_face = opts.includeFace;
       if (opts.animeStyle !== undefined) payload.anime_style = opts.animeStyle;
-      ctx.mocapLive?.setActive(true);
-      const frame = liveFrame = { streamId };
       let reply: { status: number; body: Record<string, unknown> | null };
       try {
         reply = await ctx.agentd.json('POST', '/mocap/live/frame', payload);
@@ -1176,6 +1176,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return {
           ok: true,
           streamId,
+          preview: picture.data,
+          dt: picture.dt,
           detected: body.detected_person === true || body.detected === true,
           detectedFace: body.detected_face === true,
           hasHands: body.has_hands === true,
@@ -1196,12 +1198,24 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return { ok: false, streamId, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
     },
     'mocap.startLive': async ([opts]) => {
-      if (!isObject(opts) || typeof opts.streamId !== 'string' || !opts.streamId || opts.streamId.length > 64) {
-        throw new BridgeFailure('invalid_args', '{streamId: non-empty string (<= 64)}');
+      if (!isObject(opts) || typeof opts.streamId !== 'string' || !opts.streamId || opts.streamId.length > 64
+        || typeof opts.sourceId !== 'string' || !opts.sourceId) {
+        throw new BridgeFailure('invalid_args', '{streamId, sourceId}');
       }
-      liveFrame = { streamId: opts.streamId };
-      ctx.mocapLive?.setActive(true);
-      return { ok: true, streamId: opts.streamId };
+      if (!ctx.mocapLive) throw new BridgeFailure('not_implemented', 'mocap.startLive');
+      const ticket = liveFrame = { streamId: opts.streamId };
+      ctx.mocapLive.setActive(true);
+      try {
+        await ctx.mocapLive.start(opts.streamId, opts.sourceId);
+        return { ok: true, streamId: opts.streamId };
+      } catch (e) {
+        if (liveFrame === ticket) {
+          liveFrame = null;
+          ctx.mocapLive.setActive(false);
+        }
+        return { ok: false, streamId: opts.streamId, reason: e instanceof Error && e.message === 'permission_denied'
+          ? 'permission_denied' : 'capture_unavailable' };
+      }
     },
     'mocap.stopLive': async (args) => {
       const opts = args[0];
@@ -1212,6 +1226,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (opts?.streamId !== undefined && (typeof opts.streamId !== 'string' || !streamId || streamId.length > 64)) {
         throw new BridgeFailure('invalid_args', 'streamId: non-empty string (<= 64)');
       }
+      ctx.mocapLive?.stop(streamId);
       if (!liveFrame || liveFrame.streamId === streamId) {
         liveFrame = null;
         ctx.mocapLive?.sendLivePose({ active: false });

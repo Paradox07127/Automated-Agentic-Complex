@@ -1,6 +1,6 @@
-// The live screen session's pictures over the platform helper: while agentd runs with the screen_live plug-in on and its
-// live session is on, one `stream.start` follows the user's front window, and each `stream.frame` goes to
-// `POST /live/frame`. Frames stay in memory only; logs carry window ids and reasons, never titles or pictures.
+// User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
+// sharing a single front window uses the helper's isolated per-window stream.
+import type { FrameHub, DesktopFrame } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, decodeRect, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { readGate } from '../../common/capture-rules.ts';
@@ -8,6 +8,10 @@ import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 
 export interface LiveStreamPorts {
+  frames?: Pick<FrameHub, 'share'>;
+  panel?(id: string | null, desktop: boolean): void;
+  panelFocused?(): boolean;
+  notice?(code: string): void;
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   agentd: Pick<AgentdApi, 'json'>;
   /** Subscribes to agentd's `/feed` events and to its reloads after a gap or reset; returns the unsubscribe. */
@@ -47,6 +51,10 @@ export class LiveStream {
   private active = false;
   /** agentd's live session is on. */
   private on = false;
+  private desktop = false;
+  private fps = 30;
+  private release: (() => void) | null = null;
+  private failed = false;
   private helperUp = false;
   private frameSide: number | null = null;
   private sample: AttentionSample | null = null;
@@ -85,6 +93,8 @@ export class LiveStream {
     this.unsubscribe = null;
     this.states += 1;
     this.on = false;
+    this.ports.panel?.(null, false);
+    this.stopDesktop();
     this.sessionId = null;
     this.sample = null;
     this.sync();
@@ -93,6 +103,7 @@ export class LiveStream {
   /** The helper said hello (true) or went (false); a new helper runs no stream, and one that went took its stream along. */
   helper(running: boolean): void {
     this.helperUp = running;
+    if (!running) this.stopDesktop();
     this.forget();
     if (this.active) this.sync();
   }
@@ -100,7 +111,8 @@ export class LiveStream {
   /** Each AttentionSampler sample (`onSample`). */
   sampled(sample: AttentionSample): void {
     if (!this.active) return;
-    this.sample = sample;
+    const typing = !this.desktop && this.ports.panelFocused?.() && this.sample?.front && this.target;
+    this.sample = typing ? { ...sample, front: this.sample!.front, frontIncognito: this.sample!.frontIncognito } : sample;
     this.sync();
   }
 
@@ -120,6 +132,13 @@ export class LiveStream {
   }
 
   private feed(e: { event: string; data: string }): void {
+    if (e.event === 'live.notice') {
+      try {
+        const { session_id, code } = JSON.parse(e.data);
+        if (this.sessionId === session_id) this.ports.notice?.(code);
+      } catch { /* A bad notice is not a change of scope. */ }
+      return;
+    }
     if (e.event !== 'live') return;
     this.states += 1;
     let state: unknown;
@@ -141,8 +160,15 @@ export class LiveStream {
   /** `/live/state`'s answer or a feed `live` event's data. */
   private state(s: Record<string, unknown>): void {
     const id = s.on === true && typeof s.session_id === 'string' ? s.session_id : null;
-    if (this.sessionId !== id && this.target !== null) this.stopStream();
-    this.sessionId = id;
+    if (this.sessionId !== id) {
+      if (this.target !== null) this.stopStream();
+      this.stopDesktop();
+      this.failed = false;
+      this.sessionId = id;
+      this.desktop = s.scope === 'desktop';
+      this.fps = s.fps === 60 ? 60 : 30;
+      this.ports.panel?.(id, this.desktop);
+    }
     const on = id !== null;
     if (typeof s.frame_side === 'number') this.frameSide = s.frame_side;
     if (on !== this.on) {
@@ -153,8 +179,58 @@ export class LiveStream {
     this.sync();
   }
 
+  /** Never extend consent to a monitor connected after the user began sharing. */
+  layoutChanged() {
+    if (!this.desktop || !this.on) return;
+    this.failed = true;
+    this.stopDesktop();
+    void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'end', mode: 'ask' });
+  }
+
+  private invalidateDesktop(error?: string) {
+    if (!this.active || !this.sessionId) return;
+    void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq, ...(error && { error }) });
+  }
+
+  private stopDesktop() {
+    if (!this.release) return;
+    this.release();
+    this.release = null;
+    this.holdCapture(false);
+    this.invalidateDesktop();
+  }
+
+  private async desktopFrame({ picture, screens, bounds, target }: DesktopFrame) {
+    if (!this.release || this.ports.paused()) return;
+    const r = await this.call('POST', '/live/frame', {
+      session_id: this.sessionId, seq: ++this.seq, jpeg_base64: picture.data,
+      width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
+      window: bounds, screens, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
+    });
+    if (r.status !== 200 || r.body?.taken !== true) throw new Error('capture_failed');
+  }
+
   /** Aims the stream at the front window readGate allows, or stops it. `retry`: the start after a `stream.ended`. */
   private sync(retry = false): void {
+    if (this.desktop) {
+      const s = this.sample;
+      if (!this.active || !this.on || !this.helperUp || !s || s.locked || s.asleep || s.secureInput || this.ports.paused()) {
+        this.stopDesktop();
+      } else if (!this.release && !this.failed && this.ports.frames) {
+        this.holdCapture(true);
+        this.release = this.ports.frames.share(this.fps, this.frameSide ?? 2560,
+          frame => this.desktopFrame(frame), reason => {
+            if (reason === 'view_changed') return this.invalidateDesktop();
+            this.failed = reason !== 'paused';
+            this.stopDesktop();
+            if (this.failed) {
+              this.invalidateDesktop(reason === 'permission_denied' ? reason : 'capture_failed');
+              this.ports.notice?.('capture_failed');
+            }
+          });
+      }
+      return;
+    }
     const want = this.active && this.on && this.helperUp ? this.front() : null;
     const t = this.target;
     if (want === null) {

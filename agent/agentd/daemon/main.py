@@ -416,7 +416,7 @@ def main(secret_store=None):
     light = plugins.on("light_ai")
     awareness = plugins.on("screen_awareness")
     needs_runtime = light or awareness or any(plugins.on(i) for i in (
-        "screen_reading", "daily_brief", "personal_agent", "harness_bridge"))
+        "screen_reading", "screen_live", "daily_brief", "personal_agent", "harness_bridge"))
     interaction = preset(args.interaction_preset)
     state_dir = Path(args.state_dir)
     ensure_state_dir(state_dir)

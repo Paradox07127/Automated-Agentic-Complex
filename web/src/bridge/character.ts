@@ -188,9 +188,7 @@ export interface MocapScreenSource {
 }
 
 export interface MocapLiveFrameOptions {
-  imageBase64: string;
-  streamId?: string;
-  dt?: number;
+  streamId: string;
   includeHands?: boolean;
   includeFace?: boolean;
   animeStyle?: boolean;
@@ -200,6 +198,8 @@ export type MocapLiveFrameResult =
   | {
       ok: true;
       streamId: string;
+      preview: string;
+      dt: number;
       detected: boolean;
       detectedFace: boolean;
       hasHands: boolean;
@@ -224,7 +224,7 @@ export interface MocapOps {
   /** Streams a single captured video frame through the mocap service and onto the desktop host. */
   pushFrame(options: MocapLiveFrameOptions): Promise<MocapLiveFrameResult>;
   /** Counts a live imitation as running from before its screen capture is asked for, until `stopLive` of the same stream. */
-  startLive(options: { streamId: string }): Promise<MocapLiveStopResult>;
+  startLive(options: { streamId: string; sourceId: string }): Promise<MocapLiveStopResult & { reason?: string }>;
   /** Ends the active live imitation stream and releases host pose override. */
   stopLive(options?: { streamId?: string }): Promise<MocapLiveStopResult>;
 }

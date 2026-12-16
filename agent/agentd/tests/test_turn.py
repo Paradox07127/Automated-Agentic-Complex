@@ -332,7 +332,7 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.request("GET", "/state")[1]["turn_generation"], said["generation"] + 1)
 
-    def test_what_the_user_says_goes_to_the_live_session_on_and_starts_a_turn_without_one(self):
+    def test_regular_say_and_voice_never_enter_the_collaboration_session(self):
         opened = []
         registered = patch.dict(provider.PROVIDERS, {"scripted": lambda config: opened.append(ScriptedSession(config))
                                                      or opened[-1]})
@@ -346,13 +346,13 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.server.live.start()[0], 200)
         self.addCleanup(self.server.live.stop)
-        self.assertEqual(self.say("这个按钮是干什么的"), (200, {"command": "live"}))
-        self.assertEqual(opened[0].texts, ["这个按钮是干什么的"])
-        self.assertEqual((len(accepted()), self.server._live_lines), (1, set()))
-        self.assertEqual(self.say("停下"), (200, {"command": "stop"}))
-        self.assertFalse(self.server.live.state()["on"])
-        self.assertEqual(self.say("你好")[0], 202)
-        self.assertEqual(len(accepted()), 2)
+        self.assertEqual(self.say("这个按钮是干什么的")[0], 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(self.server.say("帮我操作，打印", source="voice")[0], 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(opened[0].texts, [])
+        self.assertTrue(self.server.live.state()["on"])
+        self.assertEqual(len(accepted()), 3)
 
     def test_stop_and_deny_only_intercept_when_active_or_pending(self):
         # Idle: "stop", "quiet", "deny", "拒绝" flow to the LLM instead of being intercepted.

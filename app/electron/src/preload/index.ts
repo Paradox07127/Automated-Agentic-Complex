@@ -1,6 +1,9 @@
 // Defines `window.agenticComplex` in the page's world before its scripts run; every op goes to the main process. In the main
 // window it also draws the character page's live preview (src/main/preview/window.ts).
 import { contextBridge, ipcRenderer, sharedTexture, webUtils } from 'electron';
+import { installCollaboration } from './collaboration.ts';
+import { MEDIA_ROLE, PANEL_ROLE } from '../common/capture.ts';
+import { installCapture } from './capture.ts';
 import { MAX_SCOPE_FILES, pastedImages } from '../common/adoption.ts';
 import { applyPage, type PageAppearance } from '../common/appearance.ts';
 import type { Boot, Reply } from '../common/bridge.ts';
@@ -59,7 +62,11 @@ function installPreview(): void {
   });
 }
 
-const boot = ipcRenderer.sendSync(BRIDGE_BOOT) as Boot | null;
+const media = process.argv.includes(MEDIA_ROLE);
+if (media) installCapture();
+const panel = process.argv.includes(PANEL_ROLE);
+if (panel) installCollaboration();
+const boot = media || panel ? null : ipcRenderer.sendSync(BRIDGE_BOOT) as Boot | null;
 if (boot) {
   contextBridge.executeInMainWorld({
     func: installBridge,

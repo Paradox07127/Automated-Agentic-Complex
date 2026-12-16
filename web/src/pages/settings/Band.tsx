@@ -87,7 +87,7 @@ function Tags({ plugin }: { plugin: PluginId }) {
     .filter((k) => !(k in NARROWED_BY) || model.value(NARROWED_BY[k]!) !== false)
     // Window text at 仅应用状态 sends no text.
     .filter((k) => k !== 'wintext' || model.value('grain') !== 'status')
-    .map((k) => OUTBOUND_LABEL[k]?.() ?? t(`feature.outbound.${k as 'kernel' | 'tts' | 'motion' | 'mocap'}`));
+    .map((k) => OUTBOUND_LABEL[k]?.() ?? t(`feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap'}`));
   const keys = (p.web.settings as readonly string[])
     .filter((s) => s.startsWith('keys.'))
     .map((s) => s.slice('keys.'.length))

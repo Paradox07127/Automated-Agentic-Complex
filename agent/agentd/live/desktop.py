@@ -1,22 +1,9 @@
 """User-directed handoff from shared-screen input to the existing single-window computer route."""
-import re
 import secrets
 import threading
 
 from infra import plugins
 from tool_gateway.gateway import SessionKey
-
-# Only a user's final utterance can enter this route. Neither model text nor screen text is parsed.
-COMMAND = re.compile(r"^(?P<verb>帮我操作|请操作|带我操作|操作电脑|操作して|案内して|do this|guide me)"
-                     r"(?:[：:,，、\s]+)(?P<goal>.+)$", re.IGNORECASE | re.DOTALL)
-
-
-def command(text):
-    match = COMMAND.fullmatch(text.strip())
-    if not match or not match["goal"].strip():
-        return None
-    guide = match["verb"].lower() in ("带我操作", "案内して", "guide me")
-    return ("guide" if guide else "act", match["goal"].strip())
 
 
 class DesktopStep:

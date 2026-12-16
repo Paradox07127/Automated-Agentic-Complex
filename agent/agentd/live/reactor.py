@@ -74,9 +74,30 @@ class Reactor:
             LOG.info("live mark dropped: outside the window")
             return False
         start = {"x": mark.start["x"] * sx, "y": mark.start["y"] * sy} if mark.shape == "arrow" else None
-        target = {k: frame[k] for k in ("window_id", "pid", "bounds")} \
-            if mark.shape == "box" and mark.id == "target" else None
-        self._guide.mark(self, mark.id, mark.shape, frame["window_id"],
+        window_id = frame["window_id"]
+        bounds = frame["bounds"]
+        if frame.get("screens"):
+            # Desktop pictures and marks share the same top-left coordinate space (including negative origins).
+            left, right = left + bounds["x"], right + bounds["x"]
+            top, bottom = top + bounds["y"], bottom + bounds["y"]
+            inside = lambda b: b["x"] <= left < right <= b["x"] + b["width"] and \
+                b["y"] <= top < bottom <= b["y"] + b["height"]
+            if not any(inside(screen) for screen in frame["screens"]):
+                return False
+            focus = frame.get("focus")
+            origin = bounds
+            if focus and inside(focus):
+                bounds = focus
+                left, right = left - focus["x"], right - focus["x"]
+                top, bottom = top - focus["y"], bottom - focus["y"]
+            else:
+                window_id = None
+            if start:
+                for k in ("x", "y"):
+                    start[k] += origin[k] - (bounds[k] if window_id else 0)
+        target = {"window_id": window_id, "pid": frame["pid"], "bounds": bounds} \
+            if window_id and mark.shape == "box" and mark.id == "target" else None
+        self._guide.mark(self, mark.id, mark.shape, window_id,
                          {"x": left, "y": top, "width": right - left, "height": bottom - top}, mark.text, start,
                          closed=lambda: self._dismissed(mark.id), target=target)
         return True

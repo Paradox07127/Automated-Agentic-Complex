@@ -65,7 +65,7 @@ const options = async (select: string) => {
 const pi = (over: Partial<WireRuntimePublic> = {}): Loaded => ({ ...d, runtime: { ...d.runtime, backend: 'pi', runtime_source: 'bundled', ...over } });
 const compatible = (base_url: string): WireModelSettings => ({ ...d.models, provider: 'compatible', backends: { ...d.models.backends, compatible: { ...d.models.backends.compatible, base_url } } });
 
-describe('屏幕实时共看', () => {
+describe('实时桌面协作', () => {
   beforeEach(() => { d.models = structuredClone(d.models); });
 
   it('saves the OpenAI key through model settings without changing the selected service', async () => {
@@ -83,7 +83,7 @@ describe('屏幕实时共看', () => {
     render(<Harness d={d}><LiveScreen /></Harness>);
     await settle();
     expect(screen.queryByLabelText('OpenAI API Key', { selector: 'input' })).toBeNull();
-    expect(isDisabled(screen.getByRole('button', { name: '开始共看' }))).toBe(true);
+    expect(isDisabled(screen.getByRole('button', { name: '开始协作' }))).toBe(true);
   });
 
   it('starts only on request and can stop while waiting for a window', async () => {
@@ -97,9 +97,10 @@ describe('屏幕实时共看', () => {
     render(<Harness d={d}><LiveScreen /></Harness>);
     await settle();
     expect(on).toBe(false);
-    await click(screen.getByRole('button', { name: '开始共看' }));
+    await click(screen.getByRole('button', { name: '开始协作' }));
     expect(on).toBe(true);
-    await click(screen.getByRole('button', { name: '停止共看' }));
+    expect(sent('POST', '/live/start')).toEqual({ scope: 'desktop', fps: 30 });
+    await click(screen.getByRole('button', { name: '结束协作' }));
     expect(on).toBe(false);
   });
 });

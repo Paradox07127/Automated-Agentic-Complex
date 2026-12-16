@@ -1296,9 +1296,7 @@
     "surface": "main",
     "args": [
       {
-        "imageBase64": "AAAA",
         "streamId": "live-1",
-        "dt": 0.04,
         "includeHands": true,
         "includeFace": true,
         "animeStyle": true
@@ -1307,6 +1305,8 @@
     "value": {
       "ok": true,
       "streamId": "live-1",
+      "preview": "AAAA",
+      "dt": 0.04,
       "detected": true,
       "detectedFace": true,
       "hasHands": true,
@@ -1325,6 +1325,7 @@
     "surface": "main",
     "args": [
       {
+        "sourceId": "screen:1:0",
         "streamId": "live-1"
       }
     ],

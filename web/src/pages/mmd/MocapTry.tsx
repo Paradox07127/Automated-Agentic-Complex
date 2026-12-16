@@ -71,9 +71,6 @@ function mocapReason(reason: string): string {
 
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
 
-/** A refused screen capture is the system's permission; any other capture error is the capture's. */
-const captureReason = (e: unknown) => ((e as { name?: string } | null)?.name === 'NotAllowedError' ? 'permission_denied' : 'capture_unavailable');
-
 /** A failed call's toast: `key` is the whole sentence, the renderer's answer its reason. */
 const failed = (key: 'pickFailed' | 'playFailed', toast: Toast) => (e: unknown) => {
   const code = (e as { code?: string } | null)?.code;
@@ -103,16 +100,13 @@ export function MocapTry(p: MocapTryProps) {
   const [livePose, setLivePose] = useState<boolean | null>(null);
   const live = useRef(true);
   const asked = useRef(0);
-  const streamRef = useRef<MediaStream | null>(null);
+  const [preview, setPreview] = useState('');
   const liveActiveRef = useRef(false);
   const streamIdRef = useRef('live-1');
   // The shell was told of the follow in streamIdRef and not yet of its end.
   const hostStartedRef = useRef(false);
   // One per live follow: a stream or pump of an ended one stops instead of running beside the next.
   const session = useRef(0);
-  const stopFrames = useRef<(() => void) | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const liveOptsRef = useRef({ includeHands: true, includeFace: true, animeStyle: true });
   liveOptsRef.current = { includeHands, includeFace, animeStyle };
   const enabled = usePlugins().motion_capture;
@@ -122,16 +116,8 @@ export function MocapTry(p: MocapTryProps) {
     hostStartedRef.current = false;
     liveActiveRef.current = false;
     session.current += 1;
-    stopFrames.current?.();
-    stopFrames.current = null;
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) track.stop();
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
     if (live.current) {
+      setPreview('');
       setLiveActive(false);
       setStarting(false);
       setLiveStats(null);
@@ -213,8 +199,7 @@ export function MocapTry(p: MocapTryProps) {
     const mine = () => live.current && s === session.current;
     setLiveError(null);
     setLiveStats(null);
-    const md = navigator.mediaDevices;
-    if (!md) {
+    if (!selectedSourceId) {
       setLiveError(mocapReason('capture_unavailable'));
       return;
     }
@@ -222,157 +207,45 @@ export function MocapTry(p: MocapTryProps) {
     const streamId = `live-${Date.now().toString(36)}-${s}`;
     streamIdRef.current = streamId;
     hostStartedRef.current = true;
-    // Told before the capture is asked for, so the shell closes rather than hides a main window whose capture is still starting.
-    void getBridge().mocap.startLive({ streamId }).catch(() => {});
-    let stream: MediaStream;
     try {
-      if (selectedSourceId && md.getUserMedia) {
-        const constraints = {
-          audio: false,
-          video: {
-            mandatory: {
-              chromeMediaSource: 'desktop',
-              chromeMediaSourceId: selectedSourceId,
-              maxWidth: 640,
-              maxHeight: 480,
-              maxFrameRate: 24,
-            },
-          },
-        } as unknown as MediaStreamConstraints;
-        stream = await md.getUserMedia(constraints);
-      } else if (md.getDisplayMedia) {
-        stream = await md.getDisplayMedia({ video: true, audio: false });
-      } else {
-        setLiveError(mocapReason('capture_unavailable'));
-        stopLiveStream(true);
-        return;
+      const opened = await getBridge().mocap.startLive({ streamId, sourceId: selectedSourceId });
+      if (!mine()) return;
+      if (!opened.ok) {
+        setLiveError(mocapReason(opened.reason ?? 'capture_unavailable'));
+        return stopLiveStream();
+      }
+      liveActiveRef.current = true;
+      setLiveActive(true);
+      setStarting(false);
+      // A consumer pulls the latest frame only when its last inference returned.
+      while (mine()) {
+        const start = performance.now();
+        const result = await getBridge().mocap.pushFrame({ streamId, ...liveOptsRef.current });
+        if (!mine()) return;
+        if (!result.ok) {
+          if (result.reason === 'no_service') setOff(true);
+          setLiveError(mocapReason(result.reason));
+          return stopLiveStream();
+        }
+        if (result.preview) setPreview('data:image/jpeg;base64,' + result.preview);
+        setLiveStats({
+          fps: Math.round(10 / result.dt) / 10,
+          totalMs: Math.max(1, performance.now() - start),
+          analyzeMs: Number(result.timingMs.analyze ?? 0),
+          retargetMs: Number(result.timingMs.retarget ?? 0),
+          detected: result.detected,
+          detectedFace: result.detectedFace,
+          faceControls: result.faceControls,
+          delivered: result.delivered,
+        });
+        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
       }
     } catch (e) {
       if (mine()) {
-        setLiveError(mocapReason(captureReason(e)));
-        stopLiveStream(true);
+        setLiveError(mocapReason(codeOf(e) || 'capture_unavailable'));
+        stopLiveStream();
       }
-      return;
-    } finally {
-      if (mine()) setStarting(false);
     }
-    if (!mine()) {
-      for (const t of stream.getTracks()) t.stop();
-      return;
-    }
-    streamRef.current = stream;
-    liveActiveRef.current = true;
-    setLiveActive(true);
-    for (const track of stream.getVideoTracks()) {
-      track.addEventListener('ended', () => mine() && stopLiveStream(true), { once: true });
-    }
-    const videoEl = videoRef.current;
-    if (videoEl) {
-      videoEl.srcObject = stream;
-      await Promise.resolve(videoEl.play?.()).catch(() => {});
-    }
-
-    if (!videoEl || !mine()) {
-      if (mine()) stopLiveStream();
-      return;
-    }
-    // Keep one inference in flight. While it runs retain only the latest presentation time:
-    // draw from the live video on demand, never enqueue or encode intermediate pixels.
-    let prevMs: number | null = null;
-    let queued: number | null = null;
-    let busy = false;
-    let callback = 0;
-    const presented: VideoFrameRequestCallback = (at) => {
-      if (!mine()) return;
-      callback = videoEl.requestVideoFrameCallback(presented);
-      queued = at;
-      if (!busy) void drain();
-    };
-    const drain = async () => {
-      busy = true;
-      try {
-        while (mine() && queued !== null) {
-          const capture = queued;
-          queued = null;
-          await pumpFrame(capture);
-        }
-      } catch {
-        if (mine()) {
-          setLiveError(mocapReason('capture_unavailable'));
-          stopLiveStream();
-        }
-      } finally {
-        busy = false;
-      }
-    };
-    const pumpFrame = async (capturedAt: number) => {
-      const vid = videoRef.current;
-      const canvas = (canvasRef.current ??= document.createElement('canvas'));
-      const vw = vid && vid.videoWidth > 0 ? vid.videoWidth : 480;
-      const vh = vid && vid.videoHeight > 0 ? vid.videoHeight : 270;
-      const scale = Math.min(1, 512 / Math.max(vw, vh));
-      // Assigning even the same dimensions clears the backing store on every captured frame.
-      const width = Math.max(2, Math.round(vw * scale));
-      const height = Math.max(2, Math.round(vh * scale));
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      const ctx2d = canvas.getContext('2d');
-      if (!ctx2d || !vid) throw new Error('capture_unavailable');
-      ctx2d.drawImage(vid, 0, 0, width, height);
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        canvas.toBlob((blob) => {
-          if (!blob) return reject(new Error('capture_unavailable'));
-          const reader = new FileReader();
-          reader.onerror = () => reject(reader.error);
-          reader.onload = () => resolve(String(reader.result));
-          reader.readAsDataURL(blob);
-        }, 'image/jpeg', 0.72);
-      });
-      if (!mine()) return;
-      const comma = dataUrl.indexOf(',');
-      const imageBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
-      const gapMs = prevMs === null ? 1000 / 24 : capturedAt - prevMs;
-      const dt = Math.min(0.25, Math.max(0.016, gapMs / 1000));
-      prevMs = capturedAt;
-      if (!imageBase64) throw new Error('capture_unavailable');
-      try {
-        const opts = liveOptsRef.current;
-        const r = await getBridge().mocap.pushFrame({
-          imageBase64,
-          streamId,
-          dt,
-          includeHands: opts.includeHands,
-          includeFace: opts.includeFace,
-          animeStyle: opts.animeStyle,
-        });
-        if (!mine()) return;
-        if (!r.ok) {
-          if (r.reason === 'no_service') setOff(true);
-          setLiveError(mocapReason(r.reason));
-          stopLiveStream(true);
-          return;
-        }
-        const frameMs = Math.max(1, performance.now() - capturedAt);
-        setLiveStats({
-          fps: Math.round((1000 / Math.max(1, gapMs)) * 10) / 10,
-          totalMs: frameMs,
-          analyzeMs: Number(r.timingMs.analyze ?? 0),
-          retargetMs: Number(r.timingMs.retarget ?? 0),
-          detected: r.detected,
-          detectedFace: r.detectedFace,
-          faceControls: r.faceControls,
-          delivered: r.delivered,
-        });
-      } catch (e) {
-        if (mine()) {
-          setLiveError(mocapReason(codeOf(e)));
-          stopLiveStream(true);
-        }
-        return;
-      }
-    };
-    stopFrames.current = () => videoEl.cancelVideoFrameCallback?.(callback);
-    callback = videoEl.requestVideoFrameCallback(presented);
   };
 
   const pickVideo = () => {
@@ -540,7 +413,7 @@ export function MocapTry(p: MocapTryProps) {
 
       {!file ? (
         <>
-          <video ref={videoRef} className={styles.preview} hidden={!liveActive} muted playsInline aria-label={t('mocap.previewAria')} />
+          {liveActive && preview && <img src={preview} className={styles.preview} alt={t('mocap.previewAria')} />}
           <div className={styles.keys}>
             {liveActive ? (
               <WhiteCapsule label={t('mocap.stopLive')} icon="stop" size="lg" onClick={() => stopLiveStream(true)} />

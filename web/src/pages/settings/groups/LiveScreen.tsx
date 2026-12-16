@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../../bridge/agentd';
 import { usePlugins } from '../../../shell/plugins';
+import { GameSeg } from '../../../ui/game';
 import { Btn, SRow } from '../../../ui';
 import { liveStart, liveState, liveStop } from '../api';
 import { useSettings } from '../ctx';
@@ -11,7 +12,9 @@ export function LiveScreen() {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, ro, models } = useSettings();
   const running = usePlugins();
-  const enabled = !agentdOff && running.screen_live && running.screen_reading;
+  const enabled = !agentdOff && running.screen_live;
+  const [scope, setScope] = useState<'desktop' | 'window'>('desktop');
+  const [fps, setFps] = useState('30');
   const official = models?.backends.openai.base_url?.replace(/\/+$/, '') === 'https://api.openai.com/v1';
   const saved = official && models?.backends.openai.has_key === true;
   const [phase, setPhase] = useState<'idle' | 'starting' | 'watching' | 'stopping' | 'waiting'>('idle');
@@ -32,7 +35,11 @@ export function LiveScreen() {
         const s = await liveState();
         if (!alive || at !== generation.current || phase === 'starting' || phase === 'stopping') return;
         setPhase(s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
-        if (s.on) setError(s.capture_error ?? '');
+        if (s.on) {
+          if (s.scope) setScope(s.scope);
+          if (s.fps) setFps(String(s.fps));
+          setError(s.capture_error ?? '');
+        }
         else if (s.ended && s.ended !== 'stopped') setError(s.ended);
       } catch {
         if (alive && at === generation.current) setError('connection_failed');
@@ -53,7 +60,7 @@ export function LiveScreen() {
     setPhase(active ? 'stopping' : 'starting');
     try {
       if (active) await liveStop();
-      else await liveStart();
+      else await liveStart(scope, Number(fps));
       if (at === generation.current) setPhase(active ? 'idle' : 'waiting');
     } catch (e) {
       if (at !== generation.current) return;
@@ -69,9 +76,17 @@ export function LiveScreen() {
     : error === 'model_denied' ? t('liveScreen.denied')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
     : !official && models ? t('liveScreen.key')
-    : error ? t('liveScreen.failed') : t(`liveScreen.${phase}`);
+    : error ? t('liveScreen.failed') : phase === 'idle' && scope === 'window' ? t('liveScreen.windowCost') : t(`liveScreen.${phase}`);
   return (
     <>
+      <SRow id="live-scope" indent title={t('liveScreen.scope')} desc={t('liveScreen.scopeDesc')}
+        control={<GameSeg variant="setting" label={t('liveScreen.scope')} value={scope}
+          options={[{ value: 'desktop', label: t('liveScreen.all') }, { value: 'window', label: t('liveScreen.front') }]}
+          disabled={active || ro} onChange={v => setScope(v as 'window' | 'desktop')} />} />
+      {scope === 'desktop' && <SRow id="live-rate" indent title={t('liveScreen.rate')} desc={t('liveScreen.rateDesc')}
+        control={<GameSeg variant="setting" label={t('liveScreen.rate')} value={fps}
+          options={[{ value: '30', label: '30 FPS' }, { value: '60', label: '60 FPS' }]}
+          disabled={active || ro} onChange={setFps} />} />}
       {official && <SRow id="live-key" indent wrap title="OpenAI API Key" desc={keyNote(saved)}
         control={<ApiKeyControl provider="openai" label="OpenAI API Key" />} />}
       <SRow id="live-session" indent title="GPT-Realtime-2.1" desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}

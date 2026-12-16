@@ -1,10 +1,10 @@
-"""POST /live/start, /live/stop and /live/frame, GET /live/state: the live session server.live runs, refused with
-409 plugin_off while the screen_live plug-in is off."""
+"""Explicit desktop collaboration. Ordinary chat and ambient observations never enter this router."""
 import base64
 import binascii
 import math
 
-from live.session import FRAME_SIDE, PLUGIN
+from live.provider import ProviderError
+from live.session import DESKTOP_SIDE, FRAME_SIDE, PLUGIN
 from observation.capture import image_size
 
 BOUNDS = ("x", "y", "width", "height")
@@ -12,7 +12,7 @@ BOUNDS = ("x", "y", "width", "height")
 
 def route(h, method, path):
     live = h.server.live
-    if path not in ("/live/start", "/live/stop", "/live/frame", "/live/state", "/live/invalidate"):
+    if path not in ("/live/start", "/live/stop", "/live/frame", "/live/state", "/live/input", "/live/invalidate"):
         return False
     if not live.enabled():
         live.stop()
@@ -27,10 +27,23 @@ def route(h, method, path):
     elif path == "/live/state":
         h.json(200, live.state())
     elif path == "/live/start":
-        if h.server.screen_paused():
+        body = h.body_or_none()
+        if not isinstance(body, dict) or set(body) != {"scope", "fps"} or body["scope"] not in ("desktop", "window") \
+                or not _whole(body["fps"]) or body["fps"] not in (30, 60):
+            h.json(400, {"error": "invalid_payload"})
+        elif h.server.screen_paused():
             h.json(409, {"error": "paused"})
         else:
-            h.json(*live.start())
+            h.json(*live.start(**body))
+    elif path == "/live/input":
+        data = _input(h.body_or_none())
+        if not data:
+            h.json(400, {"error": "invalid_payload"})
+        else:
+            try:
+                h.json(*live.input(data, h.server.egress))
+            except ProviderError as error:
+                h.json(409, {"error": error.code})
     elif path == "/live/stop":
         h.json(200, {"stopped": live.stop()})
     else:
@@ -40,6 +53,34 @@ def route(h, method, path):
         else:
             h.json(*live.frame(**frame))
     return True
+
+
+def _input(body):
+    if not isinstance(body, dict) or not isinstance(body.get("session_id"), str) or not body["session_id"]:
+        return None
+    if body.get("mode") not in ("ask", "guide", "act"):
+        return None
+    keys = {"session_id", "mode", "phase"}
+    if body.get("phase") == "text" and set(body) == keys | {"text"}:
+        text = body.get("text")
+        return body if isinstance(text, str) and text.strip() and len(text) <= 2000 else None
+    if body.get("phase") in ("begin", "commit", "discard", "end") and set(body) == keys:
+        return body
+    if body.get("phase") == "pcm" and set(body) == keys | {"pcm"}:
+        try:
+            data = body["pcm"]
+            if isinstance(data, str) and 0 < len(data) <= 32000:
+                pcm = base64.b64decode(data, validate=True)
+                if pcm and len(pcm) % 2 == 0:
+                    return body
+        except ValueError:
+            pass
+    return None
+
+
+def _rect(bounds):
+    return isinstance(bounds, dict) and set(bounds) == set(BOUNDS) and all(_number(bounds[k]) for k in BOUNDS) \
+        and bounds["width"] > 0 and bounds["height"] > 0
 
 
 def _envelope(body):
@@ -53,19 +94,29 @@ def _frame(body):
     seconds), change_ratio (0 to 1); None when any is missing or wrong."""
     if not _envelope(body):
         return None
-    pid = body.get("pid")
-    if not _whole(pid) or pid <= 0:
+    desktop = "screens" in body
+    side = DESKTOP_SIDE if desktop else FRAME_SIDE
+    keys = {"session_id", "pid", "seq", "jpeg_base64", "width", "height", "window_id", "window",
+            "captured_at", "change_ratio"}
+    if set(body) != keys | ({"screens", "focus"} if desktop else set()):
         return None
-    if set(body) != {"session_id", "pid", "seq", "jpeg_base64", "width", "height", "window_id", "window",
-                                                   "captured_at", "change_ratio"}:
-        return None
-    bounds = body["window"]
-    if not (_whole(body["window_id"]) and body["window_id"] > 0
-            and _whole(body["width"]) and _whole(body["height"]) and 0 < body["width"] <= FRAME_SIDE
-            and 0 < body["height"] <= FRAME_SIDE and isinstance(bounds, dict) and set(bounds) == set(BOUNDS)
-            and all(_number(bounds[k]) for k in BOUNDS) and bounds["width"] > 0 and bounds["height"] > 0
+    pid, wid, bounds = body["pid"], body["window_id"], body["window"]
+    if not (_whole(pid) and _whole(wid) and _rect(bounds) and _whole(body["width"]) and _whole(body["height"])
+            and 0 < body["width"] <= side and 0 < body["height"] <= side
             and _number(body["captured_at"]) and _number(body["change_ratio"]) and 0 <= body["change_ratio"] <= 1
             and isinstance(body["jpeg_base64"], str)):
+        return None
+    if desktop:
+        screens, focus = body["screens"], body["focus"]
+        if not isinstance(screens, list) or not screens or not all(_rect(d) for d in screens):
+            return None
+        if not ((pid == wid == 0 and focus is None) or (pid > 0 and wid > 0 and _rect(focus))):
+            return None
+        for axis, length in (("x", "width"), ("y", "height")):
+            if min(d[axis] for d in screens) != bounds[axis] or \
+                    max(d[axis] + d[length] for d in screens) != bounds[axis] + bounds[length]:
+                return None
+    elif pid <= 0 or wid <= 0:
         return None
     try:
         jpeg = base64.b64decode(body["jpeg_base64"], validate=True)
@@ -75,7 +126,7 @@ def _frame(body):
         return None
     return {"session_id": body["session_id"], "pid": pid, "seq": body["seq"], "jpeg": jpeg, "width": body["width"], "height": body["height"],
             "window_id": body["window_id"], "bounds": bounds, "captured_at": body["captured_at"],
-            "change_ratio": body["change_ratio"]}
+            "change_ratio": body["change_ratio"], "screens": body.get("screens"), "focus": body.get("focus")}
 
 
 def _whole(value):

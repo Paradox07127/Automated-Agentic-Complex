@@ -355,7 +355,7 @@ test('mocap live streaming lists sources, pushes frames to agentd + C3 live_pose
   const activeEvents: boolean[] = [];
   const ctx: OpsContext = {
     ...context(),
-    mocapLive: {
+    mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04 }),
       listSources: async () => [{ id: 'window:42:0', name: 'Browser Video', kind: 'window', thumbnailDataUrl: 'data:image/png;base64,AA==' }],
       sendLivePose: (pose) => { sentPoses.push(pose as unknown as Record<string, unknown>); return true; },
       setActive: (active) => { activeEvents.push(active); },
@@ -379,10 +379,9 @@ test('mocap live streaming lists sources, pushes frames to agentd + C3 live_pose
     },
   });
   answers.set('POST /mocap/live/stop', { status: 200, body: { ok: true, pose: { active: false } } });
+  await call(ctx, 'mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
   const push = await call(ctx, 'mocap.pushFrame', [{
-    imageBase64: 'AAAA',
     streamId: 'live-1',
-    dt: 0.04,
     includeHands: true,
     includeFace: true,
     animeStyle: true,
@@ -400,6 +399,7 @@ test('mocap live streaming lists sources, pushes frames to agentd + C3 live_pose
     value: {
       ok: true,
       streamId: 'live-1',
+      preview: 'AAAA', dt: .04,
       detected: true,
       detectedFace: true,
       hasHands: false,
@@ -420,7 +420,7 @@ test('mocap live streaming lists sources, pushes frames to agentd + C3 live_pose
 
 test('a live follow counts from mocap.startLive, before any frame: the main window\'s close then ends the page; mocap.stopLive ends that', async () => {
   let active = false;
-  const ctx: OpsContext = { ...context(), mocapLive: { listSources: async () => [], sendLivePose: () => true,
+  const ctx: OpsContext = { ...context(), mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04 }), listSources: async () => [], sendLivePose: () => true,
     setActive: (on) => { active = on; } } };
   answers.set('POST /mocap/live/stop', { status: 200, body: { ok: true } });
   const closing = () => {
@@ -434,7 +434,7 @@ test('a live follow counts from mocap.startLive, before any frame: the main wind
     win.emit('closed');
     return calls;
   };
-  const started = await call(ctx, 'mocap.startLive', [{ streamId: 'live-1' }]);
+  const started = await call(ctx, 'mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
   assert.deepEqual(closing(), ['destroy'], 'a page asking for the screen capture is not left running hidden');
   assert.deepEqual(started, { ok: true, value: { ok: true, streamId: 'live-1' } });
   await call(ctx, 'mocap.stopLive', [{ streamId: 'live-1' }]);
@@ -443,7 +443,7 @@ test('a live follow counts from mocap.startLive, before any frame: the main wind
 
 test('a frame agentd answers after mocap.stopLive does not reach her; the next session\'s frames do', async () => {
   const sentPoses: unknown[] = [];
-  const ctx: OpsContext = { ...context(), mocapLive: { listSources: async () => [], sendLivePose: (pose) => { sentPoses.push(pose); return true; },
+  const ctx: OpsContext = { ...context(), mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04 }), listSources: async () => [], sendLivePose: (pose) => { sentPoses.push(pose); return true; },
     setActive: () => {} } };
   const ops = new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })), page = new PageSession(() => {});
   const run = (op: string, args: unknown[]) => handle('main', sender, { op, args }, ops, page) as Promise<{ value: { delivered?: boolean } }>;
@@ -453,17 +453,17 @@ test('a frame agentd answers after mocap.stopLive does not reach her; the next s
   let stopping: Promise<unknown> = Promise.resolve();
   onAsk = (path) => { if (path === 'POST /mocap/live/frame') stopping = run('mocap.stopLive', [{ streamId: 'live-1' }]); };
   try {
-    const late = await run('mocap.pushFrame', [{ imageBase64: 'AAAA', streamId: 'live-1' }]);
+    const late = await run('mocap.pushFrame', [{ streamId: 'live-1' }]);
     await stopping;
     assert.equal(late.value.delivered, false);
     assert.deepEqual(sentPoses, [{ active: false }]);
   } finally {
     onAsk = null;
   }
-  const next = await run('mocap.pushFrame', [{ imageBase64: 'AAAA', streamId: 'live-1' }]);
+  const next = await run('mocap.pushFrame', [{ streamId: 'live-1' }]);
   assert.equal(next.value.delivered, true);
   assert.deepEqual(sentPoses, [{ active: false }, pose]);
-  await run('mocap.startLive', [{ streamId: 'live-2' }]);
+  await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-2' }]);
   await run('mocap.stopLive', [{ streamId: 'live-1' }]);
   assert.deepEqual(sentPoses, [{ active: false }, pose]);
 });

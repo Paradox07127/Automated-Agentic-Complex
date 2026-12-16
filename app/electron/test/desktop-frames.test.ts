@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
+import { type RenderRequest, project } from '../src/common/capture.ts';
+import { FrameHub, type DesktopFrame } from '../src/main/stream/frames.ts';
+
+const left = { x: -1280, y: 100, width: 1280, height: 800 };
+const right = { x: 0, y: 0, width: 1920, height: 1080 };
+const target = { x: 10, y: 20, width: 960, height: 540 };
+const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor', bounds: target };
+const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Secret', bounds: left };
+
+function fixture() {
+  const requests: RenderRequest[] = [], tracks: string[][] = [];
+  const h = { locked: false, stopped: 0, windows: [foreground, privateWindow], onDraw: () => {} };
+  const hub = new FrameHub({
+    reader: {
+      async sources(ids) { tracks.push(ids); },
+      async read(req) {
+        requests.push(req);
+        h.onDraw();
+        return { data: req.purpose, width: 2560, height: 864, at: Date.now(), change: 1 };
+      },
+      dispose: () => h.stopped++,
+    },
+    displays: async () => [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
+    helper: { request: async op => ({ ok: true, result: op === 'windows.list' ? { windows: h.windows } :
+      { secure_input: false, locked: h.locked } }) },
+    ownPids: () => [1], panelFocused: () => false, paused: () => false,
+    blacklist: () => parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }),
+    front: () => ({ front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample),
+  });
+  return { hub, h, tracks, requests };
+}
+
+test('two displays, one shared source for pose and a native-scale window crop for control', async () => {
+  const { hub, h, tracks, requests } = fixture();
+  const first = Promise.withResolvers<DesktopFrame>();
+  const stop = hub.share(60, 2560, async f => first.resolve(f), first.reject);
+  try {
+    const d = await first.promise;
+    assert.deepEqual(d.bounds, { x: -1280, y: 0, width: 3200, height: 1080 });
+    assert.deepEqual(project(left, d.bounds, d.picture.width, d.picture.height), { x: 0, y: 80, width: 1024, height: 640 });
+    assert.deepEqual(requests[0].masks, [left]);
+    await hub.startMotion('follow', 'two');
+    assert.deepEqual(tracks.at(-1), ['one', 'two']);
+    await hub.motionFrame('follow');
+    const pose = requests.at(-1)!;
+    assert.deepEqual(pose.tiles.map(s => s.id), ['two']);
+    assert.equal(pose.side, 512);
+    const active = { frame: target, pid: 10, windowId: 42, bundleId: 'editor', launchedAt: 1 };
+    assert.equal(await hub.control(active), 'control');
+    assert.deepEqual(requests.at(-1)?.crop, target);
+    h.windows.unshift({ ...privateWindow, bounds: target });
+    assert.equal(await hub.control(active), null, 'a covered window cannot reuse the desktop');
+    stop();
+    assert.equal(h.stopped, 0, 'stopping collaboration leaves the selected motion source');
+    assert.equal((await hub.motionFrame('follow')).data, 'motion');
+    hub.stopMotion('follow');
+    assert.equal(h.stopped, 1);
+    await assert.rejects(hub.motionFrame('follow'));
+  } finally { stop(); hub.stopMotion(); }
+});
+
+test('a lock or a protected window moving during a read drops the entire composite', async () => {
+  for (const lock of [true, false]) {
+    const { hub, h } = fixture();
+    const failed = Promise.withResolvers<string>();
+    let sent = 0;
+    h.onDraw = () => {
+      if (lock) h.locked = true;
+      else h.windows = [foreground, { ...privateWindow, bounds: right }];
+    };
+    const stop = hub.share(30, 2560, async () => { sent++; }, failed.resolve);
+    try {
+      assert.equal(await failed.promise, lock ? 'paused' : 'view_changed');
+      assert.equal(sent, 0);
+    } finally { stop(); }
+  }
+});

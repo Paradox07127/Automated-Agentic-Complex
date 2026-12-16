@@ -148,6 +148,7 @@
   {"method": "POST", "path": "/annotations/gone", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/annotations/pressed", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/live/start", "class": "write", "surfaces": ["main"], "plugin": "screen_live"},
+  {"method": "POST", "path": "/live/input", "class": "host_only", "surfaces": [], "plugin": "screen_live"},
   {"method": "POST", "path": "/live/stop", "class": "write", "surfaces": ["main"], "plugin": "screen_live"},
   {"method": "POST", "path": "/live/invalidate", "class": "host_only", "surfaces": [], "plugin": "screen_live"},
   {"method": "POST", "path": "/live/frame", "class": "host_only", "surfaces": [], "plugin": "screen_live"},

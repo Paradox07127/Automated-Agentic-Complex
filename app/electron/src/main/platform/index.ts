@@ -21,6 +21,11 @@ import { dipRect, DisplayKeys, type ElectronScreen, type PlacementSpace, placeme
 const mac = process.platform === 'darwin';
 
 /** The platform the settings and the renderer's supervisor are told. */
+/** The helper reports global points on macOS and physical pixels on Windows, y down on both. */
+export function captureBounds(screen: ElectronScreen, rect: Rectangle): Rectangle {
+  return mac ? rect : screen.dipToScreenRect!(null, rect);
+}
+
 export function shellPlatform(): ShellPlatform {
   return process.platform === 'win32' ? 'windows' : 'mac';
 }

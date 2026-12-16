@@ -31,6 +31,7 @@ import { WebAccessSection } from './WebAccess';
 export function ActGroup() {
   const { t } = useTranslation('settingsGroups');
   const { model, runtime } = useSettings();
+  const shown = useRowShown();
   const c = useControls();
   const services = useServices();
   const components = useComponents();
@@ -65,6 +66,7 @@ export function ActGroup() {
           </RowSource>
         </Band>
         <Band plugin="computer_use" />
+        {shown(pluginKey('screen_live')) && <Band plugin="screen_live"><LiveScreen /></Band>}
         <Band plugin="external_access" />
         <Band plugin="card_game" />
       </SetSection>
@@ -214,8 +216,6 @@ function SenseBands() {
           control={c.toggle('shot', labelOf('shot'))}
         />
       </Band>
-
-      {shown(pluginKey('screen_live')) && <Band plugin="screen_live"><LiveScreen /></Band>}
 
       <Band plugin="coding_sessions" fold={t('see.sessionsFold')} also="agent_sessions">
         <HookRows />

@@ -1,4 +1,25 @@
 {
+  "collaboration": {
+    "all": "协作 │ 全部屏幕",
+    "window": "协作 │ 前台窗口",
+    "ready": "正在共享 │ 语音只在点击后发送",
+    "ask": "提问",
+    "guide": "带我做",
+    "act": "帮我操作",
+    "prompt": "说说你希望我做什么",
+    "mode": "协作方式",
+    "send": "发送",
+    "mic": "说话",
+    "finish": "说完发送",
+    "stop": "结束共享",
+    "listening": "正在录音，按 Esc 放弃",
+    "micError": "请检查麦克风权限",
+    "sent": "请求已发送",
+    "no_live_window": "请先切到要操作的窗口",
+    "capture_failed": "请检查录屏权限并重新开始",
+    "failed": "未能提交，请重试",
+    "acting": "正在处理"
+  },
   "shared": {
     "noLink": "角色渲染进程未连接（配置异常）",
     "notLinked": "角色渲染进程尚未连接",

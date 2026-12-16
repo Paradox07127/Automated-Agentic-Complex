@@ -488,14 +488,14 @@ export const PLUGINS = [
     "permissions": [
       "screenRecording"
     ],
-    "asks_permissions": [],
-    "required_services": [],
-    "requires": [
-      "screen_reading"
+    "asks_permissions": [
+      "microphone"
     ],
+    "required_services": [],
+    "requires": [],
     "cost": "model_high",
     "outbound": [
-      "shot"
+      "collaboration"
     ],
     "agentd": {
       "routes": [

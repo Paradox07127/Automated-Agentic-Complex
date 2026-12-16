@@ -67,6 +67,9 @@ import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
 import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
+import { FrameHub } from './stream/frames.ts';
+import { displays, ScreenReader } from './stream/media.ts';
+import { CollaborationPanel } from './stream/panel.ts';
 import { LiveStream } from './stream/live.ts';
 import { shellControl } from './control/shell.ts';
 import { syncBrowserHost } from './browser-host.ts';
@@ -544,6 +547,7 @@ const supervisor = config && new AgentdSupervisor({
     // The context capture after the attention sampler.
     context?.agentd(state.kind === 'running' && plan().has('context'));
     live?.agentd(state.kind === 'running');
+    if (state.kind !== 'running' || !supervisor?.plugins.motion_capture) frames?.stopMotion();
     recorders?.agentd(state.kind === 'running');
   },
   onHealth: (stage, degraded) => runtime.send({ kind: 'agentdHealth', stage, degraded }),
@@ -827,6 +831,7 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   // The renderer's only pause for lock and sleep.
   onSystemPaused: (paused) => {
+    if (paused) frames?.stopMotion();
     hostLink?.setSystemPaused(paused);
     desktop?.source.setSystemPaused(paused);
   },
@@ -892,10 +897,20 @@ const context = config && helper && agentdClient !== null && axWatch && sharedBl
 }) : null;
 // ContextCapturer.attach: agentd's `request`s come over the app's one `/feed` connection.
 store?.subscribe((e) => context?.feed(e));
-/** The live session's stream of the front window (src/main/stream/live.ts), working while agentd runs with screen_live on;
- *  none with `--no-attention`. */
+const collaboration = agentdClient && new CollaborationPanel(PRELOAD, agentdClient);
+const media = new ScreenReader(PRELOAD);
+let motionSources = new Set<string>();
+const frames = helper && sharedBlacklist && new FrameHub({
+  reader: media, displays, helper, blacklist: () => sharedBlacklist.rules(),
+  ownPids: () => helper.pid === undefined ? [process.pid] : [process.pid, helper.pid],
+  paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
+  panelFocused: () => collaboration?.focused() ?? false,
+});
+/** No sharing before explicit start. The ambient sampler contributes only safety and focus information. */
 const live = config && helper && agentdClient !== null && sharedBlacklist && attention && store ? new LiveStream({
-  helper, agentd: agentdClient,
+  helper, agentd: agentdClient, frames: frames ?? undefined,
+  panel: (id, desktop) => collaboration?.show(id, desktop), notice: code => collaboration?.notice(code),
+  panelFocused: () => collaboration?.focused() ?? false,
   feed: (onEvent, onReload) => {
     const events = store.subscribe(onEvent), reloads = store.onReload(onReload);
     return () => { events(); reloads(); };
@@ -916,6 +931,7 @@ const windowHandover = config && helper ? shellWindowHandover({ argv: process.ar
 const control = config && helper && sharedBlacklist ? shellControl({
   argv: process.argv, helper, blacklist: sharedBlacklist, supportDir: config.supportDir, configPath,
   saved: (path) => loadConfig(path),
+  sharedCrop: target => frames?.control(target) ?? Promise.resolve(null),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   onState: (state) => {
@@ -1108,13 +1124,22 @@ function openMain(activate = true): void {
   }
   // Subscriptions end with the document that made them.
   contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
-  contents.on('render-process-gone', () => page.end());
+  contents.on('render-process-gone', () => {
+    frames?.stopMotion();
+    if (mocapLiveActive) {
+      mocapLiveActive = false;
+      mocapLiveEndedAt = Date.now();
+      hostLink?.sendLivePose({ active: false });
+    }
+    page.end();
+  });
   // A hidden page would keep its live capture of the screen running; macOS leaves a hidden fullscreen window's Space black.
   hideOnClose(win, () => quitting || mocapLiveActive || win.isFullScreen());
   // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
   win.on('query-session-end', () => { quitting = true; });
   win.on('closed', () => {
     if (mocapLiveActive) {
+      frames?.stopMotion();
       mocapLiveActive = false;
       mocapLiveEndedAt = Date.now();
       hostLink?.sendLivePose({ active: false });
@@ -1209,7 +1234,7 @@ function opsContext(surface: Surface): OpsContext {
           thumbnailSize: { width: 240, height: 150 },
           fetchWindowIcons: false,
         });
-        return sources
+        const choices = sources
           .filter((s) => !s.id.startsWith('window:') || s.name !== 'Agentic Complex')
           .map((s) => ({
             id: s.id,
@@ -1217,7 +1242,18 @@ function opsContext(surface: Surface): OpsContext {
             kind: s.id.startsWith('screen:') ? 'screen' as const : 'window' as const,
             thumbnailDataUrl: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
           }));
+        motionSources = new Set(choices.map(c => c.id));
+        return choices;
       },
+      start: async (stream, id) => {
+        if (!frames || !supervisor?.plugins.motion_capture || !motionSources.has(id) || hostLink?.hidden) throw new Error('capture_unavailable');
+        await frames.startMotion(stream, id);
+      },
+      frame: async stream => {
+        if (!frames || !supervisor?.plugins.motion_capture || hostLink?.hidden) throw new Error('stream_ended');
+        return frames.motionFrame(stream);
+      },
+      stop: stream => frames?.stopMotion(stream),
       sendLivePose: (pose) => hostLink?.sendLivePose(pose) ?? false,
       setActive: (active) => {
         if (!active && mocapLiveActive) mocapLiveEndedAt = Date.now();
@@ -1429,7 +1465,10 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   reports?.visibility(hidden, reason);
   if (!['fullscreen', 'fullscreen_exit'].includes(reason)) watchers?.userSetHidden();
   renderer?.setEnabled(!hidden);
-  if (hidden) annotations.clear();
+  if (hidden) {
+    annotations.clear();
+    frames?.stopMotion();
+  }
   syncAttentionDemand();
   // agentd's intake is off while she is hidden.
   if (hidden) attention?.pauseIntake();
@@ -1732,6 +1771,8 @@ app.on('will-quit', (e) => {
   recorders?.stop();
   context?.stop();
   live?.stop();
+  frames?.stopMotion();
+  media.dispose();
   if (mocapLiveActive) {
     mocapLiveActive = false;
     mocapLiveEndedAt = Date.now();
@@ -1894,7 +1935,11 @@ void app.whenReady().then(async () => {
       },
     });
     // The files name the displays by their keys as they are now.
-    const screensChanged = () => void screenKeys?.read();
+    const screensChanged = () => {
+      void screenKeys?.read();
+      live?.layoutChanged();
+      frames?.stopMotion();
+    };
     screen.on('display-added', screensChanged);
     screen.on('display-removed', screensChanged);
     screen.on('display-metrics-changed', screensChanged);

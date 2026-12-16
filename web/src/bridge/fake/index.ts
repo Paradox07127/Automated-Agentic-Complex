@@ -517,7 +517,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       ],
       pushFrame: async (options) => ({
         ok: true,
-        streamId: options.streamId ?? 'live-1',
+        streamId: options.streamId,
+        preview: '',
+        dt: .04,
         detected: true,
         detectedFace: options.includeFace !== false,
         hasHands: options.includeHands !== false,

@@ -91,6 +91,9 @@ export interface OpsContext {
   /** Real-time screen/window capture sources and C3 `live_pose` streaming for live mocap imitation. */
   mocapLive?: {
     listSources(): Promise<{ id: string; name: string; kind: 'screen' | 'window'; thumbnailDataUrl: string }[]>;
+    start(stream: string, id: string): Promise<void>;
+    frame(stream: string): Promise<{ data: string; dt: number }>;
+    stop(stream: string): void;
     sendLivePose(pose: LivePosePayload): boolean;
     setActive(active: boolean): void;
   } | null;

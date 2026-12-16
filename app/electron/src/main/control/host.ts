@@ -21,6 +21,7 @@ export interface ControlPorts {
   helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer> };
   /** `control.listen`'s endpoint (common/agentd.ts `controlEndpoint`). */
   endpoint: string;
+  sharedCrop?(target: ControlTarget): Promise<string | null>;
   /** config.json's `screen_reading` and `computer_use` plug-ins now; both off while config.json fails to load. */
   enabled(): ControlEnabled;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -356,9 +357,12 @@ export class ControlHost {
   private async read(session: string, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
     signal: AbortSignal): Promise<Record<string, unknown>> {
     const input = this.inputMonitorAvailable ? this.inputRevision : null;
+    const crop = image ? await this.ports.sharedCrop?.(target) : null;
+    throwIfAborted(signal);
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT.seconds * 1000,
-      include_text: text, include_image: image, ...(previous !== undefined && { previous }) }, signal);
-    await this.current(target, signal);
+      include_text: text, include_image: image && !crop, ...(previous !== undefined && { previous }) }, signal);
+    const current = await this.current(target, signal);
+    if (crop && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     await this.require('read', session, target);
     throwIfAborted(signal);
     const snapshotId = typeof r.snapshot_id === 'string' ? r.snapshot_id : '';
@@ -370,7 +374,7 @@ export class ControlHost {
     const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
-    const picture = asObject(r.image);
+    const picture = crop ? { format: 'png', data: crop } : asObject(r.image);
     if (image && picture && typeof picture.data === 'string') {
       result.image = { mime_type: picture.format === 'jpeg' ? 'image/jpeg' : 'image/png', data: picture.data };
     }

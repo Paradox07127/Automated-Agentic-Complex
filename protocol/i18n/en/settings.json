@@ -923,8 +923,8 @@
       "tip": "Runs on this computer only: no model calls and nothing is sent out. Turning it off ends the current game. Takes effect after the background service restarts."
     },
     "screen_live": {
-      "desc": "Lets the Operator watch your front window with you live, talking as she goes and marking places on it.",
-      "tip": "Starting a session sends images of the front window to OpenAI. API usage is billed. Text in images is not masked. Avoid sensitive content. Requires screen recording and screen reading. Stop sharing to end transmission."
+      "desc": "Start a session to ask questions, get guidance or request actions.",
+      "tip": "Selected views and requests go to OpenAI. Usage charges apply. Only Speak sends microphone audio. Visible text is not automatically redacted. Actions need Computer use."
     },
     "motion_capture": {
       "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",
@@ -1010,6 +1010,7 @@
       "local": "This computer only"
     },
     "outbound": {
+      "collaboration": "Shared views, requests and recorded voice",
       "kernel": "Conversation",
       "tts": "Replies to be spoken",
       "motion": "Motion descriptions",

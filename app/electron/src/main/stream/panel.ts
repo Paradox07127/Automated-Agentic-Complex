@@ -1,0 +1,91 @@
+import type { BrowserWindow } from 'electron';
+import { PANEL_ACTION, PANEL_ROLE, PANEL_STATE } from '../../common/capture.ts';
+import type { AgentdApi } from '../../common/c6.ts';
+import { i18n } from '../../common/i18n.ts';
+import { ORIGIN } from '../../common/ui.ts';
+import { isolated } from './media.ts';
+
+// Never load web content or expose the general application bridge on this surface.
+const html = `<!doctype html><html><head><style>
+  *{box-sizing:border-box}body{margin:0;padding:10px 13px;background:#202224;color:#f4f4ef;font:13px system-ui}
+  header,form{display:flex;align-items:center;gap:9px}header{height:29px;-webkit-app-region:drag}
+  b{font-size:13px}b:before{content:'';display:inline-block;width:8px;height:8px;background:#ffd910;border-radius:50%;margin-right:7px}
+  span{flex:1;color:#c6cacd;font-size:12px}form{margin-top:7px}
+  button,select,input{min-width:0;border:0;padding:7px 10px;border-radius:8px;font:inherit;background:#383c3f;color:inherit;-webkit-app-region:no-drag}
+  input{flex:1;background:#131517}input::placeholder{color:#b4b6b8}
+  button{cursor:pointer}button:hover{background:#53585a}button:disabled{opacity:.6}button:focus-visible,input:focus,select:focus{outline:2px solid #ffd910}
+  #send{background:#ffe100;color:#171717;font-weight:650}#end{border-radius:18px;font-size:12px;padding:4px 11px}
+  #mic[aria-pressed=true]{background:#a33238}
+  </style></head><body><header><b></b><span role="status"></span><button id="end"></button></header>
+  <form><select><option value="ask"></option><option value="guide"></option><option value="act"></option></select>
+  <input maxlength="2000" autocomplete="off"><button id="mic" type="button"></button><button id="send"></button></form></body></html>`;
+
+// 100 ms of mono PCM16 at the Realtime input rate. No microphone stream exists until the user requests one.
+const worklet = `registerProcessor("live-pcm", class extends AudioWorkletProcessor {
+  buffer = new Int16Array(2400);
+  offset = 0;
+  constructor() {
+    super();
+    this.port.onmessage = () => {
+      if (this.offset) this.port.postMessage(this.buffer.slice(0, this.offset));
+      this.port.postMessage(null);
+    };
+  }
+  process(inputs) {
+    for (const value of inputs[0]?.[0] ?? []) {
+      this.buffer[this.offset++] = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+      if (this.offset === this.buffer.length) {
+        this.port.postMessage(this.buffer);
+        this.offset = 0;
+      }
+    }
+    return true;
+  }
+})`;
+
+export class CollaborationPanel {
+  private win: BrowserWindow | null = null;
+  private readonly preload: string;
+  private readonly client: Pick<AgentdApi, 'json'>;
+  constructor(preload: string, client: Pick<AgentdApi, 'json'>) { this.preload = preload; this.client = client; }
+  focused() { return this.win?.isFocused() === true; }
+  notice(code: string) { this.win?.webContents.send(PANEL_STATE, code); }
+
+  show(id: string | null, desktop: boolean) {
+    const old = this.win;
+    this.win = null;
+    old?.destroy();
+    if (!id) return;
+    const win = this.win = isolated(this.preload, PANEL_ROLE, html, { width: 610, height: 98 }, worklet);
+    const end = () => {
+      if (this.win !== win) return;
+      this.win = null;
+      if (!win.isDestroyed()) win.destroy();
+      void this.client.json('POST', '/live/input', { session_id: id, phase: 'end', mode: 'ask' }).catch(() => {});
+    };
+    win.setAlwaysOnTop(true, 'floating');
+    win.setContentProtection(true);
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.on('closed', end);
+    win.webContents.once('render-process-gone', end);
+    let chain = Promise.resolve(), queued = 0;
+    win.webContents.ipc.on(PANEL_ACTION, (_event, data: Record<string, string>) => {
+      if (win !== this.win) return;
+      if (data.phase === 'end' || queued >= 24) { end(); return; }
+      queued++;
+      chain = chain.then(async () => {
+        if (win !== this.win) return;
+        const r = await this.client.json('POST', '/live/input', { ...data, session_id: id });
+        if (win !== this.win) return;
+        if (r.status !== 200) this.notice(String(r.body?.error ?? 'failed'));
+        else if (data.phase === 'text' || data.phase === 'commit') this.notice('sent');
+      }).catch(end).finally(() => { queued--; });
+    });
+    void win.loadURL(ORIGIN + '/isolated').then(() => {
+      if (this.win !== win) return;
+      const labels = i18n.t('appMain:collaboration', { returnObjects: true });
+      win.webContents.send(PANEL_STATE, 'ready', { ...labels, desktop });
+      win.showInactive();
+    }, end);
+  }
+}

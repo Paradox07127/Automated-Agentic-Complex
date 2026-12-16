@@ -16,7 +16,7 @@ SCHEMA = {"id": str, "default": bool, "permissions": list, "asks_permissions": l
 # What only one plug-in may own; routes and shell subsystems may be shared, on while any of their owners is.
 OWNED = ("web.pages", "web.settings", "required_services")
 COSTS = ("none", "model", "model_high", "own_account", "local", "service")
-OUTBOUND = ("kernel", "wintext", "web", "typing", "shot", "agent_sessions", "tts", "motion", "mocap")
+OUTBOUND = ("collaboration", "kernel", "wintext", "web", "typing", "shot", "agent_sessions", "tts", "motion", "mocap")
 
 
 def shape(entry, schema, prefix, name, out):

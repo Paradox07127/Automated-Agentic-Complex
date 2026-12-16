@@ -44,6 +44,13 @@ class Mark:
 
 
 @dataclass(frozen=True)
+class Transcript:
+    text: str
+    mode: str
+    revision: int
+
+
+@dataclass(frozen=True)
 class Unmark:
     id: str
 
@@ -59,6 +66,9 @@ class Session(Protocol):
     def frame(self, seq: int, jpeg: bytes, width: int, height: int, window_id: int, captured_at: float) -> None:
         """A picture of the user's front window; captured_at: wall-clock seconds."""
 
+    def audio(self, phase: str, pcm: str, mode: str) -> None:
+        """Ordered PCM chunks for one explicitly opened microphone turn."""
+
     def interrupt(self) -> None:
         """A new local desktop command supersedes the current response."""
 
@@ -71,7 +81,7 @@ class Session(Protocol):
     def dismissed(self, mark_id: str) -> None:
         """The user closed the session's mark mark_id."""
 
-    def events(self) -> Iterator[Say | Mark | Unmark | Ended]:
+    def events(self) -> Iterator[Say | Mark | Transcript | Unmark | Ended]:
         """Blocks for the next event; Ended is the last one, and once close was called no more come."""
 
     def close(self) -> None:

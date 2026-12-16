@@ -1,0 +1,210 @@
+// One resident track per selected source. Acquiring another consumer never broadens its
+// view: desktop composites, individual motion sources and one-window control crops are separate reads.
+import { browserState, mayBePrivate, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
+import { contains, extent, overlaps, type MediaReader, type Picture, type SourceTile } from '../../common/capture.ts';
+import { readGate } from '../../common/capture-rules.ts';
+import type { ControlTarget } from '../../common/computer-control.ts';
+import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import { decodeWindows } from '../../common/screen-context.ts';
+
+export interface DesktopFrame {
+  picture: Picture;
+  screens: Rect[];
+  bounds: Rect;
+  target: { pid: number; windowId: number; bounds: Rect } | null;
+}
+
+interface Ports {
+  reader: MediaReader;
+  displays(): Promise<SourceTile[]>;
+  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  blacklist(): BlacklistRules;
+  ownPids(): readonly number[];
+  paused(): boolean;
+  front(): AttentionSample | null;
+  // The panel may briefly take focus while the user types their request.
+  panelFocused(): boolean;
+}
+
+type Snapshot = Awaited<ReturnType<typeof snapshot>>;
+async function snapshot(p: Ports) {
+  const [list, signals] = await Promise.all([
+    p.helper.request('windows.list', { include_titles: true }),
+    p.helper.request('attention.sample', { signals_only: true, include_media: false }),
+  ]);
+  const sample = p.front();
+  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals.ok
+    || signals.result.locked !== false || signals.result.secure_input !== false || !list.ok
+    || !Array.isArray(list.result.windows)) throw new Error('paused');
+  const windows = decodeWindows(list.result);
+  if (!windows.length || windows.length !== list.result.windows.length) throw new Error('paused');
+  const front = sample.front;
+  const tab = front?.bundleId && mayBePrivate(front.bundleId)
+    ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }))
+    : { host: null, incognito: false };
+  const rules = p.blacklist(), own = p.ownPids(), masks: Rect[] = [], visible: Rect[] = [];
+  let target: DesktopFrame['target'] = null;
+  for (const w of windows) {
+    const focused = w.windowId === front?.windowId && w.pid === front.pid;
+    const gate = readGate({ window: { windowId: w.windowId, pid: w.pid, app: w.appName, title: w.title,
+      bundleId: w.appId, urlHost: focused ? tab.host : null }, secureInput: false,
+      incognito: focused ? tab.incognito : mayBePrivate(w.appId) ? null : false },
+    { purpose: 'live', rules, ownPids: own, screenOff: false, paused: false, redact: false });
+    if (gate.refusal || (!w.appId && !w.appName)) masks.push(w.bounds);
+    else {
+      visible.push(w.bounds);
+      if (focused) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
+    }
+  }
+  return { masks, allowed: rules.mode === 'allow' ? visible : undefined, target, windows };
+}
+
+function sameProtection(a: Snapshot, b: Snapshot) {
+  return JSON.stringify([a.masks, a.allowed, a.target]) === JSON.stringify([b.masks, b.allowed, b.target]);
+}
+
+export class FrameHub {
+  private readonly p: Ports;
+  private desktop: { tiles: SourceTile[]; fps: number; epoch: number } | null = null;
+  private motion: { id: string; stream: string; last: number } | null = null;
+  private epoch = 0;
+  private opening = Promise.resolve();
+  private command = 0;
+  private focus: DesktopFrame['target'] = null;
+
+  constructor(p: Ports) { this.p = p; }
+
+  private sync(): Promise<void> {
+    const serial = ++this.command;
+    if (!this.motion && !this.desktop) {
+      this.p.reader.dispose();
+      this.opening = Promise.resolve();
+      return this.opening;
+    }
+    this.opening = this.opening.catch(() => {}).then(async () => {
+      if (serial !== this.command) return;
+      const ids = new Set(this.desktop?.tiles.map(t => t.id) ?? []);
+      if (this.motion) ids.add(this.motion.id);
+      await this.p.reader.sources([...ids], this.desktop?.fps ?? 30);
+    });
+    return this.opening;
+  }
+
+  share(fps: number, side: number, send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void): () => void {
+    const epoch = ++this.epoch;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const current = () => epoch === this.epoch;
+    const stop = () => {
+      if (!current()) return;
+      this.epoch++;
+      clearTimeout(timer);
+      this.focus = null;
+      this.desktop = null;
+      void this.sync().catch(() => {});
+    };
+    const run = async () => {
+      const tiles = await this.p.displays();
+      if (!current()) return;
+      if (!tiles.length) throw new Error('capture_failed');
+      const screens = tiles.map(s => s.bounds), bounds = extent(screens);
+      this.desktop = { tiles, fps, epoch };
+      await this.sync();
+      let last = '', force = true;
+      const tick = async () => {
+        if (!current()) return;
+        const start = Date.now();
+        const before = await snapshot(this.p);
+        if (!current()) return;
+        const key = JSON.stringify([before.target, before.masks, before.allowed]);
+        const picture = await this.p.reader.read({ tiles, crop: null, masks: before.masks, allowed: before.allowed,
+          side, generation: epoch, purpose: 'desktop', force: force || key !== last });
+        if (!current()) return;
+        if (picture) {
+          const after = await snapshot(this.p);
+          if (!current()) return;
+          if (sameProtection(before, after) && !this.p.paused()) {
+            const target = after.target ?? (this.p.panelFocused() ? this.focus : null);
+            this.focus = target && after.windows.some(w => w.pid === target.pid && w.windowId === target.windowId
+              && JSON.stringify(w.bounds) === JSON.stringify(target.bounds)) ? target : null;
+            last = key;
+            await send({ picture, screens, bounds, target: this.focus });
+            force = false;
+          } else {
+            force = true;
+            this.focus = null;
+            failed('view_changed');
+          }
+        }
+        // Compare a small grid locally at up to 15 Hz. Do not queue frames behind an upload.
+        if (current()) timer = setTimeout(() => void tick().catch(error), Math.max(0, 67 - (Date.now() - start)));
+      };
+      await tick();
+    };
+    const error = (e: unknown) => {
+      if (!current()) return;
+      stop();
+      failed(e instanceof Error ? e.message : 'capture_failed');
+    };
+    void run().catch(error);
+    return stop;
+  }
+
+  async startMotion(stream: string, id: string) {
+    const ticket = { id, stream, last: 0 };
+    this.motion = ticket;
+    try {
+      await this.sync();
+      if (this.motion !== ticket) throw new Error('stream_ended');
+    } catch (error) {
+      this.stopMotion(stream);
+      throw error;
+    }
+  }
+
+  stopMotion(stream?: string) {
+    if (!this.motion || (stream && this.motion.stream !== stream)) return;
+    this.motion = null;
+    void this.sync().catch(() => {});
+  }
+
+  async motionFrame(stream: string) {
+    const ticket = this.motion;
+    if (!ticket || ticket.stream !== stream) throw new Error('stream_ended');
+    const sample = this.p.front();
+    if (sample?.locked || sample?.asleep || sample?.secureInput) {
+      this.stopMotion(stream);
+      throw new Error('stream_ended');
+    }
+    const delay = ticket.last + 1000 / 24 - Date.now();
+    if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
+    if (ticket !== this.motion) throw new Error('stream_ended');
+    const bounds = { x: 0, y: 0, width: 1, height: 1 };
+    const picture = await this.p.reader.read({ tiles: [{ id: ticket.id, bounds }], crop: null, masks: [],
+      side: 512, purpose: 'motion', generation: 0 });
+    if (!picture || ticket !== this.motion) throw new Error('stream_ended');
+    const dt = ticket.last ? Math.min(.25, Math.max(.016, (picture.at - ticket.last) / 1000)) : 1 / 24;
+    ticket.last = picture.at;
+    return { data: picture.data, dt };
+  }
+
+  // Only reuse a desktop track for a completely visible foreground window. A covered,
+  // unshared or spanning window requires the native single-window observation instead.
+  async control(target: ControlTarget): Promise<string | null> {
+    const view = this.desktop;
+    const tile = view?.tiles.find(t => contains(t.bounds, target.frame));
+    if (!view || !tile || this.p.paused()) return null;
+    const valid = (s: Snapshot) => {
+      const index = s.windows.findIndex(w => w.windowId === target.windowId && w.pid === target.pid);
+      return this.desktop === view && view.epoch === this.epoch && index >= 0 && s.target?.windowId === target.windowId
+        && s.target.pid === target.pid && JSON.stringify(s.target.bounds) === JSON.stringify(target.frame)
+        && !s.windows.slice(0, index).some(w => overlaps(w.bounds, target.frame))
+        && !s.masks.some(b => overlaps(b, target.frame));
+    };
+    try {
+      if (!valid(await snapshot(this.p))) return null;
+      const shot = await this.p.reader.read({ tiles: [tile], crop: target.frame, masks: [], side: 2560,
+        purpose: 'control', generation: view.epoch });
+      return shot && shot.data.length <= 4 * 1024 * 1024 && valid(await snapshot(this.p)) ? shot.data : null;
+    } catch { return null; }
+  }
+}

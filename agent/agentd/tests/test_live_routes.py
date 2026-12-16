@@ -34,7 +34,10 @@ def frame_body(seq, **changes):
 
 
 class LiveRoutesTest(unittest.TestCase):
-    request = support.request
+    def request(self, method, path, body=None):
+        if path == "/live/start" and body is None:
+            body = {"scope": "window", "fps": 30}
+        return support.request(self, method, path, body)
 
     def setUp(self):
         self.opened = []
@@ -116,6 +119,29 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertNotIn("fixture-key", repr(self.opened[0].config))
             self.assertEqual(self.request("POST", "/model/settings", {"provider": "openai", "clear_key": True})[0], 200)
             self.assertTrue(self.opened[0].closed.is_set())
+
+    def test_desktop_only_needs_the_collaboration_plugin_and_own_session_input(self):
+        from infra import plugins
+        with patch.dict(plugins.resolved, screen_live=True, screen_reading=False, screen_awareness=False):
+            self.provide("scripted")
+            self.server.avatar["visible"] = True
+            self.assertEqual(self.request("POST", "/live/start", {"scope": "desktop", "fps": 90})[0], 400)
+            status, state = self.request("POST", "/live/start", {"scope": "desktop", "fps": 60})
+            self.assertEqual((status, state["scope"], state["fps"], state["frame_side"]), (200, "desktop", 60, 2560))
+            token = state["session_id"]
+            self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=token))[0], 409)
+            frame = frame_body(2, session_id=token, focus=None, pid=0, window_id=0,
+                               window=dict(x=-1280, y=0, width=3200, height=1080),
+                               screens=[dict(x=-1280, y=100, width=1280, height=800),
+                                        dict(x=0, y=0, width=1920, height=1080)])
+            self.assertTrue(self.request("POST", "/live/frame", frame)[1]["taken"])
+            query = dict(phase="text", text="左边是什么", session_id=token, mode="ask")
+            self.assertEqual(self.request("POST", "/live/input", dict(query, session_id="old"))[0], 409)
+            self.assertEqual(self.request("POST", "/live/input", dict(query, mode="act"))[0], 409)
+            self.assertEqual(self.request("POST", "/live/input", query)[0], 200)
+            self.assertEqual(self.opened[0].texts, ["左边是什么"])
+            self.assertEqual(self.request("POST", "/live/input", dict(phase="end", session_id=token, mode="ask"))[0], 200)
+            self.assertFalse(self.server.live.state()["on"])
 
     def test_hiding_stops_the_stream_and_refuses_reopening_while_hidden(self):
         support.enable_plugins(self, "screen_live")

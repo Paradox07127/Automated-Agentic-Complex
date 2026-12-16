@@ -245,6 +245,27 @@ export interface Resources {
     }
   };
   "appMain": {
+    "collaboration": {
+      "all": "协作 │ 全部屏幕",
+      "window": "协作 │ 前台窗口",
+      "ready": "正在共享 │ 语音只在点击后发送",
+      "ask": "提问",
+      "guide": "带我做",
+      "act": "帮我操作",
+      "prompt": "说说你希望我做什么",
+      "mode": "协作方式",
+      "send": "发送",
+      "mic": "说话",
+      "finish": "说完发送",
+      "stop": "结束共享",
+      "listening": "正在录音，按 Esc 放弃",
+      "micError": "请检查麦克风权限",
+      "sent": "请求已发送",
+      "no_live_window": "请先切到要操作的窗口",
+      "capture_failed": "请检查录屏权限并重新开始",
+      "failed": "未能提交，请重试",
+      "acting": "正在处理"
+    },
     "shared": {
       "noLink": "角色渲染进程未连接（配置异常）",
       "notLinked": "角色渲染进程尚未连接",
@@ -6272,7 +6293,7 @@ export interface Resources {
     "motion_capture": "视频动捕",
     "scene_studio": "高精度三维场景",
     "card_game": "和角色打牌",
-    "screen_live": "屏幕实时共看"
+    "screen_live": "实时桌面协作"
   };
   "settings": {
     "general": {
@@ -7188,8 +7209,8 @@ export interface Resources {
         "tip": "只在本机进行，不调用模型，也不外发任何内容；关闭后结束当前对局。修改后需重启后台服务生效。"
       },
       "screen_live": {
-        "desc": "让角色和你实时看着前台窗口，边看边说，并在窗口上标出位置。",
-        "tip": "开始共看后，前台窗口的画面将发送给 OpenAI，按 API 用量计费。画面中的文字不会自动打码，请避开敏感内容。需要屏幕录制权限与屏幕识读。停止共看即结束发送。"
+        "desc": "主动发起协作，用语音或文字请角色讲解、引导或操作。",
+        "tip": "所选范围内的画面和协作请求会发送到 OpenAI，按用量计费。点击浮窗的「说话」才会发送麦克风音频。画面中的文字不会自动打码。代操作另需开启电脑操作。"
       },
       "motion_capture": {
         "desc": "从视频里提取身体、手指和表情动作，套用到当前角色上。",
@@ -7275,6 +7296,7 @@ export interface Resources {
         "local": "只用本机"
       },
       "outbound": {
+        "collaboration": "共享画面、协作文字和主动录制的语音",
         "kernel": "对话内容",
         "tts": "要说出的回复",
         "motion": "动作描述",
@@ -7292,21 +7314,28 @@ export interface Resources {
   };
   "settingsGroups": {
     "liveScreen": {
-      "start": "开始共看",
-      "stop": "停止共看",
-      "idle": "开始后，前台窗口的画面会发送到 OpenAI，按用量计费。",
+      "start": "开始协作",
+      "stop": "结束协作",
+      "idle": "开始后会把所有显示器的可见画面发给 OpenAI，按用量计费。",
       "starting": "正在连接，可以随时停止。",
-      "watching": "正在接收画面。可以说话或打字提问。",
+      "watching": "已连接，请在桌面协作浮窗中提问。",
       "stopping": "正在停止共享。",
       "waiting": "已连接。切到希望一起看的窗口。",
       "capture": "无法获取窗口画面。请检查屏幕录制权限，再重新开始共看。",
-      "off": "请先开启屏幕识读和屏幕实时共看并应用设置。",
+      "off": "请先开启实时桌面协作并应用设置。",
       "paused": "请先显示角色并恢复屏幕观察。",
       "ended": "会话已结束。需要时可重新开始。",
       "key": "请检查 OpenAI API 密钥及官方接口地址。",
       "limit": "额度不足或请求过快，请检查用量。",
       "denied": "当前密钥无法使用此模型。",
-      "failed": "连接失败，请检查网络和密钥后重试。"
+      "failed": "连接失败，请检查网络和密钥后重试。",
+      "scope": "共享范围",
+      "all": "全部屏幕",
+      "front": "前台窗口",
+      "rate": "本地采集上限",
+      "rateDesc": "屏幕变化时按需取帧。高帧率会增加资源占用。",
+      "windowCost": "开始后会把前台窗口画面发给 OpenAI，按用量计费。",
+      "scopeDesc": "仅分享所选范围。切换显示器配置会结束全屏共享。"
     },
     "shared": {
       "listSep": "、",

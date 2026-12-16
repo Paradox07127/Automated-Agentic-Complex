@@ -115,6 +115,10 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(status, 200)
         return body["reason"]
 
+    def ask(self, text, mode="ask"):
+        return self.live.input({"session_id": self.live.state()["session_id"], "phase": "text",
+                                "text": text, "mode": mode}, None)
+
     def later(self, seconds=1.0):
         self.now += seconds
 
@@ -165,15 +169,14 @@ class LiveSessionTest(unittest.TestCase):
 
         controller.live_desktop.side_effect = act
         with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
-            self.live.text("帮我操作：保存")
+            self.ask("保存", "act")
         self.live.frame(2, b"jpeg", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
         self.session.emit(Say("帮我操作：保存", True, 2))
         controller.live_desktop.assert_not_called()
-        with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
-            self.live.text("帮我操作：保存", {"pid": 97})
+        self.assertEqual(self.live.input({"session_id": "old"}, None)[0], 409)
         with patch("live.desktop.plugins.on", return_value=True):
             try:
-                self.live.text("帮我操作：保存")
+                self.ask("保存", "act")
                 self.assertTrue(started.wait(2))
                 args, run_id, current = controller.live_desktop.call_args.args
                 self.assertEqual(args, {"mode": "act", "goal": "保存", "target": {"pid": 42, "window_id": 7}})
@@ -184,6 +187,30 @@ class LiveSessionTest(unittest.TestCase):
             finally:
                 unblock.set()
         self.assertFalse(self.session.texts)
+
+    def test_desktop_marks_map_back_to_the_correct_window_or_negative_global_display(self):
+        self.live.stop()
+        self.live.start("desktop", 60)
+        screen = self.opened[-1]
+        places = []
+        self.guide.on_change(places.append)
+        self.live.frame(1, b"jpeg", 1600, 540, 7, dict(x=-1280, y=0, width=3200, height=1080), 1, 1, pid=20,
+                        screens=[dict(x=-1280, y=100, width=1280, height=800), dict(x=0, y=0, width=1920, height=1080)],
+                        focus=dict(x=100, y=40, width=700, height=500))
+        screen.emit(Mark("target", "box", dict(x=700, y=50, width=20, height=10), 1))
+        self.assertEqual(places[-1]["rect"], dict(x=20, y=60, width=40, height=20))
+        screen.emit(Mark("target", "box", dict(x=20, y=60, width=10, height=10), 1))
+        self.assertEqual(self.shown()[0]["rect"], dict(x=-1240, y=120, width=20, height=20))
+        self.assertIsNone(self.shown()[0].get("window_id"))
+        screen.emit(Mark("gap", "box", dict(x=50, y=10, width=5, height=5), 1))
+        self.assertEqual(len(self.shown()), 1)
+
+    def test_ask_only_never_interprets_a_phrase_as_an_action(self):
+        self.live.frame(1, b"jpeg", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
+        with patch("live.session.DesktopStep") as task:
+            self.ask("帮我操作：保存")
+            task.assert_not_called()
+            self.assertEqual(self.session.texts, ["帮我操作：保存"])
 
     def test_stop_during_open_cannot_start_a_session_later(self):
         self.live.stop()
@@ -212,7 +239,7 @@ class LiveSessionTest(unittest.TestCase):
         state = self.live.state()
         self.assertTrue(state.pop("session_id"))
         self.assertEqual(state, {"on": True, "wanted": False, "reason": "paused", "ended": None,
-                                             "frame_side": 1280, "receiving": False})
+                                             "frame_side": 1280, "receiving": False, "scope": "window", "fps": 30})
         self.later()
         self.paused = False
         self.assertIsNone(self.frame(2))

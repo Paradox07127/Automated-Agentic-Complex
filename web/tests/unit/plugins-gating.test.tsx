@@ -163,7 +163,7 @@ describe('settings rows of a plug-in', () => {
     cleanup();
     setDevMode(true);
     await mount('&group=perm');
-    expect(await screen.findByRole('switch', { name: '屏幕实时共看' })).toBeTruthy();
+    expect(await screen.findByRole('switch', { name: '实时桌面协作' })).toBeTruthy();
   });
 });
 

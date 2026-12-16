@@ -62,6 +62,11 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(session["output_modalities"], ["text"])
         self.assertEqual(self.socket.request.headers["Authorization"], "Bearer offline_test")
 
+    def request(self, phase, mode="ask", **fields):
+        status, _ = self.live.input({"phase": phase, "mode": mode, "session_id": self.live.state()["session_id"],
+                                     **fields}, None)
+        self.assertEqual(status, 200)
+
     def frame(self, seq):
         self.assertTrue(self.live.frame(seq, b"image" + bytes([seq]), 640, 360, 17,
             dict(x=0, y=20, width=1280, height=720), 1.0, .5)[1]["taken"])
@@ -83,6 +88,7 @@ class LiveWireTest(unittest.TestCase):
     def test_frames_continue_during_text_then_ground_a_box_on_the_last_picture(self):
         self.begin()
         self.frame(1)
+        self.request("text", text="看看这个")
         self.response(self.ack(1), "first")
         self.reply("response.output_text.delta", response_id="first", delta="看到了")
         self.assertTrue(support.wait_for(lambda: any(n == "line" for n, _ in self.events)))
@@ -96,7 +102,7 @@ class LiveWireTest(unittest.TestCase):
             self.receive("conversation.item.delete")
         else:
             latest = item["id"]
-        self.live.text("加粗在哪")
+        self.request("text", text="加粗在哪")
         self.assertEqual(self.receive("response.cancel")["response_id"], "first")
         self.receive("conversation.item.delete")
         self.assertIn("加粗在哪", self.response(latest, "second"))
@@ -116,16 +122,50 @@ class LiveWireTest(unittest.TestCase):
         with patch.object(realtime, "IMAGE_INTERVAL", 60):
             self.begin()
             self.frame(1)
+            self.request("text", text="看看这个")
             self.response(self.ack(1), "first")
             self.reply("response.output_text.delta", response_id="first", delta="ready")
             self.reply("response.done", response={"id": "first", "status": "completed"})
             self.assertTrue(support.wait_for(lambda: any(e.get("final") for _, e in self.events)))
             self.frame(2)
             self.frame(3)
-            self.live.text("刚才变成什么了")
+            self.request("text", text="刚才变成什么了")
             latest = self.ack(3)
             self.receive("conversation.item.delete")
             self.assertIn("刚才变成什么了", self.response(latest, "followup"))
+
+    def test_explicit_voice_turn_references_streamed_audio_and_image_without_an_automatic_greeting(self):
+        self.begin()
+        self.frame(1)
+        picture = self.ack(1)
+        with self.assertRaises(queue.Empty):
+            self.inbox.get(timeout=.12)
+        self.request("begin")
+        pcm = base64.b64encode(bytes(9600)).decode()
+        self.request("pcm", pcm=pcm)
+        self.assertEqual(self.receive("input_audio_buffer.append")["audio"], pcm)
+        self.request("commit")
+        self.receive("input_audio_buffer.commit")
+        self.reply("input_audio_buffer.committed", item_id="spoken")
+        request = self.receive("response.create")["response"]
+        self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "spoken"])
+
+    def test_voice_cannot_dispatch_before_commit_or_after_target_changed(self):
+        self.begin()
+        self.live.frame(1, b"image\x01", 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1.0, .5, pid=44)
+        self.ack(1)
+        with patch("live.session.DesktopStep") as task:
+            self.request("begin", "act")
+            self.request("pcm", "act", pcm=base64.b64encode(bytes(9600)).decode())
+            self.receive("input_audio_buffer.append")
+            self.reply("conversation.item.input_audio_transcription.delta", item_id="a", delta="click")
+            self.request("commit", "act")
+            self.receive("input_audio_buffer.commit")
+            self.reply("input_audio_buffer.committed", item_id="a")
+            self.live.invalidate()
+            self.reply("conversation.item.input_audio_transcription.completed", item_id="a", transcript="click")
+            self.assertTrue(support.wait_for(lambda: self.inbox.qsize() >= 2))
+            task.assert_not_called()
 
     def test_no_key_never_opens_a_socket(self):
         self.live._api_key = lambda: ""

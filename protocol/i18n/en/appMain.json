@@ -1,4 +1,25 @@
 {
+  "collaboration": {
+    "all": "Sharing all displays",
+    "window": "Sharing front window",
+    "ready": "Mic off until you start it",
+    "ask": "Ask",
+    "guide": "Guide me",
+    "act": "Act for me",
+    "prompt": "What would you like to do?",
+    "mode": "Request type",
+    "send": "Send",
+    "mic": "Speak",
+    "finish": "Send voice",
+    "stop": "Stop sharing",
+    "listening": "Recording │ Esc to discard",
+    "micError": "Check microphone access",
+    "sent": "Request sent",
+    "no_live_window": "Switch to the target window first",
+    "capture_failed": "Check screen access and restart",
+    "failed": "Could not submit. Try again.",
+    "acting": "Working"
+  },
   "shared": {
     "noLink": "The Operator renderer is not connected (config error)",
     "notLinked": "The Operator renderer is not connected yet",
