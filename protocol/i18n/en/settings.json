@@ -615,6 +615,7 @@
       "card_game": "cards twenty-one blackjack game play",
       "screen_awareness": "observe screen activity attention window text timeline browser",
       "screen_reading": "read screenshot clipboard selected text",
+      "screen_live": "live watch screen window mark voice",
       "coding_sessions": "Claude Code Codex session log approval Claude Code Codex session log tool input output result",
       "daily_brief": "report today weekly report work record report daily report",
       "light_ai": "chat talk light AI memory proactive model account"
@@ -922,6 +923,10 @@
     "card_game": {
       "desc": "Play a game of twenty-one with the character.",
       "tip": "Runs on this computer only: no model calls and nothing is sent out. Turning it off ends the current game. Takes effect after the background service restarts."
+    },
+    "screen_live": {
+      "desc": "Lets the Operator watch your front window with you live, talking as she goes and marking places on it.",
+      "tip": "While a watch is on, up to one picture of your front window a second goes to the live model; pictures are not saved on this computer, and model usage is high. Nothing is sent while screen watching is paused. Needs Screen Recording permission and Read My Screen turned on. No live model is available yet. Takes effect after the background service restarts."
     },
     "motion_capture": {
       "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",

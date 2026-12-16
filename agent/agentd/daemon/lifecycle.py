@@ -126,6 +126,7 @@ class LifecycleMixin:
         try:
             deadline = time.monotonic() + timeout
             self._cancel_closing_turns()
+            self.live.stop()
             self.broker.cancel_all(reason="shutdown")
             if self.sessions is not None:
                 self.sessions.close(timeout)

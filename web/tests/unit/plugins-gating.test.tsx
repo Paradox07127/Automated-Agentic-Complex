@@ -155,6 +155,16 @@ describe('settings rows of a plug-in', () => {
     await screen.findByRole('region', { name: '排障' });
     for (const back of ['devparams', 'agentd']) expect(document.querySelector(`[data-row="${back}"]`), back).not.toBeNull();
   });
+
+  it('show the live screen watch band on 功能 in 开发者模式 alone', async () => {
+    await mount('&group=perm');
+    await screen.findByRole('switch', { name: '屏幕识读' });
+    expect(document.querySelector('[data-row="plugins.screen_live"]')).toBeNull();
+    cleanup();
+    setDevMode(true);
+    await mount('&group=perm');
+    expect(await screen.findByRole('switch', { name: '屏幕实时共看' })).toBeTruthy();
+  });
 });
 
 describe('core pages with the plug-ins at their defaults', () => {

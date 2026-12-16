@@ -22,7 +22,8 @@ class ScriptedSession:
     """A provider session the test speaks for: emit hands the manager one event and returns once it was carried out."""
 
     def __init__(self, config):
-        self.config, self.frames, self.closed = config, [], threading.Event()
+        self.config, self.frames, self.texts, self.dismissals = config, [], [], []
+        self.closed = threading.Event()
         self._queue = queue.Queue()
 
     def frame(self, seq, jpeg, width, height, window_id, captured_at):
@@ -30,7 +31,12 @@ class ScriptedSession:
             self.frames.append(seq)
 
     def text(self, text):
-        pass
+        if not self.closed.is_set():
+            self.texts.append(text)
+
+    def dismissed(self, mark_id):
+        if not self.closed.is_set():
+            self.dismissals.append(mark_id)
 
     def events(self):
         done = None
@@ -205,6 +211,32 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(self.events[-1], ("live", {"on": False, "wanted": False, "reason": "no_session",
                                                     "ended": "stopped", "frame_side": 1280}))
         self.assertEqual(self.live.frame(2, b"jpeg", 640, 400, 7, BOUNDS, 0.0, 0.5), (409, {"error": "no_session"}))
+
+    def test_her_marks_outlast_a_turns_clear_and_go_when_the_session_stops(self):
+        self.frame(1)
+        self.session.emit(Mark("save", "box", {"x": 100, "y": 50, "width": 40, "height": 20}, 1))
+        for reason in ("turn_end", "turn_failed", "user_spoke"):
+            self.guide.clear(reason)
+        self.assertEqual([a["kind"] for a in self.shown()], ["box"])
+        self.live.stop()
+        self.assertEqual(self.shown(), [])
+
+    def test_the_model_hears_of_a_mark_the_user_closed(self):
+        self.frame(1)
+        self.session.emit(Mark("save", "box", {"x": 100, "y": 50, "width": 40, "height": 20}, 1))
+        self.session.emit(Mark("name", "ring", {"x": 10, "y": 10, "width": 30, "height": 10}, 1))
+        save, name = (a["id"] for a in self.shown())
+        self.assertTrue(self.guide.gone(name, "window_gone"))
+        self.assertTrue(self.guide.gone(save, "user"))
+        self.assertEqual(self.session.dismissals, ["save"])
+
+    def test_an_arrow_without_its_start_is_dropped_and_logged_once(self):
+        self.frame(1)
+        with self.assertLogs("live.reactor", "INFO") as logged:
+            for key in ("a", "b"):
+                self.session.emit(Mark(key, "arrow", {"x": 100, "y": 50, "width": 40, "height": 20}, 1))
+        self.assertEqual(len(logged.records), 1)
+        self.assertEqual([e for e, _ in self.events if e == "annotations"], [])
 
     def test_the_session_ends_with_the_reason_its_model_gives(self):
         self.frame(1)

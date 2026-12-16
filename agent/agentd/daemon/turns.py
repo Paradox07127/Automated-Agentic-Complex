@@ -86,6 +86,8 @@ class TurnsMixin:
         if not plugins.on("personal_agent") and (scope_id or expected_outputs or resume_run_id):
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
         if command is None:
+            if self.live.text(text):  # a live session on hears what the user says in place of a turn
+                return 200, {"command": "live"}
             if self.mouth is None:
                 return (409, {"error": "no_character"}) if self.no_character else (503, {"error": "no_llm"})
             scope_warning = None

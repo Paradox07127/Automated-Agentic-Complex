@@ -214,6 +214,8 @@ function SenseBands() {
         />
       </Band>
 
+      {shown(pluginKey('screen_live')) && <Band plugin="screen_live" />}
+
       <Band plugin="coding_sessions" fold={t('see.sessionsFold')} also="agent_sessions">
         <HookRows />
       </Band>

@@ -8,6 +8,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -20,7 +21,9 @@ import daemon.speech_control as agentd  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.providers.gsv_cpp_proc import STARTING, STOPPED, GsvCppStatus  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402
+from live import provider  # noqa: E402
 import test_capture  # noqa: E402
+from test_live_session import ScriptedSession  # noqa: E402
 import test_server  # noqa: E402
 import test_speech  # noqa: E402
 from support import serve_in_thread  # noqa: E402
@@ -328,6 +331,27 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(self.say("再说一句")[0], 202)
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.request("GET", "/state")[1]["turn_generation"], said["generation"] + 1)
+
+    def test_what_the_user_says_goes_to_the_live_session_on_and_starts_a_turn_without_one(self):
+        opened = []
+        registered = patch.dict(provider.PROVIDERS, {"scripted": lambda config: opened.append(ScriptedSession(config))
+                                                     or opened[-1]})
+        registered.start()
+        self.addCleanup(registered.stop)
+        config = Path(self.tmp.name) / "config.json"
+        config.write_text(json.dumps({"live_provider": "scripted"}), encoding="utf-8")
+        self.server.privacy_config = str(config)
+        accepted = lambda: [i for i in self.server.feed.since(0) if i["event"] == "turn_accepted"]  # noqa: E731
+        self.assertEqual(self.say("你好")[0], 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(self.server.live.start()[0], 200)
+        self.addCleanup(self.server.live.stop)
+        self.assertEqual(self.say("这个按钮是干什么的"), (200, {"command": "live"}))
+        self.assertEqual(opened[0].texts, ["这个按钮是干什么的"])
+        self.assertEqual((len(accepted()), self.server._live_lines), (1, set()))
+        self.server.live.stop()
+        self.assertEqual(self.say("你好")[0], 202)
+        self.assertEqual(len(accepted()), 2)
 
     def test_stop_and_deny_only_intercept_when_active_or_pending(self):
         # Idle: "stop", "quiet", "deny", "拒绝" flow to the LLM instead of being intercepted.

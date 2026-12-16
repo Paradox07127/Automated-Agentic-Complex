@@ -57,7 +57,8 @@ class LiveSessions:
             except ProviderError as error:
                 LOG.info("live session not opened: %s", error.code)
                 return (409 if error.code == "no_model" else 502), {"error": error.code}
-            live = _Live(session, Reactor(self._voice, self._guide, self._publish, language, self._clock), self._clock())
+            live = _Live(session, Reactor(self._voice, self._guide, self._publish, language, self._clock,
+                                          session.dismissed), self._clock())
             with self._lock:
                 self._live, self._ended = live, None
                 state = self._state()
@@ -93,6 +94,16 @@ class LiveSessions:
             live.last, live.active = (seq, window_id, now), now
             live.session.frame(seq, jpeg, width, height, window_id, captured_at)
         return 200, {"taken": True, "reason": None}
+
+    def text(self, text):
+        """What the user said goes to the session on; False when none is on."""
+        with self._lock:
+            live = self._live
+            if live is None:
+                return False
+            live.active = self._clock()
+            live.session.text(text)
+        return True
 
     def state(self):
         """{"on", "wanted": whether the shell should take a frame now, "reason" it should not, "ended": why the last

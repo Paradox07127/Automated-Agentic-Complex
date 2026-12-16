@@ -70,7 +70,7 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertFalse([d for e, d in [(i["event"], i["data"]) for i in self.server.feed.since(0)] if e == "live"])
 
     def test_once_on_a_session_takes_frames_of_the_named_model_and_none_without_one(self):
-        self.server.live.enabled = lambda: True
+        support.enable_plugins(self, "screen_live")
         self.server.avatar["visible"] = True
         self.provide("")
         self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "no_model"}))
@@ -83,6 +83,14 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/live/frame", frame_body(2, width=641)), (400, {"error": "invalid_payload"}))
         self.assertEqual(self.request("POST", "/live/stop"), (200, {"stopped": True}))
         self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "stopped")
+
+    def test_agentd_shutting_down_ends_the_session_on(self):
+        support.enable_plugins(self, "screen_live")
+        self.provide("scripted")
+        self.assertEqual(self.request("POST", "/live/start")[0], 200)
+        self.server.shutdown_cleanly()
+        self.assertTrue(self.opened[0].closed.is_set())
+        self.assertEqual(self.server.live.state()["ended"], "stopped")
 
 
 if __name__ == "__main__":

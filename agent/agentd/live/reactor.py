@@ -14,15 +14,17 @@ LOG = logging.getLogger(__name__)
 class Reactor:
     """voice() -> the SpeechRelay that voices a reply begun now, None while lines are shown only. guide: the Guide her
     marks go up on, owned by this reactor. publish(event, data): the feed's. language: she speaks it, as the splitter
-    cuts clauses."""
+    cuts clauses. dismissed(mark_id): the user closed one of her marks."""
 
-    def __init__(self, voice, guide, publish, language, clock):
+    def __init__(self, voice, guide, publish, language, clock, dismissed):
         self._voice, self._guide, self._publish, self._clock = voice, guide, publish, clock
+        self._dismissed = dismissed
         self._language = language if language in MIN_CLAUSE else "zh"
         self._line = None  # line_id of the reply going out now
         self._relay = self._utterance = self._splitter = None  # of that reply
         self._spoken = None  # (relay, utterance_id) of the last reply voiced
         self._drawn_at = None  # clock time the last mark went up
+        self._startless = False  # an arrow without its start was dropped and logged
 
     def say(self, piece):
         """A provider Say: the first of a reply begins its line and utterance, its final one ends both."""
@@ -56,9 +58,13 @@ class Reactor:
     def mark(self, mark, frame):
         """A provider Mark made on frame {"window_id", "width", "height"} (its pixels) of a window of "bounds" (points):
         up through the guide in window points, clipped to the window; False when it is malformed or falls outside."""
+        if mark.shape == "arrow" and not _numbers(mark.start, ("x", "y")):
+            if not self._startless:  # the shell draws no arrow without its start; a model may keep sending them
+                LOG.info("live arrow dropped: no start")
+                self._startless = True
+            return False
         if mark.shape not in SHAPES or not _numbers(mark.rect, ("x", "y", "width", "height")) \
-                or mark.shape == "label" and not mark.text \
-                or mark.shape == "arrow" and not _numbers(mark.start, ("x", "y")):
+                or mark.shape == "label" and not mark.text:
             LOG.info("live mark dropped: malformed %s", mark.shape)
             return False
         sx, sy = frame["bounds"]["width"] / frame["width"], frame["bounds"]["height"] / frame["height"]
@@ -71,7 +77,8 @@ class Reactor:
             return False
         start = {"x": mark.start["x"] * sx, "y": mark.start["y"] * sy} if mark.shape == "arrow" else None
         self._guide.mark(self, mark.id, mark.shape, frame["window_id"],
-                         {"x": left, "y": top, "width": right - left, "height": bottom - top}, mark.text, start)
+                         {"x": left, "y": top, "width": right - left, "height": bottom - top}, mark.text, start,
+                         closed=lambda: self._dismissed(mark.id))
         self._drawn_at = self._clock()
         return True
 

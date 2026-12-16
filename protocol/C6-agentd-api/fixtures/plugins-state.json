@@ -19,7 +19,8 @@
     "motion_capture": {"running": true, "state": "usable", "requires_unmet": [], "account": null,
                        "services": {"mocap": {"state": "unknown", "reason": null}}},
     "scene_studio": {"running": false, "state": "off", "requires_unmet": [], "account": null, "services": {}},
-    "card_game": {"running": false, "state": "off", "requires_unmet": [], "account": null, "services": {}}
+    "card_game": {"running": false, "state": "off", "requires_unmet": [], "account": null, "services": {}},
+    "screen_live": {"running": false, "state": "off", "requires_unmet": [], "account": {"ready": true, "error": null}, "services": {}}
   },
   "usage": {
     "calls": 1, "input_tokens": 100, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 20, "output_tokens": 10,

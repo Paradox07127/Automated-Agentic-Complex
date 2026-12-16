@@ -52,13 +52,16 @@ class Ended:
 
 
 class Session(Protocol):
-    """One open session. frame and text queue and return at once, and do nothing once close was called."""
+    """One open session. frame, text and dismissed queue and return at once, and do nothing once close was called."""
 
     def frame(self, seq: int, jpeg: bytes, width: int, height: int, window_id: int, captured_at: float) -> None:
         """A picture of the user's front window; captured_at: wall-clock seconds."""
 
     def text(self, text: str) -> None:
         """What the user said, transcribed."""
+
+    def dismissed(self, mark_id: str) -> None:
+        """The user closed the session's mark mark_id."""
 
     def events(self) -> Iterator[Say | Mark | Unmark | Ended]:
         """Blocks for the next event; Ended is the last one, and once close was called no more come."""

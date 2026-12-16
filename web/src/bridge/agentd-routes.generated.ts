@@ -170,10 +170,10 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/context/panel', templates: ['/context/panel'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/annotations/gone', templates: ['/annotations/gone'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/annotations/pressed', templates: ['/annotations/pressed'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/live/start', templates: ['/live/start'], class: 'host_only', surfaces: [], noBody: ['/live/start'] },
-  { method: 'POST', path: '/live/stop', templates: ['/live/stop'], class: 'host_only', surfaces: [], noBody: ['/live/stop'] },
-  { method: 'POST', path: '/live/frame', templates: ['/live/frame'], class: 'host_only', surfaces: [] },
-  { method: 'GET', path: '/live/state', templates: ['/live/state'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/live/start', templates: ['/live/start'], class: 'host_only', surfaces: [], plugin: 'screen_live', noBody: ['/live/start'] },
+  { method: 'POST', path: '/live/stop', templates: ['/live/stop'], class: 'host_only', surfaces: [], plugin: 'screen_live', noBody: ['/live/stop'] },
+  { method: 'POST', path: '/live/frame', templates: ['/live/frame'], class: 'host_only', surfaces: [], plugin: 'screen_live' },
+  { method: 'GET', path: '/live/state', templates: ['/live/state'], class: 'host_only', surfaces: [], plugin: 'screen_live' },
   { method: 'POST', path: '/context/timeline', templates: ['/context/timeline'], class: 'host_only', surfaces: [], plugin: 'screen_awareness' },
   { method: 'GET', path: '/context/timeline/summaries', templates: ['/context/timeline/summaries'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'POST', path: '/sessions', templates: ['/sessions'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
@@ -1137,6 +1137,7 @@ export interface CapabilitiesResponse {
     motion_capture: boolean;
     scene_studio: boolean;
     card_game: boolean;
+    screen_live: boolean;
   };
   items: {
     generation: { state: string; reason: string | null };
@@ -1234,6 +1235,13 @@ export interface PluginsStateResponse {
     };
     scene_studio: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
     card_game: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
+    screen_live: {
+      running: boolean;
+      state: string;
+      requires_unmet: unknown[];
+      account: { ready: boolean; error: unknown } | null;
+      services: {  };
+    };
   };
   usage: {
     calls: number;

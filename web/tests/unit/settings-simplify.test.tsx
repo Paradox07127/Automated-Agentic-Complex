@@ -10,7 +10,7 @@ import { setDevMode } from '../../src/shell/devMode';
 import { DEFAULT_PLUGINS } from '../../src/shell/plugins';
 import { switchRoute } from '../../src/shell/switches';
 
-const DEV = ['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir'];
+const DEV = ['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live'];
 
 beforeEach(() => {
   localStorage.clear();
@@ -38,7 +38,7 @@ describe('rows only a developer needs', () => {
     expect(searchSettings('日志目录').map((r) => r.id)).toContain('logdir');
   });
 
-  it('are troubleshooting and engine wiring alone: every 外观, 角色与桌面 and 画面 row and the run\'s spending limit show to everyone', async () => {
+  it('are troubleshooting, engine wiring and the live screen watch no model is fitted for: every 外观, 角色与桌面 and 画面 row and the run\'s spending limit show to everyone', async () => {
     setDevMode(false);
     expect(REGISTRY.filter((r) => r.dev).map((r) => r.id).sort()).toEqual([...DEV].sort());
     for (const id of ['glassAlpha', 'maxCost']) expect(rowShown(id, DEFAULT_PLUGINS, false), id).toBe(true);

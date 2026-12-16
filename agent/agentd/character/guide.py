@@ -45,7 +45,7 @@ class Guide:
         self._lock = threading.Lock()
         self._ids = itertools.count(1)
         self._places = []  # {"n", "window_id", "rect", "target", "text", "pointer"}, oldest first
-        self._marks = []  # {"n", "owner", "key", "kind", "window_id", "rect", "text", "start"}, oldest first
+        self._marks = []  # {"n", "owner", "key", "kind", "window_id", "rect", "text", "start", "closed"}, oldest first
         self._owner = None  # own's: the turn whose cues, settle and clear take effect
         self._read = False  # the guide's session read a window since it was last released
         self._releasing = None  # Event of the last release of the session, set once it is done
@@ -150,14 +150,15 @@ class Guide:
         found = client.element_rect(snapshot_id, element_id) if client is not None else None
         return self._frame(found, text, snapshot_id, element_id) is not None
 
-    def mark(self, owner, key, kind, window_id, rect, text=None, start=None):
+    def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None):
         """Shows owner's mark key, a box, ring, arrow (from start) or label (text) at rect, in points of window_id with
         its top left as origin, apart from her places: no pointer goes to it and on_change hears nothing of it. owner's
-        mark of the same key goes first. It stays until unmark, clear, or the shell takes it down."""
+        mark of the same key goes first. It stays until unmark or the shell takes it down; closed(), if given, once the
+        user closed it."""
         with self._lock:
             kept = [m for m in self._marks if m["owner"] is not owner or m["key"] != key]
             mark = {"n": next(self._ids), "owner": owner, "key": key, "kind": kind, "window_id": window_id,
-                    "rect": dict(rect), "text": text[:MAX_TEXT] if text else None, "start": start}
+                    "rect": dict(rect), "text": text[:MAX_TEXT] if text else None, "start": start, "closed": closed}
             self._marks = (kept + [mark])[-MARKS:]
             self._send()
 
@@ -344,7 +345,7 @@ class Guide:
                 self._arm()
 
     def clear(self, reason, owner=None):
-        """Everything goes now, the cues still to play too, and the guide's session goes back to the shell.
+        """Her places go now, the cues still to play too, and the guide's session goes back to the shell; marks stay.
         owner: the turn that ended; None, whichever (the user spoke, she hid, a cut)."""
         with self._lock:
             if owner is not None and owner is not self._owner:
@@ -358,13 +359,12 @@ class Guide:
                 self._timer = None
             pointed = any(p["pointer"] for p in self._places)
             places, self._places = self._places, []
-            marks, self._marks = self._marks, []
-            if places or marks:
+            if places:
                 self._send()
             if pointed:
                 self._change(None)
         self._release()
-        if not places and not marks:
+        if not places:
             return
         LOG.info("guide cleared: %s", reason)
         if pointed:
@@ -378,6 +378,8 @@ class Guide:
                 self._marks.remove(mark)
         if mark is not None:
             LOG.info("guide mark gone: %s", reason)
+            if reason == "user" and mark["closed"] is not None:
+                mark["closed"]()
             return True
         with self._lock:
             for place in self._places:

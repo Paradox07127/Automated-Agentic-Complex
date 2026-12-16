@@ -23,6 +23,7 @@ const SWITCH_GROUP: Record<PluginId, 'perm' | 'kernel'> = {
   motion_capture: 'perm',
   scene_studio: 'perm',
   card_game: 'perm',
+  screen_live: 'perm',
 };
 
 /** The row of a plug-in's switch in 设置; for harness_bridge the kernel table, where picking another kernel than Pi turns it on. */

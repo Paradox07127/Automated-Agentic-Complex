@@ -128,6 +128,7 @@ const RAW: Raw[] = [
   ['typing', 'perm', 'sense', 'settingsItems:items.share_typed_text'],
   ['actions', 'perm', 'sense', 'settingsItems:items.share_actions'],
   ['plugins.screen_reading', 'perm', 'sense', 'plugins:screen_reading'],
+  ['plugins.screen_live', 'perm', 'sense', 'plugins:screen_live'],
   ['shot', 'perm', 'sense', 'settingsItems:items.share_screenshots'],
   ['plugins.coding_sessions', 'perm', 'sense', 'plugins:coding_sessions'],
   ['hooks', 'perm', 'sense'],
@@ -288,8 +289,8 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
   ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
 };
 
-/** Troubleshooting tools and how the AI engine is wired up. A row whose effect the user sees, hears or pays for is not one of them. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir']);
+/** Troubleshooting tools, how the AI engine is wired up, and a feature no model is fitted for yet. Otherwise a row whose effect the user sees, hears or pays for is not one of them. */
+export const DEV_ROWS: ReadonlySet<string> = new Set(['testcard', 'routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];

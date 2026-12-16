@@ -45,6 +45,7 @@ from play.table import Table
 from live.session import LiveSessions
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
+from infra import plugins
 from infra.localtime import wall
 from voice.voice_provider import NoVoice
 
@@ -355,9 +356,8 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.stations = Stations(lambda data: self.feed.publish("station", data),
                                  lambda attrs: self.motion_lane.write("scene.station", self.spatial.trace_id(), None, attrs))
         self.spatial.polled = lambda: self.stations.tick(self.spatial.director.level, self.card_table.game is not None)
-        # The live session the /live routes serve. Off: protocol/plugins/plugins.json has no screen_live entry yet,
-        # which has to stay out of 设置 until a model is fitted.
-        self.live = LiveSessions(self.guide, self.feed.publish, enabled=lambda: False, paused=self.screen_paused,
+        self.live = LiveSessions(self.guide, self.feed.publish, enabled=lambda: plugins.on("screen_live"),
+                                 paused=self.screen_paused,
                                  provider=lambda: saved_value(self.privacy_config, "live_provider"),
                                  language=lambda: self.reply_language_code() or "zh-Hans",
                                  voice=lambda: self.speech if self.speech is not None and self.voice.voiced()

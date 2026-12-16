@@ -13,7 +13,8 @@
     "motion_generation": false,
     "motion_capture": false,
     "scene_studio": false,
-    "card_game": false
+    "card_game": false,
+    "screen_live": false
   },
   "items": {
     "generation": {"state": "unavailable", "reason": "missing_api_key"},

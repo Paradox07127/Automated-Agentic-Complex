@@ -481,6 +481,34 @@ export const PLUGINS = [
       ],
       "settings": []
     }
+  },
+  {
+    "id": "screen_live",
+    "default": false,
+    "permissions": [
+      "screenRecording"
+    ],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [
+      "screen_reading"
+    ],
+    "cost": "model_high",
+    "outbound": [
+      "shot"
+    ],
+    "agentd": {
+      "routes": [
+        "/live"
+      ]
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
   }
 ] as const;
 
