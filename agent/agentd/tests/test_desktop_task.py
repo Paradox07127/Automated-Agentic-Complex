@@ -529,7 +529,7 @@ class DesktopTaskTests(unittest.TestCase):
                 patch('tool_gateway.desktop.ComputerControlClient', return_value=client), \
                 patch('tool_gateway.desktop.revoke_session'):
             step = DesktopStep(controller, TARGET, '打开标签页')
-            self.assertEqual(step.run(), 'check_visible_result')
+            self.assertEqual(step.run(), 'action_requested')
         self.assertEqual(order, ['point', 'act'])
         self.assertEqual(bridge.calls[0][1]['target'], TARGET)
         self.assertEqual(bridge.calls[2][1], {'snapshot_id': 's2', 'action': 'click', 'x': 200, 'y': 75})

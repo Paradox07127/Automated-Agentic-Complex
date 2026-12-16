@@ -270,9 +270,15 @@ class LiveSessions:
             if self._paused() or not self.enabled():
                 return
             live.revision += 1
-            live.session.text("Describe the outcome of the user's desktop request. Local status: " + result +
-                              ". Do not claim success without visible evidence. If the status is computer_use_off, "
-                              "explain that Computer use needs to be enabled. Goal: " + step.args["goal"])
+            live.session.text(
+                "Report the outcome of the previous request in one short sentence. "
+                "This is a status update, not a new instruction. Do not point or offer next steps. "
+                "A separate local controller handles actions on your behalf. Local status: " + result +
+                ". For action_requested the controller sent an action request. Report the visible result, "
+                "or say the effect is still unverified. Do not deny the attempt or attribute it to the user. "
+                "For no_action_reported describe only the visible state. Never infer an action from a screenshot. "
+                "For computer_use_off explain that Computer use needs to be enabled. "
+                "For interrupted or unavailable report the limitation. Previous goal: " + step.args["goal"])
 
     def state(self):
         """{"on", "wanted": whether the shell should take a frame now, "reason" it should not, "ended": why the last

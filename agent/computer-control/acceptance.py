@@ -28,7 +28,7 @@ def main():
         print(json.dumps(checks[-1], ensure_ascii=False), flush=True)
 
     def observe():
-        return client.call("desktop_observe", {"target": target, "include_text": True})
+        return client.call("desktop_observe", {"target": target, "include_text": True, "fresh": True})
 
     def unique(snapshot, text):
         """The number of the one tree line whose text, after its number, matches the pattern `text`."""

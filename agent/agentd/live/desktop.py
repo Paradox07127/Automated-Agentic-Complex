@@ -30,4 +30,8 @@ class DesktopStep:
             result = self.controller.live_desktop(self.args, self.key.run_id, lambda: not self.cancelled.is_set())
         if result.get("error"):
             return "unavailable"
-        return "check_visible_result" if result.get("code") == "completed" else "interrupted"
+        if result.get("code") != "completed":
+            return "interrupted"
+        # A desktop_task can finish after observation alone. Its step count includes reads.
+        # Report dispatch separately from success, without forwarding model text or window data.
+        return "action_requested" if result.get("effect") == "unverifiable" else "no_action_reported"

@@ -188,6 +188,24 @@ class LiveSessionTest(unittest.TestCase):
                 unblock.set()
         self.assertFalse(self.session.texts)
 
+    def test_desktop_feedback_distinguishes_a_dispatched_action_from_read_only_completion(self):
+        controller = MagicMock()
+        controller.busy.return_value = False
+        self.live._controller = lambda: controller
+        self.live.frame(2, b"jpeg", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
+        reports = queue.Queue()
+        self.session.text = reports.put
+        with patch("live.desktop.plugins.on", return_value=True):
+            for code, effect, status in (("completed", "not_executed", "no_action_reported"),
+                                         ("completed", "unverifiable", "action_requested"),
+                                         ("timeout", "unverifiable", "interrupted")):
+                controller.live_desktop.return_value = {
+                    "code": code, "effect": effect, "actions": 2, "result": "private executor output"}
+                self.ask("保存", "act")
+                report = reports.get(timeout=2)
+                self.assertIn("Local status: " + status + ".", report)
+                self.assertNotIn("private executor output", report)
+
     def test_desktop_marks_map_back_to_the_correct_window_or_negative_global_display(self):
         self.live.stop()
         self.live.start("desktop", 60)
