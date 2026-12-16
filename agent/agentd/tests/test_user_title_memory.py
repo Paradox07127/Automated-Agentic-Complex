@@ -88,6 +88,12 @@ class AddressTest(Fixture):
         self.addCleanup(setattr, self.server, "memory", self.memory)
         self.assertEqual(self.server.user_title(), "管理员")
 
+    def test_the_latest_name_she_noted_is_the_one_used(self):
+        # Her memory tool adds a name beside the current one; the newer one is what the user asked for last.
+        self.memory.add("小林", "confirmed_by_user", kind="name", manual=True)
+        self.memory.add("阿林", "confirmed_by_user", kind="name", manual=True)
+        self.assertEqual(self.memory.title(), "阿林")
+
     def test_a_name_marked_not_to_mention_again_is_not_used(self):
         fact_id = self.memory.add(TITLE, "confirmed_by_user", kind="name", manual=True)
         self.memory.set_mark(fact_id, "quiet", True)
@@ -101,6 +107,52 @@ class AddressTest(Fixture):
         self.memory.add(TITLE, "confirmed_by_user", kind="name", manual=True)
         self.assertIn(f"<example>\n{TITLE}: ", self.chat_call("还在吗")["system_prompt"])
         self.assertIs(self.c.runtime, runtime)
+
+
+class SaidNameTest(Fixture):
+    """The user asking to be called something applies to the reply of that same turn, before any extraction."""
+
+    def turn(self, text):
+        """One remembered text turn through the server; the rule the chat call's reply style names the user with."""
+        import test_server
+        self.server.speech = test_server.FakeRelay()
+        self.c.session_factory_override = lambda definitions: self.chats.append(FakeSession(chat)) or self.chats[-1]
+        s, line = self.server, "turn-" + text
+        trace = s._open_trace(line, s.turn_generation, "text", text, remember=True)
+        s._run_character_line(line, text, threading.Event(), s.turn_generation, trace=trace, remember=True)
+        return self.chats[-1].calls[-1]["prompt"]
+
+    def test_call_me_names_the_user_in_that_turn_and_the_next_and_a_new_one_replaces_it(self):
+        self.assertIn(CALLED_RULE.format(title=TITLE), self.turn("叫我小林"))
+        self.assertIn(CALLED_RULE.format(title=TITLE), self.turn("在吗"))
+        [first] = self.names()
+        self.assertEqual((first["text"], first["source"], first["owner"]), (TITLE, "confirmed_by_user", None))
+        prompt = self.turn("以后叫我阿林吧")
+        self.assertIn(CALLED_RULE.format(title="阿林"), prompt)
+        self.assertNotIn(CALLED_RULE.format(title=TITLE), prompt)
+        [second] = self.names()
+        self.assertEqual((second["fact_id"], second["text"], second["version"]), (first["fact_id"], "阿林", 2))
+
+    def test_a_request_that_is_not_a_name_sets_none(self):
+        for text in ("明天七点叫我起床", "别叫我小林", "他们都叫我小林", "call me later"):
+            self.turn(text)
+            self.assertEqual(self.names(), [], text)
+
+    def test_a_late_extraction_of_an_older_name_does_not_undo_a_newer_one(self):
+        self.turn("叫我小林")
+        self.turn("还是叫我阿林吧")
+        cited = {source["user"]: source["source_id"] for source in self.pipeline.sources()}
+        self.fixture.reply = {"title": "称呼", "summary": "用户说了希望被怎么称呼。", "projects": [],
+                              "memories": [{"scope": "shared", "kind": "name", "text": TITLE, "confidence": 0.9,
+                                            "authority": "asserted_by_user",
+                                            "evidence": [{"source_id": cited["叫我小林"], "quote": "叫我小林"}]}],
+                              "no_new_knowledge": False}
+        self.c.session_factory_override = self.fixture.factory
+        with patch.object(self.pipeline, "sources", return_value=[s for s in self.pipeline.sources()
+                                                                    if s["user"] == "叫我小林"]):
+            result = self.pipeline.run_once()
+        self.assertEqual([item["reason"] for item in result["rejected"]], ["superseded_name"])
+        self.assertEqual([fact["text"] for fact in self.names()], ["阿林"])
 
 
 class LearnedNameTest(Fixture):

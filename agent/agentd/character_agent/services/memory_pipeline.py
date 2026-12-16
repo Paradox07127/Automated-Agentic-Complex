@@ -107,6 +107,24 @@ CALL_ME_AFTER = re.compile(r'^\s*["”」』\']?\s*(?:と|って)\s*(?:呼んで
 # 私はリンです: the title sits between these two.
 I_AM_BEFORE = re.compile(r'(?:私|わたし|僕|ぼく|俺|おれ)(?:の名前)?は\s*[「『]?\s*$')
 I_AM_AFTER = re.compile(r'^\s*[」』]?\s*です')
+# A whole message that asks to be called a title (group 1): 以后叫我小林就行, call me Lin, リンと呼んで.
+CALL_ME = (
+    re.compile(r'^(?:以后|那|就|你|可以|请|还是|算了[，,]?)*(?:叫我|称呼我为?)\s*["“「『]?([^\s，。！？!?,.、"”」』]{1,12}?)["”」』]?'
+               r'\s*(?:就行|就好|就可以|好了|吧|啦|呀|哦|喔|嘛|了)*\s*[。！!.~～]*$'),
+    re.compile(r'^(?:please\s+|just\s+|you\s+can\s+|from\s+now\s+on,?\s+)*call\s+me\s+([a-z][\w\'-]*(?:\s+[a-z][\w\'-]*)?)'
+               r'(?:,?\s+(?:please|instead|from\s+now\s+on))*\s*[.!]*$', re.I),
+    re.compile(r'^["「『]?([^\s「『」』"]{1,12}?)["」』]?\s*(?:と|って)\s*(?:呼んで|よんで)(?:ください|下さい|ね|よ)?\s*[。！!]*$'),
+)
+# What follows 叫我 / call me when it asks for something else: 叫我起床, call me later.
+NOT_A_TITLE = re.compile(r'^(?:[去来起做吃回别不]|一[声下])|^(?:later|back|tomorrow|tonight|now|anytime|sometime|soon|when|if)\b', re.I)
+
+
+def called_as(text):
+    """The title text, the user's whole message, asks to be called, else None."""
+    for pattern in CALL_ME:
+        match = pattern.match(text.strip())
+        if match and not NOT_A_TITLE.match(match.group(1)): return match.group(1)
+    return None
 
 
 def names_self(quote, title):
@@ -151,6 +169,23 @@ class MemoryPipeline:
     def close(self):
         self.stopped.set()
         if self.worker: self.worker.join(timeout=1)
+
+    def heard(self, text, line_id):
+        """Before the reply to line_id: when text asks to be called a title (called_as), make it the name now, as the
+        next version of the current one; the extraction that reads the turn later finds the same name."""
+        title, memory = called_as(text), self.server.memory
+        if title is None or memory is None: return
+        with memory.lock:
+            db = memory.db
+            old = db.execute("SELECT fact_id,version,text FROM facts WHERE kind='name' AND owner IS NULL AND state='active'").fetchone()
+            if memory._paused() or memory._suppressed(title) or old and (old[2] == title or memory._locked(old[0])): return
+            if old:
+                db.execute("DELETE FROM facts_fts WHERE rowid IN (SELECT id FROM facts WHERE fact_id=? AND state='active')", (old[0],))
+                db.execute("UPDATE facts SET state='corrected' WHERE fact_id=? AND state='active'", (old[0],))
+                db.execute('DELETE FROM fact_sightings WHERE fact_id=?', (old[0],))
+            ident, version = (old[0], old[1]+1) if old else (str(uuid.uuid4()), 1)
+            memory._insert(ident, version, 'name', title, 'confirmed_by_user', json.dumps(['role_run:'+line_id]), None, by='pipeline')
+            db.commit(); memory.revision += 1
 
     def candidates(self):
         """(the sanitized sources: unprocessed history lines first, then job results and observed work events; the
@@ -424,8 +459,12 @@ class MemoryPipeline:
                                     if (row[2] == text if named else normalized_text(row[2]) == normalized_text(text))), None)
                     renamed = None
                     if old is None and item['kind'] == 'name':
-                        # One name at a time: a new one is the next version of the current one.
-                        old = renamed = db.execute("SELECT fact_id,version FROM facts WHERE kind='name' AND owner IS NULL AND state='active'").fetchone()
+                        # One name at a time: a new one is the next version of the current one, unless that was set after
+                        # the user said this one.
+                        current = db.execute("SELECT fact_id,version,recorded_at FROM facts WHERE kind='name' AND owner IS NULL AND state='active'").fetchone()
+                        if current and current[2] > max(src['at'] for src in sources if src['source_id'] in {ref['source_id'] for ref in item['evidence']}):
+                            findings['rejected'].append({'proposal':item,'reason':'superseded_name'}); continue
+                        old = renamed = current[:2] if current else None
                     elif old is None and isinstance(item.get('supersedes'),str):
                         # A change of mind is the next version of the fact it replaces, as a new name is.
                         replaced = db.execute("SELECT fact_id,version,source FROM facts WHERE fact_id=? AND kind=? AND owner IS ? AND state IN ('active','candidate')",

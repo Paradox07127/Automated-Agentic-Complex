@@ -1347,7 +1347,8 @@ class KernelLines:
         self._lock, self.runtime, self._runtime_config = threading.RLock(), None, None  # a conversation switch closes these
         self.settings = SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"})
         self.reply_language = ReplyLanguage()
-        self.memory_pipeline = SimpleNamespace(tick=lambda now: None, clock=time.time)  # each attention beat ticks it
+        # each attention beat ticks it, and each turn the user starts is heard
+        self.memory_pipeline = SimpleNamespace(tick=lambda now: None, clock=time.time, heard=lambda text, line_id: None)
         from tool_gateway.desktop import DesktopLeases
         self.tools = SimpleNamespace(desktop=DesktopLeases(lambda: None, lambda: None, lambda *args: None))
 
@@ -2566,7 +2567,8 @@ class RitualTapTest(FeedServerCase):
         self.server.character_agent = SimpleNamespace(busy=lambda: False, prepare=prepare,
             delivered=lambda history, line_id: None, cancel=lambda *args, **kwargs: None, close=lambda: None,
             public=lambda discover=False, *, wait=True: {"ready": True, "routes": {"chat": {"ready": True}}},
-            settings=SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"}), reply_language=ReplyLanguage())
+            settings=SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"}), reply_language=ReplyLanguage(),
+            memory_pipeline=None)
         for hour, kind in ((8, "morning"), (4, "tap")):
             with self.subTest(kind=kind):
                 self.now = time.mktime(datetime.datetime.now().replace(hour=hour, minute=0, second=0,
