@@ -52,6 +52,7 @@ constexpr UINT kProbeMessage = WM_APP;  // input_probe's input, fed on the watch
 
 std::atomic<bool> g_workspace{false}, g_presence{false}, g_input{false};  // each watch is on
 std::atomic<bool> g_started{false};   // the watch window exists
+std::atomic<uint64_t> g_input_watch{0};  // a new watch cannot inherit an earlier pointer gesture
 std::atomic<bool> g_counting{false};  // Raw Input is registered to it
 HWND g_window = nullptr;              // the watch window, set before g_started
 
@@ -169,13 +170,15 @@ void key_action(const RAWKEYBOARD& key, bool synthetic) {
 
 // Called on the watch thread. Raw Input supplies relative counts, independent of monitor
 // pixel scale. Absolute pen and remote input have no safe delta and take over immediately.
-void pointer_motion(const RAWMOUSE& mouse, uint64_t now) {
+void pointer_motion(const RAWMOUSE& mouse, uint64_t now, bool dragging) {
     if (!g_input) return;
     enum class Motion { none, nudge, continuous, drag };
     static Motion prior = Motion::none;
-    static uint64_t began = 0, previous = 0;
+    static uint64_t began = 0, previous = 0, watch = 0;
     static double distance = 0;
-    if (now - previous >= 180 || !previous) {
+    const uint64_t current_watch = g_input_watch;
+    if (now - previous >= 180 || !previous || current_watch != watch) {
+        watch = current_watch;
         began = now;
         distance = 0;
         prior = Motion::none;
@@ -183,8 +186,6 @@ void pointer_motion(const RAWMOUSE& mouse, uint64_t now) {
     previous = now;
     bool absolute = (mouse.usFlags & MOUSE_MOVE_ABSOLUTE) != 0;
     if (!absolute) distance += std::hypot(static_cast<double>(mouse.lLastX), static_cast<double>(mouse.lLastY));
-    bool dragging = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) |
-                      GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
     bool sustained = absolute || now - began >= kActivityMs || distance > 12 ||
                      prior == Motion::drag || prior == Motion::continuous;
     Motion current = dragging ? Motion::drag : sustained ? Motion::continuous : Motion::nudge;
@@ -197,8 +198,13 @@ void pointer_motion(const RAWMOUSE& mouse, uint64_t now) {
 
 // Counts only whether a key went down, never which one; the push-to-talk key is ops_voice.cpp's and the actions are
 // key_action's.
-void count_input(const RAWINPUT& raw) {
-    uint64_t now = GetTickCount64();
+void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
+    static uint64_t watch = 0;
+    const uint64_t current_watch = g_input_watch;
+    if (watch != current_watch) {
+        watch = current_watch;
+        g_move_sent = g_scroll_sent = g_key_sent = 0;
+    }
     bool synthetic = raw.header.hDevice == nullptr;
     if (raw.header.dwType == RIM_TYPEKEYBOARD) {
         // control.act's own keys (SendInput's dwExtraInfo) are no user's.
@@ -220,7 +226,7 @@ void count_input(const RAWINPUT& raw) {
     bool moved = (mouse.usFlags & MOUSE_MOVE_ABSOLUTE) ? buttons == 0 : (mouse.lLastX != 0 || mouse.lLastY != 0);
     if (moved) {
         ++g_moves;
-        pointer_motion(mouse, now);
+        pointer_motion(mouse, now, dragging);
         g_last_pointer = now;
     }
     if (buttons & RI_MOUSE_LEFT_BUTTON_DOWN) ++g_left_clicks;
@@ -252,7 +258,9 @@ void raw_input(HRAWINPUT handle) {
     RAWINPUT raw{};
     UINT size = sizeof raw;
     if (GetRawInputData(handle, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) return;
-    count_input(raw);
+    bool dragging = g_input && raw.header.dwType == RIM_TYPEMOUSE &&
+        ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
+    count_input(raw, GetTickCount64(), dragging);
 }
 
 // The replay's switch: input.watch then feeds count_input control.act's click, wheel turn and key as Raw Input reports
@@ -260,7 +268,18 @@ void raw_input(HRAWINPUT handle) {
 bool input_probe() { return GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", nullptr, 0) > 0; }
 
 void probe_input() {
+    const uint64_t now = GetTickCount64();
     for (ULONG extra : {kInputMarker, 0UL}) {
+        // No system input: feed a burst, a drag and a new absolute gesture directly into the classifier.
+        RAWINPUT move{};
+        move.header.dwType = RIM_TYPEMOUSE;
+        move.data.mouse.ulExtraInformation = extra;
+        move.data.mouse.lLastX = 1;
+        count_input(move, now - 330, false);
+        count_input(move, now - 320, false);
+        move.data.mouse.lLastX = 11;
+        count_input(move, now - 310, false);
+        count_input(move, now - 300, true);
         for (int buttons : {0, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_WHEEL}) {
             RAWINPUT raw{};
             raw.header.dwType = RIM_TYPEMOUSE;
@@ -272,7 +291,7 @@ void probe_input() {
             mouse.usButtonFlags = static_cast<USHORT>(buttons);
             mouse.usButtonData = buttons == RI_MOUSE_WHEEL ? WHEEL_DELTA : 0;
             mouse.ulExtraInformation = extra;
-            count_input(raw);
+            count_input(raw, now, false);
         }
         RAWINPUT key{};
         key.header.dwType = RIM_TYPEKEYBOARD;
@@ -280,7 +299,7 @@ void probe_input() {
         key.data.keyboard.MakeCode = static_cast<USHORT>(MapVirtualKeyW('A', MAPVK_VK_TO_VSC));
         key.data.keyboard.Message = WM_KEYDOWN;
         key.data.keyboard.ExtraInformation = extra;
-        count_input(key);
+        count_input(key, now, false);
     }
 }
 
@@ -847,6 +866,7 @@ Outcome presence_watch(const json::Value& params) {
 Outcome input_watch(const json::Value& params) {
     if (!g_counting && flag(params, "enabled")) return failure("internal", "Raw Input could not be registered");
     return watch(params, g_input, [] {
+        if (!g_input) ++g_input_watch;
         g_input = true;
         if (input_probe()) PostMessageW(g_window, kProbeMessage, 0, 0);
     });

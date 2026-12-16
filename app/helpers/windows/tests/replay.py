@@ -1561,13 +1561,16 @@ def input_probe(exe, checks):
     before = counters()
     got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': True}}) or {}
     checks.expect(got.get('result') == {'watching': True}, 'input probe input.watch', f'answer {got!r:.300}')
-    helper.wait_event(lambda e: len([x for x in helper.events if x['event'] == 'input.activity']) >= 5, 3)
-    time.sleep(0.3)  # an input.activity more than 5 would have come by now
+    helper.wait_event(lambda e: len([x for x in helper.events if x['event'] == 'input.activity']) >= 8, 3)
     after = counters()
-    kinds = sorted(e['data']['kind'] for e in helper.events if e['event'] == 'input.activity')
+    events = [e['data'] for e in helper.events if e['event'] == 'input.activity']
+    moves = [e for e in events if e['kind'] == 'move']
+    checks.expect(moves == [dict(kind='move', motion=m) for m in ('nudge', 'continuous', 'drag', 'continuous')],
+                  'input probe: relative burst escalates inside the throttle, drag and absolute are distinct', moves)
+    kinds = sorted(e['kind'] for e in events if e['kind'] != 'move')
     counted = {k: after.get(k, 0) - before.get(k, 0) for k in ('left_clicks', 'scrolls', 'moves', 'keys')} if before else {}
-    checks.expect(kinds == ['key', 'mouse_down', 'mouse_up', 'move', 'scroll']
-                  and counted == {'left_clicks': 1, 'scrolls': 1, 'moves': 1, 'keys': 1},
+    checks.expect(kinds == ['key', 'mouse_down', 'mouse_up', 'scroll']
+                  and counted == {'left_clicks': 1, 'scrolls': 1, 'moves': 5, 'keys': 1},
                   'input probe: input tagged INPUT_MARKER is no input.activity and no count, untagged input is both',
                   f'input.activity kinds {kinds}, counted {counted}, counters before {before}, after {after}')
     got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}}) or {}
