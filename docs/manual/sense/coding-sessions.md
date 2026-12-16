@@ -2,7 +2,7 @@
 id: coding-sessions
 group: sense
 title: 智能体会话
-order: 4
+order: 5
 plugin: coding_sessions
 target: {"page":"settings","group":"perm","item":"plugins.coding_sessions"}
 related: dispatch-tasks, other-kernels

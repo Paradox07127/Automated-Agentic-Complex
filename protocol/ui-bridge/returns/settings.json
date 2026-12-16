@@ -85,6 +85,7 @@
         "plugins.voice": true,
         "plugins.screen_awareness": false,
         "plugins.screen_reading": false,
+        "plugins.screen_live": false,
         "plugins.daily_brief": false,
         "plugins.coding_sessions": false,
         "plugins.personal_agent": false,

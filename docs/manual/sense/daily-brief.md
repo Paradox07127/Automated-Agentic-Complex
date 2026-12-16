@@ -2,7 +2,7 @@
 id: daily-brief
 group: sense
 title: 每日简报
-order: 3
+order: 4
 plugin: daily_brief
 target: {"page":"settings","group":"perm","item":"plugins.daily_brief"}
 related: screen-awareness, coding-sessions

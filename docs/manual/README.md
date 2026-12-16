@@ -55,6 +55,7 @@
 
 - [屏幕感知](sense/screen-awareness.md)
 - [屏幕识读](sense/screen-reading.md)
+- [屏幕实时共看](sense/screen-live.md)
 - [每日简报](sense/daily-brief.md)
 - [智能体会话](sense/coding-sessions.md)
 
