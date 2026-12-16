@@ -80,7 +80,7 @@ describe('和角色打牌 table', () => {
   it('without a game offers only 开始', async () => {
     asAgentd(null);
     mount();
-    await settle();
+    await screen.findByRole('button', { name: '开始' });
     expect(keyNames()).toEqual(['开始']);
     expect(screen.getByRole('status').textContent).toContain('比谁更接近 21 点');
   });

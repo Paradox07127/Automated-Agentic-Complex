@@ -14,7 +14,7 @@ const stock = [
   '  "local.restricted": false,',
   '  "auth.password": "",',
 ].join('\n')
-const defaults = { 'view.color': 'full', 'view.panels': {}, 'window.density': 2, 'local.restricted': false, 'auth.password': 'private' }
+const defaults = { 'view.color': 'full', 'view.panels': {}, 'window.density': 2, 'local.restricted': false, 'auth.password': 'redaction sentinel' }
 const properties = { 'local.restricted': { restricted: true }, 'window.density': { type: 'integer', minimum: 1, maximum: 7 } }
 const extensions = [{ packageJSON: { contributes: { configuration: { properties } } } }]
 const defs = catalog(stock, key => ({ defaultValue: defaults[key], globalValue: 'personal string' }), extensions)
@@ -23,7 +23,7 @@ const options = { insertSpaces: true, tabSize: 2 }
 test('only installed definitions are visible and never the user configuration', () => {
   assert.deepEqual([...defs.keys()], ['window.density', 'view.color', 'view.panels'])
   assert.deepEqual(defs.get('view.color').values, ['dim', 'full'])
-  assert.doesNotMatch(JSON.stringify([...defs.values()]), /personal string|private/)
+  assert.doesNotMatch(JSON.stringify([...defs.values()]), /personal string|redaction sentinel/)
 })
 
 test('preview keeps comments, existing values and nested siblings, and is idempotent', () => {
@@ -44,7 +44,7 @@ test('refuse a malformed file, duplicate keys, type changes and out-of-catalog v
   }
   for (const patch of [{ 'unknown.key': 1 }, { 'window.density': '2' }, { 'window.density': 1.5 },
     { 'window.density': 10 }, { 'window.density': NaN }, { 'view.color': 'unregistered' },
-    { 'view.panels': { a: '../private' } }, { 'view.panels': { prototype: 2 } },
+    { 'view.panels': { a: '../outside' } }, { 'view.panels': { prototype: 2 } },
     { 'view.panels': { x: null } }, { 'view.panels': ['bad'] }]) {
     assert.throws(() => prepare('{}', patch, defs, options))
   }
