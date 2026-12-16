@@ -90,12 +90,16 @@ plain_text(text)                   text with every \\?\ (and \\?\UNC\) prefix ta
 command_line(cmd)                  what Popen starts for a stored command line: on Windows the line whole, which
                                    CreateProcess splits as Windows programs expect, backslashes included; elsewhere
                                    shlex.split(cmd), which raises ValueError when it cannot be split.
+agent_cli_dirs()                   (native, managers): lists of (directory, suffix) where an agent CLI named name is
+                                   installed as directory / (name + suffix), besides PATH: posix_cli_dirs(Path.home())
+                                   or windows_cli_dirs(Path.home(), os.environ); string work, on every platform.
 read_ac_power()                    whether the machine runs on AC power, read now: `pmset -g batt` on macOS (a Mac without
                                    a battery reports AC), GetSystemPowerStatus on Windows; None when unknown.
 on_ac_power()                      read_ac_power's answer, read again at most every AC_POWER_TTL seconds.
 """
 import ntpath
 import os
+from pathlib import Path
 import platform
 import re
 import shlex
@@ -148,6 +152,25 @@ def windows_pipe_name(path):
             and len(path) <= 256)
 
 
+def posix_cli_dirs(home):
+    """The native installers' ~/.local/bin; Homebrew's and the system's bin directories."""
+    return [(home / ".local/bin", "")], [(Path("/opt/homebrew/bin"), ""), (Path("/usr/local/bin"), "")]
+
+
+def windows_cli_dirs(home, environ):
+    r"""Claude Code's native installer: %USERPROFILE%\.local\bin\claude.exe; Codex's: a junction
+    %LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe; npm's global shims: %APPDATA%\npm\<name>.cmd."""
+    appdata = Path(environ.get("APPDATA") or home / "AppData/Roaming")
+    local = Path(environ.get("LOCALAPPDATA") or home / "AppData/Local")
+    return ([(home / ".local/bin", ".exe"), (local / "Programs/OpenAI/Codex/bin", ".exe")],
+            [(appdata / "npm", ".cmd")])
+
+
+if sys.platform == "win32":
+    def agent_cli_dirs(): return windows_cli_dirs(Path.home(), os.environ)
+else:
+    def agent_cli_dirs(): return posix_cli_dirs(Path.home())
+
 if sys.platform == "win32":
     long_path, plain_path, plain_text = windows_long_path, windows_plain_path, windows_plain_text
     def command_line(cmd): return cmd
@@ -185,7 +208,7 @@ def on_ac_power(clock=time.monotonic):
     return _ac_power[0]
 
 
-__all__ = ["child_environment", "clone_file", "command_line", "connect_ipc", "connect_ipc_until", "connect_tcp",
+__all__ = ["agent_cli_dirs", "child_environment", "clone_file", "command_line", "connect_ipc", "connect_ipc_until", "connect_tcp",
            "dir_lock_path", "dir_may_be_locked", "interrupt_socket", "launch_desktop_app", "lock_dir",
            "lock_file", "long_path", "make_private_dir", "make_private_tree", "new_group_options", "on_ac_power",
            "on_stop_signals", "open_private_file", "owned_by_current_user", "plain_path", "plain_text", "private_ipc_endpoint",

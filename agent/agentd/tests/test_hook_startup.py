@@ -17,7 +17,7 @@ import support  # noqa: E402,F401  (builds the dev library's package files)
 import install_hooks  # noqa: E402
 
 
-@unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
+@unittest.skipIf(sys.platform == "win32", "agentd main resets the connection of the first /model/settings request")
 class HookStartupTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from fsutil import atomic_write_json, read_json
-from infra.platform import store_app_folders
+from infra.platform import agent_cli_dirs, store_app_folders
 
 LOG = logging.getLogger(__name__)
 
@@ -161,9 +161,10 @@ class DiscoveryService:
             return self.candidates
         home = Path.home()
         result = []
-        known = {"codex": [Path("/opt/homebrew/bin/codex"), Path("/usr/local/bin/codex"), home / ".local/bin/codex"],
-                 "claude": [home / ".local/bin/claude", Path("/opt/homebrew/bin/claude"), Path("/usr/local/bin/claude")]}
-        for backend, paths in known.items():
+        native, managers = agent_cli_dirs()
+        known = {"codex": managers + native, "claude": native + managers}
+        for backend, dirs in known.items():
+            paths = [directory / (backend + suffix) for directory, suffix in dirs]
             entry = shutil.which(backend)
             if entry:
                 paths.insert(0, Path(entry))

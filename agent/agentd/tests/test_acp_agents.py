@@ -160,7 +160,7 @@ class AcpAgentsTest(unittest.TestCase):
         self.assertEqual(len(seen), 3)
         for env in seen:
             self.assertFalse({"AGENTD_HOOK_TOKEN", "AAC_TTS_TOKEN"} & set(env))
-            self.assertIn("/opt/homebrew/bin", env["PATH"].split(os.pathsep))
+            self.assertIn(acp_agents.SEARCH_DIRS[0], env["PATH"].split(os.pathsep))
         self.assertEqual(seen[0]["A"], "1")
 
 

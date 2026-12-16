@@ -7,12 +7,14 @@ import shutil
 import subprocess
 import tempfile
 
+from infra.platform import agent_cli_dirs
 from . import deepseek
 from .acp_runner import CLIENT_CAPABILITIES, AcpAgent, AcpError, RunnerFailure
 from .transport import without_own_env
 
 REGISTRY = Path(__file__).resolve().with_name("acp_registry.json")
-SEARCH_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
+_native, _managers = agent_cli_dirs()
+SEARCH_DIRS = (*(str(directory) for directory, _ in _managers + _native), "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
                deepseek.SEARCH_DIR)
 
 # Registry id -> (command name after a global install, ACP arguments). Binary entries use the

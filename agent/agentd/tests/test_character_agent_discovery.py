@@ -334,6 +334,30 @@ class DiscoveryTests(unittest.TestCase):
         folders.assert_called_once_with("OpenAI.Codex_")
         self.assertIn(("codex", "app_cli", Path(root) / "app/resources/codex.exe"), candidates)
 
+    def test_windows_install_locations_are_candidates(self):
+        from infra.platform import windows_cli_dirs
+        home, appdata, local = Path(r"C:\Users\u"), r"C:\Users\u\AppData\Roaming", r"C:\Users\u\AppData\Local"
+        dirs = lambda: windows_cli_dirs(home, {"APPDATA": appdata, "LOCALAPPDATA": local})
+        with patch("character_agent.harness.discovery.agent_cli_dirs", dirs), \
+             patch("character_agent.harness.discovery.shutil.which", return_value=None):
+            candidates = DiscoveryService()._local_candidates()
+        for backend, path in (("claude", home / ".local/bin/claude.exe"), ("claude", Path(appdata) / "npm/claude.cmd"),
+                              ("codex", Path(appdata) / "npm/codex.cmd"),
+                              ("codex", Path(local) / "Programs/OpenAI/Codex/bin/codex.exe")):
+            self.assertIn((backend, "local_cli", path), candidates)
+
+    @unittest.skipUnless(sys.platform == "win32", "an npm .cmd shim")
+    def test_version_probe_runs_an_npm_cmd_shim(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            claude, codex = Path(tmp) / "claude.cmd", Path(tmp) / "codex.cmd"
+            claude.write_text("@echo 2.1.3 (Claude Code)\r\n", encoding="utf-8")
+            # npm's shim hands %* to node as it came; Codex's probe puts -c sqlite_home="..." before --version.
+            codex.write_text("@echo %*> \"%~dp0args.txt\"\r\n@echo codex-cli 0.77.0\r\n", encoding="utf-8")
+            self.assertEqual(runtime_version(claude, "claude"), "2.1.3")
+            self.assertEqual(runtime_version(codex, "codex"), "0.77.0")
+            args = (Path(tmp) / "args.txt").read_text(encoding="utf-8").strip()
+            self.assertTrue(args.startswith("-c sqlite_home=") and args.endswith(" --version"), args)
+
 
 if __name__ == "__main__":
     unittest.main()
