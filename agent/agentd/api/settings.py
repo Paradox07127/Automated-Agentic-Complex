@@ -6,6 +6,7 @@ import c1
 from api.views import _query_date
 from personal.brief_day import brief_day
 from brain.language import SUPPORTED
+from infra import plugins
 
 RESET_CONFIRM = "delete all local data"  # POST /reset's body must be {"confirm": RESET_CONFIRM}
 
@@ -33,6 +34,9 @@ class SettingsMixin:
             if path == "/model/settings":
                 before = models.snapshot()
                 result = models.save(body)
+                if plugins.on("screen_live") and body.get("provider") == "openai" and any(
+                        k in body for k in ("api_key", "clear_key", "base_url")):
+                    self.server.live.stop()
                 agent = self.server.character_agent
                 if agent is not None:
                     after = models.snapshot()

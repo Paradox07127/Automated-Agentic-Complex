@@ -1,5 +1,5 @@
 // LiveStream (src/main/stream/live.ts) with a fake helper and a fake agentd: the stream follows the plug-in, agentd's live
-// session and the front window readGate allows; frames go to POST /live/frame; a held frame is sent once more; our stream
+// session and the front window readGate allows; frames go to POST /live/frame; slow uploads retain only the latest frame; our stream
 // is our own capture. Nothing here captures the real screen.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -11,11 +11,11 @@ import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
-import { HELD_POLL_MS, LiveStream } from '../src/main/stream/live.ts';
+import { LiveStream } from '../src/main/stream/live.ts';
 import { settle, until } from './wait.ts';
 
 const OWN = 4000;
-const ON = { on: true, wanted: true, reason: null, ended: null, frame_side: 1280 };
+const ON = { session_id: 'session', on: true, wanted: true, reason: null, ended: null, frame_side: 1280 };
 const OFF = { on: false, wanted: false, reason: 'no_session', ended: 'stopped', frame_side: 1280 };
 const BOUNDS = { x: 200, y: 120, width: 900, height: 600 };
 
@@ -36,10 +36,10 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown> } = {})
   const calls: [string, Record<string, unknown>][] = [];
   const frames: Record<string, unknown>[] = [];
   const logs: string[] = [];
-  const timers: { ms: number; fn: () => void; cancelled: boolean }[] = [];
+  const invalidated: unknown[] = [];
   const h = {
     state: o.state ?? ON as Record<string, unknown>,
-    frameReply: { taken: true, reason: null } as Record<string, unknown>,
+    pending: null as Promise<void> | null,
     answers: {} as Record<string, (params: Record<string, unknown>) => HelperAnswer>,
     gets: 0,
     subscribed: 0,
@@ -48,14 +48,8 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown> } = {})
     now: 1_000_000,
     paused: false,
     rules: parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'] }),
-    calls, frames, logs, timers,
+    calls, frames, logs, invalidated,
     ops: () => calls.map(([op]) => op),
-    pending: () => timers.filter((t) => !t.cancelled),
-    /** Runs the timers due now, as their clock would. */
-    fire: async () => {
-      for (const t of timers.splice(0)) if (!t.cancelled) t.fn();
-      await settle(5);
-    },
     live: (state: Record<string, unknown>) => h.feed?.({ event: 'live', data: JSON.stringify(state) }),
   };
   const stream = new LiveStream({
@@ -73,7 +67,12 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown> } = {})
       }
       if (method === 'POST' && path === '/live/frame') {
         frames.push(body as Record<string, unknown>);
-        return { status: 200, body: h.frameReply };
+        await h.pending;
+        return { status: 200, body: { taken: true } };
+      }
+      if (method === 'POST' && path === '/live/invalidate') {
+        invalidated.push(body);
+        return { status: 200, body: { ok: true } };
       }
       throw new Error(`unexpected ${method} ${path}`);
     } },
@@ -88,11 +87,6 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown> } = {})
     ownPids: () => [OWN],
     paused: () => h.paused,
     now: () => h.now,
-    after: (ms, fn) => {
-      const t = { ms, fn, cancelled: false };
-      timers.push(t);
-      return () => { t.cancelled = true; };
-    },
     log: (line) => logs.push(line),
   });
   return { h, stream };
@@ -183,7 +177,7 @@ test('each frame of the streamed window goes to POST /live/frame, others and fra
   stream.event('stream.frame', frame(640, 7));
   stream.event('stream.frame', frame(641, 8));
   await settle(5);
-  assert.deepEqual(h.frames, [{ seq: 1, jpeg_base64: 'JPEG7', width: 4, height: 3, window_id: 640, window: BOUNDS, captured_at: 1.5,
+  assert.deepEqual(h.frames, [{ session_id: 'session', pid: 702, seq: 1, jpeg_base64: 'JPEG7', width: 4, height: 3, window_id: 640, window: BOUNDS, captured_at: 1.5,
     change_ratio: 0.4 }]);
   h.live(OFF);
   await settle(5);
@@ -192,48 +186,36 @@ test('each frame of the streamed window goes to POST /live/frame, others and fra
   assert.equal(h.frames.length, 1);
 });
 
-test('a frame agentd held while she answered is sent once more, with a new seq, once /live/state says it is wanted', async () => {
+test('while a frame is in flight only the latest pending frame is uploaded next', async () => {
   const { h, stream } = await streaming();
-  h.frameReply = { taken: false, reason: 'held' };
-  stream.event('stream.frame', frame(640, 7));
-  await settle(5);
+  const gate = Promise.withResolvers<void>();
+  h.pending = gate.promise;
+  for (const i of [1, 2, 3]) stream.event('stream.frame', frame(640, i));
   assert.equal(h.frames.length, 1);
-  assert.deepEqual(h.pending().map((t) => t.ms), [HELD_POLL_MS]);
-  // Still answering: read again later, send nothing.
-  h.state = { ...ON, wanted: false, reason: 'held' };
-  await h.fire();
-  assert.equal(h.frames.length, 1);
-  assert.equal(h.pending().length, 1);
-  h.state = ON;
-  h.frameReply = { taken: true, reason: null };
-  await h.fire();
-  assert.equal(h.frames.length, 2);
-  assert.deepEqual({ ...h.frames[1], seq: undefined }, { ...h.frames[0], seq: undefined });
-  assert.equal(h.frames[1]!.seq, 2);
-  assert.equal(h.pending().length, 0, 'no more reads once it was taken');
-  h.live(ON);
+  gate.resolve();
   await settle(5);
-  assert.equal(h.frames.length, 2, 'sent once');
+  assert.deepEqual(h.frames.map((f) => f.jpeg_base64), ['JPEG1', 'JPEG3']);
+  assert.equal(h.gets, 1);
 });
 
-test('a newer frame replaces the held one, and frames dropped for rate or unchanged are not sent again', async () => {
+test('switch, screen lock and reconnect invalidate old work even during an upload', async () => {
   const { h, stream } = await streaming();
-  h.frameReply = { taken: false, reason: 'held' };
-  stream.event('stream.frame', frame(640, 7));
+  const gate = Promise.withResolvers<void>();
+  h.pending = gate.promise;
+  stream.event('stream.frame', frame(640, 1));
+  stream.event('stream.frame', frame(640, 2));
+  stream.sampled(sample(641));
+  assert.deepEqual(h.invalidated, [{ session_id: 'session', seq: 2 }]);
+  stream.event('stream.frame', frame(641, 3));
+  stream.sampled(sample(641, { locked: true }));
+  assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', seq: 4 });
+  h.live({ ...ON, session_id: 'fresh' });
+  stream.sampled(sample(641));
+  stream.event('stream.frame', frame(641, 4));
+  gate.resolve();
   await settle(5);
-  h.frameReply = { taken: true, reason: null };
-  stream.event('stream.frame', frame(640, 8));
-  await settle(5);
-  assert.equal(h.pending().length, 0);
-  for (const reason of ['rate', 'unchanged']) {
-    h.frameReply = { taken: false, reason };
-    stream.event('stream.frame', frame(640, 9));
-    await settle(5);
-    assert.equal(h.pending().length, 0, reason);
-  }
-  h.live(ON);
-  await settle(5);
-  assert.deepEqual(h.frames.map((f) => f.jpeg_base64), ['JPEG7', 'JPEG8', 'JPEG9', 'JPEG9']);
+  assert.deepEqual(h.frames.map((f) => f.jpeg_base64), ['JPEG1', 'JPEG3', 'JPEG4']);
+  assert.equal(h.frames.at(-1)?.session_id, 'fresh');
 });
 
 test('stream.ended starts the stream once more on the front window, not again after a second end', async () => {
@@ -265,7 +247,7 @@ test('a helper that restarts runs no stream: it is started again on the new help
   assert.deepEqual(h.ops(), ['stream.start', 'stream.start']);
 });
 
-test('with the plug-in off nothing subscribes, calls the helper or agentd, sets a timer or logs', async () => {
+test('with the plug-in off nothing subscribes, calls the helper or agentd, or logs', async () => {
   const { h, stream } = harness({ enabled: false });
   stream.helper(true);
   stream.agentd(true);
@@ -277,7 +259,7 @@ test('with the plug-in off nothing subscribes, calls the helper or agentd, sets 
   assert.deepEqual(h.calls, []);
   assert.equal(h.gets, 0);
   assert.equal(h.frames.length, 0);
-  assert.equal(h.timers.length, 0);
+  assert.equal(h.invalidated.length, 0);
   assert.deepEqual(h.logs, []);
   assert.equal(stream.ownCaptureRecent(), false);
 });

@@ -12,6 +12,7 @@ import { failure } from '../../src/pages/settings/api';
 import { runtimeView } from '../../src/pages/settings/ctx';
 import { RUNTIME_ERROR } from '../../src/domain/runtimeError';
 import { modelTestText, SVC } from '../../src/pages/settings/fields';
+import { LiveScreen } from '../../src/pages/settings/groups/LiveScreen';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import type { ModelInit } from '../../src/pages/settings/model';
@@ -62,6 +63,35 @@ const options = async (select: string) => {
 };
 const pi = (over: Partial<WireRuntimePublic> = {}): Loaded => ({ ...d, runtime: { ...d.runtime, backend: 'pi', runtime_source: 'bundled', ...over } });
 const compatible = (base_url: string): WireModelSettings => ({ ...d.models, provider: 'compatible', backends: { ...d.models.backends, compatible: { ...d.models.backends.compatible, base_url } } });
+
+describe('屏幕实时共看', () => {
+  it('saves the OpenAI key through model settings without changing the selected service', async () => {
+    const models = compatible('https://example.org/v1');
+    models.backends.openai.has_key = false;
+    render(<Harness d={{ ...d, models }}><LiveScreen /></Harness>);
+    fireEvent.change(screen.getByLabelText('OpenAI API Key', { selector: 'input' }), { target: { value: 'mock-credential' } });
+    await click(screen.getByRole('button', { name: '保存' }));
+    expect(sent('POST', '/model/settings')).toEqual({ provider: 'openai', api_key: 'mock-credential' });
+    expect(request.mock.calls.some(([, path]) => path === '/live/start')).toBe(false);
+  });
+
+  it('starts only on request and can stop while waiting for a window', async () => {
+    d.models.backends.openai.has_key = true;
+    let on = false;
+    request.mockImplementation(async (_, path) => {
+      if (path === '/live/start') on = true;
+      if (path === '/live/stop') on = false;
+      return { status: 200, body: { on, receiving: false, ended: null } };
+    });
+    render(<Harness d={d}><LiveScreen /></Harness>);
+    await settle();
+    expect(on).toBe(false);
+    await click(screen.getByRole('button', { name: '开始共看' }));
+    expect(on).toBe(true);
+    await click(screen.getByRole('button', { name: '停止共看' }));
+    expect(on).toBe(false);
+  });
+});
 
 describe('Grok / xAI in pi 账号与凭据', () => {
   it('is a model service with its own key slot and no address row, like DeepSeek', async () => {

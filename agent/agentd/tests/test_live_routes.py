@@ -14,6 +14,8 @@ import support  # noqa: E402
 
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from live import provider  # noqa: E402
+from infra.secrets import MemorySecrets  # noqa: E402
+from models.model_backends import ModelSettings  # noqa: E402
 from test_live_session import ScriptedSession  # noqa: E402
 
 HOOK = "hook-token"
@@ -94,6 +96,21 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertTrue(self.server.live.state()["receiving"])
         self.assertEqual(self.request("POST", "/live/stop"), (200, {"stopped": True}))
         self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "stopped")
+
+    def test_saving_and_removing_the_shared_key_uses_the_normal_settings_route(self):
+        support.enable_plugins(self, "screen_live")
+        self.server.avatar["visible"] = True
+        self.server.models = ModelSettings(self.config.parent, MemorySecrets())
+        self.provide(provider.REALTIME)
+        with patch.dict(provider.PROVIDERS, {provider.REALTIME: self.open}):
+            status, public = self.request("POST", "/model/settings", {"provider": "openai", "api_key": "fixture-key"})
+            self.assertEqual(status, 200)
+            self.assertNotIn("fixture-key", str(public))
+            self.assertEqual(self.request("POST", "/live/start")[0], 200)
+            self.assertEqual(self.opened[0].config.api_key, "fixture-key")
+            self.assertNotIn("fixture-key", repr(self.opened[0].config))
+            self.assertEqual(self.request("POST", "/model/settings", {"provider": "openai", "clear_key": True})[0], 200)
+            self.assertTrue(self.opened[0].closed.is_set())
 
     def test_agentd_shutting_down_ends_the_session_on(self):
         support.enable_plugins(self, "screen_live")

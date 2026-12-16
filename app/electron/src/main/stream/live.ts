@@ -22,13 +22,8 @@ export interface LiveStreamPorts {
   paused(): boolean;
   /** Unix milliseconds. */
   now(): number;
-  /** Runs `fn` once after `ms` unless the returned function is called first. */
-  after(ms: number, fn: () => void): () => void;
   log(line: string): void;
 }
-
-/** How often `/live/state` is read while the latest frame waits for her to finish answering. */
-export const HELD_POLL_MS = 1000;
 
 interface Frame { windowId: number; width: number; height: number; bounds: Rect; capturedAt: number; changeRatio: number; jpeg: string }
 
@@ -61,14 +56,13 @@ export class LiveStream {
   /** The target's stream may be started once more after a `stream.ended`. */
   private retryLeft = false;
   private latest: Frame | null = null;
-  /** The latest frame, which agentd held back while she answered. */
-  private held: Frame | null = null;
+  private sending = false;
+  private sessionId: string | null = null;
   private seq = 0;
   private owning = false;
   /** Bumped by each read of `/live/state` and each feed `live` event, so an answer a newer state overtook is dropped. */
   private states = 0;
   private unsubscribe: (() => void) | null = null;
-  private cancelPoll: (() => void) | null = null;
   private loggedRefusal: string | null = null;
   /** The status of the last failed `/live/frame`, null after one that answered. */
   private loggedFrame: number | null = null;
@@ -91,6 +85,7 @@ export class LiveStream {
     this.unsubscribe = null;
     this.states += 1;
     this.on = false;
+    this.sessionId = null;
     this.sample = null;
     this.sync();
   }
@@ -145,34 +140,17 @@ export class LiveStream {
 
   /** `/live/state`'s answer or a feed `live` event's data. */
   private state(s: Record<string, unknown>): void {
-    const on = s.on === true;
+    const id = s.on === true && typeof s.session_id === 'string' ? s.session_id : null;
+    if (this.sessionId !== id && this.target !== null) this.stopStream();
+    this.sessionId = id;
+    const on = id !== null;
     if (typeof s.frame_side === 'number') this.frameSide = s.frame_side;
     if (on !== this.on) {
       this.on = on;
       this.loggedRefusal = null;
       this.ports.log(on ? 'LIVE session on' : `LIVE session off ended=${typeof s.ended === 'string' ? s.ended : 'none'}`);
     }
-    // The helper sends only changed pictures, so the change held back while she answered is sent once she can take it.
-    if (on && s.wanted === true && this.held !== null) {
-      const frame = this.held;
-      this.held = null;
-      void this.send(frame);
-    }
-    this.syncPoll();
     this.sync();
-  }
-
-  /** Reads `/live/state` again while a held frame waits; agentd tells no feed event when she is done answering. */
-  private syncPoll(): void {
-    if (this.active && this.on && this.held !== null) {
-      this.cancelPoll ??= this.ports.after(HELD_POLL_MS, () => {
-        this.cancelPoll = null;
-        void this.readState();
-      });
-    } else {
-      this.cancelPoll?.();
-      this.cancelPoll = null;
-    }
   }
 
   /** Aims the stream at the front window readGate allows, or stops it. `retry`: the start after a `stream.ended`. */
@@ -208,8 +186,8 @@ export class LiveStream {
   private async startStream(want: { pid: number; windowId: number }): Promise<void> {
     const generation = ++this.generation;
     const target: Target = { ...want, stopped: false };
-    this.target = target;
     this.dropFrames();
+    this.target = target;
     // The system shows our capture as recording from its start.
     this.holdCapture(true);
     const r = await this.ports.helper.request('stream.start', {
@@ -222,6 +200,7 @@ export class LiveStream {
     }
     this.ports.log(`LIVE stream.start failed window=${want.windowId} code=${r.error.code}`);
     target.stopped = true;
+    this.dropFrames();
     this.holdCapture(false);
     // A failed move can leave the last window's stream running.
     void this.ports.helper.request('stream.stop', {});
@@ -238,14 +217,18 @@ export class LiveStream {
   /** No stream runs from here on. */
   private forget(): void {
     this.generation += 1;
-    this.target = null;
     this.dropFrames();
+    this.target = null;
     this.holdCapture(false);
   }
 
   private dropFrames(): void {
-    this.latest = this.held = null;
-    this.syncPoll();
+    this.latest = null;
+    this.sending = false;
+    if (this.target && this.active && this.sessionId) {
+      // Overtake an outstanding frame POST. agentd rejects frames below this sequence.
+      void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq });
+    }
   }
 
   private holdCapture(on: boolean): void {
@@ -261,25 +244,33 @@ export class LiveStream {
     const frame = streamFrame(data);
     if (frame === null || frame.windowId !== t.windowId) return;
     this.latest = frame;
-    this.held = null;
-    this.syncPoll();
-    void this.send(frame);
+    if (!this.sending) void this.send(t);
   }
 
-  /** `frame` to agentd under a seq of its own, so a frame sent again comes after every one sent before. */
-  private async send(frame: Frame): Promise<void> {
+  /** One in-flight request per source. A slow transport never queues intermediate images. */
+  private async send(target: Target): Promise<void> {
+    const frame = this.latest;
+    if (!frame || this.target !== target || !this.sessionId || target.stopped) return;
+    const permitted = this.front();
+    if (permitted?.pid !== target.pid || permitted.windowId !== target.windowId) {
+      this.sync();
+      return;
+    }
+    this.latest = null;
+    this.sending = true;
     const r = await this.call('POST', '/live/frame', {
-      seq: ++this.seq, jpeg_base64: frame.jpeg, width: frame.width, height: frame.height, window_id: frame.windowId,
+      session_id: this.sessionId, pid: target.pid, seq: ++this.seq, jpeg_base64: frame.jpeg,
+      width: frame.width, height: frame.height, window_id: frame.windowId,
       window: frame.bounds, captured_at: frame.capturedAt, change_ratio: frame.changeRatio,
     });
+    if (target !== this.target || target.stopped) return;
+    this.sending = false;
     const failed = r.status === 200 ? null : r.status;
     if (failed !== this.loggedFrame) {
       this.loggedFrame = failed;
       if (failed !== null) this.ports.log(`LIVE frame failed status=${failed}`);
     }
-    if (frame !== this.latest || r.status !== 200 || r.body?.taken !== false || r.body.reason !== 'held') return;
-    this.held = frame;
-    this.syncPoll();
+    if (this.latest) void this.send(target);
   }
 
   private ended(data: Record<string, unknown>): void {

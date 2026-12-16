@@ -905,10 +905,6 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   paused: () => !attention.reading,
   now: Date.now,
-  after: (ms, fn) => {
-    const timer = setTimeout(fn, ms);
-    return () => clearTimeout(timer);
-  },
   log: (line) => appendLog(config!.supportDir, 'companion', line),
 }) : null;
 /** 按住 Option 把她拖到窗口上 (handover/window.ts); none with `--no-attention`. */

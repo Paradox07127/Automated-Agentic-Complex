@@ -26,7 +26,7 @@ class _Live:
         self.session_id = secrets.token_hex(12)
         self.high_water = -1
         self.started = self.active = now  # active: when the last frame went on or the model last gave something
-        self.last = None  # (seq, window_id, clock time) of the last frame sent on
+        self.last = None  # (seq, (pid, window_id)) of the last frame sent on
         self.frames = OrderedDict()  # seq -> {"window_id", "width", "height", "bounds"} of the current window's
         self.done = threading.Event()
         self.revision = 0
@@ -43,7 +43,8 @@ class LiveSessions:
     paused() -> whether the screen intake is off (screen_paused). provider() -> the live_provider setting. language() ->
     the language she speaks. voice() -> the relay to voice a reply on, None to show it only."""
 
-    def __init__(self, guide, publish, enabled, paused, provider, language, voice, clock=time.monotonic, api_key=lambda: "", character=lambda: "", controller=lambda: None):
+    def __init__(self, guide, publish, enabled, paused, provider, language, voice, clock=time.monotonic,
+                 api_key=lambda: "", character=lambda: "", controller=lambda: None):
         self.enabled = enabled
         self._api_key, self._character = api_key, character
         self._controller = controller
@@ -133,6 +134,7 @@ class LiveSessions:
             now = self._clock()
             live.high_water = seq
             if live.last is not None and live.last[1] != (pid, window_id):
+                live.session.invalidate()
                 live.cancel_step()
                 live.frames.clear()
                 live.reactor.close(True)
@@ -141,7 +143,7 @@ class LiveSessions:
             live.frames[seq] = {"pid": pid, "window_id": window_id, "width": width, "height": height, "bounds": dict(bounds)}
             while len(live.frames) > FRAMES_KEPT:
                 live.frames.popitem(last=False)
-            live.last, live.active = (seq, (pid, window_id), now), now
+            live.last, live.active = (seq, (pid, window_id)), now
             live.session.frame(seq, jpeg, width, height, window_id, captured_at)
         return 200, {"taken": True, "reason": None}
 
@@ -156,19 +158,20 @@ class LiveSessions:
             live.active = self._clock()
             live.cancel_step()
             live.reactor.interrupt()
+            live.reactor.unmark_all()
             task = command(text)
             if task is None:
                 live.revision += 1
                 live.session.text(text)
                 return True
+            live.revision += 1
+            live.session.interrupt()
             frame = live.frames.get(live.last[0]) if live.last else None
             if not frame or not frame["pid"] or (window and any(window.get(k, frame[k]) != frame[k]
                                                                 for k in ("pid", "window_id"))):
                 raise ProviderError("no_live_window")
             target = {k: frame[k] for k in ("pid", "window_id")}
             step = live.step = DesktopStep(self._controller(), target, *task)
-            live.revision += 1
-            live.session.interrupt()
         threading.Thread(target=self._desktop, args=(live, step), name="live-desktop", daemon=True).start()
         return True
 
@@ -251,7 +254,7 @@ class LiveSessions:
             live.reactor.unmark(event.id)
             return
         frame = live.frames.get(event.seq)
-        if self._paused() or not self.enabled() or event.revision != live.revision:
+        if live.step is not None or self._paused() or not self.enabled() or event.revision != live.revision:
             return
         if isinstance(event, Say):
             if frame is not None:
