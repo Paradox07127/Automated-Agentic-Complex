@@ -460,9 +460,9 @@ class MemoryPipeline:
                     renamed = None
                     if old is None and item['kind'] == 'name':
                         # One name at a time: a new one is the next version of the current one, unless that was set after
-                        # the user said this one.
+                        # the user said this one. At the same instant counts as after: Windows' clock ticks in 15.6 ms steps.
                         current = db.execute("SELECT fact_id,version,recorded_at FROM facts WHERE kind='name' AND owner IS NULL AND state='active'").fetchone()
-                        if current and current[2] > max(src['at'] for src in sources if src['source_id'] in {ref['source_id'] for ref in item['evidence']}):
+                        if current and current[2] >= max(src['at'] for src in sources if src['source_id'] in {ref['source_id'] for ref in item['evidence']}):
                             findings['rejected'].append({'proposal':item,'reason':'superseded_name'}); continue
                         old = renamed = current[:2] if current else None
                     elif old is None and isinstance(item.get('supersedes'),str):

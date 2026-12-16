@@ -139,8 +139,10 @@ class SaidNameTest(Fixture):
             self.assertEqual(self.names(), [], text)
 
     def test_a_late_extraction_of_an_older_name_does_not_undo_a_newer_one(self):
-        self.turn("叫我小林")
-        self.turn("还是叫我阿林吧")
+        tick = time.time()  # Both turns in one clock tick, as on Windows, whose clock ticks in 15.6 ms steps.
+        with patch("time.time", return_value=tick), patch.object(self.memory, "clock", return_value=tick):
+            self.turn("叫我小林")
+            self.turn("还是叫我阿林吧")
         cited = {source["user"]: source["source_id"] for source in self.pipeline.sources()}
         self.fixture.reply = {"title": "称呼", "summary": "用户说了希望被怎么称呼。", "projects": [],
                               "memories": [{"scope": "shared", "kind": "name", "text": TITLE, "confidence": 0.9,
