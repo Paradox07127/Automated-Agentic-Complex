@@ -55,7 +55,7 @@ export class ControlHost {
   /** The live observations, one per session and window: by the helper's snapshot id, its session, its target, its element
    *  ids, whether it was read with text and the `inputRevision` its read began at, null when no input was watched since. */
   private readonly observed = new Map<string, { session: string; target: ControlTarget; elements: Set<string>; text: boolean;
-    input: number | null; streaming: boolean }>();
+    input: number | null; takeover: number; streaming: boolean }>();
   /** Per session, aborted by its cancel or release and by a Stop: every request it sent before stops at its next step. */
   private readonly cancels = new Map<string, AbortController>();
   /** Sessions that observed, acted or verified since agentd last released them. */
@@ -72,7 +72,6 @@ export class ControlHost {
   private inputRevision = 0;
   // A pointer nudge invalidates the old snapshot, but a live turn may obtain a fresh one after quiet.
   private takeoverRevision = 0;
-  private lastMove = -Infinity;
   /** Unix milliseconds until new snapshots may be acted on. */
   private quietUntil = -Infinity;
   private inputMonitorAvailable = false;
@@ -127,7 +126,8 @@ export class ControlHost {
     if (this.closed) return;
     if (name === 'input.activity') {
       if (data.kind === 'mouse_up') return;
-      void this.userIntervened(data.kind === 'key' || data.kind === 'move' ? data.kind : 'click');
+      const nudge = data.kind === 'move' && data.motion === 'nudge';
+      void this.userIntervened(data.kind === 'key' || data.kind === 'move' ? data.kind : 'click', nudge);
     } else if (name === 'control.request' && Number.isInteger(data.conn)) void this.serve(data.conn as number, data.request);
   }
 
@@ -149,10 +149,9 @@ export class ControlHost {
   /** The user's own key, click or scroll: any act after needs a fresh observation and `USER_QUIET_MS` without input. While a
    *  session acts, the act at hand also stops and the observations end, and every other acting session's next act is
    *  `user_paused`. */
-  userIntervened(kind: keyof typeof USER_QUIET_MS = 'click'): Promise<void> {
+  userIntervened(kind: keyof typeof USER_QUIET_MS = 'click', slight = false): Promise<void> {
     const now = this.ports.now();
-    const nudge = kind === 'move' && now - this.lastMove >= USER_QUIET_MS.move && !this.acting;
-    if (kind === 'move') this.lastMove = now;
+    const nudge = kind === 'move' && slight && !this.acting;
     this.inputRevision += 1;
     if (!nudge) this.takeoverRevision += 1;
     this.quietUntil = Math.max(this.quietUntil, now + USER_QUIET_MS[kind]);
@@ -236,7 +235,7 @@ export class ControlHost {
         return okResponse(id, await this.verify(session, params, signal));
       } catch (e) {
         if (e instanceof ControlError) {
-          if (e.code !== 'user_paused') this.publish('failed', e.shown());
+          if (e.code !== 'user_paused' && e.code !== 'pointer_moved') this.publish('failed', e.shown());
           return errorResponse(id, e.code, e.message, false);
         }
         this.ports.log(`computer control: ${String(e)}`);
@@ -346,6 +345,14 @@ export class ControlHost {
     }
   }
 
+  private async waitForQuiet(takeover: number, signal: AbortSignal) {
+    while (this.ports.now() < this.quietUntil) {
+      await this.ports.sleep(Math.max(0, this.quietUntil - this.ports.now()), signal);
+      throwIfAborted(signal);
+      if (takeover !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
+    }
+  }
+
   private async observe(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
     const { target } = await this.resolve(asObject(params.target) ?? params, signal);
     await this.require('read', session, target, params.watch_input === true);
@@ -355,8 +362,7 @@ export class ControlHost {
     if (params.streaming === true && inputs !== null && this.ports.now() < this.quietUntil) {
       // Opening an approved turn just after the panel click can otherwise reject the approval itself.
       // Wait before obtaining a snapshot, never delay and then reuse an old one.
-      await this.ports.sleep(this.quietUntil - this.ports.now(), signal);
-      if (inputs !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
+      await this.waitForQuiet(inputs, signal);
     }
     this.publish('observing', i18n.t('appMain:control.observing'));
     const previous = params.fresh === true ? undefined : this.previousSnapshot(session, target, text);
@@ -372,9 +378,7 @@ export class ControlHost {
     });
     if (params.streaming === true && inputs !== null) {
       if (begin !== this.inputRevision && inputs === this.takeoverRevision) {
-        const quiet = this.quietUntil - this.ports.now();
-        if (quiet > 0) await this.ports.sleep(quiet, signal);
-        if (inputs !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
+        await this.waitForQuiet(inputs, signal);
         result = await this.read(session, target, text, image, undefined, signal, true);
       }
       if (inputs !== this.takeoverRevision) throw new ControlError('user_paused', 'userTookInput');
@@ -388,7 +392,7 @@ export class ControlHost {
    *  observation of that window after. */
   private async read(session: string, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
     signal: AbortSignal, streaming = false): Promise<Record<string, unknown>> {
-    const input = this.inputMonitorAvailable ? this.inputRevision : null;
+    const input = this.inputMonitorAvailable ? this.inputRevision : null, takeover = this.takeoverRevision;
     const crop = image ? await this.ports.sharedCrop?.(target) : null;
     throwIfAborted(signal);
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT.seconds * 1000,
@@ -406,7 +410,7 @@ export class ControlHost {
     this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
     this.snapshots.add(session, target, this.now(), snapshotId);
     const elements = observedElements(r.elements);
-    this.observed.set(snapshotId, { session, target, elements: new Set(elements.map((e) => e.element_id as string)), text, input, streaming });
+    this.observed.set(snapshotId, { session, target, elements: new Set(elements.map((e) => e.element_id as string)), text, input, takeover, streaming });
     const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
@@ -454,7 +458,7 @@ export class ControlHost {
   private async act(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
     if (this.writer && this.writer !== session) throw new ControlError('desktop_busy', 'desktopBusy');
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
-    const { id, target, elements, text, input, freshTarget, streaming } = await this.valid(session, params, 'act', signal);
+    const { id, target, elements, text, input, takeover, freshTarget, streaming } = await this.valid(session, params, 'act', signal);
     const action = params.action;
     if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
     if (!ACTIONS.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: ACTIONS.join(' / ') });
@@ -477,6 +481,11 @@ export class ControlHost {
       throwIfAborted(signal);
     }
     if (this.inputRevision !== input || this.ports.now() < this.quietUntil) {
+      if (streaming && this.inputRevision !== input && this.takeoverRevision === takeover) {
+        // This code is exclusively a pre-dispatch rejection. Never translate an in-flight interruption to it.
+        this.dropObservations(o => o.session === session);
+        throw new ControlError('pointer_moved', 'userTookInput');
+      }
       this.intervened.delete(session);
       this.ports.log(`computer control: user input pauses this act session=${session}`);
       throw new ControlError('user_paused', 'userTookInput');

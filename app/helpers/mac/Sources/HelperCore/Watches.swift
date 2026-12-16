@@ -122,8 +122,31 @@ struct ActivityThrottle {
     }
 }
 
+/// Summarize only the current gesture, before throttling. A fast first move or a drag
+/// must not be mistaken for a nudge. No cursor position or direction is retained.
+struct PointerMotion {
+    private var previous = -TimeInterval.infinity
+    private var began: TimeInterval = 0
+    private var distance = 0.0
+    private var lastClass: String?
+
+    mutating func change(at now: TimeInterval, dx: Double, dy: Double, dragging: Bool) -> (motion: String, changed: Bool) {
+        if now - previous >= 0.18 {
+            began = now
+            distance = 0
+            lastClass = nil
+        }
+        previous = now
+        distance += hypot(dx, dy)
+        let sustained = now - began >= ActivityThrottle.interval || distance > 12 || lastClass == "drag" || lastClass == "continuous"
+        let motion = dragging ? "drag" : sustained ? "continuous" : "nudge"
+        defer { lastClass = motion }
+        return (motion, motion != lastClass)
+    }
+}
+
 /// `input.watch`: a listen-only event tap for the input kinds computer control watches and the mouse
-/// releases. It reads the event type and the generated-event marker only, never a key code or a position.
+/// releases. Movement uses relative deltas locally. No key code or pointer position is read.
 enum InputWatch {
     /// The marker `control.act` sets on the events it generates.
     static let marker: Int64 = 0x454E44464355
@@ -132,6 +155,7 @@ enum InputWatch {
     private static var source: CFRunLoopSource?
     private static var started = 0
     private static var throttle = ActivityThrottle()
+    private static var pointer = PointerMotion()
     static let types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp,
                                        .otherMouseUp, .scrollWheel, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
 
@@ -166,6 +190,7 @@ enum InputWatch {
         }
         started = state.start()
         throttle = ActivityThrottle()
+        pointer = PointerMotion()
         tap = created
         source = CFMachPortCreateRunLoopSource(nil, created, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
@@ -180,8 +205,16 @@ enum InputWatch {
             return Unmanaged.passUnretained(event)
         }
         guard event.getIntegerValueField(.eventSourceUserData) != marker else { return Unmanaged.passUnretained(event) }
-        let kind = kind(type)
-        if throttle.allow(kind, at: ProcessInfo.processInfo.systemUptime) { state.send("input.activity", ["kind": kind], started) }
+        let kind = kind(type), now = ProcessInfo.processInfo.systemUptime
+        if kind == "move" {
+            let motion = pointer.change(at: now, dx: event.getDoubleValueField(.mouseEventDeltaX),
+                                        dy: event.getDoubleValueField(.mouseEventDeltaY), dragging: type != .mouseMoved)
+            if throttle.allow(kind, at: now) || motion.changed {
+                state.send("input.activity", ["kind": kind, "motion": motion.motion], started)
+            }
+        } else if throttle.allow(kind, at: now) {
+            state.send("input.activity", ["kind": kind], started)
+        }
         return Unmanaged.passUnretained(event)
     }
 }

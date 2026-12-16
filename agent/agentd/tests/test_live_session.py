@@ -298,6 +298,19 @@ class LiveSessionTest(unittest.TestCase):
         self.live.frame(3, "anBlZw==", 640, 400, 7, {**BOUNDS, "x": 11}, 3, .5)
         self.assertEqual(self.shown(), [])
 
+    def test_a_proven_translation_can_keep_only_reading_notes_and_never_an_old_input(self):
+        self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1., .5, pid=42)
+        self.session.emit(Mark("text", "note", dict(x=44, y=10, width=50, height=20), 1, "说明"))
+        self.session.emit(Mark("cursor", "pointer", dict(x=44, y=30, width=10, height=10), 1))
+        previous = self.shown()[0]
+        self.live.invalidate(seq=2, moving=True)
+        self.assertFalse(self.live.state()["receiving"])
+        self.live.frame(3, "anBlZw==", 640, 400, 7, {**BOUNDS, "x": 11}, 3., .5, pid=42, moved_from=1)
+        self.assertEqual(self.shown(), [previous])
+        self.live.invalidate(seq=4, moving=True)
+        self.live.frame(5, "anBlZw==", 640, 400, 7, {**BOUNDS, "x": 14}, 5., .5, pid=99, moved_from=3)
+        self.assertEqual(self.shown(), [])
+
     def test_desktop_marks_map_back_to_the_correct_window_or_negative_global_display(self):
         self.live.stop()
         self.live.start("desktop", 60)

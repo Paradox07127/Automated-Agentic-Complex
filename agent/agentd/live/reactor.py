@@ -270,6 +270,8 @@ class Reactor:
             family, size, weight, ink, paper, layout = mark.typography or (
                 "sans", 14, 400, "#242424", "#FFFFFF", "card")
             typography = dict(family=family, size=size, weight=weight, ink=ink, paper=paper, layout=layout)
+        if self._journal and mark.id == "@target":
+            self._journal.elapsed("submit_to_point")
         self._guide.mark(self, mark.id, mark.shape, window_id,
                          {"x": left, "y": top, "width": right - left, "height": bottom - top}, mark.text, start,
                          closed=lambda: self._dismissed(mark.id), target=target,

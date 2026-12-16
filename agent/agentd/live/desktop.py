@@ -7,8 +7,8 @@ import unicodedata
 
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
-from live.geometry import contains, projection
-from live.language import forbids_save, forbids_send, needs_save, outside, read_only
+from live.geometry import contains, overlaps, projection
+from live.language import NAVIGATION, click_words, forbids_save, forbids_send, needs_save, outside, read_only
 from tool_gateway.gateway import SessionKey
 
 _FIELDS = {"AXTextField", "AXTextArea", "AXComboBox"}
@@ -76,12 +76,16 @@ def copies_title(goal):
 def check_intent(command, goal):
     if not permits(goal) or background_request(goal):
         raise Refused("read_only")
+    named_request = click_words(goal)
     goal = outside(goal)
     op = command.op
     if op in ("insert", "fill") and not _WRITE.search(goal):
         raise Refused("read_only")
     if op in ("click", "right", "double") and forbids_save(goal):
-        raise Refused("read_only")
+        # The only exception is an explicitly named navigation button, bound by AX.
+        label = canonical(command.args[-1])
+        if op != "click" or len(command.args) != 1 or label not in NAVIGATION or label not in canonical(named_request):
+            raise Refused("read_only")
     if op in ("click", "right", "double") and (not _CLICK.search(goal) and not _RISK.search(goal) or
             forbids_send(goal) and _RISK.search(command.args[-1])):
         raise Refused("read_only")
@@ -173,6 +177,33 @@ def controls(view):
 def named(view, title):
     name = canonical(title)
     return [c for c in controls(view) if name and (c.role in _PRESS or c.pressable) and canonical(c.label) == name]
+
+
+def peak_target(view, frame, goal, bars):
+    """Bind a single measured plot to its visible native title, never to later button text."""
+    if not bars or view.get("truncated"):
+        raise Refused("chart_uncertain")
+    chart, peak = bars
+    if not contains(dict(x=0, y=0, width=frame["width"], height=frame["height"]), **chart) or \
+            not contains(chart, **peak) or peak["width"] > chart["width"] / 3 or peak["height"] < chart["height"] * .85:
+        raise Refused("chart_uncertain")
+    x, y = _local(frame, chart["x"], chart["y"])
+    right, bottom = _local(frame, chart["x"] + chart["width"] - .25, chart["y"] + chart["height"] - .25)
+    captions = []
+    for item in controls(view):
+        if item.role not in ("AXStaticText", "AXHeading") or not item.rect:
+            continue
+        title = re.split(r"\s*[/／|:：]\s*", item.value or item.label, maxsplit=1)[0].strip()
+        header = item.rect
+        if len(title) >= 2 and not title.isdecimal() and canonical(title) in canonical(goal) and \
+                header["x"] <= right and x < header["x"] + header["width"] and \
+                0 <= y - header["y"] <= 6 * header["height"]:
+            captions.append(header)
+    if len(captions) != 1:
+        raise Refused("chart_uncertain")
+    header = captions[0]
+    guard = dict(x=min(header["x"], x), y=header["y"], to_x=right, to_y=bottom)
+    return (peak["x"] + peak["width"] / 2, peak["y"] + peak["height"] / 2), guard
 
 
 def mentioned(view, goal):
@@ -317,6 +348,39 @@ def edit_changes(before, now):
 
 def same_edit(before, now):
     return not edit_changes(before, now)
+
+
+_CLOCK = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d(?:[.,]\d{1,6})?(?: [AP]M)?", re.I)
+
+
+def same_review(before, after, action):
+    """Keep full authority over controls and selection. A distant ticking clock is not a new canvas."""
+    if not same_edit(before, after) or before.get("truncated") or after.get("truncated"):
+        return False
+    old = {c.id: c for c in controls(before)}
+    new = {c.id: c for c in controls(after)}
+    if old.keys() != new.keys() or any(old[k] != new[k] for k in old
+                                        if old[k].pressable or new[k].pressable or
+                                        old[k].role in _FIELDS or new[k].role in _FIELDS):
+        return False
+    if before["tree"] == after["tree"]:
+        return True
+    if not action.rect or action.params["action"] not in ("click", "press"):
+        return False
+    first, second = before["tree"].splitlines(), after["tree"].splitlines()
+    if len(first) != len(second):
+        return False
+    for a, b in zip(first, second):
+        if a == b:
+            continue
+        m, n = _LINE.match(a), _LINE.match(b)
+        if not m or not n or m[1] != n[1] or m[1] not in old or m.start(1) != n.start(1):
+            return False
+        for c in (old[m[1]], new[m[1]]):
+            if c.role != "AXStaticText" or c.pressable or c.label or not c.rect or overlaps(action.rect, c.rect) or \
+                    not _CLOCK.fullmatch(c.value):
+                return False
+    return True
 
 
 def same_document_after_edit(before, now):

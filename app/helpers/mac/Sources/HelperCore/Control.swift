@@ -86,7 +86,7 @@ final class ControlSnapshots: @unchecked Sendable {
 enum AccessibilitySwitch {
     enum Kind: Equatable { case electron, browser, other }
 
-    /// How long a process takes to build its tree once told.
+    /// Upper bound for the first accessibility tree to become usable.
     static let settleSeconds: TimeInterval = 2.2
     static let browserIds: Set<String> = ["com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary",
                                           "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser",
@@ -390,6 +390,66 @@ enum Control {
         return AXRules.matchWindow(frames: windows.map { reader.frame($0) }, target: target.bounds).map { windows[$0] }
     }
 
+    /// A startup sample can only end a wait. It never becomes a snapshot or grants an input.
+    /// Read the structure of the requested window, without its field values or selection.
+    private struct Page: Equatable {
+        let window: AXUIElement
+        let focus: AXUIElement?
+        let frontmost: Bool
+        let document: AXUIElement
+        let content: [String]
+    }
+
+    private static func page(_ target: ControlTarget, until deadline: Date, cancelled: () -> Bool) -> Page? {
+        let reader = AXReader(pid: target.pid, limit: AX.probe, deadline: deadline)
+        guard let window = axWindow(reader, target),
+              let active = reader.value(reader.app(), kAXFrontmostAttribute) as? Bool else { return nil }
+        let focus = reader.element(reader.app(), kAXFocusedUIElementAttribute)
+        guard !active || focus != nil else { return nil }
+        var pending = [window], seen: Set<AXUIElement> = []
+        var document: AXUIElement?
+        var content: [String] = []
+        // Bound the probe even on a giant or cyclic tree. The final read has its own normal budget.
+        while let item = pending.popLast(), seen.count < 64, !reader.expired, !cancelled() {
+            guard seen.insert(item).inserted else { continue }
+            let values = reader.attributes(item, [kAXRoleAttribute, kAXChildrenAttribute, kAXHiddenAttribute, "AXBusy", "AXLoaded"])
+            guard let role = values[0] as? String, values[2] as? Bool != true else { continue }
+            if role == "AXWebArea" {
+                guard values[3] as? Bool != true, values[4] as? Bool != false else { return nil }
+                document = item
+                pending.removeAll()
+            }
+            let children = (values[1] as? [AXUIElement]) ?? []
+            if document != nil {
+                content.append(role + ":" + String(children.count))
+                if content.count >= 16 { break }
+            }
+            pending.append(contentsOf: children.prefix(64).reversed())
+        }
+        guard !reader.expired, let document,
+              content.contains(where: { $0.hasPrefix("AXStaticText:") || $0.hasPrefix("AXButton:") ||
+                                       $0.hasPrefix("AXTextField:") || $0.hasPrefix("AXTextArea:") ||
+                                       $0.hasPrefix("AXLink:") }) else { return nil }
+        return Page(window: window, focus: focus, frontmost: active, document: document, content: content)
+    }
+
+    static func settle<Sample: Equatable>(until end: TimeInterval, clock: () -> TimeInterval, cancelled: () -> Bool,
+                                         wait: (TimeInterval) -> Void, probe: () -> Sample?) {
+        var previous: Sample?
+        var next = clock()
+        var interval = 0.05
+        while clock() < end && !cancelled() {
+            if clock() >= next {
+                let current = probe()
+                if let current, current == previous { return }
+                previous = current
+                next = clock() + interval
+                interval = current != nil ? 0.05 : min(0.125, interval * 2)
+            }
+            if !cancelled() { wait(min(0.05, max(0, min(next, end) - clock()))) }
+        }
+    }
+
     static func observe(_ params: [String: Any], cancelled: @escaping () -> Bool) -> Outcome {
         guard let lifetimeMs = JSON.int(params["lifetime_ms"]),
               (C12Ops.Limits.controlObserveMinLifetimeMs...C12Ops.Limits.controlObserveMaxLifetimeMs).contains(lifetimeMs) else {
@@ -399,18 +459,29 @@ enum Control {
         let text = flag(params, "include_text"), image = flag(params, "include_image")
         if image && !ScreenGrant.granted { return ScreenGrant.denied }
         guard let pid = JSON.int(params["pid"]).flatMap(Int32.init(exactly:)),
-              let target = target(pid: pid, windowId: JSON.int(params["window_id"])!) else {
+              var target = target(pid: pid, windowId: JSON.int(params["window_id"])!) else {
             return fail("window_gone", "that process has no such window on screen")
         }
         guard !secureInputOn() else { return secureInput }
         let begin = ProcessInfo.processInfo.systemUptime
         let starting = AccessibilitySwitch.turnOn(pid, browsers: true)
         if starting {
-            let until = Date().addingTimeInterval(AccessibilitySwitch.settleSeconds)
-            while Date() < until {
-                if cancelled() { return cancelledOutcome }
-                Thread.sleep(forTimeInterval: min(0.05, max(0, until.timeIntervalSinceNow)))
+            let streaming = text && flag(params, "selection_range")
+            let clock = { ProcessInfo.processInfo.systemUptime }
+            let end = clock() + AccessibilitySwitch.settleSeconds
+            settle(until: end, clock: clock, cancelled: cancelled, wait: Thread.sleep(forTimeInterval:)) {
+                guard streaming, !AX.skipped(pid) else { return nil as Page? }
+                return page(target, until: Date().addingTimeInterval(end - clock()), cancelled: cancelled)
             }
+            if cancelled() { return cancelledOutcome }
+            guard !secureInputOn() else { return secureInput }
+            guard let current = self.target(pid: pid, windowId: target.windowId), current.appId == target.appId,
+                  current.launchedAt == target.launchedAt else {
+                return fail("window_gone", "the requested window changed during startup")
+            }
+            // A new window may finish its opening animation while AX starts. Read its actual bounds.
+            // The host still rejects a changed frame before publishing any snapshot for live control.
+            target = current
         }
         let treeStart = ProcessInfo.processInfo.systemUptime
         let young = self.young(target.launchedAt)

@@ -1,5 +1,8 @@
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 
+import { measureBars } from './bars.ts';
+import type { DecodePixels } from './changes.ts';
+
 interface Picture { width: number; height: number; data: string }
 interface Helper { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> }
 
@@ -19,6 +22,16 @@ export class FrameReader {
     this.version++;
     this.last = '';
     this.recent.clear();
+  }
+
+  bars(decode: DecodePixels | undefined, seq: number, token: string, allowed: () => boolean) {
+    if (!token || this.last === token) return null;
+    const source = this.recent.get(seq);
+    if (!source || this.running || !allowed() || !decode) return [];
+    this.last = token;
+    try {
+      return measureBars(decode(source), source.width, source.height);
+    } catch { return []; }
   }
 
   async read(helper: Helper, seq: number, token: string, allowed: () => boolean): Promise<unknown[] | null> {

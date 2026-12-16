@@ -13,7 +13,7 @@ from live.language import outside
 
 def requested(goal):
     return bool(re.search(r"表格|表里|这张表|这行|这列|哪行|哪些行|哪列|列相加|最大值|最小值|最多的|"
-                          r"合计|加总|总和|差值|平均值|数据行|行的|一栏|"
+                          r"合计|加总|总和|求和|差值|平均值|数据行|行的|一栏|"
                           r"\b(?:table|spreadsheet|column|rows?|sum|total|difference|largest|smallest|average)\b|"
                           r"表の|行目|合計|平均値|最大値|最小値", outside(goal), re.I))
 
@@ -81,7 +81,7 @@ def _match(head, row):
     return candidates[0] if len(candidates) == 1 else None
 
 
-def grid(lines, frame):
+def grid(lines, frame, *, anchors=None):
     """Select one contiguous region by alignment and density. Reject competing or broken rows."""
     if not valid_lines(lines):
         return None
@@ -94,7 +94,14 @@ def grid(lines, frame):
         headers = [h for h in row if any(c.isalpha() for c in h.text)]
         if not 2 <= len(headers) <= 18:
             continue
-        pairs = [(_match(h, rows[i+1]), _match(h, rows[i+2])) for h in headers]
+        # Sidebars and chart ticks may form bands at unrelated vertical positions.
+        # Ignore only bands completely outside the header span. Holes inside stay significant.
+        start, stop = headers[0].x, headers[-1].x + headers[-1].w
+        area = [(j, band) for j, band in enumerate(rows[i+1:], i+1)
+                if any(c.x < stop and c.x + c.w > start for c in band)]
+        if len(area) < 2:
+            continue
+        pairs = [(_match(h, area[0][1]), _match(h, area[1][1])) for h in headers]
         heads = [h for h, pair in zip(headers, pairs) if all(pair)]
         if len(heads) < 2 or len({h.text.casefold() for h in heads}) < len(heads):
             continue
@@ -102,30 +109,97 @@ def grid(lines, frame):
         if any(h not in heads for h in headers if left < h.x < right):
             continue
         result, prev = [[h.text for h in heads]], median(h.y for h in heads)
-        for other in rows[i+1:]:
-            cy = median(c.y for c in other)
-            if cy - prev > 2.8 * median(h.h for h in heads):
-                break
+        positions = [heads]
+        height, gaps, last = median(h.h for h in heads), [], i
+        for j, other in area:
+            if not any(c.x < right and c.x + c.w > left for c in other):
+                continue
             matches = [_match(h, other) for h in heads]
-            if not all(matches) or len(set(matches)) != len(heads):
-                # A damaged intermediate row must not shrink a total to a valid-looking prefix.
-                if any(matches) and len(other) >= 2 and any(c.text.isdecimal() for c in other):
+            aligned = [c for c in matches if c]
+            cy = median(c.y for c in aligned or other)
+            gap = cy - prev
+            typical = median(gaps) if gaps else None
+            complete = len(set(aligned)) == len(heads)
+            if typical is not None and gap > typical + max(typical * .22, height * .55):
+                # After a missing row, never return the intact prefix as the entire table.
+                if complete or any(_numeric(c.text) for c in aligned):
+                    result = []
+                break
+            if gap > 3.5 * max(height, median(c.h for c in other)):
+                break
+            if not complete:
+                # A broken or merged numeric cell cannot be silently skipped.
+                if aligned or any(_numeric(c.text) for c in other if left <= c.x <= right):
                     result = []
                 break
             result.append([c.text for c in matches])
-            prev = cy
+            positions.append(aligned)
+            prev, last = cy, j
+            gaps.append(gap)
         if 3 <= len(result) <= 61 and any(_numeric(s) for row in result[1:] for s in row):
-            candidates.append((len(heads) * (len(result) - 1), i, result))
+            candidates.append((len(heads) * (len(result) - 1), i, last, result, positions))
     if not candidates:
         return None
-    size, at, best = max(candidates, key=lambda t: t[0])
-    if any(other >= size * .7 and not (at <= i < at + len(best)) for other, i, _ in candidates):
+    size, at, end, best, positions = max(candidates, key=lambda t: t[0])
+    if any(other >= size * .7 and not (at <= i <= end) for other, i, _, _, _ in candidates):
         return None
-    return best if len(json.dumps(best, ensure_ascii=False).encode()) <= 6500 else None
+    if len(json.dumps(best, ensure_ascii=False).encode()) > 6500:
+        return None
+    if anchors is not None:
+        anchors.extend(positions)
+    return best
 
 
 def _numeric(text):
     return re.fullmatch(r"[+\-−]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?", text)
+
+
+def corroborate(data, positions, controls, frame):
+    """A visible OCR word must land inside exactly one cell of the same native table.
+    Check header, shape and row alignment. A different spelling length needs independent support in the column.
+    Never use an editable value, an unseen cell or a text node behind another table."""
+    boxes = [c.rect for c in controls if c.role == "AXCell" and c.rect]
+    if not boxes:
+        return data
+    if len(boxes) != sum(map(len, data)) or len(positions) != len(data):
+        return None
+    words = [c for c in controls if c.role in ("AXStaticText", "AXButton") and c.rect and (c.label or c.value)]
+    bounds = frame.get("focus") or frame["bounds"]
+    def within(box, rect):
+        return contains(box, rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2)
+    used = set()
+    corrected = []
+    for i, row in enumerate(positions):
+        if len(row) != len(data[i]):
+            return None
+        result = []
+        for col, cell in enumerate(row):
+            cx = cell.x + cell.w / 2
+            transform = projection(frame, cx, cell.y, input_point=True)
+            if not transform:
+                return None
+            ox, oy, sx, sy = transform
+            x, y = ox - bounds["x"] + cx * sx, oy - bounds["y"] + cell.y * sy
+            matches = [j for j, box in enumerate(boxes) if contains(box, x, y)]
+            if len(matches) != 1 or matches[0] in used:
+                return None
+            used.add(matches[0])
+            box = boxes[matches[0]]
+            labels = [w.value or w.label for w in words if within(box, w.rect)]
+            if len(labels) != 1 or redact(labels[0])[0] != labels[0]:
+                return None
+            value = labels[0]
+            if len(value) != len(cell.text) and not (
+                    i > 0 and value.isalpha() and cell.text.isalpha() and
+                    abs(len(value) - len(cell.text)) == 1 and any(line[col] == value for line in data[1:])):
+                return None
+            if i == 0 and value.casefold() != cell.text.casefold():
+                return None
+            result.append(value)
+        if 2 * sum(a.casefold() == b.casefold() for a, b in zip(result, data[i])) < len(result):
+            return None
+        corrected.append(result)
+    return corrected
 
 
 def reconcile(data, text):
@@ -211,6 +285,27 @@ _AGGREGATE = {
 }
 
 
+def literal_aggregate(data, goal):
+    """Only a whole, unqualified request with one real, unique numeric header can skip inference."""
+    query = goal.strip().rstrip("。？！.?!").strip()
+    headers = data[0]
+    if len(set(h.casefold() for h in headers)) != len(headers):
+        return None
+    matches = []
+    for index, header in enumerate(headers):
+        name = re.escape(header)
+        if not header or not all(_numeric(r[index]) for r in data[1:]):
+            continue
+        for op, en, zh, ja in (("sum", "sum|total", "合计|求和|总和|加总", "合計"),
+                                ("average", "average|mean", "平均值", "平均値")):
+            if any(re.fullmatch(pattern, query, re.I) for pattern in (
+                    rf"(?:(?:what is|calculate|show|give me) )?(?:the )?(?:{en}) (?:of )?(?:the )?{name}(?: column)?",
+                    rf"(?:请|帮我|请帮我)?(?:算一下|计算|算出)?\s*{name}\s*(?:这?一?列)?的?(?:{zh})(?:是多少)?",
+                    rf"{name}\s*列?の{ja}(?:は|を教えて)?")):
+                matches.append((op, header))
+    return matches[0] if len(matches) == 1 else None
+
+
 def resolve(data, args, goal):
     """Bind column names to one header each. A list alone cannot satisfy an explicit aggregation."""
     if not isinstance(args, (tuple, list)) or not 2 <= len(args) <= 17 or not all(isinstance(x, str) for x in args):
@@ -224,6 +319,9 @@ def resolve(data, args, goal):
         return None
     expected = [k for k, pattern in _AGGREGATE.items() if re.search(pattern, goal, re.I)]
     if len(expected) > 1:
+        return None
+    explicit = literal_aggregate(data, goal)
+    if explicit and columns != [explicit[1]]:
         return None
     if expected and op != expected[0]:
         # Complete the user's explicit summary of one selected column. Never switch one

@@ -6,7 +6,7 @@ import math
 from infra.secrets import ModelError
 from live.commands import input_text
 from live.tables import valid_lines
-from live.geometry import contains, overlaps
+from live.geometry import contains, overlaps, tile_count
 from live.provider import ProviderError
 from live.session import DESKTOP_SIDE, FRAME_SIDE, PLUGIN
 from observation.capture import image_size
@@ -54,7 +54,8 @@ def route(h, method, path):
         h.json(*result)
     elif path == "/live/invalidate":
         body = h.body_or_none()
-        if not _envelope(body) or set(body) - {"seq", "session_id", "error"} \
+        if not _envelope(body) or set(body) - {"seq", "session_id", "error", "moving"} \
+                or "moving" in body and (body["moving"] is not True or "error" in body) \
                 or body.get("error") not in (None, "permission_denied", "capture_failed"):
             h.json(400, {"error": "invalid_payload"})
         else:
@@ -97,6 +98,12 @@ def _input(body):
     if body.get("mode") not in ("auto", "ask", "guide", "act"):
         return None
     keys = {"session_id", "mode", "phase"}
+    if body.get("phase") == "bars":
+        bars = body.get("bars")
+        if set(body) == keys | {"token", "seq", "bars"} and body["mode"] == "auto" and _envelope(body) and \
+                isinstance(body["token"], str) and isinstance(bars, list) and len(bars) in (0, 2) and all(map(_rect, bars)):
+            return body
+        return None
     if body.get("phase") == "evidence":
         return body if set(body) == keys | {"token", "seq", "lines"} and body["mode"] == "auto" and _envelope(body) \
             and isinstance(body["token"], str) and valid_lines(body["lines"]) else None
@@ -104,7 +111,7 @@ def _input(body):
         return body if set(body) == keys else None
     if body.get("phase") == "confirm" and "text" in body:
         return body if set(body) == keys | {"token", "text"} and isinstance(body["token"], str) and input_text(body["text"]) else None
-    if body.get("phase") in ("armed", "unwatched"):
+    if body.get("phase") in ("armed", "unwatched", "nudge"):
         return body if body["mode"] == "act" and set(body) == keys | {"token"} and isinstance(body["token"], str) else None
     if body.get("phase") in ("confirm", "decline", "interrupt", "practice", "dismiss"):
         return body if set(body) == keys | {"token"} and isinstance(body["token"], str) else None
@@ -149,6 +156,14 @@ def _frame(body):
     side = DESKTOP_SIDE if desktop else FRAME_SIDE
     keys = {"session_id", "pid", "seq", "jpeg_base64", "width", "height", "window_id", "window",
             "captured_at", "change_ratio"}
+    if "moved_from" in body:
+        if desktop or not _whole(body["moved_from"]) or not 0 <= body["moved_from"] < body["seq"] or "gap" in body:
+            return None
+        keys.add("moved_from")
+    if "regions" in body:
+        keys.add("regions")
+    elif "gap" in body and body["gap"] is True:
+        keys.add("gap")
     if "capture_ms" in body:
         if not _number(body["capture_ms"]) or not 0 <= body["capture_ms"] <= 60000:
             return None
@@ -191,7 +206,20 @@ def _frame(body):
                 return None
     elif pid <= 0 or wid <= 0:
         return None
+    regions = None
     try:
+        if "regions" in body:
+            entry = body["regions"]
+            if not isinstance(entry, dict) or set(entry) != {"base_seq", "changed"} or not _whole(entry["base_seq"]) or \
+                    not 0 <= entry["base_seq"] < body["seq"] or not isinstance(entry["changed"], str):
+                return None
+            count = tile_count(body["width"], body["height"])
+            if len(entry["changed"]) > 4 * ((count + 2) // 3):
+                return None
+            flags = base64.b64decode(entry["changed"], validate=True)
+            if len(flags) != count or not set(flags) <= {0, 1}:
+                return None
+            regions = entry["base_seq"], flags
         jpeg = base64.b64decode(body["jpeg_base64"], validate=True)
     except (binascii.Error, ValueError):
         return None
@@ -199,6 +227,7 @@ def _frame(body):
         return None
     return {"session_id": body["session_id"], "pid": pid, "seq": body["seq"], "jpeg": body["jpeg_base64"], "width": body["width"], "height": body["height"],
             "window_id": body["window_id"], "bounds": bounds, "captured_at": body["captured_at"],
+            "regions": regions, "gap": body.get("gap", False), "moved_from": body.get("moved_from"),
             **({"capture_ms": body["capture_ms"]} if "capture_ms" in body else {}),
             "change_ratio": body["change_ratio"], "screens": body.get("screens"),
             "focus": body.get("focus"), "views": body.get("views"), "left": body.get("left")}

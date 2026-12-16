@@ -14,13 +14,14 @@ from infra.platform.launch import applications, launch
 from live import editor, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
 from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, copies_title, draft_field, explicit_result,
-                          edit_anchor, edit_changes, format_controls, format_requested, insertion_verified, mentioned, named, resolve,
-                          same_document_after_edit, same_edit, same_selection, switch_verified, toggle_verified, visible, window_title)
+                          edit_anchor, edit_changes, format_controls, format_requested, insertion_verified, mentioned, named, peak_target, resolve,
+                          same_document_after_edit, same_edit, same_review, same_selection, switch_verified, toggle_verified, visible, window_title)
 from live.effects import Effects, save_key
+from live.geometry import projection, unchanged
 from live.guidance import Practice, progress
 from live.journal import Journal
 from live.intent import app_names, proposed_homepage, search_for
-from live.language import outside
+from live.language import forbids_save, outside
 from live.steps import ClickSteps, page_advanced
 from live.provider import Say
 
@@ -54,6 +55,7 @@ _MESSAGES = {
     "job_done": ("后台任务有结果了，请到任务页查看。", "Your result is ready in Tasks.", "タスクに結果が届きました。"),
     "job_failed": ("后台任务没完成，原因在任务页里。", "The background task didn't finish. See Tasks for details.", "バックグラウンド処理は完了しませんでした。タスクで理由を確認できます。"),
     "job_waiting": ("后台任务需要你确认，请看任务页。", "The background task needs your input in Tasks.", "タスクに確認が必要です。"),
+    "chart_uncertain": ("我没能核实图表和最高柱，先停在这里。请放大图表并指明标题。", "I couldn't verify the tallest bar, so I stopped. Zoom in and name the chart.", "グラフの一番高い棒を確認できず、操作を止めました。拡大してタイトルを指定してください。"),
     "table_uncertain": ("没能核对表格的行列。请放大目标区域或提供原文。", "I couldn't verify the rows and columns. Zoom in or share the text.", "行と列を確認できません。表を拡大するか、原文を共有してください。"),
     "table_image": ("只能从画面估读，数字还没有核实。", "I can only estimate from the picture. I haven't verified the numbers.", "画像からの読み取りです。数字は未確認です。"),
     "editor_required": ("我现在只能指导。请在可信的编辑器窗口打开本机用户设置，并启用设置审阅扩展。", "I can only guide you. Open local user settings in a trusted window with Settings Review enabled.", "案内のみできます。信頼済みのウィンドウで設定確認の拡張機能を有効にしてユーザー設定を開いてください。"),
@@ -83,6 +85,7 @@ _MESSAGES = {
     "input_monitor_unavailable": ("没能确认键鼠接管权限，我先停下了。请检查系统的输入监控权限。",
                                   "I stopped because I couldn't detect your input. Check input monitoring permissions.",
                                   "操作の引き継ぎを確認できないため停止しました。入力監視の権限を確認してください。"),
+    "pointer_moved": ("鼠标移动了，请重新确认目标。", "The pointer moved. Please confirm the target again.", "ポインターが動きました。対象を再確認してください。"),
     "user_paused": ("你接手了，我先停在这儿。", "I'll leave it to you.", "ここでお任せします。"),
     "computer_use_off": ("请先在设置里开启电脑操作。", "Turn on computer control in Settings first.", "設定でパソコン操作をオンにしてください。"),
     "browser_driver_required": ("这个网页需要浏览器连接，我可以先指给你看。", "This page needs a browser connection. I can point things out.", "ブラウザー接続が必要です。場所は案内できます。"),
@@ -120,6 +123,9 @@ class Turn:
                 re.search(r"选区|选中|选段|选择的|選択|題名|\b(?:selected|selection|highlighted)\b", outside(goal), re.I) and \
                 not re.search(r"点击|另存为|保存为|全选|\b(?:click|select all|save as|submit|send)\b", outside(goal), re.I):
             self.context = "selection"
+        self.bar_request = False
+        self.bars = []
+        self.bar_guard = None
         self.read_started = None
         self.read_done = threading.Event()
         self.read_id = secrets.token_hex(12)
@@ -143,6 +149,7 @@ class Turn:
         self.started = self.journal.started
         self.cancelled = threading.Event()
         self.monitored = threading.Event()
+        self.quiet_until = 0
         self.monitor_ready = False
         self.transcribed = threading.Event()
         self.reviewed = threading.Event()
@@ -254,7 +261,7 @@ class Turn:
         self.desktop = Desktop(self.owner._controller(), frame, self.current, journal=self.journal)
         self.desktop.acquire()
         after = self.desktop.view
-        if before["target"] != after["target"] or before["tree"] != after["tree"] or not same_edit(before, after) or \
+        if not same_review(before, after, action) or \
                 resolve(command, frame, after, self.goal) != action:
             raise Refused("target_changed")
 
@@ -297,6 +304,13 @@ class Turn:
             raise Refused("interrupted")
         if not self.monitor_ready:
             raise Refused("input_monitor_unavailable")
+
+    def _quiet(self):
+        while (remaining := self.quiet_until - time.monotonic()) > 0:
+            if self.cancelled.wait(remaining):
+                raise Refused("interrupted")
+        if not self.current() or not plugins.on("computer_use"):
+            raise Refused("interrupted")
 
     def _handoff(self):
         if self.mode != "act" or self.receipts:
@@ -363,12 +377,30 @@ class Turn:
         finally:
             left.close()
 
-    def _same_picture(self, frame):
-        # Require an unbroken run of identical encoded frames with the same geometry.
-        # Never revive an evicted frame, or one separated by even a single changed picture.
+    def _measure_bars(self):
+        if self.bar_request or self.context or not self.clicks or not self.clicks.point_first or not re.search(
+                r"最高.{0,6}柱|柱.{0,8}最高|\b(?:highest|tallest)\s+(?:vertical\s+)?bar\b|(?:最も|一番)高い棒", outside(self.goal), re.I):
+            return
+        self.bar_request = True
+        if not self._can_read():
+            raise Refused("chart_uncertain")
+        self.read_started = time.monotonic()
+        self.owner._publish("live.read", dict(session_id=self.live.session_id, seq=self.first_seq,
+                                               token=self.read_id, measure="bars"))
+
+    def _same_pointer(self, frame, x, y):
+        transform = projection(frame, x, y, input_point=True)
+        if not transform:
+            return False
+        ox, oy, sx, sy = transform
+        bounds = frame.get("focus") or frame["bounds"]
+        return self._same_picture(frame, dict(x=ox + x * sx - bounds["x"], y=oy + y * sy - bounds["y"]))
+
+    def _same_picture(self, frame, params):
         with self.owner._lock:
             last = self.live.last
-            return self.current() and last and self.live.frames[last[0]]["picture"] == frame["picture"]
+            return self.current() and last and frame["seq"] in self.live.frames and \
+                unchanged(frame, self.live.frames[last[0]], params)
 
     def _action(self, command, frame):
         op = command.op
@@ -403,6 +435,16 @@ class Turn:
             raise Refused("invalid")
         if self.clicks is None:
             self.clicks = ClickSteps(self.goal)
+        if op == "click" and forbids_save(self.goal) and canonical(command.args[-1]) not in self.clicks.requested:
+            raise Refused("read_only")
+        if self.clicks.point_first:
+            if self.bar_request and not self.sent and (not self.bar_guard or not self._can_read() or
+                                                        not self._same_picture(self.frame, self.bar_guard)):
+                raise Refused("chart_uncertain")
+            order = self.clicks.point_first
+            if not self._marked or op != "click" or len(command.args) != 1 or self.clicks.completed >= len(order) or \
+                    canonical(command.args[0]) != order[self.clicks.completed]:
+                raise Refused("missing_steps")
         copying = copies_title(self.goal)
         if copying:
             if op not in ("fill", "insert"):
@@ -438,7 +480,7 @@ class Turn:
                         if len(candidates) > 1:
                             self._show(lambda r: r.candidates(frame, candidates))
                     raise
-            if "x" in action.params and not self._same_picture(frame):
+            if "x" in action.params and not self._same_picture(frame, action.params):
                 raise Refused("stale_snapshot")
             if op in ACTIONS:
                 # A selection can drift without a keyboard or mouse event, e.g. an editor finishing a refresh.
@@ -482,9 +524,11 @@ class Turn:
             old = self.desktop.view
         if not self.current():
             raise Refused("interrupted")
-        if "x" in action.params and not self._same_picture(frame):
+        if "x" in action.params and not self._same_picture(frame, action.params):
             raise Refused("stale_snapshot")
         first = not self.sent
+        if first and self.bar_guard and (not self._can_read() or not self._same_picture(self.frame, self.bar_guard)):
+            raise Refused("chart_uncertain")
         self.sent.add(identity)
         start = time.monotonic()
         if first:
@@ -493,7 +537,29 @@ class Turn:
         self._before_dispatch = old
         self._last_rect = action.rect
         self._last_action = time.time()
-        after = self.desktop.perform(action)
+        try:
+            after = self.desktop.perform(action)
+        except Refused as exc:
+            if exc.code != "pointer_moved":
+                raise
+            # Only this explicit host refusal proves that no native call began. A timeout, a drag,
+            # a post-dispatch pause or a lost reply must never reach this branch.
+            self._record(receipt, sent=False, reason=exc.code)
+            if self.corrected or copying:
+                raise
+            self._quiet()
+            latest = self.desktop.observe()
+            if not same_review(old, latest, action) or resolve(command, frame, latest, self.goal) != action:
+                raise Refused("target_changed") from None
+            if "x" in action.params and not self._same_picture(frame, action.params):
+                raise Refused("stale_snapshot") from None
+            if first and self.bar_guard and (not self._can_read() or not self._same_picture(self.frame, self.bar_guard)):
+                raise Refused("chart_uncertain")
+            self.live.timings.note(self.revision, "retries")
+            self._before_dispatch = old = latest
+            self._record(receipt, sent=None, reason="pending")
+            self._last_action = time.time()
+            after = self.desktop.perform(action)
         self.live.timings.elapsed("action_to_readback", start, seq=command.seq, turn=self.revision)
         if not after.get("action_id"):
             raise Refused("unverified")
@@ -529,8 +595,8 @@ class Turn:
 
         required = copying or navigation or action.toggle or action.switch is not None or op in ("fill", "insert")
         verified = matches(after)
-        if required and not verified and self.owner._new_picture(self, self._last_action, .45):
-            verified = matches(self.desktop.observe())
+        if required and not verified:
+            verified = self._read_effect(matches, .45)
         if button:
             self.clicks.applied(action, verified, bool(navigation and verified))
         self._record(receipt, sent=True, actor="assistant", verified=verified,
@@ -552,6 +618,27 @@ class Turn:
             # Never retry a write or continue past text whose insertion was not confirmed.
             raise Refused("unverified")
 
+    def _read_effect(self, matches, timeout):
+        """A step number or single character can change below the capture threshold.
+        Verify once after a paint even without a picture. A genuinely later picture may
+        justify one more read within the original deadline. Never repeat the input."""
+        started = time.monotonic()
+        try:
+            fresh = self.owner._new_picture(self, self._last_action, min(timeout, 2 / self.live.fps))
+            if not self.current():
+                raise Refused("interrupted")
+            self.live.timings.note(self.revision, "retries")
+            if matches(self.desktop.observe()):
+                return True
+            remaining = timeout - (time.monotonic() - started)
+            after = max(self._last_action, fresh["captured_at"]) if fresh else self._last_action
+            if remaining > 0 and self.owner._new_picture(self, after, remaining) and self.current():
+                self.live.timings.note(self.revision, "retries")
+                return matches(self.desktop.observe())
+            return False
+        finally:
+            self.journal.elapsed("verification_wait", started)
+
     def _reported_action(self, command):
         if command.op == "key" and command.args[0] in ("cmd+s", "ctrl+s"):
             edits = self.receipts[:-1]
@@ -570,9 +657,7 @@ class Turn:
         if not self.desktop or not self.receipts or self.receipts[-1]["sent"] is not True:
             raise Refused("read_only")
         if not visible(self.desktop.view, expected):
-            # Re-read only after a newer picture, never treat a changed clock as success.
-            frame = self.owner._new_picture(self, self._last_action, .8)
-            if not frame or not visible(self.desktop.observe(), expected):
+            if not self._read_effect(lambda view: visible(view, expected), .8):
                 raise Refused("unverified")
         if visible(self._initial, expected) or visible(self._before_dispatch, expected):
             raise Refused("unverified")
@@ -664,7 +749,7 @@ class Turn:
         elif op == "handoff":
             self._handoff()
         else:
-            if op in ("point", "locate") and self.frame:
+            if op in ("point", "locate") and self.frame and not (self.clicks and self.clicks.point_first):
                 if self.desktop is None and self.frame["pid"] and (plugins.on("screen_reading") or plugins.on("computer_use")):
                     self._prepare(optional=True)
                 if self.desktop:
@@ -674,7 +759,7 @@ class Turn:
                     if not direct:
                         direct = [c for kind in FORMATS if format_requested(kind, self.goal)
                                   for c in format_controls(self.desktop.view, kind)]
-                    if len(direct) == 1:
+                    if len(direct) == 1 and self.mode == "guide":
                         match = direct
                     if len(match) > 1:
                         self._show(lambda r: r.candidates(frame, [c for c in match if c.rect]))
@@ -693,9 +778,31 @@ class Turn:
                 self._missed_mark = True
                 self.journal.step("ignored", "unknown", reason="no_unique_title")
                 return
-            self._marked = True
+            if self.voice_input and self.mode == "act" and self.clicks is None:
+                if not self.transcribed.wait(10) or not self.current() or not self.goal:
+                    raise Refused("interrupted")
+                self.clicks = ClickSteps(self.goal)
+                self._measure_bars()
+            if self.clicks and self.clicks.point_first:
+                if op not in ("point", "move") or self._marked:
+                    raise Refused("invalid")
+                if self.bar_request:
+                    if not self.read_done.wait(1) or not self._can_read() or not self.desktop:
+                        raise Refused("chart_uncertain")
+                    point, self.bar_guard = peak_target(self.desktop.view, self.frame, self.goal, self.bars)
+                    if not self._same_picture(self.frame, self.bar_guard):
+                        raise Refused("stale_snapshot")
+                    frame = self.frame
+                    command = Command("move", point, self.first_seq, self.revision)
+                    self.journal.step("native_match", reason="measured_bar")
+                x, y = command.args[:2]
+                if command.op == "point":
+                    x, y = x + args[2] / 2, y + args[3] / 2
+                if not self._same_pointer(frame, x, y):
+                    raise Refused("stale_snapshot")
             if not self._show(lambda r: r.draw(command, frame, with_speech=self.mode != "act")):
                 raise Refused("outside_target")
+            self._marked = True
 
     def _prepare(self, optional=False):
         self.desktop = Desktop(self.owner._controller(), self.frame, self.current, read_only=optional, journal=self.journal)
@@ -796,6 +903,7 @@ class Turn:
                     raise Refused("blocked")
             if not self.current() or not plugins.on("computer_use"):
                 raise Refused("interrupted")
+            self._quiet()
             if website and self.owner.allow_browser() and (inspect or kind == "website"):
                 self.landing = sites.Landing(target, self.live.browser, inspect=inspect)
             self.journal.elapsed("submit_to_first_action")
@@ -865,7 +973,8 @@ class Turn:
             self.read_done.wait(4)
         if not self.current():
             raise Refused("interrupted")
-        data = tables.grid(self.lines, self.frame) if self._can_read() else None
+        anchors = []
+        data = tables.grid(self.lines, self.frame, anchors=anchors) if self._can_read() else None
         self.lines = []
         self.journal.step("grid", "ok" if data else "unknown", rows=len(data) - 1 if data else 0,
                           columns=len(data[0]) if data else 0, seq=self.first_seq)
@@ -879,8 +988,18 @@ class Turn:
             raise Refused("interrupted")
         if self.desktop and not self.desktop.view.get("truncated"):
             view = self.desktop.view
-            text = next((c.value for c in controls(view) if c.id == view.get("focused") and c.role == "AXTextArea"), "")
-            checked = tables.reconcile(data, text)
+            visible_controls = list(controls(view))
+            text = next((c.value for c in visible_controls if c.id == view.get("focused") and c.role == "AXTextArea"), "")
+            checked = tables.corroborate(data, anchors, visible_controls, self.frame)
+            if checked is None:
+                self.journal.step("crosscheck", "blocked", reason="table_uncertain")
+                raise Refused("table_uncertain")
+            if checked is data:
+                checked = tables.reconcile(data, text)
+            if checked != data:
+                with self.owner._lock:
+                    if not self.current() or not self.live.last or self.frame["picture"] != self.live.frames[self.live.last[0]]["picture"]:
+                        raise Refused("table_uncertain")
             self.journal.step("crosscheck", corrected=sum(a != b for row, other in zip(data, checked) for a, b in zip(row, other)))
             data = checked
         subset = tables.focus_rows(data, self.goal)
@@ -888,6 +1007,14 @@ class Turn:
             raise Refused("table_uncertain")
         data, column = subset
         self.journal.step("scope", filtered=column is not None, rows=len(data) - 1)
+        local = tables.literal_aggregate(data, self.goal) if column is None else None
+        if local:
+            answer = tables.compute(data, local, self.owner._language())
+            if not answer or not self._can_read():
+                raise Refused("table_uncertain")
+            self.journal.step("calculation", seq=self.first_seq, op=local[0], source="local")
+            self._answer = answer
+            return True
         self._submit_context("table", tables.instructions(data, column))
         command = self.queue.get(timeout=40)
         if not isinstance(command, Command) or command.op != "table":
@@ -956,6 +1083,7 @@ class Turn:
         self._approve(label)
         if not plugins.on("computer_use") or not self.current():
             raise Refused("interrupted")
+        self._quiet()
         now = self.desktop.observe()
         if not same_edit(self._initial, now):
             self.journal.step("preflight", "blocked", changed=edit_changes(self._initial, now))
@@ -984,6 +1112,7 @@ class Turn:
             if background_request(self.goal):
                 self._handoff()
                 return
+            self._measure_bars()
             if self.goal is not None and not self.context and not copies_title(self.goal) and not self.voice_input:
                 with self.owner._lock:
                     if not self.current():
@@ -1065,7 +1194,7 @@ class Turn:
             self.result = "unverified" if self.receipts else "unavailable"
         except Refused as exc:
             if self.receipts and self.receipts[-1].get("sent") is not True:
-                refused = exc.code in ("composition_active", "desktop_busy", "input_monitor_unavailable",
+                refused = exc.code in ("pointer_moved", "composition_active", "desktop_busy", "input_monitor_unavailable",
                                        "computer_use_off", "stale_snapshot", "secure_input", "secure_element")
                 self._record(self.receipts[-1], reason=exc.code, **({"sent": False} if refused else {}))
             if exc.code == "readback_pending" or exc.code == "invalid" and self.result == "verified":

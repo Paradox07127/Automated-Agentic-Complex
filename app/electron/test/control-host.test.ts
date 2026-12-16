@@ -503,13 +503,13 @@ test('streaming: one nudge requires a new observation after quiet, even between 
   try {
     const request = { ...TARGET, streaming: true, fresh: true, include_text: true };
     const before = (await h.ask('desktop_observe', request)).result!;
-    h.host.event('input.activity', { kind: 'move' });
+    h.host.event('input.activity', { kind: 'move', motion: 'nudge' });
     const fresh = (await h.ask('desktop_observe', request)).result!;
     assert.deepEqual(h.sleeps, [180]);
     assert.equal(fresh.user_inputs, before.user_inputs);
     assert.equal((await h.ask('desktop_act', { snapshot_id: before.snapshot_id, ...PRESS })).error?.code, 'stale_snapshot');
     assert.ok((await h.ask('desktop_act', { snapshot_id: fresh.snapshot_id, ...PRESS })).result?.action_id);
-    h.host.event('input.activity', { kind: 'move' });
+    h.host.event('input.activity', { kind: 'move', motion: 'nudge' });
     const next = (await h.ask('desktop_observe', request)).result!;
     assert.deepEqual(h.sleeps, [180, 180]);
     assert.equal(next.user_inputs, before.user_inputs);
@@ -520,12 +520,28 @@ test('streaming: one nudge requires a new observation after quiet, even between 
   } finally { h.cleanup(); }
 });
 
+test('only a confirmed pre-dispatch nudge permits re-observation, never a drag or fast first movement', async () => {
+  for (const motion of ['nudge', 'continuous', 'drag', undefined]) {
+    const h = await setup();
+    try {
+      const id = await h.observe({ ...TARGET, streaming: true });
+      h.host.event('input.activity', { kind: 'move', motion });
+      const attempt = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+      assert.equal(attempt.error?.code, motion === 'nudge' ? 'pointer_moved' : 'user_paused');
+      if (motion === 'nudge') {
+        assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
+      }
+      assert.equal(h.sent('control.act').length, 0);
+    } finally { h.cleanup(); }
+  }
+});
+
 test('streaming: a mouse move stops the current snapshot and cannot shorten the keyboard quiet time', async () => {
   const h = await setup();
   try {
     const id = await h.observe({ ...TARGET, streaming: true });
     h.host.event('input.activity', { kind: 'key' });
-    h.host.event('input.activity', { kind: 'move' });
+    h.host.event('input.activity', { kind: 'move', motion: 'nudge' });
     await h.advance(200);
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'user_paused');
     assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).error?.code, 'user_paused');

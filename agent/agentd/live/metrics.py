@@ -9,8 +9,8 @@ import time
 _FIRST = frozenset(("submit_to_transcript", "submit_to_acknowledgement", "submit_to_first_frame",
                     "submit_to_reused_frame", "send_to_first_token", "context_prepare", "submit_to_first_action",
                     "submit_to_point", "submit_to_verified", "submit_to_playback", "frame_rtt", "video_queue_to_send",
-                    "capture_to_upload", "ocr", "ax_startup", "ax_tree", "ax_retry_wait", "action_preflight"))
-_TOTAL = frozenset(("review_wait", "action_to_readback", "action_wait_for_transcript", "native_observe"))
+                    "capture_to_upload", "ocr", "visual_measure", "ax_startup", "ax_tree", "ax_retry_wait", "action_preflight"))
+_TOTAL = frozenset(("review_wait", "action_to_readback", "action_wait_for_transcript", "native_observe", "verification_wait"))
 
 
 class Timings:

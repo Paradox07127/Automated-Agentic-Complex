@@ -12,6 +12,8 @@ import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { shellAttention } from '../src/main/attention/shell.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { LiveStream } from '../src/main/stream/live.ts';
+import { measureBars } from '../src/main/stream/bars.ts';
+import { FrameChanges } from '../src/main/stream/changes.ts';
 import { settle, until } from './wait.ts';
 
 const OWN = 4000;
@@ -47,7 +49,7 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown>;
     feed: null as ((e: { event: string; data: string }) => void) | null,
     reload: null as (() => void) | null,
     now: 1_000_000,
-    paused: false, text: false,
+    paused: false, text: false, display: "one",
     rules: parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'] }),
     calls, frames, logs, invalidated, inputs: [] as unknown[],
     ops: () => calls.map(([op]) => op),
@@ -56,6 +58,7 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown>;
   const stream = new LiveStream({
     notice: o.notice,
     allowText: () => h.text,
+    windowScreen: () => h.display,
     helper: { request: async (op, params = {}) => {
       calls.push([op, params]);
       const answer = h.answers[op];
@@ -112,6 +115,26 @@ async function streaming(o: Parameters<typeof harness>[0] = {}) {
   await settle(5);
   return { h, stream };
 }
+
+test('a unique measured series survives other page chrome but not a tie, a gap or a second chart', () => {
+  const pixels = Buffer.alloc(160 * 160 * 4, 240);
+  function block(x: number, base: number, w: number, h: number) {
+    for (let y = base - h; y < base; y++) {
+      for (let i = x; i < x + w; i++) pixels[4 * (y * 160 + i)] = 100;
+    }
+  }
+  const read = () => measureBars(pixels, 160, 160);
+  [10, 30, 85, 101].forEach(x => block(x, 18, 12, 14));
+  [37, 22, 45, 12, 32].forEach((v, i) => block(15 + i * 24, 72, 16, v));
+  assert.deepEqual(read(), [{ x: 15, y: 27, width: 112, height: 45 }, { x: 63, y: 27, width: 16, height: 45 }]);
+  [27, 42, 22, 18].forEach((v, i) => block(15 + i * 24, 148, 16, v));
+  assert.deepEqual(read(), []);
+  pixels.fill(240, 80 * 160 * 4);
+  block(15, 72, 16, 45);
+  assert.deepEqual(read(), []);
+  for (let y = 27; y < 72; y++) pixels.fill(240, 4 * (160 * y + 63), 4 * (160 * y + 79));
+  assert.deepEqual(read(), []);
+});
 
 test('table recognition requires text consent and the exact shared frame, never a new capture', async () => {
   const { h, stream } = await streaming();
@@ -177,9 +200,10 @@ test('only sustained motion revokes the active turn, never a panel review or ano
   stream.event('input.activity', { kind: 'key' });
   notice('acting', 'one');
   stream.event('input.activity', { kind: 'mouse_up' });
-  stream.event('input.activity', { kind: 'move' });
-  assert.equal(h.inputs.length, 0);
-  stream.event('input.activity', { kind: 'move' });
+  stream.event('input.activity', { kind: 'move', motion: 'nudge' });
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'nudge', mode: 'act', token: 'one' }]);
+  h.inputs.length = 0;
+  stream.event('input.activity', { kind: 'move', motion: 'continuous' });
   notice('acting', 'two');
   notice('review', 'check');
   stream.event('input.activity', { kind: 'mouse_down' });
@@ -550,4 +574,65 @@ test('only the current operation is armed, before a window read and once per rev
   assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch'),
     [['input.watch', { enabled: true }], ['input.watch', { enabled: false }]]);
   stream.stop();
+});
+
+test('only changed tiles of a granted picture are described, including edge pixels and a change back', () => {
+  const width = 133, height = 77;
+  const image = (data: string) => ({ width, height, data });
+  let decoded = 0;
+  const changes = new FrameChanges(picture => {
+    decoded++;
+    const buf = Buffer.alloc(width * height * 4);
+    if (picture.data === 'new') {
+      buf[buf.length - 1] = 9;
+      buf[4 * (31 * width + 91)] = 20;
+    }
+    return buf;
+  });
+  changes.offer(1, image('A'));
+  changes.offer(2, image('B'));
+  assert.equal(decoded, 0);
+  changes.track(true);
+  const flags = Buffer.from([0, 1, 0, 0, 0, 1]).toString('base64');
+  assert.deepEqual(changes.offer(3, image('new')), { regions: { base_seq: 2, changed: flags } });
+  assert.deepEqual(changes.offer(4, image('new')), {});
+  assert.deepEqual(changes.offer(5, image('B')), { regions: { base_seq: 4, changed: flags } });
+  assert.equal(decoded, 3);
+  assert.deepEqual(changes.offer(6, image('B'), true), { gap: true });
+  changes.reset();
+  assert.deepEqual(changes.offer(7, image('new')), {});
+  changes.track(false);
+  assert.deepEqual(changes.offer(8, image('A')), {});
+  assert.equal(decoded, 3);
+});
+
+test('only an identical uncovered document can carry notes after a move, without an old frame or selection', async () => {
+  for (const changed of ['nothing', 'screen', 'content', 'selection', 'cover', 'process', 'title']) {
+    const { h, stream } = await streaming({ state: { ...ON, page_text: true } });
+    let bounds = BOUNDS, after = false;
+    const app = { pid: 702, app_id: 'com.apple.TextEdit', app_name: 'TextEdit' };
+    h.answers['apps.running'] = () => ({ ok: true, result: { apps: [{ ...app, launched_at: after && changed === 'process' ? 2 : 1 }] } });
+    h.answers['windows.list'] = () => ({ ok: true, result: { windows: [
+      ...(after && changed === 'cover' ? [{ ...app, pid: 204, bounds, window_id: 122 }] : []),
+      { ...app, window_id: 640, title: after && changed === 'title' ? 'other' : 'document', bounds }] } });
+    h.answers['ax.focused'] = () => ({ ok: true, result: { focus: { pid: app.pid, role: 'AXButton',
+      element_key: '7', caret: null, editable: after && changed === 'selection',
+      frame: { ...bounds, width: 70, height: 24 } } } });
+    stream.event('stream.frame', frame(640));
+    await settle();
+    h.feed!({ event: 'annotations', data: JSON.stringify({ annotations: [{ kind: 'note', window_id: 640 }] }) });
+    await settle();
+    after = true;
+    bounds = { ...BOUNDS, x: 98 };
+    if (changed === 'screen') h.display = 'other';
+    stream.sampled(sample(640, { frontBounds: bounds }));
+    assert.equal(stream.pageSurface(), null);
+    assert.equal(stream.mayPlace(640, 702, bounds), false);
+    assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', seq: 2, moving: true });
+    stream.event('stream.frame', { ...frame(640, changed === 'content' ? 2 : 1), bounds });
+    await settle();
+    assert.equal(h.frames.at(-1)?.moved_from, changed === 'nothing' ? 1 : undefined, changed);
+    assert.equal(JSON.stringify(h.frames).includes('document'), false);
+    stream.stop();
+  }
 });

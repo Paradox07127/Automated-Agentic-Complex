@@ -115,6 +115,20 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/live/stop"), (200, {"stopped": True}))
         self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "stopped")
 
+    def test_frame_tiles_are_binary_exact_and_relative_to_an_earlier_sequence(self):
+        import base64
+        from live.geometry import tile_count
+        from live.routes import _frame
+        body = frame_body(3, session_id="source")
+        count = tile_count(body["width"], body["height"])
+        valid = {"base_seq": 2, "changed": base64.b64encode(bytes(count)).decode()}
+        self.assertEqual(_frame(dict(body, regions=valid))["regions"], (2, bytes(count)))
+        for invalid in (dict(valid, base_seq=3), dict(valid, base_seq=True),
+                        dict(valid, changed=base64.b64encode(bytes([2]) * count).decode()),
+                        dict(valid, changed="!"), dict(valid, changed="AA==")):
+            self.assertIsNone(_frame(dict(body, regions=invalid)))
+        self.assertIsNone(_frame(dict(body, regions=valid, gap=True)))
+
     def test_live_key_is_independent_persistent_and_never_returned(self):
         support.enable_plugins(self, "screen_live")
         self.server.avatar["visible"] = True

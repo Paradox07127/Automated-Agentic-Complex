@@ -396,6 +396,23 @@ final class ControlTests: XCTestCase {
         XCTAssertFalse(AccessibilitySwitch.turnOn(getpid(), browsers: true), "the test runner is neither")
     }
 
+    func testStartupNeedsTwoConsecutiveReadySamplesAndHonorsCancellationAndDeadline() {
+        func run(_ samples: [String?], cancelAt: TimeInterval = 10) -> (calls: Int, duration: TimeInterval) {
+            var now = 0.0, n = 0
+            Control.settle(until: 2.2, clock: { now }, cancelled: { now >= cancelAt }, wait: { now += $0 }) {
+                defer { n += 1 }
+                return n < samples.count ? samples[n] : nil
+            }
+            return (n, now)
+        }
+        let ready = run([nil, "first", nil, "first", "other", "other"])
+        XCTAssertEqual(ready.calls, 6)
+        XCTAssertLessThan(ready.duration, 2.2)
+        XCTAssertEqual(run([]).duration, 2.2, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(run([], cancelAt: 0.11).duration, 0.16)
+        XCTAssertEqual(run(["same", "same"]).calls, 2)
+    }
+
     func testAProcessThatDidNotTakeTheSwitchIsToldAgainAndOneThatDidIsNot() {
         let pid: Int32 = -4242
         var writes = 0, takes = false, nested: Bool?

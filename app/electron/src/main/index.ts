@@ -116,7 +116,7 @@ import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
-  c3Dip, c3Space, c3Transport, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
+  c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
   chromiumSwitches, cpuSecondsReader, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
   pageWindowOptions, privacyListsTakeDrops, qualityGpus, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
 } from './platform/index.ts';
@@ -925,6 +925,19 @@ const frames = helper && sharedBlacklist && new FrameHub({
 /** No sharing before explicit start. The ambient sampler contributes only safety and focus information. */
 const live = config && helper && agentdClient !== null && sharedBlacklist && attention && store ? new LiveStream({
   helper, agentd: agentdClient, frames: frames ?? undefined,
+  windowScreen: bounds => {
+    const display = screen.getAllDisplays().find(d => {
+      const b = captureBounds(screen, d.bounds);
+      return b.x <= bounds.x && b.y <= bounds.y && b.x + b.width >= bounds.x + bounds.width &&
+        b.y + b.height >= bounds.y + bounds.height;
+    });
+    return display ? JSON.stringify([display.id, display.scaleFactor, display.rotation]) : null;
+  },
+  pixels: picture => {
+    const image = nativeImage.createFromBuffer(Buffer.from(picture.data, 'base64'));
+    const size = image.getSize();
+    return size.width === picture.width && size.height === picture.height ? image.toBitmap() : null;
+  },
   allowText: () => allowsOCR(contextPolicy(readObject(configPath))),
   panel: (id, desktop) => {
     collaborating = id !== null;
@@ -1924,6 +1937,7 @@ void app.whenReady().then(async () => {
     });
     // A press outside the close buttons belongs to the app under them; one inside a box is also told to agentd.
     annotationOverlay = new AnnotationOverlayWindow({
+      mayPlace: w => live?.mayPlace(w.id, w.pid, { x: w.bounds.x, y: w.bounds.y, width: w.bounds.w, height: w.bounds.h }) ?? true,
       matchPage: (list, previous) => matchPage(list, previous, live?.pageSurface() ?? null, nativeImage),
       url: `${ORIGIN}/stack.html#/annotate`,
       makeWindow: () => {

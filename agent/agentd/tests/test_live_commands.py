@@ -156,8 +156,9 @@ class DesktopStream(unittest.TestCase):
             result = dict(action_id="local", verified=False)
             result.update(self.after(args))
         rows = [f"{i} button {title}" for i, title in self.actions.items()]
-        rows += [f"4 static text, Value: {self.state}", f"5 static text, Value: clock-{len(self.calls)}"]
-        elements = [control(i, "AXButton", int(i)*50) for i in self.actions] + [control("4","AXStaticText",240)]
+        rows += [f"4 static text, Value: {self.state}", f"5 static text, Value: 12:01:{len(self.calls) % 60:02}"]
+        elements = [control(i, "AXButton", int(i)*50) for i in self.actions] + [control("4","AXStaticText",240),
+            {**control("5", "AXStaticText", 10), "actions": []}]
         return dict(mode="full", target=TARGET, snapshot_id=str(len(self.calls)), elements=elements, tree="\n".join(rows),
                     user_inputs=0, **result)
 
@@ -232,6 +233,72 @@ class DesktopStream(unittest.TestCase):
         self.request("请点击「下一步」两次", request_id="wizard")
         self.assertEqual((self.dispatches, self.state), (["3", "3"], "第3步"))
         self.assertEqual([r["verified"] for r in self.provider.receipts], [True, True])
+
+    def test_a_chart_pointer_is_not_redirected_to_the_button_named_in_a_later_step(self):
+        self.actions = {"3": "Next"}
+        self.state = "Step 1 of 3"
+        def update(_):
+            self.state = f"Step {len(self.dispatches)+1} of 3"
+            return {}
+        self.after = update
+        goal = "先指向图表最高的一列，然后点击 Next 两次，禁止保存或发送。"
+        self.request(goal)
+        self.emit("click", "Next")
+        self.done()
+        self.assertFalse(self.dispatches)
+        self.events.clear()
+        self.request(goal)
+        self.emit("point", 100, 70, 40, 80)
+        self.emit("click", "Next")
+        self.emit("click", "Next")
+        self.done()
+        first = next(a for e, d in self.events if e == "annotations" for a in d["annotations"] if a["kind"] == "box")
+        self.assertEqual(first["rect"], dict(x=50, y=35, width=20, height=40))
+        self.assertEqual((self.dispatches, self.state), (["3", "3"], "Step 3 of 3"))
+
+    def test_unresolved_prohibitions_do_not_grant_the_last_verb(self):
+        from live.desktop import permits
+        for goal in ("不要发送或删除", "禁止保存和付款", "禁止发送、保存以及支付", "Do not send or delete"):
+            self.assertFalse(permits(goal), goal)
+
+    def test_measured_chart_precedes_navigation_and_missing_evidence_stops_it(self):
+        self.actions = {"3": "Next"}
+        self.live.allow_text = lambda: True
+        self.state = "Outlook / 12 weeks"
+        self.after = lambda _: {}
+        goal = "操作前先指向 Outlook 图里最高的一根柱子，然后点击 Next，禁止发送或保存。"
+        for evidence in ([], [dict(x=910, y=580, width=400, height=150), dict(x=1100, y=580, width=32, height=150)]):
+            self.events.clear()
+            self.request(goal)
+            self.assertTrue(support.wait_for(lambda: any(e == "live.read" for e, _ in self.events)))
+            read = next(d for e, d in self.events if e == "live.read")
+            answer = dict(session_id=self.session, token=read["token"], seq=1, phase="bars", mode="auto", bars=evidence)
+            self.assertEqual(self.live.input(dict(answer, seq=2), None)[0], 409)
+            self.assertEqual(self.live.input(answer, None)[0], 200)
+            self.assertEqual(self.live.input(answer, None)[0], 409)
+            self.emit("move", 300, 220)
+            self.emit("click", "Next")
+            self.done()
+            if not evidence:
+                self.assertFalse(self.dispatches)
+        first = next(a for e, d in self.events if e == "annotations" for a in d["annotations"] if a["kind"] == "pointer")
+        self.assertEqual(first["rect"]["x"] + first["rect"]["width"] / 2, 558)
+        self.assertEqual(self.dispatches, ["3"])
+
+    def test_native_step_text_can_settle_without_another_picture_or_a_second_click(self):
+        self.actions = {"3": "Next"}
+        self.state = "Step 1 of 3"
+        def read(method, args, **kw):
+            if method == "desktop_observe" and self.dispatches:
+                self.state = "Step 2 of 3"
+            return self.call(method, args, **kw)
+        self.client.call = read
+        self.request("Click Next")
+        self.emit("click", "Next")
+        self.assertIn("核对好了", self.done())
+        self.assertEqual(self.provider.frames, [1])
+        self.assertEqual(self.dispatches, ["3"])
+        self.assertTrue(self.provider.receipts[-1]["verified"])
 
     def test_navigation_cannot_repeat_on_same_step_even_if_native_accepted_a_press(self):
         self.actions = {"3": "Next"}
@@ -545,6 +612,56 @@ class DesktopStream(unittest.TestCase):
         self.provider.emit(Command("scroll", (300, 250, -20), 2, self.revision))
         self.assertIn("画面已经变化", self.done())
         self.assertEqual(self.dispatches, [None])
+
+    def test_a_distant_clock_allows_review_but_target_occlusion_and_return_or_missing_samples_revoke_it(self):
+        from live.geometry import tile_count
+        seq = 1
+        def frame(tile, gap=False):
+            nonlocal seq
+            changed = bytearray(tile_count(1600, 1040))
+            changed[tile] = 1
+            seq += 1
+            return self.live.frame(seq, f"frame-{seq}", 1600, 1040, 123, BOUNDS, float(seq), .1,
+                                   pid=88, regions=None if gap else (seq - 1, bytes(changed)), gap=gap)
+
+        for failure in ("clock", "covered", "gap", "status"):
+            self.events.clear()
+            self.request("点击画布中间")
+            original = seq
+            frame(20)
+            self.provider.emit(Command("click", (800, 520, "画布"), original, self.revision))
+            token = self.notice("review")["token"]
+            if failure == "covered":
+                frame(8 * 25 + 12)
+            elif failure == "status":
+                self.state = "点击后将直接提交"
+            frame(20, gap=failure == "gap")
+            self.assertEqual(self.live.input(dict(session_id=self.session, phase="confirm", mode="act", token=token), None)[0], 200)
+            self.provider.emit(provider.Say("", True, seq, self.revision))
+            self.notice("ready")
+            self.assertEqual(self.dispatches, [None], failure)
+
+    def test_only_an_unissued_nudge_can_rebind_to_a_fresh_observation(self):
+        self.after = lambda _: {"verified": True}
+        for change in ("clock", "target", "unknown"):
+            self.events.clear()
+            self.actions["3"] = "审核"
+            requested = []
+            def read(method, params, **kw):
+                if method == "desktop_act":
+                    requested.append(params["snapshot_id"])
+                    if len(requested) == 1:
+                        if change == "target":
+                            self.actions["3"] = "删除"
+                        return {"error": {"code": "native_error" if change == "unknown" else "pointer_moved"}}
+                return self.call(method, params, **kw)
+            self.client.call = read
+            self.request("点击审核")
+            self.emit("click", "审核")
+            self.done()
+            self.assertEqual(len(requested), 2 if change == "clock" else 1)
+            self.assertEqual(len(set(requested)), len(requested))
+            self.assertEqual(self.dispatches, ["3"])
 
     def test_a_clock_change_is_not_an_effect(self):
         self.request("点击审核")

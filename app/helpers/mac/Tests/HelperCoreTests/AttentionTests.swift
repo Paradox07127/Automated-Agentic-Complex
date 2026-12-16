@@ -121,6 +121,19 @@ final class AttentionTests: XCTestCase {
         XCTAssertFalse(throttle.allow("key", at: 10.15))
     }
 
+    func testMotionClassEscalatesBeforeTheNextThrottleIntervalAndResetsAfterQuiet() {
+        var p = PointerMotion()
+        XCTAssertEqual(p.change(at: 10, dx: -1, dy: 1, dragging: false).motion, "nudge")
+        XCTAssertFalse(p.change(at: 10.01, dx: 2, dy: -1, dragging: false).changed)
+        let fast = p.change(at: 10.02, dx: -11, dy: 2, dragging: false)
+        XCTAssertEqual(fast.motion, "continuous")
+        XCTAssertTrue(fast.changed)
+        XCTAssertEqual(p.change(at: 10.03, dx: 0, dy: 1, dragging: true).motion, "drag")
+        XCTAssertEqual(p.change(at: 10.3, dx: 1, dy: 0, dragging: false).motion, "nudge")
+        XCTAssertEqual(p.change(at: 10.41, dx: 1, dy: 0, dragging: false).motion, "continuous")
+        XCTAssertEqual(p.change(at: 10.7, dx: -30, dy: 0, dragging: false).motion, "continuous")
+    }
+
     func testEveryMousePressAndReleaseIsSent() {
         var throttle = ActivityThrottle()
         for at in [20, 20.01, 20.02] {

@@ -246,7 +246,7 @@ struct Observed {
     json::Value focused, pointer, selected;
     uia::Selection selection;
     bool truncated = false;
-    bool sensitive = false;
+    bool sensitive = false, populated_document = false;
 };
 
 // The element_id of item's line, or of its nearest ancestor's that has one; null for none.
@@ -302,11 +302,19 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
     out.lines = std::move(lines.lines);
     out.truncated = lines.truncated || read.skipped;
     out.sensitive = items.secure || out.truncated;
+    if (!out.sensitive && text && read.focused != tree::kNone) {
+        for (const auto& item : items.items) {
+            if (item.type == UIA_DocumentControlTypeId && item.has_bounds && !item.children.empty()) {
+                out.populated_document = true;
+                break;
+            }
+        }
+    }
     return success(json::object());
 }
 
 // Chromium (browsers and Electron apps) builds its whole UIA tree only once a client reads it: true for a process's
-// first observation of a window of Chromium's class, which reads again after kSettleMs.
+// first observation of a window of Chromium's class. A populated, stable document can finish early.
 std::mutex g_chromium_lock;
 std::map<DWORD, double> g_chromium;  // the launched_at of each process seen
 
@@ -318,6 +326,15 @@ bool first_chromium_look(const Target& target) {
     if (found != g_chromium.end() && found->second == target.launched_at) return false;
     g_chromium[target.pid] = target.launched_at;
     return true;
+}
+
+// A partial tree or a missing focus can never shorten the startup wait.
+bool stable_document(const Observed& a, const Observed& b) {
+    return a.populated_document && b.populated_document &&
+           a.focused.type == json::Type::Str && b.focused.type == json::Type::Str && a.focused.s == b.focused.s &&
+           !a.lines.empty() && a.lines.size() == b.lines.size() &&
+           std::equal(a.lines.begin(), a.lines.end(), b.lines.begin(),
+                      [](const tree::Line& x, const tree::Line& y) { return x.key() == y.key(); });
 }
 
 // look on the UIA thread within kObserveMs.
@@ -1129,16 +1146,35 @@ Outcome control_observe(const json::Value& params) {
     Observed observed;
     const auto begin = std::chrono::steady_clock::now();
     const bool starting = first_chromium_look(target);
+    const bool selection_range = win32::flag(params, "selection_range");
+    auto tree_start = begin;
+    bool ready = false;
     if (starting) {
-        Outcome first = look_in_time(target, text, request, observed);
+        Observed initial;
+        Outcome first = look_in_time(target, text, request, initial);
         if (!first.ok) return first;
-        for (DWORD waited = 0; waited < kSettleMs && request->open; waited += 50) Sleep(50);
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(kSettleMs);
+        if (selection_range && initial.populated_document && request->open) {
+            Sleep(50);
+            if (!request->open) return failure("cancelled", "the request ended during startup");
+            tree_start = std::chrono::steady_clock::now();
+            Outcome sample = look_in_time(target, text, request, observed, true);
+            if (!sample.ok) return sample;
+            ready = stable_document(initial, observed);
+        }
+        while (!ready && request->open && std::chrono::steady_clock::now() < end) {
+            std::this_thread::sleep_until(std::min(end, std::chrono::steady_clock::now() + std::chrono::milliseconds(50)));
+        }
         if (!request->open) return failure("cancelled", "the request was answered before the window was read again");
+        Target current;
+        if (!find_target(pid, hwnd, current) || !(current == target)) return target_changed();
     }
-    const auto tree_start = std::chrono::steady_clock::now();
-    Outcome looked = look_in_time(target, text, request, observed, win32::flag(params, "selection_range"));
+    if (!ready) {
+        tree_start = std::chrono::steady_clock::now();
+        Outcome looked = look_in_time(target, text, request, observed, selection_range);
+        if (!looked.ok) return looked;
+    }
     const auto tree_end = std::chrono::steady_clock::now();
-    if (!looked.ok) return looked;
     std::optional<std::vector<tree::Line>> old;
     if (const json::Value* previous = params.get("previous")) old = snapshots().lines(previous->s, target, text);
     // A truncated walk is answered whole: a diff would give its unread lines as removed.

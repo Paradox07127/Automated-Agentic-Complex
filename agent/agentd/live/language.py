@@ -1,10 +1,20 @@
 """Request boundaries shared by the panel router and per-action checks."""
 import re
 
+NAVIGATION = {"next": 1, "nextpage": 1, "下一页": 1, "下一步": 1, "次へ": 1, "次のページ": 1,
+        "back": -1, "previous": -1, "previouspage": -1, "上一步": -1, "上一页": -1, "戻る": -1, "前へ": -1}
+
 # Literal text is data. Its verbs, question marks and takeover phrases grant no authority.
 _LITERAL = re.compile(r'''「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|"(?:\\.|[^"\\])*"|(?<!\w)'[^'\n]*'(?!\w)|\x60[^\x60]*\x60''')
 _PENDING = re.compile(r"[\u300c\u300e\u201c\u2018\x22\x60]")
-_NO_SEND = re.compile(r"(?:别|不要|先不|不)(?:要)?(?:点(?:击)?)?(?:发(?:送)?|提交|发布|付款|分享)|"
+# A restriction on a pair of effects must block each individually, without suppressing a
+# separate positive navigation instruction. Do not extend this to arbitrary negated verbs.
+_NO_BOTH = re.compile(
+    r"(?:别|不要|先不|禁止|不许|不得|不)(?:发送|提交|保存|存盘)(?:或|和|、|以及)(?:发送|提交|保存|存盘)(?!\s*(?:或|和|、|以及|及|并))|"
+    r"\b(?:do not|don['’]?t|never|without)\s+(?:send(?:ing)?|submit(?:ting)?|sav(?:e|ing))\s+"
+    r"(?:and|or|nor)\s+(?:send(?:ing)?|submit(?:ting)?|sav(?:e|ing))\b(?!\s+(?:and|or|nor)\b)|"
+    r"(?:送信|保存)(?:も|や)(?:送信|保存)(?:も)?(?:しないで|せず)", re.I)
+_NO_SEND = re.compile(r"(?:别|不要|先不|禁止|不许|不得|不)(?:要)?(?:点(?:击)?)?(?:发(?:送)?|提交|发布|付款|分享)|"
                       r"\b(?:do not|don['’]?t|without)\s+(?:send(?:ing)?|submit(?:ting)?|publish(?:ing)?)\b|"
                       r"送信しないで", re.I)
 _NO_SAVE = re.compile(
@@ -51,7 +61,7 @@ def click_words(text):
                 re.match(r"を(?:[2-9二三四五六七八九十]回)?(?:クリック|押し)", right):
             return match[0] if not re.search(r"[,，。；;]|\b(?:then|and)\b", match[0], re.I) else " … "
         return " … "
-    return _LITERAL.sub(replace, text or "")
+    return _NO_BOTH.sub("", _LITERAL.sub(replace, text or ""))
 
 
 def wants_help(text):
@@ -63,13 +73,18 @@ def read_only(text):
     if not s or _PENDING.search(s) or _QUESTION.search(s) or _GUIDE.search(s):
         return True
     # A negative constraint on submission still permits preparing a draft.
-    s = _NO_SAVE.sub("", _NO_SEND.sub("", s))
+    s = _NO_BOTH.sub("", s)
+    for prohibition in (_NO_SEND, _NO_SAVE):
+        if any(re.match(r"\s*(?:或|和|、|以及|或者|及|并|and\b|or\b|nor\b)", s[m.end():], re.I)
+               for m in prohibition.finditer(s)):
+            return True
+        s = prohibition.sub("", s)
     s = re.sub(r"不要重复(?:点击)?|不要做其他操作|do not repeat|don't repeat", "", s, flags=re.I)
     return bool(not s.strip("，。,. !！") or _NO.search(s) or re.match(r"(?:请)?(?:帮我看|看一下|看看|解释|分析|告诉我|说说)", s))
 
 
 def forbids_save(text):
-    return bool(_NO_SAVE.search(outside(text)))
+    return bool(_NO_SAVE.search(outside(text)) or _NO_BOTH.search(outside(text)))
 
 
 def needs_save(text):
@@ -82,4 +97,4 @@ def needs_edit(text):
 
 
 def forbids_send(text):
-    return bool(_NO_SEND.search(outside(text)))
+    return bool(_NO_SEND.search(outside(text)) or _NO_BOTH.search(outside(text)))

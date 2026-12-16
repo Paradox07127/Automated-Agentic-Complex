@@ -58,6 +58,19 @@ class ConsentAndEffects(unittest.TestCase):
                     check_intent(Command("key", (SHORTCUT_MODIFIER + "+s",), 1, 1), text)
                 self.assertFalse(Effects(text).save)
 
+    def test_separate_navigation_survives_a_compound_restriction_on_saving_and_sending(self):
+        for text in ("点击 Next 两次。到 Step 3 of 3 后停止。禁止发送或保存。",
+                     "Click Next twice, do not save or send.", "Click Next twice without sending or saving."):
+            self.assertEqual(classify(text), "act", text)
+            check_intent(Command("click", ("Next",), 1, 1), text)
+            for op, args in (("click", ("Send",)), ("click", ("Save",)), ("click", ("Back",)),
+                             ("click", (23, 32, "Next")), ("key", (SHORTCUT_MODIFIER + "+s",)),
+                             ("key", ("return",))):
+                with self.assertRaises(Refused):
+                    check_intent(Command(op, args, 1, 1), text)
+        self.assertNotEqual(classify("禁止发送或保存。"), "act")
+        self.assertNotEqual(classify("不要点 Next，禁止保存或发送。"), "act")
+
     def test_settings_and_conditional_instructions_are_not_app_launches(self):
         for text in ("Please help me open the feature in my editor", "Please modify the settings when starting the editor",
                      "I want to make the panels appear when debugging", "Configure a setting in VS Code"):
@@ -307,6 +320,67 @@ class ReadTable(unittest.TestCase):
         self.assertNotIn("a  12", maximum)
         self.assertIsNone(tables.compute(data, ("sum", "Done", "1", "2"), "en"))
         self.assertIsNone(tables.compute(data, ("sum", "Unknown"), "en"))
+
+    def test_chart_and_sidebar_between_rows_do_not_split_a_grid_but_a_lost_cell_or_row_does(self):
+        data, _ = self.rows()
+        frame = dict(width=1200, height=800)
+        # Real control panels frequently leave two text heights of padding around rows.
+        data.append(["d", "20", "36"])
+        cells = [dict(text=cell, bounds=dict(x=.06+j*.12, y=.2+i*.05, width=.06, height=.016))
+                 for i, row in enumerate(data) for j, cell in enumerate(row)]
+        aside = [dict(text=text, bounds=dict(x=.65, y=y, width=.12, height=.012))
+                 for text, y in [("Forecast", .22), ("12 16 30", .32), ("Save", .36)]]
+        self.assertEqual(tables.grid(cells + aside, frame), data)
+        self.assertIsNone(tables.grid(cells[:10] + cells[11:] + aside, frame))
+        self.assertIsNone(tables.grid(cells[:9] + cells[12:] + aside, frame))
+        self.assertIsNone(tables.grid(cells[:-1] + aside, frame))
+
+    def test_visible_cells_correct_misread_digits_only_with_unique_spatial_and_header_agreement(self):
+        from types import SimpleNamespace
+        data, items = self.rows()
+        frame = dict(width=1000, height=800, bounds=dict(x=-600, y=60, width=500, height=400))
+        positions, view = [], []
+        grid = tables.grid(items, frame, anchors=positions)
+        for row in positions:
+            for word in row:
+                box = dict(x=word.x / 2, y=(word.y - word.h / 2) / 2, width=word.w / 2, height=word.h / 2)
+                view.append(SimpleNamespace(rect=box, role="AXCell"))
+                view.append(SimpleNamespace(rect=box, role="AXStaticText", value=word.text, label=""))
+        view[-1].value = "27"
+        fixed = tables.corroborate(grid, positions, view, frame)
+        self.assertEqual(fixed[-1], ["c", "15", "27"])
+        self.assertEqual(grid, data)
+        self.assertIsNone(tables.corroborate(grid, positions, view + [view[-2]], frame))
+        self.assertIsNone(tables.corroborate(grid, positions, view[:-1], frame))
+        view[-1].role = "AXTextField"
+        self.assertIsNone(tables.corroborate(grid, positions, view, frame))
+        view[-1].role = "AXStaticText"
+        view[-1].value = "1200"
+        self.assertIsNone(tables.corroborate(grid, positions, view, frame))
+        view[-1].value = "21"
+        view[1].value = "Owner"
+        self.assertIsNone(tables.corroborate(grid, positions, view, frame))
+
+    def test_exact_unfiltered_aggregate_does_not_send_text_or_ask_the_model_to_select_a_column(self):
+        data, items = self.rows()
+        for goal in ("Done 列的总和是多少？", "Sum of Done", "Done列の合計は？"):
+            self.assertEqual(tables.literal_aggregate(data, goal), ("sum", "Done"))
+        self.assertIsNone(tables.literal_aggregate(data, "Sum of Done where Cost is 90"))
+        self.assertIsNone(tables.literal_aggregate(data, "Do not calculate the sum of Done"))
+        self.assertIsNone(tables.literal_aggregate(data, "Done and Cost average"))
+        self.assertIsNone(tables.resolve(data, ("sum", "Cost"), "Sum of Done"))
+        s = fixtures.DesktopStream()
+        self.addCleanup(s.doCleanups)
+        s.setUp()
+        s.live.allow_text = lambda: True
+        s.request("Done 列的总和是多少？", "auto")
+        self.assertTrue(support.wait_for(lambda: any(k == "live.read" for k, _ in s.events)))
+        read = next(v for k, v in s.events if k == "live.read")
+        self.assertEqual(s.live.input(dict(read, phase="evidence", mode="auto", lines=items), None)[0], 200)
+        s.notice("ready")
+        self.assertIn("12 + 96 + 21 = 129", "".join(d["text_delta"] for e, d in s.events if e == "line"))
+        self.assertFalse(s.provider.texts)
+        self.assertFalse(s.dispatches)
 
     def test_match_headers_without_case_ambiguity_and_honor_requested_operation(self):
         data, _ = self.rows()

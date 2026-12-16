@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <bitset>
 #include <cstdint>
 #include <cstdio>
@@ -83,7 +84,7 @@ void workspace_changed(const char* reason, DWORD pid) {
 }
 
 // sent: the tick of the last event of a throttled kind, else nullptr.
-void activity(const char* kind, uint64_t* sent, uint64_t now) {
+void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr) {
     if (!g_input) return;
     if (sent) {
         if (now - *sent < kActivityMs) return;
@@ -91,6 +92,7 @@ void activity(const char* kind, uint64_t* sent, uint64_t now) {
     }
     json::Value data = json::object();
     data.set("kind", json::str(kind));
+    if (motion) data.set("motion", json::str(motion));
     send_event("input.activity", std::move(data), g_input);
 }
 
@@ -165,6 +167,34 @@ void key_action(const RAWKEYBOARD& key, bool synthetic) {
     uia::key_action(pid, "shortcut", keys + key_name(vkey));
 }
 
+// Called on the watch thread. Raw Input supplies relative counts, independent of monitor
+// pixel scale. Absolute pen and remote input have no safe delta and take over immediately.
+void pointer_motion(const RAWMOUSE& mouse, uint64_t now) {
+    if (!g_input) return;
+    enum class Motion { none, nudge, continuous, drag };
+    static Motion prior = Motion::none;
+    static uint64_t began = 0, previous = 0;
+    static double distance = 0;
+    if (now - previous >= 180 || !previous) {
+        began = now;
+        distance = 0;
+        prior = Motion::none;
+    }
+    previous = now;
+    bool absolute = (mouse.usFlags & MOUSE_MOVE_ABSOLUTE) != 0;
+    if (!absolute) distance += std::hypot(static_cast<double>(mouse.lLastX), static_cast<double>(mouse.lLastY));
+    bool dragging = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) |
+                      GetAsyncKeyState(VK_MBUTTON)) & 0x8000) != 0;
+    bool sustained = absolute || now - began >= kActivityMs || distance > 12 ||
+                     prior == Motion::drag || prior == Motion::continuous;
+    Motion current = dragging ? Motion::drag : sustained ? Motion::continuous : Motion::nudge;
+    if (current != prior || now - g_move_sent >= kActivityMs) {
+        g_move_sent = now;
+        activity("move", nullptr, now, dragging ? "drag" : sustained ? "continuous" : "nudge");
+    }
+    prior = current;
+}
+
 // Counts only whether a key went down, never which one; the push-to-talk key is ops_voice.cpp's and the actions are
 // key_action's.
 void count_input(const RAWINPUT& raw) {
@@ -190,7 +220,7 @@ void count_input(const RAWINPUT& raw) {
     bool moved = (mouse.usFlags & MOUSE_MOVE_ABSOLUTE) ? buttons == 0 : (mouse.lLastX != 0 || mouse.lLastY != 0);
     if (moved) {
         ++g_moves;
-        activity("move", &g_move_sent, now);
+        pointer_motion(mouse, now);
         g_last_pointer = now;
     }
     if (buttons & RI_MOUSE_LEFT_BUTTON_DOWN) ++g_left_clicks;

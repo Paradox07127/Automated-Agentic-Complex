@@ -39,7 +39,9 @@ If explicitly asked to work in the background, emit only ["handoff"]. The user c
 For selected text formatting ALWAYS use ["format","bold",true], ["format","center",true], etc.
 Allowed formats: bold, italic, underline, center, left, right. Use false to explicitly remove a style.
 The local client checks the selected range and toggle states. No click, key or check for these formats.
-For a visible button use ["click","exact title"]. For ONE visible text field use ["fill","exact value"] (no preliminary click).
+For a visible button use ["click","exact title"]. If the user explicitly asks for a repeated step, emit one
+click line per requested press. The client checks progress before each. Never repeat a submission.
+For ONE visible text field use ["fill","exact value"] (no preliminary click).
 The local accessibility service resolves titles, finds the field and checks each step. No coordinates needed. Example:
 ["fill","AB-91"]
 ["click","Continue"]

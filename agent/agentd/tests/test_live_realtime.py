@@ -403,6 +403,38 @@ class LiveWireTest(unittest.TestCase):
             self.assertEqual((usage["requests"], usage["audio_samples"]), (1, 4800))
             self.assertNotIn("latest-voice", json.dumps(usage))
 
+    @patch.dict(plugins.resolved, computer_use=True)
+    def test_focus_then_navigation_validates_a_visual_cue_and_each_independent_button_step(self):
+        self.begin()
+        self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17,
+                        dict(x=0, y=20, width=1280, height=720), 1., .5, pid=44)
+        ref = self.ack(1)
+        buttons = []
+        def view(lease):
+            lease.view = dict(target=lease.target, tree=f"1 button Next\n2 static text, Value: Step {1+len(buttons)} of 3",
+                              elements=[dict(element_id="1", role="AXButton", enabled=True, actions=["AXPress"],
+                                             bounds=dict(x=1000, y=550, width=68, height=22)),
+                                        dict(element_id="2", role="AXStaticText")], user_inputs=0)
+            return lease.view
+        def press(lease, action):
+            buttons.append(action.params["element_id"])
+            return dict(view(lease), action_id=str(len(buttons)))
+        with patch("live.turn.Desktop.acquire", view), patch("live.turn.Desktop.observe", view), patch("live.turn.Desktop.perform", press):
+            self.request("text", "auto", text="点击 Next 两次。操作前先指向图表中的最高点。禁止发送或保存。")
+            req = self.receive("response.create")["response"]
+            self.assertEqual(req["input"][0]["id"], ref)
+            self.assertNotIn("insert", req["instructions"])
+            self.reply("response.created", response={"id": "mixed", "metadata": req["metadata"]})
+            for index, command in enumerate(['["move",100,90]', '["click","Next"]', '["click","Next"]']):
+                self.reply("response.output_text.delta", response_id="mixed", event_id=str(index), delta=command+"\n")
+            self.reply("response.done", response={"id": "mixed", "status": "completed"})
+            self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+            self.assertEqual(buttons, ["1", "1"])
+            self.assertEqual([r["verified"] for r in self.live.measurements()["receipts"]], [True, True])
+            cue = next(a for n, d in self.events if n == "annotations" for a in d["annotations"] if a["kind"] == "pointer")
+            rect = cue["rect"]
+            self.assertEqual((rect["x"] + rect["width"]/2, rect["y"] + rect["height"]/2), (200, 180))
+
     def test_guidance_uses_only_the_shared_view_even_without_a_controllable_window(self):
         self.begin()
         self.frame(1)

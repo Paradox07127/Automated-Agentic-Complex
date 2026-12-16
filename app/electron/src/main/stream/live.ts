@@ -1,7 +1,8 @@
 // User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
 // sharing a single front window uses the helper's isolated per-window stream.
-import { USER_QUIET_MS } from '../../common/computer-control.ts';
 import { FrameReader } from './frame-reader.ts';
+import { sameBounds, WindowNotes, type WindowImage } from './window-notes.ts';
+import { FrameChanges, type DecodePixels } from './changes.ts';
 import type { PageSurface } from './page-surface.ts';
 import { focusClear, type FrameHub, type DesktopFrame } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, browserState, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
@@ -12,6 +13,8 @@ import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 
 export interface LiveStreamPorts {
+  pixels?: DecodePixels;
+  windowScreen?(bounds: Rect): string | null;
   frames?: Pick<FrameHub, 'share' | 'windowVideo'>;
   panel?(id: string | null, desktop: boolean): void;
   panelFocused?(): boolean;
@@ -48,12 +51,17 @@ export function streamFrame(data: Record<string, unknown>, video: boolean): Fram
 
 /** The window streamed; `stopped` once its start failed or it ended, which leaves it the target until the front window
  *  changes. */
-interface Target { pid: number; windowId: number; stopped: boolean }
+type PendingFrame = Frame & { received: number; nativeMs?: number; gap: boolean };
+
+interface Target { pid: number; windowId: number; stopped: boolean; moving?: boolean }
 
 export class LiveStream {
   private readonly ports: LiveStreamPorts;
   private readonly own = new OwnCapture();
   private readonly reader = new FrameReader();
+  private readonly changes: FrameChanges;
+  private readonly notes: WindowNotes;
+  private windowImage: WindowImage | null = null;
   /** agentd runs with the plug-in on. */
   private active = false;
   /** agentd's live session is on. */
@@ -75,11 +83,10 @@ export class LiveStream {
   private generation = 0;
   /** The target's stream may be started once more after a `stream.ended`. */
   private retryLeft = false;
-  private latest: (Frame & { received: number; nativeMs?: number }) | null = null;
+  private latest: PendingFrame | null = null;
   private sending = false;
   private sessionId: string | null = null;
   private seq = 0;
-  private lastMove = -Infinity;
   private monitor: Promise<boolean> | null = null;
   private needsMonitor = false;
   private acknowledged: string | null = null;
@@ -93,6 +100,8 @@ export class LiveStream {
   private loggedRefusal: string | null = null;
   constructor(ports: LiveStreamPorts) {
     this.ports = ports;
+    this.changes = new FrameChanges(ports.pixels);
+    this.notes = new WindowNotes(ports);
   }
 
   /** Only a previously filtered frame, available locally while the same sharing grant is active. */
@@ -180,6 +189,13 @@ export class LiveStream {
     this.sync();
   }
 
+  /** Window-local marks cannot follow the system window list ahead of frame revalidation. */
+  mayPlace(id: number, pid: number, bounds: Rect): boolean {
+    if (!this.active || !this.on || this.desktop || this.target?.windowId !== id) return true;
+    const w = this.windowImage;
+    return !!w && w.pid === pid && sameBounds(w.bounds, bounds) && !this.target.moving;
+  }
+
   /** The helper said hello (true) or went (false); a new helper runs no stream, and one that went took its stream along. */
   helper(running: boolean): void {
     this.helperUp = running;
@@ -195,6 +211,17 @@ export class LiveStream {
     const typing = !this.desktop && this.ports.panelFocused?.() && this.sample?.front && this.target;
     this.sample = typing ? { ...sample, front: this.sample!.front, frontIncognito: this.sample!.frontIncognito } : sample;
     const front = this.sample.front;
+    const view = this.windowImage, box = this.sample.frontBounds;
+    if (!typing && view && box && this.target && !this.target.moving && !this.target.stopped &&
+        this.target.pid === front?.pid && this.target.windowId === front.windowId && !sameBounds(view.bounds, box) &&
+        this.front() && this.policy()) {
+      // A motionless document need not trigger a native pixel-change callback. Ask for a first frame
+      // at the new position. All input and OCR grants are revoked before starting it.
+      const follow = !this.sending && !this.inputToken && !this.practiceToken && this.notes.has(view) &&
+        view.bounds.width === box.width && view.bounds.height === box.height && !mayBePrivate(front.bundleId);
+      void this.startStream({ pid: view.pid, windowId: view.windowId }, follow);
+      return;
+    }
     if (!this.desktop && this.target && old && front && front.pid === old.pid && front.windowId === old.windowId &&
         mayBePrivate(front.bundleId) && (front.urlHost !== old.urlHost || front.title !== old.title)) {
       // A navigation can replace all visible content without changing the native window identity.
@@ -212,10 +239,10 @@ export class LiveStream {
       // Local readback only. Do not forward a position, key or key state to a provider.
       void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'practice', mode: 'guide', token });
     } else if (name === 'input.activity' && data.kind !== 'mouse_up' && this.inputToken && this.active && this.sessionId) {
-      if (data.kind === 'move') {
-        const now = this.ports.now(), isolated = now - this.lastMove >= USER_QUIET_MS.move;
-        this.lastMove = now;
-        if (isolated) return; // ControlHost still invalidates the snapshot and enforces the quiet period.
+      if (data.kind === 'move' && data.motion === 'nudge') {
+        // The native host invalidates the snapshot. Launch and browser actions also need to yield.
+        void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'nudge', mode: 'act', token: this.inputToken });
+        return;
       }
       // Stop the rest of a streamed answer even if it is still waiting on a frame or a transcription.
       const token = this.inputToken;
@@ -235,11 +262,20 @@ export class LiveStream {
   }
 
   private feed(e: { event: string; data: string }): void {
+    if (e.event === 'annotations' && this.windowImage && !this.desktop) {
+      try {
+        const list = JSON.parse(e.data).annotations;
+        const shown = Array.isArray(list) && list.some(a => a.window_id === this.windowImage?.windowId &&
+          ['note', 'label', 'sketch', 'hand'].includes(a.kind));
+        if (!this.target?.moving) this.notes.seen(shown && this.allowed() ? this.windowImage : null);
+      } catch { this.notes.seen(null); }
+      return;
+    }
     if (e.event === 'live.read') {
       try {
-        const { session_id, seq, token } = JSON.parse(e.data);
+        const { session_id, seq, token, measure } = JSON.parse(e.data);
         if (session_id && this.sessionId === session_id && Number.isSafeInteger(seq) && typeof token === 'string') {
-          void this.readTable(session_id, seq, token);
+          if (measure === undefined || measure === 'bars') void this.readEvidence(session_id, seq, token, measure);
         }
       } catch { /* No valid frame identity. */ }
       return;
@@ -249,10 +285,14 @@ export class LiveStream {
         const { session_id, code, token, hint } = JSON.parse(e.data);
         if (this.sessionId !== session_id || typeof code !== 'string' || !this.policy()) return;
         this.noticeVersion++;
+        this.changes.track(code === 'acting' || code === 'transcribing' || code === 'review');
         this.inputToken = (code === 'acting' || code === 'transcribing') && typeof token === 'string' ? token : null;
         this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
         if (code === 'frame_timeout') {
           this.reader.reset();
+          this.changes.reset();
+          this.windowImage = null;
+          this.notes.seen(null);
           this.surface = null;
           this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
         }
@@ -277,7 +317,7 @@ export class LiveStream {
     if (typeof state === 'object' && state !== null) this.state(state as Record<string, unknown>);
   }
 
-  private async readTable(id: string, seq: number, token: string) {
+  private async readEvidence(id: string, seq: number, token: string, measure?: 'bars') {
     const safe = () => this.sessionId === id && this.allowed() && !!this.ports.allowText?.();
     if (safe()) {
       if (this.desktop) {
@@ -288,6 +328,13 @@ export class LiveStream {
         }
         if (release !== this.release) return;
       } else if (!this.target || !await this.safeWindow(this.target)) return;
+    }
+    if (measure === 'bars') {
+      const bars = this.reader.bars(this.ports.pixels, seq, token, safe);
+      if (bars && this.sessionId === id && this.on) {
+        await this.call('POST', '/live/input', { session_id: id, phase: 'bars', mode: 'auto', seq, token, bars });
+      }
+      return;
     }
     const lines = await this.reader.read(this.ports.helper, seq, token, safe);
     if (lines && this.sessionId === id && this.on) {
@@ -314,6 +361,7 @@ export class LiveStream {
     if (this.sessionId !== id || version !== this.noticeVersion || !this.policy() || r.status !== 200 || !r.body) return;
     const { code, token, hint, label, proposal } = r.body;
     if (typeof code !== 'string') return;
+    this.changes.track(code === 'acting' || code === 'transcribing' || code === 'review');
     this.inputToken = (code === 'acting' || code === 'transcribing') && typeof token === 'string' ? token : null;
     this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
     if (code === 'transcribing') return;
@@ -334,6 +382,8 @@ export class LiveStream {
       this.watch(false);
       this.needsMonitor = !!id && s.watch_input === true;
       this.reader.reset();
+      this.changes.reset();
+      this.changes.track(false);
       if (this.target !== null) this.stopStream();
       this.stopDesktop();
       this.failed = false;
@@ -364,6 +414,7 @@ export class LiveStream {
 
   private invalidateDesktop(error?: string) {
     this.reader.reset();
+    this.changes.reset();
     this.surface = null;
     if (!this.active || !this.sessionId) return;
     void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq, ...(error && { error }) });
@@ -380,9 +431,11 @@ export class LiveStream {
   private async desktopFrame({ picture, captureMs, screens, bounds, target, left }: DesktopFrame) {
     if (!this.allowed()) return;
     const seq = ++this.seq;
+    const compared = performance.now();
+    const regions = this.changes.offer(seq, picture);
     this.reader.offer(seq, picture);
     const r = await this.call('POST', '/live/frame', {
-      session_id: this.sessionId, seq, jpeg_base64: picture.data, capture_ms: captureMs,
+      session_id: this.sessionId, seq, jpeg_base64: picture.data, ...regions, capture_ms: captureMs + performance.now() - compared,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
       window: bounds, screens, views: picture.views, left, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
@@ -445,10 +498,10 @@ export class LiveStream {
     return refusal === null ? { pid: front!.pid!, windowId: front!.windowId! } : null;
   }
 
-  private async startStream(want: { pid: number; windowId: number }): Promise<void> {
+  private async startStream(want: { pid: number; windowId: number }, moving = false): Promise<void> {
     const generation = ++this.generation;
-    const target: Target = { ...want, stopped: false };
-    this.dropFrames();
+    const target: Target = { ...want, stopped: false, moving };
+    this.dropFrames(undefined, moving);
     this.target = target;
     if (this.video) {
       this.decoder?.close();
@@ -496,14 +549,18 @@ export class LiveStream {
     this.holdCapture(false);
   }
 
-  private dropFrames(error?: 'permission_denied' | 'capture_failed'): void {
+  private dropFrames(error?: 'permission_denied' | 'capture_failed', moving = false): void {
+    this.windowImage = null;
+    if (!moving) this.notes.seen(null);
     this.reader.reset();
+    this.changes.reset();
     this.surface = null;
     this.latest = null;
     this.sending = false;
     if (this.target && this.active && this.sessionId) {
       // Overtake an outstanding frame POST. agentd rejects frames below this sequence.
-      void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq, ...(error && { error }) });
+      void this.call('POST', '/live/invalidate', { session_id: this.sessionId, seq: ++this.seq, ...(error && { error }),
+        ...(moving && { moving: true }) });
     }
   }
 
@@ -520,7 +577,7 @@ export class LiveStream {
     const frame = streamFrame(data, this.video);
     if (frame === null || frame.windowId !== t.windowId) return;
     const ms = data.capture_ms;
-    this.latest = { ...frame, received: performance.now(),
+    this.latest = { ...frame, gap: this.latest !== null, received: performance.now(),
       ...(typeof ms === 'number' && ms >= 0 && Number.isFinite(ms) && { nativeMs: ms }) };
     if (!this.sending) void this.send(t);
   }
@@ -536,6 +593,19 @@ export class LiveStream {
     }
     this.latest = null;
     this.sending = true;
+    try {
+      await this.upload(target, frame);
+    } finally {
+      // A timeout can overtake the local proof as well as the HTTP acknowledgement.
+      // Release this sender, never the next window's, even if the proof was discarded.
+      if (target === this.target && !target.stopped) {
+        this.sending = false;
+        if (this.latest && this.allowed()) void this.send(target);
+      }
+    }
+  }
+
+  private async upload(target: Target, frame: PendingFrame): Promise<void> {
     let jpeg = frame.data;
     if (this.video) {
       const image = await this.decoder?.image({ avc: frame.data, width: frame.width, height: frame.height,
@@ -560,9 +630,15 @@ export class LiveStream {
     }
     if (!await this.safeWindow(target) || target !== this.target || target.stopped || !this.allowed()) return;
     const seq = ++this.seq;
-    this.reader.offer(seq, { data: jpeg, width: frame.width, height: frame.height });
+    const windowImage = { seq, pid: target.pid, windowId: target.windowId, jpeg, bounds: frame.bounds };
+    const moved = target.moving || this.windowImage && !sameBounds(this.windowImage.bounds, frame.bounds);
+    const prior = moved && !frame.gap ? await this.notes.movedFrom(windowImage) : null;
+    if (target !== this.target || target.stopped || this.seq !== seq || !this.allowed()) return;
+    const picture = { data: jpeg, width: frame.width, height: frame.height };
+    const regions = this.changes.offer(seq, picture, frame.gap);
+    this.reader.offer(seq, picture);
     const r = await this.call('POST', '/live/frame', {
-      session_id: this.sessionId, pid: target.pid, seq, jpeg_base64: jpeg,
+      session_id: this.sessionId, pid: target.pid, seq, jpeg_base64: jpeg, ...regions, ...(prior !== null && { moved_from: prior }),
       width: frame.width, height: frame.height, window_id: frame.windowId,
       ...(frame.nativeMs !== undefined && { capture_ms: frame.nativeMs + performance.now() - frame.received }),
       window: frame.bounds, captured_at: frame.capturedAt, change_ratio: frame.changeRatio,
@@ -572,14 +648,18 @@ export class LiveStream {
       this.withdraw();
       return;
     }
+    if (this.seq === seq && this.allowed()) {
+      target.moving = false;
+      if (moved || this.windowImage?.jpeg !== jpeg) this.notes.seen(null);
+      this.windowImage = windowImage;
+      if (prior !== null) this.notes.seen(windowImage);
+    }
     if (this.pageText && this.seq === seq && this.allowed()) {
-      this.surface = r.status === 200 && r.body?.taken === true ? {
+      this.surface = {
         picture: { data: jpeg, width: frame.width, height: frame.height },
         screens: [frame.bounds], target: { windowId: target.windowId, bounds: frame.bounds },
-      } : null;
+      };
     }
-    this.sending = false;
-    if (this.latest) void this.send(target);
   }
 
   private ended(data: Record<string, unknown>): void {

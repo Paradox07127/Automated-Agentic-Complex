@@ -2,10 +2,8 @@
 import re
 
 from live.desktop import Refused, canonical, controls, named, window_title
-from live.language import click_words
+from live.language import NAVIGATION, click_words
 
-_NAV = {"next": 1, "nextpage": 1, "下一页": 1, "下一步": 1, "次へ": 1, "次のページ": 1,
-        "back": -1, "previous": -1, "previouspage": -1, "上一步": -1, "上一页": -1, "戻る": -1, "前へ": -1}
 _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
                    r"(\d{1,5})(?!\d)(?:\s*(?:/|of)\s*(\d{1,5}))?", re.I)
 # Only count repetitions attached to a button instruction. Do not infer a grant from a number in a title.
@@ -41,6 +39,21 @@ def _steps(text):
         yield from (key,) * n
 
 
+_POINT_FIRST = re.compile(
+    r"(?:先|操作前|点击前|翻页前)\s*(?:请|帮我|先|用指针|用鼠标)*(?:指向|指出|指一下)|"
+    r"\b(?:first|before (?:clicking|pressing|moving on))[, ]+(?:please )?point\b|"
+    r"(?:先に|まず|押す前に).{0,60}指し示", re.I)
+
+
+def pointing_route(goal):
+    """Limit a point-then-navigate request to its explicit navigation names in user order."""
+    words = click_words(goal or "")
+    if not _POINT_FIRST.search(words):
+        return ()
+    steps = tuple(_steps(goal))
+    return steps if steps and all(label in NAVIGATION for label in steps) else ()
+
+
 def _page(view):
     """An ordinal in an explicit page/step marker. A changed clock or generic tree diff is not progress."""
     if view.get("truncated"):
@@ -60,7 +73,7 @@ def _heading(view):
 
 def page_advanced(before, after, label):
     """A Next/Back step requires an independent indication that the wizard actually advanced."""
-    direction = _NAV.get(canonical(label))
+    direction = NAVIGATION.get(canonical(label))
     if not direction or before.get("truncated") or after.get("truncated"):
         return False
     prior, current = _page(before), _page(after)
@@ -75,12 +88,13 @@ class ClickSteps:
 
     def __init__(self, goal):
         self.requested = tuple(_steps(goal))
+        self.point_first = pointing_route(goal)
         self.completed = 0
         self.previous = {}
         self.matched = False
 
     def missing(self):
-        return (self.matched or len(self.requested) > 1) and self.completed < len(self.requested)
+        return (self.matched or bool(self.point_first) or len(self.requested) > 1) and self.completed < len(self.requested)
 
     def check(self, action, view, prior):
         label = canonical(action.title)
@@ -93,7 +107,7 @@ class ClickSteps:
             if (not verified or label != expected or action.review or action.toggle or action.switch is not None
                     or action.params["action"] != "press" or not prior or not prior.get("verified")):
                 raise Refused("duplicate")
-            if label in _NAV:
+            if label in NAVIGATION:
                 if not advanced:
                     raise Refused("missing_steps")
             elif action != old:
@@ -112,4 +126,4 @@ class ClickSteps:
             self.completed += 1
 
     def navigation(self, action):
-        return canonical(action.title) in _NAV
+        return canonical(action.title) in NAVIGATION

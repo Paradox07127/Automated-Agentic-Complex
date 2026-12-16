@@ -11,7 +11,7 @@ from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
 from live.desktop import Desktop, Refused, background_request, edit_anchor, permits, takes_over
 from live.guidance import takeover_reply
-from live.geometry import overlaps
+from live.geometry import changes, overlaps
 from live.intent import classify, destination
 from live.journal import Journal
 from live.language import forbids_live
@@ -41,6 +41,7 @@ class _Live:
         self.browser = None
         self.notice = None
         self.view_epoch = 0
+        self.moving = None
         self.requests = set()  # IDs only. A late delivery must not become a fresh turn during this session.
         self.scope, self.fps, self.video = scope, fps, video
         self.audio_mode = self.voice_target = self.voice_egress = None
@@ -130,7 +131,7 @@ class LiveSessions:
                 else:
                     turn.browser = None
                     turn.browser_done.set()
-            elif not turn.issued and turn.monitor_ready:
+            elif not turn.issued and turn.monitor_ready and time.monotonic() >= turn.quiet_until:
                 turn.issued = True
                 turn.browser_sent = time.monotonic()
                 turn.journal.elapsed("submit_to_first_action")
@@ -264,7 +265,7 @@ class LiveSessions:
             live = self._live
         return live is not None and self._end(live, "stopped", cut=True)
 
-    def invalidate(self, session_id=None, seq=None, error=None):
+    def invalidate(self, session_id=None, seq=None, error=None, moving=False):
         """Drop the old view immediately, including while waiting for the next permitted frame."""
         with self._lock:
             live = self._live
@@ -279,6 +280,14 @@ class LiveSessions:
                 return self._end(live, error, cut=True)
             if error:
                 live.capture_error = error
+            live.moving = None
+            if moving and not error and live.last and live.scope == "window" and not (live.turn or live.audio_mode or live.notice):
+                view = live.frames[live.last[0]]
+                old = view["bounds"]
+                # No screenshot, control lease or confirmation survives. Only the shell can attest
+                # to the same visible pixels, monitor, process, non-editable focus and uncovered view.
+                live.moving = (view["seq"], view["pid"], view["window_id"], view["width"], view["height"],
+                               old["width"], old["height"])
             live.frames.clear()
             live.pixels = None
             live.view_epoch += 1
@@ -295,7 +304,7 @@ class LiveSessions:
                 self._interrupt(live, keep_notes=False, reason=error or "view_changed")
                 self._notice(live, "interrupted")
             elif not landing:
-                live.reactor.close(True)
+                live.reactor.close(True, keep_notes=live.moving is not None)
                 if live.notice:
                     self._notice(live, "ready")
             live.session.invalidate()
@@ -303,7 +312,7 @@ class LiveSessions:
             return True
 
     def frame(self, seq, jpeg, width, height, window_id, bounds, captured_at, change_ratio, pid=None, session_id=None,
-              screens=None, focus=None, views=None, left=None, capture_ms=None):
+              screens=None, focus=None, views=None, left=None, capture_ms=None, regions=None, gap=False, moved_from=None):
         """A filtered desktop composite or an isolated window. Only the focused target may be acted on."""
         with self._lock:
             live = self._live
@@ -319,11 +328,17 @@ class LiveSessions:
             live.capture_error = None
             geometry = (pid, window_id, width, height, bounds, screens, focus, views, left)
             if live.last and live.frames[live.last[0]]["geometry"] != geometry:
-                self.invalidate(session_id)
-            same = live.last and live.pixels == jpeg
-            picture = live.frames[live.last[0]]["picture"] if same else seq
+                self.invalidate(session_id, moving=moved_from is not None and not gap and live.pixels == jpeg)
+            if live.moving is not None:
+                if gap or not pid or live.moving != (moved_from, pid, window_id, width, height, bounds["width"], bounds["height"]):
+                    live.reactor.unmark_all()
+                live.moving = None
+            previous = live.frames[live.last[0]] if live.last else None
+            same = previous and not gap and live.pixels == jpeg
+            picture = previous["picture"] if same else seq
             live.pixels = jpeg
-            live.frames[seq] = {"picture": picture, "pid": pid, "window_id": window_id, "width": width, "height": height,
+            live.frames[seq] = {"seq": seq, "changes": changes(previous, regions, seq, same),
+                                "picture": picture, "pid": pid, "window_id": window_id, "width": width, "height": height,
                                 "bounds": dict(bounds), "screens": screens, "focus": focus, "views": views, "left": left,
                                 "captured_at": captured_at, "change_ratio": change_ratio, "geometry": geometry}
             while len(live.frames) > FRAMES_KEPT:
@@ -397,14 +412,18 @@ class LiveSessions:
             if live is None or data["session_id"] != live.session_id or self._paused() or not self.enabled():
                 return 409, {"error": "no_session"}
             mode, phase = data["mode"], data["phase"]
-            if phase == "evidence":
+            if phase in ("evidence", "bars"):
                 turn = live.turn
-                if not turn or not turn.current() or turn.context != "table" or data["token"] != turn.read_id or \
+                if not turn or not turn.current() or turn.read_started is None or \
+                        (not turn.bar_request if phase == "bars" else turn.context != "table") or data["token"] != turn.read_id or \
                         data["seq"] != turn.first_seq or turn.read_done.is_set():
                     return 409, {"error": "stale_turn"}
                 if self.allow_text() and plugins.on("screen_reading"):
-                    turn.lines = data["lines"]
-                turn.journal.elapsed("ocr", turn.read_started)
+                    if phase == "bars":
+                        turn.bars = data["bars"]
+                    else:
+                        turn.lines = data["lines"]
+                turn.journal.elapsed("visual_measure" if phase == "bars" else "ocr", turn.read_started)
                 turn.read_done.set()
                 return 200, {"ok": True}
             if phase == "panel":
@@ -420,6 +439,12 @@ class LiveSessions:
                 if not turn or turn.mode != "guide" or not turn.practice or data["token"] != turn.input_id:
                     return 409, {"error": "stale_turn"}
                 turn.attempted.set()
+                return 200, {"ok": True}
+            if phase == "nudge":
+                turn = live.turn
+                if not turn or turn.review_id or turn.mode not in ("auto", "act") or data["token"] != turn.input_id:
+                    return 409, {"error": "stale_turn"}
+                turn.quiet_until = time.monotonic() + .18
                 return 200, {"ok": True}
             if phase in ("armed", "unwatched"):
                 turn = live.turn
@@ -741,6 +766,8 @@ class LiveSessions:
                             self._end(live, "stopped", cut=True)
                             return
                         self._request(live, goal, "auto", spoken=True, journal=turn.journal)
+                        if live.turn:
+                            live.turn.quiet_until = max(live.turn.quiet_until, turn.quiet_until)
                     except ProviderError as error:
                         turn.journal.step("end", "blocked", reason=error.code)
                         live.voice_anchor = None
@@ -779,7 +806,7 @@ class LiveSessions:
                 return False
             self._live, self._ended = None, reason
             self._last_usage = {"model": live.model, **live.timings.usage()}
-            live.pixels = live.last = live.browser = live.notice = live.voice_anchor = live.voice_egress = None
+            live.pixels = live.last = live.browser = live.notice = live.voice_anchor = live.voice_egress = live.moving = None
             live.frames.clear()
             live.audio_mode = live.voice_target = None
             live.done.set()
