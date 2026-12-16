@@ -2256,6 +2256,21 @@ class UnitTest(DirectedCase):
         self.assertEqual(self.heard, [(self.place(), True, False, None)], "Guide hears she set out, not that she arrived")
         self.assertValid()
 
+    def test_live_press_wakes_for_a_late_distant_window_without_waiting_a_routine_tick(self):
+        # Consume wake requests immediately, without advancing the routine clock.
+        place = self.place(window_id=303)
+        with unittest.mock.patch.object(self.spatial, "wake", lambda: self.step(0)):
+            self.spatial.director.guided({**place, "gesture": "look"})
+            self.assertEqual([item["type"] for item in self.guided()], ["observe"])
+            self.spatial.director.guided({**place, "gesture": "live", "act": True})
+            self.assertEqual(self.units(), [])
+            self.scene(680, pointed={303: FRAMES[101]})
+            self.scene(680, pointed={303: FRAMES[101]})
+            self.assertEqual([(m["act"], m["target"]) for m in self.units()], [("press", UNIT_RECT)])
+            self.spatial.director.guided(None)
+            self.assertFalse(any(r["behavior"]["type"] == "dispatch_unit" for r in self.spatial.active.values()))
+        self.assertValid()
+
     def test_live_guide_sends_an_available_unit_instead_of_walking_to_each_out_of_reach_step(self):
         self.scene(510)
         self.spatial.director.guided({**self.place(), "gesture": "live"})

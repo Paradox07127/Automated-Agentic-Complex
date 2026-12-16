@@ -79,6 +79,32 @@ class ConsentAndEffects(unittest.TestCase):
         self.assertEqual(classify("When should I click Apply"), "ask")
         self.assertIsNone(destination("请打开工具会发生什么"))
 
+    def test_styles_streaming_before_final_speech_still_follow_the_final_order(self):
+        s = self.fixture()
+        s.formatting_view()
+        read, seen = s.client.call, []
+        def observed(method, params, **kw):
+            if method == "desktop_observe":
+                seen.append(method)
+            return read(method, params, **kw)
+        s.client.call = observed
+        def voice(phase, **kwargs):
+            payload = dict(session_id=s.session, mode="act", phase=phase, **kwargs)
+            self.assertEqual(s.live.input(payload, None)[0], 200)
+        voice("begin")
+        s.revision += 1
+        self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor))
+        voice("pcm", pcm="AAAA" * 1800)
+        voice("commit")
+        s.emit("format", "bold", True)
+        s.emit("format", "center", True)
+        self.assertTrue(support.wait_for(lambda: len(seen) >= 3))
+        self.assertEqual(s.dispatches, [])
+        s.provider.emit(provider.Transcript("请把选中的文字先居中，再加粗", "act", s.revision))
+        s.done()
+        self.assertEqual(s.dispatches, ["Align Center", "Bold"])
+        self.assertTrue(all(r["verified"] for r in s.live.measurements()["receipts"]))
+
     def test_unordered_styles_are_applied_in_requested_order_only(self):
         s = self.fixture()
         s.formatting_view()

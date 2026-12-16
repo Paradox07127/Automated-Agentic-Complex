@@ -270,7 +270,7 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(mark["rect"], dict(x=38, y=80, width=48, height=36))
         self.live.invalidate()
         self.assertFalse(self.live.state()["receiving"])
-        self.assertEqual(self.events[-1][1]["annotations"], [])
+        self.assertEqual([e["annotations"] for name, e in self.events if name == "annotations"][-1], [])
 
     def test_cancel_late_generation_by_identity_and_reject_a_malformed_reply_without_losing_the_session(self):
         self.begin()

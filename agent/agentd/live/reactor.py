@@ -111,7 +111,7 @@ class Reactor:
         self._send("", True, cut)
         self._line = self._relay = self._utterance = self._splitter = None
 
-    def target(self, frame, rect, title=None):
+    def target(self, frame, rect, title=None, *, pointing=True):
         """Lead with her gaze and a point, without waiting for locomotion or animation."""
         bounds = frame.get("focus") or frame["bounds"]
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
@@ -121,7 +121,7 @@ class Reactor:
             self._guide.unmark(self, ("action", key))
         # On the shared desktop the label is already on the control. Keep its local text off the drawing canvas.
         self._guide.mark(self, ("action", "target"), "box", frame["window_id"], rect, None if frame.get("screens") else title, target=target,
-                         closed=lambda: self._dismissed("target"), duration=420, gesture="live")
+                         closed=lambda: self._dismissed("target"), duration=420, gesture="live" if pointing else "look")
         self._guide.mark(self, ("action", "pointer"), "pointer", frame["window_id"], rect, duration=140)
 
     def candidates(self, frame, controls):

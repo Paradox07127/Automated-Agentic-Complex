@@ -123,6 +123,7 @@ class Turn:
                 re.search(r"选区|选中|选段|选择的|選択|題名|\b(?:selected|selection|highlighted)\b", outside(goal), re.I) and \
                 not re.search(r"点击|另存为|保存为|全选|\b(?:click|select all|save as|submit|send)\b", outside(goal), re.I):
             self.context = "selection"
+        self._prepared_for = None
         self.bar_request = False
         self.bars = []
         self.bar_guard = None
@@ -409,20 +410,8 @@ class Turn:
         if self.mode != "act" or not self.desktop:
             raise Refused("read_only")
         old = self.desktop.view
-        preflight = None
-        if self.goal is None:
-            waiting = time.monotonic()
-            # Read only. A late transcript, selection drift or a takeover can still veto the entire step.
-            if self._anchor and edit_anchor(old) == self._anchor and op in ("click", "format", "insert", "key", "fill"):
-                latest = self.desktop.observe()
-                if not same_edit(old, latest):
-                    raise Refused("target_changed")
-                if self.transcribed.is_set():
-                    preflight = latest
-            self.live.timings.elapsed("action_preflight", waiting, turn=self.revision)
-            waiting = time.monotonic()
-            self.transcribed.wait(10)
-            self.live.timings.elapsed("action_wait_for_transcript", waiting, turn=self.revision)
+        preflight = old if self._prepared_for is command else None
+        self._prepared_for = None
         check_intent(command, self.goal)
         if not self.current():
             raise Refused("interrupted")
@@ -504,7 +493,9 @@ class Turn:
         if action.toggle and not same_selection(self._initial, old):
             raise Refused("focus")
         if action.rect:
-            self._show(lambda r: r.target(frame, action.rect, action.title))
+            # For an immediate action the pointer leads, her unit flies only after dispatch.
+            # A guide or review can point for as long as the user needs it.
+            self._show(lambda r: r.target(frame, action.rect, action.title, pointing=action.review or action.already))
         if action.already:
             self._record(receipt, verified=True, reason="already")
             if button:
@@ -778,11 +769,6 @@ class Turn:
                 self._missed_mark = True
                 self.journal.step("ignored", "unknown", reason="no_unique_title")
                 return
-            if self.voice_input and self.mode == "act" and self.clicks is None:
-                if not self.transcribed.wait(10) or not self.current() or not self.goal:
-                    raise Refused("interrupted")
-                self.clicks = ClickSteps(self.goal)
-                self._measure_bars()
             if self.clicks and self.clicks.point_first:
                 if op not in ("point", "move") or self._marked:
                     raise Refused("invalid")
@@ -1101,6 +1087,29 @@ class Turn:
                      reason="disk_readback" if verified else "editor_uncertain")
         self.result = "editor_saved" if verified else "editor_uncertain"
 
+    def _bind_voice_goal(self, event):
+        # Early lines may prepare a read. Build the effect plan before consuming even the first
+        # command, so a late transcript cannot lose a completed style or allow an early save.
+        if self.goal is None:
+            waiting = time.monotonic()
+            if isinstance(event, Command) and event.op in ("click", "format", "insert", "key", "fill") and \
+                    self._anchor and self.desktop and edit_anchor(self.desktop.view) == self._anchor:
+                before = self.desktop.view
+                latest = self.desktop.observe()
+                if not same_edit(before, latest):
+                    raise Refused("target_changed")
+                if self.transcribed.is_set():
+                    self._prepared_for = event
+            self.live.timings.elapsed("action_preflight", waiting, turn=self.revision)
+            waiting = time.monotonic()
+            self.transcribed.wait(10)
+            self.live.timings.elapsed("action_wait_for_transcript", waiting, turn=self.revision)
+        if not self.current() or not self.goal:
+            raise Refused("interrupted")
+        self.effects = Effects(self.goal)
+        self.clicks = ClickSteps(self.goal)
+        self._measure_bars()
+
     def _commands(self):
         if self.mode == "act":
             if not plugins.on("computer_use"):
@@ -1135,9 +1144,9 @@ class Turn:
             event = self.queue.get(timeout=40)
             if not self.current() or event is None:
                 return
+            if self.mode == "act" and self.effects is None and self.voice_input:
+                self._bind_voice_goal(event)
             if isinstance(event, Command):
-                if self.mode == "act" and self.effects is None and self.goal and not self.destination:
-                    self.effects = Effects(self.goal)
                 steps = self.effects.before(event) if self.effects else (event,)
                 for step in steps:
                     n = len(self.receipts)
@@ -1146,6 +1155,7 @@ class Turn:
                         self.effects.applied(step, self.receipts[-1])
                     if self.corrected or self.result in ("draft", "background"):
                         return
+                self._prepared_for = None
                 continue
             if self._mouse or self._pen:
                 raise Refused("invalid")

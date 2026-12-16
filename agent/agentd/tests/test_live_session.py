@@ -152,6 +152,62 @@ class LiveSessionTest(unittest.TestCase):
         """The annotations of the last `annotations` event."""
         return [data for event, data in self.events if event == "annotations"][-1]["annotations"]
 
+    def test_shared_state_changes_only_on_transitions_and_never_carries_the_review(self):
+        def feed():
+            return [value for name, value in self.events if name == "live"]
+        self.assertEqual([d["phase"] for d in feed()], ["starting", "waiting"])
+        self.assertFalse(feed()[-1]["receiving"])
+        self.frame(1)
+        self.frame(2)
+        self.assertEqual([d["phase"] for d in feed()], ["starting", "waiting", "sharing"])
+        self.assertTrue(feed()[-1]["receiving"])
+        req = dict(session_id=self.live.state()["session_id"], mode="auto")
+        self.live.review_offer("verify the chart on this page")()
+        state = self.live.state()
+        self.assertEqual((state["pending"], state["phase"]), (1, "review"))
+        panel = self.live.input(dict(req, phase="panel"), None)[1]
+        self.assertNotIn(panel["token"], str(feed()))
+        self.assertNotIn("usage", feed()[-1])
+        self.live.input(dict(req, phase="decline", token=panel["token"]), None)
+        self.assertEqual(feed()[-1]["pending"], 0)
+        self.live.input(dict(req, phase="begin"), None)
+        self.assertEqual(feed()[-1]["phase"], "listening")
+        self.live.input(dict(req, phase="discard"), None)
+        self.assertEqual(feed()[-1]["phase"], "sharing")
+        self.live.invalidate()
+        self.assertEqual((feed()[-1]["phase"], feed()[-1]["receiving"]), ("waiting", False))
+        self.live.invalidate(error="permission_denied")
+        self.assertEqual((feed()[-1]["phase"], feed()[-1]["ended"]), ("failed", "permission_denied"))
+        self.assertNotIn("session_id", feed()[-1])
+
+    def test_fatal_desktop_capture_releases_the_provider_but_a_new_front_window_recovers(self):
+        self.frame(1)
+        self.live.invalidate(error="capture_failed")
+        self.assertTrue(self.live.state()["on"])
+        self.assertFalse(self.live.state()["receiving"])
+        self.frame(2, window_id=8)
+        self.assertTrue(self.live.state()["receiving"])
+        self.assertNotIn("capture_error", self.live.state())
+        self.live.stop()
+        session = self.live.start("desktop")[1]["session_id"]
+        self.live.invalidate(session, 1, "capture_failed")
+        self.assertTrue(self.opened[-1].closed.is_set())
+        self.assertEqual((self.live.state()["on"], self.live.state()["ended"]), (False, "capture_failed"))
+        self.live.start("desktop")
+        self.assertFalse(self.live.invalidate(session, 2, "permission_denied"))
+        self.assertTrue(self.live.state()["on"])
+
+    def test_the_panel_can_end_its_own_paused_grant_but_cannot_revive_or_close_the_next(self):
+        request = dict(session_id=self.live.state()["session_id"], phase="end", mode="ask")
+        self.paused = True
+        self.assertEqual(self.ask("question")[0], 409)
+        self.assertEqual(self.live.input(request, None)[0], 200)
+        self.assertTrue(self.session.closed.is_set())
+        self.paused = False
+        self.live.start()
+        self.assertEqual(self.live.input(request, None)[0], 409)
+        self.assertTrue(self.live.state()["on"])
+
     def test_chat_transfer_rechecks_the_shared_view_and_never_sends_without_confirmation(self):
         text = "在增长最大的行旁边画个圈"
         self.assertIsNone(self.live.review_offer(text))
@@ -454,7 +510,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertTrue(state.pop("session_id"))
         usage = state.pop("usage")
         self.assertEqual((usage["frames_received"], usage["images_sent"], usage["requests"]), (0, 0, 0))
-        self.assertEqual(state, {"on": True, "wanted": False, "reason": "paused", "ended": None,
+        self.assertEqual(state, {"on": True, "wanted": False, "reason": "paused", "ended": None, "phase": "paused", "pending": 0,
                                              "frame_side": 1280, "receiving": False, "scope": "window", "fps": 30, "video": False})
         self.later()
         self.paused = False
@@ -525,7 +581,8 @@ class LiveSessionTest(unittest.TestCase):
         self.assertTrue(self.lines()[-1]["final"] and self.lines()[-1]["cancelled"])
         self.assertTrue(self.session.closed.is_set())
         self.assertEqual(self.events[-1], ("live", {"on": False, "wanted": False, "reason": "no_session",
-                                                    "ended": "stopped", "frame_side": 1280}))
+                                                    "ended": "stopped", "frame_side": 1280, "receiving": False,
+                                                    "phase": "stopped", "pending": 0}))
         self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 0.0, 0.5), (409, {"error": "no_session"}))
 
     def test_her_marks_outlast_a_turns_clear_and_go_when_the_session_stops(self):

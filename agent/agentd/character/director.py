@@ -238,6 +238,9 @@ class BodyPort(Protocol):
     def cancel(self, record, reason, source):
         """record's behavior ends and gets behavior_cancel / reason; source names the method in the trace."""
 
+    def wake(self):
+        """Ask for a poll outside the caller's locks, without waiting for the next routine tick."""
+
     def end_units(self):
         """Each dispatch_unit that runs ends with behavior_cancel / expired now; from any thread, under its own lock."""
 
@@ -370,9 +373,23 @@ class Director:
         """Guide.on_change, from its thread: the place she points the user to, {window_id, rect (window-local),
         target} and act True for an act's, or None once there is none; the next poll acts on it. None calls her unit
         back at once, as no poll runs while she is hidden."""
-        self._asked = place
+        previous, self._asked = self._asked, place
         if place is None:
             self.port.end_units()
+        if previous != place and any(p and p.get("gesture") for p in (previous, place)):
+            # Only schedule the normal poll. Never do a synchronous poll under Guide's callback lock.
+            self.port.wake()
+
+    def guide_scene(self, previous, scene):
+        """The shell can bring a distant marked window into the scene after the mark was published."""
+        place = self._asked
+        if not place or not place.get("gesture") or scene is None:
+            return
+        found = _spot(scene, place)
+        if found and not _moved(scene, found[1], place):
+            old = _spot(previous, place)
+            if not old or _moved(previous, old[1], place):
+                self.port.wake()
 
     def pointing(self):
         """Whether Guide has a place she points the user to, taken up by a poll or still waiting for one."""
@@ -944,7 +961,7 @@ class Director:
         if found is None and now - guiding["since"] < GUIDE_SCENE:
             return
         gesture = guiding["place"].get("gesture")
-        if gesture == "look":
+        if gesture == "look" or gesture and found is None:
             return
         if gesture == "live" and found is not None:
             body = scene["body"]

@@ -191,7 +191,7 @@ class WindowScene:
             if session == self._session and seq < self._seq:
                 return None
             self._session, self._seq = session, seq
-            self.last = scene
+            previous, self.last = self.last, scene
             self._stop_walk = False
             reply, climb, end_seat = self._decide(scene, ctx, now)
             stop_walk = self._stop_walk
@@ -209,6 +209,7 @@ class WindowScene:
         if stop_walk:
             self.spatial.end_walk_for_cover()
         self.spatial.window_climb(climb)
+        self.spatial.director.guide_scene(previous, scene)
         return {"seq": seq, **reply}
 
     def _decide(self, scene, ctx, now):

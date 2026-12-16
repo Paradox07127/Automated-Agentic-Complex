@@ -91,6 +91,8 @@ class LiveSessions:
         self._frames = threading.Condition(self._lock)
         self._live = None
         self._ended = None  # why the last session ended
+        self._starting_scope = None
+        self._announced = None
         self._last_usage = None  # totals only, from the last session in this process
 
     def active(self):
@@ -216,6 +218,9 @@ class LiveSessions:
             if self._opening is not None:
                 return 409, {"error": "starting"}
             self._opening = ticket = object()
+            self._starting_scope, self._ended = scope, None
+            self._announce()
+        failure = "connection_failed"
         try:
             language = self._language()
             name = self._provider()
@@ -232,25 +237,29 @@ class LiveSessions:
                 page_text = self._appearance() == "page"
                 session = open_session(name, Config(prompt, side, language, key, timings, page_text=page_text))
             except ProviderError as error:
+                failure = error.code
                 LOG.info("live session not opened: %s", error.code)
                 return (409 if error.code in ("no_model", "missing_api_key") else 502), {"error": error.code}
             live = _Live(session, Reactor(self._voice, self._guide, self._publish, language, self._clock,
                                           lambda key: self._dismissed(live, key), page_text=page_text),
                          self._clock(), scope, fps, video, timings, name)
             with self._lock:
-                if self._opening is not ticket:
+                if self._opening is not ticket or self._paused() or not self.enabled():
+                    failure = "paused"
                     session.close()
                     return 409, {"error": "stopped"}
                 self._live, self._ended = live, None
                 self._opening = None
-                state = self._state()
-                self._publish("live", state)
+                self._starting_scope = None
+                state = self._announce()
             threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
             threading.Thread(target=self._watch, args=(live,), name="live-watch", daemon=True).start()
         finally:
             with self._lock:
                 if self._opening is ticket:
-                    self._opening = None
+                    self._opening = self._starting_scope = None
+                    self._ended = failure
+                    self._announce()
         if self._voice() is not None:
             self._wake_voice()
         LOG.info("live session on")
@@ -261,6 +270,9 @@ class LiveSessions:
         with self._lock:
             if self._opening is not None:
                 self._opening = None
+                if self._starting_scope:
+                    self._starting_scope, self._ended = None, "stopped"
+                    self._announce()
                 return True
             live = self._live
         return live is not None and self._end(live, "stopped", cut=True)
@@ -275,8 +287,8 @@ class LiveSessions:
                 if seq <= live.high_water:
                     return False
                 live.high_water = seq
-            if error == "permission_denied":
-                # A later frame or a helper restart cannot re-authorize a revoked grant.
+            if error == "permission_denied" or error == "capture_failed" and live.scope == "desktop":
+                # Losing the desktop track is terminal. Only a window stream can recover on a new front window.
                 return self._end(live, error, cut=True)
             if error:
                 live.capture_error = error
@@ -308,6 +320,7 @@ class LiveSessions:
                 if live.notice:
                     self._notice(live, "ready")
             live.session.invalidate()
+            self._announce()
             self._frames.notify_all()
             return True
 
@@ -349,6 +362,8 @@ class LiveSessions:
                 live.timings.record("capture", capture_ms / 1000, seq=seq)
             self._frames.notify_all()
             live.session.frame(seq, jpeg, width, height, 0 if screens else window_id, captured_at, views)
+            if not previous:
+                self._announce()
         return 200, {"taken": True, "reason": None}
 
     def review_offer(self, text):
@@ -388,6 +403,7 @@ class LiveSessions:
         live.notice = {"code": code, **details} if code in ("transcribing", "acting", "review", "practice", "manual") else None
         public = {} if code in ("review", "manual") else {key: value for key, value in details.items() if key in ("token", "hint")}
         self._publish("live.notice", {"session_id": live.session_id, "code": code, **public})
+        self._announce()
 
     def _new_picture(self, turn, after, timeout):
         with self._frames:
@@ -409,7 +425,8 @@ class LiveSessions:
         """Only the dedicated panel holds this session. No ordinary /say, observation or partial can act."""
         with self._lock:
             live = self._live
-            if live is None or data["session_id"] != live.session_id or self._paused() or not self.enabled():
+            if live is None or data["session_id"] != live.session_id or \
+                    data["phase"] != "end" and (self._paused() or not self.enabled()):
                 return 409, {"error": "no_session"}
             mode, phase = data["mode"], data["phase"]
             if phase in ("evidence", "bars"):
@@ -431,7 +448,7 @@ class LiveSessions:
             if phase == "dismiss":
                 if not live.notice or live.notice["code"] != "manual" or live.notice["token"] != data["token"]:
                     return 409, {"error": "stale_turn"}
-                live.notice = None
+                self._notice(live, "ready")
                 return 200, {"ok": True}
             live.active = self._clock()
             if phase == "practice":
@@ -496,6 +513,8 @@ class LiveSessions:
                 return 200, {"ok": True}
 
             def accepted():
+                if phase != "pcm":
+                    self._announce()
                 if request:
                     live.requests.add(request)
                 return 200, {"ok": True}
@@ -546,6 +565,7 @@ class LiveSessions:
                         live.voice_anchor = None
                         live.reactor.rest()
                         live.session.audio("discard", "", mode)
+                        self._announce()
                         return 400, {"error": "short_audio"}
                 try:
                     if phase == "commit":
@@ -557,8 +577,8 @@ class LiveSessions:
                         live.timings.elapsed("submit_to_acknowledgement", live.turn.started, turn=live.revision)
                 except ProviderError:
                     self._interrupt(live)
-                    self._notice(live, "interrupted")
                     live.audio_mode = None
+                    self._notice(live, "interrupted")
                     live.voice_anchor = None
                     live.session.audio("discard", "", mode)
                     raise
@@ -609,6 +629,7 @@ class LiveSessions:
         try:
             self._route(live, text, mode, spoken, journal)
         except ProviderError as exc:
+            self._announce()
             journal.step("end", "blocked", reason=exc.code)
             raise
 
@@ -647,6 +668,7 @@ class LiveSessions:
             self._notice(live, "acting", token=live.turn.input_id)
         if text is not None and not target and not live.turn.context and mode != "act":
             live.session.text(text, mode)
+        self._announce()
         live.turn.start()
 
     def state(self):
@@ -655,8 +677,6 @@ class LiveSessions:
         with self._lock:
             live = self._live
             state = self._state()
-            if live and live.capture_error:
-                state["capture_error"] = live.capture_error
             if live and live.notice:
                 state["panel_pending"] = True
             # Queried explicitly by the host. Do not broadcast, persist or poll for usage.
@@ -664,7 +684,7 @@ class LiveSessions:
                 state["usage"] = {"model": live.model, **live.timings.usage()}
             elif self._last_usage:
                 state["usage"] = self._last_usage.copy()
-            return {**state, "receiving": live is not None and bool(live.frames)}
+            return state
 
     def expire(self):
         """Ends the session on once it ran MAX_SECONDS or gave and took nothing for IDLE_SECONDS: the seconds until
@@ -690,12 +710,30 @@ class LiveSessions:
             return "out_of_order"
         return None
 
+    def _announce(self):
+        # One sanitized snapshot per transition. The host alone reads the original proposal.
+        state = self._state()
+        if state != self._announced:
+            self._announced = state.copy()
+            self._publish("live", state)
+        return state
+
     def _state(self):
         live = self._live
         if live is None:
-            return {"on": False, "wanted": False, "reason": "no_session", "ended": self._ended, "frame_side": FRAME_SIDE}
-        reason = "paused" if self._paused() else None
+            phase = "starting" if self._starting_scope else "idle" if not self._ended else \
+                "stopped" if self._ended in ("stopped", "expired", "idle") else "failed"
+            return {"on": False, "wanted": False, "reason": "no_session", "ended": self._ended, "frame_side": FRAME_SIDE,
+                    "receiving": False, "phase": phase, "pending": 0,
+                    **({"scope": self._starting_scope} if self._starting_scope else {})}
+        reason = "paused" if self._paused() or not self.enabled() else None
+        receiving = not reason and bool(live.frames)
+        notice = live.notice and live.notice["code"]
+        phase = reason or notice or ("listening" if live.audio_mode else "transcribing" if live.turn and live.turn.mode == "auto"
+                                     else "responding" if live.turn else "sharing" if receiving else "waiting")
         return {"on": True, "wanted": reason is None, "reason": reason, "ended": None,
+                "receiving": receiving, "phase": phase, "pending": int(phase in ("review", "manual")),
+                **({"capture_error": live.capture_error} if live.capture_error else {}),
                 "frame_side": DESKTOP_SIDE if live.scope == "desktop" else FRAME_SIDE, "scope": live.scope,
                 "fps": live.fps, "video": live.video, "session_id": live.session_id,
                 **({"watch_input": True} if plugins.on("computer_use") else {}),
@@ -734,6 +772,7 @@ class LiveSessions:
                     live.last = live.pixels = None
                     live.view_epoch += 1
                     live.browser = None
+                    self._announce()
                     self._frames.notify_all()
                 # A background upload is independent of a local review or a recording.
                 if not turn and live.audio_mode:
@@ -813,7 +852,7 @@ class LiveSessions:
             live.cancel_turn(reason)
             self._frames.notify_all()
             live.reactor.close(cut)
-            self._publish("live", self._state())
+            self._announce()
         live.session.close()
         LOG.info("live session ended: %s", reason)
         return True
