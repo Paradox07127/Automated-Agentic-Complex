@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "computer_use_off": "请先在设置里开启电脑操作",
+    "short_audio": "录音太短，请再说一遍",
+    "audio_backlog": "网络较慢，录音已停止",
+    "stale_review": "这次确认已失效",
+    "review": "请核对操作及目标",
+    "confirm": "确认执行",
+    "decline": "取消",
+    "interrupted": "已暂停，你可以继续提问",
+    "micHint": "按住说话或点击开始",
     "all": "协作 │ 全部屏幕",
     "window": "协作 │ 前台窗口",
     "ready": "正在共享 │ 语音只在点击后发送",

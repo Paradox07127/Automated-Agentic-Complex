@@ -68,7 +68,7 @@ import {
 } from './config.ts';
 import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub } from './stream/frames.ts';
-import { displays, ScreenReader } from './stream/media.ts';
+import { cursorScreen, displays, ScreenReader } from './stream/media.ts';
 import { CollaborationPanel } from './stream/panel.ts';
 import { LiveStream } from './stream/live.ts';
 import { shellControl } from './control/shell.ts';
@@ -903,7 +903,7 @@ const collaboration = agentdClient && new CollaborationPanel(PRELOAD, agentdClie
 const media = new ScreenReader(PRELOAD);
 let motionSources = new Set<string>();
 const frames = helper && sharedBlacklist && new FrameHub({
-  reader: media, displays, helper, blacklist: () => sharedBlacklist.rules(),
+  reader: media, displays, cursorScreen, helper, blacklist: () => sharedBlacklist.rules(),
   ownPids: () => helper.pid === undefined ? [process.pid] : [process.pid, helper.pid],
   paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration?.focused() ?? false,
@@ -916,7 +916,7 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
     syncAttentionDemand();
     collaboration?.show(id, desktop);
   },
-  notice: code => collaboration?.notice(code),
+  notice: (code, request) => collaboration?.notice(code, request),
   panelFocused: () => collaboration?.focused() ?? false,
   feed: (onEvent, onReload) => {
     const events = store.subscribe(onEvent), reloads = store.onReload(onReload);

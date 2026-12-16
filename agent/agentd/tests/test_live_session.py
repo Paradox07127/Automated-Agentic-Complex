@@ -5,7 +5,7 @@ import queue
 import sys
 import threading
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
@@ -26,7 +26,7 @@ class ScriptedSession:
         self.closed = threading.Event()
         self._queue = queue.Queue()
 
-    def frame(self, seq, jpeg, width, height, window_id, captured_at):
+    def frame(self, seq, jpeg, width, height, window_id, captured_at, views):
         if not self.closed.is_set():
             self.frames.append(seq)
 
@@ -36,7 +36,11 @@ class ScriptedSession:
     def invalidate(self):
         self.frames.clear()
 
-    def text(self, text):
+    def feedback(self, revision, entries, resume=False):
+        self.receipts = entries
+
+    def text(self, text, mode):
+        self.mode = mode
         if not self.closed.is_set():
             self.texts.append(text)
 
@@ -111,7 +115,7 @@ class LiveSessionTest(unittest.TestCase):
         return session
 
     def frame(self, seq, window_id=7, change=0.5):
-        status, body = self.live.frame(seq, b"jpeg", 640, 400, window_id, BOUNDS, 1765800000.0 + seq, change)
+        status, body = self.live.frame(seq, "anBlZw==", 640, 400, window_id, BOUNDS, 1765800000.0 + seq, change)
         self.assertEqual(status, 200)
         return body["reason"]
 
@@ -128,6 +132,31 @@ class LiveSessionTest(unittest.TestCase):
     def shown(self):
         """The annotations of the last `annotations` event."""
         return [data for event, data in self.events if event == "annotations"][-1]["annotations"]
+
+    def test_stroke_begins_on_its_spoken_clause_and_a_new_turn_retires_pending_ink(self):
+        from live.commands import Command
+        self.frame(1)
+        self.ask("画一下两个区域", "guide")
+        def command(op, *args):
+            self.session.emit(Command(op, args, 1, 1))
+        command("pen", "route", 40, 20, 100)
+        command("stroke", 100, 100)
+        command("lift")
+        command("say", "注意这里的这一行。")
+        command("arc", "next", 50, 100, 30, 40, 0, 110)
+        command("say", "再看右侧这一处。")
+        self.session.emit(Say("", True, 1, 1))
+        self.assertTrue(support.wait_for(lambda: len([v for v in self.relay.calls if v[0] == "clause"]) == 2))
+        self.live.reached("unrelated")
+        self.assertFalse(any(d["annotations"] for e,d in self.events if e == "annotations"))
+        self.live.reached("s2")
+        mark, = self.shown()
+        self.assertEqual(mark["kind"], "ink")
+        self.assertEqual(mark["draw_ms"], 1000)
+        self.assertEqual(mark["points"], [dict(x=0, y=0), dict(x=1, y=1)])
+        self.ask("先停笔")
+        self.live.reached("s3")
+        self.assertEqual(self.shown(), [])
 
     def test_source_sampled_frames_are_not_throttled_again_at_arrival(self):
         self.assertIsNone(self.frame(1))
@@ -156,55 +185,24 @@ class LiveSessionTest(unittest.TestCase):
         self.guide.gone(self.shown()[0]["id"], "user")
         self.assertIsNone(places[-1])
 
-    def test_user_command_pins_the_observed_window_and_switching_revokes_the_task(self):
-        controller = MagicMock()
-        controller.busy.return_value = False
-        self.live._controller = lambda: controller
-        started, unblock = threading.Event(), threading.Event()
-
-        def act(args, run_id, current):
-            started.set()
-            unblock.wait(3)
-            return {"code": "completed"}
-
-        controller.live_desktop.side_effect = act
+    def test_input_is_pinned_and_late_replies_never_reach_a_new_window(self):
         with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
             self.ask("保存", "act")
-        self.live.frame(2, b"jpeg", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
-        self.session.emit(Say("帮我操作：保存", True, 2))
-        controller.live_desktop.assert_not_called()
+        self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
         self.assertEqual(self.live.input({"session_id": "old"}, None)[0], 409)
-        with patch("live.desktop.plugins.on", return_value=True):
-            try:
-                self.ask("保存", "act")
-                self.assertTrue(started.wait(2))
-                args, run_id, current = controller.live_desktop.call_args.args
-                self.assertEqual(args, {"mode": "act", "goal": "保存", "target": {"pid": 42, "window_id": 7}})
-                self.assertTrue(current())
-                self.frame(3, window_id=9)
-                self.assertFalse(current())
-                controller.tools.desktop.release.assert_called_once_with(run_id, "user_spoke")
-            finally:
-                unblock.set()
-        self.assertFalse(self.session.texts)
+        self.ask("点击保存", "guide")
+        self.assertEqual(self.session.mode, "guide")
+        self.frame(3, window_id=9)
+        self.session.emit(provider.Command("say", ("late",), 2, 2))
+        self.assertFalse(self.lines())
 
-    def test_desktop_feedback_distinguishes_a_dispatched_action_from_read_only_completion(self):
-        controller = MagicMock()
-        controller.busy.return_value = False
-        self.live._controller = lambda: controller
-        self.live.frame(2, b"jpeg", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
-        reports = queue.Queue()
-        self.session.text = reports.put
-        with patch("live.desktop.plugins.on", return_value=True):
-            for code, effect, status in (("completed", "not_executed", "no_action_reported"),
-                                         ("completed", "unverifiable", "action_requested"),
-                                         ("timeout", "unverifiable", "interrupted")):
-                controller.live_desktop.return_value = {
-                    "code": code, "effect": effect, "actions": 2, "result": "private executor output"}
-                self.ask("保存", "act")
-                report = reports.get(timeout=2)
-                self.assertIn("Local status: " + status + ".", report)
-                self.assertNotIn("private executor output", report)
+    def test_drawing_survives_a_content_change_but_not_a_window_move(self):
+        self.frame(1)
+        self.session.emit(Mark("spot", "ring", {"x": 10, "y": 12, "width": 40, "height": 30}, 1))
+        self.frame(2)
+        self.assertEqual(len(self.shown()), 1)
+        self.live.frame(3, "anBlZw==", 640, 400, 7, {**BOUNDS, "x": 11}, 3, .5)
+        self.assertEqual(self.shown(), [])
 
     def test_desktop_marks_map_back_to_the_correct_window_or_negative_global_display(self):
         self.live.stop()
@@ -212,8 +210,9 @@ class LiveSessionTest(unittest.TestCase):
         screen = self.opened[-1]
         places = []
         self.guide.on_change(places.append)
-        self.live.frame(1, b"jpeg", 1600, 540, 7, dict(x=-1280, y=0, width=3200, height=1080), 1, 1, pid=20,
+        self.live.frame(1, "anBlZw==", 1600, 540, 7, dict(x=-1280, y=0, width=3200, height=1080), 1, 1, pid=20,
                         screens=[dict(x=-1280, y=100, width=1280, height=800), dict(x=0, y=0, width=1920, height=1080)],
+                        views=[dict(x=0, y=50, width=640, height=400), dict(x=640, y=0, width=960, height=540)],
                         focus=dict(x=100, y=40, width=700, height=500))
         screen.emit(Mark("target", "box", dict(x=700, y=50, width=20, height=10), 1))
         self.assertEqual(places[-1]["rect"], dict(x=20, y=60, width=40, height=20))
@@ -224,8 +223,8 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(len(self.shown()), 1)
 
     def test_ask_only_never_interprets_a_phrase_as_an_action(self):
-        self.live.frame(1, b"jpeg", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
-        with patch("live.session.DesktopStep") as task:
+        self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
+        with patch("live.turn.Desktop.perform") as task:
             self.ask("帮我操作：保存")
             task.assert_not_called()
             self.assertEqual(self.session.texts, ["帮我操作：保存"])
@@ -328,7 +327,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertTrue(self.session.closed.is_set())
         self.assertEqual(self.events[-1], ("live", {"on": False, "wanted": False, "reason": "no_session",
                                                     "ended": "stopped", "frame_side": 1280}))
-        self.assertEqual(self.live.frame(2, b"jpeg", 640, 400, 7, BOUNDS, 0.0, 0.5), (409, {"error": "no_session"}))
+        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 0.0, 0.5), (409, {"error": "no_session"}))
 
     def test_her_marks_outlast_a_turns_clear_and_go_when_the_session_stops(self):
         self.frame(1)

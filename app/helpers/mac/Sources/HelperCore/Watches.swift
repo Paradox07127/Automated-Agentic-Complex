@@ -133,12 +133,13 @@ enum InputWatch {
     private static var started = 0
     private static var throttle = ActivityThrottle()
     static let types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp,
-                                       .otherMouseUp, .scrollWheel]
+                                       .otherMouseUp, .scrollWheel, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
 
     static func kind(_ type: CGEventType) -> String {
         switch type {
         case .keyDown: return "key"
         case .scrollWheel: return "scroll"
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: return "move"
         case .leftMouseUp, .rightMouseUp, .otherMouseUp: return "mouse_up"
         default: return "mouse_down"
         }

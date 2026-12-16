@@ -1619,6 +1619,14 @@ class GuideTest(DirectedCase):
     def guided(self):
         return [m for m in self.sent if m["trigger"] == {"source": "user", "event": "guide"}]
 
+    def test_a_glance_at_a_reachable_window_does_not_start_a_walk(self):
+        self.spatial.director.guided({"window_id": 101, "rect": dict(CONTROL), "gesture": "look",
+                                      "target": {"pid": 4, "window_id": 101}})
+        self.step()
+        self.step()
+        self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+        self.assertValid()
+
     def test_a_pointed_place_takes_the_guide_level_her_eyes_go_to_it_and_she_walks_to_its_window(self):
         self.point()
         self.step()

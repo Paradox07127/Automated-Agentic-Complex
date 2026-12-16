@@ -355,7 +355,7 @@ enum Control {
     static let lineText = TreeText(names: true, titleScalars: C12Ops.Limits.controlObserveTitleScalars,
                                    valueScalars: C12Ops.Limits.controlObserveValueScalars)
     private static let pressActions: Set<String> = [kAXPressAction, kAXConfirmAction, kAXPickAction]
-    /// One action at a time, at least `actionGap` apart, in system uptime.
+    /// One action at a time. Streaming actions are paced by a fresh readback.
     private static let acting = NSLock()
     private static var lastAction: TimeInterval = 0
 
@@ -654,7 +654,7 @@ enum Control {
         defer { acting.unlock() }
         // The wait comes before the checks, so that the action goes out on what they saw.
         let wait = lastAction + actionGap - ProcessInfo.processInfo.systemUptime
-        if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+        if wait > 0 && !flag(params, "streaming") { Thread.sleep(forTimeInterval: wait) }
         guard let snapshot = snapshots.find(params["snapshot_id"] as! String, now: now) else { return stale }
         guard !secureInputOn() else { return secureInput }
         let target = snapshot.target
@@ -786,10 +786,15 @@ enum Control {
         let events = action == "key" ? ControlInput.key(params["key"] as! String, modifiers: params["modifiers"] as? [String] ?? [])
             : ControlInput.typing(text)
         guard let events else { return fail("internal", "the input events could not be made") }
+        // An Electron editor's accessibility text area is a projection. Its selected-text setter
+        // can return success without changing the document. Use the focused app's input events once.
+        let app = NSRunningApplication(processIdentifier: target.pid)
+        let projected = action == "insert_text" && AccessibilitySwitch.kind(bundleId: target.appId, bundleURL: app?.bundleURL) == .electron
         return keyboard(action, element, KeyboardSteps(
             focus: { focus(target, reader) },
-            insertable: { settable($0, kAXSelectedTextAttribute) },
-            insert: { insert(text, into: $0, request) },
+            insertable: { !(projected && reader.string($0, kAXRoleAttribute) == kAXTextAreaRole)
+                && settable($0, kAXSelectedTextAttribute) },
+            insert: { insert(text, into: $0, reader, request) },
             forward: { forward(target, reader, request) },
             moveFocus: { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) },
             focused: { reader.element(reader.app(), kAXFocusedUIElementAttribute) },
@@ -895,12 +900,25 @@ enum Control {
         return AXUIElementIsAttributeSettable(element, attribute as CFString, &settable) == .success && settable.boolValue
     }
 
-    private static func insert(_ text: String, into element: AXUIElement, _ request: Request) -> Outcome {
-        perform(request) {
+    static func inserting(_ text: String, in value: String?, at range: CFRange) -> String? {
+        guard let value, range.location >= 0, range.length >= 0, range.location <= value.utf16.count,
+              range.length <= value.utf16.count - range.location,
+              let selection = Range(NSRange(location: range.location, length: range.length), in: value) else { return nil }
+        return value.replacingCharacters(in: selection, with: text)
+    }
+
+    private static func insert(_ text: String, into element: AXUIElement, _ reader: AXReader, _ request: Request) -> Outcome {
+        var selection = CFRange()
+        let range = reader.value(element, kAXSelectedTextRangeAttribute)
+        let known = range.map { CFGetTypeID($0) == AXValueGetTypeID() && AXValueGetValue($0 as! AXValue, .cfRange, &selection) } == true
+        let expected = known ? inserting(text, in: reader.string(element, kAXValueAttribute), at: selection) : nil
+        return perform(request) {
             guard AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success else {
                 return fail("action_refused", "the element did not take the text")
             }
-            return .success(["effect": "unverifiable"])
+            // A successful setter is not a readback, and retransmitting text could insert it twice.
+            let confirmed = expected != nil && reader.string(element, kAXValueAttribute) == expected
+            return .success(["effect": confirmed ? "confirmed" : "unverifiable"])
         }
     }
 

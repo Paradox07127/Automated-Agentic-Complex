@@ -943,6 +943,15 @@ class Director:
             return
         if found is None and now - guiding["since"] < GUIDE_SCENE:
             return
+        gesture = guiding["place"].get("gesture")
+        if gesture == "look":
+            return
+        if gesture == "unit" and found is not None:
+            if guiding["unit"] is None:
+                guiding["unit"] = self._send_unit(s, now, scene, found[1])
+            self._renew_unit(s, now)
+            # Keep her gaze and the visible pointer if the pack has no unit.
+            return
         stands = found is None or self._guide_walk(s, now, scene, *found)
         if found is not None and guiding["beyond"] and guiding["unit"] is None:
             guiding["unit"] = self._send_unit(s, now, scene, found[1])

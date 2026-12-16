@@ -48,7 +48,7 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown> } = {})
     now: 1_000_000,
     paused: false,
     rules: parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'] }),
-    calls, frames, logs, invalidated,
+    calls, frames, logs, invalidated, inputs: [] as unknown[],
     ops: () => calls.map(([op]) => op),
     live: (state: Record<string, unknown>) => h.feed?.({ event: 'live', data: JSON.stringify(state) }),
   };
@@ -69,6 +69,10 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown> } = {})
         frames.push(body as Record<string, unknown>);
         await h.pending;
         return { status: 200, body: { taken: true } };
+      }
+      if (method === 'POST' && path === '/live/input') {
+        h.inputs.push(body);
+        return { status: 200, body: { ok: true } };
       }
       if (method === 'POST' && path === '/live/invalidate') {
         invalidated.push(body);
@@ -103,6 +107,23 @@ async function streaming(o: Parameters<typeof harness>[0] = {}) {
   return { h, stream };
 }
 
+test('move revokes just the active turn, never a panel review or another session', async () => {
+  const { h, stream } = await streaming();
+  const notice = (code: string, token: string, id = 'session') =>
+    h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: id, code, token, label: 'confirm' }) });
+  notice('acting', 'old', 'other-session');
+  stream.event('input.activity', { kind: 'key' });
+  notice('acting', 'one');
+  stream.event('input.activity', { kind: 'mouse_up' });
+  stream.event('input.activity', { kind: 'move' });
+  stream.event('input.activity', { kind: 'move' });
+  notice('acting', 'two');
+  notice('review', 'check');
+  stream.event('input.activity', { kind: 'mouse_down' });
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+  stream.stop();
+});
+
 test('the stream starts with the session and the front window, and stops when the session ends or agentd stops', async () => {
   const { h, stream } = harness({ state: OFF });
   stream.helper(true);
@@ -114,7 +135,7 @@ test('the stream starts with the session and the front window, and stops when th
   assert.deepEqual(h.ops(), [], 'no session, no stream');
   h.live(ON);
   await settle(5);
-  assert.deepEqual(h.calls, [['stream.start', { pid: 702, window_id: 640, max_side: 1280 }]]);
+  assert.deepEqual(h.calls, [['stream.start', { pid: 702, window_id: 640, max_side: 1280, max_fps: 30 }]]);
   h.live(OFF);
   await settle(5);
   assert.deepEqual(h.ops(), ['stream.start', 'stream.stop']);
@@ -141,8 +162,8 @@ test('the stream follows the front window, and the same window is not started ag
   await settle(5);
   stream.sampled(sample(641));
   await settle(5);
-  assert.deepEqual(h.calls, [['stream.start', { pid: 702, window_id: 640, max_side: 1280 }],
-    ['stream.start', { pid: 702, window_id: 641, max_side: 1280 }]]);
+  assert.deepEqual(h.calls, [['stream.start', { pid: 702, window_id: 640, max_side: 1280, max_fps: 30 }],
+    ['stream.start', { pid: 702, window_id: 641, max_side: 1280, max_fps: 30 }]]);
 });
 
 test('a front window readGate refuses is not streamed, and why is logged once per change', async () => {

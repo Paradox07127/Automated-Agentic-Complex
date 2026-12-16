@@ -59,7 +59,7 @@ std::atomic<uint64_t> g_keys{0}, g_left_clicks{0}, g_right_clicks{0}, g_scrolls{
 std::atomic<uint64_t> g_last_key{0}, g_last_pointer{0}, g_last_scroll{0}, g_last_click{0};
 
 // Watch thread only.
-uint64_t g_key_sent = 0, g_scroll_sent = 0;
+uint64_t g_key_sent = 0, g_scroll_sent = 0, g_move_sent = 0;
 bool g_display_off = false;
 GUID g_desktop = GUID_NULL;
 IVirtualDesktopManager* g_desktops = nullptr;
@@ -190,6 +190,7 @@ void count_input(const RAWINPUT& raw) {
     bool moved = (mouse.usFlags & MOUSE_MOVE_ABSOLUTE) ? buttons == 0 : (mouse.lLastX != 0 || mouse.lLastY != 0);
     if (moved) {
         ++g_moves;
+        activity("move", &g_move_sent, now);
         g_last_pointer = now;
     }
     if (buttons & RI_MOUSE_LEFT_BUTTON_DOWN) ++g_left_clicks;

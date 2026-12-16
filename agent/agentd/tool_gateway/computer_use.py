@@ -53,7 +53,7 @@ ACT_TOOLS = ("desktop_act", "desktop_verify")  # offered only while computer use
 GUIDE_TOOL_NAMES = ("desktop_show", "desktop_wait_user")  # agentd's own, on the guide; never sent to the shell
 # agentd's own desktop_observe flags, not in the model's schema: fresh, a whole tree rather than a diff against the last
 # read; watch_input, the shell counts the user's inputs (user_inputs) though the session may only read
-OWN_OBSERVE_FLAGS = ("fresh", "watch_input")
+OWN_OBSERVE_FLAGS = ("fresh", "watch_input", "streaming")
 # The shell's refusals of an observation once the window is gone, or its process is another
 WINDOW_GONE = frozenset({"target_ambiguous", "target_changed"})
 USER_ACTED = ("The user just used their own mouse or keyboard, so your action may not have run; the tree is the window now. "

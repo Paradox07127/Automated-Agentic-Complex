@@ -2,9 +2,8 @@
 from dataclasses import dataclass, field
 from typing import Iterator, Protocol
 
-VISUAL_GUIDE = ("Guide me through the next visible step. Use point on the relevant control if visible. "
-                "I will operate the computer myself. My request: ")
-SHAPES = ("box", "ring", "arrow", "label")
+from live.commands import Command, SHAPES
+from live.metrics import Timings
 
 
 class ProviderError(Exception):
@@ -21,6 +20,8 @@ class Config:
     frame_side: int  # the long side, in pixels, of the frames sent at most
     language: str  # the language she speaks in: zh-Hans, en or ja
     api_key: str = field(default="", repr=False)
+    timings: Timings = field(default_factory=Timings)
+    normalized: bool = False
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,9 @@ class Mark:
     text: str | None = None
     start: dict | None = None
     revision: int = 0
+    points: tuple = ()
+    angles: tuple = ()
+    speed: float = 0
 
 
 @dataclass(frozen=True)
@@ -65,8 +69,8 @@ class Ended:
 class Session(Protocol):
     """One open session. frame, text and dismissed queue and return at once, and do nothing once close was called."""
 
-    def frame(self, seq: int, jpeg: bytes, width: int, height: int, window_id: int, captured_at: float) -> None:
-        """A picture of the user's front window; captured_at: wall-clock seconds."""
+    def frame(self, seq: int, jpeg: str, width: int, height: int, window_id: int, captured_at: float, views: list | None) -> None:
+        """Validated base64 JPEG, wall-clock seconds and optional per-display pixel rectangles."""
 
     def audio(self, phase: str, pcm: str, mode: str) -> None:
         """Ordered PCM chunks for one explicitly opened microphone turn."""
@@ -77,13 +81,16 @@ class Session(Protocol):
     def invalidate(self) -> None:
         """Forget pending and submitted context when the source is lost."""
 
-    def text(self, text: str) -> None:
-        """What the user said, transcribed."""
+    def text(self, text: str, mode: str) -> None:
+        """A committed request. No authority is inferred from text."""
+
+    def feedback(self, revision: int, entries: list, resume: bool = False) -> None:
+        """Attach input receipts to subsequent pictures. Resume only when a fresh picture is available."""
 
     def dismissed(self, mark_id: str) -> None:
         """The user closed the session's mark mark_id."""
 
-    def events(self) -> Iterator[Say | Mark | Transcript | Unmark | Ended]:
+    def events(self) -> Iterator[Command | Say | Mark | Transcript | Unmark | Ended]:
         """Blocks for the next event; Ended is the last one, and once close was called no more come."""
 
     def close(self) -> None:
@@ -91,14 +98,16 @@ class Session(Protocol):
 
 
 REALTIME = "gpt-realtime-2.1"
+MINI = "gpt-realtime-2.1-mini"
+CLOUD = (REALTIME, MINI)
 
 
-def _realtime(config):
+def _realtime(config, name):
     from live.realtime import Realtime
-    return Realtime(config)
+    return Realtime(config, model=name)
 
 
-PROVIDERS = {REALTIME: _realtime}
+PROVIDERS = {name: (lambda config, model=name: _realtime(config, model)) for name in CLOUD}
 
 
 def open_session(name, config):

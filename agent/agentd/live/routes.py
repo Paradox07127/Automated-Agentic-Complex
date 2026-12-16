@@ -4,6 +4,7 @@ import binascii
 import math
 
 from infra.secrets import ModelError
+from live.geometry import contains, overlaps
 from live.provider import ProviderError
 from live.session import DESKTOP_SIDE, FRAME_SIDE, PLUGIN
 from observation.capture import image_size
@@ -93,6 +94,12 @@ def _input(body):
     if body.get("mode") not in ("ask", "guide", "act"):
         return None
     keys = {"session_id", "mode", "phase"}
+    if body.get("phase") in ("confirm", "decline", "interrupt"):
+        return body if set(body) == keys | {"token"} and isinstance(body["token"], str) else None
+    if "request_id" in body:
+        if not isinstance(body["request_id"], str) or not 1 <= len(body["request_id"]) <= 64:
+            return None
+        keys.add("request_id")
     if body.get("phase") == "text" and set(body) == keys | {"text"}:
         text = body.get("text")
         return body if isinstance(text, str) and text.strip() and len(text) <= 2000 else None
@@ -130,7 +137,7 @@ def _frame(body):
     side = DESKTOP_SIDE if desktop else FRAME_SIDE
     keys = {"session_id", "pid", "seq", "jpeg_base64", "width", "height", "window_id", "window",
             "captured_at", "change_ratio"}
-    if set(body) != keys | ({"screens", "focus"} if desktop else set()):
+    if set(body) != keys | ({"screens", "focus", "views"} if desktop else set()):
         return None
     pid, wid, bounds = body["pid"], body["window_id"], body["window"]
     if not (_whole(pid) and _whole(wid) and _rect(bounds) and _whole(body["width"]) and _whole(body["height"])
@@ -142,6 +149,14 @@ def _frame(body):
         screens, focus = body["screens"], body["focus"]
         if not isinstance(screens, list) or not screens or not all(_rect(d) for d in screens):
             return None
+        views = body["views"]
+        image = dict(x=0, y=0, width=body["width"], height=body["height"])
+        if not isinstance(views, list) or len(views) != len(screens):
+            return None
+        for i, view in enumerate(views):
+            if not _rect(view) or not all(_whole(v) for v in view.values()) or not contains(image, **view) \
+                    or any(overlaps(view, other) for other in views[:i]):
+                return None
         if not ((pid == wid == 0 and focus is None) or (pid > 0 and wid > 0 and _rect(focus))):
             return None
         for axis, length in (("x", "width"), ("y", "height")):
@@ -152,13 +167,14 @@ def _frame(body):
         return None
     try:
         jpeg = base64.b64decode(body["jpeg_base64"], validate=True)
-    except binascii.Error:
+    except (binascii.Error, ValueError):
         return None
     if image_size(jpeg) != ("image/jpeg", body["width"], body["height"]):
         return None
-    return {"session_id": body["session_id"], "pid": pid, "seq": body["seq"], "jpeg": jpeg, "width": body["width"], "height": body["height"],
+    return {"session_id": body["session_id"], "pid": pid, "seq": body["seq"], "jpeg": body["jpeg_base64"], "width": body["width"], "height": body["height"],
             "window_id": body["window_id"], "bounds": bounds, "captured_at": body["captured_at"],
-            "change_ratio": body["change_ratio"], "screens": body.get("screens"), "focus": body.get("focus")}
+            "change_ratio": body["change_ratio"], "screens": body.get("screens"),
+            "focus": body.get("focus"), "views": body.get("views")}
 
 
 def _whole(value):

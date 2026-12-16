@@ -106,6 +106,7 @@ const RAW: Raw[] = [
   ['webAccess', 'perm', 'act'],
   ['plugins.computer_use', 'perm', 'act', 'plugins:computer_use'],
   ['plugins.screen_live', 'perm', 'act', 'plugins:screen_live'],
+  ['liveModel', 'perm', 'act', 'settingsItems:items.live_provider'],
   ['plugins.personal_agent', 'perm', 'act', 'plugins:personal_agent'],
   ['scope', 'perm', 'act'],
   ['plugins.external_access', 'perm', 'act', 'plugins:external_access'],

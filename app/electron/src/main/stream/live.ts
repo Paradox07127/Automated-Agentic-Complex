@@ -11,7 +11,7 @@ export interface LiveStreamPorts {
   frames?: Pick<FrameHub, 'share'>;
   panel?(id: string | null, desktop: boolean): void;
   panelFocused?(): boolean;
-  notice?(code: string): void;
+  notice?(code: string, request?: { token: string; label: string }): void;
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   agentd: Pick<AgentdApi, 'json'>;
   /** Subscribes to agentd's `/feed` events and to its reloads after a gap or reset; returns the unsubscribe. */
@@ -67,6 +67,7 @@ export class LiveStream {
   private sending = false;
   private sessionId: string | null = null;
   private seq = 0;
+  private inputToken: string | null = null;
   private owning = false;
   /** Bumped by each read of `/live/state` and each feed `live` event, so an answer a newer state overtook is dropped. */
   private states = 0;
@@ -95,7 +96,7 @@ export class LiveStream {
     this.on = false;
     this.ports.panel?.(null, false);
     this.stopDesktop();
-    this.sessionId = null;
+    this.sessionId = this.inputToken = null;
     this.sample = null;
     this.sync();
   }
@@ -118,7 +119,12 @@ export class LiveStream {
 
   /** A helper event; `stream.frame` and `stream.ended` are read. */
   event(name: string, data: Record<string, unknown>): void {
-    if (name === 'stream.frame') this.frame(data);
+    if (name === 'input.activity' && data.kind !== 'mouse_up' && this.inputToken && this.active && this.sessionId) {
+      // Stop the rest of a streamed answer even if it is still waiting on a frame or a transcription.
+      const token = this.inputToken;
+      this.inputToken = null;
+      void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'interrupt', mode: 'act', token });
+    } else if (name === 'stream.frame') this.frame(data);
     else if (name === 'stream.ended') this.ended(data);
   }
 
@@ -134,8 +140,11 @@ export class LiveStream {
   private feed(e: { event: string; data: string }): void {
     if (e.event === 'live.notice') {
       try {
-        const { session_id, code } = JSON.parse(e.data);
-        if (this.sessionId === session_id) this.ports.notice?.(code);
+        const { session_id, code, token, label } = JSON.parse(e.data);
+        if (this.sessionId !== session_id || typeof code !== 'string') return;
+        this.inputToken = code === 'acting' && typeof token === 'string' ? token : null;
+        if (code !== 'review') this.ports.notice?.(code);
+        else if (typeof token === 'string' && typeof label === 'string') this.ports.notice?.(code, { token, label });
       } catch { /* A bad notice is not a change of scope. */ }
       return;
     }
@@ -165,6 +174,7 @@ export class LiveStream {
       this.stopDesktop();
       this.failed = false;
       this.sessionId = id;
+      this.inputToken = null;
       this.desktop = s.scope === 'desktop';
       this.fps = s.fps === 60 ? 60 : 30;
       this.ports.panel?.(id, this.desktop);
@@ -205,7 +215,7 @@ export class LiveStream {
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, seq: ++this.seq, jpeg_base64: picture.data,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
-      window: bounds, screens, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
+      window: bounds, screens, views: picture.views, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
     if (r.status !== 200 || r.body?.taken !== true) throw new Error('capture_failed');
   }
@@ -267,7 +277,7 @@ export class LiveStream {
     // The system shows our capture as recording from its start.
     this.holdCapture(true);
     const r = await this.ports.helper.request('stream.start', {
-      pid: want.pid, window_id: want.windowId, ...(this.frameSide !== null && { max_side: this.frameSide }),
+      pid: want.pid, window_id: want.windowId, max_fps: this.fps, ...(this.frameSide !== null && { max_side: this.frameSide }),
     });
     if (generation !== this.generation) return;
     if (r.ok) {

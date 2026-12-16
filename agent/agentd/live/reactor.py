@@ -4,7 +4,9 @@ import logging
 import math
 import secrets
 
-from live.provider import SHAPES
+from live.commands import SHAPES
+from live.geometry import contains, projection
+from live.provider import Mark
 from voice.clauses import MIN_CLAUSE, ClauseSplitter
 
 LOG = logging.getLogger(__name__)
@@ -22,6 +24,8 @@ class Reactor:
         self._line = None  # line_id of the reply going out now
         self._relay = self._utterance = self._splitter = None  # of that reply
         self._spoken = None  # (relay, utterance_id) of the last reply voiced
+        self._pending = {}  # pen marks awaiting their spoken clause
+        self._cued = {}  # speech_id -> marks, released on the renderer's playback receipt
         self._startless = False  # an arrow without its start was dropped and logged
 
     def say(self, piece):
@@ -45,15 +49,78 @@ class Reactor:
     def end(self, cut=False):
         """The reply going out ends where it is; cut: and what of it is still to be voiced is not."""
         if self._line is None:
+            if not cut:
+                self._draw_pending()
             return
         if not cut:
             self._add(self._splitter.close())
+            self._draw_pending()
         if self._utterance is not None:
             self._relay.end_utterance(self._utterance)
         self._send("", True, cut)
         self._line = self._relay = self._utterance = self._splitter = None
 
-    def mark(self, mark, frame):
+    def target(self, frame, rect, title=None):
+        """Lead with her gaze and a point, without waiting for locomotion or animation."""
+        bounds = frame.get("focus") or frame["bounds"]
+        target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
+        self.unmark("press")
+        self._guide.mark(self, "target", "box", frame["window_id"], rect, title, target=target,
+                         closed=lambda: self._dismissed("target"), duration=120)
+        self._guide.mark(self, "pointer", "pointer", frame["window_id"], rect, duration=140)
+
+    def pressed(self, frame, rect):
+        bounds = frame.get("focus") or frame["bounds"]
+        target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
+        self._guide.mark(self, "press", "ring", frame["window_id"], rect, duration=90, target=target, pressed=True)
+
+    def draw(self, command, frame, *, with_speech=False):
+        op, a = command.op, command.args
+        def box(x, y, w, h):
+            return {"x": x, "y": y, "width": w, "height": h}
+
+        def bounds(points):
+            xs, ys = zip(*points)
+            return box(min(xs), min(ys), max(max(xs) - min(xs), 1), max(max(ys) - min(ys), 1))
+        seq = command.seq
+        if op == "point":
+            mark = Mark("target", "box", box(*a[:4]), seq, a[4] if len(a) == 5 else None)
+        elif op in ("look", "move", "walk", "unit"):
+            mark = Mark("target", "pointer", box(max(0, a[0] - 6), max(0, a[1] - 6), 12, 12), seq,
+                        speed=a[2] if len(a) > 2 else 0)
+        elif op in ("path", "ink", "highlight"):
+            mark = Mark(a[0], op, bounds(a[2]), seq, points=tuple(a[2]), speed=a[1])
+        elif op == "arc":
+            mark = Mark(a[0], op, box(*a[1:5]), seq, angles=a[5:])
+        elif op == "line":
+            points = (a[1:3], a[3:])
+            mark = Mark(a[0], op, bounds(points), seq, points=points)
+        elif op == "arrow":
+            mark = Mark(a[0], op, box(max(0, a[3] - 1), max(0, a[4] - 1), 2, 2), seq, start={"x": a[1], "y": a[2]})
+        else:
+            mark = Mark(a[0], op, box(*a[1:5]), seq, a[5] if len(a) == 6 else None)
+        self._discard_mark(mark.id)
+        if with_speech and op in ("ink", "highlight", "hand", "path", "arc", "line") and self._voice() is not None:
+            self._pending[mark.id] = (mark, frame)
+            return True
+        return self.mark(mark, frame, gesture=op if op in ("look", "walk", "unit") else None)
+
+    def _draw_pending(self):
+        for mark, frame in self._pending.values():
+            self.mark(mark, frame)
+        self._pending.clear()
+
+    def reached(self, speech_id):
+        """Use audible playback, not synthesis time, as the start of an emphasized stroke."""
+        for mark, frame in self._cued.pop(speech_id, {}).values():
+            self.mark(mark, frame)
+
+    def _discard_mark(self, key):
+        self._pending.pop(key, None)
+        for marks in self._cued.values():
+            marks.pop(key, None)
+
+    def mark(self, mark, frame, gesture=None):
         """A provider Mark made on frame {"window_id", "width", "height"} (its pixels) of a window of "bounds" (points):
         up through the guide in window points, clipped to the window; False when it is malformed or falls outside."""
         if mark.shape == "arrow" and not _numbers(mark.start, ("x", "y")):
@@ -61,51 +128,60 @@ class Reactor:
                 LOG.info("live arrow dropped: no start")
                 self._startless = True
             return False
-        if mark.shape not in SHAPES or not _numbers(mark.rect, ("x", "y", "width", "height")) \
+        if mark.shape not in SHAPES | {"pointer"} or not _numbers(mark.rect, ("x", "y", "width", "height")) \
                 or mark.shape == "label" and not mark.text:
             LOG.info("live mark dropped: malformed %s", mark.shape)
             return False
-        sx, sy = frame["bounds"]["width"] / frame["width"], frame["bounds"]["height"] / frame["height"]
         r = mark.rect
-        left, top = max(0.0, r["x"] * sx), max(0.0, r["y"] * sy)
-        right = min(frame["bounds"]["width"], (r["x"] + r["width"]) * sx)
-        bottom = min(frame["bounds"]["height"], (r["y"] + r["height"]) * sy)
-        if right <= left or bottom <= top:
-            LOG.info("live mark dropped: outside the window")
+        transform = projection(frame, **r)
+        if not transform or mark.shape == "arrow" and projection(frame, **mark.start) != transform:
             return False
-        start = {"x": mark.start["x"] * sx, "y": mark.start["y"] * sy} if mark.shape == "arrow" else None
+        ox, oy, sx, sy = transform
+        left, top = ox + r["x"] * sx, oy + r["y"] * sy
+        right, bottom = left + r["width"] * sx, top + r["height"] * sy
         window_id = frame["window_id"]
         bounds = frame["bounds"]
         if frame.get("screens"):
-            # Desktop pictures and marks share the same top-left coordinate space (including negative origins).
-            left, right = left + bounds["x"], right + bounds["x"]
-            top, bottom = top + bounds["y"], bottom + bounds["y"]
-            inside = lambda b: b["x"] <= left < right <= b["x"] + b["width"] and \
-                b["y"] <= top < bottom <= b["y"] + b["height"]
-            if not any(inside(screen) for screen in frame["screens"]):
-                return False
             focus = frame.get("focus")
-            origin = bounds
-            if focus and inside(focus):
+            if contains(focus, left, top, right - left, bottom - top):
                 bounds = focus
-                left, right = left - focus["x"], right - focus["x"]
-                top, bottom = top - focus["y"], bottom - focus["y"]
             else:
                 window_id = None
-            if start:
-                for k in ("x", "y"):
-                    start[k] += origin[k] - (bounds[k] if window_id else 0)
+        else:
+            left, top = max(bounds["x"], left), max(bounds["y"], top)
+            right = min(bounds["x"] + bounds["width"], right)
+            bottom = min(bounds["y"] + bounds["height"], bottom)
+        if right <= left or bottom <= top:
+            return False
+        dx, dy = (bounds["x"], bounds["y"]) if window_id else (0, 0)
+        left, top, right, bottom = left - dx, top - dy, right - dx, bottom - dy
+        start = {"x": ox - dx + mark.start["x"] * sx, "y": oy - dy + mark.start["y"] * sy} \
+            if mark.shape == "arrow" else None
         target = {"window_id": window_id, "pid": frame["pid"], "bounds": bounds} \
-            if window_id and mark.shape == "box" and mark.id == "target" else None
+            if window_id and (mark.id == "target" or mark.points) else None
+        # Relative coordinates travel with the rectangle through every window and DPI transform.
+        points = []
+        for x, y in mark.points:
+            points.append({"x": (x - r["x"]) / r["width"], "y": (y - r["y"]) / r["height"]})
+        duration = None
+        if mark.speed and mark.points:
+            length = sum(math.dist(a, b) for a, b in zip(mark.points, mark.points[1:]))
+            duration = min(2000, max(1, round(1000 * length / mark.speed)))
+        elif mark.speed:
+            duration = min(2000, max(1, round(100000 / mark.speed)))
         self._guide.mark(self, mark.id, mark.shape, window_id,
                          {"x": left, "y": top, "width": right - left, "height": bottom - top}, mark.text, start,
-                         closed=lambda: self._dismissed(mark.id), target=target)
+                         closed=lambda: self._dismissed(mark.id), target=target,
+                         points=points, angles=mark.angles, duration=duration, gesture=gesture)
         return True
 
     def unmark(self, key):
+        self._discard_mark(key)
         self._guide.unmark(self, key)
 
     def unmark_all(self):
+        self._pending.clear()
+        self._cued.clear()
         self._guide.unmark(self)
 
     def interrupt(self):
@@ -125,7 +201,9 @@ class Reactor:
     def _add(self, clauses):
         if self._utterance is not None:
             for clause in clauses:
-                self._relay.add_clause(self._utterance, clause)
+                sid = self._relay.add_clause(self._utterance, clause)
+                if sid and self._pending:
+                    self._cued[sid], self._pending = self._pending, {}
 
     def _send(self, text, final, cancelled=False):
         """The reply's feed `line` event, as a character line's (daemon/turns.py _line) but of no turn or conversation."""

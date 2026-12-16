@@ -883,7 +883,11 @@ export const SETTINGS = [
   },
   {
     "key": "live_provider",
-    "kind": "text",
+    "kind": "choice",
+    "options": [
+      "gpt-realtime-2.1-mini",
+      "gpt-realtime-2.1"
+    ],
     "default": "gpt-realtime-2.1",
     "restart": "none"
   }

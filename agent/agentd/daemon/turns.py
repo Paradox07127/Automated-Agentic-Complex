@@ -299,7 +299,7 @@ class TurnsMixin:
         scripted: start_line's, which needs no character line lane."""
         lane = self._line_lane()
         with self._slot_lock, self._switch_lock:
-            if self.resetting or self.switch is not None or self.busy() or self._live_lines:
+            if self.resetting or self.switch is not None or self.live.active() or self.busy() or self._live_lines:
                 return False
             if scripted is None and lane is None:
                 if reason and reason.get("code") == "back":

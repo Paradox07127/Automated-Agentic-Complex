@@ -1,5 +1,7 @@
 {
   "liveScreen": {
+    "modelDesc": "Mini costs less. Collaboration is billed separately.",
+    "connection": "Connection",
     "start": "Start sharing",
     "stop": "Stop sharing",
     "idle": "All visible displays will be sent to OpenAI. API charges apply.",

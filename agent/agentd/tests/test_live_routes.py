@@ -157,6 +157,18 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertFalse(check.frames or check.texts or self.server.live.state()["on"])
         self.assertFalse(any(e["event"] == "live" for e in self.server.feed.since(0)))
 
+    def test_model_choice_matches_connection_check_and_share_without_defaulting_an_invalid_choice(self):
+        support.enable_plugins(self, "screen_live")
+        self.server.avatar["visible"] = True
+        self.assertEqual(self.request("POST", "/live/key", {"api_key": "fixture-only"})[0], 200)
+        with patch.dict(provider.PROVIDERS, {provider.MINI: self.open, provider.REALTIME: self.fail}):
+            self.provide("unavailable")
+            self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "no_model"}))
+            self.provide(provider.MINI)
+            self.assertEqual(self.request("POST", "/live/test")[0], 200)
+            self.assertEqual(self.request("POST", "/live/start")[0], 200)
+            self.assertEqual([sess.config.api_key for sess in self.opened], ["fixture-only", "fixture-only"])
+
     def test_invalid_edits_and_failed_storage_preserve_existing_key_and_session(self):
         support.enable_plugins(self, "screen_live")
         self.provide("scripted")
@@ -186,8 +198,11 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=token))[0], 409)
             frame = frame_body(2, session_id=token, focus=None, pid=0, window_id=0,
                                window=dict(x=-1280, y=0, width=3200, height=1080),
+                               views=[dict(x=0, y=0, width=512, height=320), dict(x=512, y=125, width=128, height=72)],
                                screens=[dict(x=-1280, y=100, width=1280, height=800),
                                         dict(x=0, y=0, width=1920, height=1080)])
+            for invalid in ([], [frame["views"][0]] * 2, [*frame["views"][:1], dict(x=601, y=0, width=100, height=50)]):
+                self.assertEqual(self.request("POST", "/live/frame", dict(frame, views=invalid))[0], 400)
             self.assertTrue(self.request("POST", "/live/frame", frame)[1]["taken"])
             query = dict(phase="text", text="左边是什么", session_id=token, mode="ask")
             self.assertEqual(self.request("POST", "/live/input", dict(query, session_id="old"))[0], 409)

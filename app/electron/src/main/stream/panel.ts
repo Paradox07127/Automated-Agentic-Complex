@@ -15,14 +15,19 @@ const html = `<!doctype html><html><head><style>
   input{flex:1;background:#131517}input::placeholder{color:#b4b6b8}
   button{cursor:pointer}button:hover{background:#53585a}button:disabled{opacity:.6}button:focus-visible,input:focus,select:focus{outline:2px solid #ffd910}
   #send{background:#ffe100;color:#171717;font-weight:650}#end{border-radius:18px;font-size:12px;padding:4px 11px}
-  #mic[aria-pressed=true]{background:#a33238}
+  #mic{touch-action:none;user-select:none}#mic[aria-pressed=true]{background:#a33238}
+  [hidden]{display:none!important}#review{display:flex;gap:9px;align-items:center;margin-top:7px}
+  #summary{flex:1;min-width:0;max-height:62px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:19px}
+  #approve{background:#ffe100;color:#171717;font-weight:650}header span{min-width:0}
   </style></head><body><header><b></b><span role="status"></span><button id="end"></button></header>
   <form><select><option value="ask"></option><option value="guide"></option><option value="act"></option></select>
-  <input maxlength="2000" autocomplete="off"><button id="mic" type="button"></button><button id="send"></button></form></body></html>`;
+  <input maxlength="2000" autocomplete="off"><button id="mic" type="button"></button><button id="send"></button></form>
+  <div id="review" hidden><div id="summary" role="alert"></div><button id="decline"></button><button id="approve"></button></div>
+  </body></html>`;
 
-// 100 ms of mono PCM16 at the Realtime input rate. No microphone stream exists until the user requests one.
+// 40 ms of mono PCM16 at the Realtime input rate. No microphone stream exists until the user requests one.
 const worklet = `registerProcessor("live-pcm", class extends AudioWorkletProcessor {
-  buffer = new Int16Array(2400);
+  buffer = new Int16Array(960);
   offset = 0;
   constructor() {
     super();
@@ -49,7 +54,14 @@ export class CollaborationPanel {
   private readonly client: Pick<AgentdApi, 'json'>;
   constructor(preload: string, client: Pick<AgentdApi, 'json'>) { this.preload = preload; this.client = client; }
   focused() { return this.win?.isFocused() === true; }
-  notice(code: string) { this.win?.webContents.send(PANEL_STATE, code); }
+  notice(code: string, request?: { token: string; label: string }) {
+    const win = this.win;
+    if (!win || win.isDestroyed()) return;
+    if (code === 'review' || code === 'ready' || code === 'interrupted') {
+      win.setContentSize(610, code === 'review' ? 126 : 98);
+    }
+    win.webContents.send(PANEL_STATE, code, undefined, request);
+  }
 
   show(id: string | null, desktop: boolean) {
     const old = this.win;
@@ -71,10 +83,13 @@ export class CollaborationPanel {
     let chain = Promise.resolve(), queued = 0;
     win.webContents.ipc.on(PANEL_ACTION, (_event, data: Record<string, string>) => {
       if (win !== this.win) return;
-      if (data.phase === 'end' || queued >= 24) { end(); return; }
+      if (data.phase === 'end' || queued >= 48) { end(); return; }
       queued++;
       chain = chain.then(async () => {
         if (win !== this.win) return;
+        // Give the previously focused editor its selection back before the helper checks the front window.
+        if (win.isFocused() && (data.phase === 'confirm' ||
+            (data.mode === 'act' && (data.phase === 'text' || data.phase === 'commit')))) win.blur();
         const r = await this.client.json('POST', '/live/input', { ...data, session_id: id });
         if (win !== this.win) return;
         if (r.status !== 200) this.notice(String(r.body?.error ?? 'failed'));

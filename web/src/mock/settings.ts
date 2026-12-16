@@ -63,6 +63,7 @@ const ROWS: Row[] = [
   ['login', 'about', 'launch_at_login', true, 'none'],
   ['update', 'about', 'auto_update_check', true, 'none'],
   ['updateChannel', 'about', 'update_channel', 'stable', 'none', ['stable', 'beta']],
+  ['liveModel', 'services', 'live_provider', 'gpt-realtime-2.1', 'none', ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1']],
   ['voiceProvider', 'services', 'voice_provider', 'gsv_cpp', 'backend', VOICE_PROVIDERS.map((p) => p.value)],
   ['gsvVariant', 'services', 'gsv_variant', 'v5turbo', 'backend', ['v5turbo', 'v5dev']],
   ['appTheme', 'display', 'app_theme', 'system', 'none', ['system', 'light', 'dark']],

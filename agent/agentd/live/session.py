@@ -6,8 +6,13 @@ import threading
 import time
 
 from brain.parser import parse_command
-from live.desktop import DesktopStep
-from live.provider import REALTIME, VISUAL_GUIDE, Config, Ended, ProviderError, Say, Transcript, Unmark, open_session
+from infra import plugins
+from infra.platform import SHORTCUT_MODIFIER
+from live.commands import Command
+from live.desktop import permits
+from live.metrics import Timings
+from live.turn import Turn
+from live.provider import CLOUD, Config, Ended, ProviderError, Say, Transcript, Unmark, open_session
 from live.reactor import Reactor
 
 LOG = logging.getLogger(__name__)
@@ -20,11 +25,13 @@ FRAMES_KEPT = 64  # frames of the current window a reply or mark may still be ma
 PROMPT = ("The user started an explicit session to work together on {scope}. Only respond to their requests. "
           "Answer briefly in {language}. For a visible target use the latest picture's pixels. "
           "Black areas may be private windows or gaps between displays. Never infer their contents.")
-START = {"zh-Hans": "我来检查当前窗口。", "en": "I'll check this window.", "ja": "このウィンドウを確認します。"}
 
 
 class _Live:
-    def __init__(self, session, reactor, now, scope, fps):
+    def __init__(self, session, reactor, now, scope, fps, timings, model):
+        self.timings, self.model = timings, model
+        self.receipts = []
+        self.requests = OrderedDict()
         self.scope, self.fps = scope, fps
         self.audio_mode = self.voice_target = self.voice_egress = None
         self.audio_bytes = 0
@@ -37,12 +44,13 @@ class _Live:
         self.frames = OrderedDict()  # seq -> {"window_id", "width", "height", "bounds"} of the current window's
         self.done = threading.Event()
         self.revision = 0
-        self.step = None
+        self.turn = None
 
-    def cancel_step(self):
-        step, self.step = self.step, None
-        if step is not None:
-            step.cancel()
+    def cancel_turn(self):
+        turn, self.turn = self.turn, None
+        if turn is not None:
+            self.receipts = [dict(e) for e in turn.receipts]
+            turn.cancel()
 
 
 class LiveSessions:
@@ -51,16 +59,33 @@ class LiveSessions:
     the language she speaks. voice() -> the relay to voice a reply on, None to show it only."""
 
     def __init__(self, guide, publish, enabled, paused, provider, language, voice, clock=time.monotonic,
-                 api_key=lambda: "", character=lambda: "", controller=lambda: None):
+                 api_key=lambda: "", character=lambda: "", controller=lambda: None, wake_voice=lambda: None):
+        self._wake_voice = wake_voice
         self.enabled = enabled
         self._api_key, self._character = api_key, character
         self._controller = controller
         self._opening = None
         self._guide, self._publish, self._paused = guide, publish, paused
         self._provider, self._language, self._voice, self._clock = provider, language, voice, clock
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._frames = threading.Condition(self._lock)
         self._live = None
         self._ended = None  # why the last session ended
+
+    def active(self):
+        """For the ambient speech gate, including during negotiation. No acquisition of the switch lock."""
+        return self._live is not None or self._opening is not None
+
+    def reached(self, speech_id):
+        with self._lock:
+            if self._live and self.enabled() and not self._paused():
+                self._live.reactor.reached(speech_id)
+
+    def measurements(self):
+        with self._lock:
+            live = self._live
+            return {"samples": live.timings.samples(), "receipts": list(live.receipts),
+                    "usage": live.timings.usage()} if live else {}
 
     def test_connection(self):
         """Negotiate only. No character prompt, live feed, input, generation or capture for this probe."""
@@ -69,7 +94,7 @@ class LiveSessions:
                 return 409, {"error": "already_sharing"}
             self._opening = ticket = object()
         try:
-            probe = open_session(REALTIME, Config("", DESKTOP_SIDE, self._language(), self._api_key()))
+            probe = open_session(self._provider(), Config("", DESKTOP_SIDE, self._language(), self._api_key()))
             probe.close()
             with self._lock:
                 if self._opening is not ticket:
@@ -95,20 +120,22 @@ class LiveSessions:
         try:
             language = self._language()
             name = self._provider()
-            key = self._api_key() if name == REALTIME else ""
+            key = self._api_key() if name in CLOUD else ""
             side = DESKTOP_SIDE if scope == "desktop" else FRAME_SIDE
-            prompt = PROMPT.format(language=language, scope="all shared displays in their desktop arrangement"
+            prompt = PROMPT.format(language=language, scope="the large display under the cursor and smaller read-only previews"
                                    if scope == "desktop" else "the front window")
+            prompt += f" Use {SHORTCUT_MODIFIER} for primary keyboard shortcuts on this computer."
             character = self._character()
             if character:
                 prompt += f" You are the user's desktop companion {character}."
             try:
-                session = open_session(name, Config(prompt, side, language, key))
+                timings = Timings()
+                session = open_session(name, Config(prompt, side, language, key, timings))
             except ProviderError as error:
                 LOG.info("live session not opened: %s", error.code)
                 return (409 if error.code in ("no_model", "missing_api_key") else 502), {"error": error.code}
             live = _Live(session, Reactor(self._voice, self._guide, self._publish, language, self._clock,
-                                          session.dismissed), self._clock(), scope, fps)
+                                          lambda key: self._dismissed(live, key)), self._clock(), scope, fps, timings, name)
             with self._lock:
                 if self._opening is not ticket:
                     session.close()
@@ -123,6 +150,8 @@ class LiveSessions:
             with self._lock:
                 if self._opening is ticket:
                     self._opening = None
+        if self._voice() is not None:
+            self._wake_voice()
         LOG.info("live session on")
         return 200, state
 
@@ -149,14 +178,19 @@ class LiveSessions:
                 live.capture_error = error
             live.frames.clear()
             live.last = None
+            interrupted = live.turn is not None or live.audio_mode is not None
             live.audio_mode = live.voice_target = live.voice_egress = None
-            live.cancel_step()
-            live.reactor.close(True)
+            if interrupted:
+                self._interrupt(live)
+                self._notice(live, "interrupted")
+            else:
+                live.reactor.close(True)
             live.session.invalidate()
+            self._frames.notify_all()
             return True
 
     def frame(self, seq, jpeg, width, height, window_id, bounds, captured_at, change_ratio, pid=None, session_id=None,
-              screens=None, focus=None):
+              screens=None, focus=None, views=None):
         """A filtered desktop composite or an isolated window. Only the focused target may be acted on."""
         with self._lock:
             live = self._live
@@ -170,23 +204,37 @@ class LiveSessions:
             now = self._clock()
             live.high_water = seq
             live.capture_error = None
-            if live.last and live.last[1] != (pid, window_id):
-                live.cancel_step()
-                live.voice_target = None
-                if not screens:
-                    live.audio_mode = None
-                    live.session.invalidate()
-                    live.frames.clear()
-                    live.reactor.close(True)
-            live.reactor.unmark_all()
+            geometry = (pid, window_id, width, height, bounds, screens, focus, views)
+            if live.last and live.frames[live.last[0]]["geometry"] != geometry:
+                self.invalidate(session_id)
             live.frames[seq] = {"pid": pid, "window_id": window_id, "width": width, "height": height,
-                                "bounds": dict(bounds), "screens": screens, "focus": focus}
+                                "bounds": dict(bounds), "screens": screens, "focus": focus, "views": views,
+                                "captured_at": captured_at, "change_ratio": change_ratio, "geometry": geometry}
             while len(live.frames) > FRAMES_KEPT:
                 live.frames.popitem(last=False)
             live.last, live.active = (seq, (pid, window_id)), now
-            # Focus may move between displays without starting a new visual conversation.
-            live.session.frame(seq, jpeg, width, height, 0 if screens else window_id, captured_at)
+            self._frames.notify_all()
+            live.session.frame(seq, jpeg, width, height, 0 if screens else window_id, captured_at, views)
         return 200, {"taken": True, "reason": None}
+
+    def _notice(self, live, code, **details):
+        self._publish("live.notice", {"session_id": live.session_id, "code": code, **details})
+
+    def _new_picture(self, turn, after, timeout):
+        with self._frames:
+            live = turn.live
+            def fresh():
+                return not turn.current() or live.last and live.frames[live.last[0]]["captured_at"] > after
+            if self._frames.wait_for(fresh, timeout) and turn.current():
+                return live.frames[live.last[0]]
+            return None
+
+    def _dismissed(self, live, key):
+        with self._lock:
+            if live is self._live:
+                self._interrupt(live)
+                live.session.dismissed(key)
+                self._notice(live, "ready")
 
     def input(self, data, egress):
         """Only the dedicated panel holds this session. No ordinary /say, observation or partial can act."""
@@ -196,14 +244,51 @@ class LiveSessions:
                 return 409, {"error": "no_session"}
             mode, phase = data["mode"], data["phase"]
             live.active = self._clock()
+            if phase == "interrupt":
+                # A late event from a previous response must not interrupt a newer question or review.
+                turn = live.turn
+                if not turn or turn.mode != "act" or turn.review_id or data["token"] != turn.input_id:
+                    return 409, {"error": "stale_turn"}
+                self._interrupt(live)
+                live.session.feedback(live.revision, live.receipts + [{"skipped": "user_takeover"}])
+                self._notice(live, "interrupted")
+                return 200, {"ok": True}
+            if phase == "begin" and mode == "act" and not plugins.on("computer_use"):
+                return 409, {"error": "computer_use_off"}
+            if phase in ("text", "begin") and self._voice() is not None:
+                self._wake_voice()
+            if phase in ("confirm", "decline"):
+                turn = live.turn
+                if not turn or not turn.review_id or data.get("token") != turn.review_id:
+                    return 409, {"error": "stale_review"}
+                turn.review_id = None
+                turn.approved = phase == "confirm"
+                if turn.approved:
+                    turn.input_id = secrets.token_hex(12)
+                    self._notice(live, "acting", token=turn.input_id)
+                turn.reviewed.set()
+                return 200, {"ok": True}
+            request = data.get("request_id")
+            if request and request in live.requests:
+                return 200, {"ok": True}
+
+            def accepted():
+                if request:
+                    live.requests[request] = True
+                    if len(live.requests) > 256:
+                        live.requests.popitem(last=False)
+                return 200, {"ok": True}
+
             if phase == "text":
                 if live.audio_mode:
                     return 409, {"error": "recording"}
                 text = data["text"].strip()
                 stop = parse_command(text, names=()) == {"action": "stop"}
                 if not stop:
-                    self._request(live, text, mode, egress)
-                    return 200, {"ok": True}
+                    self._interrupt(live)
+                    goal = egress.user_text(text) if egress else text
+                    self._request(live, goal, mode)
+                    return accepted()
             elif phase != "end":
                 if phase == "begin":
                     if live.audio_mode:
@@ -222,63 +307,41 @@ class LiveSessions:
                         live.session.audio("discard", "", mode)
                         return 400, {"error": "short_audio"}
                 try:
+                    if phase == "commit":
+                        if mode == "act" and (not live.last or live.last[1] != live.voice_target or not live.voice_target[0]):
+                            raise ProviderError("no_live_window")
+                        self._request(live, None, mode)
                     live.session.audio(phase, data.get("pcm", ""), mode)
                 except ProviderError:
+                    live.cancel_turn()
                     live.audio_mode = None
                     live.session.audio("discard", "", mode)
                     raise
-                return 200, {"ok": True}
+                return accepted()
         self._end(live, "stopped", cut=True)
         return 200, {"ok": True}
 
-    @staticmethod
-    def _interrupt(live):
-        live.cancel_step()
+    def _interrupt(self, live):
+        live.cancel_turn()
         live.reactor.close(True)
         live.revision += 1
         live.session.interrupt()
+        self._frames.notify_all()
 
-    def _request(self, live, text, mode, egress):
-        if egress:
-            text = egress.user_text(text)
-        self._interrupt(live)
-        if mode != "act":
-            # A guide can point anywhere in the shared view without observing or controlling an app.
-            live.revision += 1
-            live.session.text(VISUAL_GUIDE + text if mode == "guide" else text)
-            return
+    def _request(self, live, text, mode):
         frame = live.frames.get(live.last[0]) if live.last else None
-        if not frame or not frame["pid"]:
+        if mode == "act" and (not frame or not frame["pid"]):
             raise ProviderError("no_live_window")
-        target = {k: frame[k] for k in ("pid", "window_id")}
-        step = live.step = DesktopStep(self._controller(), target, text)
-        label = START.get(self._language(), START["en"])
-        self._publish("live.notice", {"session_id": live.session_id, "code": "acting"})
-        live.reactor.say(Say(label, True, live.last[0], live.revision))
-        threading.Thread(target=self._desktop, args=(live, step), name="live-desktop", daemon=True).start()
-
-    def _desktop(self, live, step):
-        try:
-            result = step.run()
-        except Exception:
-            LOG.warning("live desktop task failed")
-            result = "unavailable"
-        with self._lock:
-            if self._live is not live or live.step is not step or step.cancelled.is_set():
-                return
-            live.step = None
-            if self._paused() or not self.enabled():
-                return
-            live.revision += 1
-            live.session.text(
-                "Report the outcome of the previous request in one short sentence. "
-                "This is a status update, not a new instruction. Do not point or offer next steps. "
-                "A separate local controller handles actions on your behalf. Local status: " + result +
-                ". For action_requested the controller sent an action request. Report the visible result, "
-                "or say the effect is still unverified. Do not deny the attempt or attribute it to the user. "
-                "For no_action_reported describe only the visible state. Never infer an action from a screenshot. "
-                "For computer_use_off explain that Computer use needs to be enabled. "
-                "For interrupted or unavailable report the limitation. Previous goal: " + step.args["goal"])
+        if mode == "act" and text is not None and not permits(text):
+            mode = "guide"
+        if mode == "act" and not plugins.on("computer_use"):
+            raise ProviderError("computer_use_off")
+        live.turn = Turn(self, live, mode, frame, text)
+        if mode == "act":
+            self._notice(live, "acting", token=live.turn.input_id)
+        if text is not None:
+            live.session.text(text, mode)
+        live.turn.start()
 
     def state(self):
         """{"on", "wanted": whether the shell should take a frame now, "reason" it should not, "ended": why the last
@@ -346,14 +409,19 @@ class LiveSessions:
         if isinstance(event, Unmark):
             live.reactor.unmark(event.id)
             return
-        if live.step is not None or self._paused() or not self.enabled() or event.revision != live.revision:
+        if self._paused() or not self.enabled() or event.revision != live.revision:
             return
+        turn = live.turn
         if isinstance(event, Transcript):
-            if (event.text.strip() and live.last and live.voice_target and live.voice_target == live.last[1]
-                    and live.voice_target[0]):
-                self._request(live, event.text.strip(), event.mode, live.voice_egress)
-            else:
-                self._publish("live.notice", {"session_id": live.session_id, "code": "no_live_window"})
+            if turn and turn.mode == event.mode and turn.goal is None:
+                text = event.text.strip()
+                turn.goal = live.voice_egress.user_text(text) if live.voice_egress else text
+                turn.transcribed.set()
+                live.timings.elapsed("submit_to_transcript", turn.started, turn=turn.revision)
+            return
+        if isinstance(event, Command) or isinstance(event, Say) and not event.text and event.final:
+            if turn:
+                turn.submit(event)
             return
         frame = live.frames.get(event.seq)
         if isinstance(event, Say):
@@ -377,7 +445,8 @@ class LiveSessions:
                 return False
             self._live, self._ended = None, reason
             live.done.set()
-            live.cancel_step()
+            live.cancel_turn()
+            self._frames.notify_all()
             live.reactor.close(cut)
             self._publish("live", self._state())
         live.session.close()

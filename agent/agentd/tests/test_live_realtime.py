@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
+from infra import plugins
 from live import provider, realtime
 from live.session import LiveSessions
 from character.guide import Guide
@@ -68,7 +69,7 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(status, 200)
 
     def frame(self, seq):
-        self.assertTrue(self.live.frame(seq, b"image" + bytes([seq]), 640, 360, 17,
+        self.assertTrue(self.live.frame(seq, base64.b64encode(b"image" + bytes([seq])).decode(), 640, 360, 17,
             dict(x=0, y=20, width=1280, height=720), 1.0, .5)[1]["taken"])
 
     def ack(self, seq):
@@ -90,7 +91,7 @@ class LiveWireTest(unittest.TestCase):
         self.frame(1)
         self.request("text", text="看看这个")
         self.response(self.ack(1), "first")
-        self.reply("response.output_text.delta", response_id="first", delta="看到了")
+        self.reply("response.output_text.delta", response_id="first", delta='["say","看到了"]\n')
         self.assertTrue(support.wait_for(lambda: any(n == "line" for n, _ in self.events)))
         self.frame(2)
         self.frame(3)
@@ -106,10 +107,10 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(self.receive("response.cancel")["response_id"], "first")
         self.receive("conversation.item.delete")
         self.assertIn("加粗在哪", self.response(latest, "second"))
-        self.reply("response.output_text.delta", response_id="first", delta="obsolete")
-        point = {"x": 19, "y": 40, "width": 24, "height": 18, "text": "在这里。"}
-        self.reply("response.done", response={"id": "second", "status": "completed", "output": [
-            {"type": "function_call", "name": "point", "arguments": json.dumps(point)}]})
+        self.reply("response.output_text.delta", response_id="first", delta='["say","obsolete"]\n')
+        self.reply("response.output_text.delta", response_id="second", delta='["point",19,40,24,18,"加粗"]\n["say",')
+        self.reply("response.output_text.delta", response_id="second", delta='"在这里。"]')
+        self.reply("response.done", response={"id": "second", "status": "completed"})
         self.assertTrue(support.wait_for(lambda: any(e.get("text_delta") == "在这里。" for _, e in self.events)))
         self.assertNotIn("obsolete", [e.get("text_delta") for _, e in self.events])
         mark = next(e["annotations"][0] for n, e in self.events if n == "annotations" and e["annotations"])
@@ -124,7 +125,7 @@ class LiveWireTest(unittest.TestCase):
             self.frame(1)
             self.request("text", text="看看这个")
             self.response(self.ack(1), "first")
-            self.reply("response.output_text.delta", response_id="first", delta="ready")
+            self.reply("response.output_text.delta", response_id="first", delta='["say","ready"]\n')
             self.reply("response.done", response={"id": "first", "status": "completed"})
             self.assertTrue(support.wait_for(lambda: any(e.get("final") for _, e in self.events)))
             self.frame(2)
@@ -166,10 +167,10 @@ class LiveWireTest(unittest.TestCase):
         self.begin()
         self.frame(1)
         picture = self.ack(1)
-        with patch("live.session.DesktopStep") as task:
+        with patch("live.turn.Desktop.perform") as task:
             self.request("text", "guide", text="帮我操作保存")
             self.assertIn("帮我操作保存", self.response(picture, "guide"))
-            self.reply("response.output_text.delta", response_id="guide", delta="看这里")
+            self.reply("response.output_text.delta", response_id="guide", delta='["say","看这里"]\n')
             self.assertTrue(support.wait_for(lambda: any(n == "line" for n, _ in self.events)))
             self.request("begin", "guide")
             self.request("pcm", "guide", pcm=base64.b64encode(bytes(9600)).decode())
@@ -182,11 +183,12 @@ class LiveWireTest(unittest.TestCase):
             self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "voice-guide"])
             task.assert_not_called()
 
+    @patch.dict(plugins.resolved, computer_use=True)
     def test_voice_cannot_dispatch_before_commit_or_after_target_changed(self):
         self.begin()
-        self.live.frame(1, b"image\x01", 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1.0, .5, pid=44)
+        self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1.0, .5, pid=44)
         self.ack(1)
-        with patch("live.session.DesktopStep") as task:
+        with patch("live.turn.Desktop.perform") as task:
             self.request("begin", "act")
             self.request("pcm", "act", pcm=base64.b64encode(bytes(9600)).decode())
             self.receive("input_audio_buffer.append")
@@ -194,6 +196,8 @@ class LiveWireTest(unittest.TestCase):
             self.request("commit", "act")
             self.receive("input_audio_buffer.commit")
             self.reply("input_audio_buffer.committed", item_id="a")
+            request = self.receive("response.create")["response"]
+            self.assertEqual(request["input"][1]["id"], "a")
             self.live.invalidate()
             self.reply("conversation.item.input_audio_transcription.completed", item_id="a", transcript="click")
             self.assertTrue(support.wait_for(lambda: self.inbox.qsize() >= 2))

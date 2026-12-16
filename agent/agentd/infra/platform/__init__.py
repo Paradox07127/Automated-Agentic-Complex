@@ -107,6 +107,7 @@ import sys
 import time
 
 THIS_MACHINE, USER_MACHINE = ("这台电脑", "the user's computer") if sys.platform == "win32" else ("这台 Mac", "the user's Mac")
+SHORTCUT_MODIFIER = "ctrl" if sys.platform == "win32" else "cmd"
 FBX_TOOL = "fbx-motion.exe" if sys.platform == "win32" else "fbx-motion"
 MUSIC_TOOL = "music-decode.exe" if sys.platform == "win32" else None
 LZFSE_LIB = "lzfse-decode.dll" if sys.platform == "win32" else "liblzfse-decode.dylib"

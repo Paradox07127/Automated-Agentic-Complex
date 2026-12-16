@@ -1,5 +1,6 @@
 {
   "items": {
+    "live_provider": "协作模型",
     "launch_at_login": "登录后自动启动",
     "auto_update_check": "自动检查更新",
     "update_channel": "更新渠道",
@@ -106,6 +107,10 @@
     "render_extra_lights": "附加灯光"
   },
   "options": {
+    "live_provider": {
+      "gpt-realtime-2.1-mini": "2.1 Mini",
+      "gpt-realtime-2.1": "2.1"
+    },
     "stay_mode": {
       "stay": "原地停驻",
       "roam": "自由活动"

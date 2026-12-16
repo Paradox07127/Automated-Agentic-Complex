@@ -1,11 +1,11 @@
 // This isolated document has no product bridge. Only a requested crop or a masked, downsampled
 // desktop leaves it. Streams stay resident and consumers draw the current video surface on demand.
 import { ipcRenderer } from 'electron';
-import { extent, MEDIA_REPLY, MEDIA_REQUEST, project, type Picture, type RenderRequest } from '../common/capture.ts';
+import { desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, project, withinView, type Picture, type RenderRequest } from '../common/capture.ts';
 
 type Feed = { stream: MediaStream; video: HTMLVideoElement; fps: number };
 const feeds = new Map<string, Feed>();
-let generation = -1, encodedAt = 0;
+let generation = -1;
 let last: Uint8ClampedArray | undefined;
 
 async function sources(ids: string[], fps: number): Promise<void> {
@@ -68,28 +68,35 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
   const area = crop ?? extent(bounds);
   const density = Math.max(...bounds.map((b, i) => Math.min(videos[i].videoWidth / b.width, videos[i].videoHeight / b.height)));
   const scale = Math.min(density, side / Math.max(area.width, area.height));
-  const width = Math.max(1, Math.round(area.width * scale)), height = Math.max(1, Math.round(area.height * scale));
+  const desktop = purpose === 'desktop' ? desktopLayout(
+    videos.map(v => ({ width: v.videoWidth, height: v.videoHeight })), side) : undefined;
+  const width = desktop?.width ?? Math.max(1, Math.round(area.width * scale));
+  const height = desktop?.height ?? Math.max(1, Math.round(area.height * scale));
   const paint = (surface: OffscreenCanvas) => {
     const ctx = surface.getContext('2d', { alpha: false, willReadFrequently: surface.width <= 160 })!;
     ctx.fillStyle = '#101214';
     ctx.fillRect(0, 0, surface.width, surface.height);
-    ctx.save();
-    if (allowed) {
+    for (const [i, source] of bounds.entries()) {
+      const view = desktop ? project(desktop.views[i], { x: 0, y: 0, width, height }, surface.width, surface.height)
+        : project(source, area, surface.width, surface.height);
+      ctx.save();
       ctx.beginPath();
-      for (const r of allowed) {
-        const b = project(r, area, surface.width, surface.height);
-        ctx.rect(Math.ceil(b.x), Math.ceil(b.y), Math.max(0, Math.floor(b.width) - 2), Math.max(0, Math.floor(b.height) - 2));
-      }
+      ctx.rect(view.x, view.y, view.width, view.height);
       ctx.clip();
-    }
-    for (const [i, r] of bounds.entries()) {
-      const b = project(r, area, surface.width, surface.height);
-      ctx.drawImage(videos[i], b.x, b.y, b.width, b.height);
-    }
-    ctx.restore();
-    for (const r of masks) {
-      const b = project(r, area, surface.width, surface.height);
-      ctx.fillRect(Math.floor(b.x) - 2, Math.floor(b.y) - 2, Math.ceil(b.width) + 5, Math.ceil(b.height) + 5);
+      if (allowed) {
+        ctx.beginPath();
+        for (const r of allowed) {
+          const b = withinView(r, source, view);
+          ctx.rect(Math.ceil(b.x), Math.ceil(b.y), Math.max(0, Math.floor(b.width) - 2), Math.max(0, Math.floor(b.height) - 2));
+        }
+        ctx.clip();
+      }
+      ctx.drawImage(videos[i], view.x, view.y, view.width, view.height);
+      for (const r of masks) {
+        const b = withinView(r, source, view);
+        ctx.fillRect(Math.floor(b.x) - 2, Math.floor(b.y) - 2, Math.ceil(b.width) + 5, Math.ceil(b.height) + 5);
+      }
+      ctx.restore();
     }
     return ctx;
   };
@@ -98,8 +105,7 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
     const grid = canvas('grid', 128, Math.max(1, Math.round(height / width * 128)));
     const pixels = paint(grid).getImageData(0, 0, grid.width, grid.height).data;
     if (generation === request.generation && !request.force) change = difference(pixels);
-    if (change === 0 || (!request.force && generation === request.generation && at - encodedAt < 195)) return null;
-    encodedAt = at;
+    if (change === 0) return null;
     last = pixels;
     generation = request.generation;
   }
@@ -113,7 +119,7 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
     reader.onload = () => resolve(String(reader.result).split(',')[1]);
     reader.readAsDataURL(blob);
   });
-  return { width, height, at, data, change };
+  return { width, height, at, data, change, views: desktop?.views };
 }
 
 export function installCapture() {

@@ -1,37 +1,397 @@
-"""User-directed handoff from shared-screen input to the existing single-window computer route."""
+"""Resolve model intent against a pinned native window. No screen text is sent to another model."""
+from dataclasses import dataclass
+import re
 import secrets
-import threading
+import unicodedata
 
 from infra import plugins
+from infra.platform import SHORTCUT_MODIFIER
+from live.geometry import contains, projection
 from tool_gateway.gateway import SessionKey
 
+_FIELDS = {"AXTextField", "AXTextArea", "AXComboBox"}
+_TOGGLES = {"AXCheckBox", "AXRadioButton", "AXSwitch"}
+_PRESS = _TOGGLES | {"AXButton", "AXMenuButton", "AXPopUpButton", "AXLink", "AXMenuItem"}
+_NEGATIVE = re.compile(
+    r"别(?!名)|不要|不用|先不|取消操作|我自己|我来[吧做点操作]|停下|住手|只(?:用|需|说|讲|告诉|看|指|教)|"
+    r"怎么|如何|在哪|哪[里儿]|能否|[?？]|"
+    r"\b(?:do not|don['’]?t|never|stop|cancel|just show|only|how|where|can i|myself)\b|"
+    r"しないで|やめて|自分で|しなくて|どこ|教えて|だけ", re.I)
+_POSITIVE = re.compile(
+    r"点|按|运行|执行|输入|填写|填入|填上|写入|插入|改成|改为|替换|打开|关闭|加粗|粗体|居中|斜体|对齐|下划线|保存|选择|选中|滚|拖|翻页|"
+    r"\b(?:click|press|type|write|select|fill|open|close|run|enter|save|insert|replace|bold|italic|underline|align|center|scroll|drag)\b|"
+    r"押し|クリック|書い|入力|実行|選択|置換|太字|下線|中央|開い|閉じ|保存|スクロール|ドラッグ", re.I)
+_RISK = re.compile(
+    r"发送|发出|发表|分享|外发|提交|发布|付款|支付|转账|购买|下单|订阅|删除|清空|移除|卸载|抹掉|销毁|授权|允许|"
+    r"送信|投稿|支払|購入|注文|削除|消去|許可|"
+    r"\b(?:send|submit|share|post|publish|buy|pay|purchase|place an order|transfer|checkout|delete|remove|erase|"
+    r"trash|empty|uninstall|allow|approve|authorize|subscribe)\b", re.I)
+_VALUE = re.compile(r", (?:Value|Title): (.*)$")
+_LINE = re.compile(r"^\s*(\S+) (.+)$")
 
-class DesktopStep:
-    """One cancellable, bounded task. The target comes exclusively from the current capture."""
-    def __init__(self, controller, target, goal):
-        self.controller = controller
-        self.args = {"mode": "act", "target": target, "goal": goal}
+
+class Refused(Exception):
+    """A reason safe to show or return to the engine."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+_NO_SEND = re.compile(r"(?:别|不要|先不|不)(?:要)?(?:点(?:击)?)?(?:发(?:送)?|提交|发布|付款|分享)|"
+                      r"\b(?:do not|don['’]?t|without)\s+(?:send(?:ing)?|submit(?:ting)?|publish(?:ing)?)\b|"
+                      r"送信しないで", re.I)
+# Never grant a write solely because the panel says 'act'. A draft can explicitly exclude submission.
+_WRITE = re.compile(r"输入|填写|填入|填上|写入|草稿|插入|改成|改为|替换|编辑|"
+                    r"\b(?:type|write|draft|fill|enter|insert|replace|edit)\b|入力|書い|置換", re.I)
+_CLICK = re.compile(r"点|按|打开|关闭|加粗|居中|保存|选中|切换|选择|勾选|运行|"
+                    r"\b(?:click|press|open|close|bold|center|select|save|toggle|run)\b|"
+                    r"クリック|押し|開い|閉じ|保存|選択", re.I)
+
+
+def permits(text):
+    goal = re.sub(r"不要重复(?:点击)?|不要做其他操作|do not repeat|don't repeat", "", text or "", flags=re.I)
+    goal = _NO_SEND.sub("", goal)
+    return bool(goal and not _NEGATIVE.search(goal) and (_POSITIVE.search(goal) or _RISK.search(goal)))
+
+
+def check_intent(command, goal):
+    if not permits(goal):
+        raise Refused("read_only")
+    op = command.op
+    if op in ("insert", "fill") and not _WRITE.search(goal):
+        raise Refused("read_only")
+    if op in ("click", "right", "double") and (not _CLICK.search(goal) and not _RISK.search(goal) or
+            _NO_SEND.search(goal) and _RISK.search(command.args[-1])):
+        raise Refused("read_only")
+    if op == "key":
+        key = command.args[0]
+        if _NO_SEND.search(goal) and key.endswith("return"):
+            raise Refused("read_only")
+        if key.endswith("+s") and not re.search(r"保存|\bsave\b", goal, re.I):
+            raise Refused("read_only")
+    if op in ("drag", "scroll") and not re.search(r"滚|拖|翻页|\b(?:drag|scroll)\b|スクロール|ドラッグ", goal, re.I):
+        raise Refused("read_only")
+
+
+def explicit_result(goal):
+    match = re.search(r"""(?:显示|看到|出现|shows?|see|表示)\s*[「“‘"']([^」”’"'\n]{1,80})[」”’"']""",
+                      goal or "", re.I)
+    return match[1] if match else None
+
+
+def _fold(s):
+    return "".join(unicodedata.normalize("NFKC", s).casefold().split())
+
+
+def literal(text, goal):
+    """Compare a dictated literal with independently transcribed spelling. Disagreement needs review."""
+    if text and text in goal:
+        return True
+    parts = {"hyphen": "-", "dash": "-", "短横线": "-", "减号": "-", "横杠": "-", "space": " ", "空格": " "}
+    for number, word in enumerate("zero one two three four five six seven eight nine".split()):
+        parts[word] = parts["零一二三四五六七八九"[number]] = str(number)
+    normalized = unicodedata.normalize("NFKC", goal).casefold()
+    normalized = re.sub(r"\b[a-z]+\b|短横线|减号|横杠|空格|[零一二三四五六七八九]",
+                        lambda m: parts.get(m[0], m[0]), normalized)
+    normalized = re.sub(r"(?:\s*[,、]\s*|\s*-\s*)", lambda m: "-" if "-" in m[0] else "", normalized)
+    normalized = re.sub(r"(?<=\d)\s+(?=\d)", "", normalized)
+    s = _fold(text)
+    return bool(re.fullmatch("[a-z0-9-]+", s)) and re.search(
+        rf"(?<![a-z0-9-]){re.escape(s)}(?![a-z0-9-])", normalized) is not None
+
+
+def _local(frame, x, y):
+    transform = projection(frame, x, y, input_point=True)
+    if not transform:
+        raise Refused("outside_target")
+    ox, oy, sx, sy = transform
+    x, y = ox + x * sx, oy + y * sy
+    focus = frame.get("focus") or frame["bounds"]
+    if not contains(focus, x, y):
+        raise Refused("outside_target")
+    return x - focus["x"], y - focus["y"]
+
+
+@dataclass(frozen=True)
+class Control:
+    id: str
+    role: str
+    rect: dict
+    label: str
+    value: str
+    enabled: bool
+    pressable: bool
+
+
+def controls(view):
+    """Use only full, redacted native observations. Line numbers are scoped to their own snapshot."""
+    lines = {m[1]: m[2] for line in view["tree"].splitlines() if (m := _LINE.match(line))}
+    for e in view["elements"]:
+        key = e["element_id"]
+        line = re.sub(r"(?: \((?:collapsed|expanded|selected|disabled)\))+$", "", lines.get(key, ""))
+        line = line.partition(", Description: ")[0]
+        value = _VALUE.search(line)
+        head = line[:value.start()] if value else line
+        role = re.sub(r"(?<!^)([A-Z])", r" \1", e["role"].removeprefix("AX")).lower()
+        label = head.removeprefix(role + " ") if head != role else ""
+        yield Control(key, e["role"], e.get("bounds"), label, value[1] if value else "",
+                      e.get("enabled", True), "AXPress" in e.get("actions", []))
+
+
+def named(view, title):
+    name = _fold(title)
+    return [c for c in controls(view) if name and (c.role in _PRESS or c.pressable) and _fold(c.label) == name]
+
+
+def mentioned(view, goal):
+    """A local name from the request may correct a loose explanation, never break a tie."""
+    query = _fold(goal or "")
+    return [c for c in controls(view) if c.role in _PRESS and c.label and _fold(c.label) in query and c.rect]
+
+
+def visible(view, expected):
+    """Do not match a substring, a button title, the input itself or a change to an unrelated node."""
+    return any(c.role == "AXStaticText" and (c.value.strip() == expected or
+               not c.value and c.label.strip() == expected) for c in controls(view))
+
+
+@dataclass(frozen=True)
+class Action:
+    params: dict
+    rect: dict | None
+    title: str = ""
+    already: bool = False
+    review: bool = False
+    toggle: tuple | None = None
+
+
+# The helpers describe native controls with their own localized accessibility titles.
+FORMATS = {
+    "bold": ("bold", "boldface", "加粗", "粗体", "太字"),
+    "italic": ("italic", "italics", "斜体", "イタリック"),
+    "underline": ("underline", "下划线", "下線"),
+    "center": ("align center", "center align", "center", "居中", "居中对齐", "中央揃え", "中央寄せ"),
+    "left": ("align left", "left align", "左对齐", "靠左", "左揃え"),
+    "right": ("align right", "right align", "右对齐", "靠右", "右揃え"),
+}
+
+
+def formatting(label):
+    return next((kind for kind, names in FORMATS.items() if label.casefold() in names), None)
+
+
+def format_requested(kind, goal):
+    return any(_fold(name) in _fold(goal or "") for name in FORMATS[kind])
+
+
+def toggled(c):
+    if c.value.casefold() in ("true", "1", "on", "yes"):
+        return True
+    if c.value.casefold() in ("false", "0", "off", "no"):
+        return False
+    return None
+
+
+def format_controls(view, kind):
+    return [c for c in controls(view) if c.role in _TOGGLES and formatting(c.label) == kind]
+
+
+def format_action(view, kind, desired, goal):
+    if not format_requested(kind, goal):
+        raise Refused("read_only")
+    if not view.get("selected_text"):
+        raise Refused("focus")
+    matches = format_controls(view, kind)
+    if not matches:
+        raise Refused("not_found")
+    if len(matches) != 1 or view.get("truncated"):
+        raise Refused("ambiguous")
+    target = matches[0]
+    if not target.enabled or not target.rect or not target.pressable or toggled(target) is None:
+        raise Refused("disabled")
+    return Action({"action": "press", "element_id": target.id}, target.rect, target.label,
+                  already=toggled(target) == desired, toggle=(kind, desired))
+
+
+def toggle_verified(action, before, after):
+    kind, expected = action.toggle
+    if not before.get("selected_text") or before["selected_text"] != after.get("selected_text"):
+        return False
+    matches = format_controls(after, kind)
+    return len(matches) == 1 and matches[0].rect == action.rect and toggled(matches[0]) == expected
+
+
+def _button(view, label, point):
+    matches = named(view, label)
+    if len(matches) > 1 or view.get("truncated") and matches:
+        raise Refused("ambiguous")
+    if matches:
+        c = matches[0]
+        if not c.enabled or not c.rect:
+            raise Refused("disabled")
+        return c
+    if point is None:
+        raise Refused("not_found")
+    # Never substitute a different labelled control under an inaccurate pixel estimate.
+    if any(contains(c.rect, *point) and c.role in _PRESS for c in controls(view)):
+        raise Refused("not_found")
+    return None
+
+
+def resolve(command, frame, view, goal):
+    """Point replies can snap to a unique title. Input coordinates are always local to the granted window."""
+    op, args = command.op, command.args
+    text = args[-1]
+    if op == "format":
+        return format_action(view, *args, goal)
+    if op == "click" and (kind := formatting(text)) and format_requested(kind, goal):
+        return format_action(view, kind, not re.search(r"取消|去掉|解除|remove|unbold", goal, re.I), goal)
+    if op == "key":
+        *mods, key = args[0].split("+")
+        if mods in (["cmd"], ["ctrl"]) and key in ("a", "s", "b", "i", "u") and mods[0] != SHORTCUT_MODIFIER:
+            raise Refused("unsupported")
+        if mods == [SHORTCUT_MODIFIER] and key in ("b", "i", "u"):
+            kind = {"b": "bold", "i": "italic", "u": "underline"}[key]
+            if format_requested(kind, goal):
+                return format_action(view, kind, not re.search(r"取消|去掉|解除|remove|unbold", goal, re.I), goal)
+        risk = key in ("return", "delete", "backspace") or bool(mods) and key not in ("a", "s", "b", "i", "u")
+        return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], review=risk)
+    if op == "insert":
+        focus = next((c for c in controls(view) if c.id == view.get("focused")), None)
+        if not focus or not focus.enabled or focus.role not in _FIELDS:
+            raise Refused("focus")
+        if not view.get("selected_text") and re.search(r"选区|选中|选段|替换|选择的|selection|selected|replace|選択|置換", goal, re.I):
+            raise Refused("focus")
+        return Action({"action": "insert_text", "text": text}, focus.rect, review=not literal(text, goal))
+    point = _local(frame, *args[:2]) if len(args) > 1 else None
+    if op == "fill":
+        fields = [c for c in controls(view) if c.role in _FIELDS and c.rect]
+        if len(fields) > 1 and point:
+            fields = [c for c in fields if contains(c.rect, *point)]
+        if len(fields) != 1 or view.get("truncated"):
+            raise Refused("ambiguous" if fields else "not_found")
+        field = fields[0]
+        if field.role == "AXTextArea" and (view.get("selected_text") or field.value):
+            raise Refused("focus")
+        if not field.enabled:
+            raise Refused("disabled")
+        return Action({"action": "set_value", "element_id": field.id, "text": text}, field.rect,
+                      already=field.value == text, review=not literal(text, goal) or field.role == "AXComboBox")
+    if op in ("click", "right", "double"):
+        button = _button(view, text, point)
+        if button:
+            label = button.label
+            if _NO_SEND.search(goal) and _RISK.search(label):
+                raise Refused("read_only")
+            state = button.value.casefold()
+            satisfied = button.role in _TOGGLES and state in ("true", "1", "on", "yes") and \
+                not re.search(r"取消|关闭|关掉|去掉|オフ|解除|\b(?:toggle|turn off|uncheck|disable)\b", goal, re.I)
+            review = bool(_RISK.search(label) or _RISK.search(goal) and
+                          re.search(r"确认|确定|確認|続行|\b(?:ok|confirm|yes|continue)\b", label, re.I))
+            if op == "click" and button.pressable:
+                return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, review)
+            box = button.rect
+            point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        else:
+            box, review = None, True
+        action = {"click": "click", "double": "double_click", "right": "right_click"}[op]
+        x, y = point
+        return Action({"action": action, "x": x, "y": y}, box or spot(x, y), text, review=review)
+    x, y = point
+    if op == "scroll":
+        return Action({"action": "scroll", "x": x, "y": y, "delta_y": args[2]}, spot(x, y))
+    if op == "drag":
+        to_x, to_y = _local(frame, *args[2:])
+        return Action({"action": "drag", "x": x, "y": y, "to_x": to_x, "to_y": to_y}, spot(to_x, to_y),
+                      review=True)
+    raise Refused("unsupported")
+
+
+def insertion_verified(before, after, text):
+    """An editor can rebuild its accessibility view, including the line IDs, during insertion."""
+    def focus(view):
+        return next((c for c in controls(view) if c.id == view.get("focused") and c.role in _FIELDS), None)
+    old, new = focus(before), focus(after)
+    selected = before.get("selected_text")
+    if not old or not new or old.role != new.role or old.label != new.label or not selected or after.get("selected_text"):
+        return False
+    selected = selected.replace("\n", "\\n")
+    if old.value.count(selected) != 1 or old.value == new.value:
+        return False
+    return old.value.replace(selected, text.replace("\n", "\\n")) == new.value
+
+
+def spot(x, y):
+    return {"x": max(0, x - 8), "y": max(0, y - 8), "width": 16, "height": 16}
+
+
+class Desktop:
+    """A single turn's native lease. Neither the engine nor a prompt may supply a pid or a snapshot id."""
+
+    def __init__(self, controller, frame, current):
+        self.controller, self.current = controller, current
         self.key = SessionKey("character", "live-" + secrets.token_hex(10), None)
-        self.cancelled = threading.Event()
+        self.target = {k: frame[k] for k in ("pid", "window_id")}
+        self.bounds = frame.get("focus") or frame["bounds"]
+        self.view = None
+        self.entered = False
+
+    def open(self):
+        if not self.target["pid"] or self.controller is None or self.controller.busy():
+            raise Refused("unavailable")
+        self._session = self.controller.tools.session(self.key)
+        self._session.__enter__()
+        self.entered = True
+        self.observe()
+
+    def close(self):
+        if self.entered:
+            self._session.__exit__(None, None, None)
+            self.entered = False
 
     def cancel(self):
-        self.cancelled.set()
-        if self.controller is not None:
+        if self.entered:
             self.controller.tools.desktop.release(self.key.run_id, "user_spoke")
 
-    def run(self):
-        if not plugins.on("computer_use"):
-            return "computer_use_off"
-        if self.controller is None or self.controller.busy():
-            return "unavailable"
-        with self.controller.tools.session(self.key):
-            if self.cancelled.is_set():
-                return "cancelled"
-            result = self.controller.live_desktop(self.args, self.key.run_id, lambda: not self.cancelled.is_set())
+    def _call(self, method, **params):
+        if not self.current():
+            raise Refused("interrupted")
+        tools = self.controller.tools
+        tools.verdict(self.key.run_id, method, tools.policy.desktop("character", method))
+        result = tools.desktop.computer_call(self.key, method, params, timeout=5, is_current=self.current)
         if result.get("error"):
-            return "unavailable"
-        if result.get("code") != "completed":
-            return "interrupted"
-        # A desktop_task can finish after observation alone. Its step count includes reads.
-        # Report dispatch separately from success, without forwarding model text or window data.
-        return "action_requested" if result.get("effect") == "unverifiable" else "no_action_reported"
+            raise Refused(result["error"]["code"])
+        if result.get("user_acted"):
+            if method == "desktop_act" and result.get("action_id"):
+                self.view = None
+                return result
+            raise Refused("user_paused")
+        if not self.current():
+            raise Refused("interrupted")
+        if method == "desktop_act" and result.get("action_id") and result.get("readback_pending"):
+            self.view = None
+            return result
+        if result.get("mode") != "full" or not result.get("snapshot_id"):
+            raise Refused("stale_snapshot")
+        target = result["target"]
+        if target["bounds"] != self.bounds or any(target[k] != v for k, v in self.target.items()):
+            raise Refused("target_changed")
+        if self.view:
+            if target != self.view["target"]:
+                raise Refused("target_changed")
+            if result.get("user_inputs") != self.view.get("user_inputs"):
+                raise Refused("user_paused")
+        self.view = result
+        return result
+
+    def observe(self):
+        return self._call("desktop_observe", target=self.target, fresh=True, streaming=True,
+                          watch_input=True, include_text=True)
+
+    def perform(self, action):
+        if not plugins.on("computer_use"):
+            raise Refused("computer_use_off")
+        if self.view.get("user_inputs") is None:
+            raise Refused("input_monitor_unavailable")
+        return self._call("desktop_act", snapshot_id=self.view["snapshot_id"], **action.params)

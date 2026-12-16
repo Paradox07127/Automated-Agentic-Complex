@@ -388,4 +388,8 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
   'options': ['system', 'zh-Hans', 'en', 'ja'],
   'default': 'system',
   'restart': 'none'},
- {'key': 'live_provider', 'kind': 'text', 'default': 'gpt-realtime-2.1', 'restart': 'none'}]
+ {'key': 'live_provider',
+  'kind': 'choice',
+  'options': ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1'],
+  'default': 'gpt-realtime-2.1',
+  'restart': 'none'}]

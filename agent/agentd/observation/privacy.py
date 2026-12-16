@@ -44,6 +44,10 @@ def _saved(path):
 def setting(body, key):
     """config.json body's value of key, the table's default when it lacks the key or holds one its control cannot take."""
     spec, value = SPECS[key], body.get(key)
+    # Unknown explicit provider names must fail in the provider registry. Substituting the
+    # default here would send media to a different model and potentially change billing.
+    if key == "live_provider" and key in body:
+        return value if isinstance(value, str) else ""
     kind = spec["kind"]
     fits = type(value) is bool if kind == "toggle" else value in spec["options"] if kind in ("choice", "dropdown") \
         else type(value) in (int, float) and spec["min"] <= value <= spec["max"] if kind == "slider" else isinstance(value, str)

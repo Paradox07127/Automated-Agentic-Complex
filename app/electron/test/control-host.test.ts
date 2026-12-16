@@ -437,13 +437,45 @@ test('act: the window is read again until two reads in a row match; the act retu
   } finally { h.cleanup(); }
 });
 
-test('act: a window that changed against the snapshot acted on makes the effect confirmed, though the helper could not tell', async () => {
+test('streaming: an AX timeout during save readback preserves the dispatch but never allows replay', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe({ ...TARGET, include_text: true, fresh: true, streaming: true });
+    h.helper['control.observe'] = err('ax_timeout');
+    const save = { snapshot_id: id, action: 'key', key: 's', modifiers: ['cmd'] };
+    const r = await h.ask('desktop_act', save);
+    assert.equal(r.result?.readback_pending, true);
+    assert.ok(r.result?.action_id);
+    assert.equal(r.result?.verified, false);
+    assert.equal(r.result?.snapshot_id, undefined);
+    assert.deepEqual(h.sleeps, []);
+    assert.equal((await h.ask('desktop_act', save)).error?.code, 'stale_snapshot');
+    assert.equal(h.sent('control.act').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('streaming: a mouse move stops the current snapshot and cannot shorten the keyboard quiet time', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe({ ...TARGET, streaming: true });
+    h.host.event('input.activity', { kind: 'key' });
+    h.host.event('input.activity', { kind: 'move' });
+    await h.advance(200);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'user_paused');
+    assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).error?.code, 'user_paused');
+    await h.advance(400);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+    assert.equal(h.sent('control.act').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('act: a change elsewhere in the window cannot confirm the effect', async () => {
   const h = await setup();
   try {
     const id = await h.observe({ ...TARGET, include_text: true });
-    h.helper['control.observe'] = scripted(['~\t\t19 check box bold, Value: 1']);
+    h.helper['control.observe'] = scripted(['~\t\t19 static text clock, Value: 12:40']);
     const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
-    assert.deepEqual([r.result?.effect, r.result?.verified, r.result?.tree], ['confirmed', true, '~\t\t19 check box bold, Value: 1']);
+    assert.deepEqual([r.result?.effect, r.result?.verified, r.result?.tree], ['unverifiable', false, '~\t\t19 static text clock, Value: 12:40']);
   } finally { h.cleanup(); }
 });
 
@@ -535,7 +567,7 @@ test('act: an app that does not answer the read right after the act (a context m
     let reads = 0;
     h.helper['control.observe'] = (p) => (++reads === 1 ? err('ax_timeout') : menu(p));
     const r = await h.ask('desktop_act', { snapshot_id: id, action: 'right_click', x: 10, y: 10 });
-    assert.deepEqual([r.result?.effect, r.result?.tree, r.result?.snapshot_id], ['confirmed', '+5 menu', 'o-s-2']);
+    assert.deepEqual([r.result?.effect, r.result?.tree, r.result?.snapshot_id], ['unverifiable', '+5 menu', 'o-s-2']);
     assert.deepEqual(h.sleeps, [300, 300]);
     h.sleeps.length = 0;
     await h.advance(300);

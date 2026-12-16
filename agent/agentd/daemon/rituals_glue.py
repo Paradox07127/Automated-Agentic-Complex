@@ -108,7 +108,7 @@ class RitualsGlueMixin:
             scripted = self._scripted_line("greeting_morning")
             if scripted is None and (self.mouth is None or lane is None):
                 return (503, {"error": "no_llm"}) if self.mouth is None else (200, {"line_id": None})
-            if self.resetting or self.busy() or self._live_lines:
+            if self.resetting or self.live.active() or self.busy() or self._live_lines:
                 return 409, {"error": "busy"}
             facts, aim = GREETING
             line_id = secrets.token_hex(6)
@@ -139,7 +139,7 @@ class RitualsGlueMixin:
             with self._switch_lock:
                 with self._turn_lock:
                     if self._gift_pending is None or self.resetting or self.closing or self.switch is not None \
-                            or self.busy() or self._live_lines:
+                            or self.live.active() or self.busy() or self._live_lines:
                         return
                     scripted = None
                     if self.mouth is None or lane is None:

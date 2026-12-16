@@ -55,7 +55,7 @@ export class ControlHost {
   /** The live observations, one per session and window: by the helper's snapshot id, its session, its target, its element
    *  ids, whether it was read with text and the `inputRevision` its read began at, null when no input was watched since. */
   private readonly observed = new Map<string, { session: string; target: ControlTarget; elements: Set<string>; text: boolean;
-    input: number | null }>();
+    input: number | null; streaming: boolean }>();
   /** Per session, aborted by its cancel or release and by a Stop: every request it sent before stops at its next step. */
   private readonly cancels = new Map<string, AbortController>();
   /** Sessions that observed, acted or verified since agentd last released them. */
@@ -68,8 +68,8 @@ export class ControlHost {
   private readonly intervened = new Set<string>();
   /** Bumped by the user's own input, whether or not a session acted: an act on a snapshot read before it is not sent. */
   private inputRevision = 0;
-  /** Unix milliseconds of the user's last input. */
-  private lastInputAt = -Infinity;
+  /** Unix milliseconds until new snapshots may be acted on. */
+  private quietUntil = -Infinity;
   private inputMonitorAvailable = false;
   private inputAsk = 0;
   /** Sessions whose read asked for the input watch on this helper. */
@@ -121,7 +121,7 @@ export class ControlHost {
     if (this.closed) return;
     if (name === 'input.activity') {
       if (data.kind === 'mouse_up') return;
-      void this.userIntervened();
+      void this.userIntervened(data.kind === 'key' || data.kind === 'move' ? data.kind : 'click');
     } else if (name === 'control.request' && Number.isInteger(data.conn)) void this.serve(data.conn as number, data.request);
   }
 
@@ -143,9 +143,9 @@ export class ControlHost {
   /** The user's own key, click or scroll: any act after needs a fresh observation and `USER_QUIET_MS` without input. While a
    *  session acts, the act at hand also stops and the observations end, and every other acting session's next act is
    *  `user_paused`. */
-  userIntervened(): Promise<void> {
+  userIntervened(kind: keyof typeof USER_QUIET_MS = 'click'): Promise<void> {
     this.inputRevision += 1;
-    this.lastInputAt = this.ports.now();
+    this.quietUntil = Math.max(this.quietUntil, this.ports.now() + USER_QUIET_MS[kind]);
     if (this.acted.size === 0) return Promise.resolve();
     for (const session of this.acted) {
       if (this.acting?.session === session || this.intervened.has(session)) continue;
@@ -340,13 +340,19 @@ export class ControlHost {
     const text = params.include_text === true, image = params.include_image === true;
     // The user's inputs counted before the read, so that one during it shows at the next.
     const inputs = this.inputMonitorAvailable ? this.inputRevision : null;
+    if (params.streaming === true && inputs !== null && this.ports.now() < this.quietUntil) {
+      // Opening an approved turn just after the panel click can otherwise reject the approval itself.
+      // Wait before obtaining a snapshot, never delay and then reuse an old one.
+      await this.ports.sleep(this.quietUntil - this.ports.now(), signal);
+      if (inputs !== this.inputRevision) throw new ControlError('user_paused', 'userTookInput');
+    }
     this.publish('observing', i18n.t('appMain:control.observing'));
     const previous = params.fresh === true ? undefined : this.previousSnapshot(session, target, text);
     // An app just launched may not answer AX yet (the helper's `ax_timeout`): it is read once more.
-    const result = await this.read(session, target, text, image, previous, signal).catch(async (e: unknown) => {
+    const result = await this.read(session, target, text, image, previous, signal, params.streaming === true).catch(async (e: unknown) => {
       if (!(e instanceof ControlError && e.helperCode === 'ax_timeout')) throw e;
       await this.ports.sleep(AX_RETRY_MS, signal);
-      return this.read(session, target, text, image, previous, signal);
+      return this.read(session, target, text, image, previous, signal, params.streaming === true);
     });
     this.publish('ready', i18n.t('appMain:control.observed', { count: (result.elements as unknown[]).length }));
     return { ...result, user_inputs: inputs };
@@ -355,14 +361,14 @@ export class ControlHost {
   /** One `control.observe` of `target`, a diff against `previous` when the helper still has it; it is the session's live
    *  observation of that window after. */
   private async read(session: string, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
-    signal: AbortSignal): Promise<Record<string, unknown>> {
+    signal: AbortSignal, streaming = false): Promise<Record<string, unknown>> {
     const input = this.inputMonitorAvailable ? this.inputRevision : null;
     const crop = image ? await this.ports.sharedCrop?.(target) : null;
     throwIfAborted(signal);
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT.seconds * 1000,
       include_text: text, include_image: image && !crop, ...(previous !== undefined && { previous }) }, signal);
     const current = await this.current(target, signal);
-    if (crop && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
+    if ((crop || streaming) && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     await this.require('read', session, target);
     throwIfAborted(signal);
     const snapshotId = typeof r.snapshot_id === 'string' ? r.snapshot_id : '';
@@ -370,7 +376,7 @@ export class ControlHost {
     this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
     this.snapshots.add(session, target, this.now(), snapshotId);
     const elements = observedElements(r.elements);
-    this.observed.set(snapshotId, { session, target, elements: new Set(elements.map((e) => e.element_id as string)), text, input });
+    this.observed.set(snapshotId, { session, target, elements: new Set(elements.map((e) => e.element_id as string)), text, input, streaming });
     const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
@@ -408,11 +414,11 @@ export class ControlHost {
 
   private async act(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
-    const { id, target, elements, text, input, freshTarget } = await this.valid(session, params, 'act', signal);
+    const { id, target, elements, text, input, freshTarget, streaming } = await this.valid(session, params, 'act', signal);
     const action = params.action;
     if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
     if (!ACTIONS.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: ACTIONS.join(' / ') });
-    if (POINT_ACTIONS.includes(action) && !sameFrame(freshTarget, target)) {
+    if ((streaming || POINT_ACTIONS.includes(action)) && !sameFrame(freshTarget, target)) {
       throw new ControlError('target_changed', 'targetMoved');
     }
     this.publish('executing', i18n.t('appMain:control.executing', { action }));
@@ -421,11 +427,12 @@ export class ControlHost {
     if (this.stopped.has(session)) throw new ControlError('stopped', 'userStopped');
     // Input while nobody watched was never counted: such a look cannot show that the user did nothing since.
     if (input === null) throw new ControlError('stale_snapshot', 'observationInvalid');
-    if (this.inputRevision !== input || this.ports.now() - this.lastInputAt < USER_QUIET_MS) {
+    if (this.inputRevision !== input || this.ports.now() < this.quietUntil) {
       this.intervened.delete(session);
       this.ports.log(`computer control: user input pauses this act session=${session}`);
       throw new ControlError('user_paused', 'userTookInput');
     }
+    if (streaming) helperParams.streaming = true;
     const acting = this.acting = { session, abort: new AbortController() };
     const stop = AbortSignal.any([signal, acting.abort.signal]);
     // A desktop mutation invalidates every old reference of the acting session and every session's to this window; the
@@ -445,17 +452,27 @@ export class ControlHost {
       });
       this.dropObservations(mutated);
       const said = (effect: string) => (effect === 'confirmed' ? i18n.t('appMain:control.actConfirmed') : i18n.t('appMain:control.actSent'));
-      const sent = actEffect(r.effect, null);
+      const sent = actEffect(r.effect);
       this.publish('verifying', said(sent));
       const done = { action_id: this.ports.newId(), target: targetJSON(target) };
       try {
-        const settled = await this.settle(session, target, text, id, stop);
-        const effect = actEffect(r.effect, settled);
+        // Live input consumes a new whole snapshot immediately. The engine waits for another frame
+        // only if a requested effect is still pending, outside the native input queue.
+        const settled = streaming ? await this.read(session, target, text, false, undefined, stop, true)
+          : await this.settle(session, target, text, id, stop);
+        const effect = sent;
         this.publish(effect === 'confirmed' ? 'completed' : 'ready', said(effect));
-        return { ...done, effect, verified: effect === 'confirmed', ...settled };
+        return { ...done, effect, verified: effect === 'confirmed', ...settled,
+          ...(streaming && { user_inputs: this.inputRevision, user_acted: input !== this.inputRevision }) };
       } catch (e) {
         // The action ran; the user's own input only cut the wait short, and its interruption drops the reads.
         if (e instanceof ControlError && e.code === 'user_paused') return { ...done, effect: sent, verified: sent === 'confirmed', user_acted: true };
+        if (streaming && e instanceof ControlError && e.helperCode === 'ax_timeout' && !stop.aborted) {
+          // The helper accepted the input. Losing the subsequent observation must not erase that fact
+          // or yield another actionable snapshot. The caller can only report what it already knows.
+          this.publish('ready', said(sent));
+          return { ...done, effect: sent, verified: sent === 'confirmed', readback_pending: true };
+        }
         throw e;
       }
     } finally {

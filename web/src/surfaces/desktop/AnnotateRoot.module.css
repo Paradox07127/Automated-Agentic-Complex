@@ -74,10 +74,27 @@
   background: var(--ef-surface-1);
   color: var(--ef-text-1);
   font: var(--ef-t-meta);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   box-shadow: 0 0 6px var(--annotate-glow);
+}
+
+.hand {
+  position: absolute;
+  max-width: min(340px, 60vw);
+  overflow-wrap: anywhere;
+  font: 600 21px/1.35 'Kaiti SC', 'KaiTi', 'Yu Kyokasho', cursive;
+  color: var(--annotate-line);
+  text-shadow: 0 1px 2px var(--ef-bg-canvas), 0 0 4px var(--ef-paper);
+}
+
+.write {
+  animation: write var(--draw-ms) linear both;
+}
+
+@keyframes write {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
 }
 
 /* After the line is drawn. */

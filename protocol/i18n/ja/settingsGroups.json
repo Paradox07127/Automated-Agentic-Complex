@@ -1,5 +1,7 @@
 {
   "liveScreen": {
+    "modelDesc": "Mini は低コストです。協力機能は別料金です。",
+    "connection": "接続",
     "start": "共有を開始",
     "stop": "共有を停止",
     "idle": "全ディスプレイの表示内容を OpenAI に送信します。従量課金制です。",

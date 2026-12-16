@@ -63,7 +63,7 @@ enum C12Ops {
         Op(name: "ptt.register", platforms: .both, params: [("combo", "str+")], optional: [], oneOf: []),
         Op(name: "ptt.unregister", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "control.observe", platforms: .both, params: [("pid", "int+"), ("window_id", "int+"), ("lifetime_ms", "int+")], optional: [("include_text", "bool"), ("include_image", "bool"), ("previous", "str+")], oneOf: []),
-        Op(name: "control.act", platforms: .both, params: [("snapshot_id", "str+"), ("action", "enum(press|set_value|type|click|scroll|key|right_click|double_click|drag|select|insert_text)")], optional: [("element_id", "str+"), ("text", "str"), ("x", "num"), ("y", "num"), ("delta_y", "int"), ("to_x", "num"), ("to_y", "num"), ("key", "enum(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|return|escape|tab|space|delete|backspace|up|down|left|right|home|end|pageup|pagedown|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12)"), ("modifiers", "arr<enum(cmd|ctrl|alt|shift)>"), ("start", "uint"), ("length", "uint")], oneOf: []),
+        Op(name: "control.act", platforms: .both, params: [("snapshot_id", "str+"), ("action", "enum(press|set_value|type|click|scroll|key|right_click|double_click|drag|select|insert_text)")], optional: [("element_id", "str+"), ("text", "str"), ("x", "num"), ("y", "num"), ("delta_y", "int"), ("to_x", "num"), ("to_y", "num"), ("key", "enum(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|return|escape|tab|space|delete|backspace|up|down|left|right|home|end|pageup|pagedown|f1|f2|f3|f4|f5|f6|f7|f8|f9|f10|f11|f12)"), ("modifiers", "arr<enum(cmd|ctrl|alt|shift)>"), ("streaming", "bool"), ("start", "uint"), ("length", "uint")], oneOf: []),
         Op(name: "control.read", platforms: .both, params: [("snapshot_id", "str+"), ("element_id", "str+")], optional: [], oneOf: []),
         Op(name: "control.listen", platforms: .both, params: [("endpoint", "str+")], optional: [], oneOf: []),
         Op(name: "control.respond", platforms: .both, params: [("conn", "int+"), ("response", "obj")], optional: [], oneOf: []),
@@ -121,12 +121,11 @@ enum C12Ops {
         static let axWindowTreeMaxLines = 800
         static let axWindowTreeMaxScalars = 32000
         static let axWindowTreeValueScalars = 500
-        static let streamStartMaxFps = 5
+        static let streamStartMaxFps = 60
         static let streamStartMaxSide = 1280
-        static let streamStartQualityPercent = 70
-        static let streamStartGridWidth = 64
+        static let streamStartQualityPercent = 80
+        static let streamStartGridWidth = 128
         static let streamStartCellDelta = 8
-        static let streamStartMinChangePercent = 1
         static let streamStartStartMs = 5000
         static let controlObserveMaxLines = 800
         static let controlObserveMaxScalars = 24000

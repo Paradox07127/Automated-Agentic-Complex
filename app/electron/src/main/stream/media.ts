@@ -4,6 +4,10 @@ import { MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, type MediaReader, type Picture,
 import { ORIGIN, SCHEME } from '../../common/ui.ts';
 import { captureBounds } from '../platform/index.ts';
 
+export function cursorScreen() {
+  return captureBounds(screen, screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds);
+}
+
 export async function displays() {
   const screens = screen.getAllDisplays();
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });

@@ -17,6 +17,7 @@ export interface DesktopFrame {
 interface Ports {
   reader: MediaReader;
   displays(): Promise<SourceTile[]>;
+  cursorScreen(): Rect;
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   blacklist(): BlacklistRules;
   ownPids(): readonly number[];
@@ -27,7 +28,7 @@ interface Ports {
 }
 
 type Snapshot = Awaited<ReturnType<typeof snapshot>>;
-async function snapshot(p: Ports) {
+async function snapshot(p: Ports, retained: DesktopFrame['target'] = null) {
   const [list, signals] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),
     p.helper.request('attention.sample', { signals_only: true, include_media: false }),
@@ -53,7 +54,7 @@ async function snapshot(p: Ports) {
     if (gate.refusal || (!w.appId && !w.appName)) masks.push(w.bounds);
     else {
       visible.push(w.bounds);
-      if (focused) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
+      if (focused || (retained?.pid === w.pid && retained.windowId === w.windowId && p.panelFocused())) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
     }
   }
   return { masks, allowed: rules.mode === 'allow' ? visible : undefined, target, windows };
@@ -106,28 +107,38 @@ export class FrameHub {
       const tiles = await this.p.displays();
       if (!current()) return;
       if (!tiles.length) throw new Error('capture_failed');
-      const screens = tiles.map(s => s.bounds), bounds = extent(screens);
+      const bounds = extent(tiles.map(s => s.bounds));
       this.desktop = { tiles, fps, epoch };
       await this.sync();
-      let last = '', force = true;
+      let last = '', force = true, active = tiles[0];
       const tick = async () => {
         if (!current()) return;
         const start = Date.now();
-        const before = await snapshot(this.p);
+        if (!this.p.panelFocused()) {
+          const screen = this.p.cursorScreen();
+          active = tiles.find(t => t.bounds.x === screen.x && t.bounds.y === screen.y) ?? active;
+        }
+        const ordered = [active, ...tiles.filter(t => t !== active)];
+        const before = await snapshot(this.p, this.focus);
         if (!current()) return;
-        const key = JSON.stringify([before.target, before.masks, before.allowed]);
-        const picture = await this.p.reader.read({ tiles, crop: null, masks: before.masks, allowed: before.allowed,
+        const key = JSON.stringify([active.id, before.target, before.masks, before.allowed]);
+        if (last && key !== last) {
+          failed('view_changed');
+          force = true;
+          last = '';
+        }
+        const picture = await this.p.reader.read({ tiles: ordered, crop: null, masks: before.masks, allowed: before.allowed,
           side, generation: epoch, purpose: 'desktop', force: force || key !== last });
         if (!current()) return;
         if (picture) {
-          const after = await snapshot(this.p);
+          const after = await snapshot(this.p, this.focus);
           if (!current()) return;
-          if (sameProtection(before, after) && !this.p.paused()) {
-            const target = after.target ?? (this.p.panelFocused() ? this.focus : null);
-            this.focus = target && after.windows.some(w => w.pid === target.pid && w.windowId === target.windowId
-              && JSON.stringify(w.bounds) === JSON.stringify(target.bounds)) ? target : null;
+          const cursor = this.p.cursorScreen();
+          if (sameProtection(before, after) && !this.p.paused() && (this.p.panelFocused() ||
+              (active.bounds.x === cursor.x && active.bounds.y === cursor.y))) {
+            this.focus = after.target;
             last = key;
-            await send({ picture, screens, bounds, target: this.focus });
+            await send({ picture, screens: ordered.map(t => t.bounds), bounds, target: this.focus });
             force = false;
           } else {
             force = true;
@@ -135,8 +146,8 @@ export class FrameHub {
             failed('view_changed');
           }
         }
-        // Compare a small grid locally at up to 15 Hz. Do not queue frames behind an upload.
-        if (current()) timer = setTimeout(() => void tick().catch(error), Math.max(0, 67 - (Date.now() - start)));
+        // The source controls cadence. Never queue a second capture behind an upload.
+        if (current()) timer = setTimeout(() => void tick().catch(error), Math.max(0, Math.ceil(1000 / fps) - (Date.now() - start)));
       };
       await tick();
     };

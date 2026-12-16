@@ -22,6 +22,8 @@ export interface Picture {
   height: number;
   at: number;
   change: number;
+  /** Pixel boxes in tiles order, the display under the cursor first. */
+  views?: Rect[];
 }
 
 export interface MediaReader {
@@ -47,6 +49,30 @@ export function contains(a: Rect, b: Rect): boolean {
 export function project(b: Rect, area: Rect, width: number, height: number): Rect {
   const sx = width / area.width, sy = height / area.height;
   return { x: (b.x - area.x) * sx, y: (b.y - area.y) * sy, width: b.width * sx, height: b.height * sy };
+}
+
+/** Display coordinates stay native. A compact strip leaves the large view legible at dissimilar DPI. */
+export function desktopLayout(sizes: { width: number; height: number }[], side: number) {
+  const active = sizes[0], count = sizes.length - 1;
+  const rail = count ? Math.floor(side / 5) : 0;
+  const scale = Math.min(1, (side - rail) / active.width, side / active.height);
+  const main = { x: 0, y: 0, width: Math.max(1, Math.floor(active.width * scale)),
+    height: Math.max(1, Math.floor(active.height * scale)) };
+  const column = Math.min(rail, Math.max(1, Math.round(main.width / 4)));
+  const slot = count ? Math.floor(main.height / count) : 0;
+  if (count && !slot) throw new Error('capture_failed');
+  const views = [main, ...sizes.slice(1).map((s, i) => {
+    const ratio = Math.min(column / s.width, slot / s.height);
+    const w = Math.max(1, Math.floor(s.width * ratio)), h = Math.max(1, Math.floor(s.height * ratio));
+    return { x: main.width + Math.floor((column - w) / 2), y: slot * i + Math.floor((slot - h) / 2), width: w, height: h };
+  })];
+  return { width: main.width + column, height: main.height, views };
+}
+
+/** Map a native display rectangle to one tile, including a negative screen origin. Clip at the tile when painting. */
+export function withinView(rect: Rect, source: Rect, view: Rect): Rect {
+  const local = project(rect, source, view.width, view.height);
+  return { ...local, x: local.x + view.x, y: local.y + view.y };
 }
 
 export const MEDIA_REQUEST = 'collaboration:media';

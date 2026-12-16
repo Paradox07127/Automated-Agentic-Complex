@@ -211,18 +211,15 @@ export const SETTLE_MAX_MS = 1000;
 export const SETTLE_BUSY_MAX_MS = 5000;
 /** Before the second read of an app that did not answer AX in time: the Mac helper reads no AX of that app for 2 s after. */
 export const AX_RETRY_MS = 2200;
-/** An act is sent only once the user's keys, clicks and scrolls have been still this long. */
-export const USER_QUIET_MS = 800;
+/** Independent deadlines. A later move must never shorten the quiet time of a click. */
+export const USER_QUIET_MS = { move: 180, key: 600, click: 800 } as const;
 export const WAIT_SECONDS = 180;
 export const TEXT_BYTES = 4096;
 export const DRIVER = 'endfield-native-ax-v1';
 
-/** An act's effect: `confirmed` when the helper confirmed it (a value or selection read back), or when the settled read of
- *  the window is a non-empty diff against the snapshot acted on; else `unverifiable`. A whole tree (a truncated window) shows
- *  no change. */
-export function actEffect(helper: unknown, settled: Record<string, unknown> | null): 'confirmed' | 'unverifiable' {
-  if (helper === 'confirmed') return 'confirmed';
-  return settled?.mode === 'diff' && typeof settled.tree === 'string' && settled.tree !== '' ? 'confirmed' : 'unverifiable';
+/** A diff can be a blinking caret or a clock. Only a readback can confirm an effect. */
+export function actEffect(helper: unknown): 'confirmed' | 'unverifiable' {
+  return helper === 'confirmed' ? 'confirmed' : 'unverifiable';
 }
 
 /** `control.act`'s params for a checked `desktop_act`; throws the code a refusal before acting gives. */

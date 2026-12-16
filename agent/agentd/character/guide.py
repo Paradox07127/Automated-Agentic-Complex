@@ -153,7 +153,8 @@ class Guide:
         found = client.element_rect(snapshot_id, element_id) if client is not None else None
         return self._frame(found, text, snapshot_id, element_id) is not None
 
-    def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None, target=None):
+    def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None, target=None,
+             points=None, angles=None, duration=None, pressed=False, gesture=None):
         """Shows owner's mark key, a box, ring, arrow (from start) or label (text) at rect, in points of window_id with
         its top left as origin, apart from her places. With a target and no other place she can attend to the box. owner's
         mark of the same key goes first. It stays until unmark or the shell takes it down; closed(), if given, once the
@@ -161,11 +162,13 @@ class Guide:
         with self._lock:
             kept = [m for m in self._marks if m["owner"] is not owner or m["key"] != key]
             mark = {"n": next(self._ids), "owner": owner, "key": key, "kind": kind, "window_id": window_id,
-                    "rect": dict(rect), "text": text[:MAX_TEXT] if text else None, "start": start, "closed": closed}
+                    "rect": dict(rect), "text": text[:MAX_TEXT] if text else None, "start": start, "closed": closed,
+                    "points": points, "angles": angles, "duration": duration}
             self._marks = (kept + [mark])[-MARKS:]
             self._send()
             if target is not None and not self._places:
-                self._change({"window_id": window_id, "rect": dict(rect), "target": target}, mark["n"])
+                self._change({"window_id": window_id, "rect": dict(rect), "target": target,
+                              **({"gesture": gesture} if gesture else {}), **({"act": True} if pressed else {})}, mark["n"])
             else:
                 self._forget_removed_mark()
         self._tell()
@@ -452,7 +455,9 @@ class Guide:
         listed += [{"id": f"g{place['n']}-pointer", "kind": "pointer", "rect": dict(place["rect"]),
                     "window_id": place["window_id"], "draw_ms": DRAW_MS} for place in self._places if place["pointer"]]
         listed += [{"id": f"m{m['n']}", "kind": m["kind"], "rect": dict(m["rect"]), "window_id": m["window_id"],
-                    "draw_ms": DRAW_MS, **({"text": m["text"]} if m["text"] else {}),
+                    "draw_ms": m["duration"] or DRAW_MS, **({"text": m["text"]} if m["text"] else {}),
+                    **({"points": m["points"]} if m["points"] else {}),
+                    **({"angles": list(m["angles"])} if m["angles"] else {}),
                     **({"from": dict(m["start"])} if m["start"] else {})} for m in self._marks]
         style = self._style()
         self._publish("annotations", {"annotations": listed, **({"style": style} if style else {})})

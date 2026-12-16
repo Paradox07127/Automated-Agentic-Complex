@@ -287,7 +287,7 @@ void fit_side(UINT& width, UINT& height, UINT side) {
 
 namespace limits = c12_generated::limits;
 
-constexpr ULONGLONG kStreamPollMs = 50;  // how often the stream drains its pool and looks for its window
+constexpr ULONGLONG kStreamPollMs = 12;  // how often the stream drains its pool and looks for its window
 // The most JPEG bytes of a frame: its base64 leaves 64 KiB of max_line_bytes for the rest of the event.
 constexpr size_t kStreamMaxBytes = (c12_generated::max_line_bytes - 65536) / 4 * 3;
 
@@ -574,7 +574,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             }
             Grid grid = luma_grid(sized);
             double change = sent_any ? grid_change(grid, last_grid) : 1;
-            if (!sent_any || change * 100 >= static_cast<double>(limits::stream_start_min_change_percent)) {
+            if (!sent_any || change > 0) {
                 std::vector<BYTE> bytes;
                 UINT jpeg_width = 0, jpeg_height = 0;
                 bool downscaled = false;

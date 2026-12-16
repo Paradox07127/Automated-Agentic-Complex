@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "computer_use_off": "Enable computer control in Settings first",
+    "short_audio": "Recording too short. Please try again.",
+    "audio_backlog": "Slow connection. Recording stopped.",
+    "stale_review": "This approval has expired.",
+    "review": "Check the action and target",
+    "confirm": "Confirm",
+    "decline": "Cancel",
+    "interrupted": "Paused. Ask to continue.",
+    "micHint": "Hold to talk or click to start",
     "all": "Sharing all displays",
     "window": "Sharing front window",
     "ready": "Mic off until you start it",

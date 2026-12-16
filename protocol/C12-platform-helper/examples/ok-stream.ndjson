@@ -7,8 +7,8 @@
 {"v":1,"id":3,"op":"stream.start","params":{"pid":733,"window_id":702}}
 {"v":1,"id":3,"ok":true,"result":{"window_id":702,"capturer_pid":4242,"replaced":true}}
 {"v":1,"event":"stream.frame","seq":3,"data":{"seq":3,"window_id":702,"width":960,"height":1280,"bounds":{"x":0,"y":25,"width":900,"height":1200},"captured_at":1797325204.1,"change_ratio":1,"jpeg":"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==","downscaled":true}}
-{"v":1,"id":4,"op":"stream.start","params":{"pid":733,"window_id":702,"max_fps":6}}
-{"v":1,"id":4,"ok":false,"error":{"code":"bad_request","message":"max_fps must be above 0 and at most 5","retryable":false}}
+{"v":1,"id":4,"op":"stream.start","params":{"pid":733,"window_id":702,"max_fps":61}}
+{"v":1,"id":4,"ok":false,"error":{"code":"bad_request","message":"max_fps must be above 0 and at most 60","retryable":false}}
 {"v":1,"id":5,"op":"stream.start","params":{"pid":733,"window_id":999}}
 {"v":1,"id":5,"ok":false,"error":{"code":"window_gone","message":"window 999 is not a window of process 733","retryable":false}}
 {"v":1,"id":6,"op":"stream.stop","params":{}}

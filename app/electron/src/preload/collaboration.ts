@@ -2,9 +2,10 @@ import { ipcRenderer } from 'electron';
 import { PANEL_ACTION, PANEL_STATE } from '../common/capture.ts';
 
 export function installCollaboration() {
-  let notify = (_state: string) => {};
-  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>) => {
-    if (!labels) return notify(code);
+  type Review = { token: string; label: string };
+  let notify = (_state: string, _review?: Review) => {};
+  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: Review) => {
+    if (!labels) return notify(code, request);
     const get = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
     const form = get<HTMLFormElement>('form'), input = get<HTMLInputElement>('input'), select = get<HTMLSelectElement>('select');
     const mic = get<HTMLButtonElement>('#mic'), send = get<HTMLButtonElement>('#send');
@@ -42,56 +43,110 @@ export function installCollaboration() {
       node?.port.postMessage('flush');
       timeout = window.setTimeout(abort, 1000);
     };
-    notify = code => {
-      if (code !== 'sent' && code !== 'ready' && code !== 'acting') abort();
-      status(labels[code] ?? labels.failed);
+    const review = get('#review'), summary = get('#summary');
+    const approve = get<HTMLButtonElement>('#approve'), decline = get<HTMLButtonElement>('#decline');
+    approve.textContent = labels.confirm;
+    decline.textContent = labels.decline;
+    mic.title = labels.micHint;
+    let reviewToken = '';
+    const hideReview = () => {
+      reviewToken = '';
+      review.hidden = true;
+      form.hidden = false;
+    };
+    const decide = (phase: 'confirm' | 'decline') => {
+      if (!reviewToken) return;
+      action(phase, { token: reviewToken });
+      hideReview();
+      status(labels.acting);
+    };
+    approve.onclick = () => decide('confirm');
+    decline.onclick = () => decide('decline');
+    notify = (code, request) => {
+      if (code === 'review' && request?.token) {
+        if (recording) return;
+        reviewToken = request.token;
+        summary.textContent = request.label;
+        form.hidden = true;
+        review.hidden = false;
+      } else if (code !== 'sent') {
+        hideReview();
+        if (code !== 'ready' && code !== 'acting') abort();
+      }
+      if (!recording) status(labels[code] ?? labels.failed);
     };
     reset();
     notify('ready');
     end.onclick = () => { reset(); action('end'); };
     form.onsubmit = event => {
       event.preventDefault();
-      if (recording || !input.value.trim()) return;
-      action('text', { text: input.value.trim() });
+      if (recording || reviewToken || !input.value.trim()) return;
+      action('text', { text: input.value.trim(), request_id: crypto.randomUUID() });
       input.value = '';
       select.value = 'ask';
     };
     document.onkeydown = e => {
-      if (e.key === 'Escape') { if (recording) { abort(); notify('ready'); } else action('end'); }
+      if (e.key !== 'Escape') return;
+      if (reviewToken) decide('decline');
+      else if (recording) { abort(); notify('ready'); }
+      else action('end');
     };
-    mic.onclick = async () => {
-      if (recording) return finish();
-      mic.disabled = send.disabled = input.disabled = select.disabled = true;
+    const start = async () => {
+      if (reviewToken || recording) return;
+      // User intent revokes the previous reply before audio setup or a permission dialog can delay it.
+      recording = true;
+      action('begin');
+      send.disabled = input.disabled = select.disabled = true;
+      let opened: AudioContext | null = null;
       try {
-        const ac = ctx = new AudioContext({ sampleRate: 24000 });
+        const ac = opened = ctx = new AudioContext({ sampleRate: 24000 });
         await ac.resume();
         await ac.audioWorklet.addModule('/pcm.js');
+        if (ctx !== ac) return;
         const audio = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true }, video: false });
         if (ctx !== ac) { audio.getTracks().forEach(t => t.stop()); return; }
         stream = audio;
         node = new AudioWorkletNode(ac, 'live-pcm');
         node.port.onmessage = ({ data }: MessageEvent<Int16Array | null>) => {
-          if (!recording) return;
+          if (!recording || ctx !== ac) return;
           if (data === null) {
-            action('commit');
+            action('commit', { request_id: crypto.randomUUID() });
             reset();
             select.value = 'ask';
             return;
           }
           action('pcm', { pcm: btoa(String.fromCharCode(...new Uint8Array(data.buffer))) });
         };
-        recording = true;
-        action('begin');
         ac.createMediaStreamSource(audio).connect(node);
         node.connect(ac.destination);
-        audio.getTracks()[0].onended = abort;
+        audio.getTracks()[0].onended = () => { if (ctx === ac) abort(); };
         mic.textContent = labels.finish;
         mic.setAttribute('aria-pressed', 'true');
-        mic.disabled = false;
         status(labels.listening);
         timeout = window.setTimeout(() => { abort(); notify('ready'); }, 60000);
-      } catch { abort(); status(labels.micError); }
+      } catch {
+        if (ctx === opened) { abort(); status(labels.micError); }
+      }
     };
-    window.addEventListener('pagehide', reset, { once: true });
+    let held: { id: number; started: number; finish: boolean } | null = null;
+    const release = () => {
+      if (node) finish();
+      else { abort(); status(labels.ready); }
+    };
+    mic.onpointerdown = e => {
+      if (e.button !== 0 || held || flushing) return;
+      held = { id: e.pointerId, started: performance.now(), finish: recording };
+      mic.setPointerCapture(e.pointerId);
+      if (!recording) void start();
+    };
+    mic.onpointerup = e => {
+      if (!held || e.pointerId !== held.id) return;
+      if (held.finish || performance.now() - held.started >= 350) release();
+      held = null;
+    };
+    mic.onpointercancel = () => { held = null; abort(); status(labels.ready); };
+    // Keyboard activation has no pointer sequence.
+    mic.onclick = e => { if (e.detail === 0) recording ? release() : void start(); };
+    window.addEventListener('pagehide', abort, { once: true });
   });
 }

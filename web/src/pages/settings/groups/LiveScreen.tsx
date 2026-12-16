@@ -7,13 +7,15 @@ import { GameSeg } from '../../../ui/game';
 import { Btn, SRow } from '../../../ui';
 import { failure, liveKey, liveStart, liveState, liveStop, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
+import { labelOf } from '../registry';
 import { KeyEditor } from './ApiKey';
 
 const keyQuery = ['settings', 'live-key'] as const;
 
 export function LiveScreen() {
   const { t } = useTranslation('settingsGroups');
-  const { agentdOff, ro } = useSettings();
+  const { agentdOff, ro, native, model } = useSettings();
+  const selected = String(model.value('liveModel') ?? native?.rows.liveModel?.default ?? '');
   const client = useQueryClient();
   const running = usePlugins();
   const enabled = !agentdOff && running.screen_live;
@@ -25,6 +27,7 @@ export function LiveScreen() {
   const [writing, setWriting] = useState(false);
   const [testing, setTesting] = useState(false);
   const [tested, setTested] = useState(false);
+  useEffect(() => { setTested(false); }, [selected]);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'watching' | 'stopping' | 'waiting'>('idle');
   const [error, setError] = useState('');
   const generation = useRef(0);
@@ -132,7 +135,14 @@ export function LiveScreen() {
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
           offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />
-      <SRow data-keep-description id="live-test" indent title="GPT-Realtime-2.1"
+      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} desc={t('liveScreen.modelDesc')}
+        control={<GameSeg variant="setting" label={labelOf('liveModel')} value={selected}
+          options={native?.rows.liveModel?.options ?? []} disabled={active || ro || testing || writing || !enabled || !native}
+          onChange={async value => {
+            setWriting(true);
+            try { await model.set('liveModel', value); } finally { setWriting(false); }
+          }} />} />
+      <SRow data-keep-description id="live-test" indent title={t('liveScreen.connection')}
         desc={testing ? t('liveScreen.testing') : tested && !needsKey ? t('liveScreen.tested') : t('liveScreen.testDesc')}
         descTone={tested && !needsKey ? 'ok' : undefined}
         control={<Btn loading={testing} disabled={ro || needsKey || testing || writing || active}

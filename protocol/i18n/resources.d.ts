@@ -245,6 +245,15 @@ export interface Resources {
   };
   "appMain": {
     "collaboration": {
+      "computer_use_off": "请先在设置里开启电脑操作",
+      "short_audio": "录音太短，请再说一遍",
+      "audio_backlog": "网络较慢，录音已停止",
+      "stale_review": "这次确认已失效",
+      "review": "请核对操作及目标",
+      "confirm": "确认执行",
+      "decline": "取消",
+      "interrupted": "已暂停，你可以继续提问",
+      "micHint": "按住说话或点击开始",
       "all": "协作 │ 全部屏幕",
       "window": "协作 │ 前台窗口",
       "ready": "正在共享 │ 语音只在点击后发送",
@@ -7314,6 +7323,8 @@ export interface Resources {
   };
   "settingsGroups": {
     "liveScreen": {
+      "modelDesc": "Mini 用量费用较低，协作独立计费。",
+      "connection": "协作连接",
       "start": "开始协作",
       "stop": "结束协作",
       "idle": "开始后会把所有显示器的可见画面发给 OpenAI，按用量计费。",
@@ -8238,6 +8249,7 @@ export interface Resources {
   };
   "settingsItems": {
     "items": {
+      "live_provider": "协作模型",
       "launch_at_login": "登录后自动启动",
       "auto_update_check": "自动检查更新",
       "update_channel": "更新渠道",
@@ -8344,6 +8356,10 @@ export interface Resources {
       "render_extra_lights": "附加灯光"
     },
     "options": {
+      "live_provider": {
+        "gpt-realtime-2.1-mini": "2.1 Mini",
+        "gpt-realtime-2.1": "2.1"
+      },
       "stay_mode": {
         "stay": "原地停驻",
         "roam": "自由活动"

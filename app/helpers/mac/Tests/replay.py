@@ -188,7 +188,7 @@ def wanted_error(op, params, trusted, helper=None):
         return 'process_gone'
     if op == 'speech.fetch':
         return 'locale_unsupported'
-    if op == 'stream.start' and params.get('max_fps', 1) > 5:
+    if op == 'stream.start' and params.get('max_fps', 1) > 60:
         return 'bad_request'
     if op in ('capture.window', 'ocr.recognize', 'stream.start') and 'window_id' in params:
         return 'window_gone' if granted('screenRecording') else 'permission_denied'
@@ -663,7 +663,7 @@ def stream_checks(exe, checks):
     me = os.getpid()
     helper = Helper(exe)
     helper.request(win.HELLO)
-    for n, params in enumerate([{'pid': me}, {'pid': me, 'window_id': 1, 'max_fps': 6}, {'pid': me, 'window_id': 1, 'max_fps': 0},
+    for n, params in enumerate([{'pid': me}, {'pid': me, 'window_id': 1, 'max_fps': 61}, {'pid': me, 'window_id': 1, 'max_fps': 0},
                                 {'pid': me, 'window_id': 1, 'max_side': 1281}, {'pid': me, 'window_id': 1, 'quality': 0},
                                 {'pid': me, 'window_id': 1, 'quality': 1.5}, {'pid': me, 'window_id': 1, 'quality': 'high'}], start=2):
         got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'stream.start', 'params': params}) or {}

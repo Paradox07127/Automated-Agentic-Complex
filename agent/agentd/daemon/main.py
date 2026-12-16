@@ -677,7 +677,8 @@ def main(secret_store=None):
                              arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,
                              greeted=server.returning.welcomed_on)
     if awareness and light:
-        server.proactive = Proactive(attention, server.gate, server.feed.publish, server.start_line, server.busy,
+        server.proactive = Proactive(attention, server.gate, server.feed.publish, server.start_line,
+                                     lambda: server.live.active() or server.busy(),
                                      judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide"),
                                                  paths.proactive_judge_log(state_dir)), activity=server.activity, claim=server.claim_line,
                                      sessions=server.registry.snapshot,

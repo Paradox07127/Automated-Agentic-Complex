@@ -1,5 +1,6 @@
 {
   "items": {
+    "live_provider": "Collaboration model",
     "launch_at_login": "Open at Login",
     "auto_update_check": "Check for Updates Automatically",
     "update_channel": "Update Channel",
@@ -106,6 +107,10 @@
     "render_extra_lights": "Extra Lights"
   },
   "options": {
+    "live_provider": {
+      "gpt-realtime-2.1-mini": "2.1 Mini",
+      "gpt-realtime-2.1": "2.1"
+    },
     "stay_mode": {
       "stay": "Stay in Place",
       "roam": "Free Roam"

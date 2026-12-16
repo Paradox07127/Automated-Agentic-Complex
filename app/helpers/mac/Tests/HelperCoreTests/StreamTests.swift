@@ -133,8 +133,8 @@ final class StreamTests: XCTestCase {
 
     func testChangeRatioIsTheShareOfGridCellsThatMoved() throws {
         let grey = try XCTUnwrap(LumaGrid(try image { _, _ in 128 }))
-        XCTAssertEqual(grey.width, 64)
-        XCTAssertEqual(grey.height, 40)
+        XCTAssertEqual(grey.width, 128)
+        XCTAssertEqual(grey.height, 80)
         XCTAssertEqual(try XCTUnwrap(LumaGrid(try image { _, _ in 130 })).change(from: grey), 0)
         let half = try XCTUnwrap(LumaGrid(try image { x, _ in x < 320 ? 255 : 128 }))
         XCTAssertEqual(half.change(from: grey), 0.5, accuracy: 0.03)
@@ -150,6 +150,9 @@ final class StreamTests: XCTestCase {
         gate.sent(grey, at: 100)
         XCTAssertEqual(gate.decide(half, at: 100.4), .wait(101))
         XCTAssertEqual(gate.decide(grey, at: 101), .skip)
+        let caret = try XCTUnwrap(LumaGrid(try image { x, y in (100..<103).contains(x) && (60..<85).contains(y) ? 0 : 128 }))
+        guard case let .send(delta) = gate.decide(caret, at: 101) else { return XCTFail("missing a caret change") }
+        XCTAssertLessThan(delta, 0.01)
         guard case let .send(change) = gate.decide(half, at: 101) else { return XCTFail("a changed frame after its interval goes") }
         XCTAssertEqual(change, 0.5, accuracy: 0.03)
     }
@@ -264,7 +267,7 @@ final class StreamTests: XCTestCase {
         let capture = FakeCapture()
         let stream = stream(capture)
         XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        for params: [String: Any] in [["max_fps": 6], ["max_fps": 0], ["max_side": 1281], ["quality": 0], ["quality": 1.5]] {
+        for params: [String: Any] in [["max_fps": 61], ["max_fps": 0], ["max_side": 1281], ["quality": 0], ["quality": 1.5]] {
             XCTAssertEqual(code(stream.start(params.merging(["pid": 502, "window_id": 12]) { a, _ in a }, request)), "bad_request",
                            "\(params)")
         }

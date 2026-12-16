@@ -33,13 +33,13 @@ struct LumaGrid {
     func change(from before: LumaGrid) -> Double {
         guard before.width == width, before.height == height, !cells.isEmpty, cells.count == before.cells.count else { return 1 }
         let delta = C12Ops.Limits.streamStartCellDelta
-        let moved = zip(cells, before.cells).filter { abs(Int($0) - Int($1)) > delta }.count
+        var moved = 0
+        for i in cells.indices where abs(Int(cells[i]) - Int(before.cells[i])) > delta { moved += 1 }
         return Double(moved) / Double(cells.count)
     }
 }
 
-/// Which frames of a target go out: its first, then at most one per `interval`, each only when at least `minChange` of
-/// the grid moved from the last one sent.
+/// Emit the first picture, then at most one per interval. One changed cell can be a caret or checkbox.
 struct FrameGate {
     enum Decision: Equatable {
         case send(Double)  // with its change_ratio
@@ -48,19 +48,15 @@ struct FrameGate {
     }
 
     let interval: TimeInterval
-    let minChange: Double
     private(set) var last: (at: TimeInterval, grid: LumaGrid)?
 
-    init(interval: TimeInterval, minChange: Double = Double(C12Ops.Limits.streamStartMinChangePercent) / 100) {
-        self.interval = interval
-        self.minChange = minChange
-    }
+    init(interval: TimeInterval) { self.interval = interval }
 
     func decide(_ grid: LumaGrid, at now: TimeInterval) -> Decision {
         guard let last else { return .send(1) }
         if now - last.at < interval { return .wait(last.at + interval) }
         let change = grid.change(from: last.grid)
-        return change >= minChange ? .send(change) : .skip
+        return change > 0 ? .send(change) : .skip
     }
 
     mutating func sent(_ grid: LumaGrid, at now: TimeInterval) { last = (now, grid) }
@@ -375,14 +371,20 @@ final class ScreenStream: NSObject, StreamCapture, SCStreamOutput, SCStreamDeleg
         configuration.queueDepth = 3
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         let running = lock.withLock { () -> SCStream? in
-            self.frame = frame
             self.stopped = stopped
-            if stream != nil { since = mach_absolute_time() }
+            // Neither an in-flight surface from the old window nor a resize during the switch
+            // may be delivered through the new window's callback.
+            self.frame = stream == nil ? frame : nil
             return stream
         }
         if let running {
             try await running.updateConfiguration(configuration)
             try await running.updateContentFilter(filter)
+            lock.withLock {
+                guard stream === running else { return }
+                since = mach_absolute_time()
+                self.frame = frame
+            }
             return
         }
         let made = SCStream(filter: filter, configuration: configuration, delegate: self)
@@ -408,10 +410,10 @@ final class ScreenStream: NSObject, StreamCapture, SCStreamOutput, SCStreamDeleg
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let info = attachments.first, let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
         let (frame, since) = lock.withLock { (self.frame, self.since) }
-        if let shown = (info[.displayTime] as? NSNumber)?.uint64Value, shown < since { return }
+        guard let frame, since == 0 || ((info[.displayTime] as? NSNumber)?.uint64Value ?? 0) >= since else { return }
         var image: CGImage?
         guard VTCreateCGImageFromCVPixelBuffer(pixels, options: nil, imageOut: &image) == noErr, let image else { return }
-        frame?(image)
+        frame(image)
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {

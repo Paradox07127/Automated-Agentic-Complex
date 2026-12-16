@@ -205,7 +205,7 @@ Snapshots& snapshots() {
     return kept;
 }
 
-// One action at a time, at least kActionGap apart.
+// One action at a time. Streaming actions are paced by a fresh readback.
 std::mutex g_acting;
 std::atomic<int64_t> g_last_action{0};  // steady_clock nanoseconds; 0 before the first action
 
@@ -1235,7 +1235,7 @@ Outcome control_act(const json::Value& params) {
     // The wait comes before the checks, so that the action goes out on what they saw.
     int64_t last = g_last_action;
     int64_t wait = last ? last + std::chrono::nanoseconds(kActionGap).count() - steady_now() : 0;
-    if (wait > 0) std::this_thread::sleep_for(std::chrono::nanoseconds(wait));
+    if (wait > 0 && !win32::flag(params, "streaming")) std::this_thread::sleep_for(std::chrono::nanoseconds(wait));
     std::shared_ptr<Snapshot> snapshot = snapshots().find(params.get("snapshot_id")->s);
     if (!snapshot) return stale();
     if (!uia::available()) return failure("internal", "UI Automation could not start");

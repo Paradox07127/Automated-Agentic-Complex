@@ -306,6 +306,35 @@ function InkShape({ a, color, calm }: { a: PageAnnotation; color: string; calm: 
   return <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} />;
 }
 
+/** Sample an elliptical arc in the same top-left page coordinates as the path and pointer. */
+function penLine(a: PageAnnotation): Point[] {
+  const r = a.rect;
+  if (a.kind === 'arc' && a.angles) {
+    const [begin, end] = a.angles, c = center(r);
+    const steps = Math.max(8, Math.ceil(Math.abs(end - begin) / 4));
+    return Array.from({ length: steps + 1 }, (_, i) => {
+      const theta = (begin + (end - begin) * i / steps) * Math.PI / 180;
+      return { x: c.x + Math.cos(theta) * r.width / 2, y: c.y + Math.sin(theta) * r.height / 2 };
+    });
+  }
+  return a.points ?? [];
+}
+
+function Pen({ a, color, calm }: { a: PageAnnotation; color?: string; calm: boolean }) {
+  const line = penLine(a);
+  if (line.length < 2) return null;
+  const highlight = a.kind === 'highlight';
+  if (color && !highlight) {
+    const strokes = brush(line, nib(line, line.map((_, i) => inkWidth(a.rect) *
+      (0.6 + 0.4 * Math.sin(i * Math.PI / (line.length - 1))))), 1, seeded(a.id));
+    return <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} />;
+  }
+  const style = { '--draw-ms': `${a.drawMs}ms`, stroke: color ?? 'var(--annotate-line)',
+    strokeWidth: highlight ? 15 : a.kind === 'ink' ? 3.5 : 2, opacity: highlight ? 0.32 : 1 } as CSSProperties;
+  return <path className={calm ? styles.line : `${styles.line} ${styles.draw}`} style={style}
+    d={poly(line, false)} pathLength={1} />;
+}
+
 function Shape({ a, calm }: { a: PageAnnotation; calm: boolean }) {
   const r = a.rect, line = calm ? styles.line : `${styles.line} ${styles.draw}`;
   const timing = { '--draw-ms': `${a.drawMs}ms` } as CSSProperties;
@@ -343,12 +372,15 @@ function Label({ a, calm, ink }: { a: PageAnnotation; calm: boolean; ink?: strin
   // An ink loop lies wider round its control than a plain line: the label goes beside the loop.
   const room = ink !== undefined && (a.kind === 'box' || a.kind === 'ring') ? INK_PAD + inkWidth(a.rect) * 2 + 4 : 0;
   const r = { x: a.rect.x - room, y: a.rect.y - room, width: a.rect.width + 2 * room, height: a.rect.height + 2 * room };
-  const at = labelPosition(r, size.w, size.h);
+  const at = a.kind === 'hand' ? { left: clamp(r.x, 0, window.innerWidth - size.w), top: clamp(r.y, 0, window.innerHeight - size.h) }
+    : labelPosition(r, size.w, size.h);
   const style = { ...at, '--draw-ms': `${a.kind === 'label' ? 0 : a.drawMs}ms` } as CSSProperties;
-  const inked = ink !== undefined && a.kind === 'label';
+  const inked = ink !== undefined && (a.kind === 'label' || a.kind === 'hand');
   const under = useMemo(() => (inked ? inkUnderline(size.w, size.h, seeded(a.id)) : []), [inked, a.id, size.w, size.h]);
   const pill = (
-    <span ref={ref} className={calm ? styles.label : `${styles.label} ${styles.fade}`} style={style} data-kind={a.kind === 'label' ? 'label' : undefined}>
+    <span ref={ref} className={a.kind === 'hand' ? (calm ? styles.hand : `${styles.hand} ${styles.write}`) :
+      calm ? styles.label : `${styles.label} ${styles.fade}`} style={a.kind === 'hand' ? { ...style, color: ink } : style}
+      data-kind={a.kind === 'label' || a.kind === 'hand' ? a.kind : undefined}>
       {a.text}
     </span>
   );
@@ -397,7 +429,8 @@ export function AnnotateRoot() {
       <svg className={ink === undefined ? styles.layer : `${styles.layer} ${styles.ink}`} aria-hidden="true">
         {list.map((a) => (
           <g key={`${a.id}:${a.kind}`} data-kind={a.kind}>
-            {ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} />}
+            {a.points || a.angles ? <Pen a={a} color={ink} calm={calm} /> :
+              ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} />}
           </g>
         ))}
       </svg>

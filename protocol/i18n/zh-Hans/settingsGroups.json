@@ -1,5 +1,7 @@
 {
   "liveScreen": {
+    "modelDesc": "Mini 用量费用较低，协作独立计费。",
+    "connection": "协作连接",
     "start": "开始协作",
     "stop": "结束协作",
     "idle": "开始后会把所有显示器的可见画面发给 OpenAI，按用量计费。",

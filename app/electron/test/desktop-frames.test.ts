@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
-import { type RenderRequest, project } from '../src/common/capture.ts';
+import { type RenderRequest, project, desktopLayout, withinView } from '../src/common/capture.ts';
 import { FrameHub, type DesktopFrame } from '../src/main/stream/frames.ts';
 
 const left = { x: -1280, y: 100, width: 1280, height: 800 };
@@ -12,7 +12,7 @@ const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Sec
 
 function fixture(open?: (fps: number) => Promise<void>) {
   const requests: RenderRequest[] = [], tracks: string[][] = [];
-  const h = { locked: false, stopped: 0, windows: [foreground, privateWindow], onDraw: () => {} };
+  const h = { cursor: right, locked: false, stopped: 0, windows: [foreground, privateWindow], onDraw: () => {} };
   const hub = new FrameHub({
     reader: {
       async sources(ids, fps) { tracks.push(ids); await open?.(fps); },
@@ -23,6 +23,7 @@ function fixture(open?: (fps: number) => Promise<void>) {
       },
       dispose: () => h.stopped++,
     },
+    cursorScreen: () => h.cursor,
     displays: async () => [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     helper: { request: async op => ({ ok: true, result: op === 'windows.list' ? { windows: h.windows } :
       { secure_input: false, locked: h.locked } }) },
@@ -60,6 +61,29 @@ test('two displays, one shared source for pose and a native-scale window crop fo
     assert.equal(h.stopped, 1);
     await assert.rejects(hub.motionFrame('follow'));
   } finally { stop(); hub.stopMotion(); }
+});
+
+test('the large view follows the cursor and preserving a mask never changes the native coordinates', async () => {
+  const layout = desktopLayout([{ width: 3840, height: 2160 }, left], 2560);
+  assert.equal(layout.width, 2560);
+  const [large, small] = layout.views;
+  assert.deepEqual(large, { x: 0, y: 0, width: 2048, height: 1152 });
+  assert.deepEqual(withinView(left, left, small), small);
+  assert.deepEqual(withinView({ ...left, width: 320 }, left, small), { ...small, width: 128 });
+  const { hub, h, requests } = fixture();
+  const second = Promise.withResolvers<void>();
+  const events: string[] = [];
+  const stop = hub.share(30, 2560, async frame => {
+    events.push(String(frame.screens[0].x));
+    if (h.cursor === left) second.resolve();
+    h.cursor = left;
+  }, reason => events.push(reason));
+  try {
+    await second.promise;
+    assert.deepEqual(events, ['0', 'view_changed', '-1280']);
+    assert.deepEqual(requests.map(r => [r.tiles[0].id, r.force]), [['two', true], ['one', true]]);
+    assert.deepEqual(requests.at(-1)?.masks, [left]);
+  } finally { stop(); }
 });
 
 test('motion never samples a closed track during a display rate change', async () => {

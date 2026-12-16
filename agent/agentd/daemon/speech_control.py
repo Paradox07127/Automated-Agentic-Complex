@@ -51,6 +51,7 @@ class SpeechControlMixin:
                 self.spatial.motion_clause_end((clause["utterance_id"], clause["clause_id"]))
             self.spatial.motion({"kind": "voice", "on": self.speech.busy()})
             if state in ("started", "failed"):
+                self.live.reached(speech_id)
                 self.guide.reached(speech_id)  # heard, or its text, already shown, is all the user gets of it
             if state == "started":
                 self._played_turn = self.speech.turn_of(speech_id)
@@ -399,6 +400,7 @@ class SpeechControlMixin:
         if kind == "speech.first_audio":
             self._audible.append(speech_id)
         if kind == "speech.failed":  # nothing reached /speech, so the feed carries this speech's end
+            self.live.reached(speech_id)
             self.feed.publish("speech_failed", {"speech_id": speech_id, **attrs})
             self._speech_failed = {"speech_id": speech_id, "reason": attrs.get("reason"), "at": now}
             self._tts_last = {"result": attrs.get("reason"), "at": now}
