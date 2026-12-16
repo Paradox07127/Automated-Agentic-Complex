@@ -274,7 +274,7 @@ export interface RendererOptions {
   onStatus?: (state: ChildState) => void;
   onLoading?: (loading: Loading) => void;
   /** At each launch: the room package it runs (the scene project's id and the directory), or null without one; null also
-   *  when she is hidden or her character is text-only. */
+   *  when she is hidden, her character is text-only or the renderer fails, once after a room. */
   onRoom?: (room: { id: string; dir: string } | null) => void;
   /** Scales the backoff and the startup poll; tests shorten the backoff with it. */
   timeScale?: number;
@@ -311,6 +311,10 @@ export class RendererSupervisor {
   /** Set by stop: the shell is quitting, and nothing starts the renderer again. */
   private ended = false;
   private enabled = true;
+  /** Set by start: start-up has her launch place, so a show, restart or retry may launch her. */
+  private launchable = false;
+  /** The last onRoom report was a room, not null. */
+  private roomShown = false;
   private _loading: Loading = { kind: 'hidden' };
 
   constructor(options: RendererOptions) {
@@ -327,6 +331,7 @@ export class RendererSupervisor {
 
   /** At launch, beside agentd: the renderer reconnects to agentd by itself. */
   start(): void {
+    this.launchable = true;
     this.startAvatar();
   }
 
@@ -340,7 +345,7 @@ export class RendererSupervisor {
     if (this.ended || this.enabled === enabled) return;
     this.enabled = enabled;
     if (!enabled) {
-      this.options.onRoom?.(null);
+      this.noRoom();
       void this.halt('hidden');
       return;
     }
@@ -406,7 +411,15 @@ export class RendererSupervisor {
     else if (state.kind === 'backoff') {
       this.setLoading({ kind: 'recovering', character: this.options.character(), seconds: state.seconds, ...causeOf(state) });
     } else if (state.kind === 'failed') this.setLoading({ kind: 'failed', message: state.reason, ...causeOf(state) });
+    if (state.kind === 'failed' || state.kind === 'backoff') this.noRoom();
     this.options.onStatus?.(state);
+  }
+
+  /** Tells agentd no room is active, unless the last report already said so. */
+  private noRoom(): void {
+    if (!this.roomShown) return;
+    this.roomShown = false;
+    this.options.onRoom?.(null);
   }
 
   private after(secs: number, fn: () => void): void {
@@ -423,13 +436,13 @@ export class RendererSupervisor {
   }
 
   private startAvatar(): void {
-    if (this.ended || !this.enabled || this.stopping || this.child) return;
+    if (this.ended || !this.launchable || !this.enabled || this.stopping || this.child) return;
     const failure = rendererPreflight(this.config);
     if (failure !== null) return this.setState(failure);
     const character = this.options.character();
     // A text-only character, or none, has nothing to show; stopped hides the loading panel without an error.
     if (character === '' || this.config.characters.find((c) => c.id === character)?.renderEnabled === false) {
-      this.options.onRoom?.(null);
+      this.noRoom();
       return this.setState({ kind: 'stopped' });
     }
     const link = this.options.link;
@@ -518,7 +531,9 @@ export class RendererSupervisor {
     let logStart = 0;
     const began = performance.now();
     const env = rendererEnvironment(args, this.config.supportDir, process.env, studio);
-    this.options.onRoom?.(studio && env.AAC_ROOM_PACKAGE !== undefined ? { id: studio.id, dir: env.AAC_ROOM_PACKAGE } : null);
+    const room = studio && env.AAC_ROOM_PACKAGE !== undefined ? { id: studio.id, dir: env.AAC_ROOM_PACKAGE } : null;
+    this.roomShown = room !== null;
+    this.options.onRoom?.(room);
     const child = spawnWithLog(avatarLog, (fd, size) => {
       logStart = size;
       return spawn(executable, args, { windowsHide: true, env, stdio: ['ignore', fd, fd] });

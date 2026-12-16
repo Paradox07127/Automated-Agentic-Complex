@@ -393,6 +393,23 @@ test('after stop, the shell\'s quit, neither a restart nor agentd coming up laun
   }
 });
 
+test('before start-up launches the renderer, showing her, a restart or agentd coming up launches nothing', async () => {
+  const { dir, launches, renderer } = fakeRenderer('early-avatar-');
+  try {
+    renderer.setEnabled(false);
+    renderer.setEnabled(true);
+    await renderer.restart();
+    renderer.startIfStopped();
+    await new Promise((r) => setTimeout(r, 500));
+    assert.deepEqual([renderer.state.kind, lines(launches).length], ['stopped', 0]);
+    renderer.start();
+    assert.ok(await until(10, () => lines(launches).length === 1), JSON.stringify(renderer.state));
+  } finally {
+    await renderer.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a log whose mode cannot be set fails the renderer launch without keeping its descriptor open',
   { skip: process.platform !== 'darwin' && 'chflags uappnd is macOS only' }, async () => {
     const { dir, support, renderer } = fakeRenderer('fd-avatar-'), log = join(support, 'logs', 'avatar.log');

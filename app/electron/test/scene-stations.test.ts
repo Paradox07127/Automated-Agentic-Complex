@@ -115,6 +115,55 @@ test('hiding her or switching to a text-only character tells agentd no room is a
   }
 });
 
+/** A RendererSupervisor in the room `inn` running `body` as its renderer; `rooms` records each onRoom call. */
+function roomRenderer(body: string, startupTimeScale?: number) {
+  const { dir, support } = roomProject();
+  const script = join(dir, 'avatar.mjs'), configPath = join(dir, 'config.json');
+  writeFileSync(script, body);
+  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }],
+    avatar_executable: process.execPath, agentd_dir: dir, python: process.execPath, agentd_port: 1, support_dir: support,
+    agentd_state_dir: join(dir, 'state') }));
+  const r = recorder(), reports = sceneReporter({ post: r.post, log: r.logLine }), rooms: unknown[] = [];
+  const settings = { plugins: { scene_studio: true }, scene_mode: 'box', scene_id: 'studio:inn' };
+  const renderer = new RendererSupervisor({ config: loadConfig(configPath), settings: () => settings, state: () => ({}),
+    character: () => 'aster', link: null, captureDir: join(dir, 'captures'), prefix: [script], startupTimeScale,
+    onRoom: (launched) => { rooms.push(launched); reports.launched(launched); } });
+  return { dir, r, reports, rooms, renderer };
+}
+
+test('a renderer that exits failed tells agentd no room once; hiding her after it tells nothing more', async () => {
+  const { dir, r, reports, rooms, renderer } = roomRenderer('setTimeout(() => process.exit(78), 300);\n');
+  try {
+    renderer.start();
+    assert.ok(await until(10, () => rooms.length === 1), JSON.stringify(renderer.state));
+    reports.connected();
+    assert.ok(await until(10, () => renderer.state.kind === 'failed'), JSON.stringify(renderer.state));
+    assert.deepEqual(rooms.slice(1), [null]);
+    assert.deepEqual(r.posted.at(-1), ['/scene/active', { scene: null }]);
+    renderer.setEnabled(false);
+    assert.ok(await until(10, () => renderer.state.kind === 'stopped'), JSON.stringify(renderer.state));
+    assert.deepEqual(rooms.slice(1), [null]);
+  } finally {
+    await renderer.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a renderer past its startup deadline tells agentd no room once', async () => {
+  const { dir, rooms, renderer } = roomRenderer('setInterval(() => {}, 1000);\n', 0.01);
+  try {
+    renderer.start();
+    assert.ok(await until(10, () => rooms.length >= 2), JSON.stringify(renderer.state));
+    assert.deepEqual(rooms[1], null);
+    // Its kill then exits into the backoff without a second report.
+    assert.ok(await until(10, () => renderer.state.kind === 'backoff'), JSON.stringify(renderer.state));
+    assert.deepEqual(rooms.slice(1), [null]);
+  } finally {
+    await renderer.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a run without a room reports nothing', () => {
   const r = recorder(), reports = sceneReporter({ post: r.post, log: r.logLine });
   reports.launched(null);
