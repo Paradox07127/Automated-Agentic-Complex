@@ -12,7 +12,8 @@ const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Sec
 
 function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => typeof target | null) {
   const requests: RenderRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [];
-  const h = { cursor: right, locked: false, stopped: 0, windows: [foreground, privateWindow], drawing: 0, onDraw: () => {} };
+  const h = { cursor: right, locked: false, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
+    avatar: null as DesktopFrame['target'], onDraw: () => {} };
   const hub = new FrameHub({
     reader: {
       async sources(ids, fps, owner) { tracks.push(ids); owners.push(owner); await open?.(fps); },
@@ -28,7 +29,8 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
     displays: async () => [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     helper: { request: async op => ({ ok: true, result: op === 'windows.list' ? { windows: h.windows } :
       { secure_input: false, locked: h.locked } }) },
-    ownPids: () => [process.pid], drawing: () => h.drawing, panelBounds, panelFocused: () => false, paused: () => false,
+    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, panelBounds,
+    panelFocused: () => false, paused: () => false,
     blacklist: () => parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }),
     front: () => ({ front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample),
   });
@@ -86,6 +88,27 @@ test('a brush does not obscure the entire desktop, a moving bubble drops its fra
     assert.deepEqual(events, ['published-2', 'view_changed']);
     assert.deepEqual(requests[1].masks, [panel, bubble.bounds, left], 'the system list omitted the protected panel');
     assert.equal(requests[1].force, true);
+  } finally { stop(); }
+});
+
+test('only the linked player surface uses the figure mask, a different host window stays fully hidden', async () => {
+  const { h, hub, requests } = fixture();
+  const figure = { x: 1347, y: 544, width: 231, height: 355 };
+  h.windows.unshift({ ...foreground, pid: 271, window_id: 120, bounds: right },
+    { ...foreground, pid: 271, window_id: 121, bounds: target });
+  h.avatar = { pid: 271, windowId: 120, bounds: figure };
+  const next = Promise.withResolvers<void>();
+  const stop = hub.share(60, 2560, async () => {
+    if (requests.length > 1) next.resolve();
+    h.avatar = null;
+  }, next.reject);
+  try {
+    await next.promise;
+    const [mask, other, privateMask] = requests[0].masks;
+    assert.ok(mask.x <= figure.x && mask.y <= figure.y && mask.x + mask.width >= figure.x + figure.width
+      && mask.y + mask.height >= figure.y + figure.height && mask.x > target.x + target.width);
+    assert.deepEqual([other, privateMask], [target, left]);
+    assert.deepEqual(requests[1].masks, [right, target, left]);
   } finally { stop(); }
 });
 

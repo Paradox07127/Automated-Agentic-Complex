@@ -225,6 +225,7 @@ class Connection {
   placement: C3Message | null = null;
   stats: Stats | null = null;
   frame: Box | null = null;
+  windowNumber: number | null = null;
   capsules: Capsule[] = [];
   /** `capsules` are in global points rather than window points. */
   capsulesGlobal = false;
@@ -365,6 +366,7 @@ export class HostLink {
   get lastPlacement(): C3Message | null { return this.conn?.hello != null ? this.conn.placement : null; }
   /** Her window's last `window_frame` in global points; null without one. */
   get avatarFrame(): Box | null { return this.conn?.hello != null ? this.conn.frame : null; }
+  get avatarWindowNumber(): number | null { return this.conn?.hello != null ? this.conn.windowNumber : null; }
   /** Her hit capsules' bounding box in global points; null without capsules. */
   get avatarBodyBox(): Box | null { return this.conn?.hello != null ? capsulesGlobalBox(this.conn) : null; }
   /** What this link lists in its hello: COMPANION_CAPABILITIES, then each of these only with what it needs, a receiver of
@@ -570,6 +572,8 @@ export class HostLink {
         const [x, y, w, h] = [f?.x, f?.y, f?.w, f?.h];
         if (typeof x !== 'number' || typeof y !== 'number' || typeof w !== 'number' || typeof h !== 'number') return;
         c.frame = { x, y, w, h };
+        const id = m.window_number;
+        c.windowNumber = typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
         break;
       }
       case 'hit_capsules':

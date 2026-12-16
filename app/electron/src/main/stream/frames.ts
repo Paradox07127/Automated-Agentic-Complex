@@ -25,6 +25,7 @@ interface Ports {
   /** The shell's dedicated text-free drawing canvas. No other overlay qualifies. */
   drawing?(): number | null;
   panelBounds?(): Rect | null;
+  avatar?(): DesktopFrame['target'];
   paused(): boolean;
   front(): AttentionSample | null;
   // The panel may briefly take focus while the user types their request.
@@ -51,15 +52,28 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null): Prom
     || !Array.isArray(list.result.windows)) throw new Error('paused');
   const listed = decodeWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
-  const drawing = p.drawing?.();
-  const windows = listed.filter(w => w.pid !== process.pid || w.windowId !== drawing);
+  const drawing = p.drawing?.(), surface = p.avatar?.(), own = p.ownPids();
+  const avatar = surface && own.includes(surface.pid) && surface.bounds.width > 0 && surface.bounds.height > 0 &&
+    Object.values(surface.bounds).every(Number.isFinite) &&
+    listed.some(w => w.pid === surface.pid && w.windowId === surface.windowId && overlaps(w.bounds, surface.bounds))
+    ? surface : null;
+  // The renderer owns a transparent viewport as large as its display. Use the figure's visual extent only
+  // when the connected renderer confirms this exact window. Other windows from that process stay masked.
+  const windows = listed.filter(w => (w.pid !== process.pid || w.windowId !== drawing)
+    && (!avatar || w.pid !== avatar.pid || w.windowId !== avatar.windowId));
   const front = sample.front;
   const tab = front?.bundleId && mayBePrivate(front.bundleId)
     ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }))
     : { host: null, incognito: false };
-  const rules = p.blacklist(), own = p.ownPids(), masks: Rect[] = [], blocked: Rect[] = [], visible: Rect[] = [];
+  const rules = p.blacklist(), masks: Rect[] = [], blocked: Rect[] = [], visible: Rect[] = [];
   const panel = p.panelBounds?.();
   if (panel) masks.push(panel);
+  if (avatar) {
+    // Quantize outwards so that subpixel changes in her pose do not force an upload on every refresh.
+    const b = avatar.bounds, cell = 32;
+    const x = Math.floor(b.x / cell) * cell, y = Math.floor(b.y / cell) * cell;
+    masks.push({ x, y, width: Math.ceil((b.x + b.width) / cell) * cell - x, height: Math.ceil((b.y + b.height) / cell) * cell - y });
+  }
   let target: DesktopFrame['target'] = null;
   for (const w of windows) {
     const focused = w.windowId === front?.windowId && w.pid === front.pid;

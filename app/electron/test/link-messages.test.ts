@@ -516,8 +516,9 @@ test('cursor: hit leaves out the above and pass-through rects of setHitExclusion
 test('avatarBodyBox: her capsules\' box in global points, from window ones through window_frame; never the window without them', async () => {
   await withLink({}, async (link) => {
     const a = await attach(link, { pid: 99, capabilities: [] });
-    a.send(FRAME);
+    a.send({ ...FRAME, window_number: 721 });
     assert.ok(await until(1, () => link.avatarFrame !== null));
+    assert.equal(link.avatarWindowNumber, 721);
     assert.equal(link.avatarBodyBox, null);
     a.send({ type: 'hit_capsules', space: 'window', capsules: [{ a: [150, 100], b: [150, 300], r: 40 }] });
     assert.ok(await until(1, () => link.avatarBodyBox?.y === 1060), JSON.stringify(link.avatarBodyBox));

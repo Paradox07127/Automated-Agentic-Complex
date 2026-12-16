@@ -902,11 +902,21 @@ store?.subscribe((e) => context?.feed(e));
 const collaboration = agentdClient && new CollaborationPanel(PRELOAD, agentdClient, macAddon);
 const media = new ScreenReader(PRELOAD);
 let motionSources = new Set<string>();
+const collaborationPids = () => [process.pid, helper?.pid, renderer?.pid].filter((pid): pid is number => pid !== undefined);
 const frames = helper && sharedBlacklist && new FrameHub({
   reader: media, displays, cursorScreen, helper, blacklist: () => sharedBlacklist.rules(),
   drawing: () => annotationOverlay?.drawingWindow ?? null,
   panelBounds: () => collaboration?.bounds() ?? null,
-  ownPids: () => helper.pid === undefined ? [process.pid] : [process.pid, helper.pid],
+  avatar: () => {
+    const pid = renderer?.pid, windowId = hostLink?.avatarWindowNumber;
+    if (!pid || !windowId) return null;
+    const s = placer?.anchorSample(), visual = c3Rect(s?.visual ?? s?.body ?? null), body = hostLink?.avatarBodyBox;
+    const box = visual ?? (body && { x: body.x, y: body.y, width: body.w, height: body.h });
+    if (!box) return null;
+    const y = helperYFor()(box.y, box.height, screen.getPrimaryDisplay().bounds.height);
+    return { pid, windowId, bounds: { ...box, y } };
+  },
+  ownPids: collaborationPids,
   paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration?.focused() ?? false,
 });
@@ -926,7 +936,7 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
   },
   enabled: () => supervisor?.plugins.screen_live ?? false,
   blacklist: () => sharedBlacklist.rules(),
-  ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
+  ownPids: collaborationPids,
   paused: () => !attention.reading,
   now: Date.now,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
@@ -941,7 +951,7 @@ const control = config && helper && sharedBlacklist ? shellControl({
   argv: process.argv, helper, blacklist: sharedBlacklist, supportDir: config.supportDir, configPath,
   saved: (path) => loadConfig(path),
   sharedCrop: target => frames?.control(target) ?? Promise.resolve(null),
-  ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
+  ownPids: collaborationPids,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
   onState: (state) => {
     desktop?.source.setComputerUse(state);
