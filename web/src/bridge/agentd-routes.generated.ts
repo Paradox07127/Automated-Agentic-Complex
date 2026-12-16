@@ -1214,7 +1214,7 @@ export interface PluginsStateResponse {
       running: boolean;
       state: string;
       requires_unmet: unknown[];
-      account: { ready: boolean; error: unknown } | null;
+      account: { ready: boolean; error: unknown; source: string } | null;
       services: {  };
     };
     external_access: {

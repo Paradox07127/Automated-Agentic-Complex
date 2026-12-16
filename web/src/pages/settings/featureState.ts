@@ -18,7 +18,7 @@ export interface AgentdPlugin {
   /** The `requires` items none of whose `a|b` parts runs. */
   requires_unmet: string[];
   /** The kernel's readiness, for a plug-in that spends model quota. */
-  account: { ready: boolean; error: string | null; source?: 'screen_live' } | null;
+  account: { ready: boolean; error: string | null; source?: 'screen_live' | 'kernel' } | null;
   services: Record<string, { state: string; reason: string | null }>;
 }
 

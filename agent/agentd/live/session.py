@@ -424,7 +424,7 @@ class LiveSessions:
             return
         desktop = Desktop(self._controller(), frame, current, read_only=True)
         try:
-            desktop.open()
+            desktop.acquire()
             anchor = edit_anchor(desktop.view)
             with self._lock:
                 if current():

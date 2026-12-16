@@ -437,7 +437,7 @@ class Desktop:
         self.view = None
         self.entered = False
 
-    def open(self):
+    def acquire(self):
         if not self.target["pid"] or self.controller is None or self.controller.busy():
             raise Refused("unavailable")
         self._session = self.controller.tools.session(self.key)

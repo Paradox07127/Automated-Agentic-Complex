@@ -12,7 +12,7 @@
     "coding_sessions": {"running": false, "state": "off", "requires_unmet": [], "account": null, "services": {}},
     "personal_agent": {"running": false, "state": "off", "requires_unmet": [], "account": {"ready": true, "error": null}, "services": {}},
     "harness_bridge": {"running": false, "state": "off", "requires_unmet": [], "account": {"ready": true, "error": null}, "services": {}},
-    "computer_use": {"running": false, "state": "off", "requires_unmet": [], "account": {"ready": true, "error": null}, "services": {}},
+    "computer_use": {"running": false, "state": "off", "requires_unmet": [], "account": {"ready": true, "error": null, "source": "kernel"}, "services": {}},
     "external_access": {"running": false, "state": "off", "requires_unmet": [], "account": {"ready": true, "error": null}, "services": {}},
     "motion_generation": {"running": true, "state": "missing_service", "requires_unmet": [], "account": null,
                           "services": {"motion": {"state": "unavailable", "reason": "no_service"}}},

@@ -72,11 +72,14 @@ def plugin(server, entry):
     unmet = [item for item in entry["requires"] if not any(plugins.on(part) for part in item.split("|"))]
     if entry["id"] == "screen_live":
         kernel = _live_account(server) if running else None
-    elif entry["id"] == "computer_use" and running and plugins.on("screen_live"):
+    elif entry["id"] == "computer_use":
         # Either enabled caller can provide the model. Live control never borrows a chat subscription.
-        kernel = account(server) if plugins.on("light_ai") or plugins.on("harness_bridge") else None
-        if not kernel or not kernel["ready"]:
+        live = running and plugins.on("screen_live")
+        kernel = account(server) if not live or plugins.on("light_ai") or plugins.on("harness_bridge") else None
+        if live and (not kernel or not kernel["ready"]):
             kernel = {**_live_account(server), "source": "screen_live"}
+        else:
+            kernel = {**kernel, "source": "kernel"}
     else:
         kernel = account(server) if entry["cost"] in ACCOUNT_COSTS else None
     services = {name: service(server, name) for name in entry["required_services"]}

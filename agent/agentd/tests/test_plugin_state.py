@@ -84,10 +84,11 @@ class PluginStateTest(unittest.TestCase):
             status = collect(server(character_agent=None, live_key=NS(read=lambda: "live-only")))["plugins"]
             missing = collect(server(live_key=None))["plugins"]["computer_use"]
         self.assertEqual(status["computer_use"]["state"], "usable")
-        self.assertEqual(missing["account"]["error"], "missing_api_key")
+        self.assertEqual(missing["account"], {"source": "screen_live", "ready": False, "error": "missing_api_key"})
         self.assertFalse(status["personal_agent"]["running"])
         with running("light_ai", "screen_live", "computer_use"):
-            self.assertEqual(collect(server(live_key=None))["plugins"]["computer_use"]["state"], "usable")
+            control = collect(server(live_key=None))["plugins"]["computer_use"]
+            self.assertEqual((control["state"], control["account"]["source"]), ("usable", "kernel"))
 
     def test_a_missing_account(self):
         with running("light_ai", "harness_bridge"):

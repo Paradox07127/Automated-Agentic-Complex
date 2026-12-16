@@ -1102,8 +1102,8 @@ def window_checks(exe, checks, trusted):
         checks.expect(result.get('selected_text') == 'ress', 'the select is the field\'s selected text', f'answer {shape(got)!r:.200}')
         got = ask('control.act', {'snapshot_id': result.get('snapshot_id', 'none'), 'action': 'insert_text', 'text': 'lay'})
         result, after = observe()
-        checks.expect(got.get('result') == {'effect': 'unverifiable'} and line(result, 'AXTextField').endswith('Value: played'),
-                      'control.act insert_text replaces the focused field\'s selection', f'answer {got!r:.200}, then {shape(after)!r:.200}')
+        checks.expect(got.get('result') == {'effect': 'confirmed'} and line(result, 'AXTextField').endswith('Value: played'),
+                      'control.act insert_text confirms the exact replacement in the focused field', f'answer {got!r:.200}, then {shape(after)!r:.200}')
         snapshot = result.get('snapshot_id', 'none')
         field = find(result, 'AXTextField')
         result, got = observe(include_text=False)

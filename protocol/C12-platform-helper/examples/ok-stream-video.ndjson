@@ -1,0 +1,7 @@
+{"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"electron","client_version":"0.1.0"}}
+{"v":1,"id":1,"ok":true,"result":{"protocol":1,"platform":"macos","helper_version":"0.1.0","os_version":"macOS 26.1","arch":"arm64","pid":4242,"ops":["hello","cancel","shutdown","windows.list","capture.window","stream.start","stream.stop"],"events":["stream.frame","stream.video","stream.ended"]}}
+{"v":1,"id":2,"op":"stream.start","params":{"pid":512,"window_id":640,"max_fps":30,"video":true}}
+{"v":1,"id":2,"ok":true,"result":{"window_id":640,"capturer_pid":4242,"replaced":false}}
+{"v":1,"event":"stream.video","seq":1,"data":{"seq":1,"window_id":640,"width":16,"height":16,"bounds":{"x":40,"y":20,"width":16,"height":16},"captured_at":1797325200.25,"change_ratio":1,"avc":"AAAAAWdCwArZHsBEAAADAAQAAAMA8DxImSAAAAABaMuDyyAAAAFliIQJ8mKAAKFu"}}
+{"v":1,"id":3,"op":"stream.stop","params":{}}
+{"v":1,"id":3,"ok":true,"result":{"stopped":true}}

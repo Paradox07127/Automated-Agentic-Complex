@@ -276,7 +276,7 @@ class LiveWireTest(unittest.TestCase):
         def open_editor(lease):
             lease.view = {"target": lease.target, "tree": "", "elements": []}
 
-        with patch("live.turn.Desktop.open", open_editor), patch("live.turn.Desktop.perform") as task:
+        with patch("live.turn.Desktop.acquire", open_editor), patch("live.turn.Desktop.perform") as task:
             self.request("begin", "act")
             self.request("pcm", "act", pcm=base64.b64encode(bytes(9600)).decode())
             update = self.receive("session.update")["session"]

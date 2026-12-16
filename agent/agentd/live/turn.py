@@ -158,7 +158,7 @@ class Turn:
         self._approve(label, editable)
         self.desktop.close()
         self.desktop = Desktop(self.owner._controller(), frame, self.current)
-        self.desktop.open()
+        self.desktop.acquire()
         after = self.desktop.view
         if before["target"] != after["target"] or before["tree"] != after["tree"] or not same_edit(before, after) or \
                 resolve(command, frame, after, self.goal) != action:
@@ -237,7 +237,7 @@ class Turn:
         previous = draft_field(self.desktop.view)
         left = Desktop(self.owner._controller(), source, self.current, read_only=True)
         try:
-            left.open()
+            left.acquire()
             title = window_title(left.view)
             if not title or len(title) > 120 or any(c in title for c in ("\n", "\r", "…", "\x00")):
                 raise Refused("source")
@@ -506,7 +506,7 @@ class Turn:
     def _prepare(self, optional=False):
         self.desktop = Desktop(self.owner._controller(), self.frame, self.current, read_only=optional)
         try:
-            self.desktop.open()
+            self.desktop.acquire()
             self._initial = self.desktop.view
         except Refused:
             self.desktop.close()
