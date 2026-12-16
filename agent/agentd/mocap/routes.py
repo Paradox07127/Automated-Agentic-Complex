@@ -63,7 +63,7 @@ def _live_frame(h, svc):
             dt=dt,
         )
     except ServiceError as error:
-        status = 409 if error.reason == "no_service" else 502
+        status = 409 if error.reason in ("no_service", "stream_ended") else 502
         h.json(status, {"error": error.reason})
         return
     h.json(200, res)

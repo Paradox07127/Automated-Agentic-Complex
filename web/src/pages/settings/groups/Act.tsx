@@ -17,6 +17,7 @@ import { ScopeList } from '../ScopeList';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { useComponents } from './Components';
+import { LiveScreen } from './LiveScreen';
 import { HookRows } from './Hooks';
 import { LIGHT, OTHERS } from './Kernel';
 import { ServiceCards, useServices } from './ServicesData';
@@ -214,7 +215,7 @@ function SenseBands() {
         />
       </Band>
 
-      {shown(pluginKey('screen_live')) && <Band plugin="screen_live" />}
+      {shown(pluginKey('screen_live')) && <Band plugin="screen_live"><LiveScreen /></Band>}
 
       <Band plugin="coding_sessions" fold={t('see.sessionsFold')} also="agent_sessions">
         <HookRows />

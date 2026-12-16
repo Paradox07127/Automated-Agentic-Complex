@@ -884,7 +884,7 @@ export const SETTINGS = [
   {
     "key": "live_provider",
     "kind": "text",
-    "default": "",
+    "default": "gpt-realtime-2.1",
     "restart": "none"
   }
 ] as const;

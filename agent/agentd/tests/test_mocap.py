@@ -202,6 +202,19 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertEqual(scode, 200, sraw)
             self.assertEqual(json.loads(sraw), {"ok": True, "pose": {"active": False}})
 
+    def test_stopping_during_inference_discards_the_late_pose(self):
+        service = self.server.mocap
+
+        def analyze(*args, **kwargs):
+            service.stop_live(stream_id=kwargs["stream_id"])
+            return {}
+
+        with patch.dict(plugins.resolved, motion_capture=True), patch.object(service.client, "analyze_frame", analyze), \
+                patch.object(service.client, "reset_stream"):
+            code, raw = _req(self.server, "POST", "/mocap/live/frame", {
+                "jpeg_b64": base64.b64encode(b"image").decode(), "stream_id": "screen-1"})
+        self.assertEqual((code, json.loads(raw)), (409, {"error": "stream_ended"}))
+
 
 class MocapHealthTests(unittest.TestCase):
     def test_a_service_without_weights_is_not_ready_and_says_why(self):

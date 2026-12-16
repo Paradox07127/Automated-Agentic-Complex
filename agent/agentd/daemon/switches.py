@@ -169,6 +169,7 @@ class SwitchesMixin:
         self._meetings = self._spans(self._meetings, until if on else None)
         self.gate.meeting_manual = on
         if on:  # as a pause: her places go and no look waits on the shell
+            self.live.stop()
             self.guide.clear("meeting")
             if self.capture is not None:
                 self.capture.withdraw("meeting")
@@ -182,6 +183,7 @@ class SwitchesMixin:
         self._pauses = self._spans(self._pauses, until)
         self.paused_until = until
         if until is not None and self.clock() < until:  # as hiding her: her places go and no look waits on the shell
+            self.live.stop()
             self.guide.clear("paused")
             if self.capture is not None:
                 self.capture.withdraw("paused")

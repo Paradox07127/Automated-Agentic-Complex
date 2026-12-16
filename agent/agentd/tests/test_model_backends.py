@@ -74,6 +74,16 @@ class ModelsTest(unittest.TestCase):
     def config(self, provider="openai", **values):
         return self.settings.save({"provider": provider, "model": "test-model", "api_key": "secret-key", **values})
 
+    def test_realtime_reuses_only_an_official_openai_key_without_changing_the_main_provider(self):
+        self.config("compatible", api_key="other")
+        self.assertFalse(self.settings.realtime_key())
+        self.settings.save({"provider": "openai", "api_key": "one-key"})
+        self.assertEqual(self.settings.realtime_key(), "one-key")
+        self.assertEqual(self.settings.connection()[0], "compatible")
+        self.assertNotIn("one-key", str(self.settings.public()))
+        self.config("openai", base_url="https://example.org/v1")
+        self.assertFalse(self.settings.realtime_key())
+
     def test_a_moved_llm_endpoint_clears_only_the_compatible_key(self):
         from daemon.main import clear_moved_credentials
         tunnel = {"url": "http://127.0.0.1:11434/v1", "ssh_host": "gpu"}

@@ -54,6 +54,7 @@ class Guide:
         self._settled = False  # the turn ended: LINGER runs from its end, its last cue played or the last place shown
         self._timer = None
         self._listeners = []
+        self._pointed_mark = None
         self._target, self._changes = None, 0  # the pointed place on_change tells, and how often it changed
         self._told = 0  # the change the listeners were last told
         self._telling = threading.Lock()  # one teller at a time, so no older place is told after a newer one
@@ -150,9 +151,9 @@ class Guide:
         found = client.element_rect(snapshot_id, element_id) if client is not None else None
         return self._frame(found, text, snapshot_id, element_id) is not None
 
-    def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None):
+    def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None, target=None):
         """Shows owner's mark key, a box, ring, arrow (from start) or label (text) at rect, in points of window_id with
-        its top left as origin, apart from her places: no pointer goes to it and on_change hears nothing of it. owner's
+        its top left as origin, apart from her places. With a target and no other place she can attend to the box. owner's
         mark of the same key goes first. It stays until unmark or the shell takes it down; closed(), if given, once the
         user closed it."""
         with self._lock:
@@ -161,6 +162,15 @@ class Guide:
                     "rect": dict(rect), "text": text[:MAX_TEXT] if text else None, "start": start, "closed": closed}
             self._marks = (kept + [mark])[-MARKS:]
             self._send()
+            if target is not None and not self._places:
+                self._change({"window_id": window_id, "rect": dict(rect), "target": target}, mark["n"])
+            else:
+                self._forget_removed_mark()
+        self._tell()
+
+    def _forget_removed_mark(self):
+        if self._pointed_mark is not None and not any(m["n"] == self._pointed_mark for m in self._marks):
+            self._change(None)
 
     def unmark(self, owner, key=None):
         """owner's mark key goes, or with key None each of owner's; False when none was up."""
@@ -170,6 +180,8 @@ class Guide:
                 return False
             self._marks = kept
             self._send()
+            self._forget_removed_mark()
+        self._tell()
         return True
 
     def attend(self, present):
@@ -376,7 +388,9 @@ class Guide:
             mark = next((m for m in self._marks if annotation_id == f"m{m['n']}"), None)
             if mark is not None:
                 self._marks.remove(mark)
+                self._forget_removed_mark()
         if mark is not None:
+            self._tell()
             LOG.info("guide mark gone: %s", reason)
             if reason == "user" and mark["closed"] is not None:
                 mark["closed"]()
@@ -437,8 +451,9 @@ class Guide:
         style = self._style()
         self._publish("annotations", {"annotations": listed, **({"style": style} if style else {})})
 
-    def _change(self, target):
+    def _change(self, target, mark=None):
         """Under _lock: the pointed place is target from now on; _tell, once _lock is let go, tells it."""
+        self._pointed_mark = mark
         self._target, self._changes = target, self._changes + 1
 
     def _tell(self):

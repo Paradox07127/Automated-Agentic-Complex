@@ -5,7 +5,7 @@ import queue
 import sys
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401
@@ -29,6 +29,12 @@ class ScriptedSession:
     def frame(self, seq, jpeg, width, height, window_id, captured_at):
         if not self.closed.is_set():
             self.frames.append(seq)
+
+    def interrupt(self):
+        pass
+
+    def invalidate(self):
+        self.frames.clear()
 
     def text(self, text):
         if not self.closed.is_set():
@@ -119,41 +125,108 @@ class LiveSessionTest(unittest.TestCase):
         """The annotations of the last `annotations` event."""
         return [data for event, data in self.events if event == "annotations"][-1]["annotations"]
 
-    def test_a_frame_goes_on_at_most_once_a_second_and_not_when_the_window_did_not_change(self):
+    def test_source_sampled_frames_are_not_throttled_again_at_arrival(self):
         self.assertIsNone(self.frame(1))
-        self.assertEqual(self.frame(2), "rate")
-        self.later(0.9)
-        self.assertEqual(self.frame(3), "rate")
-        self.later(0.1)
-        self.assertEqual(self.frame(4, change=0.001), "unchanged")
-        self.assertIsNone(self.frame(5, window_id=8, change=0.0))  # another window is news whatever its change
-        self.later()
-        self.assertIsNone(self.frame(6, window_id=8))
-        self.assertEqual(self.session.frames, [1, 5, 6])
+        self.later(.94)
+        self.assertIsNone(self.frame(2))
+        self.assertIsNone(self.frame(3, change=.0005))
+        self.assertEqual(self.frame(1), "out_of_order")
+        self.assertEqual(self.session.frames, [1, 2, 3])
+
+    def test_only_the_latest_frame_can_point_even_in_the_same_window(self):
+        self.frame(1)
+        self.frame(2)
+        self.session.emit(Mark("old", "box", {"x": 4, "y": 5, "width": 10, "height": 10}, 1))
+        self.assertFalse(any(name == "annotations" for name, _ in self.events))
+        self.live.invalidate()
+        self.session.emit(Say("late", True, 2))
+        self.assertFalse(self.lines())
+
+    def test_a_point_spot_reaches_the_director_until_it_is_dismissed(self):
+        places = []
+        self.guide.on_change(places.append)
+        self.frame(1)
+        self.session.emit(Mark("target", "box", {"x": 4, "y": 5, "width": 10, "height": 10}, 1))
+        self.assertEqual(places[-1]["rect"], {"x": 8, "y": 10, "width": 20, "height": 20})
+        self.assertEqual(places[-1]["target"]["bounds"], BOUNDS)
+        self.guide.gone(self.shown()[0]["id"], "user")
+        self.assertIsNone(places[-1])
+
+    def test_user_command_pins_the_observed_window_and_switching_revokes_the_task(self):
+        controller = MagicMock()
+        controller.busy.return_value = False
+        self.live._controller = lambda: controller
+        started, unblock = threading.Event(), threading.Event()
+
+        def act(args, run_id, current):
+            started.set()
+            unblock.wait(3)
+            return {"code": "completed"}
+
+        controller.live_desktop.side_effect = act
+        with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
+            self.live.text("帮我操作：保存")
+        self.live.frame(2, b"jpeg", 640, 400, 7, BOUNDS, 1.0, .5, pid=42)
+        self.session.emit(Say("帮我操作：保存", True, 2))
+        controller.live_desktop.assert_not_called()
+        with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
+            self.live.text("帮我操作：保存", {"pid": 97})
+        with patch("live.desktop.plugins.on", return_value=True):
+            try:
+                self.live.text("帮我操作：保存")
+                self.assertTrue(started.wait(2))
+                args, run_id, current = controller.live_desktop.call_args.args
+                self.assertEqual(args, {"mode": "act", "goal": "保存", "target": {"pid": 42, "window_id": 7}})
+                self.assertTrue(current())
+                self.frame(3, window_id=9)
+                self.assertFalse(current())
+                controller.tools.desktop.release.assert_called_once_with(run_id, "user_spoke")
+            finally:
+                unblock.set()
+        self.assertFalse(self.session.texts)
+
+    def test_stop_during_open_cannot_start_a_session_later(self):
+        self.live.stop()
+        entered, release = threading.Event(), threading.Event()
+
+        def connect(config):
+            entered.set()
+            release.wait(3)
+            return self.open(config)
+
+        with patch.dict(provider.PROVIDERS, {"scripted": connect}):
+            thread = threading.Thread(target=self.live.start)
+            thread.start()
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertTrue(self.live.stop())
+            finally:
+                release.set()
+                thread.join(4)
+        self.assertFalse(self.live.state()["on"])
+        self.assertTrue(self.opened[-1].closed.is_set())
 
     def test_frames_are_dropped_and_not_wanted_while_the_screen_is_paused(self):
         self.paused = True
         self.assertEqual(self.frame(1), "paused")
-        self.assertEqual(self.live.state(), {"on": True, "wanted": False, "reason": "paused", "ended": None,
-                                             "frame_side": 1280})
+        state = self.live.state()
+        self.assertTrue(state.pop("session_id"))
+        self.assertEqual(state, {"on": True, "wanted": False, "reason": "paused", "ended": None,
+                                             "frame_side": 1280, "receiving": False})
         self.later()
         self.paused = False
         self.assertIsNone(self.frame(2))
         self.assertEqual(self.session.frames, [2])
 
-    def test_the_next_frame_waits_until_her_reply_is_said_and_heard(self):
+    def test_screen_updates_while_speaking_and_playing(self):
         self.frame(1)
         self.session.emit(Say("这个按钮是保存。", False, 1))
-        self.later(5)
-        self.assertEqual(self.frame(2), "held")  # the reply is still coming
+        self.assertIsNone(self.frame(2))
         self.relay.playing = True
         self.session.emit(Say("", True, 1))
-        self.assertEqual(self.frame(3), "held")  # its voice still plays
-        self.assertEqual(self.live.state()["reason"], "held")
-        self.relay.playing = False
+        self.assertIsNone(self.frame(3))
         self.assertTrue(self.live.state()["wanted"])
-        self.assertIsNone(self.frame(4))
-        self.assertEqual(self.session.frames, [1, 4])
+        self.assertEqual(self.session.frames, [1, 2, 3])
 
     def test_a_reply_and_mark_made_on_the_window_left_are_dropped(self):
         self.frame(1, window_id=7)

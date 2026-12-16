@@ -1,0 +1,124 @@
+"""A real local WebSocket peer. No credentials, actual screen, or external request."""
+import base64
+import json
+from pathlib import Path
+import queue
+import sys
+import threading
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import support
+from live import provider, realtime
+from live.session import LiveSessions
+from character.guide import Guide
+from websockets.sync.server import serve
+
+
+class LiveWireTest(unittest.TestCase):
+    def setUp(self):
+        self.inbox = queue.Queue()
+        self.events = []
+        self.socket = None
+        self.live = LiveSessions(Guide(self.emit), self.emit, lambda: True, lambda: False,
+                                 lambda: provider.REALTIME, lambda: "zh-Hans", lambda: None,
+                                 api_key=lambda: "offline_test", character=lambda: "Aster")
+        server = serve(self.peer, "127.0.0.1", 0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 3)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(self.live.stop)
+        url = f"ws://127.0.0.1:{server.socket.getsockname()[1]}/"
+        url_patch = patch.object(realtime, "URL", url)
+        url_patch.start()
+        self.addCleanup(url_patch.stop)
+
+    def emit(self, name, event):
+        self.events.append((name, event))
+
+    def peer(self, sock):
+        self.socket = sock
+        self.reply("session.created")
+        for raw in sock:
+            event = json.loads(raw)
+            self.inbox.put(event)
+            if event["type"] == "session.update":
+                self.reply("session.updated")
+
+    def reply(self, kind, **fields):
+        self.socket.send(json.dumps({"type": kind, **fields}))
+
+    def receive(self, kind):
+        msg = self.inbox.get(timeout=3)
+        self.assertEqual(msg["type"], kind)
+        return msg
+
+    def begin(self):
+        self.assertEqual(self.live.start()[0], 200)
+        session = self.receive("session.update")["session"]
+        self.assertIn("Aster", session["instructions"])
+        self.assertEqual(session["output_modalities"], ["text"])
+        self.assertEqual(self.socket.request.headers["Authorization"], "Bearer offline_test")
+
+    def frame(self, seq):
+        self.assertTrue(self.live.frame(seq, b"image" + bytes([seq]), 640, 360, 17,
+            dict(x=0, y=20, width=1280, height=720), 1.0, .5)[1]["taken"])
+
+    def ack(self, seq):
+        item = self.receive("conversation.item.create")["item"]
+        image = item["content"][0]
+        self.assertEqual(image["type"], "input_image")
+        self.assertEqual(base64.b64decode(image["image_url"].split(",")[1]), b"image" + bytes([seq]))
+        self.reply("conversation.item.done", item={"id": item["id"]})
+        return item["id"]
+
+    def response(self, ref, ident):
+        request = self.receive("response.create")["response"]
+        self.assertEqual(request["input"][0]["id"], ref)
+        self.reply("response.created", response={"id": ident, "metadata": request["metadata"]})
+        return request["input"][-1]["content"][0]["text"]
+
+    def test_frames_continue_during_text_then_ground_a_box_on_the_last_picture(self):
+        self.begin()
+        self.frame(1)
+        self.response(self.ack(1), "first")
+        self.reply("response.output_text.delta", response_id="first", delta="看到了")
+        self.assertTrue(support.wait_for(lambda: any(n == "line" for n, _ in self.events)))
+        self.frame(2)
+        self.frame(3)
+        # The writer may already have started 2; acknowledge it if so.
+        item = self.receive("conversation.item.create")["item"]
+        self.reply("conversation.item.done", item={"id": item["id"]})
+        if base64.b64decode(item["content"][0]["image_url"].split(",")[1]) == b"image\x02":
+            latest = self.ack(3)
+            self.receive("conversation.item.delete")
+        else:
+            latest = item["id"]
+        self.live.text("加粗在哪")
+        self.assertEqual(self.receive("response.cancel")["response_id"], "first")
+        self.receive("conversation.item.delete")
+        self.assertIn("加粗在哪", self.response(latest, "second"))
+        self.reply("response.output_text.delta", response_id="first", delta="obsolete")
+        point = {"x": 19, "y": 40, "width": 24, "height": 18, "text": "在这里。"}
+        self.reply("response.done", response={"id": "second", "status": "completed", "output": [
+            {"type": "function_call", "name": "point", "arguments": json.dumps(point)}]})
+        self.assertTrue(support.wait_for(lambda: any(e.get("text_delta") == "在这里。" for _, e in self.events)))
+        self.assertNotIn("obsolete", [e.get("text_delta") for _, e in self.events])
+        mark = next(e["annotations"][0] for n, e in self.events if n == "annotations" and e["annotations"])
+        self.assertEqual(mark["rect"], dict(x=38, y=80, width=48, height=36))
+        self.live.invalidate()
+        self.assertFalse(self.live.state()["receiving"])
+        self.assertEqual(self.events[-1][1]["annotations"], [])
+
+    def test_no_key_never_opens_a_socket(self):
+        self.live._api_key = lambda: ""
+        self.assertEqual(self.live.start(), (409, {"error": "missing_api_key"}))
+        self.assertIsNone(self.socket)
+
+    def test_remote_error_does_not_pass_back_payload(self):
+        self.begin()
+        self.reply("error", error={"code": "rate_limit_exceeded", "message": "private data"})
+        self.assertTrue(support.wait_for(lambda: self.live.state()["ended"] == "rate_limit"))
+        self.assertNotIn("private data", str(self.events))

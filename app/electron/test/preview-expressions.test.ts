@@ -463,4 +463,7 @@ test('a frame agentd answers after mocap.stopLive does not reach her; the next s
   const next = await run('mocap.pushFrame', [{ imageBase64: 'AAAA', streamId: 'live-1' }]);
   assert.equal(next.value.delivered, true);
   assert.deepEqual(sentPoses, [{ active: false }, pose]);
+  await run('mocap.startLive', [{ streamId: 'live-2' }]);
+  await run('mocap.stopLive', [{ streamId: 'live-1' }]);
+  assert.deepEqual(sentPoses, [{ active: false }, pose]);
 });

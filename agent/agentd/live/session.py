@@ -1,23 +1,21 @@
-"""The one live session at a time: pictures of the user's front window go to its model, at most one a second, none
-while the screen intake is paused and none while she still answers the last one; what the model says and marks goes
-out through the Reactor. A frame goes to the model only, never to disk or an observation store."""
+"""One foreground session. The helper samples, the provider coalesces and the reactor presents."""
 from collections import OrderedDict
 import logging
+import secrets
 import threading
 import time
 
-from live.provider import Config, Ended, ProviderError, Say, Unmark, open_session
+from live.desktop import DesktopStep, command
+from live.provider import REALTIME, Config, Ended, ProviderError, Say, Unmark, open_session
 from live.reactor import Reactor
 
 LOG = logging.getLogger(__name__)
 PLUGIN = "screen_live"
-MIN_INTERVAL = 1.0  # seconds between frames sent on: live models take one a second at most
-CHANGE_MIN = 0.01  # share of its pixels a frame of the window last sent must have changed to be sent on
 MAX_SECONDS = 30 * 60  # a session ends this long after it started
 IDLE_SECONDS = 2 * 60  # a session ends once no frame went on and its model gave nothing this long
 FRAME_SIDE = 1280  # long side, in pixels, of the frames the shell sends at most
 FRAMES_KEPT = 64  # frames of the current window a reply or mark may still be made on
-PROMPT = ("You watch the user's front window with them, one picture at a time, at most one a second. Speak only when "
+PROMPT = ("You watch the user's front window with them, including changes during your reply. Speak only when "
           "something on it is worth saying, in one or two short sentences, in the language {language}. To show the "
           "user a place, mark it on the latest picture, in that picture's pixels.")
 
@@ -25,10 +23,19 @@ PROMPT = ("You watch the user's front window with them, one picture at a time, a
 class _Live:
     def __init__(self, session, reactor, now):
         self.session, self.reactor = session, reactor
+        self.session_id = secrets.token_hex(12)
+        self.high_water = -1
         self.started = self.active = now  # active: when the last frame went on or the model last gave something
         self.last = None  # (seq, window_id, clock time) of the last frame sent on
         self.frames = OrderedDict()  # seq -> {"window_id", "width", "height", "bounds"} of the current window's
         self.done = threading.Event()
+        self.revision = 0
+        self.step = None
+
+    def cancel_step(self):
+        step, self.step = self.step, None
+        if step is not None:
+            step.cancel()
 
 
 class LiveSessions:
@@ -36,80 +43,157 @@ class LiveSessions:
     paused() -> whether the screen intake is off (screen_paused). provider() -> the live_provider setting. language() ->
     the language she speaks. voice() -> the relay to voice a reply on, None to show it only."""
 
-    def __init__(self, guide, publish, enabled, paused, provider, language, voice, clock=time.monotonic):
+    def __init__(self, guide, publish, enabled, paused, provider, language, voice, clock=time.monotonic, api_key=lambda: "", character=lambda: "", controller=lambda: None):
         self.enabled = enabled
+        self._api_key, self._character = api_key, character
+        self._controller = controller
+        self._opening = None
         self._guide, self._publish, self._paused = guide, publish, paused
         self._provider, self._language, self._voice, self._clock = provider, language, voice, clock
         self._lock = threading.Lock()
-        self._starting = threading.Lock()  # one start opens a session at a time
         self._live = None
         self._ended = None  # why the last session ended
 
     def start(self):
         """(status, body): opens a session on the live_provider setting's model; one already on is kept."""
-        with self._starting:
-            with self._lock:
-                if self._live is not None:
-                    return 200, self._state()
+        with self._lock:
+            if self._live is not None:
+                return 200, self._state()
+            if self._opening is not None:
+                return 409, {"error": "starting"}
+            self._opening = ticket = object()
+        try:
             language = self._language()
+            name = self._provider()
+            key = self._api_key() if name == REALTIME else ""
+            prompt = PROMPT.format(language=language)
+            character = self._character()
+            if character:
+                prompt += f" You are the user's desktop companion {character}."
             try:
-                session = open_session(self._provider(), Config(PROMPT.format(language=language), FRAME_SIDE, language))
+                session = open_session(name, Config(prompt, FRAME_SIDE, language, key))
             except ProviderError as error:
                 LOG.info("live session not opened: %s", error.code)
-                return (409 if error.code == "no_model" else 502), {"error": error.code}
+                return (409 if error.code in ("no_model", "missing_api_key") else 502), {"error": error.code}
             live = _Live(session, Reactor(self._voice, self._guide, self._publish, language, self._clock,
                                           session.dismissed), self._clock())
             with self._lock:
+                if self._opening is not ticket:
+                    session.close()
+                    return 409, {"error": "stopped"}
                 self._live, self._ended = live, None
+                self._opening = None
                 state = self._state()
                 self._publish("live", state)
             threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
             threading.Thread(target=self._watch, args=(live,), name="live-watch", daemon=True).start()
+        finally:
+            with self._lock:
+                if self._opening is ticket:
+                    self._opening = None
         LOG.info("live session on")
         return 200, state
 
     def stop(self):
         """Ends the session on, cutting what she still says of it; False when none was on."""
         with self._lock:
+            if self._opening is not None:
+                self._opening = None
+                return True
             live = self._live
         return live is not None and self._end(live, "stopped", cut=True)
 
-    def frame(self, seq, jpeg, width, height, window_id, bounds, captured_at, change_ratio):
+    def invalidate(self, session_id=None, seq=None):
+        """Drop the old view immediately, including while waiting for the next permitted frame."""
+        with self._lock:
+            live = self._live
+            if live is None or session_id is not None and live.session_id != session_id:
+                return False
+            if seq is not None:
+                if seq <= live.high_water:
+                    return False
+                live.high_water = seq
+            live.frames.clear()
+            live.cancel_step()
+            live.reactor.close(True)
+            live.session.invalidate()
+            return True
+
+    def frame(self, seq, jpeg, width, height, window_id, bounds, captured_at, change_ratio, pid=None, session_id=None):
         """(status, body): a picture of the user's front window, sent on to the model or dropped, and why.
         bounds: the window's {"x", "y", "width", "height"} in points; change_ratio: the share of its pixels that changed
         since the last frame the shell took of it."""
         with self._lock:
             live = self._live
-            if live is None:
+            if live is None or session_id is not None and live.session_id != session_id:
                 return 409, {"error": "no_session"}
-            reason = self._refused(live, seq, window_id, change_ratio)
+            reason = self._refused(live, seq)
             if reason is not None:
                 return 200, {"taken": False, "reason": reason}
             now = self._clock()
-            if live.last is not None and live.last[1] != window_id:
-                live.frames.clear()  # what the model makes of the window left is stale from here
-            live.frames[seq] = {"window_id": window_id, "width": width, "height": height, "bounds": dict(bounds)}
+            live.high_water = seq
+            if live.last is not None and live.last[1] != (pid, window_id):
+                live.cancel_step()
+                live.frames.clear()
+                live.reactor.close(True)
+            else:
+                live.reactor.unmark_all()
+            live.frames[seq] = {"pid": pid, "window_id": window_id, "width": width, "height": height, "bounds": dict(bounds)}
             while len(live.frames) > FRAMES_KEPT:
                 live.frames.popitem(last=False)
-            live.last, live.active = (seq, window_id, now), now
+            live.last, live.active = (seq, (pid, window_id), now), now
             live.session.frame(seq, jpeg, width, height, window_id, captured_at)
         return 200, {"taken": True, "reason": None}
 
-    def text(self, text):
+    def text(self, text, window=None, egress=None):
         """What the user said goes to the session on; False when none is on."""
         with self._lock:
             live = self._live
-            if live is None:
+            if live is None or self._paused() or not self.enabled():
                 return False
+            if egress:
+                text = egress.user_text(text)
             live.active = self._clock()
-            live.session.text(text)
+            live.cancel_step()
+            live.reactor.interrupt()
+            task = command(text)
+            if task is None:
+                live.revision += 1
+                live.session.text(text)
+                return True
+            frame = live.frames.get(live.last[0]) if live.last else None
+            if not frame or not frame["pid"] or (window and any(window.get(k, frame[k]) != frame[k]
+                                                                for k in ("pid", "window_id"))):
+                raise ProviderError("no_live_window")
+            target = {k: frame[k] for k in ("pid", "window_id")}
+            step = live.step = DesktopStep(self._controller(), target, *task)
+            live.revision += 1
+            live.session.interrupt()
+        threading.Thread(target=self._desktop, args=(live, step), name="live-desktop", daemon=True).start()
         return True
+
+    def _desktop(self, live, step):
+        try:
+            result = step.run()
+        except Exception:
+            LOG.warning("live desktop task failed")
+            result = "unavailable"
+        with self._lock:
+            if self._live is not live or live.step is not step or step.cancelled.is_set():
+                return
+            live.step = None
+            if self._paused() or not self.enabled():
+                return
+            live.revision += 1
+            live.session.text("Describe the outcome of the user's desktop request. Local status: " + result +
+                              ". Do not claim success without visible evidence. If the status is computer_use_off, "
+                              "explain that Computer use needs to be enabled. Goal: " + step.args["goal"])
 
     def state(self):
         """{"on", "wanted": whether the shell should take a frame now, "reason" it should not, "ended": why the last
         session ended while none is on, "frame_side"}."""
         with self._lock:
-            return self._state()
+            return {**self._state(), "receiving": self._live is not None and bool(self._live.frames)}
 
     def expire(self):
         """Ends the session on once it ran MAX_SECONDS or gave and took nothing for IDLE_SECONDS: the seconds until
@@ -127,27 +211,21 @@ class LiveSessions:
         self._end(live, reason, cut=True)
         return None
 
-    def _refused(self, live, seq, window_id, change_ratio):
+    def _refused(self, live, seq):
         """Under _lock: why a frame is not sent on, None when it is."""
-        last = live.last
-        if self._paused():
+        if self._paused() or not self.enabled():
             return "paused"
-        if last is not None and seq <= last[0]:
+        if seq <= live.high_water:
             return "out_of_order"
-        if live.reactor.busy():
-            return "held"
-        if last is not None and self._clock() - last[2] < MIN_INTERVAL:
-            return "rate"
-        if last is not None and window_id == last[1] and change_ratio < CHANGE_MIN:
-            return "unchanged"
         return None
 
     def _state(self):
         live = self._live
         if live is None:
             return {"on": False, "wanted": False, "reason": "no_session", "ended": self._ended, "frame_side": FRAME_SIDE}
-        reason = "paused" if self._paused() else "held" if live.reactor.busy() else None
-        return {"on": True, "wanted": reason is None, "reason": reason, "ended": None, "frame_side": FRAME_SIDE}
+        reason = "paused" if self._paused() else None
+        return {"on": True, "wanted": reason is None, "reason": reason, "ended": None, "frame_side": FRAME_SIDE,
+                "session_id": live.session_id}
 
     def _read(self, live):
         """The session's events, carried out until it ends."""
@@ -165,7 +243,7 @@ class LiveSessions:
         except Exception:
             LOG.exception("live session events failed")
             reason = "provider_error"
-        self._end(live, reason, cut=False)
+        self._end(live, reason, cut=reason != "expired")
 
     def _react(self, live, event):
         """Under _lock: a Say or Mark made on a frame of a window the user left since is dropped."""
@@ -173,15 +251,12 @@ class LiveSessions:
             live.reactor.unmark(event.id)
             return
         frame = live.frames.get(event.seq)
-        if frame is None:
-            LOG.info("live %s dropped: made on frame %d, stale", type(event).__name__, event.seq)
-            if isinstance(event, Say):
-                live.reactor.end()
-        elif isinstance(event, Say):
-            live.reactor.say(event)
-        elif self._paused():
-            LOG.info("live Mark dropped: screen paused")
-        else:
+        if self._paused() or not self.enabled() or event.revision != live.revision:
+            return
+        if isinstance(event, Say):
+            if frame is not None:
+                live.reactor.say(event)
+        elif frame is not None and event.seq == live.last[0]:
             live.reactor.mark(event, frame)
 
     def _watch(self, live):
@@ -197,6 +272,7 @@ class LiveSessions:
                 return False
             self._live, self._ended = None, reason
             live.done.set()
+            live.cancel_step()
             live.reactor.close(cut)
             self._publish("live", self._state())
         live.session.close()

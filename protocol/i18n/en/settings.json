@@ -924,7 +924,7 @@
     },
     "screen_live": {
       "desc": "Lets the Operator watch your front window with you live, talking as she goes and marking places on it.",
-      "tip": "While a watch is on, up to one picture of your front window a second goes to the live model; pictures are not saved on this computer, and model usage is high. Nothing is sent while screen watching is paused. Needs Screen Recording permission and Read My Screen turned on. No live model is available yet. Takes effect after the background service restarts."
+      "tip": "Starting a session sends images of the front window to OpenAI. API usage is billed. Text in images is not masked. Avoid sensitive content. Requires screen recording and screen reading. Stop sharing to end transmission."
     },
     "motion_capture": {
       "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",

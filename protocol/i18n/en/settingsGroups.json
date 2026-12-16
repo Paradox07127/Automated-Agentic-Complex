@@ -1,4 +1,20 @@
 {
+  "liveScreen": {
+    "start": "Start sharing",
+    "stop": "Stop sharing",
+    "idle": "Sharing sends the front window to OpenAI. API charges apply.",
+    "starting": "Connecting. You can stop at any time.",
+    "watching": "Receiving frames. Ask by voice or text.",
+    "stopping": "Stopping sharing.",
+    "waiting": "Connected. Switch to the window to share.",
+    "off": "Enable screen reading and live screen watch and apply changes.",
+    "paused": "Show the character and resume observation first.",
+    "ended": "Session ended. Start again when needed.",
+    "key": "Check the OpenAI API key and official API address.",
+    "limit": "Check your usage or try again later.",
+    "denied": "This key cannot access the model.",
+    "failed": "Check your connection and key, then retry."
+  },
   "shared": {
     "listSep": ", ",
     "withDetail": "{{text}}: {{detail}}",

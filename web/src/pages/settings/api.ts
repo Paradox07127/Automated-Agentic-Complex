@@ -20,6 +20,11 @@ export const clock = appNow;
 /** PUT /character/runtime preserves omitted settings (bodies.runtimeSettings). */
 export const saveRuntime = (body: Partial<WireRuntimeSettings>) => put<WireRuntimePublic>('/character/runtime', body);
 
+type LiveState = { on: boolean; receiving: boolean; ended: string | null };
+export const liveState = () => get<LiveState>('/live/state');
+export const liveStart = () => post<LiveState>('/live/start');
+export const liveStop = () => post<{ stopped: boolean }>('/live/stop');
+
 export const readModels = () => get<WireModelSettings>('/model/settings');
 export const saveModels = (body: Record<string, unknown>) => post<WireModelSettings>('/model/settings', body);
 export const testModels = () => post<WireModelTest>('/model/test', {});

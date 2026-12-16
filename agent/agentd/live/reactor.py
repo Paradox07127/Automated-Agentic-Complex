@@ -4,7 +4,6 @@ import logging
 import math
 import secrets
 
-from character.guide import DRAW_MS
 from live.provider import SHAPES
 from voice.clauses import MIN_CLAUSE, ClauseSplitter
 
@@ -23,7 +22,6 @@ class Reactor:
         self._line = None  # line_id of the reply going out now
         self._relay = self._utterance = self._splitter = None  # of that reply
         self._spoken = None  # (relay, utterance_id) of the last reply voiced
-        self._drawn_at = None  # clock time the last mark went up
         self._startless = False  # an arrow without its start was dropped and logged
 
     def say(self, piece):
@@ -76,29 +74,32 @@ class Reactor:
             LOG.info("live mark dropped: outside the window")
             return False
         start = {"x": mark.start["x"] * sx, "y": mark.start["y"] * sy} if mark.shape == "arrow" else None
+        target = {k: frame[k] for k in ("window_id", "pid", "bounds")} \
+            if mark.shape == "box" and mark.id == "target" else None
         self._guide.mark(self, mark.id, mark.shape, frame["window_id"],
                          {"x": left, "y": top, "width": right - left, "height": bottom - top}, mark.text, start,
-                         closed=lambda: self._dismissed(mark.id))
-        self._drawn_at = self._clock()
+                         closed=lambda: self._dismissed(mark.id), target=target)
         return True
 
     def unmark(self, key):
         self._guide.unmark(self, key)
 
-    def busy(self):
-        """A reply is going out, the last one voiced is still being heard, or a mark is still being drawn."""
-        if self._line is not None:
-            return True
-        if self._spoken is not None and self._spoken[0].busy():
-            return True
-        return self._drawn_at is not None and self._clock() < self._drawn_at + DRAW_MS / 1000
+    def unmark_all(self):
+        self._guide.unmark(self)
+
+    def interrupt(self):
+        self.end(cut=True)
+        if self._spoken is not None:
+            self._spoken[0].cancel_utterance(self._spoken[1], "client_cancel", immediate=True)
+            self._spoken = None
 
     def close(self, cut):
         """The session ended: its marks go, and cut, what she still has to say of it too."""
-        self.end(cut)
-        if cut and self._spoken is not None:
-            self._spoken[0].cancel_utterance(self._spoken[1], "client_cancel", immediate=True)
-        self._guide.unmark(self)
+        if cut:
+            self.interrupt()
+        else:
+            self.end()
+        self.unmark_all()
 
     def _add(self, clauses):
         if self._utterance is not None:

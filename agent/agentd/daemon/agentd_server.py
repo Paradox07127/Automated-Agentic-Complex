@@ -359,6 +359,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.live = LiveSessions(self.guide, self.feed.publish, enabled=lambda: plugins.on("screen_live"),
                                  paused=self.screen_paused,
                                  provider=lambda: saved_value(self.privacy_config, "live_provider"),
+                                 controller=lambda: self.character_agent,
+                                 api_key=lambda: self.models.realtime_key() if self.models else "",
+                                 character=lambda: self.characters.named_cards().get(self.character, {}).get("name", ""),
                                  language=lambda: self.reply_language_code() or "zh-Hans",
                                  voice=lambda: self.speech if self.speech is not None and self.voice.voiced()
                                  and not self._text_only("text") else None)

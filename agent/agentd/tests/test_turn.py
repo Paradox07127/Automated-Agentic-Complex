@@ -349,7 +349,8 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(self.say("这个按钮是干什么的"), (200, {"command": "live"}))
         self.assertEqual(opened[0].texts, ["这个按钮是干什么的"])
         self.assertEqual((len(accepted()), self.server._live_lines), (1, set()))
-        self.server.live.stop()
+        self.assertEqual(self.say("停下"), (200, {"command": "stop"}))
+        self.assertFalse(self.server.live.state()["on"])
         self.assertEqual(self.say("你好")[0], 202)
         self.assertEqual(len(accepted()), 2)
 

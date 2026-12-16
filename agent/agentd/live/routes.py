@@ -12,14 +12,24 @@ BOUNDS = ("x", "y", "width", "height")
 
 def route(h, method, path):
     live = h.server.live
-    if path not in ("/live/start", "/live/stop", "/live/frame", "/live/state"):
+    if path not in ("/live/start", "/live/stop", "/live/frame", "/live/state", "/live/invalidate"):
         return False
     if not live.enabled():
+        live.stop()
         h.json(409, {"error": "plugin_off", "plugin": PLUGIN})
+    elif path == "/live/invalidate":
+        body = h.body_or_none()
+        if not _envelope(body) or set(body) != {"seq", "session_id"}:
+            h.json(400, {"error": "invalid_payload"})
+        else:
+            h.json(200, {"ok": live.invalidate(**body)})
     elif path == "/live/state":
         h.json(200, live.state())
     elif path == "/live/start":
-        h.json(*live.start())
+        if h.server.screen_paused():
+            h.json(409, {"error": "paused"})
+        else:
+            h.json(*live.start())
     elif path == "/live/stop":
         h.json(200, {"stopped": live.stop()})
     else:
@@ -31,15 +41,25 @@ def route(h, method, path):
     return True
 
 
+def _envelope(body):
+    return isinstance(body, dict) and isinstance(body.get("session_id"), str) and bool(body["session_id"]) \
+        and _whole(body.get("seq")) and body["seq"] >= 0
+
+
 def _frame(body):
     """The keyword arguments of LiveSessions.frame from a /live/frame body: seq, jpeg_base64 (a JPEG of width by
     height pixels, its long side FRAME_SIDE at most), window_id, window (its bounds in points), captured_at (wall-clock
     seconds), change_ratio (0 to 1); None when any is missing or wrong."""
-    if not isinstance(body, dict) or set(body) != {"seq", "jpeg_base64", "width", "height", "window_id", "window",
+    if not _envelope(body):
+        return None
+    pid = body.get("pid")
+    if not _whole(pid) or pid <= 0:
+        return None
+    if set(body) != {"session_id", "pid", "seq", "jpeg_base64", "width", "height", "window_id", "window",
                                                    "captured_at", "change_ratio"}:
         return None
     bounds = body["window"]
-    if not (_whole(body["seq"]) and body["seq"] >= 0 and _whole(body["window_id"]) and body["window_id"] > 0
+    if not (_whole(body["window_id"]) and body["window_id"] > 0
             and _whole(body["width"]) and _whole(body["height"]) and 0 < body["width"] <= FRAME_SIDE
             and 0 < body["height"] <= FRAME_SIDE and isinstance(bounds, dict) and set(bounds) == set(BOUNDS)
             and all(_number(bounds[k]) for k in BOUNDS) and bounds["width"] > 0 and bounds["height"] > 0
@@ -52,7 +72,7 @@ def _frame(body):
         return None
     if image_size(jpeg) != ("image/jpeg", body["width"], body["height"]):
         return None
-    return {"seq": body["seq"], "jpeg": jpeg, "width": body["width"], "height": body["height"],
+    return {"session_id": body["session_id"], "pid": pid, "seq": body["seq"], "jpeg": jpeg, "width": body["width"], "height": body["height"],
             "window_id": body["window_id"], "bounds": bounds, "captured_at": body["captured_at"],
             "change_ratio": body["change_ratio"]}
 

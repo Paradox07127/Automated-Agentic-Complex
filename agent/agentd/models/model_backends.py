@@ -107,6 +107,15 @@ class ModelSettings:
                     config["api_key"] = key
             return data
 
+    def realtime_key(self):
+        """Only the key explicitly saved for OpenAI's API, never an account token or a proxy key."""
+        self._recover()
+        with self.lock:
+            backend = self.data["backends"]["openai"]
+            if self.error or backend["base_url"].rstrip("/") != RESOURCE.rstrip("/"):
+                return ""
+            return self._key("openai", backend)
+
     def public(self):
         self._recover()
         data = self.snapshot()

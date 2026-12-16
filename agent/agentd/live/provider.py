@@ -1,6 +1,5 @@
-"""The live model a screen-sharing session talks to: what an adapter of one implements, the events it gives, and the
-adapters by the name the live_provider setting holds. No adapter is registered: until one is, there is no model."""
-from dataclasses import dataclass
+"""The non-blocking interface between the live session and its model connection."""
+from dataclasses import dataclass, field
 from typing import Iterator, Protocol
 
 SHAPES = ("box", "ring", "arrow", "label")
@@ -19,6 +18,7 @@ class Config:
     system_prompt: str
     frame_side: int  # the long side, in pixels, of the frames sent at most
     language: str  # the language she speaks in: zh-Hans, en or ja
+    api_key: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,7 @@ class Say:
     text: str
     final: bool
     seq: int
+    revision: int = 0
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class Mark:
     seq: int
     text: str | None = None
     start: dict | None = None
+    revision: int = 0
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,12 @@ class Session(Protocol):
     def frame(self, seq: int, jpeg: bytes, width: int, height: int, window_id: int, captured_at: float) -> None:
         """A picture of the user's front window; captured_at: wall-clock seconds."""
 
+    def interrupt(self) -> None:
+        """A new local desktop command supersedes the current response."""
+
+    def invalidate(self) -> None:
+        """Forget pending and submitted context when the source is lost."""
+
     def text(self, text: str) -> None:
         """What the user said, transcribed."""
 
@@ -70,7 +78,15 @@ class Session(Protocol):
         ...
 
 
-PROVIDERS = {}  # name -> factory(Config) -> Session
+REALTIME = "gpt-realtime-2.1"
+
+
+def _realtime(config):
+    from live.realtime import Realtime
+    return Realtime(config)
+
+
+PROVIDERS = {REALTIME: _realtime}
 
 
 def open_session(name, config):

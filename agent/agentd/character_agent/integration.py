@@ -1129,6 +1129,10 @@ class CharacterAgentController:
         off = {m['id'] for m in rows if chooser is not None and not chooser.switches.get(m['id'], True)}
         return [m for m in rows if m['id'] not in off], off
 
+    def live_desktop(self, args, run_id, is_current):
+        """The live user's explicit goal on one window. Use the same computer route and lease as chat."""
+        return self._native("desktop_task", args, run_id=run_id, is_current=is_current)
+
     def _native(self, name, args, *, run_id, is_current):
         if not is_current():
             return {"error": {"code": "run_cancelled"}}

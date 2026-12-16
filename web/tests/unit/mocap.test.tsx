@@ -237,7 +237,7 @@ describe('视频动捕', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       drawImage: vi.fn(),
     } as unknown as CanvasRenderingContext2D);
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,QUFBQQ==');
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['AAAA'], { type: 'image/jpeg' })));
 
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: 'Bilibili Dance' });
@@ -341,6 +341,29 @@ describe('视频动捕', () => {
     expect(pushFrame).toHaveBeenCalledTimes(2);
   });
 
+  it('takes the newest browser frame immediately after a slow pose and discards the intervening frames', async () => {
+    mocapService('url');
+    const { streams, frames, pushes, pushFrame } = liveStubs();
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    await act(async () => streams[0]!.resolve());
+    const tick = async () => act(async () => frames.splice(0).forEach((f) => f()));
+    clock.t = 100;
+    await tick();
+    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(1));
+    for (const at of [140, 180, 220]) {
+      clock.t = at;
+      await tick();
+    }
+    expect(pushFrame).toHaveBeenCalledTimes(1);
+    await act(async () => pushes[0]!());
+    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(2));
+    expect(pushFrame.mock.calls[1]![0].dt).toBeCloseTo(.12);
+    await act(async () => pushes[1]!());
+    expect(pushFrame).toHaveBeenCalledTimes(2);
+  });
+
   it('sends a frame only once the video has a new one, and counts FPS from one send to the next', async () => {
     mocapService('url');
     clock.t = 0;
@@ -374,7 +397,9 @@ describe('视频动捕', () => {
     const frame = async (width: number, height: number) => {
       Object.defineProperty(video, 'videoWidth', { value: width, configurable: true });
       Object.defineProperty(video, 'videoHeight', { value: height, configurable: true });
+      const next = pushFrame.mock.calls.length + 1;
       await act(async () => frames.splice(0).forEach((f) => f()));
+      await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(next));
     };
     await frame(480, 270);
     writeWidth.mockClear();
@@ -431,9 +456,9 @@ function liveStubs(opts: { encodeMs?: number; rpcMs?: number } = {}) {
   );
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
-  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => {
     clock.t += opts.encodeMs ?? 0;
-    return 'data:image/jpeg;base64,QUFBQQ==';
+    done(new Blob(['AAAA'], { type: 'image/jpeg' }));
   });
   const frames: Array<() => void> = [];
   frameCallback((cb) => frames.push(() => cb(clock.t, {} as VideoFrameCallbackMetadata)));

@@ -26,7 +26,7 @@ def jpeg(width, height):
 
 
 def frame_body(seq, **changes):
-    return {"seq": seq, "jpeg_base64": base64.b64encode(jpeg(640, 400)).decode(), "width": 640, "height": 400,
+    return {"pid": 22, "seq": seq, "jpeg_base64": base64.b64encode(jpeg(640, 400)).decode(), "width": 640, "height": 400,
             "window_id": 7, "window": {"x": 0, "y": 25, "width": 1280, "height": 800}, "captured_at": 1765800000.5,
             "change_ratio": 0.4, **changes}
 
@@ -78,15 +78,27 @@ class LiveRoutesTest(unittest.TestCase):
         status, state = self.request("POST", "/live/start")
         self.assertEqual((status, state["on"], state["wanted"]), (200, True, True))
         self.assertEqual(self.opened[0].config.frame_side, state["frame_side"])
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(1)), (200, {"taken": True, "reason": None}))
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=state["session_id"])), (200, {"taken": True, "reason": None}))
         self.assertEqual(self.opened[0].frames, [1])
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(2, width=641)), (400, {"error": "invalid_payload"}))
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(2, session_id=state["session_id"], width=641))[0], 400)
+        old = state["session_id"]
+        self.assertTrue(self.request("POST", "/live/invalidate", {"seq": 3, "session_id": old})[1]["ok"])
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(2, session_id=old))[1]["reason"], "out_of_order")
+        self.assertFalse(self.server.live.state()["receiving"])
+        self.request("POST", "/live/stop")
+        new = self.request("POST", "/live/start")[1]["session_id"]
+        self.assertNotEqual(new, old)
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(4, session_id=old))[0], 409)
+        self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=new))[1]["taken"])
+        self.assertFalse(self.request("POST", "/live/invalidate", {"seq": 5, "session_id": old})[1]["ok"])
+        self.assertTrue(self.server.live.state()["receiving"])
         self.assertEqual(self.request("POST", "/live/stop"), (200, {"stopped": True}))
         self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "stopped")
 
     def test_agentd_shutting_down_ends_the_session_on(self):
         support.enable_plugins(self, "screen_live")
         self.provide("scripted")
+        self.server.avatar["visible"] = True
         self.assertEqual(self.request("POST", "/live/start")[0], 200)
         self.server.shutdown_cleanly()
         self.assertTrue(self.opened[0].closed.is_set())

@@ -263,6 +263,7 @@ class MocapService:
         self._fit_lock = threading.Lock()
         self._live_lock = threading.Lock()
         self._live_states = {}
+        self._live_pending = {}
 
     @cached_property
     def client(self):
@@ -385,6 +386,16 @@ class MocapService:
                    include_face=None, anime_style=None, dt=1.0 / 24.0):
         if self.service_url is None:
             raise ServiceError("no_service")
+        with self._live_lock:
+            self._live_pending[stream_id] = ticket = object()
+        try:
+            return self._live_frame(ticket, jpeg_bytes, stream_id, engine, include_hands, include_face, anime_style, dt)
+        finally:
+            with self._live_lock:
+                if self._live_pending.get(stream_id) is ticket:
+                    del self._live_pending[stream_id]
+
+    def _live_frame(self, ticket, jpeg_bytes, stream_id, engine, include_hands, include_face, anime_style, dt):
         cfg = self.settings.public()
         eff_engine = engine if engine in ENGINES else cfg["engine"]
         eff_hands = cfg["include_hands"] if include_hands is None else bool(include_hands)
@@ -392,11 +403,11 @@ class MocapService:
         eff_anime = cfg["anime_style"] if anime_style is None else bool(anime_style)
 
         t0 = time.perf_counter()
-        self._ensure(service_ensure.TIMEOUT)
         try:
             package = self.package()
         except Exception as err:
             raise ServiceError("retarget_failed") from err
+        self._ensure(service_ensure.TIMEOUT)
         t_analyze0 = time.perf_counter()
         frame_doc = self.client.analyze_frame(
             self.service_url,
@@ -416,6 +427,8 @@ class MocapService:
         try:
             rt = self._retarget_for(package)
             with self._live_lock:
+                if self._live_pending.get(stream_id) is not ticket or self.package().key != package.key:
+                    raise ServiceError("stream_ended")
                 state = states.get(key)
                 if state is None:
                     while len(states) >= 4:
@@ -432,6 +445,8 @@ class MocapService:
                     include_face=eff_face,
                 )
                 has_hands = state.has_hands
+        except ServiceError:
+            raise
         except Exception as err:
             raise ServiceError("retarget_failed") from err
         retarget_ms = (time.perf_counter() - t_retarget0) * 1000.0
@@ -452,6 +467,7 @@ class MocapService:
 
     def stop_live(self, *, stream_id="default"):
         with self._live_lock:
+            self._live_pending.pop(stream_id, None)
             for k in [k for k in self._live_states if k[1] == stream_id]:
                 self._live_states.pop(k, None)
         if self.service_url is not None:

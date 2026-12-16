@@ -472,8 +472,8 @@ export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: P
 export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPicker): Ops {
   /** One motion_tool run on the current character at a time. */
   let held = false;
-  /** Bumped by each `mocap.stopLive` of a stream: a frame sent before it does not reach her after it. */
-  const liveStops = new Map<string, number>();
+  // Only the latest request for the active follow can drive the renderer.
+  let liveFrame: { streamId: string } | null = null;
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
   type Damage = { package: string };
@@ -1161,7 +1161,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (opts.includeFace !== undefined) payload.include_face = opts.includeFace;
       if (opts.animeStyle !== undefined) payload.anime_style = opts.animeStyle;
       ctx.mocapLive?.setActive(true);
-      const stops = liveStops.get(streamId) ?? 0;
+      const frame = liveFrame = { streamId };
       let reply: { status: number; body: Record<string, unknown> | null };
       try {
         reply = await ctx.agentd.json('POST', '/mocap/live/frame', payload);
@@ -1171,7 +1171,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const { status, body } = reply;
       if (status === 200 && body) {
         const pose = isObject(body.pose) ? (body.pose as unknown as LivePosePayload) : null;
-        const delivered = pose && stops === (liveStops.get(streamId) ?? 0) ? (ctx.mocapLive?.sendLivePose(pose) ?? false) : false;
+        const delivered = pose && frame === liveFrame ? (ctx.mocapLive?.sendLivePose(pose) ?? false) : false;
         const faceCount = pose && Array.isArray(pose.face) ? pose.face.length : 0;
         return {
           ok: true,
@@ -1199,6 +1199,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (!isObject(opts) || typeof opts.streamId !== 'string' || !opts.streamId || opts.streamId.length > 64) {
         throw new BridgeFailure('invalid_args', '{streamId: non-empty string (<= 64)}');
       }
+      liveFrame = { streamId: opts.streamId };
       ctx.mocapLive?.setActive(true);
       return { ok: true, streamId: opts.streamId };
     },
@@ -1211,9 +1212,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (opts?.streamId !== undefined && (typeof opts.streamId !== 'string' || !streamId || streamId.length > 64)) {
         throw new BridgeFailure('invalid_args', 'streamId: non-empty string (<= 64)');
       }
-      liveStops.set(streamId, (liveStops.get(streamId) ?? 0) + 1);
-      ctx.mocapLive?.sendLivePose({ active: false });
-      ctx.mocapLive?.setActive(false);
+      if (!liveFrame || liveFrame.streamId === streamId) {
+        liveFrame = null;
+        ctx.mocapLive?.sendLivePose({ active: false });
+        ctx.mocapLive?.setActive(false);
+      }
       if (ctx.agentd) {
         try {
           await ctx.agentd.json('POST', '/mocap/live/stop', { stream_id: streamId });

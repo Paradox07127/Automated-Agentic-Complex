@@ -22,6 +22,7 @@ from traces.trace_store import TURN_TRACE, new_span_id
 from infra.localtime import ms_since, wall
 from api.views import _marked
 from models.model_auth import ModelError
+from live.provider import ProviderError
 
 LOG = logging.getLogger(__name__)
 LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image description before answering anyway
@@ -79,15 +80,23 @@ class TurnsMixin:
         if command is not None:
             if command["action"] == "deny" and not self.broker.pending():
                 command = None
-            elif command["action"] == "stop" and not (self.busy() or self._live_lines):
-                command = None
+            elif command["action"] == "stop":
+                if self.live.stop():
+                    return 200, {"command": "stop"}
+                if not (self.busy() or self._live_lines):
+                    command = None
         if not plugins.on("screen_reading") and (look or look_window or quote):
             return 409, {"error": "plugin_off", "plugin": "screen_reading"}
         if not plugins.on("personal_agent") and (scope_id or expected_outputs or resume_run_id):
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
         if command is None:
-            if self.live.text(text):  # a live session on hears what the user says in place of a turn
-                return 200, {"command": "live"}
+            if source in ("text", "voice") and not (scope_id or expected_outputs is not None or resume_run_id
+                                                     or reply_to or quote or read_url or cwd or verify_cmd):
+                try:
+                    if self.live.text(text, look_window, self.egress):
+                        return 200, {"command": "live"}
+                except ProviderError as error:
+                    return 409, {"error": error.code}
             if self.mouth is None:
                 return (409, {"error": "no_character"}) if self.no_character else (503, {"error": "no_llm"})
             scope_warning = None

@@ -110,6 +110,7 @@ export function MocapTry(p: MocapTryProps) {
   const hostStartedRef = useRef(false);
   // One per live follow: a stream or pump of an ended one stops instead of running beside the next.
   const session = useRef(0);
+  const stopFrames = useRef<(() => void) | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const liveOptsRef = useRef({ includeHands: true, includeFace: true, animeStyle: true });
@@ -121,6 +122,8 @@ export function MocapTry(p: MocapTryProps) {
     hostStartedRef.current = false;
     liveActiveRef.current = false;
     session.current += 1;
+    stopFrames.current?.();
+    stopFrames.current = null;
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) track.stop();
       streamRef.current = null;
@@ -190,7 +193,7 @@ export function MocapTry(p: MocapTryProps) {
   };
 
   useEffect(() => {
-    if (p.hidden || sourceMode !== 'live') {
+    if (p.hidden || !enabled || off === true || sourceMode !== 'live') {
       stopLiveStream(true);
     } else if (enabled && off === false) {
       refreshSources();
@@ -269,71 +272,107 @@ export function MocapTry(p: MocapTryProps) {
       await Promise.resolve(videoEl.play?.()).catch(() => {});
     }
 
-    let prevMs = performance.now();
-    // Each send waits for a frame the video has not sent yet.
-    const nextFrame = () => videoRef.current?.requestVideoFrameCallback(() => void pumpFrame());
-    const pumpFrame = async () => {
+    if (!videoEl || !mine()) {
+      if (mine()) stopLiveStream();
+      return;
+    }
+    // Keep one inference in flight. While it runs retain only the latest presentation time:
+    // draw from the live video on demand, never enqueue or encode intermediate pixels.
+    let prevMs: number | null = null;
+    let queued: number | null = null;
+    let busy = false;
+    let callback = 0;
+    const presented: VideoFrameRequestCallback = (at) => {
       if (!mine()) return;
+      callback = videoEl.requestVideoFrameCallback(presented);
+      queued = at;
+      if (!busy) void drain();
+    };
+    const drain = async () => {
+      busy = true;
+      try {
+        while (mine() && queued !== null) {
+          const capture = queued;
+          queued = null;
+          await pumpFrame(capture);
+        }
+      } catch {
+        if (mine()) {
+          setLiveError(mocapReason('capture_unavailable'));
+          stopLiveStream();
+        }
+      } finally {
+        busy = false;
+      }
+    };
+    const pumpFrame = async (capturedAt: number) => {
       const vid = videoRef.current;
       const canvas = (canvasRef.current ??= document.createElement('canvas'));
       const vw = vid && vid.videoWidth > 0 ? vid.videoWidth : 480;
       const vh = vid && vid.videoHeight > 0 ? vid.videoHeight : 270;
-      const scale = vw > 512 ? 512 / vw : 1;
+      const scale = Math.min(1, 512 / Math.max(vw, vh));
       // Assigning even the same dimensions clears the backing store on every captured frame.
       const width = Math.max(2, Math.round(vw * scale));
       const height = Math.max(2, Math.round(vh * scale));
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       const ctx2d = canvas.getContext('2d');
-      if (ctx2d && vid) ctx2d.drawImage(vid, 0, 0, width, height);
-      const dataUrl = ctx2d && vid ? canvas.toDataURL('image/jpeg', 0.72) : '';
+      if (!ctx2d || !vid) throw new Error('capture_unavailable');
+      ctx2d.drawImage(vid, 0, 0, width, height);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        canvas.toBlob((blob) => {
+          if (!blob) return reject(new Error('capture_unavailable'));
+          const reader = new FileReader();
+          reader.onerror = () => reject(reader.error);
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsDataURL(blob);
+        }, 'image/jpeg', 0.72);
+      });
+      if (!mine()) return;
       const comma = dataUrl.indexOf(',');
       const imageBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
-      const nowMs = performance.now();
-      const gapMs = nowMs - prevMs;
+      const gapMs = prevMs === null ? 1000 / 24 : capturedAt - prevMs;
       const dt = Math.min(0.25, Math.max(0.016, gapMs / 1000));
-      prevMs = nowMs;
-
-      if (imageBase64) {
-        try {
-          const opts = liveOptsRef.current;
-          const r = await getBridge().mocap.pushFrame({
-            imageBase64,
-            streamId,
-            dt,
-            includeHands: opts.includeHands,
-            includeFace: opts.includeFace,
-            animeStyle: opts.animeStyle,
-          });
-          if (!mine()) return;
-          if (!r.ok) {
-            if (r.reason === 'no_service') setOff(true);
-            setLiveError(mocapReason(r.reason));
-            stopLiveStream(true);
-            return;
-          }
-          const frameMs = Math.max(1, performance.now() - nowMs);
-          setLiveStats({
-            fps: Math.round((1000 / Math.max(1, gapMs)) * 10) / 10,
-            totalMs: Number(r.timingMs.total ?? frameMs),
-            analyzeMs: Number(r.timingMs.analyze ?? 0),
-            retargetMs: Number(r.timingMs.retarget ?? 0),
-            detected: r.detected,
-            detectedFace: r.detectedFace,
-            faceControls: r.faceControls,
-            delivered: r.delivered,
-          });
-        } catch (e) {
-          if (mine()) {
-            setLiveError(mocapReason(codeOf(e)));
-            stopLiveStream(true);
-          }
+      prevMs = capturedAt;
+      if (!imageBase64) throw new Error('capture_unavailable');
+      try {
+        const opts = liveOptsRef.current;
+        const r = await getBridge().mocap.pushFrame({
+          imageBase64,
+          streamId,
+          dt,
+          includeHands: opts.includeHands,
+          includeFace: opts.includeFace,
+          animeStyle: opts.animeStyle,
+        });
+        if (!mine()) return;
+        if (!r.ok) {
+          if (r.reason === 'no_service') setOff(true);
+          setLiveError(mocapReason(r.reason));
+          stopLiveStream(true);
           return;
         }
+        const frameMs = Math.max(1, performance.now() - capturedAt);
+        setLiveStats({
+          fps: Math.round((1000 / Math.max(1, gapMs)) * 10) / 10,
+          totalMs: frameMs,
+          analyzeMs: Number(r.timingMs.analyze ?? 0),
+          retargetMs: Number(r.timingMs.retarget ?? 0),
+          detected: r.detected,
+          detectedFace: r.detectedFace,
+          faceControls: r.faceControls,
+          delivered: r.delivered,
+        });
+      } catch (e) {
+        if (mine()) {
+          setLiveError(mocapReason(codeOf(e)));
+          stopLiveStream(true);
+        }
+        return;
       }
-      if (mine()) nextFrame();
     };
-    nextFrame();
+    stopFrames.current = () => videoEl.cancelVideoFrameCallback?.(callback);
+    callback = videoEl.requestVideoFrameCallback(presented);
   };
 
   const pickVideo = () => {

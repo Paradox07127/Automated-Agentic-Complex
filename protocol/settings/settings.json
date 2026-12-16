@@ -103,5 +103,5 @@
   {"key": "reduce_motion", "kind": "choice", "options": ["system", "on"], "default": "system", "restart": "none"},
   {"key": "ui_zoom", "kind": "slider", "min": 90, "max": 125, "step": 1, "format": "points", "default": 100, "restart": "none"},
   {"key": "ui_language", "kind": "dropdown", "options": ["system", "zh-Hans", "en", "ja"], "default": "system", "restart": "none"},
-  {"key": "live_provider", "kind": "text", "default": "", "restart": "none"}
+  {"key": "live_provider", "kind": "text", "default": "gpt-realtime-2.1", "restart": "none"}
 ]
