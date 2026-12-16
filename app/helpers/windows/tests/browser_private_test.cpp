@@ -1,0 +1,44 @@
+// browser_private::decide on the names Chrome and Edge give a window's root view. Builds alone with any C++17
+// compiler (cl /std:c++17 /utf-8 /EHsc, or clang++ -std=c++17); prints BROWSER-PRIVATE: <passed> passed, <failed> failed.
+#include "../src/browser_private.h"
+
+#include <cstdio>
+#include <optional>
+#include <string>
+
+namespace {
+
+int passed = 0, failed = 0;
+
+void expect(const char* what, std::optional<bool> got, std::optional<bool> want) {
+    if (got == want) {
+        ++passed;
+        return;
+    }
+    ++failed;
+    auto show = [](std::optional<bool> v) { return !v ? "null" : *v ? "true" : "false"; };
+    std::printf("FAIL %s: got %s, want %s\n", what, show(got), show(want));
+}
+
+}  // namespace
+
+int main() {
+    const std::wstring title = L"Example Domain - Google Chrome";
+    expect("chrome normal window", browser_private::decide(false, title, title), false);
+    expect("chrome empty name", browser_private::decide(false, title, L""), std::nullopt);
+    // Chrome's own IDS_ACCESSIBLE_INCOGNITO_WINDOW_TITLE_FORMAT in each locale.
+    expect("chrome incognito en", browser_private::decide(false, title, title + L" (Incognito)"), true);
+    expect("chrome incognito zh-CN", browser_private::decide(false, title, title + L"（无痕）"), true);
+    expect("chrome incognito zh-TW", browser_private::decide(false, title, title + L" (無痕模式)"), true);
+    expect("chrome incognito ja", browser_private::decide(false, title, title + L"（シークレット モード）"), true);
+    // A page that names the mode in its title is not a private window.
+    const std::wstring page = L"无痕 (Incognito) - Google Chrome";
+    expect("chrome normal page titled incognito", browser_private::decide(false, page, page), false);
+    // More than the title but no known mark (another language, or Chrome's tab state such as audio playing).
+    expect("chrome unknown suffix", browser_private::decide(false, title, title + L" (Inkognito)"), std::nullopt);
+    expect("edge inprivate title", browser_private::decide(true, L"New tab - [InPrivate] - Microsoft Edge", L""), true);
+    expect("edge normal", browser_private::decide(true, L"New tab - Microsoft Edge", L"New tab - Microsoft Edge"),
+           false);
+    std::printf("BROWSER-PRIVATE: %d passed, %d failed\n", passed, failed);
+    return failed ? 1 : 0;
+}

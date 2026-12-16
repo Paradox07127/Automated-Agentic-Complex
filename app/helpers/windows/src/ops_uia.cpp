@@ -2,6 +2,7 @@
 // ax.hit_chain, ax.window_text and ax.window_tree; and browser.front_tab. Every UIA call runs on uia.cpp's
 // thread; none reads the value of a password control. Coordinates are physical pixels of the virtual screen.
 #include "uia.h"
+#include "browser_private.h"
 #include "tree.h"
 
 #include <algorithm>
@@ -540,17 +541,10 @@ void tab_read(IUIAutomation* automation, HWND hwnd, DWORD pid, Tab& tab) {
     VariantClear(&text);
 }
 
-// Whether the window is private. Edge writes InPrivate, a name it does not translate, into its title and its root
-// view's name. Chrome adds a translated "(Incognito)" to its root view's name only: a name that is just the title is
-// a normal window in any language, and one with more but not the English word is unknown (null).
+// Whether the window is private (browser_private::decide); null when unknown.
 json::Value private_window(bool edge, const std::wstring& title, const std::wstring& name) {
-    if (edge) {
-        return json::boolean(title.find(L"InPrivate") != std::wstring::npos ||
-                             name.find(L"InPrivate") != std::wstring::npos);
-    }
-    if (name.find(L"Incognito") != std::wstring::npos) return json::boolean(true);
-    if (!name.empty() && name == title) return json::boolean(false);
-    return json::null();
+    std::optional<bool> known = browser_private::decide(edge, title, name);
+    return known ? json::boolean(*known) : json::null();
 }
 
 }  // namespace
