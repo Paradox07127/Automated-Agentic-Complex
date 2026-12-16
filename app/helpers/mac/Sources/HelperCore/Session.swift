@@ -72,6 +72,7 @@ public final class Session: @unchecked Sendable {
         // stdin closed: a shutdown without an answer.
         lock.lock()
         ControlListen.stop()
+        WindowStream.shared.shutdown()
         exit(0)
     }
 
@@ -226,6 +227,7 @@ public final class Session: @unchecked Sendable {
         running.removeAll()
         answer(id, .success([:]))
         ControlListen.stop()
+        WindowStream.shared.shutdown()
         exit(0)
     }
 }

@@ -47,7 +47,11 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
 Requests that would act on or read other programs' windows are aimed at a window this script opens itself. A
 microphone permissions.request is never sent (not_sent): it opens the microphone, which may show a system prompt.
 capture.window is aimed at
-the test window; its images must decode to the size they claim; without a desktop it may fail with one of its op's codes. The attention ops are checked for shape and for
+the test window; its images must decode to the size they claim; without a desktop it may fail with one of its op's codes.
+stream.start is aimed at the test window too (bad_request out of range, window_gone for a destroyed window or another
+process's pid, stream.stop without a stream stopped false); with a desktop its frames follow the answer, a change
+gives another, a start on the second window moves it there, nothing follows stream.stop and a closing window gives
+stream.ended. The attention ops are checked for shape and for
 the fields Windows always answers the same way: from ssh the helper runs in session 0, with no desktop and no input.
 The ax.* requests are aimed at the replay's pid and the test window; each must succeed or fail with one of its op's
 codes, ax.watch answers watching, pid, watch_id, element and window (no doc) and manual_accessibility false when asked
@@ -164,6 +168,7 @@ AX = {'ax.focused', 'ax.dialog_buttons', 'ax.overlays', 'ax.hit_chain', 'ax.wind
       'ax.selected_text', 'ax.video_rect', 'ax.watch'}
 # Without a desktop (session 0) these may fail, with one of their op's own codes.
 CAPTURES = {'capture.window'}
+STREAM = {'stream.start', 'stream.stop'}
 WATCHES = {'workspace.watch', 'presence.watch', 'input.watch', 'input.actions'}
 # attention.sample fields the Windows helper always answers null.
 NULL_ON_WINDOWS = ('capture_indicator',)
@@ -972,6 +977,10 @@ def aim(request, helper, target, window):
                                else (target or {}).get('window_id', window.hwnd))
     elif op == 'ocr.recognize' and 'window_id' in params:
         params['window_id'] = (target or {}).get('window_id', window.hwnd)
+    elif op == 'stream.start':
+        params['pid'] = os.getpid()
+        params['window_id'] = (window.gone if params['window_id'] == GONE_WINDOW_ID
+                               else (target or {}).get('window_id', window.hwnd))
     elif op == 'apps.activate':
         if 'pid' in params:
             params['pid'] = os.getpid()
@@ -1055,6 +1064,32 @@ def check_capture(checks, name, request, got, target, window):
                       f'{name} is side x side RGBA', f'{result["width"]}x{result["height"]}, {len(rgba)} bytes')
 
 
+def check_stream(checks, name, request, got, helper, target, window):
+    """stream.start's answer names the window and the helper as the capturer; params out of range are bad_request, a
+    destroyed window window_gone, and without a desktop it may fail with one of its op's codes."""
+    op, params = request['op'], request['params']
+    code = got.get('error', {}).get('code')
+    if op == 'stream.stop':
+        checks.expect(isinstance(got.get('result', {}).get('stopped'), bool), f'{name} answers stopped', f'answer {got!r:.300}')
+        return
+    if params.get('max_fps', 1) > 1:
+        checks.expect(code == 'bad_request', f'{name} with max_fps over 1 answers bad_request', f'answer {got!r:.300}')
+        return
+    if params['window_id'] == window.gone:
+        checks.expect(code == 'window_gone', f'{name} of a destroyed window answers window_gone', f'answer {got!r:.300}')
+        return
+    if not got.get('ok'):
+        if target is None:
+            print(f'note: {name} answers {code} ({got.get("error", {}).get("message")}) without a desktop', flush=True)
+        checks.expect(target is None and code in SPEC['ops'][op]['errors'] + ['timeout'],
+                      f'{name} succeeds, or without a desktop fails with a code of its op', f'answer {got!r:.300}')
+        return
+    result = got['result']
+    checks.expect(set(result) == {'window_id', 'capturer_pid', 'replaced'} and result['window_id'] == params['window_id']
+                  and result['capturer_pid'] == helper.proc.pid and isinstance(result['replaced'], bool),
+                  f'{name} answers the window and the helper as the capturer', f'result {result}')
+
+
 _host_ocr = []
 
 
@@ -1100,6 +1135,8 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
         return
     if op in CAPTURES:
         return check_capture(checks, name, request, got, target, window)
+    if op in STREAM:
+        return check_stream(checks, name, request, got, helper, target, window)
     if op == 'ocr.recognize':
         return check_ocr(checks, name, request, got, target)
     if op in AX:
@@ -1883,6 +1920,7 @@ def desktop(exe, checks, window, target):
                       f'desktop ocr.recognize by {label} reads the English and the Chinese line in order',
                       f'answer {got!a:.600}')
 
+    desktop_stream(exe, checks, window, target)
     # After the screen readings, which it would cover.
     noise = NoiseWindow()
     try:
@@ -3667,6 +3705,100 @@ def session_rules(exe, checks):
     checks.expect(problem is None, 'cancel session validate.check', problem)
 
 
+def stream_rules(exe, checks, window):
+    """stream.start params out of range are bad_request, a destroyed window or one of another process window_gone,
+    and stream.stop without a stream answers stopped false; none of it needs a desktop."""
+    helper = Helper(exe)
+    helper.request(HELLO)
+    me = os.getpid()
+    asks = [({'max_fps': 2}, 'bad_request'), ({'max_fps': 0}, 'bad_request'), ({'max_side': 1281}, 'bad_request'),
+            ({'quality': 0}, 'bad_request'), ({'quality': 1.5}, 'bad_request'), ({'window_id': window.gone}, 'window_gone'),
+            ({'pid': helper.proc.pid}, 'window_gone')]
+    for n, (given, want) in enumerate(asks, start=2):
+        params = dict({'pid': me, 'window_id': window.hwnd}, **given)
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'stream.start', 'params': params}) or {}
+        checks.expect(got.get('error', {}).get('code') == want, f'stream.start {given} answers {want}', f'answer {got!r:.200}')
+    got = helper.request({'v': PROTOCOL, 'id': len(asks) + 2, 'op': 'stream.stop', 'params': {}}) or {}
+    checks.expect(got.get('result') == {'stopped': False}, 'stream.stop without a stream', f'answer {got!r:.200}')
+    checks.expect(helper.exit_code() == 0, 'stream rules session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'stream rules session validate.check', problem)
+
+
+def desktop_stream(exe, checks, window, target):
+    """stream.start on the test window: the first stream.frame follows the answer, a whole JPEG of its size within
+    max_side with change_ratio 1 and the window's bounds; painted lines give another; a start on the second window
+    moves the stream there (replaced, change_ratio 1); nothing follows stream.stop's answer; a stream on the noise
+    window ends with stream.ended window_gone when it closes. Frames are checked for their size only."""
+    helper = Helper(exe)
+    ids = iter(range(2, 1000))
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    def frame_after(seq, timeout, wid=None):
+        found = helper.wait_event(lambda e: e['event'] == 'stream.frame' and e['data']['seq'] > seq
+                                  and wid in (None, e['data']['window_id']), timeout)
+        return found['data'] if found else {}
+
+    def last_seq():
+        return max((e['data']['seq'] for e in helper.events if e['event'] == 'stream.frame'), default=0)
+
+    helper.request(HELLO)
+    got = ask('stream.start', pid=os.getpid(), window_id=window.hwnd, max_side=320)
+    checks.expect(got.get('result') == {'window_id': window.hwnd, 'capturer_pid': helper.proc.pid, 'replaced': False},
+                  'desktop stream.start of the test window', f'answer {got!r:.300}')
+    first = frame_after(0, 3)
+    size = image_size(base64.b64decode(first.get('jpeg', '')), 'jpeg')
+    checks.expect(first.get('window_id') == window.hwnd and first.get('change_ratio') == 1 and first.get('downscaled') is False
+                  and size == (first.get('width'), first.get('height')) and max(size) <= 320
+                  and first.get('bounds') == target['bounds'],
+                  'desktop: the first stream.frame is a whole JPEG within max_side of the window\'s bounds',
+                  f'frame {dict(first, jpeg=len(first.get("jpeg", "")))!r:.300}, decoded size {size}')
+    window.label(OCR_LINES)
+    try:
+        changed = frame_after(first.get('seq', 0), 3)
+    finally:
+        window.label(None)
+    checks.expect(changed.get('window_id') == window.hwnd and 0.01 <= changed.get('change_ratio', 0) <= 1,
+                  'desktop: lines painted in the window give another stream.frame',
+                  f'change_ratio {changed.get("change_ratio")!r}')
+    got = ask('stream.start', pid=os.getpid(), window_id=window.second, max_fps=0.5)
+    moved = frame_after(changed.get('seq', 0), 3, window.second)
+    checks.expect(got.get('result', {}).get('replaced') is True and moved.get('window_id') == window.second
+                  and moved.get('change_ratio') == 1, 'desktop: stream.start on the second window moves the stream there',
+                  f'answer {got!r:.200}, frame window {moved.get("window_id")}')
+    got = ask('stream.stop')
+    stopped_at = last_seq()
+    window.label(OCR_LINES)
+    try:
+        late = frame_after(stopped_at, 1.5)
+    finally:
+        window.label(None)
+    checks.expect(got.get('result') == {'stopped': True} and not late, 'desktop: nothing follows stream.stop',
+                  f'answer {got!r:.200}, frame after it {bool(late)}')
+    noise = NoiseWindow()
+    try:
+        time.sleep(0.5)  # painted and composed
+        got = ask('stream.start', pid=os.getpid(), window_id=noise.hwnd, quality=1)
+        frame = frame_after(stopped_at, 3, noise.hwnd)
+        print(f'note: desktop stream.frame of the noise window: {frame.get("width")}x{frame.get("height")}, '
+              f'{len(frame.get("jpeg", "")) * 3 // 4} bytes, downscaled {frame.get("downscaled")}', flush=True)
+        checks.expect(got.get('ok') is True and frame.get('window_id') == noise.hwnd
+                      and max(frame.get('width', 0), frame.get('height', 0)) <= 1280,
+                      'desktop stream.frame of the noise window within 1280', f'answer {got!r:.200}')
+    finally:
+        noise.close()
+    ended = helper.wait_event(lambda e: e['event'] == 'stream.ended', 3)
+    checks.expect(ended is not None and ended['data'] == {'window_id': noise.hwnd, 'reason': 'window_gone'},
+                  'desktop: the noise window closing gives stream.ended window_gone', f'event {ended!r:.200}')
+    got = ask('stream.stop')
+    checks.expect(got.get('result') == {'stopped': False}, 'desktop stream.stop after the window went', f'answer {got!r:.200}')
+    checks.expect(helper.exit_code() == 0, 'desktop stream session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop stream session validate.check', problem)
+
+
 def sweep(exe, checks):
     """Every op of ops.json with params {}: the helper's own op table must agree with ops.json."""
     helper = Helper(exe)
@@ -3717,6 +3849,7 @@ def main(argv=None):
         replay_bad(args.exe, checks)
         edge_cases(args.exe, checks)
         session_rules(args.exe, checks)
+        stream_rules(args.exe, checks, window)
         sweep(args.exe, checks)
     finally:
         window.close()

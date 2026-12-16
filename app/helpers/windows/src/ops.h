@@ -87,6 +87,9 @@ std::optional<std::vector<GpuEngineUse>> gpu_engine_use();
 
 // ops_capture.cpp
 Outcome capture_window(const json::Value& params);
+// The process ends the stream's capture session with it; shutdown needs no call.
+Outcome stream_start(const json::Value& params);
+Outcome stream_stop(const json::Value& params);
 // One frame of the window hwnd (an HWND) without the cursor, top-down premultiplied BGRA rows of width * 4 bytes;
 // empty on success, else why not. The calling thread has joined COM.
 std::string grab_window_frame(void* hwnd, unsigned& width, unsigned& height, std::vector<unsigned char>& bgra);

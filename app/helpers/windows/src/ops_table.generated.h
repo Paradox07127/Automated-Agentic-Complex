@@ -66,6 +66,8 @@ inline const std::vector<Op>& ops() {
         {"ax.watch", Platforms::both, {{"pid", "int+?"}, {"notifications", "arr<enum(focus|window|title|value|selection|geometry)>"}}, {{"read_selected_text", "bool"}, {"read_value", "bool"}, {"manual_accessibility", "bool"}, {"watch_id", "str+"}}, {}},
         {"capture.window", Platforms::both, {{"window_id", "int+"}}, {{"format", "enum(png|jpeg)"}, {"max_long_side", "int+"}, {"max_bytes", "int+"}}, {}},
         {"ocr.recognize", Platforms::both, {}, {{"window_id", "int+"}, {"image", "image"}}, {"window_id", "image"}},
+        {"stream.start", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}}, {{"max_fps", "num"}, {"max_side", "int+"}, {"quality", "num"}}, {}},
+        {"stream.stop", Platforms::both, {}, {}, {}},
         {"mic.devices", Platforms::both, {}, {}, {}},
         {"mic.start", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {{"transcribe", "bool"}, {"level_events", "bool"}, {"device", "str+"}, {"end_silence_ms", "int+"}, {"no_speech_ms", "int+"}}, {}},
         {"mic.stop", Platforms::both, {{"session", "str+"}}, {{"discard", "bool"}}, {}},
@@ -118,6 +120,8 @@ inline const std::vector<Event>& events() {
         {"ptt.typed", Platforms::both, "ptt.register"},
         {"speech.download", Platforms::both, "speech.fetch"},
         {"control.request", Platforms::both, "control.listen"},
+        {"stream.frame", Platforms::both, "stream.start"},
+        {"stream.ended", Platforms::both, "stream.start"},
     };
     return table;
 }
@@ -145,6 +149,13 @@ constexpr size_t ax_window_text_focused_max_scalars = 2000;
 constexpr size_t ax_window_tree_max_lines = 800;
 constexpr size_t ax_window_tree_max_scalars = 32000;
 constexpr size_t ax_window_tree_value_scalars = 500;
+constexpr size_t stream_start_max_fps = 1;
+constexpr size_t stream_start_max_side = 1280;
+constexpr size_t stream_start_quality_percent = 70;
+constexpr size_t stream_start_grid_width = 64;
+constexpr size_t stream_start_cell_delta = 8;
+constexpr size_t stream_start_min_change_percent = 1;
+constexpr size_t stream_start_start_ms = 5000;
 constexpr size_t control_observe_max_lines = 800;
 constexpr size_t control_observe_max_scalars = 24000;
 constexpr size_t control_observe_selected_text_scalars = 500;

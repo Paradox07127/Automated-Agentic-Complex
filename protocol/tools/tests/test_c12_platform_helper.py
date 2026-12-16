@@ -19,6 +19,7 @@ EXPECTED = {
     "bad-one-of.ndjson": "line 2: ocr.recognize.params needs exactly one of",
     "bad-result-type.ndjson": "line 3: windows.list.result.windows[0].bounds.width missing",
     "bad-seq.ndjson": "line 5: seq must increase",
+    "bad-stream-frame.ndjson": "line 4: stream.frame.data.bounds missing",
     "bad-unanswered.ndjson": "requests without a response",
     "bad-unknown-op.ndjson": "line 2: unknown op 'screen.list'",
     "bad-unsupported-missing-param.ndjson": "line 2: browser.front_tab.params.app_id missing",

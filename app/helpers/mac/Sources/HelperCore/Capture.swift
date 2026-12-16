@@ -110,8 +110,8 @@ enum Capture {
         return (max(1, Int((Double(width) * scale).rounded())), max(1, Int((Double(height) * scale).rounded())))
     }
 
-    /// PNG, or JPEG at quality 0.8 with transparent pixels on white.
-    static func encode(_ image: CGImage, jpeg: Bool, maxLongSide: Int?) -> (data: Data, width: Int, height: Int)? {
+    /// PNG, or JPEG at `quality` with transparent pixels on white.
+    static func encode(_ image: CGImage, jpeg: Bool, maxLongSide: Int?, quality: Double = 0.8) -> (data: Data, width: Int, height: Int)? {
         let (width, height) = scaledSize(width: image.width, height: image.height, maxLongSide: maxLongSide)
         var output = image
         let opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
@@ -133,7 +133,7 @@ enum Capture {
         let data = NSMutableData()
         let type = (jpeg ? UTType.jpeg : UTType.png).identifier as CFString
         guard let destination = CGImageDestinationCreateWithData(data, type, 1, nil) else { return nil }
-        let options = jpeg ? [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary : nil
+        let options = jpeg ? [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary : nil
         CGImageDestinationAddImage(destination, output, options)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return (data as Data, width, height)

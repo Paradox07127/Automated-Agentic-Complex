@@ -20,6 +20,8 @@ imported); this file holds the macOS replay of examples/ok-*.ndjson and its answ
   checked, mic.start twice, mic.stop twice, the same combo twice and a combo another helper holds), mic.silence after
   the tone stops (AC_HELPER_MIC_TONE_SECONDS) and without it, and an op-table
   sweep that knows which ops need the grant;
+- stream.start and stream.stop on the replay's own window: frames after the answer, a change, none after the stop,
+  stream.ended once the window closes; stream.start of the fixtures names a window nobody has;
 - each watch's first event follows its answer (AC_HELPER_WATCH_PROBE); ptt.typed comes inside a right_option hold
   (AC_HELPER_PTT_PROBE, a scripted key state) and speech.download before speech.fetch's answer (AC_HELPER_DOWNLOAD_PROBE);
 - control.listen and control.respond over a socket in a temporary directory the replay connects to itself, and
@@ -186,7 +188,9 @@ def wanted_error(op, params, trusted, helper=None):
         return 'process_gone'
     if op == 'speech.fetch':
         return 'locale_unsupported'
-    if op in ('capture.window', 'ocr.recognize') and 'window_id' in params:
+    if op == 'stream.start' and params.get('max_fps', 1) > 1:
+        return 'bad_request'
+    if op in ('capture.window', 'ocr.recognize', 'stream.start') and 'window_id' in params:
         return 'window_gone' if granted('screenRecording') else 'permission_denied'
     if op == 'ptt.register':
         if not combo_ok(params['combo']):
@@ -226,6 +230,8 @@ def aim(request, helper):
         params['app_id'] = ABSENT_APP
     elif op in ('capture.window', 'ocr.recognize') and 'window_id' in params:
         params['window_id'] = ABSENT_WINDOW
+    elif op == 'stream.start':
+        params.update(pid=os.getpid(), window_id=ABSENT_WINDOW)
     elif op == 'mic.start':
         params['transcribe'] = False  # the synthetic tone, with no recognizer behind it
     elif op == 'speech.fetch':
@@ -387,6 +393,8 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
         checks.expect(isinstance(result.get('unregistered'), bool), f'{name} answers unregistered', f'result {result}')
     elif op == 'control.listen':
         checks.expect(result == {'endpoint': params['endpoint']}, f'{name} answers its endpoint', f'result {result}')
+    elif op == 'stream.stop':
+        checks.expect(result == {'stopped': False}, f'{name} finds no stream', f'result {result}')
 
 
 def replay_ok(exe, checks, trusted):
@@ -646,6 +654,99 @@ def first_capture_checks(exe, checks):
         window.wait(10)
 
 
+def stream_checks(exe, checks):
+    """stream.start and stream.stop: params out of range are bad_request; on the replay's own window
+    (ac-helper-testwindow) a pid that is not its owner's is window_gone, and with the Screen Recording grant the first
+    stream.frame follows the answer, a whole JPEG of the size it claims within max_side with change_ratio 1, a new text in
+    the window's field gives another, nothing follows stream.stop's answer, and the window closing gives stream.ended
+    window_gone; without the grant stream.start is permission_denied. Frames are checked for their size only and dropped."""
+    me = os.getpid()
+    helper = Helper(exe)
+    helper.request(win.HELLO)
+    for n, params in enumerate([{'pid': me}, {'pid': me, 'window_id': 1, 'max_fps': 2}, {'pid': me, 'window_id': 1, 'max_fps': 0},
+                                {'pid': me, 'window_id': 1, 'max_side': 1281}, {'pid': me, 'window_id': 1, 'quality': 0},
+                                {'pid': me, 'window_id': 1, 'quality': 1.5}, {'pid': me, 'window_id': 1, 'quality': 'high'}], start=2):
+        got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'stream.start', 'params': params}) or {}
+        checks.expect(got.get('error', {}).get('code') == 'bad_request', f'stream.start {json.dumps(params)} answers bad_request',
+                      f'answer {got!r:.200}')
+    checks.expect(helper.exit_code() == 0, 'bad stream params session exit', '')
+
+    screen = granted('screenRecording')
+    window = subprocess.Popen([str(TEST_WINDOW)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def window_line():
+        ready, _, _ = select.select([window.stdout], [], [], 10)
+        return window.stdout.readline().strip() if ready else ''
+
+    try:
+        first = window_line().split()
+        if not checks.expect(len(first) == 2, 'the replay window starts for the stream', f'line {first}'):
+            return
+        pid, wid = map(int, first)
+        helper = Helper(exe)
+        helper.request(win.HELLO)
+        n = 1
+
+        def ask(op, params):
+            nonlocal n
+            n += 1
+            return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
+
+        def code(got):
+            return got.get('error', {}).get('code')
+
+        got = ask('stream.start', {'pid': me, 'window_id': wid})
+        checks.expect(code(got) == ('window_gone' if screen else 'permission_denied'),
+                      'stream.start of a window another process owns', f'answer {got!r:.200}')
+        for _ in range(20):
+            got = ask('stream.start', {'pid': pid, 'window_id': wid, 'max_side': 160})
+            if code(got) != 'window_gone':
+                break
+            time.sleep(0.1)  # the window server lists the panel a moment after it shows
+        if not screen:
+            checks.expect(code(got) == 'permission_denied', 'stream.start without the grant', f'answer {got!r:.200}')
+        elif checks.expect(got.get('result') == {'window_id': wid, 'capturer_pid': helper.proc.pid, 'replaced': False},
+                           'stream.start of the replay window, the helper capturing', f'answer {got!r:.200}'):
+            frames = helper.events_named('stream.frame', 2.5)
+            frame = frames[0] if frames else {}
+            size = win.image_size(base64.b64decode(frame.get('jpeg', '')), 'jpeg')
+            checks.expect(frame.get('window_id') == wid and frame.get('change_ratio') == 1 and frame.get('downscaled') is False
+                          and size == (frame['width'], frame['height']) and max(size) <= 160 and frame['bounds']['width'] > 0,
+                          'the first stream.frame follows the answer: a whole JPEG within max_side',
+                          f'{len(frames)} frames, first {shape(frame)!r:.300}, decoded size {size}')
+            window.stdin.write(f'value c12 stream {time.monotonic()}\n')
+            window.stdin.flush()
+            window_line()
+            later = helper.events_named('stream.frame', 2.5)
+            checks.expect(len(later) >= 1 and 0 < later[0]['change_ratio'] <= 1 and later[0]['seq'] > frame.get('seq', 0),
+                          'a new text in the window gives another stream.frame', f'{len(later)} frames')
+            del frames, frame, later
+            got = ask('stream.stop', {})
+            window.stdin.write('value c12 stopped\n')
+            window.stdin.flush()
+            window_line()
+            checks.expect(got.get('result') == {'stopped': True} and helper.events_named('stream.frame', 1.5) == [],
+                          'nothing follows stream.stop', f'answer {got!r:.200}')
+            got = ask('stream.start', {'pid': pid, 'window_id': wid, 'max_fps': 0.5, 'max_side': 160, 'quality': 0.3})
+            checks.expect(got.get('result', {}).get('replaced') is False and len(helper.events_named('stream.frame', 1.5)) == 1,
+                          'a stream started again sends its first frame', f'answer {shape(got)!r:.200}')
+            window.stdin.close()
+            window.wait(10)
+            ended = helper.events_named('stream.ended', 3)
+            checks.expect(ended == [{'window_id': wid, 'reason': 'window_gone'}], 'the window closing gives stream.ended',
+                          f'events {ended}')
+            got = ask('stream.stop', {})
+            checks.expect(got.get('result') == {'stopped': False}, 'stream.stop after the window went', f'answer {got!r:.200}')
+        status = helper.exit_code()
+        checks.expect(status == 0, 'stream session exit', f'exit {status}, stderr {b"".join(helper.stderr)[-200:]!r}')
+        problem = win.validate.check(helper.transcript, win.SPEC)
+        checks.expect(problem is None, 'stream session validate.check', problem)
+    finally:
+        if not window.stdin.closed:
+            window.stdin.close()
+        window.wait(10)
+
+
 DENIED = ('AC_HELPER_AX_DENIED', 'AC_HELPER_SCREEN_DENIED', 'AC_HELPER_MIC_DENIED', 'AC_HELPER_INPUT_DENIED')
 
 
@@ -704,7 +805,8 @@ def denied_checks(exe, checks):
             ('ax.hit_chain', {'point': OFF_SCREEN}), ('ax.window_text', {'pid': me, 'level': 'focused'}),
             ('ax.selected_text', {'pid': me}), ('ax.video_rect', {'pid': me}),
             ('ax.watch', {'pid': me, 'notifications': ['focus']}), ('input.watch', {'enabled': True}),
-            ('capture.window', {'window_id': ABSENT_WINDOW}), ('ocr.recognize', {'window_id': ABSENT_WINDOW}), ('mic.start', {'session': 'denied', 'locale': 'en-US'}),
+            ('capture.window', {'window_id': ABSENT_WINDOW}), ('ocr.recognize', {'window_id': ABSENT_WINDOW}),
+            ('stream.start', {'pid': me, 'window_id': ABSENT_WINDOW}), ('mic.start', {'session': 'denied', 'locale': 'en-US'}),
             ('ptt.register', {'combo': 'right_option'}), ('control.observe', {'pid': me, 'window_id': ABSENT_WINDOW, 'lifetime_ms': 60000}),
             ('control.act', {'snapshot_id': 'o-none-1', 'action': 'click', 'x': 1, 'y': 1})]
     for n, (op, params) in enumerate(asks, start=2):
@@ -1389,6 +1491,7 @@ def main(argv=None):
     media_checks(args.exe, checks)
     silence_checks(args.exe, checks)
     first_capture_checks(args.exe, checks)
+    stream_checks(args.exe, checks)
     denied_checks(args.exe, checks)
     watch_order_checks(args.exe, checks, trusted)
     voice_probe_checks(args.exe, checks)

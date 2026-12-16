@@ -53,6 +53,8 @@ enum C12Ops {
         Op(name: "ax.watch", platforms: .both, params: [("pid", "int+?"), ("notifications", "arr<enum(focus|window|title|value|selection|geometry)>")], optional: [("read_selected_text", "bool"), ("read_value", "bool"), ("manual_accessibility", "bool"), ("watch_id", "str+")], oneOf: []),
         Op(name: "capture.window", platforms: .both, params: [("window_id", "int+")], optional: [("format", "enum(png|jpeg)"), ("max_long_side", "int+"), ("max_bytes", "int+")], oneOf: []),
         Op(name: "ocr.recognize", platforms: .both, params: [], optional: [("window_id", "int+"), ("image", "image")], oneOf: ["window_id", "image"]),
+        Op(name: "stream.start", platforms: .both, params: [("pid", "int+"), ("window_id", "int+")], optional: [("max_fps", "num"), ("max_side", "int+"), ("quality", "num")], oneOf: []),
+        Op(name: "stream.stop", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "mic.devices", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "mic.start", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [("transcribe", "bool"), ("level_events", "bool"), ("device", "str+"), ("end_silence_ms", "int+"), ("no_speech_ms", "int+")], oneOf: []),
         Op(name: "mic.stop", platforms: .both, params: [("session", "str+")], optional: [("discard", "bool")], oneOf: []),
@@ -99,6 +101,8 @@ enum C12Ops {
         Event(name: "ptt.typed", platforms: .both, op: "ptt.register"),
         Event(name: "speech.download", platforms: .both, op: "speech.fetch"),
         Event(name: "control.request", platforms: .both, op: "control.listen"),
+        Event(name: "stream.frame", platforms: .both, op: "stream.start"),
+        Event(name: "stream.ended", platforms: .both, op: "stream.start"),
     ]
 
     /// ops.json "secure_keywords": lower case; a node whose role, title or description holds one is a password control.
@@ -117,6 +121,13 @@ enum C12Ops {
         static let axWindowTreeMaxLines = 800
         static let axWindowTreeMaxScalars = 32000
         static let axWindowTreeValueScalars = 500
+        static let streamStartMaxFps = 1
+        static let streamStartMaxSide = 1280
+        static let streamStartQualityPercent = 70
+        static let streamStartGridWidth = 64
+        static let streamStartCellDelta = 8
+        static let streamStartMinChangePercent = 1
+        static let streamStartStartMs = 5000
         static let controlObserveMaxLines = 800
         static let controlObserveMaxScalars = 24000
         static let controlObserveSelectedTextScalars = 500
