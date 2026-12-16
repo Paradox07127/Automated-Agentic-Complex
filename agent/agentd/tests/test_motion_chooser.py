@@ -1134,15 +1134,15 @@ class MotionSettingsTest(unittest.TestCase):
     def test_bust_framing_skips_travel_including_its_lead_in_until_full(self):
         root = prefs_pack(self.root / "travel")
         metadata = root / "interaction/motion-metadata.json"
-        rows = json.loads(metadata.read_text())
+        rows = json.loads(metadata.read_text(encoding="utf-8"))
         rows["clips"]["glance"]["stance_end"] = "air"
         rows["clips"]["crouch"].update(stance_start="stand", stance_end="move")
         rows["clips"]["nod"].update(stance_end="move", root_motion={"yaw": [0, 90], "x": [0, 0]})
-        metadata.write_text(json.dumps(rows))
+        metadata.write_text(json.dumps(rows), encoding="utf-8")
         mapping = root / "animation/intent-motion-map.json"
-        rows = json.loads(mapping.read_text())
+        rows = json.loads(mapping.read_text(encoding="utf-8"))
         rows["clips"]["shrug"]["next"] = "glance"
-        mapping.write_text(json.dumps(rows))
+        mapping.write_text(json.dumps(rows), encoding="utf-8")
         chooser = MotionChooser(root)
         chooser.set_framing("bust")
         clips = self.clips(chooser)

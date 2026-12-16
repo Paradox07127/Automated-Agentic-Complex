@@ -126,11 +126,12 @@ class FacingExecutionRequestTests(unittest.TestCase):
         self.assertEqual(self.spatial.facing_status()['requested_yaw'],73)
         self.spatial.capability_character='another-role'
         self.assertFalse(self.spatial.facing_status()['available'])
-    def test_bust_framing_refuses_a_facing_decision(self):
+    def test_bust_framing_allows_turning_at_the_anchor(self):
         self.spatial.set_switches({'stay_in_place':True,'sit_window_top':True,'hold_window_edge':True,
                                    'bust_framing':True})
-        self.assertEqual(self.spatial.request_facing(30,'侧身')['reason'],'facing_unavailable')
-        self.assertEqual(self.events,[])
+        self.assertTrue(self.spatial.request_facing(30,'侧身')['accepted'])
+        self.assertEqual([(e['type'],e['facing_yaw']) for e in self.events],[('face',30)])
+        self.assertEqual(c1.check_message(self.events[0]),[])
     def test_missing_capability_or_occupied_body_refuses_instead_of_cancelling(self):
         self.spatial.capabilities={}
         self.assertFalse(self.spatial.request_facing(180,'陪看')['accepted'])
