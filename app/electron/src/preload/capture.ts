@@ -1,14 +1,26 @@
 // This isolated document has no product bridge. Only a requested crop or a masked, downsampled
 // desktop leaves it. Streams stay resident and consumers draw the current video surface on demand.
 import { ipcRenderer } from 'electron';
-import { desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, project, withinView, type Picture, type RenderRequest } from '../common/capture.ts';
+import { VideoTrack } from './video.ts';
+import { desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, project, withinView, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
 
 type Feed = { stream: MediaStream; video: HTMLVideoElement; fps: number };
+const video = new VideoTrack();
+let sharing: number | null = null;
 const feeds = new Map<string, Feed>();
+let layout: { key: string; value: ReturnType<typeof desktopLayout> } | undefined;
 let generation = -1;
 let last: Uint8ClampedArray | undefined;
 
-async function sources(ids: string[], fps: number): Promise<void> {
+async function sources(ids: string[], fps: number, owner: number | null): Promise<void> {
+  if (sharing !== owner) {
+    // A motion consumer may outlive sharing. Its surface and feed cannot retain desktop content.
+    video.close();
+    sharing = owner;
+    layout = undefined;
+    last = undefined;
+    for (const key of buffers.keys()) if (key !== 'motion') buffers.delete(key);
+  }
   for (const [id, feed] of feeds) {
     if (!ids.includes(id) || feed.fps !== fps || !feed.stream.active) {
       feed.stream.getTracks().forEach(t => t.stop());
@@ -55,7 +67,13 @@ function canvas(key: string, w: number, h: number) {
   return surface;
 }
 
-async function draw(request: RenderRequest): Promise<Picture | null> {
+async function draw(request: RenderRequest | VideoPicture): Promise<Picture | null> {
+  if ('avc' in request) {
+    const { width, height, change, at } = request;
+    const surface = canvas('video', width, height);
+    await video.image(request, surface);
+    return { width, height, change, at, data: await encodeImage(surface, 'desktop') };
+  }
   const { tiles, crop, purpose, side, masks, allowed } = request;
   const videos = tiles.map(tile => {
     const feed = feeds.get(tile.id);
@@ -68,10 +86,20 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
   const area = crop ?? extent(bounds);
   const density = Math.max(...bounds.map((b, i) => Math.min(videos[i].videoWidth / b.width, videos[i].videoHeight / b.height)));
   const scale = Math.min(density, side / Math.max(area.width, area.height));
-  const desktop = purpose === 'desktop' ? desktopLayout(
-    videos.map(v => ({ width: v.videoWidth, height: v.videoHeight })), side) : undefined;
-  const width = desktop?.width ?? Math.max(1, Math.round(area.width * scale));
-  const height = desktop?.height ?? Math.max(1, Math.round(area.height * scale));
+  // Chromium can adapt a track's resolution while the user speaks. Keep the same coordinate space
+  // until the display order, agreed bounds or session changes. drawImage scales the incoming texture.
+  let desktop: ReturnType<typeof desktopLayout> | undefined;
+  if (purpose === 'desktop') {
+    const key = JSON.stringify([request.generation, side, tiles]);
+    if (!layout || layout.key !== key) {
+      layout = { key, value: desktopLayout(videos.map(v => ({ width: v.videoWidth, height: v.videoHeight })), side) };
+    }
+    desktop = layout.value;
+  }
+  // AVC 4:2:0 has even dimensions. Pad with the same dark background, never stretch desktop coordinates.
+  const pad = (n: number) => request.video ? n + (n % 2) : n;
+  const width = desktop ? pad(desktop.width) : Math.max(1, Math.round(area.width * scale));
+  const height = desktop ? pad(desktop.height) : Math.max(1, Math.round(area.height * scale));
   const paint = (surface: OffscreenCanvas) => {
     const ctx = surface.getContext('2d', { alpha: false, willReadFrequently: surface.width <= 160 })!;
     ctx.fillStyle = '#101214';
@@ -111,21 +139,30 @@ async function draw(request: RenderRequest): Promise<Picture | null> {
   }
   const surface = canvas(purpose, width, height);
   paint(surface);
+  let sample = surface;
+  if (desktop && request.video) {
+    sample = canvas('video', width, height);
+    await video.image(surface, sample);
+  }
+  return { width, height, at, data: await encodeImage(sample, purpose), change, views: desktop?.views };
+}
+
+async function encodeImage(surface: OffscreenCanvas, purpose: RenderRequest['purpose']) {
   const blob = await surface.convertToBlob({ type: purpose === 'control' ? 'image/png' : 'image/jpeg',
     quality: purpose === 'motion' ? .72 : .84 });
-  const data = await new Promise<string>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);
     reader.onload = () => resolve(String(reader.result).split(',')[1]);
     reader.readAsDataURL(blob);
   });
-  return { width, height, at, data, change, views: desktop?.views };
 }
 
 export function installCapture() {
-  ipcRenderer.on(MEDIA_REQUEST, async (_event, n: number, request: RenderRequest | { ids: string[]; fps: number }) => {
+  window.addEventListener('pagehide', () => video.close(), { once: true });
+  ipcRenderer.on(MEDIA_REQUEST, async (_event, n: number, request: RenderRequest | VideoPicture | { ids: string[]; fps: number; sharing: number | null }) => {
     try {
-      const result = 'ids' in request ? await sources(request.ids, request.fps) : await draw(request);
+      const result = 'ids' in request ? await sources(request.ids, request.fps, request.sharing) : await draw(request);
       ipcRenderer.send(MEDIA_REPLY, n, result);
     } catch (error) {
       ipcRenderer.send(MEDIA_REPLY, n, null, error instanceof DOMException && error.name === 'NotAllowedError'

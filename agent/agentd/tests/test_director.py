@@ -2256,6 +2256,15 @@ class UnitTest(DirectedCase):
         self.assertEqual(self.heard, [(self.place(), True, False, None)], "Guide hears she set out, not that she arrived")
         self.assertValid()
 
+    def test_live_guide_sends_an_available_unit_instead_of_walking_to_each_out_of_reach_step(self):
+        self.scene(510)
+        self.spatial.director.guided({**self.place(), "gesture": "live"})
+        self.step()
+        self.step()
+        self.assertEqual([item["type"] for item in self.guided()], ["observe", "dispatch_unit"])
+        self.assertEqual(self.units()[0]["target"], UNIT_RECT)
+        self.assertValid()
+
     def test_out_of_her_walk_on_a_window_only_her_annotations_bring_into_the_scene_it_flies_there(self):
         self.scene(680, pointed={303: FRAMES[101]})
         self.point(window_id=303)

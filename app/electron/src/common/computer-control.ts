@@ -299,6 +299,7 @@ const HELPER_CODES: Record<string, [string, string]> = {
   stale_snapshot: ['stale_snapshot', 'windowStale'],
   secure_element: ['secure_element', 'secureElement'],
   secure_input: ['secure_input', 'secureInput'],
+  composition_active: ['composition_active', 'compositionActive'],
   action_refused: ['action_refused', 'actionRefused'],
   unsupported_action: ['unsupported', 'platformUnsupported'],
   invalid_text: ['invalid_text', 'textNeedsElement'],

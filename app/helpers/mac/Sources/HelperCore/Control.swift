@@ -437,17 +437,27 @@ enum Control {
         let ids = walked.ids
         let parent = { (element: AXUIElement) in after.element(element, kAXParentAttribute) }
         let focused = line(of: focus, in: ids, parent: parent), pointer = line(of: hit, in: ids, parent: parent)
-        var selected: String?
+        var selected: String?, selection: CFRange?
         if text, focused != nil, let focus {
             let v = after.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
-            if !AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String),
-               let chosen = after.string(focus, kAXSelectedTextAttribute), !chosen.isEmpty {
-                selected = WindowTree.cut(chosen, C12Ops.Limits.controlObserveSelectedTextScalars)
+            if !AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String) {
+                if let chosen = after.string(focus, kAXSelectedTextAttribute), !chosen.isEmpty {
+                    selected = WindowTree.cut(chosen, C12Ops.Limits.controlObserveSelectedTextScalars)
+                }
+                var range = CFRange()
+                if flag(params, "selection_range"), let raw = after.value(focus, kAXSelectedTextRangeAttribute),
+                   CFGetTypeID(raw) == AXValueGetTypeID(),
+                   AXValueGetValue(raw as! AXValue, .cfRange, &range), range.location >= 0,
+                   range.location != NSNotFound, range.length >= 0 { selection = range }
             }
         }
         let previous = (params["previous"] as? String).flatMap { snapshots.lines($0, of: target, text: text, now: now) }
         var result = answer(walked, skipped: skipped, target: target, previous: previous, focused: focused, pointer: pointer)
         result["selected_text"] = JSON.optional(selected)
+        if let selection {
+            result["selection_start"] = selection.location
+            result["selection_length"] = selection.length
+        }
         if image {
             switch Capture.windowImage(target.windowId, cancelled: cancelled) {
             case let .failure(failure):
@@ -669,6 +679,17 @@ enum Control {
             return fail("target_changed", "the window moved, changed or closed since the snapshot")
         }
         let action = params["action"] as! String
+        if flag(params, "streaming") {
+            guard let window = axWindow(reader, target), Foreground.inFront(target, window) else {
+                return fail("target_changed", "the shared window is no longer in front")
+            }
+            // macOS does not expose an arbitrary other process's NSTextInputClient. Respect visible candidates,
+            // including those above our own layer. This read asks for neither titles nor composition text.
+            let windows = Windows.onScreen(titles: false)
+            if AXRules.choosingText(windows, pids: AXOps.inputMethodPids(windows), over: target.bounds) {
+                return fail("composition_active", "finish choosing text in the input method first")
+            }
+        }
         switch action {
         case "press":
             guard let element else { return fail("element_required", "press needs an element_id from the snapshot") }

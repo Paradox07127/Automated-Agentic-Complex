@@ -32,6 +32,13 @@ describe('featureState', () => {
     expect(f).toEqual({ state: 'missing_prerequisite', missing: ['light_ai|harness_bridge'], why: '需要先开启：AI 对话 或 外部内核接入' });
   });
 
+  it('links control to the collaboration credential only when that is its model source', () => {
+    const f = featureState('computer_use', on({ agentd: ok({ state: 'missing_account',
+      account: { ready: false, error: 'missing_api_key', source: 'screen_live' } }) }));
+    expect(f.missing).toEqual(['screen_live']);
+    expect(f.why).toContain('协作专用');
+  });
+
   it('e: says why the account is not ready in the kernel error text', () => {
     const f = featureState('light_ai', on({ agentd: ok({ state: 'missing_account', account: { ready: false, error: 'pi_connection_missing' } }) }));
     expect(f.state).toBe('missing_account');

@@ -62,6 +62,8 @@ export class ControlHost {
   private readonly sessions = new Set<string>();
   /** Sessions that acted since agentd last released them: while there are any, the user's input is watched. */
   private readonly acted = new Set<string>();
+  /** A live turn keeps one writer across native reads. Other sessions may still inspect the screen. */
+  private writer: string | null = null;
   /** Sessions a Stop ended: refused until agentd releases them. */
   private readonly stopped = new Set<string>();
   /** Acting sessions the user's input came in on while no act of theirs was at hand: their next act is `user_paused`. */
@@ -112,6 +114,7 @@ export class ControlHost {
     // The supervisor would ask the next helper for the watch with no session left to give it up; a read there asks again.
     if (this.watching.size > 0 || this.acted.size > 0) void this.watchInput(false);
     this.watching.clear();
+    this.writer = null;
     this.helperGeneration += 1;
     void this.enqueue(() => this.dropObservations());
   }
@@ -199,6 +202,7 @@ export class ControlHost {
       this.cancel(session, new ControlError('stopped', 'actionStopped'));
       return this.enqueue(async () => {
         const known = this.sessions.delete(session);
+        if (this.writer === session) this.writer = null;
         this.stopped.delete(session);
         this.intervened.delete(session);
         const watched = [this.acted.delete(session), this.watching.delete(session)].includes(true);
@@ -366,7 +370,8 @@ export class ControlHost {
     const crop = image ? await this.ports.sharedCrop?.(target) : null;
     throwIfAborted(signal);
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT.seconds * 1000,
-      include_text: text, include_image: image && !crop, ...(previous !== undefined && { previous }) }, signal);
+      include_text: text, include_image: image && !crop, ...(previous !== undefined && { previous }),
+      ...(text && streaming && { selection_range: true }) }, signal);
     const current = await this.current(target, signal);
     if ((crop || streaming) && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     await this.require('read', session, target);
@@ -380,6 +385,10 @@ export class ControlHost {
     const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
+    if (text && streaming && Number.isSafeInteger(r.selection_start) && Number.isSafeInteger(r.selection_length)) {
+      result.selection_start = r.selection_start;
+      result.selection_length = r.selection_length;
+    }
     const picture = crop ? { format: 'png', data: crop } : asObject(r.image);
     if (image && picture && typeof picture.data === 'string') {
       result.image = { mime_type: picture.format === 'jpeg' ? 'image/jpeg' : 'image/png', data: picture.data };
@@ -413,6 +422,7 @@ export class ControlHost {
   }
 
   private async act(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
+    if (this.writer && this.writer !== session) throw new ControlError('desktop_busy', 'desktopBusy');
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
     const { id, target, elements, text, input, freshTarget, streaming } = await this.valid(session, params, 'act', signal);
     const action = params.action;
@@ -427,12 +437,28 @@ export class ControlHost {
     if (this.stopped.has(session)) throw new ControlError('stopped', 'userStopped');
     // Input while nobody watched was never counted: such a look cannot show that the user did nothing since.
     if (input === null) throw new ControlError('stale_snapshot', 'observationInvalid');
+    if (streaming) {
+      // Held keys can turn a plain click or Save into another operation. Inspect them only at
+      // the native input boundary. No key state is retained or attached to the shared picture.
+      const keys = await this.call('input.modifiers', {}, signal);
+      if (['shift', 'control', 'meta', 'alt'].some(k => keys[k] !== false)) {
+        throw new ControlError('user_paused', 'userTookInput');
+      }
+      throwIfAborted(signal);
+    }
     if (this.inputRevision !== input || this.ports.now() < this.quietUntil) {
       this.intervened.delete(session);
       this.ports.log(`computer control: user input pauses this act session=${session}`);
       throw new ControlError('user_paused', 'userTookInput');
     }
-    if (streaming) helperParams.streaming = true;
+    const actionId = this.ports.newId();
+    if (streaming) {
+      this.writer = session;
+      helperParams.streaming = true;
+      helperParams.action_id = actionId;
+    }
+    // Retire the grant before entering native code. A reply lost in transit never makes it reusable.
+    if (streaming) this.dropObservations(o => o.session === session);
     const acting = this.acting = { session, abort: new AbortController() };
     const stop = AbortSignal.any([signal, acting.abort.signal]);
     // A desktop mutation invalidates every old reference of the acting session and every session's to this window; the
@@ -454,7 +480,7 @@ export class ControlHost {
       const said = (effect: string) => (effect === 'confirmed' ? i18n.t('appMain:control.actConfirmed') : i18n.t('appMain:control.actSent'));
       const sent = actEffect(r.effect);
       this.publish('verifying', said(sent));
-      const done = { action_id: this.ports.newId(), target: targetJSON(target) };
+      const done = { action_id: actionId, target: targetJSON(target) };
       try {
         // Live input consumes a new whole snapshot immediately. The engine waits for another frame
         // only if a requested effect is still pending, outside the native input queue.
@@ -558,12 +584,14 @@ export class ControlHost {
 
   /** Every request `session` sent so far stops with `why` at its next step, the act at hand at once. */
   private cancel(session: string, why: ControlError): void {
+    if (this.writer === session) this.writer = null;
     this.cancels.get(session)?.abort(why);
     this.cancels.delete(session);
   }
 
   /** Aborts the act at the helper with `why` at once; then, after the request in flight, drops the observations. */
   private interruptAll(why: ControlError, message: string): Promise<void> {
+    this.writer = null;
     this.acting?.abort.abort(why);
     return this.enqueue(() => {
       this.dropObservations();

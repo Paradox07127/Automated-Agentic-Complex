@@ -603,6 +603,7 @@
     "wintext": "Read Window Text"
   },
   "keywords": {
+    "liveModel": "Realtime 2.1 Mini desktop collaboration voice cost",
     "plugins": {
       "voice": "voice plug-in read replies aloud speak hold to talk microphone TTS",
       "computer_use": "computer use computer control click",
@@ -900,7 +901,7 @@
     },
     "computer_use": {
       "desc": "Lets the Operator click and type for you in windows you authorize.",
-      "tip": "Lets the Operator click and type in windows you explicitly authorize; needs Accessibility and Screen Recording permissions. Each step sends a window screenshot to the model, so it uses more of the model than regular chat. Takes effect after the background service restarts."
+      "tip": "Computer Control needs Accessibility and Screen Recording. Chat may send window images to the computer model. Live collaboration uses its own key and checks controls and selections locally. Apply your settings to activate changes."
     },
     "personal_agent": {
       "desc": "Lets the Operator finish longer tasks in the background, and set up scheduled tasks.",
@@ -924,7 +925,7 @@
     },
     "screen_live": {
       "desc": "Start a session to ask questions, get guidance or request actions.",
-      "tip": "Selected views and requests go to OpenAI. Usage charges apply. Only Speak sends microphone audio. Visible text is not automatically redacted. Actions need Computer use."
+      "tip": "OpenAI receives the selected views and requests, billed by usage. Holding or clicking Speak sends audio. Act for me also uses paid transcription. Text on screen is not automatically redacted. Actions require Computer Control."
     },
     "motion_capture": {
       "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",

@@ -11,12 +11,13 @@ const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor
 const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Secret', bounds: left };
 
 function fixture(open?: (fps: number) => Promise<void>) {
-  const requests: RenderRequest[] = [], tracks: string[][] = [];
+  const requests: RenderRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [];
   const h = { cursor: right, locked: false, stopped: 0, windows: [foreground, privateWindow], onDraw: () => {} };
   const hub = new FrameHub({
     reader: {
-      async sources(ids, fps) { tracks.push(ids); await open?.(fps); },
+      async sources(ids, fps, owner) { tracks.push(ids); owners.push(owner); await open?.(fps); },
       async read(req) {
+        if ('avc' in req) return { ...req, data: 'decoded' };
         requests.push(req);
         h.onDraw();
         return { data: req.purpose, width: 2560, height: 864, at: Date.now(), change: 1 };
@@ -31,7 +32,7 @@ function fixture(open?: (fps: number) => Promise<void>) {
     blacklist: () => parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }),
     front: () => ({ front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample),
   });
-  return { hub, h, tracks, requests };
+  return { hub, h, tracks, requests, owners };
 }
 
 test('two displays, one shared source for pose and a native-scale window crop for control', async () => {
@@ -61,6 +62,38 @@ test('two displays, one shared source for pose and a native-scale window crop fo
     assert.equal(h.stopped, 1);
     await assert.rejects(hub.motionFrame('follow'));
   } finally { stop(); hub.stopMotion(); }
+});
+
+test('a competing or protected left window cannot be a silent draft source', async () => {
+  for (const disposition of ['clear', 'protected', 'ambiguous', 'covered']) {
+    const { hub, h } = fixture();
+    const source = { ...privateWindow, app_id: 'editor', bounds: { ...left, width: 600 } };
+    h.windows = [foreground, disposition === 'protected' ? privateWindow : source];
+    if (disposition === 'ambiguous') h.windows.push({ ...source, window_id: 44, bounds: { ...source.bounds, x: -660 } });
+    if (disposition === 'covered') h.windows.unshift({ ...privateWindow, window_id: 44 });
+    const first = Promise.withResolvers<DesktopFrame>();
+    const stop = hub.share(30, 2560, async f => first.resolve(f), first.reject);
+    try {
+      const frame = await first.promise;
+      assert.deepEqual(frame.left, disposition === 'clear' ? { pid: 11, window_id: 43, bounds: source.bounds } : null);
+    } finally { stop(); }
+  }
+});
+
+test('an isolated decoder holds no desktop permission and releasing it cannot drop the motion lease', async () => {
+  const { hub, h, tracks, owners } = fixture();
+  const source = hub.windowVideo();
+  const picture = { avc: 'avc', at: 1, change: 1, width: 100, height: 60 };
+  assert.equal((await source.image(picture))?.data, 'decoded');
+  assert.deepEqual(tracks, [[]]);
+  await hub.startMotion('pose', 'one');
+  source.close();
+  assert.equal(await source.image(picture), null);
+  assert.equal((await hub.motionFrame('pose')).data, 'motion');
+  assert.notEqual(owners[0], null);
+  assert.equal(owners.at(-1), null, 'motion alone never retains a window decoder');
+  hub.stopMotion('pose');
+  assert.equal(h.stopped, 1);
 });
 
 test('the large view follows the cursor and preserving a mask never changes the native coordinates', async () => {

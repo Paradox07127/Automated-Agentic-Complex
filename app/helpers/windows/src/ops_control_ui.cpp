@@ -244,6 +244,7 @@ struct Observed {
     json::Value elements = json::array();
     std::map<std::string, ComPtr<IUIAutomationElement>> refs;  // by element_id
     json::Value focused, pointer, selected;
+    uia::Selection selection;
     bool truncated = false;
 };
 
@@ -257,7 +258,8 @@ json::Value line_id(size_t item, const tree::Items& items, const tree::Walked& w
 
 // The window's tree as tree::walk reads it, with the text controls' values with text, the element under the pointer and
 // the focused element's selection. A cancel of request ends it early; its answer is dropped.
-Outcome look(IUIAutomation* automation, const Target& target, bool text, const Request& request, Observed& out) {
+Outcome look(IUIAutomation* automation, const Target& target, bool text, const Request& request, Observed& out,
+             bool selection_range) {
     tree::Read read;
     Outcome walked = tree::walk(automation, target.hwnd, target.pid, target.bounds, text, true, request, read);
     if (!walked.ok) return walked;
@@ -292,7 +294,8 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
     if (text && read.focus && out.focused.type == json::Type::Str) {
         Reads after;
         after.pid = target.pid;
-        json::Value chosen = uia::selected_text(read.focus.Get(), uia::info(read.focus.Get()), after);
+        json::Value chosen = uia::selected_text(read.focus.Get(), uia::info(read.focus.Get()), after,
+                                                selection_range ? &out.selection : nullptr);
         if (chosen.type == json::Type::Str) out.selected = json::str(uia::first_scalars(chosen.s, kSelectedScalars));
     }
     out.lines = std::move(lines.lines);
@@ -316,11 +319,12 @@ bool first_chromium_look(const Target& target) {
 }
 
 // look on the UIA thread within kObserveMs.
-Outcome look_in_time(const Target& target, bool text, const std::shared_ptr<Request>& request, Observed& out) {
+Outcome look_in_time(const Target& target, bool text, const std::shared_ptr<Request>& request, Observed& out,
+                     bool selection_range = false) {
     auto observed = std::make_shared<Observed>();
     auto looked = std::make_shared<Outcome>();
     if (!uia::call(kObserveMs, target.pid, [=](IUIAutomation* automation) {
-            *looked = look(automation, target, text, *request, *observed);
+            *looked = look(automation, target, text, *request, *observed, selection_range);
         })) {
         return uia::timeout();
     }
@@ -1127,7 +1131,7 @@ Outcome control_observe(const json::Value& params) {
         for (DWORD waited = 0; waited < kSettleMs && request->open; waited += 50) Sleep(50);
         if (!request->open) return failure("cancelled", "the request was answered before the window was read again");
     }
-    Outcome looked = look_in_time(target, text, request, observed);
+    Outcome looked = look_in_time(target, text, request, observed, win32::flag(params, "selection_range"));
     if (!looked.ok) return looked;
     std::optional<std::vector<tree::Line>> old;
     if (const json::Value* previous = params.get("previous")) old = snapshots().lines(previous->s, target, text);
@@ -1150,6 +1154,10 @@ Outcome control_observe(const json::Value& params) {
     result.set("elements", std::move(observed.elements));
     result.set("focused", std::move(observed.focused));
     result.set("selected_text", std::move(observed.selected));
+    if (observed.selection.start >= 0) {
+        result.set("selection_start", json::integer(observed.selection.start));
+        result.set("selection_length", json::integer(observed.selection.length));
+    }
     result.set("pointer", std::move(observed.pointer));
     if (image) {
         json::Value shot = json::object();
@@ -1269,11 +1277,30 @@ Outcome control_act(const json::Value& params) {
         std::wstring value = press ? std::wstring() : wide(text->s);
         work = [=](IUIAutomation* automation) { *out = act_on(automation, *snapshot, id, press, value, *request); };
     }
+    if (win32::flag(params, "streaming")) {
+        work = [=](IUIAutomation* automation) {
+            if (!in_front(snapshot->target)) { *out = target_changed(); return; }
+            Reads reads;
+            reads.pid = snapshot->target.pid;
+            auto focus = uia::focused(automation, reads.pid, reads);
+            ComPtr<IUIAutomationTextEditPattern> edit;
+            ComPtr<IUIAutomationTextRange> composition;
+            if (focus && !uia::info(focus.Get()).secure &&
+                reads.ok(focus->GetCurrentPatternAs(UIA_TextEditPatternId, IID_PPV_ARGS(&edit))) && edit &&
+                reads.ok(edit->GetActiveComposition(&composition)) && composition) {
+                *out = failure("composition_active", "finish choosing text in the input method first");
+                return;
+            }
+            if (reads.timed_out) { *out = late(true); return; }
+            work(automation);
+        };
+    }
     ULONGLONG started = GetTickCount64();
     if (!uia::call(kActMs, snapshot->target.pid, work)) return late(false);
     // These refusals come before anything went out; with the window brought to the front the action is tried again.
     // On the caller's thread: the wait holds no UIA call up.
-    if (!out->ok && (out->code == "foreground_required" || out->code == "occluded_target")) {
+    if (!out->ok && !win32::flag(params, "streaming") &&
+        (out->code == "foreground_required" || out->code == "occluded_target")) {
         std::vector<POINT> at;
         for (const auto& point : points) {
             POINT p{};

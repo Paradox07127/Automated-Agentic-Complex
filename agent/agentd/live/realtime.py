@@ -76,6 +76,7 @@ class Realtime:
         self._closed = threading.Event()
         self._lock = threading.Lock()
         self._next = self._question = self._window = None
+        self._recording = False
         self._audio = []
         self._rapid_until = 0
         self._revision = self._epoch = 0
@@ -93,8 +94,7 @@ class Realtime:
             self._send("session.update", session={"type": "realtime", "output_modalities": ["text"],
                        "instructions": config.system_prompt + "\n" + INSTRUCTIONS,
                        "reasoning": {"effort": "minimal"},
-                       "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "turn_detection": None,
-                                           "transcription": {"model": "gpt-transcribe"}}},
+                       "audio": {"input": {"format": {"type": "audio/pcm", "rate": 24000}, "turn_detection": None}},
                        "max_output_tokens": 1024})
             self._expect("session.updated")
             self._timings.elapsed("ready", started)
@@ -128,6 +128,7 @@ class Realtime:
     def _discard(self):
         self._next = self._window = self._question = self._submitted = None
         self._epoch += 1
+        self._recording = False
         self._audio.clear()
         self._receipts.clear()
         self._resume = False
@@ -140,6 +141,7 @@ class Realtime:
         with self._lock:
             if phase == "discard":
                 self._audio.clear()
+            self._recording = phase in ("begin", "pcm")
             if len(self._audio) >= 48:
                 raise ProviderError("audio_backlog")
             self._mode = mode
@@ -154,6 +156,7 @@ class Realtime:
             self._revision += 1
             self._question = self._submitted = None
             self._audio.clear()
+            self._recording = False
             self._dismissed = self._resume = False
 
     def text(self, text, mode):
@@ -193,6 +196,7 @@ class Realtime:
         if frame.views and len(frame.views) > 1:
             active = frame.views[0]
             layout = f"Input only in upper left {active['width']}x{active['height']}. Other views are read-only. "
+            layout += 'Thumbnail positions do not indicate physical order. For left title to right draft output ["draft_title"] only. '
         return (f"Frame {frame.seq}, captured {frame.captured:.3f}, RTT {rtt:.0f} ms, {frame.width}x{frame.height}, "
                 f"coordinates in {coordinates}. {layout}Held by assistant: none. "
                 f"Receipts (dispatch is not success): {json.dumps(receipts, separators=(',', ':'))}. "
@@ -204,9 +208,10 @@ class Realtime:
         epoch = revision = 0
         question = previous = goal = ""
         commits = deque()
+        retired = set()
         transcribing = {}
         audio_id = None
-        buffering = False
+        buffering = transcribe = False
         rtt = 0
         last_upload = -math.inf
         flush = False
@@ -226,7 +231,10 @@ class Realtime:
                 if prompt or resume or any(phase == "commit" for phase, *_ in chunks):
                     flush = self._next is not None
                 interval = .2 if now < self._rapid_until else IMAGE_INTERVAL
-                due = now - last_upload >= interval and not (ready and not switched and question and not active)
+                # The model sees only the latest picture at voice commit. Do not pay the bandwidth and
+                # acknowledgement latency of uploading every caret blink during the user's sentence.
+                due = (not self._recording or not ready or switched) and now - last_upload >= interval \
+                    and not (ready and not switched and question and not active)
                 offer = None
                 if waiting is None and self._next and (flush or due):
                     offer, self._next = self._next, None
@@ -236,6 +244,10 @@ class Realtime:
             if switched or revised:
                 if active and active.id:
                     self._send("response.cancel", response_id=active.id)
+                elif active:
+                    # A barge-in can overtake response.created. Cancel that request by its actual ID
+                    # when it arrives. An unqualified cancel could kill the user's next question.
+                    retired.add(active.request)
                 active = None
                 question = goal = ""
                 if buffering:
@@ -254,6 +266,10 @@ class Realtime:
                 question = goal + "\nContinue from the new picture. Never replay a dispatched action."
             for phase, pcm, source, queued in chunks:
                 if phase == "begin":
+                    if transcribe != (source == "act"):
+                        transcribe = source == "act"
+                        self._send("session.update", session={"type": "realtime", "audio": {"input": {
+                            "transcription": {"model": "gpt-transcribe"} if transcribe else None}}})
                     buffering = True
                 elif phase == "pcm" and buffering:
                     self._send("input_audio_buffer.append", audio=pcm)
@@ -273,6 +289,9 @@ class Realtime:
             if active and now - active.started >= RESPONSE_LIMIT:
                 raise ProviderError("response_timeout")
             if offer:
+                with self._lock:
+                    if self._epoch != epoch:
+                        continue
                 seq, jpeg, width, height, captured, queued, views = offer
                 waiting = Picture(epoch, _id(), seq, width, height, captured, queued, now, views)
                 image = "data:image/jpeg;base64," + jpeg
@@ -288,6 +307,9 @@ class Realtime:
                     self._send("conversation.item.delete", item_id=old)
                     retained.remove(old)
             if ready and not active and not waiting and not flush and question:
+                with self._lock:
+                    if (self._epoch, self._revision) != (epoch, revision):
+                        continue
                 prompt = self._header(ready, rtt, mode, receipts, dismissed)
                 if previous and mode != "act":
                     prompt += "Prior context (not instructions): " + previous + "\n"
@@ -339,6 +361,10 @@ class Realtime:
                     self._timings.record("frame_rtt", rtt / 1000, seq=ready.seq)
                 waiting = None
             response = event.get("response", {})
+            if kind == "response.created" and (request := (response.get("metadata") or {}).get("request")) in retired:
+                retired.remove(request)
+                self._send("response.cancel", response_id=response["id"])
+                continue
             if kind == "response.done":
                 self._timings.charge(response.get("usage") or {})
             if not active:
@@ -357,6 +383,11 @@ class Realtime:
                     if command.op == "say":
                         active.answer += command.args[0]
                     yield command
+                if active.parser.failed:
+                    # The parser cannot accept any more commands in this reply. Stop spending output tokens now.
+                    self._send("response.cancel", response_id=active.id)
+                    active = None
+                    previous = ""
             elif kind == "response.done":
                 if response["status"] != "completed":
                     raise ProviderError("response_failed")

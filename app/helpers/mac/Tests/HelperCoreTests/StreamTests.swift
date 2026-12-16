@@ -9,14 +9,14 @@ import XCTest
 final class FakeCapture: StreamCapture, @unchecked Sendable {
     private let lock = NSLock()
     private var queue: DispatchQueue?
-    private var frame: ((CGImage) -> Void)?
+    private var frame: ((WindowSample) -> Void)?
     private var stopped: ((Error?) -> Void)?
     private(set) var targets: [Int] = []
     private(set) var stops = 0
     var hang = false
     var failure: Error?
 
-    func capture(_ target: StreamTarget, queue: DispatchQueue, frame: @escaping (CGImage) -> Void,
+    func capture(_ target: StreamTarget, queue: DispatchQueue, frame: @escaping (WindowSample) -> Void,
                  stopped: @escaping (Error?) -> Void) async throws {
         let (hang, failure) = lock.withLock { () -> (Bool, Error?) in
             targets.append(target.windowId)
@@ -43,7 +43,7 @@ final class FakeCapture: StreamCapture, @unchecked Sendable {
     /// Hands `image` on as ScreenCaptureKit would, on the stream's queue, and returns once it is taken.
     func show(_ image: CGImage) {
         let (queue, frame) = lock.withLock { (self.queue, self.frame) }
-        queue?.sync { frame?(image) }
+        queue?.sync { frame?(WindowSample(image: image, pixels: nil)) }
     }
 
     func stopByItself() {

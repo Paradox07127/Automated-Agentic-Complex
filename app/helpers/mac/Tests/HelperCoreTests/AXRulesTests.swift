@@ -65,6 +65,10 @@ final class AXRulesTests: XCTestCase {
         let windows = [window(1, 7, layer: 3, alpha: 1), window(2, 8, layer: 3, alpha: 1), window(3, 7, layer: 25, alpha: 1),
                        window(4, 7, layer: 101, alpha: 1), window(5, 7, layer: 0, alpha: 0)]
         XCTAssertEqual(AXRules.imeRects(windows, inputMethodPids: [7]), [CGRect(x: 1, y: 0, width: 10, height: 10)])
+        let editor = CGRect(x: 13, y: 2, width: 200, height: 30)
+        XCTAssertTrue(AXRules.choosingText(windows, pids: [7], over: editor))
+        XCTAssertFalse(AXRules.choosingText(windows, pids: [8], over: editor))
+        XCTAssertFalse(AXRules.choosingText(windows, pids: [7], over: editor.offsetBy(dx: 100, dy: 0)))
     }
 
     func testWindowMatchIsUniqueWithinTwoPoints() {

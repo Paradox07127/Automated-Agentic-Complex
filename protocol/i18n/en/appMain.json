@@ -1,5 +1,13 @@
 {
   "collaboration": {
+    "correct": "Review or edit before inserting",
+    "invalidText": "Enter text or shorten it",
+    "manual": "Not inserted. Copy and paste manually.",
+    "dismiss": "Close",
+    "copy": "Copy text",
+    "copied": "Copied. Paste it in the editor.",
+    "selected": "Selected. Use the copy shortcut.",
+    "practice": "Your turn. I'll check the result.",
     "computer_use_off": "Enable computer control in Settings first",
     "short_audio": "Recording too short. Please try again.",
     "audio_backlog": "Slow connection. Recording stopped.",
@@ -317,6 +325,8 @@
     "chipSession": "Session {{id}}"
   },
   "controlError": {
+    "compositionActive": "Finish composing your text first",
+    "desktopBusy": "Wait for the other desktop task to finish",
     "observationInvalid": "The last look is no longer valid. Look again",
     "observationStale": "The last look expired or the window moved",
     "positiveInteger": "{{key}} must be a positive whole number",

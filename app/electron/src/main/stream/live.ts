@@ -1,17 +1,18 @@
 // User-initiated collaboration only. Full desktop uses the shared media reader; a user explicitly
 // sharing a single front window uses the helper's isolated per-window stream.
 import type { FrameHub, DesktopFrame } from './frames.ts';
-import { type AttentionSample, type BlacklistRules, decodeRect, type Rect } from '../../common/attention.ts';
+import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
+import type { PanelRequest } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 
 export interface LiveStreamPorts {
-  frames?: Pick<FrameHub, 'share'>;
+  frames?: Pick<FrameHub, 'share' | 'windowVideo'>;
   panel?(id: string | null, desktop: boolean): void;
   panelFocused?(): boolean;
-  notice?(code: string, request?: { token: string; label: string }): void;
+  notice?(code: string, request?: PanelRequest): void;
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
   agentd: Pick<AgentdApi, 'json'>;
   /** Subscribes to agentd's `/feed` events and to its reloads after a gap or reset; returns the unsubscribe. */
@@ -29,15 +30,16 @@ export interface LiveStreamPorts {
   log(line: string): void;
 }
 
-interface Frame { windowId: number; width: number; height: number; bounds: Rect; capturedAt: number; changeRatio: number; jpeg: string }
+interface Frame { windowId: number; width: number; height: number; bounds: Rect; capturedAt: number; changeRatio: number; data: string }
 
 /** A `stream.frame` event's data, or null when a field is missing or of another type. */
-export function streamFrame(data: Record<string, unknown>): Frame | null {
+export function streamFrame(data: Record<string, unknown>, video: boolean): Frame | null {
+  const payload = video ? data.avc : data.jpeg;
   const bounds = decodeRect(data.bounds);
-  const { window_id: windowId, width, height, captured_at: capturedAt, change_ratio: changeRatio, jpeg } = data;
+  const { window_id: windowId, width, height, captured_at: capturedAt, change_ratio: changeRatio } = data;
   if (bounds === null || typeof windowId !== 'number' || typeof width !== 'number' || typeof height !== 'number'
-    || typeof capturedAt !== 'number' || typeof changeRatio !== 'number' || typeof jpeg !== 'string') return null;
-  return { windowId, width, height, bounds, capturedAt, changeRatio, jpeg };
+    || typeof capturedAt !== 'number' || typeof changeRatio !== 'number' || typeof payload !== 'string' || !payload) return null;
+  return { windowId, width, height, bounds, capturedAt, changeRatio, data: payload };
 }
 
 /** The window streamed; `stopped` once its start failed or it ended, which leaves it the target until the front window
@@ -53,6 +55,8 @@ export class LiveStream {
   private on = false;
   private desktop = false;
   private fps = 30;
+  private video = false;
+  private decoder: ReturnType<FrameHub['windowVideo']> | null = null;
   private release: (() => void) | null = null;
   private failed = false;
   private helperUp = false;
@@ -68,6 +72,8 @@ export class LiveStream {
   private sessionId: string | null = null;
   private seq = 0;
   private inputToken: string | null = null;
+  private practiceToken: string | null = null;
+  private noticeVersion = 0;
   private owning = false;
   /** Bumped by each read of `/live/state` and each feed `live` event, so an answer a newer state overtook is dropped. */
   private states = 0;
@@ -96,7 +102,7 @@ export class LiveStream {
     this.on = false;
     this.ports.panel?.(null, false);
     this.stopDesktop();
-    this.sessionId = this.inputToken = null;
+    this.sessionId = this.inputToken = this.practiceToken = null;
     this.sample = null;
     this.sync();
   }
@@ -112,19 +118,32 @@ export class LiveStream {
   /** Each AttentionSampler sample (`onSample`). */
   sampled(sample: AttentionSample): void {
     if (!this.active) return;
+    const old = this.sample?.front;
     const typing = !this.desktop && this.ports.panelFocused?.() && this.sample?.front && this.target;
     this.sample = typing ? { ...sample, front: this.sample!.front, frontIncognito: this.sample!.frontIncognito } : sample;
+    const front = this.sample.front;
+    if (!this.desktop && this.target && old && front && front.pid === old.pid && front.windowId === old.windowId &&
+        mayBePrivate(front.bundleId) && (front.urlHost !== old.urlHost || front.title !== old.title)) {
+      // A navigation can replace all visible content without changing the native window identity.
+      this.stopStream();
+    }
     this.sync();
   }
 
   /** A helper event; `stream.frame` and `stream.ended` are read. */
   event(name: string, data: Record<string, unknown>): void {
-    if (name === 'input.activity' && data.kind !== 'mouse_up' && this.inputToken && this.active && this.sessionId) {
+    if (name === 'input.activity' && this.practiceToken && this.active && this.sessionId &&
+        (data.kind === 'mouse_up' || data.kind === 'key') && !this.ports.panelFocused?.()) {
+      const token = this.practiceToken;
+      this.practiceToken = null;
+      // Local readback only. Do not forward a position, key or key state to a provider.
+      void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'practice', mode: 'guide', token });
+    } else if (name === 'input.activity' && data.kind !== 'mouse_up' && this.inputToken && this.active && this.sessionId) {
       // Stop the rest of a streamed answer even if it is still waiting on a frame or a transcription.
       const token = this.inputToken;
       this.inputToken = null;
       void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'interrupt', mode: 'act', token });
-    } else if (name === 'stream.frame') this.frame(data);
+    } else if (name === (this.video ? 'stream.video' : 'stream.frame')) this.frame(data);
     else if (name === 'stream.ended') this.ended(data);
   }
 
@@ -140,11 +159,14 @@ export class LiveStream {
   private feed(e: { event: string; data: string }): void {
     if (e.event === 'live.notice') {
       try {
-        const { session_id, code, token, label } = JSON.parse(e.data);
+        const { session_id, code, token, hint } = JSON.parse(e.data);
         if (this.sessionId !== session_id || typeof code !== 'string') return;
+        this.noticeVersion++;
         this.inputToken = code === 'acting' && typeof token === 'string' ? token : null;
-        if (code !== 'review') this.ports.notice?.(code);
-        else if (typeof token === 'string' && typeof label === 'string') this.ports.notice?.(code, { token, label });
+        this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
+        if (code === 'acting' && this.inputToken && typeof hint === 'string') this.ports.notice?.(code, { token: this.inputToken, label: hint });
+        else if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
+        else if (this.ports.notice) void this.refreshPanel();
       } catch { /* A bad notice is not a change of scope. */ }
       return;
     }
@@ -164,6 +186,22 @@ export class LiveStream {
     const r = await this.call('GET', '/live/state');
     if (!this.active || states !== this.states || r.status !== 200 || r.body === null) return;
     this.state(r.body);
+    if (r.body.panel_pending === true) void this.refreshPanel();
+  }
+
+  private async refreshPanel() {
+    const id = this.sessionId, version = this.noticeVersion;
+    if (!id) return;
+    const r = await this.call('POST', '/live/input', { session_id: id, phase: 'panel', mode: 'ask' });
+    if (this.sessionId !== id || version !== this.noticeVersion || r.status !== 200 || !r.body) return;
+    const { code, token, label, proposal } = r.body;
+    if (typeof code !== 'string') return;
+    this.inputToken = code === 'acting' && typeof token === 'string' ? token : null;
+    this.practiceToken = code === 'practice' && typeof token === 'string' ? token : null;
+    if (code !== 'review' && code !== 'manual') this.ports.notice?.(code);
+    else if (typeof token === 'string' && typeof label === 'string') {
+      this.ports.notice?.(code, { token, label, ...(typeof proposal === 'string' && { proposal }) });
+    }
   }
 
   /** `/live/state`'s answer or a feed `live` event's data. */
@@ -174,9 +212,10 @@ export class LiveStream {
       this.stopDesktop();
       this.failed = false;
       this.sessionId = id;
-      this.inputToken = null;
+      this.inputToken = this.practiceToken = null;
       this.desktop = s.scope === 'desktop';
       this.fps = s.fps === 60 ? 60 : 30;
+      this.video = s.video === true;
       this.ports.panel?.(id, this.desktop);
     }
     const on = id !== null;
@@ -210,12 +249,12 @@ export class LiveStream {
     this.invalidateDesktop();
   }
 
-  private async desktopFrame({ picture, screens, bounds, target }: DesktopFrame) {
+  private async desktopFrame({ picture, screens, bounds, target, left }: DesktopFrame) {
     if (!this.release || this.ports.paused()) return;
     const r = await this.call('POST', '/live/frame', {
       session_id: this.sessionId, seq: ++this.seq, jpeg_base64: picture.data,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, change_ratio: picture.change,
-      window: bounds, screens, views: picture.views, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
+      window: bounds, screens, views: picture.views, left, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
     if (r.status !== 200 || r.body?.taken !== true) throw new Error('capture_failed');
   }
@@ -237,7 +276,7 @@ export class LiveStream {
               this.invalidateDesktop(reason === 'permission_denied' ? reason : 'capture_failed');
               this.ports.notice?.('capture_failed');
             }
-          });
+          }, this.video);
       }
       return;
     }
@@ -274,10 +313,14 @@ export class LiveStream {
     const target: Target = { ...want, stopped: false };
     this.dropFrames();
     this.target = target;
+    if (this.video) {
+      this.decoder?.close();
+      this.decoder = this.ports.frames?.windowVideo() ?? null;
+    }
     // The system shows our capture as recording from its start.
     this.holdCapture(true);
     const r = await this.ports.helper.request('stream.start', {
-      pid: want.pid, window_id: want.windowId, max_fps: this.fps, ...(this.frameSide !== null && { max_side: this.frameSide }),
+      pid: want.pid, window_id: want.windowId, max_fps: this.fps, ...(this.video && { video: true }), ...(this.frameSide !== null && { max_side: this.frameSide }),
     });
     if (generation !== this.generation) return;
     if (r.ok) {
@@ -286,6 +329,8 @@ export class LiveStream {
     }
     this.ports.log(`LIVE stream.start failed window=${want.windowId} code=${r.error.code}`);
     target.stopped = true;
+    this.decoder?.close();
+    this.decoder = null;
     this.dropFrames(r.error.code === 'permission_denied' ? 'permission_denied' : 'capture_failed');
     this.holdCapture(false);
     // A failed move can leave the last window's stream running.
@@ -305,6 +350,8 @@ export class LiveStream {
     this.generation += 1;
     this.dropFrames();
     this.target = null;
+    this.decoder?.close();
+    this.decoder = null;
     this.holdCapture(false);
   }
 
@@ -327,7 +374,7 @@ export class LiveStream {
     const t = this.target;
     // The first frames can come before stream.start's answer.
     if (!this.active || !this.on || t === null || t.stopped) return;
-    const frame = streamFrame(data);
+    const frame = streamFrame(data, this.video);
     if (frame === null || frame.windowId !== t.windowId) return;
     this.latest = frame;
     if (!this.sending) void this.send(t);
@@ -344,8 +391,30 @@ export class LiveStream {
     }
     this.latest = null;
     this.sending = true;
+    let jpeg = frame.data;
+    if (this.video) {
+      const image = await this.decoder?.image({ avc: frame.data, width: frame.width, height: frame.height,
+        at: frame.capturedAt * 1000, change: frame.changeRatio }).catch(() => null);
+      if (target !== this.target || target.stopped || !this.sessionId) return;
+      if (!image) {
+        target.stopped = true;
+        this.dropFrames('capture_failed');
+        this.holdCapture(false);
+        this.decoder?.close();
+        this.decoder = null;
+        void this.ports.helper.request('stream.stop', {});
+        this.ports.notice?.('capture_failed');
+        return;
+      }
+      const front = this.front();
+      if (front?.pid !== target.pid || front.windowId !== target.windowId) {
+        this.sync();
+        return;
+      }
+      jpeg = image.data;
+    }
     const r = await this.call('POST', '/live/frame', {
-      session_id: this.sessionId, pid: target.pid, seq: ++this.seq, jpeg_base64: frame.jpeg,
+      session_id: this.sessionId, pid: target.pid, seq: ++this.seq, jpeg_base64: jpeg,
       width: frame.width, height: frame.height, window_id: frame.windowId,
       window: frame.bounds, captured_at: frame.capturedAt, change_ratio: frame.changeRatio,
     });
@@ -364,6 +433,8 @@ export class LiveStream {
     if (t === null || t.stopped || data.window_id !== t.windowId) return;
     this.generation += 1;
     t.stopped = true;
+    this.decoder?.close();
+    this.decoder = null;
     this.dropFrames(!this.retryLeft && data.reason !== 'window_gone' ? 'capture_failed' : undefined);
     this.holdCapture(false);
     this.ports.log(`LIVE stream ended window=${t.windowId} reason=${String(data.reason)}`);

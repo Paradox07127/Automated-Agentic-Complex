@@ -197,6 +197,11 @@ enum AXRules {
         windows.filter { inputMethodPids.contains($0.pid) && $0.layer < ownLayer && $0.alpha > 0 }.map(\.bounds)
     }
 
+    /// The input candidate panel can be above the character. Its visibility still blocks live input.
+    static func choosingText(_ windows: [Windows.Window], pids: Set<Int32>, over bounds: CGRect) -> Bool {
+        windows.contains { pids.contains($0.pid) && $0.alpha > 0 && !$0.bounds.isEmpty && $0.bounds.intersects(bounds) }
+    }
+
     /// The one frame within 2 points of `target`; nil when none or several are.
     static func matchWindow(frames: [CGRect?], target: CGRect, tolerance: CGFloat = 2) -> Int? {
         let matches = frames.indices.filter { k in

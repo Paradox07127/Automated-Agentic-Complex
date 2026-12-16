@@ -83,7 +83,7 @@
   position: absolute;
   max-width: min(340px, 60vw);
   overflow-wrap: anywhere;
-  font: 600 21px/1.35 'Kaiti SC', 'KaiTi', 'Yu Kyokasho', cursive;
+  font: var(--ef-fw-semibold) var(--ef-fs-title-1) / var(--ef-lh-title-1) 'Kaiti SC', 'KaiTi', 'Yu Kyokasho', cursive;
   color: var(--annotate-line);
   text-shadow: 0 1px 2px var(--ef-bg-canvas), 0 0 4px var(--ef-paper);
 }

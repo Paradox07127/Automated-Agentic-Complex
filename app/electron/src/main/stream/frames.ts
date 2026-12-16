@@ -1,7 +1,7 @@
 // One resident track per selected source. Acquiring another consumer never broadens its
 // view: desktop composites, individual motion sources and one-window control crops are separate reads.
 import { browserState, mayBePrivate, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
-import { contains, extent, overlaps, type MediaReader, type Picture, type SourceTile } from '../../common/capture.ts';
+import { contains, extent, overlaps, type MediaReader, type Picture, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
@@ -12,6 +12,7 @@ export interface DesktopFrame {
   screens: Rect[];
   bounds: Rect;
   target: { pid: number; windowId: number; bounds: Rect } | null;
+  left: { pid: number; window_id: number; bounds: Rect } | null;
 }
 
 interface Ports {
@@ -27,8 +28,15 @@ interface Ports {
   panelFocused(): boolean;
 }
 
-type Snapshot = Awaited<ReturnType<typeof snapshot>>;
-async function snapshot(p: Ports, retained: DesktopFrame['target'] = null) {
+interface Snapshot {
+  page: string | null;
+  masks: Rect[];
+  allowed: Rect[] | undefined;
+  target: DesktopFrame['target'];
+  windows: ReturnType<typeof decodeWindows>;
+  source: DesktopFrame['left'];
+}
+async function snapshot(p: Ports, retained: DesktopFrame['target'] = null): Promise<Snapshot> {
   const [list, signals] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),
     p.helper.request('attention.sample', { signals_only: true, include_media: false }),
@@ -57,17 +65,32 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null) {
       if (focused || (retained?.pid === w.pid && retained.windowId === w.windowId && p.panelFocused())) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
     }
   }
-  return { masks, allowed: rules.mode === 'allow' ? visible : undefined, target, windows };
+  // A possible source is local metadata only. A title read still needs an explicit copy request,
+  // a fresh control authorization and an unambiguous document to the left of the destination.
+  const right = target?.bounds;
+  const left = right ? windows.filter((w, i) => visible.includes(w.bounds)
+    && w.bounds.x + w.bounds.width <= right.x
+    && w.bounds.y < right.y + right.height && right.y < w.bounds.y + w.bounds.height
+    && !windows.slice(0, i).some(above => overlaps(above.bounds, w.bounds))
+    && !masks.some(mask => overlaps(mask, w.bounds))) : [];
+  const source = left.length === 1 ? { pid: left[0].pid, window_id: left[0].windowId, bounds: left[0].bounds } : null;
+  // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
+  const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title,
+    windows.find(w => w.pid === front.pid && w.windowId === front.windowId)?.title]) : null;
+  return { masks, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page };
 }
 
 function sameProtection(a: Snapshot, b: Snapshot) {
-  return JSON.stringify([a.masks, a.allowed, a.target]) === JSON.stringify([b.masks, b.allowed, b.target]);
+  return a.page === b.page &&
+    JSON.stringify([a.masks, a.allowed, a.target, a.source]) === JSON.stringify([b.masks, b.allowed, b.target, b.source]);
 }
 
 export class FrameHub {
   private readonly p: Ports;
   private desktop: { tiles: SourceTile[]; fps: number; epoch: number } | null = null;
   private motion: { id: string; stream: string; last: number } | null = null;
+  private windowTrack: number | null = null;
+  private windowGeneration = 0;
   private epoch = 0;
   private opening = Promise.resolve();
   private command = 0;
@@ -77,7 +100,7 @@ export class FrameHub {
 
   private sync(): Promise<void> {
     const serial = ++this.command;
-    if (!this.motion && !this.desktop) {
+    if (!this.motion && !this.desktop && !this.windowTrack) {
       this.p.reader.dispose();
       this.opening = Promise.resolve();
       return this.opening;
@@ -86,12 +109,34 @@ export class FrameHub {
       if (serial !== this.command) return;
       const ids = new Set(this.desktop?.tiles.map(t => t.id) ?? []);
       if (this.motion) ids.add(this.motion.id);
-      await this.p.reader.sources([...ids], this.desktop?.fps ?? 30);
+      await this.p.reader.sources([...ids], this.desktop?.fps ?? 30, this.desktop?.epoch ?? this.windowTrack);
     });
     return this.opening;
   }
 
-  share(fps: number, side: number, send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void): () => void {
+  /** Keep the isolated decoder alive for the helper's window, without opening a display track. */
+  windowVideo() {
+    const ticket = this.windowTrack = --this.windowGeneration;
+    const ready = this.sync();
+    void ready.catch(() => {});
+    return {
+      image: async (picture: VideoPicture) => {
+        await ready;
+        await this.opening;
+        if (this.windowTrack !== ticket) return null;
+        const result = await this.p.reader.read(picture);
+        return this.windowTrack === ticket ? result : null;
+      },
+      close: () => {
+        if (this.windowTrack !== ticket) return;
+        this.windowTrack = null;
+        void this.sync().catch(() => {});
+      },
+    };
+  }
+
+  share(fps: number, side: number, send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void,
+    video = false): () => void {
     const epoch = ++this.epoch;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const current = () => epoch === this.epoch;
@@ -121,14 +166,14 @@ export class FrameHub {
         const ordered = [active, ...tiles.filter(t => t !== active)];
         const before = await snapshot(this.p, this.focus);
         if (!current()) return;
-        const key = JSON.stringify([active.id, before.target, before.masks, before.allowed]);
+        const key = JSON.stringify([active.id, before.target, before.masks, before.allowed, before.source, before.page]);
         if (last && key !== last) {
           failed('view_changed');
           force = true;
           last = '';
         }
         const picture = await this.p.reader.read({ tiles: ordered, crop: null, masks: before.masks, allowed: before.allowed,
-          side, generation: epoch, purpose: 'desktop', force: force || key !== last });
+          side, video, generation: epoch, purpose: 'desktop', force: force || key !== last });
         if (!current()) return;
         if (picture) {
           const after = await snapshot(this.p, this.focus);
@@ -138,7 +183,8 @@ export class FrameHub {
               (active.bounds.x === cursor.x && active.bounds.y === cursor.y))) {
             this.focus = after.target;
             last = key;
-            await send({ picture, screens: ordered.map(t => t.bounds), bounds, target: this.focus });
+            const left = after.source && ordered.some(tile => contains(tile.bounds, after.source!.bounds)) ? after.source : null;
+            await send({ picture, screens: ordered.map(t => t.bounds), bounds, target: this.focus, left });
             force = false;
           } else {
             force = true;

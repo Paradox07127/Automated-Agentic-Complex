@@ -67,6 +67,8 @@ class StreamParsing(unittest.TestCase):
     def test_spoken_spelling_must_not_authorize_a_different_code(self):
         self.assertTrue(literal("REVIEW-92", "type uppercase Review, hyphen, nine, two"))
         self.assertFalse(literal("X-92", "type uppercase Review, hyphen, nine, two"))
+        self.assertFalse(literal("REVIEW", "把旧内容替换为「REVIEW-92」"))
+        self.assertFalse(literal("旧内容", "把旧内容替换为「REVIEW-92」"))
 
     def test_rebuilt_editor_selection_needs_both_unchanged_context_and_new_text(self):
         def view(i, value, selection):
@@ -208,6 +210,30 @@ class DesktopStream(unittest.TestCase):
         self.assertNotIn("保存成功", self.done())
         self.assertFalse(self.dispatches)
 
+    def test_recording_looks_without_marking_a_click_and_releases_on_discard(self):
+        seen = []
+        self.guide.on_change(seen.append)
+        for phase in ("begin", "discard"):
+            self.live.input(dict(phase=phase, session_id=self.session, mode="guide"), None)
+        self.assertEqual((seen[0]["gesture"], seen[0]["window_id"], seen[-1]), ("look", 123, None))
+        self.assertFalse(any(d.get("annotations") for _, d in self.events))
+        self.assertFalse(self.calls)
+
+    def test_projected_editor_gets_a_copyable_literal_before_a_multiline_edit_can_damage_json(self):
+        value = '"delivery": {\n    "title": "周三 14:30"\n  },'
+        def code(method, params, **kw):
+            self.calls.append(method)
+            return dict(mode="full", target={**TARGET, "bundle_id": "com.microsoft.VSCode"}, snapshot_id="json",
+                        elements=[control("1", "AXTextArea", 10)], focused="1", selected_text='"old":true,',
+                        tree='1 text area entry.json, Value: "old":true,', user_inputs=0)
+        self.client.call = code
+        self.request(f"把选区替换为「{value}」后保存")
+        self.emit("insert", value)
+        self.emit("key", "cmd+s")
+        self.assertEqual(self.notice("manual")["label"], value)
+        self.assertNotIn("desktop_act", self.calls)
+        self.assertFalse(self.live.measurements()["receipts"][-1]["sent"])
+
     def test_disabled_acting_does_not_spend_a_response_or_accept_recording(self):
         with patch.dict(plugins.resolved, computer_use=False):
             with self.assertRaises(provider.ProviderError):
@@ -227,6 +253,65 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual(self.provider.receipts[-1]["reason"], "readback_pending")
         self.assertTrue(self.provider.receipts[-1]["sent"])
 
+    def test_cross_window_draft_only_uses_the_twice_read_title_and_never_submits(self):
+        self.live.stop()
+        self.session = self.live.start("desktop")[1]["session_id"]
+        left = dict(pid=74, window_id=211, bounds=dict(x=-1600, y=45, width=800, height=520))
+        self.live.frame(1, "dGVzdA==", 1000, 520, 123, dict(x=-1600, y=45, width=1600, height=520),
+                        1.0, 1, pid=88, screens=[BOUNDS, left["bounds"]], left=left, focus=BOUNDS,
+                        views=[dict(x=0, y=0, width=800, height=520), dict(x=800, y=0, width=200, height=130)])
+        observed, changes = [], []
+        def read(method, params, **kw):
+            if method in ("desktop_cancel", "desktop_release"):
+                return {}
+            source = params.get("target", {}).get("pid") == 74
+            if source:
+                observed.append(self.state)
+                return dict(mode="full", target=left, snapshot_id="source", elements=[control("0", "AXWindow", 0)],
+                            tree="0 window " + self.state, user_inputs=0)
+            if method == "desktop_act":
+                changes.append(params)
+            return dict(mode="full", target=TARGET, snapshot_id="right", action_id="request" if changes else None,
+                        elements=[control("1", "AXTextField", 10)],
+                        tree="1 text field 草稿" + (", Value: " + changes[0]["text"] if changes else ""), user_inputs=0)
+        self.client.call = read
+        self.state = "Forecast / 五月"
+        self.request("把左窗标题填入右窗草稿，不发送")
+        self.emit("fill", "Wrong title from the previous frame")
+        self.emit("click", "发送")
+        self.assertIn("没有发送", self.done())
+        self.assertEqual(observed, [self.state, self.state])
+        self.assertEqual(changes, [dict(snapshot_id="right", action="set_value", element_id="1", text=self.state)])
+        self.assertNotIn(self.state, str(self.provider.receipts))
+
+    def test_changed_selection_without_a_key_event_cannot_be_overwritten(self):
+        selection = iter(("old", "other"))
+        def read(method, params, **kw):
+            if method == "desktop_act":
+                self.dispatches.append(params)
+            if method != "desktop_observe":
+                return {}
+            return dict(mode="full", target=TARGET, snapshot_id="t", elements=[control("1", "AXTextArea", 10)],
+                        tree="1 text area, Value: old and other", focused="1", selected_text=next(selection), user_inputs=0)
+        self.client.call = read
+        self.request("把选中的文字替换为新内容")
+        self.emit("insert", "新内容")
+        self.assertIn("变了", self.done())
+        self.assertFalse(self.dispatches)
+
+    def test_matching_words_at_a_different_offset_cannot_be_overwritten(self):
+        offsets = iter((0, 6))
+        def read(method, params, **kwargs):
+            self.calls.append(method)
+            return dict(mode="full", target=TARGET, snapshot_id="t", elements=[control("1", "AXTextArea", 10)],
+                        tree="1 text area, Value: old / old", focused="1", selected_text="old",
+                        selection_start=next(offsets), selection_length=3, user_inputs=0)
+        self.client.call = read
+        self.request("把选中的内容替换为新内容")
+        self.emit("insert", "新内容")
+        self.assertIn("变了", self.done())
+        self.assertNotIn("desktop_act", self.calls)
+
     def test_a_clock_change_is_not_an_effect(self):
         self.request("点击审核")
         self.emit("click", "审核")
@@ -235,6 +320,184 @@ class DesktopStream(unittest.TestCase):
         self.assertIn("还没能核实", self.done())
         self.assertEqual(self.dispatches, ["3"])
         self.assertFalse(self.provider.receipts[0]["verified"])
+
+    def formatting_view(self):
+        self.styles = {"Bold": False, "Italic": False, "Align Center": False}
+        self.inputs = 0
+
+        def read(method, params, **kw):
+            names = list(self.styles)
+            if method == "desktop_act":
+                name = names[int(params["element_id"]) - 1]
+                self.dispatches.append(name)
+                self.styles[name] = not self.styles[name]
+            return dict(mode="full", target=TARGET, snapshot_id="v", selected_text="Friday",
+                        action_id="local" if method == "desktop_act" else None, user_inputs=self.inputs,
+                        elements=[control(str(i), "AXCheckBox", i*50) for i in range(1, 4)],
+                        tree="\n".join(f"{i} check box {s}, Value: {int(self.styles[s])}"
+                                       for i, s in enumerate(names, 1)))
+        self.client.call = read
+
+    def notice(self, code):
+        def find():
+            return next((d for name, d in self.events if name == "live.notice" and d["code"] == code), None)
+        self.assertTrue(support.wait_for(find), self.events)
+        if code not in ("manual", "review"):
+            return find()
+        self.assertNotIn("label", find())
+        self.assertTrue(self.live.state()["panel_pending"])
+        result = self.live.input(dict(session_id=self.session, phase="panel", mode="ask"), None)
+        self.assertEqual(result[1]["code"], code)
+        return result[1]
+
+    def test_wrong_step_in_guidance_is_compared_locally_without_correction_or_upload(self):
+        self.formatting_view()
+        with patch.dict(plugins.resolved, screen_reading=False):
+            self.request("教我加粗选中的一行", "guide")
+            self.emit("point", 2, 2, 80, 70, "Bold")
+            self.emit("say", "点击粗体。")
+            self.provider.emit(provider.Say("", True, 1, self.revision))
+            token = self.notice("practice")["token"]
+            self.styles["Italic"] = True
+            self.inputs += 1
+            action = dict(session_id=self.session, phase="practice", mode="guide", token=token)
+            self.assertEqual(self.live.input(action, None)[0], 200)
+            self.notice("ready")
+            self.assertEqual(self.live.input(action, None)[0], 409)
+        self.assertIn("斜体", "".join(d["text_delta"] for name, d in self.events if name == "line"))
+        self.assertEqual(self.dispatches, [])
+        self.assertFalse(self.styles["Bold"])
+        self.assertTrue(self.styles["Italic"])
+        self.assertEqual(self.live.measurements()["receipts"][-1]["actor"], "user")
+        self.assertFalse(getattr(self.provider, "receipts", None))
+
+    def test_takeover_describes_only_changes_read_back_before_the_interruption(self):
+        self.formatting_view()
+        self.request("加粗然后居中")
+        self.emit("format", "bold", True)
+        self.assertTrue(support.wait_for(lambda: any(r["verified"] for r in getattr(self.provider, "receipts", []))))
+        self.request("居中我自己来")
+        self.provider.emit(Command("format", ("center", True), 1, self.revision - 1))
+        self.assertEqual(self.dispatches, ["Bold"])
+        self.assertEqual(self.provider.texts, ["加粗然后居中"])
+        spoken = "".join(d["text_delta"] for name, d in self.events if name == "line")
+        self.assertIn("加粗", spoken)
+        self.assertNotIn("居中", spoken)
+
+    def test_review_grants_only_the_unchanged_named_action_once(self):
+        original = self.client.call
+        def consistent(*args, **kwargs):
+            value = original(*args, **kwargs)
+            value["tree"] = value["tree"].split("\n5 static text")[0]
+            return value
+        self.client.call = consistent
+        self.request("请点击发送")
+        self.emit("click", "发送")
+        review = self.notice("review")
+        self.assertIn("发送", review["label"])
+        grant = dict(session_id=self.session, phase="confirm", mode="act", token=review["token"])
+        self.assertEqual(self.live.input({**grant, "text": "not a text field"}, None)[0], 409)
+        self.assertEqual(self.live.input(grant, None)[0], 200)
+        self.assertEqual(self.live.input(grant, None)[0], 409)
+        self.emit("click", "发送")
+        self.done()
+        self.assertEqual(self.dispatches, ["2"])
+
+    def test_an_inaccurate_dictated_code_can_be_corrected_once_without_submitting_or_saving(self):
+        from infra.platform import SHORTCUT_MODIFIER
+        def read(method, params, **kw):
+            if method == "desktop_act":
+                self.dispatches.append(params)
+            value = self.dispatches[0].get("text") if self.dispatches else ""
+            return dict(mode="full", target=TARGET, snapshot_id="t", elements=[control("1", "AXTextField", 10)],
+                        tree=f"1 text field 复核编号, Value: {value}", action_id="done" if value else None, user_inputs=0)
+        self.client.call = read
+        self.request("复核编号里填入大写的英文字母 alpha，减号，42，然后保存")
+        self.emit("fill", "L-42")
+        self.emit("key", SHORTCUT_MODIFIER + "+s")
+        proposal = self.notice("review")
+        self.assertEqual(proposal["proposal"], "L-42")
+        self.assertFalse(self.dispatches)
+        self.assertNotIn("L-42", str(self.events))
+        edit = dict(session_id=self.session, phase="confirm", mode="act", token=proposal["token"], text="ALPHA-42")
+        self.assertEqual(self.live.input(edit, None)[0], 200)
+        self.assertIn("核对", self.done())
+        self.assertEqual([d.get("text") for d in self.dispatches], ["ALPHA-42"])
+        self.assertEqual(self.live.input(edit, None)[0], 409)
+        self.assertNotIn("ALPHA-42", str(self.provider.receipts))
+
+    def test_already_off_and_mixed_switches_are_never_reversed_by_a_guessed_click(self):
+        for state, answer in [("0", "已经"), ("mixed", "指明")]:
+            self.events.clear()
+            def read(method, params, **kw):
+                self.calls.append(method)
+                return dict(mode="full", target=TARGET, snapshot_id="t", elements=[control("1", "AXSwitch", 10)],
+                            tree=f"1 switch 自动同步, Value: {state}", user_inputs=0)
+            self.client.call = read
+            self.request("请关闭自动同步")
+            self.emit("click", "自动同步")
+            self.assertIn(answer, self.done())
+        self.assertNotIn("desktop_act", self.calls)
+
+    def test_a_thumbnail_is_not_a_grant_to_operate_a_field_by_its_label(self):
+        self.live.stop()
+        self.session = self.live.start("desktop")[1]["session_id"]
+        other = dict(x=0, y=45, width=800, height=520)
+        self.live.frame(1, "dGVzdA==", 1000, 520, 123, dict(x=-800, y=45, width=1600, height=520),
+                        1.0, 1, pid=88, screens=[other, BOUNDS], focus=BOUNDS,
+                        views=[dict(x=0, y=0, width=800, height=520), dict(x=800, y=0, width=200, height=130)])
+        with self.assertRaises(provider.ProviderError):
+            self.request("点击保存草稿")
+        self.assertFalse(self.calls)
+        self.assertFalse(self.provider.texts)
+
+    def test_busy_view_and_wait_loops_cannot_spend_another_response_without_progress(self):
+        self.provider.feedback = Mock()
+        self.request("点击审核")
+        for seq in range(2, 105):
+            self.frame(seq)
+        self.emit("click", "审核")
+        self.provider.emit(Command("wait", (), 104, self.revision))
+        self.frame(105)
+        self.done()
+        self.assertEqual(self.dispatches, ["3"])
+        self.assertFalse(any(c.kwargs.get("resume") for c in self.provider.feedback.call_args_list))
+
+    def test_delegation_uses_only_a_confirmed_user_request_and_no_screen_or_chat_history(self):
+        goal = "请在后台整理以下会议要点，周三评估，周五复盘"
+        self.controller.jobs = Mock()
+        self.controller.jobs.store.get.return_value = {"state": "queued"}
+        self.controller.submit_job = Mock(return_value={"job_id": "task"})
+        with patch.dict(plugins.resolved, personal_agent=True):
+            self.request(goal)
+            review = self.notice("review")
+            self.assertIn(goal, review["label"])
+            self.controller.submit_job.assert_not_called()
+            confirm = dict(session_id=self.session, phase="confirm", mode="act", token=review["token"])
+            self.live.input(confirm, None)
+            self.notice("ready")
+            self.assertEqual(self.live.input(confirm, None)[0], 409)
+        self.assertEqual(self.controller.submit_job.call_args.args, (goal, goal, goal))
+        self.assertIsNone(self.controller.submit_job.call_args.kwargs["conversation_id"])
+        self.assertEqual(self.provider.texts, [])
+        self.assertFalse(self.calls)
+        self.live.job_updated("unrelated", "failed")
+        self.live.job_updated("task", "succeeded")
+        self.live.job_updated("task", "succeeded")
+        lines = "".join(d["text_delta"] for name, d in self.events if name == "line")
+        self.assertEqual(lines.count("有结果了"), 1)
+        self.assertNotIn("没完成", lines)
+
+    def test_an_unrequested_button_or_background_job_cannot_be_added_by_a_model(self):
+        self.request("点击审核")
+        self.emit("click", "保存草稿")
+        self.done()
+        self.assertFalse(self.dispatches)
+        self.events.clear()
+        self.request("点击审核")
+        self.emit("handoff")
+        self.done()
+        self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
 
     def test_sensitive_act_requires_its_own_review_and_rechecks_the_target(self):
         self.request("点击发送")

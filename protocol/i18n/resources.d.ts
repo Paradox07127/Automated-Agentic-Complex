@@ -245,6 +245,14 @@ export interface Resources {
   };
   "appMain": {
     "collaboration": {
+      "correct": "核对输入内容，可直接修改",
+      "invalidText": "请输入内容或缩短文字",
+      "manual": "未写入 │ 可复制原文后手动粘贴",
+      "dismiss": "关闭",
+      "copy": "复制原文",
+      "copied": "原文已复制，请在目标处粘贴",
+      "selected": "已选中，请用复制快捷键",
+      "practice": "轮到你了，我会核对结果",
       "computer_use_off": "请先在设置里开启电脑操作",
       "short_audio": "录音太短，请再说一遍",
       "audio_backlog": "网络较慢，录音已停止",
@@ -561,6 +569,8 @@ export interface Resources {
       "chipSession": "会话 {{id}}"
     },
     "controlError": {
+      "compositionActive": "请先在输入法中选好文字，再继续操作",
+      "desktopBusy": "另一项任务正在操作电脑，请等它完成",
       "observationInvalid": "观察已失效，请重新观察",
       "observationStale": "观察已过期或窗口已移动",
       "positiveInteger": "{{key}}必须是有效正整数",
@@ -6897,6 +6907,7 @@ export interface Resources {
       "wintext": "读取窗口文本"
     },
     "keywords": {
+      "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
       "plugins": {
         "voice": "语音插件 角色语音输出 朗读 按住语音输入 麦克风 TTS",
         "computer_use": "computer use 电脑操作 控制 点击",
@@ -7194,7 +7205,7 @@ export interface Resources {
       },
       "computer_use": {
         "desc": "让角色在你授权的窗口里替你点击和输入。",
-        "tip": "允许角色在明确授权的窗口中执行点击与文本输入操作，需要辅助功能与屏幕录制权限。因每步均需向模型提交窗口截图，模型用量高于普通对话。修改后需重启后台服务生效。"
+        "tip": "电脑操作需要辅助功能与屏幕录制权限。普通对话可能向电脑模型发送目标窗口截图。实时桌面协作使用协作专用密钥，在本机核对控件与选区。应用设置后生效。"
       },
       "personal_agent": {
         "desc": "让角色在后台完成较长的任务，也可以设定定时任务。",
@@ -7218,7 +7229,7 @@ export interface Resources {
       },
       "screen_live": {
         "desc": "主动发起协作，用语音或文字请角色讲解、引导或操作。",
-        "tip": "所选范围内的画面和协作请求会发送到 OpenAI，按用量计费。点击浮窗的「说话」才会发送麦克风音频。画面中的文字不会自动打码。代操作另需开启电脑操作。"
+        "tip": "选择的画面和请求会发送给 OpenAI，按用量计费。按住或点击「说话」时会发送麦克风音频，语音代操作另计转写费用。画面文字不会自动打码。代操作还需开启电脑操作。"
       },
       "motion_capture": {
         "desc": "从视频里提取身体、手指和表情动作，套用到当前角色上。",
@@ -7323,7 +7334,13 @@ export interface Resources {
   };
   "settingsGroups": {
     "liveScreen": {
-      "modelDesc": "Mini 用量费用较低，协作独立计费。",
+      "transfer": "本机画面传输",
+      "transferDesc": "视频使用 H.264 编码，发给模型的仍是选取的图片。",
+      "images": "逐帧图片",
+      "video": "硬件视频",
+      "videoError": "视频采集失败。检查录屏权限，或结束共享后改用逐帧图片。",
+      "modelDesc": "使用所选的实时模型理解画面和请求。",
+      "modelTip": "Mini 费用较低。协作按实际用量单独计费，语音代操作还会产生转写费用。",
       "connection": "协作连接",
       "start": "开始协作",
       "stop": "结束协作",

@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron';
-import { PANEL_ACTION, PANEL_ROLE, PANEL_STATE } from '../../common/capture.ts';
+import { PANEL_ACTION, PANEL_ROLE, PANEL_STATE, type PanelRequest } from '../../common/capture.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { i18n } from '../../common/i18n.ts';
 import { ORIGIN } from '../../common/ui.ts';
@@ -11,18 +11,22 @@ const html = `<!doctype html><html><head><style>
   header,form{display:flex;align-items:center;gap:9px}header{height:29px;-webkit-app-region:drag}
   b{font-size:13px}b:before{content:'';display:inline-block;width:8px;height:8px;background:#ffd910;border-radius:50%;margin-right:7px}
   span{flex:1;color:#c6cacd;font-size:12px}form{margin-top:7px}
-  button,select,input{min-width:0;border:0;padding:7px 10px;border-radius:8px;font:inherit;background:#383c3f;color:inherit;-webkit-app-region:no-drag}
-  input{flex:1;background:#131517}input::placeholder{color:#b4b6b8}
-  button{cursor:pointer}button:hover{background:#53585a}button:disabled{opacity:.6}button:focus-visible,input:focus,select:focus{outline:2px solid #ffd910}
+  button,select,textarea{min-width:0;border:0;padding:7px 10px;border-radius:8px;font:inherit;background:#383c3f;color:inherit;-webkit-app-region:no-drag}
+  textarea{resize:none;flex:1;height:33px;line-height:19px;background:#131517}textarea::placeholder{color:#b4b6b8}
+  button{cursor:pointer}button:hover{background:#53585a}button:disabled{opacity:.6}button:focus-visible,textarea:focus,select:focus{outline:2px solid #ffd910}
   #send{background:#ffe100;color:#171717;font-weight:650}#end{border-radius:18px;font-size:12px;padding:4px 11px}
   #mic{touch-action:none;user-select:none}#mic[aria-pressed=true]{background:#a33238}
-  [hidden]{display:none!important}#review{display:flex;gap:9px;align-items:center;margin-top:7px}
-  #summary{flex:1;min-width:0;max-height:62px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:19px}
+  [hidden]{display:none!important}#review,#manual{display:flex;gap:9px;align-items:center;margin-top:7px}
+  #original{height:42px;font:12px/16px monospace;padding:0 8px;border-block:5px solid #131517;white-space:pre}
+  #summary{flex:1;min-width:0;max-height:42px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:19px}
+  #proposal{flex:1.3}
   #approve{background:#ffe100;color:#171717;font-weight:650}header span{min-width:0}
   </style></head><body><header><b></b><span role="status"></span><button id="end"></button></header>
   <form><select><option value="ask"></option><option value="guide"></option><option value="act"></option></select>
-  <input maxlength="2000" autocomplete="off"><button id="mic" type="button"></button><button id="send"></button></form>
-  <div id="review" hidden><div id="summary" role="alert"></div><button id="decline"></button><button id="approve"></button></div>
+  <textarea id="request" rows="1" maxlength="2000" autocomplete="off"></textarea><button id="mic" type="button"></button><button id="send"></button></form>
+  <div id="manual" hidden><textarea id="original" readonly></textarea><button id="dismiss"></button><button id="copy"></button></div>
+  <div id="review" hidden><div id="summary" role="alert"></div><textarea id="proposal" hidden maxlength="4000" rows="1"></textarea>
+    <button id="decline"></button><button id="approve"></button></div>
   </body></html>`;
 
 // 40 ms of mono PCM16 at the Realtime input rate. No microphone stream exists until the user requests one.
@@ -50,22 +54,25 @@ const worklet = `registerProcessor("live-pcm", class extends AudioWorkletProcess
 
 export class CollaborationPanel {
   private win: BrowserWindow | null = null;
+  private ready = false;
+  private pending?: { code: string; request?: PanelRequest };
   private readonly preload: string;
   private readonly client: Pick<AgentdApi, 'json'>;
   constructor(preload: string, client: Pick<AgentdApi, 'json'>) { this.preload = preload; this.client = client; }
   focused() { return this.win?.isFocused() === true; }
-  notice(code: string, request?: { token: string; label: string }) {
+  notice(code: string, request?: PanelRequest) {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
-    if (code === 'review' || code === 'ready' || code === 'interrupted') {
-      win.setContentSize(610, code === 'review' ? 126 : 98);
-    }
+    if (!this.ready) { this.pending = { code, request }; return; }
+    // Its privacy mask must be stationary. Resizing on review would invalidate the very grant being checked.
     win.webContents.send(PANEL_STATE, code, undefined, request);
   }
 
   show(id: string | null, desktop: boolean) {
     const old = this.win;
     this.win = null;
+    this.ready = false;
+    this.pending = undefined;
     old?.destroy();
     if (!id) return;
     const win = this.win = isolated(this.preload, PANEL_ROLE, html, { width: 610, height: 98 }, worklet);
@@ -100,6 +107,9 @@ export class CollaborationPanel {
       if (this.win !== win) return;
       const labels = i18n.t('appMain:collaboration', { returnObjects: true });
       win.webContents.send(PANEL_STATE, 'ready', { ...labels, desktop });
+      this.ready = true;
+      if (this.pending) this.notice(this.pending.code, this.pending.request);
+      this.pending = undefined;
       win.showInactive();
     }, end);
   }

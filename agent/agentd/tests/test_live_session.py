@@ -33,6 +33,9 @@ class ScriptedSession:
     def interrupt(self):
         pass
 
+    def audio(self, phase, pcm, mode):
+        self.mode = mode
+
     def invalidate(self):
         self.frames.clear()
 
@@ -256,7 +259,7 @@ class LiveSessionTest(unittest.TestCase):
         state = self.live.state()
         self.assertTrue(state.pop("session_id"))
         self.assertEqual(state, {"on": True, "wanted": False, "reason": "paused", "ended": None,
-                                             "frame_side": 1280, "receiving": False, "scope": "window", "fps": 30})
+                                             "frame_side": 1280, "receiving": False, "scope": "window", "fps": 30, "video": False})
         self.later()
         self.paused = False
         self.assertIsNone(self.frame(2))

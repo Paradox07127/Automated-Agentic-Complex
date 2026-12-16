@@ -141,6 +141,37 @@ class _TTSHandler(BaseHTTPRequestHandler):
 
 
 class SpeechRelayTest(unittest.TestCase):
+    def test_prepared_local_audio_uses_the_live_utterance_and_never_crosses_a_voice_change(self):
+        from voice.providers.base import AudioChunk
+        requests = []
+
+        class Local:
+            provider, kind = "gsv_cpp", "local"
+            def synthesize_clause(self, request):
+                requests.append(request)
+                yield AudioChunk(b"\x01\x00" * 4800, 48000)
+
+        engine = Local()
+        relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _: engine)
+        text = "嗯，我在。"
+        prepared = relay.prepare_local(text, lambda: True)
+        self.assertTrue(relay.prepared_for(prepared, text))
+        self.assertFalse(relay.lines.since(0))
+        relay.tuning = lambda: {"reference_id": "changed"}
+        self.assertFalse(relay.prepared_for(prepared, text))
+        relay.tuning = None
+        utterance = relay.begin_utterance("test")
+        sid = relay.add_clause(utterance, text, prepared=prepared)
+        relay.end_utterance(utterance)
+        self.assertTrue(wait_for(lambda: any(l["data"]["event"] == "complete" for l in relay.lines.since(0))))
+        audio = [l["data"] for l in relay.lines.since(0)]
+        self.assertEqual(audio[0]["utterance_id"], utterance)
+        self.assertEqual({l["speech_id"] for l in audio}, {sid})
+        self.assertEqual(sum(l.get("samples", 0) for l in audio if l["event"] == "audio"), 4800)
+        engine.provider = "remote"
+        self.assertIsNone(relay.prepare_local(text, lambda: True))
+        self.assertEqual(len(requests), 1)
+
     def test_first_audio_distinguishes_waiting_for_an_earlier_clause_from_provider_work(self):
         tts, relay, release = self.held(0)
         now = [100.0]

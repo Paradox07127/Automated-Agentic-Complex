@@ -34,6 +34,7 @@
 #include "json.h"
 #include "ops.h"
 #include "win32.h"
+#include "window_encoder.h"
 
 namespace {
 
@@ -375,6 +376,7 @@ struct Stream {
     DWORD pid = 0;
     UINT max_side = 0;
     float quality = 0;
+    bool video = false;
     ULONGLONG interval_ms = 0;
     std::atomic<bool> live{false};  // stream.start has answered; its events go out until the stream stops
     std::atomic<bool> stop{false};
@@ -496,6 +498,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
     bool sent_any = false;
     ULONGLONG last_sent = 0;
     Grid last_grid;
+    capture::WindowEncoder encoder;
     while (!s->stop) {
         if (!IsWindow(s->hwnd) || win32::owner_pid(s->hwnd) != s->pid) return stream_ended(s, "window_gone");
         ComPtr<wgc::IDirect3D11CaptureFrame> newest;
@@ -564,6 +567,10 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             context->Unmap(staging.Get(), 0);
             UINT width = frame.width, height = frame.height;
             fit_side(width, height, s->max_side);
+            if (s->video) {
+                width = std::max(2u, width & ~1u);
+                height = std::max(2u, height & ~1u);
+            }
             ComPtr<IWICBitmap> bitmap;
             Pixels sized;
             if (FAILED(factory->CreateBitmapFromMemory(frame.width, frame.height, GUID_WICPixelFormat32bppPBGRA,
@@ -576,9 +583,11 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             double change = sent_any ? grid_change(grid, last_grid) : 1;
             if (!sent_any || change > 0) {
                 std::vector<BYTE> bytes;
-                UINT jpeg_width = 0, jpeg_height = 0;
+                UINT encoded_width = width, encoded_height = height;
                 bool downscaled = false;
-                if (stream_jpeg(factory.Get(), bitmap.Get(), sized, s->quality, bytes, jpeg_width, jpeg_height, downscaled)) {
+                if (s->video && (!encoder.encode(sized.data.data(), width, height, s->quality, s->stop, bytes)
+                    || bytes.size() > kStreamMaxBytes)) return stream_ended(s, "failed");
+                if (s->video || stream_jpeg(factory.Get(), bitmap.Get(), sized, s->quality, bytes, encoded_width, encoded_height, downscaled)) {
                     RECT bounds{};
                     if (FAILED(DwmGetWindowAttribute(s->hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &bounds, sizeof bounds))) {
                         GetWindowRect(s->hwnd, &bounds);
@@ -586,14 +595,14 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                     json::Value data = json::object();
                     data.set("seq", json::integer(++g_stream_seq));
                     data.set("window_id", win32::handle_id(s->hwnd));
-                    data.set("width", json::integer(jpeg_width));
-                    data.set("height", json::integer(jpeg_height));
+                    data.set("width", json::integer(encoded_width));
+                    data.set("height", json::integer(encoded_height));
                     data.set("bounds", win32::rect(bounds));
                     data.set("captured_at", json::number(captured_at));
                     data.set("change_ratio", json::number(change));
-                    data.set("jpeg", json::str(base64(bytes)));
-                    data.set("downscaled", json::boolean(downscaled));
-                    send_event("stream.frame", std::move(data), s->live);
+                    data.set(s->video ? "avc" : "jpeg", json::str(base64(bytes)));
+                    if (!s->video) data.set("downscaled", json::boolean(downscaled));
+                    send_event(s->video ? "stream.video" : "stream.frame", std::move(data), s->live);
                     sent_any = true;
                     last_sent = now;
                     last_grid = std::move(grid);
@@ -675,6 +684,7 @@ Outcome stream_start(const json::Value& params) {
     s->pid = static_cast<DWORD>(pid);
     s->max_side = static_cast<UINT>(max_side);
     s->quality = static_cast<float>(quality);
+    s->video = win32::flag(params, "video");
     s->interval_ms = static_cast<ULONGLONG>(std::llround(1000 / max_fps));
     std::shared_ptr<Stream> old;
     {

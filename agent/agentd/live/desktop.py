@@ -18,8 +18,9 @@ _NEGATIVE = re.compile(
     r"\b(?:do not|don['’]?t|never|stop|cancel|just show|only|how|where|can i|myself)\b|"
     r"しないで|やめて|自分で|しなくて|どこ|教えて|だけ", re.I)
 _POSITIVE = re.compile(
-    r"点|按|运行|执行|输入|填写|填入|填上|写入|插入|改成|改为|替换|打开|关闭|加粗|粗体|居中|斜体|对齐|下划线|保存|选择|选中|滚|拖|翻页|"
-    r"\b(?:click|press|type|write|select|fill|open|close|run|enter|save|insert|replace|bold|italic|underline|align|center|scroll|drag)\b|"
+    r"点|按|运行|执行|输入|填写|填入|填上|填进|填到|写入|插入|改成|改为|替换|打开|关闭|勾选|加粗|粗体|居中|斜体|对齐|下划线|保存|选择|选中|滚|拖|翻页|"
+    r"\b(?:click|press|type|write|select|fill|open|close|run|enter|save|insert|replace|bold|italic|underline|align|center|scroll|drag|"
+    r"check|uncheck|enable|disable|turn on|turn off)\b|"
     r"押し|クリック|書い|入力|実行|選択|置換|太字|下線|中央|開い|閉じ|保存|スクロール|ドラッグ", re.I)
 _RISK = re.compile(
     r"发送|发出|发表|分享|外发|提交|发布|付款|支付|转账|购买|下单|订阅|删除|清空|移除|卸载|抹掉|销毁|授权|允许|"
@@ -42,23 +43,46 @@ _NO_SEND = re.compile(r"(?:别|不要|先不|不)(?:要)?(?:点(?:击)?)?(?:发(
                       r"\b(?:do not|don['’]?t|without)\s+(?:send(?:ing)?|submit(?:ting)?|publish(?:ing)?)\b|"
                       r"送信しないで", re.I)
 # Never grant a write solely because the panel says 'act'. A draft can explicitly exclude submission.
-_WRITE = re.compile(r"输入|填写|填入|填上|写入|草稿|插入|改成|改为|替换|编辑|"
+_WRITE = re.compile(r"输入|填写|填入|填上|填进|填到|写入|草稿|插入|改成|改为|替换|编辑|"
                     r"\b(?:type|write|draft|fill|enter|insert|replace|edit)\b|入力|書い|置換", re.I)
 _CLICK = re.compile(r"点|按|打开|关闭|加粗|居中|保存|选中|切换|选择|勾选|运行|"
-                    r"\b(?:click|press|open|close|bold|center|select|save|toggle|run)\b|"
+                    r"\b(?:click|press|open|close|bold|center|select|save|toggle|run|check|uncheck|enable|disable|turn on|turn off)\b|"
                     r"クリック|押し|開い|閉じ|保存|選択", re.I)
+_HANDOFF = re.compile(r"在后台|交给后台|转[到去]后台|后台帮我|\bin the background\b|バックグラウンドで", re.I)
+_TAKEOVER = re.compile(r"我自己来|我来[吧做点操作]|(?:剩下|后面|接下来|居中).{0,6}我来|我接手|"
+                       r"\b(?:i['’]?ll take over|let me (?:do it|take over)|i['’]?ll do (?:it|the rest) myself)\b|"
+                       r"自分でや|私がや|引き継ぎます", re.I)
+
+
+def takes_over(text):
+    return bool(_TAKEOVER.search(text or ""))
+
+
+def background_request(text):
+    return bool(_HANDOFF.search(text or "") and not _NEGATIVE.search(text) and not takes_over(text))
 
 
 def permits(text):
     goal = re.sub(r"不要重复(?:点击)?|不要做其他操作|do not repeat|don't repeat", "", text or "", flags=re.I)
     goal = _NO_SEND.sub("", goal)
-    return bool(goal and not _NEGATIVE.search(goal) and (_POSITIVE.search(goal) or _RISK.search(goal)))
+    return bool(goal and not _NEGATIVE.search(goal) and not takes_over(goal) and
+                (_POSITIVE.search(goal) or _RISK.search(goal) or background_request(goal)))
+
+
+def copies_title(goal):
+    """The single supported two-window operation must name both sides and prohibit submission."""
+    return bool(goal and _NO_SEND.search(goal) and _WRITE.search(goal)
+                and re.search(r"左|\bleft\b", goal, re.I) and re.search(r"右|\bright\b", goal, re.I)
+                and re.search(r"标题|タイトル|\btitle\b", goal, re.I)
+                and re.search(r"草稿|下書き|\bdraft\b", goal, re.I))
 
 
 def check_intent(command, goal):
-    if not permits(goal):
+    if not permits(goal) or background_request(goal):
         raise Refused("read_only")
     op = command.op
+    if op == "draft_title" and not copies_title(goal):
+        raise Refused("read_only")
     if op in ("insert", "fill") and not _WRITE.search(goal):
         raise Refused("read_only")
     if op in ("click", "right", "double") and (not _CLICK.search(goal) and not _RISK.search(goal) or
@@ -66,6 +90,8 @@ def check_intent(command, goal):
         raise Refused("read_only")
     if op == "key":
         key = command.args[0]
+        if key in ("cmd+a", "ctrl+a") and not re.search(r"全选|すべて選択|select all", goal, re.I):
+            raise Refused("read_only")
         if _NO_SEND.search(goal) and key.endswith("return"):
             raise Refused("read_only")
         if key.endswith("+s") and not re.search(r"保存|\bsave\b", goal, re.I):
@@ -86,8 +112,16 @@ def _fold(s):
 
 def literal(text, goal):
     """Compare a dictated literal with independently transcribed spelling. Disagreement needs review."""
-    if text and text in goal:
+    quoted = re.findall(r"(?:改成|改为|替换(?:为|成)|输入|填入|填写|写入|插入|置換|入力|(?:\b(?:type|enter|write|insert|with)))\s*"
+                        r"(?:「([^」]+)」|“([^”]+)”|\"([^\"]+)\")", goal, re.I)
+    if quoted:
+        return text in {part for captures in quoted for part in captures if part}
+    if text and text in goal and not re.fullmatch("[a-zA-Z0-9-]+", text):
         return True
+    if re.search(r"大写|大文字|\buppercase\b", goal, re.I) and text.upper() != text:
+        return False
+    if re.search(r"小写|小文字|\blowercase\b", goal, re.I) and text.lower() != text:
+        return False
     parts = {"hyphen": "-", "dash": "-", "短横线": "-", "减号": "-", "横杠": "-", "space": " ", "空格": " "}
     for number, word in enumerate("zero one two three four five six seven eight nine".split()):
         parts[word] = parts["零一二三四五六七八九"[number]] = str(number)
@@ -147,7 +181,7 @@ def named(view, title):
 def mentioned(view, goal):
     """A local name from the request may correct a loose explanation, never break a tie."""
     query = _fold(goal or "")
-    return [c for c in controls(view) if c.role in _PRESS and c.label and _fold(c.label) in query and c.rect]
+    return [c for c in controls(view) if c.role in _PRESS and _fold(c.label) and _fold(c.label) in query and c.rect]
 
 
 def visible(view, expected):
@@ -164,6 +198,7 @@ class Action:
     already: bool = False
     review: bool = False
     toggle: tuple | None = None
+    switch: bool | None = None
 
 
 # The helpers describe native controls with their own localized accessibility titles.
@@ -193,6 +228,15 @@ def toggled(c):
     return None
 
 
+def switch_verified(action, after):
+    matches = named(after, action.title)
+    return len(matches) == 1 and matches[0].rect == action.rect and toggled(matches[0]) == action.switch
+
+
+def wants_off(goal):
+    return bool(re.search(r"取消|关闭|关掉|去掉|停用|オフ|解除|\b(?:turn off|uncheck|disable|switch off)\b", goal or "", re.I))
+
+
 def format_controls(view, kind):
     return [c for c in controls(view) if c.role in _TOGGLES and formatting(c.label) == kind]
 
@@ -202,6 +246,9 @@ def format_action(view, kind, desired, goal):
         raise Refused("read_only")
     if not view.get("selected_text"):
         raise Refused("focus")
+    remove = bool(re.search(r"取消|去掉|解除|移除|去除|\b(?:remove|unbold|uncheck|disable)\b", goal, re.I))
+    if desired == remove or not desired and kind in ("left", "right", "center"):
+        raise Refused("read_only")
     matches = format_controls(view, kind)
     if not matches:
         raise Refused("not_found")
@@ -216,7 +263,7 @@ def format_action(view, kind, desired, goal):
 
 def toggle_verified(action, before, after):
     kind, expected = action.toggle
-    if not before.get("selected_text") or before["selected_text"] != after.get("selected_text"):
+    if not before.get("selected_text") or not same_selection(before, after):
         return False
     matches = format_controls(after, kind)
     return len(matches) == 1 and matches[0].rect == action.rect and toggled(matches[0]) == expected
@@ -239,6 +286,37 @@ def _button(view, label, point):
     return None
 
 
+def window_title(view):
+    names = [c.label for c in controls(view) if c.role == "AXWindow" and c.label]
+    return names[0] if len(names) == 1 else ""
+
+
+def draft_field(view):
+    fields = [c for c in controls(view) if c.role in ("AXTextField", "AXTextArea") and c.enabled and c.rect]
+    candidates = [c for c in fields if re.search(r"草稿|下書き|\bdraft\b", c.label, re.I)]
+    if len(candidates) != 1 or view.get("truncated"):
+        raise Refused("ambiguous")
+    return candidates[0]
+
+
+def same_selection(before, now):
+    return all(before.get(k) == now.get(k) for k in ("selected_text", "selection_start", "selection_length"))
+
+
+def same_edit(before, now):
+    return window_title(before) == window_title(now) and before.get("focused") == now.get("focused") \
+        and same_selection(before, now)
+
+
+def projected_editor(view, text):
+    """Code editors can auto-pair delimiters and indent even a single multi-character keyboard event.
+    Their projected accessibility text is not an editable representation of the document."""
+    application = view["target"].get("bundle_id", "").casefold()
+    return application in ("com.microsoft.vscode", "com.microsoft.vscodeinsiders", "code.exe", "code - insiders.exe",
+                           "com.todesktop.230313mzl4w4u92", "cursor.exe", "com.vscodium", "vscodium.exe") and \
+        any(c in text for c in "\n\r\t{}[]()\"'" + chr(96))
+
+
 def resolve(command, frame, view, goal):
     """Point replies can snap to a unique title. Input coordinates are always local to the granted window."""
     op, args = command.op, command.args
@@ -253,9 +331,8 @@ def resolve(command, frame, view, goal):
             raise Refused("unsupported")
         if mods == [SHORTCUT_MODIFIER] and key in ("b", "i", "u"):
             kind = {"b": "bold", "i": "italic", "u": "underline"}[key]
-            if format_requested(kind, goal):
-                return format_action(view, kind, not re.search(r"取消|去掉|解除|remove|unbold", goal, re.I), goal)
-        risk = key in ("return", "delete", "backspace") or bool(mods) and key not in ("a", "s", "b", "i", "u")
+            return format_action(view, kind, not re.search(r"取消|去掉|解除|移除|去除|remove|unbold", goal, re.I), goal)
+        risk = not (mods == [SHORTCUT_MODIFIER] and key in ("a", "s"))
         return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], review=risk)
     if op == "insert":
         focus = next((c for c in controls(view) if c.id == view.get("focused")), None)
@@ -263,6 +340,8 @@ def resolve(command, frame, view, goal):
             raise Refused("focus")
         if not view.get("selected_text") and re.search(r"选区|选中|选段|替换|选择的|selection|selected|replace|選択|置換", goal, re.I):
             raise Refused("focus")
+        if projected_editor(view, text):
+            raise Refused("manual")
         return Action({"action": "insert_text", "text": text}, focus.rect, review=not literal(text, goal))
     point = _local(frame, *args[:2]) if len(args) > 1 else None
     if op == "fill":
@@ -272,32 +351,43 @@ def resolve(command, frame, view, goal):
         if len(fields) != 1 or view.get("truncated"):
             raise Refused("ambiguous" if fields else "not_found")
         field = fields[0]
+        if field.role == "AXTextArea" and projected_editor(view, text):
+            raise Refused("manual")
         if field.role == "AXTextArea" and (view.get("selected_text") or field.value):
             raise Refused("focus")
         if not field.enabled:
             raise Refused("disabled")
         return Action({"action": "set_value", "element_id": field.id, "text": text}, field.rect,
-                      already=field.value == text, review=not literal(text, goal) or field.role == "AXComboBox")
+                      already=field.value == text, review=not literal(text, goal) or bool(field.value) or field.role == "AXComboBox")
     if op in ("click", "right", "double"):
         button = _button(view, text, point)
         if button:
             label = button.label
             if _NO_SEND.search(goal) and _RISK.search(label):
                 raise Refused("read_only")
-            state = button.value.casefold()
-            satisfied = button.role in _TOGGLES and state in ("true", "1", "on", "yes") and \
-                not re.search(r"取消|关闭|关掉|去掉|オフ|解除|\b(?:toggle|turn off|uncheck|disable)\b", goal, re.I)
-            review = bool(_RISK.search(label) or _RISK.search(goal) and
+            direct = mentioned(view, goal)
+            if direct and button not in direct:
+                raise Refused("read_only")
+            desired = None
+            if button.role in _TOGGLES:
+                state = toggled(button)
+                if state is None:
+                    raise Refused("ambiguous")
+                desired = not state if re.search(r"切换|\btoggle\b", goal, re.I) else not wants_off(goal)
+            satisfied = desired is not None and toggled(button) == desired
+            review = bool(_fold(label) not in _fold(goal) or _RISK.search(label) or _RISK.search(goal) and
                           re.search(r"确认|确定|確認|続行|\b(?:ok|confirm|yes|continue)\b", label, re.I))
             if op == "click" and button.pressable:
-                return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, review)
+                return Action({"action": "press", "element_id": button.id}, button.rect, text, satisfied, review,
+                              switch=desired)
             box = button.rect
             point = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         else:
             box, review = None, True
         action = {"click": "click", "double": "double_click", "right": "right_click"}[op]
         x, y = point
-        return Action({"action": action, "x": x, "y": y}, box or spot(x, y), text, review=review)
+        return Action({"action": action, "x": x, "y": y}, box or spot(x, y), text,
+                      already=bool(button and satisfied), review=review, switch=desired if button else None)
     x, y = point
     if op == "scroll":
         return Action({"action": "scroll", "x": x, "y": y, "delta_y": args[2]}, spot(x, y))
@@ -314,8 +404,10 @@ def insertion_verified(before, after, text):
         return next((c for c in controls(view) if c.id == view.get("focused") and c.role in _FIELDS), None)
     old, new = focus(before), focus(after)
     selected = before.get("selected_text")
-    if not old or not new or old.role != new.role or old.label != new.label or not selected or after.get("selected_text"):
+    if not old or not new or old.role != new.role or old.label != new.label or after.get("selected_text"):
         return False
+    if not selected:
+        return not old.value and new.value == text.replace("\n", "\\n")
     selected = selected.replace("\n", "\\n")
     if old.value.count(selected) != 1 or old.value == new.value:
         return False
@@ -329,7 +421,8 @@ def spot(x, y):
 class Desktop:
     """A single turn's native lease. Neither the engine nor a prompt may supply a pid or a snapshot id."""
 
-    def __init__(self, controller, frame, current):
+    def __init__(self, controller, frame, current, *, read_only=False):
+        self.read_only = read_only
         self.controller, self.current = controller, current
         self.key = SessionKey("character", "live-" + secrets.token_hex(10), None)
         self.target = {k: frame[k] for k in ("pid", "window_id")}
@@ -380,7 +473,7 @@ class Desktop:
         if self.view:
             if target != self.view["target"]:
                 raise Refused("target_changed")
-            if result.get("user_inputs") != self.view.get("user_inputs"):
+            if result.get("user_inputs") != self.view.get("user_inputs") and not self.read_only:
                 raise Refused("user_paused")
         self.view = result
         return result
@@ -390,6 +483,8 @@ class Desktop:
                           watch_input=True, include_text=True)
 
     def perform(self, action):
+        if self.read_only:
+            raise Refused("read_only")
         if not plugins.on("computer_use"):
             raise Refused("computer_use_off")
         if self.view.get("user_inputs") is None:

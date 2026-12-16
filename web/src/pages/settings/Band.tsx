@@ -141,8 +141,8 @@ function Why({ f, plugin }: { f: Feature; plugin: PluginId }) {
     <div className={band.why}>
       <span>{f.why}</span>
       {f.state === 'missing_account' && plugin !== 'screen_live' && (
-        <Btn variant="link" size="sm" onClick={() => goRow('kcur')}>
-          {t('feature.action.account')}
+        <Btn variant="link" size="sm" onClick={() => goRow(service === 'screen_live' ? 'plugins.screen_live' : 'kcur')}>
+          {service === 'screen_live' ? i18next.t('plugins:screen_live') : t('feature.action.account')}
         </Btn>
       )}
       {f.state === 'missing_service' && service && (
@@ -188,7 +188,7 @@ function CardHead({ stateOf, on, restartable, title, desc }: HeadParts & { state
     <>
       {title(
         <>
-          <StatusTag state={TONE[f.state]} label={stateOf === 'screen_live' && f.state === 'missing_account' ? t('feature.liveKey') : t(`feature.state.${f.state}`, { n: f.missing.length })} />
+          <StatusTag state={TONE[f.state]} label={(stateOf === 'screen_live' || f.missing.includes('screen_live')) && f.state === 'missing_account' ? t('feature.liveKey') : t(`feature.state.${f.state}`, { n: f.missing.length })} />
           {f.state === 'restart' && restartable && <Restart />}
         </>,
       )}

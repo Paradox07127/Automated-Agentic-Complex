@@ -329,7 +329,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [
-      "light_ai|harness_bridge"
+      "light_ai|harness_bridge|screen_live"
     ],
     "cost": "model_high",
     "outbound": [

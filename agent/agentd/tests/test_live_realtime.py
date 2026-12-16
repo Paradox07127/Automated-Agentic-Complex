@@ -119,6 +119,26 @@ class LiveWireTest(unittest.TestCase):
         self.assertFalse(self.live.state()["receiving"])
         self.assertEqual(self.events[-1][1]["annotations"], [])
 
+    def test_cancel_late_generation_by_identity_and_reject_a_malformed_reply_without_losing_the_session(self):
+        self.begin()
+        self.frame(1)
+        picture = self.ack(1)
+        self.request("text", text="上一题")
+        old = self.receive("response.create")["response"]
+        self.request("text", text="新问题")
+        new = self.receive("response.create")["response"]
+        for name, reply in [("new", new), ("old", old)]:
+            self.reply("response.created", response={"id": name, "metadata": reply["metadata"]})
+        self.assertEqual(self.receive("response.cancel")["response_id"], "old")
+        self.reply("response.output_text.delta", response_id="old", delta='["say","obsolete"]\n')
+        self.reply("response.output_text.delta", response_id="new", delta='unparseable\n["say","invalid"]\n')
+        self.assertEqual(self.receive("response.cancel")["response_id"], "new")
+        self.reply("response.done", response={"id": "new", "status": "cancelled", "usage": {"output_tokens": 4}})
+        self.request("text", text="再看这里")
+        self.assertIn("再看这里", self.response(picture, "valid"))
+        self.assertEqual(self.live.measurements()["usage"]["output_tokens"], 4)
+        self.assertFalse(any(d.get("text_delta") in ("obsolete", "invalid") for _, d in self.events))
+
     def test_a_question_flushes_only_the_newest_idle_picture(self):
         with patch.object(realtime, "IMAGE_INTERVAL", 60):
             self.begin()
@@ -151,7 +171,7 @@ class LiveWireTest(unittest.TestCase):
         request = self.receive("response.create")["response"]
         self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "spoken"])
 
-    def test_speaking_accelerates_the_pending_picture_before_voice_commit(self):
+    def test_audio_keeps_priority_over_changes_and_commit_includes_only_latest(self):
         with patch.object(realtime, "IMAGE_INTERVAL", 60):
             self.begin()
             self.frame(1)
@@ -160,8 +180,13 @@ class LiveWireTest(unittest.TestCase):
             self.request("pcm", pcm=base64.b64encode(bytes(9600)).decode())
             self.receive("input_audio_buffer.append")
             self.frame(2)
-            self.ack(2)
-            self.request("discard")
+            self.frame(3)
+            self.request("commit")
+            self.receive("input_audio_buffer.commit")
+            self.reply("input_audio_buffer.committed", item_id="latest-voice")
+            self.ack(3)
+            self.receive("conversation.item.delete")
+            self.receive("response.create")
 
     def test_guidance_uses_only_the_shared_view_even_without_a_controllable_window(self):
         self.begin()
@@ -191,6 +216,8 @@ class LiveWireTest(unittest.TestCase):
         with patch("live.turn.Desktop.perform") as task:
             self.request("begin", "act")
             self.request("pcm", "act", pcm=base64.b64encode(bytes(9600)).decode())
+            update = self.receive("session.update")["session"]
+            self.assertEqual(update["audio"]["input"]["transcription"], {"model": "gpt-transcribe"})
             self.receive("input_audio_buffer.append")
             self.reply("conversation.item.input_audio_transcription.delta", item_id="a", delta="click")
             self.request("commit", "act")

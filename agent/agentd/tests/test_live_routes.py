@@ -37,7 +37,7 @@ def frame_body(seq, **changes):
 class LiveRoutesTest(unittest.TestCase):
     def request(self, method, path, body=None):
         if path == "/live/start" and body is None:
-            body = {"scope": "window", "fps": 30}
+            body = {"scope": "window", "fps": 30, "video": False}
         return support.request(self, method, path, body)
 
     def setUp(self):
@@ -191,12 +191,13 @@ class LiveRoutesTest(unittest.TestCase):
         with patch.dict(plugins.resolved, screen_live=True, screen_reading=False, screen_awareness=False):
             self.provide("scripted")
             self.server.avatar["visible"] = True
-            self.assertEqual(self.request("POST", "/live/start", {"scope": "desktop", "fps": 90})[0], 400)
-            status, state = self.request("POST", "/live/start", {"scope": "desktop", "fps": 60})
+            self.assertEqual(self.request("POST", "/live/start", {"scope": "desktop", "fps": 90, "video": True})[0], 400)
+            status, state = self.request("POST", "/live/start", {"scope": "desktop", "fps": 60, "video": True})
+            self.assertTrue(state["video"])
             self.assertEqual((status, state["scope"], state["fps"], state["frame_side"]), (200, "desktop", 60, 2560))
             token = state["session_id"]
             self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=token))[0], 409)
-            frame = frame_body(2, session_id=token, focus=None, pid=0, window_id=0,
+            frame = frame_body(2, session_id=token, focus=None, left=None, pid=0, window_id=0,
                                window=dict(x=-1280, y=0, width=3200, height=1080),
                                views=[dict(x=0, y=0, width=512, height=320), dict(x=512, y=125, width=128, height=72)],
                                screens=[dict(x=-1280, y=100, width=1280, height=800),

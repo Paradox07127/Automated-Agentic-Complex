@@ -14,6 +14,7 @@ export interface RenderRequest {
   purpose: 'desktop' | 'motion' | 'control';
   generation: number;
   force?: boolean;
+  video?: boolean;
 }
 
 export interface Picture {
@@ -26,10 +27,18 @@ export interface Picture {
   views?: Rect[];
 }
 
+export interface VideoPicture {
+  avc: string;
+  width: number;
+  height: number;
+  at: number;
+  change: number;
+}
+
 export interface MediaReader {
   // One active reader per source. Tracks stop when the last lease goes.
-  sources(ids: string[], fps: number): Promise<void>;
-  read(request: RenderRequest): Promise<Picture | null>;
+  sources(ids: string[], fps: number, sharing: number | null): Promise<void>;
+  read(request: RenderRequest | VideoPicture): Promise<Picture | null>;
   dispose(): void;
 }
 
@@ -79,5 +88,6 @@ export const MEDIA_REQUEST = 'collaboration:media';
 export const MEDIA_REPLY = 'collaboration:picture';
 export const PANEL_ACTION = 'collaboration:action';
 export const PANEL_STATE = 'collaboration:state';
+export interface PanelRequest { token: string; label: string; proposal?: string }
 export const MEDIA_ROLE = '--aac-capture-worker';
 export const PANEL_ROLE = '--aac-collaboration-panel';

@@ -82,6 +82,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     'permissions.status': ok({ accessibility: 'granted', screenRecording: 'granted', microphone: 'denied', automation: 'notDetermined',
       inputMonitoring: 'granted' }),
     'input.watch': (p) => ok({ watching: p.enabled === true }),
+    'input.modifiers': () => ok({ shift: false, control: false, meta: false, alt: false }),
     'attention.sample': ok({ ts: 0, front: null, locked: false, secure_input: false }),
     'control.observe': (p) => {
       observed += 1;
@@ -435,6 +436,34 @@ test('act: the window is read again until two reads in a row match; the act retu
     // The returned snapshot is the live one: an act on it needs no observation first.
     assert.ok((await h.ask('desktop_act', { snapshot_id: 'o-s-3', action: 'press', element_id: '2' })).result);
   } finally { h.cleanup(); }
+});
+
+test('a held Shift cannot change live Save into Save As, and no key state crosses the control bridge', async () => {
+  const h = await setup({ helper: { 'input.modifiers': ok({ shift: true, control: false, meta: false, alt: false }) } });
+  try {
+    const id = await h.observe({ ...TARGET, streaming: true });
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 's', modifiers: ['cmd'] });
+    assert.equal(r.error?.code, 'user_paused');
+    assert.equal(JSON.stringify(r).includes('shift'), false);
+    assert.deepEqual(h.sent('control.act'), []);
+  } finally { await h.host.stop(); }
+});
+
+test('a live writer excludes another session until release, without blocking its new reads', async () => {
+  const h = await setup(), other = { session_id: 'second' };
+  try {
+    const first = await h.observe({ ...TARGET, streaming: true });
+    const sent = await h.ask('desktop_act', { snapshot_id: first, ...PRESS });
+    assert.ok(sent.result?.action_id);
+    assert.equal(h.sent('control.act')[0][1].action_id, sent.result?.action_id);
+    const second = await h.observe({ ...TARGET, streaming: true }, other);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: second, ...PRESS }, other)).error?.code, 'desktop_busy');
+    assert.equal(h.sent('control.act').length, 1);
+    await h.ask('desktop_release');
+    const fresh = await h.observe({ ...TARGET, streaming: true }, other);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: fresh, ...PRESS }, other)).result?.action_id);
+    assert.equal(h.sent('control.act').length, 2);
+  } finally { await h.host.stop(); }
 });
 
 test('streaming: an AX timeout during save readback preserves the dispatch but never allows replay', async () => {

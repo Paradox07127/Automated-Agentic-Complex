@@ -118,7 +118,8 @@ ComPtr<IUIAutomationElement> focused(IUIAutomation* automation, DWORD pid, Reads
 ComPtr<IUIAutomationTextPattern> text_pattern(IUIAutomationElement* element, Reads& reads);
 struct Info;
 // The first selection's text, null when there is none or it is empty. Never of a password control.
-json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads& reads);
+struct Selection { int start = -1, length = 0; };
+json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads& reads, Selection* range = nullptr);
 // A text control's value (ValuePattern, else TextPattern; a Document the other way round), at most max_units UTF-16
 // units, cut set when there was more; null when it has none. Never of a password control.
 json::Value value_text(IUIAutomationElement* element, const Info& info, int max_units, Reads& reads,

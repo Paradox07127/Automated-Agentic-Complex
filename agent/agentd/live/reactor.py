@@ -3,11 +3,13 @@ line is, and her marks on the user's window through the guide."""
 import logging
 import math
 import secrets
+import threading
 
 from live.commands import SHAPES
 from live.geometry import contains, projection
 from live.provider import Mark
 from voice.clauses import MIN_CLAUSE, ClauseSplitter
+from voice.speech import SpeechRelay
 
 LOG = logging.getLogger(__name__)
 
@@ -26,20 +28,64 @@ class Reactor:
         self._spoken = None  # (relay, utterance_id) of the last reply voiced
         self._pending = {}  # pen marks awaiting their spoken clause
         self._cued = {}  # speech_id -> marks, released on the renderer's playback receipt
+        self._listening = self._prepared = None
         self._startless = False  # an arrow without its start was dropped and logged
+
+    def listen(self, frame, current):
+        if frame and frame["pid"] and frame["window_id"]:
+            self._guide.glance(self, {"pid": frame["pid"], "window_id": frame["window_id"],
+                                     "bounds": frame.get("focus") or frame["bounds"]})
+        relay = self._voice()
+        if not isinstance(relay, SpeechRelay) or relay.engine.provider != "gsv_cpp":
+            return
+        ticket = self._listening = object()
+        text = {"en": "I'm listening. ", "ja": "はい。"}.get(self._language, "嗯，我在。")
+
+        def valid():
+            return self._listening is ticket and current() and self._voice() is relay
+
+        def prepare():
+            try:
+                ready = relay.prepare_local(text, valid)
+                if ready and valid():
+                    self._prepared = (ticket, relay, text, ready)
+            except Exception:
+                LOG.warning("live acknowledgement unavailable")
+        threading.Thread(target=prepare, name="live-voice-cue", daemon=True).start()
+
+    def acknowledge(self):
+        """A short local response in the same utterance as the answer. Never wait for it, never claim success."""
+        prepared, ticket = self._prepared, self._listening
+        self._prepared = self._listening = None
+        if not prepared or ticket is not prepared[0]:
+            return False
+        _, relay, text, ready = prepared
+        if relay is not self._voice() or relay.busy() or not relay.prepared_for(ready, text):
+            return False
+        self._begin(relay)
+        self._send(text, False)
+        relay.add_clause(self._utterance, text, prepared=ready)
+        return True
+
+    def rest(self):
+        self._listening = self._prepared = None
+        self._guide.glance(self, None)
+
+    def _begin(self, relay):
+        self._line = f"live-{secrets.token_hex(6)}"
+        self._relay = relay
+        self._splitter = ClauseSplitter(self._language)
+        if relay is not None:
+            # A live reply belongs to no turn: generation None, so a newer turn's does not drop it.
+            self._utterance = relay.begin_utterance(self._line, None, None, "clause_end")
+            self._spoken = (relay, self._utterance)
 
     def say(self, piece):
         """A provider Say: the first of a reply begins its line and utterance, its final one ends both."""
         if self._line is None:
             if not piece.text.strip():
                 return
-            self._line = f"live-{secrets.token_hex(6)}"
-            self._relay = self._voice()
-            self._splitter = ClauseSplitter(self._language)
-            if self._relay is not None:
-                # A live reply belongs to no turn: generation None, so a newer turn's does not drop it.
-                self._utterance = self._relay.begin_utterance(self._line, None, None, "clause_end")
-                self._spoken = (self._relay, self._utterance)
+            self._begin(self._voice())
         if piece.text:
             self._send(piece.text, False)
             self._add(self._splitter.feed(piece.text))
@@ -66,13 +112,19 @@ class Reactor:
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
         self.unmark("press")
         self._guide.mark(self, "target", "box", frame["window_id"], rect, title, target=target,
-                         closed=lambda: self._dismissed("target"), duration=120)
+                         closed=lambda: self._dismissed("target"), duration=120, gesture="live")
         self._guide.mark(self, "pointer", "pointer", frame["window_id"], rect, duration=140)
+
+    def candidates(self, frame, controls):
+        for index, control in enumerate(controls, 1):
+            self._guide.mark(self, f"choice-{index}", "box", frame["window_id"], control.rect,
+                             f"{index} · {control.label}", closed=lambda: self._dismissed("choice"))
 
     def pressed(self, frame, rect):
         bounds = frame.get("focus") or frame["bounds"]
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
-        self._guide.mark(self, "press", "ring", frame["window_id"], rect, duration=90, target=target, pressed=True)
+        self._guide.mark(self, "press", "ring", frame["window_id"], rect, duration=90, target=target,
+                         pressed=True, gesture="live")
 
     def draw(self, command, frame, *, with_speech=False):
         op, a = command.op, command.args
@@ -192,6 +244,7 @@ class Reactor:
 
     def close(self, cut):
         """The session ended: its marks go, and cut, what she still has to say of it too."""
+        self.rest()
         if cut:
             self.interrupt()
         else:

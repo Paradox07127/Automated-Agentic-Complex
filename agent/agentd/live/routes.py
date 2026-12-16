@@ -4,6 +4,7 @@ import binascii
 import math
 
 from infra.secrets import ModelError
+from live.commands import input_text
 from live.geometry import contains, overlaps
 from live.provider import ProviderError
 from live.session import DESKTOP_SIDE, FRAME_SIDE, PLUGIN
@@ -80,7 +81,8 @@ def route(h, method, path):
 
 
 def _start(server, body):
-    if not isinstance(body, dict) or set(body) != {"scope", "fps"} or body["scope"] not in ("desktop", "window") \
+    if not isinstance(body, dict) or set(body) != {"scope", "fps", "video"} or not isinstance(body["video"], bool) \
+            or body["scope"] not in ("desktop", "window") \
             or not _whole(body["fps"]) or body["fps"] not in (30, 60):
         return 400, {"error": "invalid_payload"}
     if server.screen_paused():
@@ -94,7 +96,11 @@ def _input(body):
     if body.get("mode") not in ("ask", "guide", "act"):
         return None
     keys = {"session_id", "mode", "phase"}
-    if body.get("phase") in ("confirm", "decline", "interrupt"):
+    if body.get("phase") == "panel":
+        return body if set(body) == keys else None
+    if body.get("phase") == "confirm" and "text" in body:
+        return body if set(body) == keys | {"token", "text"} and isinstance(body["token"], str) and input_text(body["text"]) else None
+    if body.get("phase") in ("confirm", "decline", "interrupt", "practice", "dismiss"):
         return body if set(body) == keys | {"token"} and isinstance(body["token"], str) else None
     if "request_id" in body:
         if not isinstance(body["request_id"], str) or not 1 <= len(body["request_id"]) <= 64:
@@ -137,7 +143,7 @@ def _frame(body):
     side = DESKTOP_SIDE if desktop else FRAME_SIDE
     keys = {"session_id", "pid", "seq", "jpeg_base64", "width", "height", "window_id", "window",
             "captured_at", "change_ratio"}
-    if set(body) != keys | ({"screens", "focus", "views"} if desktop else set()):
+    if set(body) != keys | ({"screens", "focus", "views", "left"} if desktop else set()):
         return None
     pid, wid, bounds = body["pid"], body["window_id"], body["window"]
     if not (_whole(pid) and _whole(wid) and _rect(bounds) and _whole(body["width"]) and _whole(body["height"])
@@ -159,6 +165,16 @@ def _frame(body):
                 return None
         if not ((pid == wid == 0 and focus is None) or (pid > 0 and wid > 0 and _rect(focus))):
             return None
+        left = body["left"]
+        if left is not None:
+            if not focus or not isinstance(left, dict) or set(left) != {"pid", "window_id", "bounds"} \
+                    or not _rect(left["bounds"]) or not all(_whole(left[k]) and left[k] > 0 for k in ("pid", "window_id")):
+                return None
+            source = left["bounds"]
+            if left["window_id"] == wid or source["x"] + source["width"] > focus["x"] \
+                    or not any(contains(screen, **source) for screen in screens) \
+                    or source["y"] >= focus["y"] + focus["height"] or focus["y"] >= source["y"] + source["height"]:
+                return None
         for axis, length in (("x", "width"), ("y", "height")):
             if min(d[axis] for d in screens) != bounds[axis] or \
                     max(d[axis] + d[length] for d in screens) != bounds[axis] + bounds[length]:
@@ -174,7 +190,7 @@ def _frame(body):
     return {"session_id": body["session_id"], "pid": pid, "seq": body["seq"], "jpeg": body["jpeg_base64"], "width": body["width"], "height": body["height"],
             "window_id": body["window_id"], "bounds": bounds, "captured_at": body["captured_at"],
             "change_ratio": body["change_ratio"], "screens": body.get("screens"),
-            "focus": body.get("focus"), "views": body.get("views")}
+            "focus": body.get("focus"), "views": body.get("views"), "left": body.get("left")}
 
 
 def _whole(value):

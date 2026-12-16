@@ -1,5 +1,13 @@
 {
   "collaboration": {
+    "correct": "入力内容を確認・修正できます",
+    "invalidText": "文字を入力するか短くしてください",
+    "manual": "未入力です。原文をコピーして貼り付けてください",
+    "dismiss": "閉じる",
+    "copy": "原文をコピー",
+    "copied": "コピーしました。編集画面に貼り付けてください",
+    "selected": "選択済みです。キー操作でコピーできます",
+    "practice": "操作してみてください。結果を確認します",
     "computer_use_off": "設定でパソコン操作をオンにしてください",
     "short_audio": "録音が短すぎます。もう一度お願いします",
     "audio_backlog": "接続が遅いため録音を停止しました",
@@ -316,6 +324,8 @@
     "chipSession": "セッション {{id}}"
   },
   "controlError": {
+    "compositionActive": "文字の変換を確定してから続けてください",
+    "desktopBusy": "別のパソコン操作が終わるまでお待ちください",
     "observationInvalid": "前回の確認は無効になりました。もう一度確認してください",
     "observationStale": "前回の確認が期限切れか、ウィンドウが移動しました",
     "positiveInteger": "{{key}} は正の整数でなければなりません",

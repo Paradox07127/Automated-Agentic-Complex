@@ -208,7 +208,7 @@ ComPtr<IUIAutomationTextPattern> text_pattern(IUIAutomationElement* element, Rea
     return pattern;
 }
 
-json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads& reads) {
+json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads& reads, Selection* range) {
     if (info.secure) return json::null();
     ComPtr<IUIAutomationTextPattern> pattern = text_pattern(element, reads);
     ComPtr<IUIAutomationTextRangeArray> ranges;
@@ -219,6 +219,18 @@ json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads
         count < 1 || !reads.ok(ranges->GetElement(0, &first)) || !first ||
         !reads.ok(first->GetText(kMaxTextUnits, &text))) {
         return json::null();
+    }
+    if (range && count == 1 && SysStringLen(text) < kMaxTextUnits) {
+        // Compare UTF-16 offsets, as on macOS. Discard the temporary prefix without returning its text.
+        ComPtr<IUIAutomationTextRange> before;
+        BSTR head = nullptr;
+        if (reads.ok(pattern->get_DocumentRange(&before)) && before &&
+            reads.ok(before->MoveEndpointByRange(TextPatternRangeEndpoint_End, first.Get(), TextPatternRangeEndpoint_Start)) &&
+            reads.ok(before->GetText(kMaxTextUnits, &head)) && SysStringLen(head) < kMaxTextUnits) {
+            range->start = static_cast<int>(SysStringLen(head));
+            range->length = static_cast<int>(SysStringLen(text));
+        }
+        SysFreeString(head);
     }
     std::string selected = take(text);
     return selected.empty() ? json::null() : json::str(selected);

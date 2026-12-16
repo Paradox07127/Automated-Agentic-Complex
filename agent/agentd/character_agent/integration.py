@@ -239,6 +239,8 @@ class CharacterAgentController:
             self.server.behavior.event(kind)
         if job and self.deliveries:
             self.deliveries.produce(job['run_id'])
+        if self.server.live.active():
+            self.server.live.job_updated(event['job_id'], event['state'])
         if job and job['payload'] and job['payload'].get('source_run_id'):
             self._settle_background_parent(job['payload']['source_run_id'])
 

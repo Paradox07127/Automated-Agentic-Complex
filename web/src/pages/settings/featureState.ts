@@ -18,7 +18,7 @@ export interface AgentdPlugin {
   /** The `requires` items none of whose `a|b` parts runs. */
   requires_unmet: string[];
   /** The kernel's readiness, for a plug-in that spends model quota. */
-  account: { ready: boolean; error: string | null } | null;
+  account: { ready: boolean; error: string | null; source?: 'screen_live' } | null;
   services: Record<string, { state: string; reason: string | null }>;
 }
 
@@ -80,6 +80,10 @@ export function featureState(plugin: PluginId, { saved, running, agentd, perms, 
   if (agentd.state === 'missing_prerequisite') {
     const names = agentd.requires_unmet.map(eitherText).join(i18next.t('settings:listSep'));
     return state('missing_prerequisite', agentd.requires_unmet, i18next.t('settings:feature.why.prerequisite', { names }));
+  }
+  if (agentd.state === 'missing_account' && agentd.account?.source === 'screen_live') {
+    return state('missing_account', ['screen_live'], agentd.account.error === 'secret_store_unavailable'
+      ? i18next.t('settingsGroups:liveScreen.storageError') : i18next.t('settingsGroups:liveScreen.key'));
   }
   if (plugin === 'screen_live' && agentd.state === 'missing_account') {
     return state('missing_account', [], agentd.account?.error === 'secret_store_unavailable'

@@ -79,6 +79,16 @@ class PluginStateTest(unittest.TestCase):
             agent = collect(server())["plugins"]["personal_agent"]
         self.assertEqual((agent["state"], agent["requires_unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
 
+    def test_collaboration_can_operate_without_a_chat_subscription(self):
+        with running("screen_live", "computer_use"):
+            status = collect(server(character_agent=None, live_key=NS(read=lambda: "live-only")))["plugins"]
+            missing = collect(server(live_key=None))["plugins"]["computer_use"]
+        self.assertEqual(status["computer_use"]["state"], "usable")
+        self.assertEqual(missing["account"]["error"], "missing_api_key")
+        self.assertFalse(status["personal_agent"]["running"])
+        with running("light_ai", "screen_live", "computer_use"):
+            self.assertEqual(collect(server(live_key=None))["plugins"]["computer_use"]["state"], "usable")
+
     def test_a_missing_account(self):
         with running("light_ai", "harness_bridge"):
             state = collect(server(character_agent=kernel("unavailable", "native_login_required")))["plugins"]

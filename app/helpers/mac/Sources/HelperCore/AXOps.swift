@@ -112,6 +112,11 @@ enum AXOps {
         guard AX.trusted else { return AX.denied }
         let windows = Windows.onScreen()
         guard let banners = banners(windows) else { return AX.timeout(AX.probe) }
+        let pids = inputMethodPids(windows)
+        return .success(["banners": banners.map(rectJSON), "ime": AXRules.imeRects(windows, inputMethodPids: pids).map(rectJSON)])
+    }
+
+    static func inputMethodPids(_ windows: [Windows.Window]) -> Set<Int32> {
         var pids = Set<Int32>()
         // A pid that ended can come back as another app.
         imeLock.withLock { inputMethod = inputMethod.filter { Apps.alive($0.key) } }
@@ -121,7 +126,7 @@ enum AXOps {
             if known == nil { imeLock.withLock { inputMethod[w.pid] = isInputMethod } }
             if isInputMethod { pids.insert(w.pid) }
         }
-        return .success(["banners": banners.map(rectJSON), "ime": AXRules.imeRects(windows, inputMethodPids: pids).map(rectJSON)])
+        return pids
     }
 
     /// Banner frames, read only while a Notification Center window is on screen; nil when Notification Center timed out.

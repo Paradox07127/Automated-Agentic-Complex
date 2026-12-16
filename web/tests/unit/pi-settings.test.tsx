@@ -129,9 +129,10 @@ describe('实时桌面协作', () => {
     await click(button('测试连接'));
     expect(screen.getByText('连接成功，未开始共享。')).toBeTruthy();
     expect(on).toBe(false);
+    await click(screen.getByText('硬件视频'));
     await click(button('开始协作'));
     expect(on).toBe(true);
-    expect(sent('POST', '/live/start')).toEqual({ scope: 'desktop', fps: 30 });
+    expect(sent('POST', '/live/start')).toEqual({ scope: 'desktop', fps: 30, video: true });
     expect(isDisabled(button('测试连接'))).toBe(true);
     await click(button('结束协作'));
     expect(on).toBe(false);

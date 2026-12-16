@@ -3874,6 +3874,30 @@ def desktop_stream(exe, checks, window, target):
         window.label(None)
     checks.expect(got.get('result') == {'stopped': True} and not late, 'desktop: nothing follows stream.stop',
                   f'answer {got!r:.200}, frame after it {bool(late)}')
+    # The two independent samples must both decode after dropping everything that preceded them.
+    got = ask('stream.start', pid=os.getpid(), window_id=window.hwnd, video=True, max_fps=30)
+    checks.expect(got.get('ok') is True, 'desktop: WGC video starts on the isolated replay window')
+    previous = stopped_at
+    try:
+        for label in (None, OCR_LINES):
+            if label:
+                window.label(label)
+            event = helper.wait_event(lambda e: e['event'] in ('stream.video', 'stream.ended')
+                                      and e['data']['window_id'] == window.hwnd
+                                      and e['data'].get('seq', previous + 1) > previous, 5)
+            frame = event['data'] if event else {}
+            raw = base64.b64decode(frame.get('avc', ''))
+            units = {nal[0] & 31 for nal in raw.split(b'\0\0\1')[1:] if nal}
+            print(f'note: WGC AVC {frame.get("width")}x{frame.get("height")}, {len(raw)} bytes, '
+                  f'NAL types {sorted(units)}, reason {frame.get("reason")}', flush=True)
+            checks.expect({7, 8, 5} <= units and frame.get('bounds') == target['bounds'],
+                          'desktop: independent H.264 key picture with SPS, PPS and the isolated window bounds')
+            if not raw:
+                break
+            previous = frame['seq']
+    finally:
+        window.label(None)
+        ask('stream.stop')
     noise = NoiseWindow()
     try:
         time.sleep(0.5)  # painted and composed

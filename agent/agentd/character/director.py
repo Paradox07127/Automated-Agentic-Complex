@@ -946,6 +946,12 @@ class Director:
         gesture = guiding["place"].get("gesture")
         if gesture == "look":
             return
+        if gesture == "live" and found is not None:
+            body = scene["body"]
+            if found[1]["display_id"] != scene["display_id"] or \
+                    abs(found[0]["x"] - (body["x"] + body["w"] / 2)) > body["w"] * NEAR:
+                # The live pointer is immediate. Keep her seat and use her pack's unit for out-of-reach controls.
+                gesture = "unit"
         if gesture == "unit" and found is not None:
             if guiding["unit"] is None:
                 guiding["unit"] = self._send_unit(s, now, scene, found[1])

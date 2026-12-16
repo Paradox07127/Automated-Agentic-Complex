@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from character.feed import Feed
 from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
-from voice.providers.base import ClauseRequest, EngineError
+from voice.providers.base import AudioChunk, ClauseRequest, EngineError
 from voice.reasons_generated import BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM
 from voice.spoken import spoken_zh
 
@@ -54,6 +54,25 @@ def _line(line, last_seq):
     return line
 
 
+class _Prepared:
+    """A short local clause in this relay's own voice. Never reuse a timeline, playback ID or volume."""
+
+    def __init__(self, request, chunks):
+        self.request = request
+        self.chunks = iter(chunks)
+        self.stopped = False
+
+    def __iter__(self):
+        for chunk in self.chunks:
+            if self.stopped:
+                return
+            yield chunk
+
+    def close(self):
+        self.stopped = True
+        return True
+
+
 class _Speech:
     def __init__(self, turn_id, speech_id, generation=None, text="", *, enqueued):
         self.enqueued = enqueued
@@ -70,6 +89,7 @@ class _Speech:
         self.played_samples = 0  # on the C2 clock
         self.receipt_at = None
         self.stream = None  # its engine's ClauseStream once requested
+        self.prepared = None
         self.done = threading.Event()
         self.v2 = None  # a clause's request fields; None for a whole line from speak()
         self.after = None  # the clause before it, which the renderer plays first
@@ -207,7 +227,7 @@ class SpeechRelay:
         threading.Thread(target=self._work, args=(utterance, before), daemon=True).start()
         return utterance.utterance_id
 
-    def add_clause(self, utterance_id, text, text_language=None):
+    def add_clause(self, utterance_id, text, text_language=None, *, prepared=None):
         """Queue the utterance's next clause: its speech_id, None once the utterance was ended or stopped.
         text_language: the language (zh, en, ja) the clause is written in when it is not the reply's."""
         with self._lock:
@@ -217,6 +237,7 @@ class SpeechRelay:
             index = len(utterance.clauses)
             speech = _Speech(utterance.turn_id, secrets.token_hex(6), utterance.generation, text, enqueued=self.clock())
             speech.text_language = text_language
+            speech.prepared = prepared
             speech.after = utterance.clauses[-1] if utterance.clauses else None
             # clause_id is the utterance_id plus the index: unique within the utterance, apart from speech_id.
             speech.v2 = {"utterance_id": utterance_id, "clause_id": f"{utterance_id}.c{index}",
@@ -506,18 +527,50 @@ class SpeechRelay:
     def _connection(self, scheme, host, port):
         return connect(scheme, host, port, CONNECT_S)
 
+    def _request(self, text, text_language, ids, v2):
+        language = text_language or (self.text_language() if self.text_language else None)
+        spoken = spoken_zh(text) if (language or self.language or "").startswith("zh") else text
+        return ClauseRequest(spoken, self.character, self.language, ids, v2, int(time.time() * 1000) + EXPIRES_MS,
+                             self.tuning() if self.tuning else {}, language, self.on_screen() if self.on_screen else None,
+                             self.package)
+
+    def prepare_local(self, text, current):
+        """During push-to-talk only. A remote voice must never be requested to predict a future utterance."""
+        if self.engine.provider != "gsv_cpp" or self.busy() or not current():
+            return None
+        request = self._request(text, None, {}, None)
+        chunks = []
+        stream = self.engine.synthesize_clause(request)
+        try:
+            for chunk in stream:
+                if not current() or not isinstance(chunk, AudioChunk):
+                    return None
+                chunks.append(chunk)
+        except EngineError:
+            return None
+        finally:
+            stream.close()
+        if chunks and current():
+            return _Prepared(request, chunks)
+        return None
+
+    def prepared_for(self, prepared, text):
+        if prepared is None:
+            return False
+        before = prepared.request
+        now = self._request(text, None, {}, None)
+        return self.engine.provider == "gsv_cpp" and all(getattr(before, key) == getattr(now, key)
+            for key in ("text", "voice", "language", "tuning", "text_language", "character", "package"))
+
     def _run(self, speech, text):
         dispatched = self.clock()
         from voice.providers.c2_writer import c2_items  # c2_writer imports this module
         ids ={"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
-        text_language = speech.text_language or (self.text_language() if self.text_language else None)
-        spoken = spoken_zh(text) if (text_language or self.language or "").startswith("zh") else text
-        request = ClauseRequest(spoken, self.character, self.language, ids, speech.v2,
-                                int(time.time() * 1000) + EXPIRES_MS, self.tuning() if self.tuning else {}, text_language,
-                                self.on_screen() if self.on_screen else None, self.package)
+        request = self._request(text, speech.text_language, ids, speech.v2)
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, EMPTY_STREAM
         provider_start = self.clock()
-        stream = self.engine.synthesize_clause(request)
+        stream = speech.prepared if self.prepared_for(speech.prepared, text) else self.engine.synthesize_clause(request)
+        speech.prepared = None
         with self._lock:
             speech.stream = stream
             if speech.reason:

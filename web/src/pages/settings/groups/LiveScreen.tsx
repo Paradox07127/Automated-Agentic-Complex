@@ -20,6 +20,7 @@ export function LiveScreen() {
   const running = usePlugins();
   const enabled = !agentdOff && running.screen_live;
   const [scope, setScope] = useState<'desktop' | 'window'>('desktop');
+  const [format, setFormat] = useState('image');
   const [fps, setFps] = useState('30');
   const credential = useQuery({ queryKey: keyQuery, queryFn: liveKey, enabled, retry: false });
   const saved = enabled && credential.data?.has_key === true;
@@ -51,6 +52,7 @@ export function LiveScreen() {
         if (s.on) {
           if (s.scope) setScope(s.scope);
           if (s.fps) setFps(String(s.fps));
+          setFormat(s.video ? 'video' : 'image');
           setError(s.capture_error ?? '');
         }
         else if (s.ended && s.ended !== 'stopped') setError(s.ended);
@@ -108,7 +110,7 @@ export function LiveScreen() {
     setPhase(active ? 'stopping' : 'starting');
     try {
       if (active) await liveStop();
-      else await liveStart(scope, Number(fps));
+      else await liveStart(scope, Number(fps), format === 'video');
       if (at === generation.current) setPhase(active ? 'idle' : 'waiting');
     } catch (e) {
       if (at !== generation.current) return;
@@ -126,6 +128,7 @@ export function LiveScreen() {
     : error === 'missing_api_key' || error === 'invalid_key' ? t('liveScreen.key')
     : error === 'rate_limit' || error === 'quota' ? t('liveScreen.limit')
     : error === 'model_denied' ? t('liveScreen.denied')
+    : error === 'capture_failed' && format === 'video' ? t('liveScreen.videoError')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
     : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
     : error ? t('liveScreen.failed') : phase === 'idle' && scope === 'window' ? t('liveScreen.windowCost') : t(`liveScreen.${phase}`);
@@ -135,7 +138,7 @@ export function LiveScreen() {
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
           offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />
-      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} desc={t('liveScreen.modelDesc')}
+      <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} desc={t('liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
         control={<GameSeg variant="setting" label={labelOf('liveModel')} value={selected}
           options={native?.rows.liveModel?.options ?? []} disabled={active || ro || testing || writing || !enabled || !native}
           onChange={async value => {
@@ -150,11 +153,15 @@ export function LiveScreen() {
       <SRow data-keep-description id="live-scope" indent title={t('liveScreen.scope')} desc={t('liveScreen.scopeDesc')}
         control={<GameSeg variant="setting" label={t('liveScreen.scope')} value={scope}
           options={[{ value: 'desktop', label: t('liveScreen.all') }, { value: 'window', label: t('liveScreen.front') }]}
-          disabled={active || ro} onChange={v => setScope(v as 'window' | 'desktop')} />} />
-      {scope === 'desktop' && <SRow data-keep-description id="live-rate" indent title={t('liveScreen.rate')} desc={t('liveScreen.rateDesc')}
+          disabled={active || ro || !enabled} onChange={v => setScope(v as 'window' | 'desktop')} />} />
+      <SRow data-keep-description id="live-transfer" indent title={t('liveScreen.transfer')} desc={t('liveScreen.transferDesc')}
+        control={<GameSeg variant="setting" label={t('liveScreen.transfer')} value={format}
+          options={[{ value: 'image', label: t('liveScreen.images') }, { value: 'video', label: t('liveScreen.video') }]}
+          disabled={active || ro || !enabled} onChange={setFormat} />} />
+      <SRow data-keep-description id="live-rate" indent title={t('liveScreen.rate')} desc={t('liveScreen.rateDesc')}
         control={<GameSeg variant="setting" label={t('liveScreen.rate')} value={fps}
           options={[{ value: '30', label: '30 FPS' }, { value: '60', label: '60 FPS' }]}
-          disabled={active || ro} onChange={setFps} />} />}
+          disabled={active || ro || !enabled} onChange={setFps} />} />
       <SRow data-keep-description id="live-session" indent title={t('liveScreen.session')} desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}
         control={<Btn disabled={phase === 'stopping' || (!active && (ro || needsKey || writing || testing))}
           disabledReason={status} onClick={() => void change()}>

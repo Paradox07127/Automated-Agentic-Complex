@@ -32,7 +32,8 @@ function sample(windowId: number | null, o: Partial<AttentionSample> = {}): Atte
 const frame = (windowId: number, seq = 1) => ({ seq, window_id: windowId, width: 4, height: 3, bounds: BOUNDS, captured_at: 1.5,
   change_ratio: 0.4, jpeg: `JPEG${seq}`, downscaled: false });
 
-function harness(o: { enabled?: boolean; state?: Record<string, unknown> } = {}) {
+function harness(o: { enabled?: boolean; state?: Record<string, unknown>;
+  review?: Promise<Record<string, unknown>>; notice?: (code: string) => void } = {}) {
   const calls: [string, Record<string, unknown>][] = [];
   const frames: Record<string, unknown>[] = [];
   const logs: string[] = [];
@@ -53,6 +54,7 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown> } = {})
     live: (state: Record<string, unknown>) => h.feed?.({ event: 'live', data: JSON.stringify(state) }),
   };
   const stream = new LiveStream({
+    notice: o.notice,
     helper: { request: async (op, params = {}) => {
       calls.push([op, params]);
       const answer = h.answers[op];
@@ -72,6 +74,7 @@ function harness(o: { enabled?: boolean; state?: Record<string, unknown> } = {})
       }
       if (method === 'POST' && path === '/live/input') {
         h.inputs.push(body);
+        if ((body as { phase: string }).phase === 'panel' && o.review) return { status: 200, body: await o.review };
         return { status: 200, body: { ok: true } };
       }
       if (method === 'POST' && path === '/live/invalidate') {
@@ -121,6 +124,45 @@ test('move revokes just the active turn, never a panel review or another session
   notice('review', 'check');
   stream.event('input.activity', { kind: 'mouse_down' });
   assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+  stream.stop();
+});
+
+test('reconnecting during a review never replays approval or revives withdrawn text', async () => {
+  const request = Promise.withResolvers<Record<string, unknown>>(), shown: string[] = [];
+  const { h, stream } = await streaming({ review: request.promise, notice: code => shown.push(code) });
+  h.state = { ...ON, panel_pending: true };
+  h.reload!();
+  await settle(8);
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'interrupted' }) });
+  request.resolve({ code: 'review', label: 'already revoked', token: 'withdrawn' });
+  await settle(8);
+  assert.deepEqual(h.inputs, [{ phase: 'panel', session_id: 'session', mode: 'ask' }]);
+  assert.deepEqual(shown, ['interrupted']);
+  stream.stop();
+});
+
+test('practice requests one local check on release without relaying key or cursor data', async () => {
+  const { h, stream } = await streaming();
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'practice', token: 'lesson' }) });
+  stream.event('input.activity', { kind: 'move' });
+  stream.event('input.activity', { kind: 'mouse_down' });
+  assert.deepEqual(h.inputs, []);
+  stream.event('input.activity', { kind: 'mouse_up' });
+  stream.event('input.activity', { kind: 'key' });
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'practice', mode: 'guide', token: 'lesson' }]);
+  stream.stop();
+});
+
+test('same-window browser navigation revokes the previous picture', async () => {
+  const { h, stream } = await streaming();
+  const tab = { ...sample(641).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: 'example.com' };
+  stream.sampled(sample(641, { front: tab }));
+  await settle(4);
+  const count = h.invalidated.length;
+  stream.sampled(sample(641, { front: { ...tab, title: 'Other document' } }));
+  await settle(4);
+  assert.equal(h.invalidated.length, count + 1);
+  assert.deepEqual(h.ops().slice(-2), ['stream.stop', 'stream.start']);
   stream.stop();
 });
 

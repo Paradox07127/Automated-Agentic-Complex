@@ -1,13 +1,12 @@
 import { ipcRenderer } from 'electron';
-import { PANEL_ACTION, PANEL_STATE } from '../common/capture.ts';
+import { PANEL_ACTION, PANEL_STATE, type PanelRequest } from '../common/capture.ts';
 
 export function installCollaboration() {
-  type Review = { token: string; label: string };
-  let notify = (_state: string, _review?: Review) => {};
-  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: Review) => {
+  let notify = (_state: string, _review?: PanelRequest) => {};
+  ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: PanelRequest) => {
     if (!labels) return notify(code, request);
     const get = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-    const form = get<HTMLFormElement>('form'), input = get<HTMLInputElement>('input'), select = get<HTMLSelectElement>('select');
+    const form = get<HTMLFormElement>('form'), input = get<HTMLTextAreaElement>('#request'), select = get<HTMLSelectElement>('select');
     const mic = get<HTMLButtonElement>('#mic'), send = get<HTMLButtonElement>('#send');
     const state = get('span'), end = get('#end');
     let ctx: AudioContext | null = null, stream: MediaStream | null = null, node: AudioWorkletNode | null = null;
@@ -44,40 +43,102 @@ export function installCollaboration() {
       timeout = window.setTimeout(abort, 1000);
     };
     const review = get('#review'), summary = get('#summary');
+    const manual = get('#manual'), original = get<HTMLTextAreaElement>('#original');
+    const dismiss = get<HTMLButtonElement>('#dismiss'), copy = get<HTMLButtonElement>('#copy');
+    dismiss.textContent = labels.dismiss;
+    copy.textContent = labels.copy;
+    original.setAttribute('aria-label', labels.manual);
+    const clearOriginal = () => {
+      original.value = '';
+      manual.hidden = true;
+      form.hidden = false;
+    };
+    let manualToken = '';
+    dismiss.onclick = () => {
+      if (manualToken) action('dismiss', { token: manualToken });
+      manualToken = '';
+      clearOriginal();
+      status(labels.ready);
+    };
+    copy.onclick = async () => {
+      original.focus();
+      original.select();
+      try {
+        await navigator.clipboard.writeText(original.value);
+        if (!manual.hidden) status(labels.copied);
+      } catch {
+        if (!manual.hidden) status(labels.selected);
+      }
+    };
     const approve = get<HTMLButtonElement>('#approve'), decline = get<HTMLButtonElement>('#decline');
+    const proposal = get<HTMLTextAreaElement>('#proposal');
+    proposal.setAttribute('aria-label', labels.correct);
+    let composing = false;
+    const validate = () => {
+      approve.disabled = !proposal.hidden && (composing || !proposal.value || new TextEncoder().encode(proposal.value).length > 4096);
+      if (!proposal.hidden) status(approve.disabled ? labels.invalidText : labels.correct);
+    };
+    proposal.oninput = validate;
+    proposal.addEventListener('compositionstart', () => { composing = true; validate(); });
+    proposal.addEventListener('compositionend', () => { composing = false; validate(); });
     approve.textContent = labels.confirm;
     decline.textContent = labels.decline;
     mic.title = labels.micHint;
     let reviewToken = '';
     const hideReview = () => {
       reviewToken = '';
+      composing = false;
+      summary.textContent = '';
+      proposal.value = '';
+      proposal.hidden = true;
+      approve.disabled = false;
       review.hidden = true;
       form.hidden = false;
     };
     const decide = (phase: 'confirm' | 'decline') => {
       if (!reviewToken) return;
-      action(phase, { token: reviewToken });
+      if (phase === 'confirm' && approve.disabled) return;
+      action(phase, { token: reviewToken, ...(phase === 'confirm' && !proposal.hidden && { text: proposal.value }) });
       hideReview();
       status(labels.acting);
     };
     approve.onclick = () => decide('confirm');
     decline.onclick = () => decide('decline');
     notify = (code, request) => {
-      if (code === 'review' && request?.token) {
+      if (code === 'sent' && (reviewToken || !manual.hidden)) return;
+      if (!manual.hidden) clearOriginal();
+      if (code === 'manual' && request?.label) {
+        if (recording) return;
+        hideReview();
+        form.hidden = true;
+        original.value = request.label;
+        manualToken = request.token;
+        manual.hidden = false;
+      } else if (code === 'review' && request?.token) {
         if (recording) return;
         reviewToken = request.token;
         summary.textContent = request.label;
+        summary.scrollTop = 0;
+        proposal.hidden = request.proposal === undefined;
+        proposal.value = request.proposal ?? '';
         form.hidden = true;
         review.hidden = false;
       } else if (code !== 'sent') {
         hideReview();
         if (code !== 'ready' && code !== 'acting') abort();
       }
-      if (!recording) status(labels[code] ?? labels.failed);
+      if (!recording) status(code === 'acting' && request?.label ? request.label : labels[code] ?? labels.failed);
+      if (code === 'review') validate();
     };
     reset();
     notify('ready');
     end.onclick = () => { reset(); action('end'); };
+    input.onkeydown = e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    };
     form.onsubmit = event => {
       event.preventDefault();
       if (recording || reviewToken || !input.value.trim()) return;
@@ -86,8 +147,9 @@ export function installCollaboration() {
       select.value = 'ask';
     };
     document.onkeydown = e => {
-      if (e.key !== 'Escape') return;
-      if (reviewToken) decide('decline');
+      if (e.key !== 'Escape' || e.isComposing) return;
+      if (!manual.hidden) dismiss.click();
+      else if (reviewToken) decide('decline');
       else if (recording) { abort(); notify('ready'); }
       else action('end');
     };

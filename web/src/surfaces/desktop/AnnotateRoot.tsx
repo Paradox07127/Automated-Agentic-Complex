@@ -269,7 +269,7 @@ function inkStrokes(a: PageAnnotation): Stroke[] {
 }
 
 /** `strokes` in `color`, each drawn in along its line over its part of `drawMs`; at once when calm. */
-function InkStrokes({ strokes, color, drawMs, calm }: { strokes: Stroke[]; color: string; drawMs: number; calm: boolean }) {
+function InkStrokes({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[]; color: string; drawMs: number; calm: boolean; pen?: boolean }) {
   const uid = useId().replace(/[^\w-]/g, '');
   return strokes.map((s, i) => {
     const fills = s.fills.map((f, k) => <path key={k} d={f.d} fillOpacity={f.o === 1 ? undefined : f.o} />);
@@ -278,7 +278,8 @@ function InkStrokes({ strokes, color, drawMs, calm }: { strokes: Stroke[]; color
     const [n0, n1] = [normals(s.line.slice(0, 2)), normals(s.line.slice(-2))];
     // Past both ends by half the band, so the round caps show too.
     const ends = [{ x: p.x - (n0[0]!.y * s.band) / 2, y: p.y + (n0[0]!.x * s.band) / 2 }, { x: q.x + (n1[1]!.y * s.band) / 2, y: q.y - (n1[1]!.x * s.band) / 2 }];
-    const timing = { '--draw-ms': `${drawMs * s.span}ms`, animationDelay: `${drawMs * s.at}ms` } as CSSProperties;
+    const timing = { '--draw-ms': `${drawMs * s.span}ms`, animationDelay: `${drawMs * s.at}ms`,
+      animationTimingFunction: pen ? 'linear' : undefined } as CSSProperties;
     return (
       <g key={i}>
         <mask id={`ink${uid}-${i}`}>
@@ -327,9 +328,9 @@ function Pen({ a, color, calm }: { a: PageAnnotation; color?: string; calm: bool
   if (color && !highlight) {
     const strokes = brush(line, nib(line, line.map((_, i) => inkWidth(a.rect) *
       (0.6 + 0.4 * Math.sin(i * Math.PI / (line.length - 1))))), 1, seeded(a.id));
-    return <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} />;
+    return <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} pen />;
   }
-  const style = { '--draw-ms': `${a.drawMs}ms`, stroke: color ?? 'var(--annotate-line)',
+  const style = { '--draw-ms': `${a.drawMs}ms`, animationTimingFunction: 'linear', stroke: color ?? 'var(--annotate-line)',
     strokeWidth: highlight ? 15 : a.kind === 'ink' ? 3.5 : 2, opacity: highlight ? 0.32 : 1 } as CSSProperties;
   return <path className={calm ? styles.line : `${styles.line} ${styles.draw}`} style={style}
     d={poly(line, false)} pathLength={1} />;

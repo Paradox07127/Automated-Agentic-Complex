@@ -57,6 +57,7 @@ class Guide:
         self._timer = None
         self._listeners = []
         self._pointed_mark = None
+        self._glance_owner = None
         self._target, self._changes = None, 0  # the pointed place on_change tells, and how often it changed
         self._told = 0  # the change the listeners were last told
         self._telling = threading.Lock()  # one teller at a time, so no older place is told after a newer one
@@ -152,6 +153,20 @@ class Guide:
         client = client or self.client
         found = client.element_rect(snapshot_id, element_id) if client is not None else None
         return self._frame(found, text, snapshot_id, element_id) is not None
+
+    def glance(self, owner, target):
+        """Look at the user's window while listening, without marking its centre as a suggested click."""
+        with self._lock:
+            if target is None:
+                if self._glance_owner is not owner:
+                    return
+                self._change(None)
+            elif not self._places and not self._pointed_mark:
+                size = target["bounds"]
+                self._change({"window_id": target["window_id"], "target": target, "gesture": "look",
+                              "rect": dict(x=0, y=0, width=size["width"], height=size["height"])})
+                self._glance_owner = owner
+        self._tell()
 
     def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None, target=None,
              points=None, angles=None, duration=None, pressed=False, gesture=None):
@@ -464,6 +479,7 @@ class Guide:
 
     def _change(self, target, mark=None):
         """Under _lock: the pointed place is target from now on; _tell, once _lock is let go, tells it."""
+        self._glance_owner = None
         self._pointed_mark = mark
         self._target, self._changes = target, self._changes + 1
 

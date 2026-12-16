@@ -11,12 +11,15 @@ class Timings:
         self.clock = clock
         self._samples = deque(maxlen=512)
         self._lock = threading.Lock()
-        self._usage = {"responses": 0, "input_tokens": 0, "output_tokens": 0, "cached_tokens": 0, "transcription_tokens": 0}
+        self._usage = {"responses": 0, "input_tokens": 0, "output_tokens": 0, "cached_tokens": 0, "transcription_tokens": 0,
+                       "transcription_seconds": 0}
 
     def charge(self, usage, transcription=False):
         with self._lock:
             if transcription:
                 self._usage["transcription_tokens"] += usage.get("total_tokens", 0)
+                if usage.get("type") == "duration":
+                    self._usage["transcription_seconds"] += usage.get("seconds", 0)
                 return
             self._usage["responses"] += 1
             for key in ("input_tokens", "output_tokens"):
