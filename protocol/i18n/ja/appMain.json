@@ -47,6 +47,7 @@
     "blocked": "プライバシー設定で制限されています",
     "launch_failed": "開けませんでした",
     "browser": "ブラウザーが操作を受け付けました",
+    "browser_awareness_off": "設定の画面認識がオフです",
     "browser_driver_required": "拡張機能を接続し、対象のページに切り替えてください",
     "browser_failed": "ページで操作できませんでした",
     "unconfirmed": "ブラウザーの操作結果を確認できませんでした",

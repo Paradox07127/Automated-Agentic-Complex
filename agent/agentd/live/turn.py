@@ -88,6 +88,9 @@ _MESSAGES = {
     "pointer_moved": ("鼠标移动了，请重新确认目标。", "The pointer moved. Please confirm the target again.", "ポインターが動きました。対象を再確認してください。"),
     "user_paused": ("你接手了，我先停在这儿。", "I'll leave it to you.", "ここでお任せします。"),
     "computer_use_off": ("请先在设置里开启电脑操作。", "Turn on computer control in Settings first.", "設定でパソコン操作をオンにしてください。"),
+    "browser_awareness_off": ("网页导航需要浏览器扩展和设置中的屏幕感知。当前屏幕感知已关闭。",
+                              "Web navigation needs the browser extension and Screen Awareness. Screen Awareness is off in Settings.",
+                              "ウェブ操作にはブラウザー拡張機能と画面認識が必要です。設定で画面認識がオフになっています。"),
     "browser_driver_required": ("这个网页需要浏览器连接，我可以先指给你看。", "This page needs a browser connection. I can point things out.", "ブラウザー接続が必要です。場所は案内できます。"),
     "review": ("请在协作栏确认这一步。", "Please review this step in the panel.", "パネルでこの操作を確認してください。"),
     "declined": ("这一步没有执行。", "I skipped this step.", "この操作は行いませんでした。"),
@@ -851,7 +854,7 @@ class Turn:
             kind, value = selected
         if kind == "browser":
             if not self.browser:
-                raise Refused("browser_driver_required")
+                raise Refused("browser_driver_required" if plugins.on("screen_awareness") else "browser_awareness_off")
             self.browser_done.wait(5)
             if not self.current():
                 return
@@ -1245,7 +1248,7 @@ class Turn:
                 self.live.reactor.end()
             self.live.receipts = [dict(e) for e in self.receipts]
             self.journal.step("end", "ok" if self.result in (None, "verified", "already", "format", "shown", "draft", "background", "editor_saved", "page_loaded", "browser_verified") else
-                              "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app", "browser", "editor_uncertain") else "blocked",
+                              "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app", "browser", "editor_uncertain", "unconfirmed") else "blocked",
                               reason=self.result or ("clarification" if self._answer and self.mode == "act" else "answer"),
                               dispatched=sum(r.get("sent") is True for r in self.receipts),
                               verified=sum(r.get("verified") is True for r in self.receipts))

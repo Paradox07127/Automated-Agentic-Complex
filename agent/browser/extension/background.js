@@ -69,6 +69,11 @@ async function sample() {
   if (hidden(tab)) { hb.url_host = "<hidden>"; hb.title = null; hb.audible = false; }
   lastHeartbeat = hb;
   if (policy.enabled) send(hb);
+  // Announce a newly eligible foreground document as soon as it is known. Repeated samples
+  // of the same document still use the existing timer, including while scrolling.
+  const live = liveDocument(active);
+  if (!live) announced = null;
+  else announce(live, true);
   const prior = pages.get(tab.id);
   const collectText = allowed && policy.text_enabled && Date.now() - focusedSince >= 5000;
   const force = !prior || prior.key !== key || Date.now() - prior.at >= 300000;
@@ -106,13 +111,12 @@ async function sample() {
 }
 // A live action is always document-bound. A one-use search ticket may collect visible
 // external link titles and origins if page text sharing is enabled. Never forward URL paths.
-let liveTimer = null;
+let liveTimer = null, announced = null;
 function stopLive() {
   if (liveTimer !== null) clearTimeout(liveTimer);
   liveTimer = null;
 }
-async function liveTab() {
-  const active = await activeTab();
+function liveDocument(active) {
   if (!policy.enabled || !policy.live || !active?.focused || hidden(active.tab)) return null;
   const tab = active.tab, state = docs[tab.id];
   if (!state?.document_id || state.url !== tab.url || state.title !== tab.title || tab.pendingUrl) return null;
@@ -120,18 +124,39 @@ async function liveTab() {
     loaded: tab.status === "complete" && tab.url.startsWith("https://"),
     root: tab.url === "https://" + hostOf(tab.url) + "/", ...ids(state) };
 }
+async function liveTab() {
+  return liveDocument(await activeTab());
+}
+function announce(tab, changedOnly) {
+  const key = [tab.tab_id, tab.document_id, tab.revision, tab.loaded].join(":");
+  if (changedOnly && announced === key) return;
+  announced = key;
+  send(tab);
+}
 function watchLive() {
-  stopLive();
-  if (!policy.live) return;
+  if (!policy.live) { stopLive(); announced = null; return; }
+  if (liveTimer !== null) return;
   liveTimer = setTimeout(async () => {
+    liveTimer = null;
     const tab = await liveTab().catch(() => null);
-    if (tab) send(tab);
+    if (tab) announce(tab, false);
   }, 350);
 }
 const handled = new Set();
 async function navigate(message) {
+  if (message.ticket) {
+    // Consume once, even on a mismatch. Returning to the source later cannot revive the ticket.
+    if (handled.has(message.ticket)) return;
+    if (handled.size >= 256) handled.delete(handled.values().next().value);
+    handled.add(message.ticket);
+  }
   const tab = await liveTab();
-  if (!tab || !["browser_session", "tab_id", "document_id", "revision", "url_host"].every(k => tab[k] === message[k])) return;
+  if (!tab || tab.browser_session !== message.browser_session || tab.tab_id !== message.tab_id) return;
+  if (!["document_id", "revision", "url_host"].every(k => tab[k] === message[k])) {
+    // A refusal only. Never disclose anything from a private, background or closed tab.
+    if (message.ticket) send({ ...tab, ticket: message.ticket, ok: false });
+    return;
+  }
   if (message.inspect && policy.text_enabled && tab.loaded && typeof message.search === "string") {
     const url = docs[tab.tab_id].url;
     const actual = new URL(url), target = new URL(message.search);
@@ -150,9 +175,6 @@ async function navigate(message) {
     if (message.active) watchLive();
     return;
   }
-  if (handled.has(message.ticket)) return;
-  if (handled.size >= 256) handled.delete(handled.values().next().value);
-  handled.add(message.ticket);
   const id = tab.tab_id;
   let ok = false;
   try {
@@ -184,7 +206,7 @@ function connect() {
     attempt = 0;
     sample().catch(() => {});
   });
-  port.onDisconnect.addListener(() => { stopLive(); port = null; policy.enabled = false; activeKey = null; pages.clear(); ++sequence; schedule(); });
+  port.onDisconnect.addListener(() => { stopLive(); announced = null; port = null; policy.live = policy.enabled = false; activeKey = null; pages.clear(); ++sequence; schedule(); });
 }
 function schedule() {
   ready.then(redactDocuments);

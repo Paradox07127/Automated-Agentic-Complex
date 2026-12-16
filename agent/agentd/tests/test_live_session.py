@@ -442,6 +442,31 @@ class LiveSessionTest(unittest.TestCase):
         self.live.stop()
         self.assertFalse(self.live.browser_step(page, None, False))
 
+    @patch.dict(plugins.resolved, computer_use=True, screen_awareness=False)
+    def test_navigation_explains_the_disabled_browser_input_without_using_desktop_or_model(self):
+        self.ask("网页向下滚动一页", "auto")
+        self.assertTrue(support.wait_for(lambda: any(d.get("code") == "browser_awareness_off" for _, d in self.events)))
+        self.assertIn("屏幕感知", "".join(row["text_delta"] for row in self.lines()))
+        self.assertEqual(self.session.texts, [])
+        self.assertEqual(self.live.measurements()["receipts"], [])
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    def test_only_a_refusal_can_cross_documents_in_the_same_browser_tab(self):
+        page = ("client", 5, "doc", 1, "example.org")
+        new = ("client", 5, "second", 1, "other.example.org")
+        self.live.browser_step(page, None, False)
+        self.ask("刷新网页", "auto")
+        ticket = self.live.browser_step(page, None, False)["ticket"]
+        self.live.browser_step(new, ticket, True)
+        self.live.browser_step(("client", 6, *new[2:]), ticket, False)
+        self.live.browser_step(new, "old", False)
+        self.assertIsNone(self.live._live.turn.browser_ok)
+        self.live.browser_step(new, ticket, False)
+        self.live.browser_step(page, ticket, True)
+        self.assertTrue(support.wait_for(lambda: any(d.get("code") == "browser_failed" for _, d in self.events)))
+        self.assertEqual([(r["sent"], r["verified"]) for r in self.live.measurements()["receipts"]], [(False, False)])
+        self.assertNotIn("ticket", self.live.browser_step(page, None, False))
+
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
     def test_search_encodes_the_query_and_rejects_non_web_addresses(self, launch):

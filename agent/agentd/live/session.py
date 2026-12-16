@@ -117,7 +117,11 @@ class LiveSessions:
                 return {"active": True}
             action = turn.destination.value
             if reply:
-                if turn.issued and turn.browser == identity and reply == turn.input_id:
+                # A changed document in the same foreground tab can only refuse. An old or duplicate
+                # response cannot turn a refusal into success, or undo an already accepted dispatch.
+                same = turn.browser == identity
+                if turn.issued and turn.browser_ok is None and reply == turn.input_id and \
+                        (same or ok is False and identity[:2] == turn.browser[:2]):
                     turn.browser_ok = ok is True
                     turn.journal.elapsed("action_to_readback", turn.browser_sent)
                     turn.receipts[-1].update(sent=turn.browser_ok, actor="assistant" if turn.browser_ok else None,
@@ -126,7 +130,8 @@ class LiveSessions:
                         turn.browser_done.set()
             elif turn.browser != identity:
                 if turn.issued and identity[:2] == turn.browser[:2] and action in ("back", "forward", "reload"):
-                    if identity[2] != turn.browser[2] and loaded and title.strip():
+                    if identity[2] != turn.browser[2] and loaded and title.strip() and \
+                            (action != "reload" or identity[-1] == turn.browser[-1]):
                         turn.browser_changed = True
                         if turn.browser_ok is True:
                             turn.browser_done.set()

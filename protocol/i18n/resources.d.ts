@@ -292,6 +292,7 @@ export interface Resources {
       "blocked": "隐私设置限制了这个目标",
       "launch_failed": "系统未能打开目标",
       "browser": "浏览器已接收操作",
+      "browser_awareness_off": "请在设置中开启屏幕感知并连接浏览器扩展",
       "browser_driver_required": "请连接浏览器扩展并切到目标网页",
       "browser_failed": "网页没有执行这一步",
       "unconfirmed": "已向浏览器发送操作，结果未确认",

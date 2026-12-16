@@ -47,6 +47,7 @@
     "blocked": "Blocked by privacy settings",
     "launch_failed": "Could not open the destination",
     "browser": "Browser accepted the action",
+    "browser_awareness_off": "Screen Awareness is off in Settings",
     "browser_driver_required": "Connect the extension and focus the page",
     "browser_failed": "Page action failed",
     "unconfirmed": "Browser action sent. Result unconfirmed.",

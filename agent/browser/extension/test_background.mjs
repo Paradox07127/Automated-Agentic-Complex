@@ -254,6 +254,24 @@ test("short IPC delays preserve the capture timestamp instead of relabeling old 
   assert.equal(h.out.filter(m => m.type === "selection").at(-1).ts, captured / 1000);
 });
 
+test("a new foreground document is reported immediately, repeated snapshots do not flood the live host", async () => {
+  const h = await harness();
+  const frames = () => h.out.filter(m => m.type === "live");
+  h.setPolicy({ live: true, text_enabled: false });
+  h.tab.status = "complete";
+  await h.tick();
+  await h.tick();
+  assert.equal(frames().length, 1);
+  h.chrome.runtime.onMessage.fire({ type: "hello" }, { tab: { ...h.tab }, url: h.tab.url, frameId: 0, documentId: "D2" });
+  await h.flush();
+  assert.deepEqual(frames().map(m => m.document_id), ["D1", "D2"]);
+  h.setPolicy({ live: false });
+  await h.tick();
+  h.tab.url += "/after";
+  await h.tick();
+  assert.equal(frames().length, 2);
+});
+
 test("only the current visible document can receive a live browser action", async () => {
   const h = await harness();
   const reloads = [];
@@ -271,6 +289,9 @@ test("only the current visible document can receive a live browser action", asyn
   assert.deepEqual(reloads, [1]);
   h.port.onMessage.fire({ ...step, ticket: "different", document_id: "replaced" });
   await h.flush();
+  assert.deepEqual(h.out.filter(m => m.ticket === "different").map(m => m.ok), [false]);
+  h.port.onMessage.fire({ ...step, ticket: "different" }); // Returning to the document cannot revive it.
+  await h.flush();
   h.tab.incognito = true;
   h.port.onMessage.fire({ ...step, ticket: "private" });
   await h.flush();
@@ -279,4 +300,5 @@ test("only the current visible document can receive a live browser action", asyn
   h.port.onMessage.fire({ ...step, ticket: "new-url" });
   await h.flush();
   assert.deepEqual(reloads, [1]);
+  assert.ok(!h.out.some(m => ["new-url", "private"].includes(m.ticket)));
 });
