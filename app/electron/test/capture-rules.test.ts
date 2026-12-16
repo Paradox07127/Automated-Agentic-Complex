@@ -14,28 +14,28 @@ interface Row {
   incognito?: boolean | null;
   secureInput?: boolean;
   state?: { screenOff?: boolean; shareWindowText?: boolean; paused?: boolean; readPlugin?: boolean };
-  /** perception, timeline, control. */
-  expect: [ReadRefusal | null, ReadRefusal | null, ReadRefusal | null];
+  /** perception, timeline, control, live. */
+  expect: [ReadRefusal | null, ReadRefusal | null, ReadRefusal | null, ReadRefusal | null];
 }
 
 const ROWS: Row[] = [
-  { rule: 'nothing refuses', expect: [null, null, null] },
-  { rule: 'blacklisted app', window: { bundleId: 'com.secret' }, expect: ['blacklisted', 'blacklisted', 'blacklisted'] },
-  { rule: 'blacklisted title', window: { title: 'Private notes' }, expect: ['blacklisted', 'blacklisted', 'blacklisted'] },
-  { rule: 'title unreadable under a title rule', window: { title: null }, expect: ['blacklisted', 'blacklisted', 'blacklisted'] },
-  { rule: 'own process', window: { pid: OWN }, expect: ['blacklisted', 'blacklisted', 'blacklisted'] },
-  { rule: 'secure input', secureInput: true, expect: ['secure_input', 'secure_input', 'secure_input'] },
-  { rule: 'screen locked or asleep', state: { screenOff: true }, expect: ['screen_off', 'screen_off', 'screen_off'] },
-  { rule: 'share_window_text off', state: { shareWindowText: false }, expect: ['window_text_off', 'window_text_off', null] },
-  { rule: 'observation paused', state: { paused: true }, expect: ['paused', 'paused', null] },
-  { rule: 'screen_reading and computer_use off', state: { readPlugin: false }, expect: [null, null, 'disabled'] },
-  { rule: 'browser window', window: { ...SAFARI, urlHost: 'example.com' }, expect: [null, null, 'browser_driver_required'] },
-  { rule: 'blacklisted domain', window: { ...SAFARI, urlHost: 'bank.com' }, expect: ['blacklisted', 'blacklisted', 'browser_driver_required'] },
-  { rule: 'private browser window', window: SAFARI, incognito: true, expect: ['incognito', 'incognito', 'browser_driver_required'] },
-  { rule: 'browser state unknown', window: SAFARI, incognito: null, expect: ['browser_unknown', 'browser_unknown', 'browser_driver_required'] },
+  { rule: 'nothing refuses', expect: [null, null, null, null] },
+  { rule: 'blacklisted app', window: { bundleId: 'com.secret' }, expect: ['blacklisted', 'blacklisted', 'blacklisted', 'blacklisted'] },
+  { rule: 'blacklisted title', window: { title: 'Private notes' }, expect: ['blacklisted', 'blacklisted', 'blacklisted', 'blacklisted'] },
+  { rule: 'title unreadable under a title rule', window: { title: null }, expect: ['blacklisted', 'blacklisted', 'blacklisted', 'blacklisted'] },
+  { rule: 'own process', window: { pid: OWN }, expect: ['blacklisted', 'blacklisted', 'blacklisted', 'blacklisted'] },
+  { rule: 'secure input', secureInput: true, expect: ['secure_input', 'secure_input', 'secure_input', 'secure_input'] },
+  { rule: 'screen locked or asleep', state: { screenOff: true }, expect: ['screen_off', 'screen_off', 'screen_off', 'screen_off'] },
+  { rule: 'share_window_text off', state: { shareWindowText: false }, expect: ['window_text_off', 'window_text_off', null, null] },
+  { rule: 'observation paused', state: { paused: true }, expect: ['paused', 'paused', null, 'paused'] },
+  { rule: 'screen_reading and computer_use off', state: { readPlugin: false }, expect: [null, null, 'disabled', null] },
+  { rule: 'browser window', window: { ...SAFARI, urlHost: 'example.com' }, expect: [null, null, 'browser_driver_required', null] },
+  { rule: 'blacklisted domain', window: { ...SAFARI, urlHost: 'bank.com' }, expect: ['blacklisted', 'blacklisted', 'browser_driver_required', 'blacklisted'] },
+  { rule: 'private browser window', window: SAFARI, incognito: true, expect: ['incognito', 'incognito', 'browser_driver_required', 'incognito'] },
+  { rule: 'browser state unknown', window: SAFARI, incognito: null, expect: ['browser_unknown', 'browser_unknown', 'browser_driver_required', 'browser_unknown'] },
 ];
 
-const PURPOSES: ReadPurpose[] = ['perception', 'timeline', 'control'];
+const PURPOSES: ReadPurpose[] = ['perception', 'timeline', 'control', 'live'];
 
 function judge(row: Row, purpose: ReadPurpose, redact: boolean) {
   const w: CaptureWindow = {
@@ -45,6 +45,7 @@ function judge(row: Row, purpose: ReadPurpose, redact: boolean) {
   const s = { shareWindowText: true, paused: false, readPlugin: true, screenOff: false, ...row.state };
   const common = { rules: RULES, ownPids: [OWN], screenOff: s.screenOff, redact };
   const state: ReadState = purpose === 'control' ? { ...common, purpose, readPlugin: s.readPlugin }
+    : purpose === 'live' ? { ...common, purpose, paused: s.paused }
     : { ...common, purpose, shareWindowText: s.shareWindowText, paused: s.paused };
   return readGate(w, state);
 }

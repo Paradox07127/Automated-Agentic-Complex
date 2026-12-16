@@ -20,11 +20,13 @@ export function captureBlockReason(w: CaptureWindow, rules: BlacklistRules, ownP
 }
 
 /** Who reads a window's text: `perception` (ax.window_text) and `timeline` (ax.window_tree) read in the background on
- *  their own; `control` (control.observe) reads for the guide and computer operation. */
-export type ReadPurpose = 'perception' | 'timeline' | 'control';
+ *  their own; `control` (control.observe) reads for the guide and computer operation; `live` (stream.start) streams the
+ *  front window's pictures to the live session. */
+export type ReadPurpose = 'perception' | 'timeline' | 'control' | 'live';
 
 /** What a read is judged by. A background read needs share_window_text and observation not paused. Control needs the
- *  screen_reading or computer_use plug-in, whose turning on is the consent, and agentd decides whether a pause holds it. */
+ *  screen_reading or computer_use plug-in, whose turning on is the consent, and agentd decides whether a pause holds it.
+ *  The live stream runs only while the screen_live plug-in is on, its consent, and needs observation not paused. */
 export type ReadState = {
   rules: BlacklistRules;
   ownPids: readonly number[];
@@ -32,7 +34,8 @@ export type ReadState = {
   screenOff: boolean;
   /** config.json's redact_sensitive. */
   redact: boolean;
-} & ({ purpose: 'perception' | 'timeline'; shareWindowText: boolean; paused: boolean } | { purpose: 'control'; readPlugin: boolean });
+} & ({ purpose: 'perception' | 'timeline'; shareWindowText: boolean; paused: boolean } | { purpose: 'control'; readPlugin: boolean }
+  | { purpose: 'live'; paused: boolean });
 
 export type ReadRefusal = BlockReason | 'browser_driver_required' | 'window_text_off' | 'paused' | 'screen_off' | 'disabled';
 
@@ -46,6 +49,8 @@ function readRefusal(w: CaptureWindow, s: ReadState): ReadRefusal | null {
   if (s.purpose === 'control') {
     if (!s.readPlugin) return 'disabled';
     if (isBrowser(w.window.bundleId)) return 'browser_driver_required';
+  } else if (s.purpose === 'live') {
+    if (s.paused) return 'paused';
   } else {
     if (!s.shareWindowText) return 'window_text_off';
     if (s.paused) return 'paused';

@@ -67,6 +67,7 @@ import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
 import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
+import { LiveStream } from './stream/live.ts';
 import { shellControl } from './control/shell.ts';
 import { syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
@@ -542,6 +543,7 @@ const supervisor = config && new AgentdSupervisor({
     syncAttentionDemand();
     // The context capture after the attention sampler.
     context?.agentd(state.kind === 'running' && plan().has('context'));
+    live?.agentd(state.kind === 'running');
     recorders?.agentd(state.kind === 'running');
   },
   onHealth: (stage, degraded) => runtime.send({ kind: 'agentdHealth', stage, degraded }),
@@ -752,6 +754,7 @@ const helper = config && new HelperSupervisor({
     watchers?.helper(state.kind === 'running');
     recorders?.helper(state.kind === 'running');
     context?.helper(state.kind === 'running');
+    live?.helper(state.kind === 'running');
     control?.helper(state.kind === 'running');
   },
   onEvent: (e) => {
@@ -761,6 +764,7 @@ const helper = config && new HelperSupervisor({
     attention?.event(e.event, e.data);
     watchers?.event(e.event, e.data);
     recorders?.event(e.event, e.data);
+    live?.event(e.event, e.data);
     control?.event(e.event, e.data);
   },
 });
@@ -830,9 +834,11 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
     watchers?.sampled(s, freshWorkspace);
     recorders?.sampled(s);
     context?.sampled(s, freshWorkspace);
+    live?.sampled(s);
   },
   helperY: helperYFor(),
-  ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || mocapLiveActive || (Date.now() - mocapLiveEndedAt < 3000),
+  ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || (live?.ownCaptureRecent() ?? false) || mocapLiveActive
+    || (Date.now() - mocapLiveEndedAt < 3000),
   nearClicks: (): number | null => watchers?.nearClicks10s() ?? null,
 }) : null;
 function attentionMediaNeeded(): boolean {
@@ -886,6 +892,25 @@ const context = config && helper && agentdClient !== null && axWatch && sharedBl
 }) : null;
 // ContextCapturer.attach: agentd's `request`s come over the app's one `/feed` connection.
 store?.subscribe((e) => context?.feed(e));
+/** The live session's stream of the front window (src/main/stream/live.ts), working while agentd runs with screen_live on;
+ *  none with `--no-attention`. */
+const live = config && helper && agentdClient !== null && sharedBlacklist && attention && store ? new LiveStream({
+  helper, agentd: agentdClient,
+  feed: (onEvent, onReload) => {
+    const events = store.subscribe(onEvent), reloads = store.onReload(onReload);
+    return () => { events(); reloads(); };
+  },
+  enabled: () => supervisor?.plugins.screen_live ?? false,
+  blacklist: () => sharedBlacklist.rules(),
+  ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
+  paused: () => !attention.reading,
+  now: Date.now,
+  after: (ms, fn) => {
+    const timer = setTimeout(fn, ms);
+    return () => clearTimeout(timer);
+  },
+  log: (line) => appendLog(config!.supportDir, 'companion', line),
+}) : null;
 /** 按住 Option 把她拖到窗口上 (handover/window.ts); none with `--no-attention`. */
 const windowHandover = config && helper ? shellWindowHandover({ argv: process.argv, helper, settings: () => readObject(configPath),
   helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height, desktop: () => desktop }) : null;
@@ -1710,6 +1735,7 @@ app.on('will-quit', (e) => {
   watchers?.stop();
   recorders?.stop();
   context?.stop();
+  live?.stop();
   if (mocapLiveActive) {
     mocapLiveActive = false;
     mocapLiveEndedAt = Date.now();
