@@ -34,7 +34,7 @@ export class VideoTrack {
     }
   }
 
-  private async encode(surface: OffscreenCanvas): Promise<EncodedVideoChunk> {
+  private async encode(surface: OffscreenCanvas, fps: number): Promise<EncodedVideoChunk> {
     const { width, height } = surface;
     this.prepare(width, height);
     if (!this.encoder) {
@@ -49,9 +49,9 @@ export class VideoTrack {
         error: e => { if (this.encoder === encoder) this.dispose(e); },
       });
       encoder.configure({ codec: CODEC, width, height, avc: { format: 'annexb' }, latencyMode: 'realtime',
-        hardwareAcceleration: ACCELERATION, bitrate: Math.min(120_000_000, width * height * 36), framerate: 30 });
+        hardwareAcceleration: ACCELERATION, bitrate: Math.min(120_000_000, width * height * 1.2 * fps), framerate: fps });
     }
-    const frame = new VideoFrame(surface, { timestamp: ++this.timestamp });
+    const frame = new VideoFrame(surface, { timestamp: this.timestamp });
     try {
       return await new Promise<EncodedVideoChunk>((resolve, reject) => {
         this.encoded = { resolve, reject };
@@ -86,13 +86,16 @@ export class VideoTrack {
     });
   }
 
-  async image(input: VideoPicture | OffscreenCanvas, output: OffscreenCanvas) {
+  async image(input: VideoPicture, output: OffscreenCanvas): Promise<void>;
+  async image(input: OffscreenCanvas, output: OffscreenCanvas, fps: number): Promise<void>;
+  async image(input: VideoPicture | OffscreenCanvas, output: OffscreenCanvas, fps?: number) {
     const { width, height } = input;
     if (this.encoded || this.decoded) throw new Error('busy');
     this.prepare(width, height);
+    this.timestamp = Math.max(this.timestamp + 1, Math.round(performance.now() * 1000));
     const chunk = 'avc' in input ? new EncodedVideoChunk({
-      type: 'key', timestamp: ++this.timestamp, data: Uint8Array.from(atob(input.avc), c => c.charCodeAt(0)),
-    }) : await this.encode(input);
+      type: 'key', timestamp: this.timestamp, data: Uint8Array.from(atob(input.avc), c => c.charCodeAt(0)),
+    }) : await this.encode(input, fps!);
     const frame = await this.decode(chunk);
     try {
       if (frame.displayWidth !== width || frame.displayHeight !== height) throw new Error('geometry_changed');

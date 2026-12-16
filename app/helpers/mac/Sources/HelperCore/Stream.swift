@@ -333,7 +333,7 @@ final class WindowStream: @unchecked Sendable {
         let bounds = window.bounds
         target.encoding = true
         target.gate.sent(grid, at: now)
-        let accepted = encoder.submit(pixels, quality: target.quality) { [weak self, weak target] bytes in
+        let accepted = encoder.submit(pixels, at: now, quality: target.quality) { [weak self, weak target] bytes in
             guard let self, let target else { return }
             self.queue.async {
                 guard self.isRunning(target) else { return }

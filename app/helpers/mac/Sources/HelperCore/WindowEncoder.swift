@@ -8,7 +8,6 @@ import VideoToolbox
 final class WindowEncoder {
     private var session: VTCompressionSession?
     private var dimensions = (0, 0)
-    private var tick: Int64 = 0
 
     deinit { if let session { VTCompressionSessionInvalidate(session) } }
 
@@ -38,11 +37,12 @@ final class WindowEncoder {
     }
 
     /// The capture queue never waits for the compression callback. Only one submission is allowed in flight.
-    func submit(_ pixels: CVPixelBuffer, quality: Double, completion: @escaping @Sendable (Data?) -> Void) -> Bool {
+    func submit(_ pixels: CVPixelBuffer, at uptime: TimeInterval, quality: Double,
+                completion: @escaping @Sendable (Data?) -> Void) -> Bool {
         guard let session = prepare(CVPixelBufferGetWidth(pixels), CVPixelBufferGetHeight(pixels),
                                     quality: quality) else { return false }
-        tick += 1
-        let pts = CMTime(value: tick, timescale: 60)
+        // Skipped and static frames leave real gaps even on a 60 Hz capture.
+        let pts = CMTime(seconds: uptime, preferredTimescale: 1_000_000)
         let options = [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary
         return VTCompressionSessionEncodeFrame(session, imageBuffer: pixels, presentationTimeStamp: pts,
              duration: .invalid, frameProperties: options, infoFlagsOut: nil) { status, flags, sample in

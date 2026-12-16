@@ -142,7 +142,7 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
   let sample = surface;
   if (desktop && request.video) {
     sample = canvas('video', width, height);
-    await video.image(surface, sample);
+    await video.image(surface, sample, feeds.get(tiles[0].id)!.fps);
   }
   return { width, height, at, data: await encodeImage(sample, purpose), change, views: desktop?.views };
 }

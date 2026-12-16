@@ -25,7 +25,8 @@ using Microsoft::WRL::ComPtr;
 class WindowEncoder {
     bool started_ = false;
     UINT width_ = 0, height_ = 0;
-    ULONGLONG frames_ = 0;
+    const UINT fps_;
+    ULONGLONG start_ms_ = 0;
     unsigned needed_ = 0;
     ComPtr<IMFActivate> activation_;
     ComPtr<IMFTransform> encoder_;
@@ -51,7 +52,7 @@ class WindowEncoder {
         return SUCCEEDED(t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video))
             && SUCCEEDED(t->SetGUID(MF_MT_SUBTYPE, subtype))
             && SUCCEEDED(MFSetAttributeSize(t, MF_MT_FRAME_SIZE, width_, height_))
-            && SUCCEEDED(MFSetAttributeRatio(t, MF_MT_FRAME_RATE, 30, 1))
+            && SUCCEEDED(MFSetAttributeRatio(t, MF_MT_FRAME_RATE, fps_, 1))
             && SUCCEEDED(MFSetAttributeRatio(t, MF_MT_PIXEL_ASPECT_RATIO, 1, 1))
             && SUCCEEDED(t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive));
     }
@@ -134,10 +135,11 @@ class WindowEncoder {
         convert(bgra, data);
         memory->Unlock();
         property(CODECAPI_AVEncVideoForceKeyFrame, VT_UI4);
-        constexpr LONGLONG step = 10000000 / 30;
+        const ULONGLONG now = GetTickCount64();
+        if (!start_ms_) start_ms_ = now;
         return SUCCEEDED(memory->SetCurrentLength(bytes)) && SUCCEEDED(sample->AddBuffer(memory.Get()))
-            && SUCCEEDED(sample->SetSampleTime(static_cast<LONGLONG>(frames_++) * step))
-            && SUCCEEDED(sample->SetSampleDuration(step)) && SUCCEEDED(encoder_->ProcessInput(0, sample.Get(), 0));
+            && SUCCEEDED(sample->SetSampleTime(static_cast<LONGLONG>(now - start_ms_) * 10000))
+            && SUCCEEDED(sample->SetSampleDuration(10000000 / fps_)) && SUCCEEDED(encoder_->ProcessInput(0, sample.Get(), 0));
     }
 
     // Some devices send parameter sets only on their first sample or as the negotiated sequence header.
@@ -189,7 +191,7 @@ class WindowEncoder {
     }
 
 public:
-    WindowEncoder() = default;
+    explicit WindowEncoder(UINT fps) : fps_(fps) {}
     WindowEncoder(const WindowEncoder&) = delete;
     WindowEncoder& operator=(const WindowEncoder&) = delete;
     ~WindowEncoder() {

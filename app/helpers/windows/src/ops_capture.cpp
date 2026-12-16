@@ -377,6 +377,7 @@ struct Stream {
     UINT max_side = 0;
     float quality = 0;
     bool video = false;
+    UINT video_fps = 0;
     ULONGLONG interval_ms = 0;
     std::atomic<bool> live{false};  // stream.start has answered; its events go out until the stream stops
     std::atomic<bool> stop{false};
@@ -498,7 +499,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
     bool sent_any = false;
     ULONGLONG last_sent = 0;
     Grid last_grid;
-    capture::WindowEncoder encoder;
+    capture::WindowEncoder encoder(s->video_fps);
     while (!s->stop) {
         if (!IsWindow(s->hwnd) || win32::owner_pid(s->hwnd) != s->pid) return stream_ended(s, "window_gone");
         ComPtr<wgc::IDirect3D11CaptureFrame> newest;
@@ -685,6 +686,7 @@ Outcome stream_start(const json::Value& params) {
     s->max_side = static_cast<UINT>(max_side);
     s->quality = static_cast<float>(quality);
     s->video = win32::flag(params, "video");
+    s->video_fps = static_cast<UINT>(std::max(1LL, std::llround(max_fps)));
     s->interval_ms = static_cast<ULONGLONG>(std::llround(1000 / max_fps));
     std::shared_ptr<Stream> old;
     {
