@@ -194,6 +194,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.focus = Focus(clock=lambda: self.clock())  # main() gives it its state-dir file
         self.mouth = mouth
         self.models = None  # app-owned model settings and ChatGPT registrations
+        self.live_key = None  # independent credential for explicit desktop collaboration
         self.character_agent = None  # personal services + selectable harness; initialized after existing stores
         self.runtime_notice = None  # RuntimeNotice of character_agent's runtime snapshot, once main() wires it
         self.facing_decisions = None  # quiet role decisions; no fixed focus-time orientation policy
@@ -360,7 +361,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                                  paused=self.screen_paused,
                                  provider=lambda: saved_value(self.privacy_config, "live_provider"),
                                  controller=lambda: self.character_agent,
-                                 api_key=lambda: self.models.realtime_key() if self.models else "",
+                                 api_key=lambda: self.live_key.read() if self.live_key else "",
                                  character=lambda: self.characters.load_card(self.character).get("name", "") if self.character else "",
                                  language=lambda: self.reply_language_code() or "zh-Hans",
                                  voice=lambda: self.speech if self.speech is not None and self.voice.voiced()

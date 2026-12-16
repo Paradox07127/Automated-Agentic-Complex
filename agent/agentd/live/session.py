@@ -62,6 +62,26 @@ class LiveSessions:
         self._live = None
         self._ended = None  # why the last session ended
 
+    def test_connection(self):
+        """Negotiate only. No character prompt, live feed, input, generation or capture for this probe."""
+        with self._lock:
+            if self._live is not None or self._opening is not None:
+                return 409, {"error": "already_sharing"}
+            self._opening = ticket = object()
+        try:
+            probe = open_session(REALTIME, Config("", DESKTOP_SIDE, self._language(), self._api_key()))
+            probe.close()
+            with self._lock:
+                if self._opening is not ticket:
+                    return 409, {"error": "stopped"}
+            return 200, {"ok": True}
+        except ProviderError as error:
+            return (409 if error.code == "missing_api_key" else 502), {"error": error.code}
+        finally:
+            with self._lock:
+                if self._opening is ticket:
+                    self._opening = None
+
     def start(self, scope="window", fps=30):
         """(status, body): opens a session on the live_provider setting's model; one already on is kept."""
         with self._lock:

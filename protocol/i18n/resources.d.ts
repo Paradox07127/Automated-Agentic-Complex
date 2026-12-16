@@ -6900,7 +6900,7 @@ export interface Resources {
         "card_game": "打牌 21 点 二十一点 扑克 小游戏",
         "screen_awareness": "观察 屏幕 活动 注意力 窗口文本 时间线 浏览器",
         "screen_reading": "识读 截图 剪贴板 选中文本",
-        "screen_live": "实时 共看 屏幕 窗口 标记 语音",
+        "screen_live": "实时 共看 屏幕 窗口 标记 语音 OpenAI API Key Realtime 密钥",
         "coding_sessions": "Claude Code Codex 会话 日志 审批 Claude Code Codex 会话 日志 工具 输入 输出 结果",
         "daily_brief": "简报 今日 周报 工作记录 简报 日报",
         "light_ai": "对话 聊天 轻量 AI 记忆 主动交互 模型账号"
@@ -7260,6 +7260,7 @@ export interface Resources {
       "quietRange": "这段时间里角色不主动搭话"
     },
     "feature": {
+      "liveKey": "需要密钥",
       "state": {
         "usable": "可用",
         "off": "未开启",
@@ -7325,7 +7326,19 @@ export interface Resources {
       "off": "请先开启实时桌面协作并应用设置。",
       "paused": "请先显示角色并恢复屏幕观察。",
       "ended": "会话已结束。需要时可重新开始。",
-      "key": "请检查 OpenAI API 密钥及官方接口地址。",
+      "key": "请检查协作专用的 OpenAI API Key。",
+      "needKey": "请先在这里保存协作专用的 OpenAI API Key。",
+      "keyName": "实时桌面协作",
+      "keyDesc": "仅用于桌面协作，独立于订阅账号。",
+      "keyTip": "只连接 OpenAI 官方实时接口，API 用量单独计费。密钥保存在系统凭据库中。替换或移除密钥会结束当前协作。",
+      "removeNote": "当前协作将结束，其他模型和订阅账号不受影响。",
+      "reading": "正在检查密钥状态。",
+      "testDesc": "仅检查连接，不共享画面或声音。",
+      "testing": "正在测试实时连接…",
+      "tested": "连接成功，未开始共享。",
+      "stopToTest": "请先结束当前协作。",
+      "session": "协作会话",
+      "storageError": "无法访问系统凭据库，请解锁后重试。",
       "limit": "额度不足或请求过快，请检查用量。",
       "denied": "当前密钥无法使用此模型。",
       "failed": "连接失败，请检查网络和密钥后重试。",

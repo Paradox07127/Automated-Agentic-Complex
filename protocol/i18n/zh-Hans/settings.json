@@ -603,7 +603,7 @@
       "card_game": "打牌 21 点 二十一点 扑克 小游戏",
       "screen_awareness": "观察 屏幕 活动 注意力 窗口文本 时间线 浏览器",
       "screen_reading": "识读 截图 剪贴板 选中文本",
-      "screen_live": "实时 共看 屏幕 窗口 标记 语音",
+      "screen_live": "实时 共看 屏幕 窗口 标记 语音 OpenAI API Key Realtime 密钥",
       "coding_sessions": "Claude Code Codex 会话 日志 审批 Claude Code Codex 会话 日志 工具 输入 输出 结果",
       "daily_brief": "简报 今日 周报 工作记录 简报 日报",
       "light_ai": "对话 聊天 轻量 AI 记忆 主动交互 模型账号"
@@ -963,6 +963,7 @@
     "quietRange": "这段时间里角色不主动搭话"
   },
   "feature": {
+    "liveKey": "需要密钥",
     "state": {
       "usable": "可用",
       "off": "未开启",

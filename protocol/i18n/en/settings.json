@@ -614,7 +614,7 @@
       "card_game": "cards twenty-one blackjack game play",
       "screen_awareness": "observe screen activity attention window text timeline browser",
       "screen_reading": "read screenshot clipboard selected text",
-      "screen_live": "live watch screen window mark voice",
+      "screen_live": "live watch screen window mark voice OpenAI API Key Realtime collaboration",
       "coding_sessions": "Claude Code Codex session log approval Claude Code Codex session log tool input output result",
       "daily_brief": "report today weekly report work record report daily report",
       "light_ai": "chat talk light AI memory proactive model account"
@@ -974,6 +974,7 @@
     "quietRange": "The Operator won’t start a conversation during this time"
   },
   "feature": {
+    "liveKey": "Key needed",
     "state": {
       "usable": "Ready",
       "off": "Off",

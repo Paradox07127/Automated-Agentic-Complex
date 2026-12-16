@@ -132,7 +132,7 @@ function Tags({ plugin }: { plugin: PluginId }) {
 }
 
 /** Why the card cannot be used, with the way to fix it: the account on AI 引擎, or the service set up in this card. */
-function Why({ f }: { f: Feature }) {
+function Why({ f, plugin }: { f: Feature; plugin: PluginId }) {
   const { t } = useTranslation('settings');
   const { goRow } = useSettings();
   if (!f.why) return null;
@@ -140,7 +140,7 @@ function Why({ f }: { f: Feature }) {
   return (
     <div className={band.why}>
       <span>{f.why}</span>
-      {f.state === 'missing_account' && (
+      {f.state === 'missing_account' && plugin !== 'screen_live' && (
         <Btn variant="link" size="sm" onClick={() => goRow('kcur')}>
           {t('feature.action.account')}
         </Btn>
@@ -188,12 +188,12 @@ function CardHead({ stateOf, on, restartable, title, desc }: HeadParts & { state
     <>
       {title(
         <>
-          <StatusTag state={TONE[f.state]} label={t(`feature.state.${f.state}`, { n: f.missing.length })} />
+          <StatusTag state={TONE[f.state]} label={stateOf === 'screen_live' && f.state === 'missing_account' ? t('feature.liveKey') : t(`feature.state.${f.state}`, { n: f.missing.length })} />
           {f.state === 'restart' && restartable && <Restart />}
         </>,
       )}
       <div className={band.bw}>{desc}</div>
-      {on && <Why f={f} />}
+      {on && <Why f={f} plugin={stateOf} />}
       <Tags plugin={stateOf} />
     </>
   );

@@ -1,22 +1,30 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../../bridge/agentd';
 import { usePlugins } from '../../../shell/plugins';
 import { GameSeg } from '../../../ui/game';
 import { Btn, SRow } from '../../../ui';
-import { liveStart, liveState, liveStop } from '../api';
+import { failure, liveKey, liveStart, liveState, liveStop, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
-import { ApiKeyControl, keyNote } from './ApiKey';
+import { KeyEditor } from './ApiKey';
+
+const keyQuery = ['settings', 'live-key'] as const;
 
 export function LiveScreen() {
   const { t } = useTranslation('settingsGroups');
-  const { agentdOff, ro, models } = useSettings();
+  const { agentdOff, ro } = useSettings();
+  const client = useQueryClient();
   const running = usePlugins();
   const enabled = !agentdOff && running.screen_live;
   const [scope, setScope] = useState<'desktop' | 'window'>('desktop');
   const [fps, setFps] = useState('30');
-  const official = models?.backends.openai.base_url?.replace(/\/+$/, '') === 'https://api.openai.com/v1';
-  const saved = official && models?.backends.openai.has_key === true;
+  const credential = useQuery({ queryKey: keyQuery, queryFn: liveKey, enabled, retry: false });
+  const saved = enabled && credential.data?.has_key === true;
+  const [editing, setEditing] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [tested, setTested] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'starting' | 'watching' | 'stopping' | 'waiting'>('idle');
   const [error, setError] = useState('');
   const generation = useRef(0);
@@ -25,6 +33,8 @@ export function LiveScreen() {
   useEffect(() => {
     if (!enabled) {
       setPhase('idle');
+      setTested(false);
+      setEditing(false);
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -54,9 +64,44 @@ export function LiveScreen() {
     };
   }, [enabled, active, phase]);
 
+  const updateKey = async (body: { api_key: string } | { clear_key: true }) => {
+    setWriting(true);
+    try {
+      const status = await saveLiveKey(body);
+      generation.current++;
+      setPhase('idle');
+      setError('');
+      setTested(false);
+      await client.cancelQueries({ queryKey: keyQuery });
+      client.setQueryData(keyQuery, status);
+      void client.invalidateQueries({ queryKey: ['plugins', 'state'] });
+    } finally {
+      setWriting(false);
+    }
+  };
+
+  const test = async () => {
+    const at = ++generation.current;
+    setTested(false);
+    setTesting(true);
+    setError('');
+    try {
+      const result = await testLiveConnection();
+      if (at === generation.current) {
+        setTested(result.ok);
+        if (!result.ok) setError('connection_failed');
+      }
+    } catch (e) {
+      if (at === generation.current) setError(e instanceof AgentdCallError ? e.code : 'connection_failed');
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const change = async () => {
     const at = ++generation.current;
     setError('');
+    setTested(false);
     setPhase(active ? 'stopping' : 'starting');
     try {
       if (active) await liveStop();
@@ -69,29 +114,40 @@ export function LiveScreen() {
     }
   };
 
-  const status = !enabled ? t('liveScreen.off') : error === 'paused' ? t('liveScreen.paused')
+  const needsKey = !saved || editing;
+  const offReason = !enabled ? t('liveScreen.off') : needsKey ? t('liveScreen.needKey') : t('shared.cantOperate');
+  const status = !enabled ? t('liveScreen.off') : credential.isError ? failure(credential.error).text
+    : credential.isPending ? t('liveScreen.reading') : needsKey && !active ? t('liveScreen.needKey')
+    : error === 'paused' ? t('liveScreen.paused')
     : error === 'idle' || error === 'expired' ? t('liveScreen.ended')
     : error === 'missing_api_key' || error === 'invalid_key' ? t('liveScreen.key')
     : error === 'rate_limit' || error === 'quota' ? t('liveScreen.limit')
     : error === 'model_denied' ? t('liveScreen.denied')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
-    : !official && models ? t('liveScreen.key')
+    : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
     : error ? t('liveScreen.failed') : phase === 'idle' && scope === 'window' ? t('liveScreen.windowCost') : t(`liveScreen.${phase}`);
   return (
     <>
-      <SRow id="live-scope" indent title={t('liveScreen.scope')} desc={t('liveScreen.scopeDesc')}
+      <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t('liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}
+        control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
+          locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
+          offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />
+      <SRow data-keep-description id="live-test" indent title="GPT-Realtime-2.1"
+        desc={testing ? t('liveScreen.testing') : tested && !needsKey ? t('liveScreen.tested') : t('liveScreen.testDesc')}
+        descTone={tested && !needsKey ? 'ok' : undefined}
+        control={<Btn loading={testing} disabled={ro || needsKey || testing || writing || active}
+          disabledReason={active ? t('liveScreen.stopToTest') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
+      <SRow data-keep-description id="live-scope" indent title={t('liveScreen.scope')} desc={t('liveScreen.scopeDesc')}
         control={<GameSeg variant="setting" label={t('liveScreen.scope')} value={scope}
           options={[{ value: 'desktop', label: t('liveScreen.all') }, { value: 'window', label: t('liveScreen.front') }]}
           disabled={active || ro} onChange={v => setScope(v as 'window' | 'desktop')} />} />
-      {scope === 'desktop' && <SRow id="live-rate" indent title={t('liveScreen.rate')} desc={t('liveScreen.rateDesc')}
+      {scope === 'desktop' && <SRow data-keep-description id="live-rate" indent title={t('liveScreen.rate')} desc={t('liveScreen.rateDesc')}
         control={<GameSeg variant="setting" label={t('liveScreen.rate')} value={fps}
           options={[{ value: '30', label: '30 FPS' }, { value: '60', label: '60 FPS' }]}
           disabled={active || ro} onChange={setFps} />} />}
-      {official && <SRow id="live-key" indent wrap title="OpenAI API Key" desc={keyNote(saved)}
-        control={<ApiKeyControl provider="openai" label="OpenAI API Key" />} />}
-      <SRow id="live-session" indent title="GPT-Realtime-2.1" desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}
-        control={<Btn disabled={phase === 'stopping' || (!active && (ro || !enabled || !saved))}
-          disabledReason={!saved ? t('liveScreen.key') : status} onClick={() => void change()}>
+      <SRow data-keep-description id="live-session" indent title={t('liveScreen.session')} desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}
+        control={<Btn disabled={phase === 'stopping' || (!active && (ro || needsKey || writing || testing))}
+          disabledReason={status} onClick={() => void change()}>
           {active ? t('liveScreen.stop') : t('liveScreen.start')}
         </Btn>} />
     </>

@@ -603,7 +603,7 @@
       "card_game": "トランプ 21 ブラックジャック ゲーム",
       "screen_awareness": "観察 画面 活動 注意 ウィンドウテキスト タイムライン ブラウザ",
       "screen_reading": "読み取り スクリーンショット クリップボード 選択テキスト",
-      "screen_live": "リアルタイム 共有 画面 ウィンドウ マーク 音声",
+      "screen_live": "リアルタイム 共有 画面 ウィンドウ マーク 音声 OpenAI API Key Realtime キー",
       "coding_sessions": "Claude Code Codex セッション ログ 承認 Claude Code Codex セッション ログ ツール 入力 出力 結果",
       "daily_brief": "レポート 今日 週報 作業記録 レポート 日報",
       "light_ai": "会話 チャット 軽量 AI 記憶 自発的な交流 モデルアカウント"
@@ -963,6 +963,7 @@
     "quietRange": "この時間帯はオペレーターから話しかけません"
   },
   "feature": {
+    "liveKey": "キーが必要",
     "state": {
       "usable": "利用可能",
       "off": "オフ",

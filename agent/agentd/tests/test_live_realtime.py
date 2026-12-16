@@ -199,6 +199,14 @@ class LiveWireTest(unittest.TestCase):
             self.assertTrue(support.wait_for(lambda: self.inbox.qsize() >= 2))
             task.assert_not_called()
 
+    def test_connection_check_only_negotiates_then_closes(self):
+        self.assertEqual(self.live.test_connection(), (200, {"ok": True}))
+        self.receive("session.update")
+        self.assertTrue(support.wait_for(lambda: self.socket.close_code is not None))
+        self.assertTrue(self.inbox.empty())
+        self.assertFalse(self.live.state()["on"])
+        self.assertFalse(self.events)
+
     def test_no_key_never_opens_a_socket(self):
         self.live._api_key = lambda: ""
         self.assertEqual(self.live.start(), (409, {"error": "missing_api_key"}))

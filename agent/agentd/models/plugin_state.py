@@ -3,6 +3,7 @@ without probing a service or starting work."""
 from character.binding import motion_service_available
 from infra import plugins
 from infra.localtime import wall
+from infra.secrets import ModelError
 from infra.plugins_generated import PLUGINS
 from models import capabilities
 from voice.voice_provider import SERVICES
@@ -22,6 +23,14 @@ def account(server):
         return {"ready": False, "error": "character_runtime_unavailable"}
     found = server.character_agent.capability()
     return {"ready": found["state"] == "configured", "error": found["reason"]}
+
+
+def _live_account(server):
+    try:
+        ready = server.live_key is not None and bool(server.live_key.read())
+    except (ModelError, OSError, UnicodeError):
+        return {"ready": False, "error": "secret_store_unavailable"}
+    return {"ready": ready, "error": None if ready else "missing_api_key"}
 
 
 def _voice(server, service):
@@ -61,7 +70,10 @@ def service(server, name):
 def plugin(server, entry):
     running = plugins.on(entry["id"])
     unmet = [item for item in entry["requires"] if not any(plugins.on(part) for part in item.split("|"))]
-    kernel = account(server) if entry["cost"] in ACCOUNT_COSTS else None
+    if entry["id"] == "screen_live":
+        kernel = _live_account(server) if running else None
+    else:
+        kernel = account(server) if entry["cost"] in ACCOUNT_COSTS else None
     services = {name: service(server, name) for name in entry["required_services"]}
     if not running:
         state = "off"

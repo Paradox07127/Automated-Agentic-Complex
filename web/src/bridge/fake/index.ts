@@ -255,8 +255,18 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   // `voice=slow` in the page address: a machine her voice would be slow on.
   const capabilities: MockRoute = { method: 'GET', path: '/capabilities', handler: () => ({ status: 200, body: { ...CAPABILITIES, items: { ...CAPABILITIES.items, ...lookDemoItems() }, plugins: pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }),
     voice_slow: hashQuery().get('voice') === 'slow' } }) };
-  const pluginsState: MockRoute = { method: 'GET', path: '/plugins/state', handler: () => ({ status: 200, body: pluginsStateBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature')) }) };
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...(opts.routes ?? [])], () => character);
+  // Only remember presence in the browser demo. Never retain a typed credential.
+  let liveKey = false;
+  const liveRoutes: MockRoute[] = [
+    { method: 'GET', path: '/live/key', handler: () => ({ status: 200, body: { has_key: liveKey } }) },
+    { method: 'POST', path: '/live/key', handler: ({ body }) => {
+      liveKey = typeof (body as { api_key?: string })?.api_key === 'string';
+      return { status: 200, body: { has_key: liveKey } };
+    } },
+    { method: 'GET', path: '/live/state', handler: () => ({ status: 200, body: { on: false, receiving: false, ended: null } }) },
+  ];
+  const pluginsState: MockRoute = { method: 'GET', path: '/plugins/state', handler: () => ({ status: 200, body: pluginsStateBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey) }) };
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...liveRoutes, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     characterId: 'voice_a', appearanceId: 'default',

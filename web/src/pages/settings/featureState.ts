@@ -81,6 +81,10 @@ export function featureState(plugin: PluginId, { saved, running, agentd, perms, 
     const names = agentd.requires_unmet.map(eitherText).join(i18next.t('settings:listSep'));
     return state('missing_prerequisite', agentd.requires_unmet, i18next.t('settings:feature.why.prerequisite', { names }));
   }
+  if (plugin === 'screen_live' && agentd.state === 'missing_account') {
+    return state('missing_account', [], agentd.account?.error === 'secret_store_unavailable'
+      ? i18next.t('settingsGroups:liveScreen.storageError') : null);
+  }
   if (agentd.state === 'missing_account') return state('missing_account', [], codeText(agentd.account?.error) ?? i18next.t('settings:feature.why.account'));
   const gone = Object.entries(agentd.services)
     .filter(([id, s]) => s.state === 'off' || s.state === 'unavailable' || s.state === 'degraded' || (s.state === 'unknown' && down(runtimeServices[id as ServiceId])))

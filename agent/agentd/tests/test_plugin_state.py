@@ -89,6 +89,15 @@ class PluginStateTest(unittest.TestCase):
         self.assertEqual((missing["state"], missing["account"]),
                          ("missing_account", {"ready": False, "error": "character_runtime_unavailable"}))
 
+    def test_live_uses_its_own_key_instead_of_the_chat_account(self):
+        with running("screen_live"):
+            absent = collect(server(live_key=NS(read=lambda: "")))["plugins"]["screen_live"]
+            self.assertEqual(absent["state"], "missing_account")
+            self.assertEqual(absent["account"]["error"], "missing_api_key")
+            ready = collect(server(live_key=NS(read=lambda: "live-only"), character_agent=None))["plugins"]["screen_live"]
+            self.assertEqual(ready["state"], "usable")
+            self.assertNotIn("live-only", str(ready))
+
     def test_the_built_in_voice_engine_that_cannot_speak_is_a_missing_service(self):
         with running("voice"):
             state = collect(server(voice_kind="gsv_cpp", speech=None))["plugins"]["voice"]

@@ -3,6 +3,7 @@ import base64
 import binascii
 import math
 
+from infra.secrets import ModelError
 from live.provider import ProviderError
 from live.session import DESKTOP_SIDE, FRAME_SIDE, PLUGIN
 from observation.capture import image_size
@@ -10,13 +11,44 @@ from observation.capture import image_size
 BOUNDS = ("x", "y", "width", "height")
 
 
+def _key(server, method, body):
+    credential = server.live_key
+    if credential is None:
+        return 503, {"error": "secret_store_unavailable"}
+    if method == "GET":
+        return 200, {"has_key": bool(credential.read())}
+    if isinstance(body, dict) and set(body) == {"api_key"} and isinstance(body["api_key"], str):
+        key = body["api_key"].strip()
+        if not 8 <= len(key) <= 8192 or not key.isascii() or not key.isprintable() or " " in key:
+            return 400, {"error": "invalid_api_key"}
+    elif isinstance(body, dict) and set(body) == {"clear_key"} and body["clear_key"] is True:
+        key = ""
+    else:
+        return 400, {"error": "invalid_payload"}
+    credential.save(key)
+    # Revoke the session and any outstanding handshake only after successful persistence.
+    server.live.stop()
+    return 200, {"has_key": bool(key)}
+
+
 def route(h, method, path):
     live = h.server.live
-    if path not in ("/live/start", "/live/stop", "/live/frame", "/live/state", "/live/input", "/live/invalidate"):
+    if path not in ("/live/key", "/live/test", "/live/start", "/live/stop", "/live/frame", "/live/state", "/live/input", "/live/invalidate"):
         return False
     if not live.enabled():
         live.stop()
         h.json(409, {"error": "plugin_off", "plugin": PLUGIN})
+    elif path in ("/live/key", "/live/test", "/live/start"):
+        try:
+            if path == "/live/key":
+                result = _key(h.server, method, h.body_or_none() if method == "POST" else None)
+            elif path == "/live/test":
+                result = live.test_connection()
+            else:
+                result = _start(h.server, h.body_or_none())
+        except (ModelError, OSError, UnicodeError):
+            result = 503, {"error": "secret_store_unavailable"}
+        h.json(*result)
     elif path == "/live/invalidate":
         body = h.body_or_none()
         if not _envelope(body) or set(body) - {"seq", "session_id", "error"} \
@@ -26,15 +58,6 @@ def route(h, method, path):
             h.json(200, {"ok": live.invalidate(**body)})
     elif path == "/live/state":
         h.json(200, live.state())
-    elif path == "/live/start":
-        body = h.body_or_none()
-        if not isinstance(body, dict) or set(body) != {"scope", "fps"} or body["scope"] not in ("desktop", "window") \
-                or not _whole(body["fps"]) or body["fps"] not in (30, 60):
-            h.json(400, {"error": "invalid_payload"})
-        elif h.server.screen_paused():
-            h.json(409, {"error": "paused"})
-        else:
-            h.json(*live.start(**body))
     elif path == "/live/input":
         data = _input(h.body_or_none())
         if not data:
@@ -53,6 +76,15 @@ def route(h, method, path):
         else:
             h.json(*live.frame(**frame))
     return True
+
+
+def _start(server, body):
+    if not isinstance(body, dict) or set(body) != {"scope", "fps"} or body["scope"] not in ("desktop", "window") \
+            or not _whole(body["fps"]) or body["fps"] not in (30, 60):
+        return 400, {"error": "invalid_payload"}
+    if server.screen_paused():
+        return 409, {"error": "paused"}
+    return server.live.start(**body)
 
 
 def _input(body):

@@ -1,6 +1,6 @@
 // Pi rows of 角色内核 and pi 账号与凭据: xAI, the test result, the catalog button, the keyless compatible API, Pi's account rows and its readiness codes.
 import type { ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -68,39 +68,72 @@ const compatible = (base_url: string): WireModelSettings => ({ ...d.models, prov
 describe('实时桌面协作', () => {
   beforeEach(() => { d.models = structuredClone(d.models); });
 
-  it('saves the OpenAI key through model settings without changing the selected service', async () => {
-    const models = compatible('https://example.org/v1');
-    models.backends.openai.has_key = false;
-    render(<Harness d={{ ...d, models }}><LiveScreen /></Harness>);
-    fireEvent.change(screen.getByLabelText('OpenAI API Key', { selector: 'input' }), { target: { value: 'mock-credential' } });
-    await click(screen.getByRole('button', { name: '保存' }));
-    expect(sent('POST', '/model/settings')).toEqual({ provider: 'openai', api_key: 'mock-credential' });
-    expect(request.mock.calls.some(([, path]) => path === '/live/start')).toBe(false);
+  const input = () => screen.getByLabelText('OpenAI API Key', { selector: 'input' });
+  const button = (name: string) => screen.getByRole('button', { name });
+  const save = async (key: string) => {
+    await waitFor(() => expect(isDisabled(input())).toBe(false));
+    fireEvent.change(input(), { target: { value: key } });
+    await click(button('保存'));
+    await screen.findByRole('button', { name: '替换' });
+  };
+
+  it('saves a dedicated secret with subscription-only chat and no model settings loaded', async () => {
+    render(<SettingsHost models={null}><LiveScreen /></SettingsHost>);
+    expect(isDisabled(button('开始协作'))).toBe(true);
+    expect(input().getAttribute('type')).toBe('password');
+    await save(' mock-credential ');
+    expect(sent('POST', '/live/key')).toEqual({ api_key: 'mock-credential' });
+    expect(request.mock.calls.some(([, path]) => ['/model/settings', '/live/start', '/live/test'].includes(path))).toBe(false);
+    expect(isDisabled(button('测试连接'))).toBe(false);
+    expect(isDisabled(button('开始协作'))).toBe(false);
+    expect(document.body.textContent).not.toContain('mock-credential');
   });
 
-  it('does not invite entry of an official key into a custom endpoint slot', async () => {
+  it('keeps the independent key editor even when the chat endpoint is custom and has a key', async () => {
     d.models.backends.openai.base_url = 'https://example.org/v1';
+    d.models.backends.openai.has_key = true;
     render(<Harness d={d}><LiveScreen /></Harness>);
-    await settle();
-    expect(screen.queryByLabelText('OpenAI API Key', { selector: 'input' })).toBeNull();
-    expect(isDisabled(screen.getByRole('button', { name: '开始协作' }))).toBe(true);
+    await waitFor(() => expect(isDisabled(input())).toBe(false));
+    expect(isDisabled(button('开始协作'))).toBe(true);
+    await save('test-live-key');
+    await click(button('替换'));
+    expect((input() as HTMLInputElement).value).toBe('');
+    expect(isDisabled(button('测试连接'))).toBe(true);
+    expect(isDisabled(button('开始协作'))).toBe(true);
+    await click(button('取消'));
+    expect(isDisabled(button('测试连接'))).toBe(false);
+    await click(button('替换'));
+    await save('second-live-key');
+    await click(button('移除'));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('其他模型和订阅账号不受影响');
+    await click(within(dialog).getByRole('button', { name: '移除' }));
+    await waitFor(() => expect(isDisabled(button('开始协作'))).toBe(true));
+    expect(request.mock.calls.filter(([m, path]) => m === 'POST' && path === '/live/key').map(c => c[2]))
+      .toEqual([{ api_key: 'test-live-key' }, { api_key: 'second-live-key' }, { clear_key: true }]);
+    expect(request.mock.calls.some(([, path]) => path === '/model/settings')).toBe(false);
   });
 
-  it('starts only on request and can stop while waiting for a window', async () => {
-    d.models.backends.openai.has_key = true;
+  it('tests only on explicit request, then starts and stops sharing separately', async () => {
     let on = false;
     request.mockImplementation(async (_, path) => {
+      if (path === '/live/key') return { status: 200, body: { has_key: true } };
+      if (path === '/live/test') return { status: 200, body: { ok: true } };
       if (path === '/live/start') on = true;
       if (path === '/live/stop') on = false;
       return { status: 200, body: { on, receiving: false, ended: null } };
     });
     render(<Harness d={d}><LiveScreen /></Harness>);
-    await settle();
+    await screen.findByRole('button', { name: '替换' });
+    expect(request.mock.calls.some(([m]) => m === 'POST')).toBe(false);
+    await click(button('测试连接'));
+    expect(screen.getByText('连接成功，未开始共享。')).toBeTruthy();
     expect(on).toBe(false);
-    await click(screen.getByRole('button', { name: '开始协作' }));
+    await click(button('开始协作'));
     expect(on).toBe(true);
     expect(sent('POST', '/live/start')).toEqual({ scope: 'desktop', fps: 30 });
-    await click(screen.getByRole('button', { name: '结束协作' }));
+    expect(isDisabled(button('测试连接'))).toBe(true);
+    await click(button('结束协作'));
     expect(on).toBe(false);
   });
 });

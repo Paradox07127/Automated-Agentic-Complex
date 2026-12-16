@@ -503,6 +503,9 @@ def main(secret_store=None):
         server.timeline = Timeline(paths.timeline_db(state_dir), attention.blacklist)
     server.mouth_factory = factory if chat else None
     server.models = models
+    if plugins.on("screen_live"):
+        from live.credential import LiveCredential
+        server.live_key = LiveCredential(state_dir, secret_store)
     server.privacy_config = args.privacy_config
     server.muted = args.mute
     server.voice_volume = args.voice_volume

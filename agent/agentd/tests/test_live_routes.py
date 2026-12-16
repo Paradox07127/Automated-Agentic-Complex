@@ -14,6 +14,7 @@ import support  # noqa: E402
 
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from live import provider  # noqa: E402
+from live.credential import LiveCredential  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from models.model_backends import ModelSettings  # noqa: E402
 from test_live_session import ScriptedSession  # noqa: E402
@@ -53,6 +54,8 @@ class LiveRoutesTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
         self.config = Path(tmp.name) / "config.json"
+        self.secrets = MemorySecrets()
+        self.server.live_key = LiveCredential(self.config.parent, self.secrets)
 
     def open(self, config):
         session = ScriptedSession(config)
@@ -66,6 +69,10 @@ class LiveRoutesTest(unittest.TestCase):
     def test_every_route_is_refused_and_nothing_runs_while_the_plug_in_is_off(self):
         self.provide("scripted")
         off = (409, {"error": "plugin_off", "plugin": "screen_live"})
+        self.assertEqual(self.request("GET", "/live/key"), off)
+        self.assertEqual(self.request("POST", "/live/key", {"api_key": "fixture-only"}), off)
+        self.assertEqual(self.request("POST", "/live/test"), off)
+        self.assertFalse(self.server.live_key.read())
         self.assertEqual(self.request("POST", "/live/start"), off)
         self.assertEqual(self.request("POST", "/live/frame", frame_body(1)), off)
         self.assertEqual(self.request("GET", "/live/state"), off)
@@ -105,20 +112,67 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/live/stop"), (200, {"stopped": True}))
         self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "stopped")
 
-    def test_saving_and_removing_the_shared_key_uses_the_normal_settings_route(self):
+    def test_live_key_is_independent_persistent_and_never_returned(self):
         support.enable_plugins(self, "screen_live")
         self.server.avatar["visible"] = True
-        self.server.models = ModelSettings(self.config.parent, MemorySecrets())
+        self.server.models = ModelSettings(self.config.parent, self.secrets)
         self.provide(provider.REALTIME)
+        self.assertEqual(self.request("POST", "/model/settings", {"provider": "openai", "api_key": "chat-only"})[0], 200)
+        before = self.server.models.snapshot()
+        self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": False}))
+        self.assertEqual(self.request("POST", "/live/test"), (409, {"error": "missing_api_key"}))
+        self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "missing_api_key"}))
+        self.assertEqual(self.request("POST", "/live/key", {"api_key": " live-only "}), (200, {"has_key": True}))
+        self.assertEqual(self.server.models.snapshot(), before)
+        self.server.live_key = LiveCredential(self.config.parent, self.secrets)
+        self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": True}))
+        for path in self.config.parent.iterdir():
+            if path.is_file():
+                self.assertNotIn(b"live-only", path.read_bytes())
+        self.assertFalse(self.opened)
         with patch.dict(provider.PROVIDERS, {provider.REALTIME: self.open}):
-            status, public = self.request("POST", "/model/settings", {"provider": "openai", "api_key": "fixture-key"})
-            self.assertEqual(status, 200)
-            self.assertNotIn("fixture-key", str(public))
             self.assertEqual(self.request("POST", "/live/start")[0], 200)
-            self.assertEqual(self.opened[0].config.api_key, "fixture-key")
-            self.assertNotIn("fixture-key", repr(self.opened[0].config))
+            self.assertEqual(self.opened[0].config.api_key, "live-only")
+            self.assertNotIn("live-only", repr(self.opened[0].config))
             self.assertEqual(self.request("POST", "/model/settings", {"provider": "openai", "clear_key": True})[0], 200)
+            self.assertFalse(self.opened[0].closed.is_set())
+            self.assertEqual(self.request("POST", "/live/key", {"api_key": "new-live-key"}), (200, {"has_key": True}))
             self.assertTrue(self.opened[0].closed.is_set())
+            self.assertEqual(self.request("POST", "/live/start")[0], 200)
+            self.assertEqual(self.opened[-1].config.api_key, "new-live-key")
+            self.assertEqual(self.request("POST", "/live/key", {"clear_key": True}), (200, {"has_key": False}))
+            self.assertTrue(self.opened[-1].closed.is_set())
+            self.assertEqual(self.request("GET", "/live/key"), (200, {"has_key": False}))
+            self.assertFalse(self.secrets._values)
+
+    def test_check_connects_without_character_context_capture_or_prompts(self):
+        support.enable_plugins(self, "screen_live")
+        self.assertEqual(self.request("POST", "/live/key", {"api_key": "probe-key"})[0], 200)
+        with patch.dict(provider.PROVIDERS, {provider.REALTIME: self.open}):
+            self.assertEqual(self.request("POST", "/live/test"), (200, {"ok": True}))
+        check, = self.opened
+        self.assertEqual(check.config.api_key, "probe-key")
+        self.assertEqual(check.config.system_prompt, "")
+        self.assertTrue(check.closed.is_set())
+        self.assertFalse(check.frames or check.texts or self.server.live.state()["on"])
+        self.assertFalse(any(e["event"] == "live" for e in self.server.feed.since(0)))
+
+    def test_invalid_edits_and_failed_storage_preserve_existing_key_and_session(self):
+        support.enable_plugins(self, "screen_live")
+        self.provide("scripted")
+        self.server.avatar["visible"] = True
+        self.assertEqual(self.request("POST", "/live/key", {"api_key": "valid-fixture"})[0], 200)
+        self.assertEqual(self.request("POST", "/live/start")[0], 200)
+        for body in ({}, {"clear_key": 1}, {"api_key": " "}, {"api_key": "first\nnext-key"},
+                     {"api_key": "other-key", "base_url": "https://example.org"},
+                     {"api_key": "other-key", "clear_key": True}):
+            self.assertEqual(self.request("POST", "/live/key", body)[0], 400)
+        with patch("live.credential.write_secret", side_effect=OSError("never return this")):
+            self.assertEqual(self.request("POST", "/live/key", {"api_key": "replacement"}),
+                             (503, {"error": "secret_store_unavailable"}))
+        self.assertEqual(self.server.live_key.read(), "valid-fixture")
+        self.assertTrue(self.server.live.state()["on"])
+        self.assertEqual(self.request("POST", "/live/test")[0], 409)
 
     def test_desktop_only_needs_the_collaboration_plugin_and_own_session_input(self):
         from infra import plugins

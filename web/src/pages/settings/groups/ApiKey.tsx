@@ -18,35 +18,57 @@ export const keyNote = (saved: boolean) => (saved ? i18next.t('settingsGroups:ap
 export function ApiKeyControl({ provider, label = 'API Key', disabled, pending }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, agentdOff, models, reload } = useSettings();
-  const [key, setKey] = useState('');
-  const [replacing, setReplacing] = useState(false);
   const saved = models?.backends[provider]?.has_key === true;
   const catalogProvider = models?.backends.pi_catalog?.pi_provider ?? '';
   const slot = provider === 'pi_catalog' ? { provider, pi_provider: catalogProvider } : { provider };
   // The row shows the saved slot and address: a drafted catalog provider or address (`pending`: the card's own) waits for 应用.
   const drafted = pending === true || (provider === 'pi_catalog' && 'piProvider' in model.draft) || (provider === String(model.value('svc') ?? models?.provider) && 'apiBase' in model.draft);
   const offReason = drafted ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate');
+  return (
+    <KeyEditor label={label} name={(provider === 'pi_catalog' && catalogProvider) || (SVC.find((o) => o.value === provider)?.label ?? provider)}
+      saved={saved} locked={ro || drafted} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')}
+      update={async body => { await saveModels({ ...slot, ...body }); reload('models'); }} />
+  );
+}
+
+/** Only the masked field and confirmation UI are shared. Each caller owns its credential endpoint. */
+export function KeyEditor({ label, name, saved, locked, disabled, offReason, removeNote, update, onEdit }: {
+  label: string;
+  name: string;
+  saved: boolean;
+  locked: boolean;
+  disabled?: boolean;
+  offReason: string;
+  removeNote: string;
+  onEdit?: (editing: boolean) => void;
+  update(body: { api_key: string } | { clear_key: true }): Promise<void>;
+}) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { model } = useSettings();
+  const [key, setKey] = useState('');
+  const [replacing, setReplacing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const fail = (message: (error: string) => string) => (e: unknown) => model.notify({ message: message(failure(e).text), severity: 'danger', persistent: true });
 
   const save = () => {
     if (key.trim().length < 8) return model.notify({ message: t('apiKey.tooShort'), severity: 'warning' });
-    void saveModels({ ...slot, api_key: key.trim() }).then(() => {
+    setSaving(true);
+    void update({ api_key: key.trim() }).then(() => {
       setKey('');
       setReplacing(false);
-      reload('models');
+      onEdit?.(false);
       model.notify({ message: t('apiKey.saved'), severity: 'success' });
-    }, fail((error) => t('apiKey.saveFailed', { error })));
+    }, fail((error) => t('apiKey.saveFailed', { error }))).finally(() => setSaving(false));
   };
   const remove = () =>
     model.ask({
-      title: t('apiKey.removeTitle', { name: (provider === 'pi_catalog' && catalogProvider) || (SVC.find((o) => o.value === provider)?.label ?? provider) }),
+      title: t('apiKey.removeTitle', { name }),
       danger: true,
       warning: t('apiKey.removeWarning'),
-      note: t('apiKey.removeNote'),
+      note: removeNote,
       confirmLabel: t('common:actions.remove'),
       onConfirm: () =>
-        saveModels({ ...slot, clear_key: true }).then(() => {
-          reload('models');
+        update({ clear_key: true }).then(() => {
           model.notify({ message: t('apiKey.removed') });
         }, fail((error) => t('apiKey.removeFailed', { error }))),
     });
@@ -54,19 +76,20 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending }
   return saved && !replacing ? (
     <>
       <Masked>{t('common:status.saved')}</Masked>
-      <Btn disabled={ro || drafted} disabledReason={offReason} onClick={() => setReplacing(true)}>
+      <Btn disabled={locked} disabledReason={offReason} onClick={() => { setReplacing(true); onEdit?.(true); }}>
         {t('apiKey.replace')}
       </Btn>
-      <Btn variant="danger" tail="del" disabled={ro || drafted} disabledReason={offReason} onClick={remove}>
+      <Btn variant="danger" tail="del" disabled={locked} disabledReason={offReason} onClick={remove}>
         {t('common:actions.remove')}
       </Btn>
     </>
   ) : (
     <>
-      <Field type="password" label={label} placeholder={saved ? t('apiKey.placeholderReplace') : t('apiKey.placeholderPaste')} value={key} disabled={ro || disabled || drafted} onChange={setKey} />
-      <Btn disabled={ro || !key || drafted} disabledReason={drafted ? t('shared.pendingApply') : undefined} onClick={save}>
+      <Field type="password" label={label} placeholder={saved ? t('apiKey.placeholderReplace') : t('apiKey.placeholderPaste')} value={key} disabled={locked || disabled || saving} onChange={setKey} />
+      <Btn loading={saving} disabled={locked || !key.trim() || saving} disabledReason={locked ? offReason : undefined} onClick={save}>
         {t('common:actions.save')}
       </Btn>
+      {replacing && <Btn disabled={saving} onClick={() => { setReplacing(false); setKey(''); onEdit?.(false); }}>{t('common:actions.cancel')}</Btn>}
     </>
   );
 }
