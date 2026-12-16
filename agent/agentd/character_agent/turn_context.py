@@ -140,8 +140,9 @@ def foreground_instructions(offered):
         ("- For one visible change, observe the target window as text, use desktop_act with a control ID and check "
          "the returned diff. Only request an image when visual evidence is needed and supported.\n"
          if "desktop_act" in offered else "") +
-        ("- For several dependent steps in one window use desktop_task in an offered mode. "
-         "For a walkthrough choose guide when available. Check the final state before reporting success.\n"
+        ("- For a walkthrough use desktop_task with mode guide when offered. " +
+         ("For dependent changes in one window use desktop_task with mode act if offered. Check the final state before reporting success.\n"
+          if "desktop_act" in offered else "With computer use off, only mode guide is available. Tell the user they perform each step.\n")
          if "desktop_task" in offered else "") +
         ("- For live drawing or a changing shared view, use desktop_live before any desktop action. "
          "It requests user confirmation in the collaboration panel. Stop there and report that it is pending.\n"
