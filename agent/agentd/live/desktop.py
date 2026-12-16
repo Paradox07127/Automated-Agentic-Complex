@@ -303,9 +303,16 @@ def same_selection(before, now):
     return all(before.get(k) == now.get(k) for k in ("selected_text", "selection_start", "selection_length"))
 
 
+def edit_anchor(view):
+    """The editor and selection the user referred to. Keep unrelated timers and selection highlights out of the comparison."""
+    focused = view.get("focused")
+    field = next((c for c in controls(view) if c.id == focused and c.role in _FIELDS), None)
+    return (view["target"], window_title(view), focused, field, view.get("selected_text"),
+            view.get("selection_start"), view.get("selection_length"))
+
+
 def same_edit(before, now):
-    return window_title(before) == window_title(now) and before.get("focused") == now.get("focused") \
-        and same_selection(before, now)
+    return edit_anchor(before) == edit_anchor(now)
 
 
 def projected_editor(view, text):

@@ -81,6 +81,7 @@ class Realtime:
         self._audio_epoch = 0
         self._rapid_until = 0
         self._revision = self._epoch = 0
+        self._finished = -1
         self._dismissed = False
         self._mode = "ask"
         self._receipts = []
@@ -161,6 +162,16 @@ class Realtime:
             self._recording = False
             self._dismissed = self._resume = False
 
+    def finish(self, revision):
+        with self._lock:
+            if self._revision != revision:
+                return
+            self._finished = revision
+            self._question = self._submitted = None
+            self._resume = self._recording = False
+            self._audio_epoch += 1
+            self._audio.clear()
+
     def text(self, text, mode):
         with self._lock:
             self._mode = mode
@@ -200,7 +211,7 @@ class Realtime:
             layout = f"Input only in upper left {active['width']}x{active['height']}. Other views are read-only. "
             layout += 'Thumbnail positions do not indicate physical order. For left title to right draft output ["draft_title"] only. '
         return (f"Frame {frame.seq}, captured {frame.captured:.3f}, RTT {rtt:.0f} ms, {frame.width}x{frame.height}, "
-                f"coordinates in {coordinates}. {layout}Held by assistant: none. "
+                f"Mode at capture: {mode}. Coordinates in {coordinates}. {layout}Held by assistant: none. "
                 f"Receipts (dispatch is not success): {json.dumps(receipts, separators=(',', ':'))}. "
                 + ("User cleared annotations. " if dismissed else ""))
 
@@ -208,6 +219,7 @@ class Realtime:
         waiting = active = ready = None
         retained = []
         epoch = revision = 0
+        finished = -1
         question = previous = goal = ""
         commits = deque()
         retired = set()
@@ -220,8 +232,10 @@ class Realtime:
         while not self._closed.is_set():
             now = time.monotonic()
             with self._lock:
-                switched, revised = epoch != self._epoch, revision != self._revision
+                switched = epoch != self._epoch
+                revised = revision != self._revision or finished != self._finished
                 epoch, revision = self._epoch, self._revision
+                finished = self._finished
                 prompt, self._question = self._question, None
                 chunks, self._audio = self._audio, []
                 audio_epoch = self._audio_epoch
@@ -291,7 +305,7 @@ class Realtime:
                 elif phase == "discard":
                     self._send("input_audio_buffer.clear")
                     buffering = False
-            if any(item[:2] == (epoch, revision) and item[-1] <= now for item in commits) or \
+            if any(item[:2] == (epoch, revision) and revision != finished and item[-1] <= now for item in commits) or \
                     any(item[-1] <= now for item in transcribing.values()):
                 raise ProviderError("audio_timeout")
             if waiting and now - waiting.sent >= ACK_LIMIT:
@@ -319,7 +333,7 @@ class Realtime:
                     retained.remove(old)
             if ready and not active and not waiting and not flush and question:
                 with self._lock:
-                    if self._closed.is_set() or (self._epoch, self._revision) != (epoch, revision):
+                    if self._closed.is_set() or self._finished == revision or (self._epoch, self._revision) != (epoch, revision):
                         continue
                 prompt = self._header(ready, rtt, mode, receipts, dismissed)
                 if previous and mode != "act":
@@ -351,7 +365,7 @@ class Realtime:
             if kind == "input_audio_buffer.committed" and commits:
                 owner = commits.popleft()
                 key = event["item_id"]
-                if owner[:2] != (epoch, revision):
+                if owner[:2] != (epoch, revision) or owner[1] == finished:
                     self._send("conversation.item.delete", item_id=key)
                 else:
                     audio_id = key

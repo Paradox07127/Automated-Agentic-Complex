@@ -78,6 +78,9 @@ class Session(Protocol):
     def interrupt(self) -> None:
         """A new local desktop command supersedes the current response."""
 
+    def finish(self, revision: int) -> None:
+        """Retire this turn's audio and any remaining generation, keeping the shared picture."""
+
     def invalidate(self) -> None:
         """Forget pending and submitted context when the source is lost."""
 

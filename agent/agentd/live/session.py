@@ -9,7 +9,7 @@ from brain.parser import parse_command
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
-from live.desktop import background_request, permits, takes_over
+from live.desktop import Desktop, Refused, background_request, edit_anchor, permits, takes_over
 from live.guidance import takeover_reply
 from live.geometry import overlaps
 from live.metrics import Timings
@@ -39,6 +39,7 @@ class _Live:
         self.requests = OrderedDict()
         self.scope, self.fps, self.video = scope, fps, video
         self.audio_mode = self.voice_target = self.voice_egress = None
+        self.voice_anchor = None
         self.audio_bytes = 0
         self.session, self.reactor = session, reactor
         self.session_id = secrets.token_hex(12)
@@ -223,6 +224,7 @@ class LiveSessions:
             live.last = None
             interrupted = live.turn is not None or live.audio_mode is not None
             live.audio_mode = live.voice_target = live.voice_egress = None
+            live.voice_anchor = None
             if interrupted:
                 self._interrupt(live)
                 self._notice(live, "interrupted")
@@ -374,8 +376,11 @@ class LiveSessions:
                     live.audio_mode, live.audio_bytes = mode, 0
                     live.voice_target = live.last[1] if live.last else None
                     live.voice_egress = egress
-                    live.reactor.listen(live.frames.get(live.last[0]) if live.last else None,
-                                        lambda: not live.done.is_set() and self.enabled() and not self._paused())
+                    frame = live.frames.get(live.last[0]) if live.last else None
+                    live.reactor.listen(frame, lambda: not live.done.is_set() and self.enabled() and not self._paused())
+                    if mode == "act" and frame and frame["pid"]:
+                        threading.Thread(target=self._pin_edit, args=(live, live.revision, frame),
+                                         name="live-voice-target", daemon=True).start()
                 elif mode != live.audio_mode:
                     return 409, {"error": "no_recording"}
                 if phase == "pcm":
@@ -383,8 +388,10 @@ class LiveSessions:
                 if phase in ("commit", "discard"):
                     live.audio_mode = None
                     if phase == "discard":
+                        live.voice_anchor = None
                         live.reactor.rest()
                     if phase == "commit" and live.audio_bytes < 4800:
+                        live.voice_anchor = None
                         live.reactor.rest()
                         live.session.audio("discard", "", mode)
                         return 400, {"error": "short_audio"}
@@ -400,13 +407,35 @@ class LiveSessions:
                     live.cancel_turn()
                     live.reactor.close(True)
                     live.audio_mode = None
+                    live.voice_anchor = None
                     live.session.audio("discard", "", mode)
                     raise
                 return accepted()
         self._end(live, "stopped", cut=True)
         return 200, {"ok": True}
 
+    def _pin_edit(self, live, revision, frame):
+        # Read once during speech. Neither this snapshot nor its selection goes to the model.
+        def current():
+            return live is self._live and live.revision == revision and live.audio_mode == "act" and \
+                self.enabled() and plugins.on("computer_use") and not self._paused()
+
+        if not current():
+            return
+        desktop = Desktop(self._controller(), frame, current, read_only=True)
+        try:
+            desktop.open()
+            anchor = edit_anchor(desktop.view)
+            with self._lock:
+                if current():
+                    live.voice_anchor = anchor
+        except Refused:
+            pass  # A late or unreadable selection cannot authorize a write.
+        finally:
+            desktop.close()
+
     def _interrupt(self, live):
+        live.voice_anchor = None
         live.notice = None
         live.cancel_turn()
         live.reactor.close(True)
@@ -430,6 +459,7 @@ class LiveSessions:
         if mode == "act" and not plugins.on("computer_use"):
             raise ProviderError("computer_use_off")
         live.turn = Turn(self, live, mode, frame, text)
+        live.voice_anchor = None
         if mode == "act":
             self._notice(live, "acting", token=live.turn.input_id)
         if text is not None and not (mode == "act" and background_request(text)):

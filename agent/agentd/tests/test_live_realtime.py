@@ -139,6 +139,19 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(self.live.measurements()["usage"]["output_tokens"], 4)
         self.assertFalse(any(d.get("text_delta") in ("obsolete", "invalid") for _, d in self.events))
 
+    def test_a_locally_refused_write_cuts_the_generation_without_another_upload(self):
+        self.begin()
+        self.frame(1)
+        picture = self.ack(1)
+        self.request("text", "guide", text="告诉我该选哪个。")
+        self.response(picture, "wrong")
+        self.reply("response.output_text.delta", response_id="wrong", delta='["click","Send"]\n')
+        self.assertEqual(self.receive("response.cancel")["response_id"], "wrong")
+        self.reply("response.done", response={"id": "wrong", "status": "cancelled"})
+        self.request("text", "ask", text="这是什么？")
+        self.assertIn("这是什么", self.response(picture, "next"))
+        self.assertEqual(self.live.state()["usage"]["missing_usage"], 1)
+
     def test_a_question_flushes_only_the_newest_idle_picture(self):
         with patch.object(realtime, "IMAGE_INTERVAL", 60):
             self.begin()
@@ -260,7 +273,10 @@ class LiveWireTest(unittest.TestCase):
         self.begin()
         self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1.0, .5, pid=44)
         self.ack(1)
-        with patch("live.turn.Desktop.perform") as task:
+        def open_editor(lease):
+            lease.view = {"target": lease.target, "tree": "", "elements": []}
+
+        with patch("live.turn.Desktop.open", open_editor), patch("live.turn.Desktop.perform") as task:
             self.request("begin", "act")
             self.request("pcm", "act", pcm=base64.b64encode(bytes(9600)).decode())
             update = self.receive("session.update")["session"]

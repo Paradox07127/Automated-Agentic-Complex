@@ -321,6 +321,36 @@ class DesktopStream(unittest.TestCase):
         self.assertEqual(self.dispatches, ["3"])
         self.assertFalse(self.provider.receipts[0]["verified"])
 
+    def test_selection_moved_to_equal_text_during_dictation_has_no_write_or_save(self):
+        released = threading.Event()
+        offset = 0
+
+        def read(method, params, **kwargs):
+            self.calls.append(method)
+            return dict(mode="full", target=TARGET, snapshot_id="voice", elements=[control("6", "AXTextArea", 10)],
+                        tree="6 text area, Value: July / July", focused="6", selected_text="July",
+                        selection_start=offset, selection_length=4, user_inputs=0)
+        self.client.call = read
+
+        def send(phase, **data):
+            record = dict(phase=phase, session_id=self.session, mode="act", **data)
+            self.assertEqual(self.live.input(record, None)[0], 200)
+
+        with patch("tool_gateway.desktop.revoke_session", side_effect=lambda *a, **kw: released.set()):
+            send("begin")
+            self.revision += 1
+            self.assertTrue(released.wait(2))
+        self.assertEqual(self.calls, ["desktop_observe"])
+        offset = 7
+        send("pcm", pcm="AAAA" * 1800)
+        send("commit")
+        self.provider.emit(provider.Transcript("把选中的文字替换为「八月」并保存", "act", self.revision))
+        self.emit("insert", "八月")
+        self.emit("key", "cmd+s")
+        self.assertIn("选区变了", self.done())
+        self.assertNotIn("desktop_act", self.calls)
+        self.assertNotIn("July", str(self.provider.receipts))
+
     def formatting_view(self):
         self.styles = {"Bold": False, "Italic": False, "Align Center": False}
         self.inputs = 0

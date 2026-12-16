@@ -33,6 +33,9 @@ class ScriptedSession:
     def interrupt(self):
         pass
 
+    def finish(self, revision):
+        pass
+
     def audio(self, phase, pcm, mode):
         self.mode = mode
 

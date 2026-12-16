@@ -8,7 +8,7 @@ import time
 from infra import plugins
 from live.commands import ACTIONS, Command, MAX_LINES
 from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, check_intent, controls, copies_title, draft_field, explicit_result,
-                          format_controls, format_requested, insertion_verified, mentioned, named, resolve,
+                          edit_anchor, format_controls, format_requested, insertion_verified, mentioned, named, resolve,
                           same_edit, same_selection, switch_verified, toggle_verified, visible, window_title)
 from live.guidance import Practice, progress
 from live.provider import Say
@@ -30,6 +30,9 @@ _MESSAGES = {
     "draft": ("左窗标题已经填入右窗草稿，核对过了，没有发送。", "I checked the right draft. It has the left title and is unsent.", "左のタイトルを右の下書きに入れて確認しました。送信していません。"),
     "source": ("请把来源窗口放在左侧，右侧打开空白草稿并保持在前台。", "Keep one visible source on the left and an empty draft in front on the right.", "左に参照元を一つ、右の手前に空の下書きを開いてください。"),
     "target_changed": ("窗口或选区变了，我停下了。", "The window or selection changed. I've stopped.", "ウィンドウか選択範囲が変わったので止めました。"),
+    "voice_target": ("录音时没能确认操作目标。请先选好目标，再说一次。",
+                     "I couldn't confirm the target while you spoke. Select it and try again.",
+                     "録音中に操作対象を確認できませんでした。対象を選んでもう一度話してください。"),
     "stale_snapshot": ("画面已经变化，请重新指明位置。", "The view changed. Please point it out again.", "画面が変わりました。もう一度指定してください。"),
     "verified": ("已经核对好了。", "I checked the result.", "結果を確認しました。"),
     "already": ("这里已经是你要的状态了。", "It's already set that way.", "すでに設定されています。"),
@@ -64,6 +67,8 @@ class Turn:
     def __init__(self, owner, live, mode, frame, goal):
         self.owner, self.live = owner, live
         self.mode, self.goal = mode, goal
+        self.voice = mode == "act" and goal is None
+        self._anchor = live.voice_anchor if self.voice else None
         self.revision = live.revision
         self.frame = frame
         self.first_seq = live.last[0] if live.last else None
@@ -260,6 +265,11 @@ class Turn:
         check_intent(command, self.goal)
         if not self.current():
             raise Refused("interrupted")
+        if self.voice and not self.sent:
+            if self._anchor is None:
+                raise Refused("voice_target")
+            if edit_anchor(self._initial) != self._anchor:
+                raise Refused("target_changed")
         if self.result == "verified" or len(self.receipts) > MAX_LINES:
             raise Refused("invalid")
         old = self.desktop.view
@@ -574,6 +584,8 @@ class Turn:
         with self.owner._lock:
             if not self.current():
                 return
+            # A refusal or a complete draft can precede response.done. Do not pay for extra lines.
+            self.live.session.finish(self.revision)
             if self.result == "verified" and self.receipts and all("format" in r and r["verified"] for r in self.receipts):
                 self.result = "format"
             if self._marked and not self._spoken and not self._answer and not self.result:
