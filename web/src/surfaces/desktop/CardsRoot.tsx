@@ -78,7 +78,7 @@ export function CardsRoot() {
   const her = v.sides?.character;
   const herLabel = her && t('aria.side', { name, points: her.points });
   return (
-    <div ref={ref} className={styles.root} data-theme="dark" data-phase={v.phase} data-status={v.status}>
+    <div ref={ref} className={styles.root} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
       <div className={styles.left}>
         <Status v={v} failure={failure} />
         {user && (
