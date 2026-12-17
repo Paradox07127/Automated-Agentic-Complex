@@ -240,7 +240,9 @@ describe('控制台 page links', () => {
   it('每日简报 is locked on its switch while off and opens its page while on; 角色 and 设置 always open theirs', async () => {
     for (const [plugins, locked, want] of [
       ['light_ai', true, '/features?item=plugins.daily_brief&focus=set-plugins.daily_brief&still=1'],
-      ['light_ai,daily_brief', false, '/overview?still=1'],
+      // 每日简报 needs 屏幕感知: on without it, the key is locked on 屏幕感知's switch.
+      ['light_ai,daily_brief', true, '/features?item=plugins.screen_awareness&focus=set-plugins.screen_awareness&still=1'],
+      ['light_ai,daily_brief,screen_awareness', false, '/overview?still=1'],
     ] as const) {
       const bridge = stackBridge();
       const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});

@@ -92,7 +92,7 @@ test('menu bar: 显示 on her card shows her while she is hidden, and its X clos
   const calls = await recordBridge(page, { 'desktop.onCommand': { kind: 'openConsole' }, 'desktop.onState': desktopState({ hidden: true }) });
   await open(page, {}, '/console');
   const menu = page.getByRole('dialog', { name: 'Agentic Complex 菜单' });
-  await expect(menu.getByRole('group', { name: '常用入口' }).getByRole('button')).toHaveCount(3);
+  await expect(menu.getByRole('group', { name: '常用入口' }).getByRole('button')).toHaveCount(6);
   await menu.getByRole('button', { name: '显示' }).click();
   await expect.poll(() => calls('desktop.action')).toEqual([['show']]);
   await expect(menu).toBeVisible();
