@@ -24,6 +24,38 @@ export interface CardFaces {
   suit: Record<CardSuit, Record<string, string>>;
   /** By suit: RGBA, 0 to 1. */
   rankColor: Record<CardSuit, [number, number, number, number]>;
+  /** An enhanced card's look, by enhance, for the enhances the package has. */
+  enh?: Partial<Record<CardEnh, CardStyle>>;
+  /** The package's shop catalogue (shop/catalogue.json); none without one. */
+  shop?: ShopArt;
+}
+
+export type CardEnh = 'colorful' | 'gold' | 'rewind' | 'kingdom';
+
+/** An enhanced card: `face` in place of the plain face, multiplied by `tint` (RGBA, 0 to 1), and its own back. */
+export interface CardStyle {
+  face: string;
+  back: string;
+  tint: [number, number, number, number];
+}
+
+/** The game's name, description and icon (a URL, or null) for one of agentd's ids. */
+export interface ShopEntry {
+  name: string;
+  desc: string;
+  icon: string | null;
+}
+
+export interface ShopArt {
+  /** By relic id; `extra` takes no relic slot. */
+  relics: Record<string, ShopEntry & { extra: boolean }>;
+  /** Card packs and card changes by their shop id. */
+  goods: Record<string, ShopEntry>;
+  enhances: Partial<Record<CardEnh, ShopEntry>>;
+  /** Icon URL by the type of a relic's effect. */
+  effects: Record<string, string>;
+  /** The line under a relic's name when it fires; null for none. */
+  report: string | null;
 }
 
 export interface CardsOps {

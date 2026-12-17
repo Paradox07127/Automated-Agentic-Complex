@@ -1,0 +1,697 @@
+/* 商店面板：照游戏的商店铺满整块浮层，底下压一层带细网格的深色半透明幕，她和牌桌隐约透出来。顶栏左起离场、轮次，中间倒计时，
+   右边金块和刷新、红色的结束购买；左栏两位玩家和各自是否选好；中间一排 3–5 张商品卡（上半灰色斜纹图框放图标，一条紫线，
+   下半浅色写名字和说明，右下价格，左上锁定，右上折扣黄签；选中描黄边、带勾；卖掉的整张变灰）；底栏是血、祝福栏（下一个空位
+   亮黄框）、牌库和购买大键，上限和额外点数在底栏左上。尺寸按 1280×720 画，--u 随窗口等比缩放。 */
+.shop {
+  --u: min(calc(100vh / 720), calc(100vw / 1280));
+  --ink: var(--ef-hud-ink);
+  --ink-2: var(--ef-hud-ink-2);
+  --plate: color-mix(in srgb, var(--ef-hud-card) 88%, transparent);
+  --edge: color-mix(in srgb, var(--ef-hud-ink) 14%, transparent);
+  --purple: color-mix(in oklch shorter hue, var(--ef-g-prts-blue), var(--ef-danger-vivid));
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: calc(var(--u) * 176) 1fr;
+  grid-template-rows: calc(var(--u) * 78) calc(var(--u) * 40) 1fr auto calc(var(--u) * 112);
+  grid-template-areas:
+    'top top'
+    'players title'
+    'players shelf'
+    'caps shelf'
+    'bottom bottom';
+  color: var(--ink);
+  font-family: var(--ef-font-sans);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-hud-ink) 3%, transparent) 0 1px, transparent 1px calc(var(--u) * 40)),
+    radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--ef-hud-shade) 62%, transparent), color-mix(in srgb, var(--ef-hud-shade) 86%, transparent));
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: open var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- Top bar ---- */
+
+.top {
+  grid-area: top;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 16);
+  padding: 0 calc(var(--u) * 16);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-g-prts-blue) 26%, transparent), transparent 85%);
+}
+
+/* A hairline under the bar with a bright run at its left, as the game's top bar has. */
+.top::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--u) * 14);
+  height: 1px;
+  background: linear-gradient(90deg, var(--ef-g-prts-blue) 0 calc(var(--u) * 180), color-mix(in srgb, var(--ef-hud-ink) 12%, transparent) calc(var(--u) * 180));
+}
+
+.top button {
+  height: calc(var(--u) * 30);
+  padding: 0 calc(var(--u) * 16);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+}
+
+.round {
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 22)) / 1 var(--ef-font-num);
+}
+
+.clock {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * 12);
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 10);
+  min-width: calc(var(--u) * 250);
+  height: calc(var(--u) * 46);
+  padding: 0 calc(var(--u) * 18);
+  border: calc(var(--u) * 2) solid color-mix(in srgb, var(--ef-hud-ink) 82%, transparent);
+  border-radius: calc(var(--u) * 8);
+  background: color-mix(in srgb, var(--ef-hud-solid) 92%, transparent);
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+}
+
+.clock b {
+  min-width: 2ch;
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 24)) / 1 var(--ef-font-num);
+}
+
+.clock > span:last-child {
+  color: var(--ink-2);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+}
+
+.clock[data-warn] b {
+  color: var(--ef-danger-vivid);
+}
+
+/* An hourglass drawn from two triangles. */
+.hourglass {
+  width: calc(var(--u) * 14);
+  height: calc(var(--u) * 18);
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 55% 50%, 100% 100%, 0 100%, 45% 50%);
+}
+
+.wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  margin-left: auto;
+  padding: calc(var(--u) * 3);
+  padding-left: calc(var(--u) * 10);
+  border-radius: calc(var(--u) * 20);
+  background: color-mix(in srgb, var(--ef-paper) 86%, transparent);
+  color: var(--ef-paper-text);
+}
+
+.gold {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 16)) / 1 var(--ef-font-num);
+}
+
+.gold > span {
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 18));
+}
+
+.finish button {
+  min-width: calc(var(--u) * 150);
+}
+
+/* ---- Title ---- */
+
+.title {
+  grid-area: title;
+  align-self: center;
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 10);
+  margin: 0 0 0 calc(var(--u) * 30);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
+}
+
+.title::before,
+.title::after {
+  color: var(--ink-2);
+  font-weight: var(--ef-fw-regular);
+}
+
+.title::before {
+  content: '[';
+}
+
+.title::after {
+  content: ']';
+}
+
+.title small {
+  color: var(--ink-2);
+  font: var(--ef-fw-regular) max(var(--ef-fs-caption), calc(var(--u) * 12)) / 1 var(--ef-font-sans);
+}
+
+/* ---- Players ---- */
+
+.players {
+  grid-area: players;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 6);
+  margin: calc(var(--u) * 30) 0 0;
+  padding: calc(var(--u) * 10) 0;
+  border-radius: 0 calc(var(--u) * 10) calc(var(--u) * 10) 0;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  list-style: none;
+}
+
+.players button {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 40) 1fr;
+  grid-template-rows: auto auto;
+  column-gap: calc(var(--u) * 10);
+  align-items: center;
+  width: 100%;
+  padding: calc(var(--u) * 6) calc(var(--u) * 14);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.players button:hover {
+  background: color-mix(in srgb, var(--ef-hud-ink) 8%, transparent);
+}
+
+.head {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 40);
+  height: calc(var(--u) * 40);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ef-hud-ink) 40%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ef-g-prts-blue) 40%, var(--ef-hud-card)), var(--ef-hud-card));
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
+}
+
+.who {
+  overflow: hidden;
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 13));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 5);
+  color: var(--ink-2);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+}
+
+/* Done: a yellow box with a tick; still choosing: an hourglass. */
+.state i {
+  width: calc(var(--u) * 14);
+  height: calc(var(--u) * 14);
+}
+
+.state[data-state='ready'] {
+  color: var(--ef-g-yellow);
+}
+
+.state[data-state='ready'] i {
+  border: calc(var(--u) * 2) solid var(--ef-g-yellow);
+  border-radius: calc(var(--u) * 3);
+  background: var(--ef-g-yellow);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 0, 22% 50%, 40% 70%, 80% 28%, 70% 18%, 40% 50%, 30% 40%, 22% 50%, 0 0);
+}
+
+.state[data-state='wait'] i {
+  background: var(--ink-2);
+  clip-path: polygon(10% 0, 90% 0, 55% 50%, 90% 100%, 10% 100%, 45% 50%);
+}
+
+/* ---- Shelf ---- */
+
+.shelf {
+  grid-area: shelf;
+  align-self: center;
+  justify-self: center;
+  display: flex;
+  gap: calc(var(--u) * 12);
+  margin: 0;
+  padding: 0 calc(var(--u) * 24) 0 0;
+  list-style: none;
+}
+
+.good {
+  position: relative;
+  width: calc(var(--u) * 196);
+  height: calc(var(--u) * 304);
+}
+
+/* The card itself: grey picture frame over a pale paper body. */
+.good > button:first-child {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: calc(var(--u) * 4);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-paper) 70%, var(--ef-hud-ink-2)) 0 42%, var(--ef-paper) 70%);
+  box-shadow: calc(var(--u) * 3) calc(var(--u) * 6) calc(var(--u) * 8) color-mix(in srgb, var(--ef-hud-shade) 45%, transparent);
+  color: var(--ef-paper-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--ef-dur-g-select) var(--ef-ease-g-enter), box-shadow var(--ef-dur-g-select) var(--ef-ease-g-enter);
+}
+
+.good > button:first-child:hover:not(:disabled) {
+  transform: translateY(calc(var(--u) * -4));
+}
+
+.art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: calc(var(--u) * 120);
+  padding: calc(var(--u) * 22) calc(var(--u) * 44) calc(var(--u) * 14);
+  color: var(--ef-hud-ink);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 60));
+  background:
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-hud-ink) 7%, transparent) 0 1px, transparent 1px calc(var(--u) * 7)),
+    linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-shade) 62%, var(--ef-hud-ink-2)), color-mix(in srgb, var(--ef-hud-shade) 20%, var(--ef-hud-ink-2)));
+}
+
+/* A thin square frame behind the icon, as the game's picture box has. */
+.art::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * 20);
+  bottom: calc(var(--u) * 10);
+  left: 50%;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--ef-hud-ink) 28%, transparent);
+  transform: translateX(-50%);
+}
+
+.art > * {
+  position: relative;
+  width: calc(var(--u) * 84);
+  height: calc(var(--u) * 84);
+}
+
+.rule {
+  flex: none;
+  height: calc(var(--u) * 8);
+  background: linear-gradient(180deg, var(--purple), color-mix(in srgb, var(--purple) 60%, var(--ef-paper)));
+}
+
+.good[data-kind='pack'] .rule,
+.good[data-kind='change'] .rule {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-hud-ink-2) 80%, var(--ef-paper)), var(--ef-paper));
+}
+
+.name {
+  padding: calc(var(--u) * 12) calc(var(--u) * 14) calc(var(--u) * 4);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 17)) / 1.25 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.flag {
+  align-self: flex-start;
+  margin: 0 calc(var(--u) * 14) calc(var(--u) * 4);
+  padding: 0 calc(var(--u) * 6);
+  border: 1px solid var(--purple);
+  border-radius: calc(var(--u) * 3);
+  color: var(--purple);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+}
+
+.desc {
+  flex: 1;
+  min-height: 0;
+  padding: 0 calc(var(--u) * 14);
+  overflow-y: auto;
+  color: var(--ef-paper-text-2);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  line-height: 1.45;
+  white-space: pre-line;
+  scrollbar-width: thin;
+}
+
+.price {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--u) * 6);
+  margin: calc(var(--u) * 6) calc(var(--u) * 8) calc(var(--u) * 8);
+  padding: calc(var(--u) * 4) calc(var(--u) * 10);
+  border-radius: calc(var(--u) * 4);
+  background: color-mix(in srgb, var(--ef-hud-ink) 92%, var(--ef-paper));
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 18));
+}
+
+.price b {
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 22)) / 1 var(--ef-font-num);
+}
+
+.price s {
+  color: var(--ef-paper-text-2);
+  font: max(var(--ef-fs-caption), calc(var(--u) * 12)) / 1 var(--ef-font-num);
+}
+
+.why {
+  margin-right: auto;
+  color: var(--ef-danger-vivid);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+}
+
+.good[data-state='poor'] .price b {
+  color: var(--ef-danger-vivid);
+}
+
+/* 锁定: a dark chip at the top left with a drawn padlock. */
+.good > button[data-lock] {
+  position: absolute;
+  top: calc(var(--u) * 6);
+  left: calc(var(--u) * 6);
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  height: calc(var(--u) * 22);
+  padding: 0 calc(var(--u) * 8) 0 calc(var(--u) * 6);
+  border: 1px solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
+  border-radius: calc(var(--u) * 4);
+  background: color-mix(in srgb, var(--ef-hud-solid) 80%, transparent);
+  color: var(--ef-hud-ink);
+  font: inherit;
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+  cursor: pointer;
+}
+
+.good > button[data-lock]::before {
+  content: '';
+  width: calc(var(--u) * 9);
+  height: calc(var(--u) * 11);
+  background:
+    linear-gradient(currentColor, currentColor) 0 100% / 100% 60% no-repeat,
+    radial-gradient(circle at 50% 100%, transparent 0 38%, currentColor 39% 62%, transparent 63%) 0 0 / 100% 70% no-repeat;
+}
+
+.good > button[data-lock][aria-pressed='true'] {
+  border-color: var(--ef-g-yellow);
+  background: var(--ef-g-yellow);
+  color: var(--ef-paper-text);
+}
+
+/* -50%: the yellow tag at the top right. */
+.off {
+  position: absolute;
+  top: calc(var(--u) * 6);
+  right: calc(var(--u) * 6);
+  padding: 0 calc(var(--u) * 6);
+  border-radius: calc(var(--u) * 3);
+  background: var(--ef-g-yellow);
+  color: var(--ef-paper-text);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 12)) / calc(var(--u) * 20) var(--ef-font-num);
+  pointer-events: none;
+}
+
+/* Picked: a yellow frame and a tick at the bottom right. */
+.good[data-picked] > button:first-child {
+  box-shadow: 0 0 0 calc(var(--u) * 3) var(--ef-g-yellow);
+  transform: translateY(calc(var(--u) * -10));
+}
+
+.good[data-picked] .price {
+  background: var(--ef-g-yellow);
+}
+
+/* Sold, or no relic slot left: the card goes grey. */
+.good[data-state='sold'] > button:first-child,
+.good[data-state='full'] > button:first-child {
+  filter: grayscale(1) brightness(0.55);
+  cursor: default;
+}
+
+.sold {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 18)) / 1 var(--ef-font-sans);
+  letter-spacing: 0.2em;
+}
+
+/* ---- Cap and extra points, over the bottom bar ---- */
+
+.caps {
+  grid-area: caps;
+  align-self: end;
+  margin: 0 0 calc(var(--u) * 8) calc(var(--u) * 16);
+}
+
+.caps > div {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 10);
+  height: calc(var(--u) * 26);
+}
+
+.caps dt {
+  color: var(--ink-2);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 12));
+}
+
+.caps dt::before {
+  content: '';
+  display: inline-block;
+  width: calc(var(--u) * 10);
+  height: calc(var(--u) * 10);
+  margin-right: calc(var(--u) * 6);
+  border: 1px solid var(--ink-2);
+  vertical-align: -0.05em;
+}
+
+.caps dd {
+  margin: 0;
+  color: var(--ef-g-prts-blue);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 15)) / 1 var(--ef-font-num);
+}
+
+/* ---- Bottom bar ---- */
+
+.bottom {
+  grid-area: bottom;
+  display: flex;
+  align-items: stretch;
+  gap: calc(var(--u) * 10);
+  padding: calc(var(--u) * 8) calc(var(--u) * 16) calc(var(--u) * 16);
+}
+
+.block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: calc(var(--u) * 150);
+  padding: calc(var(--u) * 6) calc(var(--u) * 12) calc(var(--u) * 8);
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.block[data-wide] {
+  min-width: calc(var(--u) * 380);
+}
+
+/* The header line of a block, with its cyan corner tick. */
+.block h3 {
+  margin: 0 0 calc(var(--u) * 4);
+  padding-bottom: calc(var(--u) * 3);
+  border-bottom: 1px solid color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
+  color: var(--ink-2);
+  font: var(--ef-fw-regular) max(var(--ef-fs-caption), calc(var(--u) * 12)) / 1.2 var(--ef-font-sans);
+}
+
+.block::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * 5);
+  right: calc(var(--u) * 6);
+  width: calc(var(--u) * 7);
+  height: calc(var(--u) * 7);
+  background: var(--ef-g-prts-blue);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.block > button {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 12);
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.count {
+  margin: 0;
+  color: var(--ink-2);
+  font: max(var(--ef-fs-caption), calc(var(--u) * 13)) / 1 var(--ef-font-num);
+}
+
+.count b {
+  color: var(--ink);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 24)) / 1 var(--ef-font-num);
+}
+
+.cells {
+  display: flex;
+  gap: calc(var(--u) * 2);
+  margin-top: calc(var(--u) * 6);
+}
+
+.cells i {
+  width: calc(var(--u) * 11);
+  height: calc(var(--u) * 14);
+  border-radius: calc(var(--u) * 3);
+  background: color-mix(in srgb, var(--ef-hud-ink) 16%, transparent);
+}
+
+.cells i[data-on] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-danger-vivid) 70%, var(--ef-hud-ink)), var(--ef-danger-vivid) 45%);
+}
+
+.relics {
+  display: flex;
+  gap: calc(var(--u) * 6);
+}
+
+.relics i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 40);
+  height: calc(var(--u) * 40);
+  padding: calc(var(--u) * 4);
+  border: 1px solid color-mix(in srgb, var(--ef-hud-ink) 45%, transparent);
+  background: color-mix(in srgb, var(--ef-hud-ink) 8%, transparent);
+  color: var(--ef-hud-ink);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 26));
+}
+
+.relics i[data-empty] {
+  border-style: dashed;
+  background: none;
+}
+
+/* The slot the picked relic would go into: a yellow frame with an arrow over it. */
+.relics i[data-next] {
+  border: calc(var(--u) * 2) dashed var(--ef-g-yellow);
+}
+
+.relics i[data-next]::after {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + var(--u) * 4);
+  left: 50%;
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 14);
+  background: var(--ef-g-yellow);
+  clip-path: polygon(30% 0, 70% 0, 70% 50%, 100% 50%, 50% 100%, 0 50%, 30% 50%);
+  transform: translateX(-50%);
+  animation: point var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
+}
+
+@keyframes point {
+  to {
+    transform: translate(-50%, calc(var(--u) * 4));
+  }
+}
+
+/* A relic that takes no slot, after the bar, with a plus flag. */
+.relics i[data-extra] {
+  border-color: var(--purple);
+}
+
+.relics i[data-extra]::before {
+  content: '+';
+  position: absolute;
+  top: calc(var(--u) * -6);
+  right: calc(var(--u) * -6);
+  width: calc(var(--u) * 14);
+  height: calc(var(--u) * 14);
+  border-radius: 50%;
+  background: var(--purple);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-caption), calc(var(--u) * 12)) / calc(var(--u) * 14) var(--ef-font-num);
+  text-align: center;
+}
+
+.deckBack {
+  width: calc(var(--u) * 40);
+  aspect-ratio: 206 / 288;
+}
+
+.deckBack > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--u) * 3);
+  box-shadow: calc(var(--u) * 2) calc(var(--u) * 2) 0 color-mix(in srgb, var(--ef-hud-ink) 30%, transparent);
+}
+
+.deckBack > i {
+  background: repeating-linear-gradient(45deg, var(--ef-g-prts-blue) 0 calc(var(--u) * 3), var(--ef-hud-ink) calc(var(--u) * 3) calc(var(--u) * 6));
+}
+
+.buy {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.buy button {
+  min-width: calc(var(--u) * 230);
+  height: calc(var(--u) * 62);
+  font-size: max(var(--ef-fs-caption), calc(var(--u) * 17));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop,
+  .relics i[data-next]::after {
+    animation: none;
+  }
+}

@@ -9,7 +9,7 @@ import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
-import { CardTable, feedRoom, ROOM_SEAT, roomFaces } from '../src/main/commands/table.ts';
+import { CardTable, feedRoom, ROOM_SEAT, roomFaces, roomShop } from '../src/main/commands/table.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { bundledRoom, ROOMS_DIR_ENV } from '../src/main/renderer/studio.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
@@ -268,6 +268,97 @@ test('a room package\'s cards.json `face2d` reads as the page\'s card art; one w
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** A `face2d.styles` entry as the room package writes it: the 2D style material's front and back properties. */
+const style = (front: string, back: string, tint?: number[]) => ({
+  front: { material: 'front', properties: { _BaseColorMap: { png: front }, ...(tint && { _BaseColor: tint }) } },
+  back: { material: 'back', properties: { _BaseColorMap: { png: back } } },
+});
+
+test('face2d `styles` adds each enhanced look whose back reads: its base map tinted, the plain face where the map is a rank image', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'faces-'));
+  try {
+    const styles = {
+      colorful: style('cards/2d/t_card_noise_02_d.png', 'cards/2d/t_card_back_03_d.png', [0.892, 0.851, 1, 1]),
+      gold: style('cards/2d/t_card_noise_04_d.png', 'cards/2d/t_card_back_03_d.png'),
+      rewind: style(FACE2D.rank['1'], 'cards/2d/t_card_back_02_d.png', [0.8, 0.8, 0.8, 1]),
+      kingdom: style('cards/2d/t_card_noise_02_d.png', '../back.png'),
+      plain: style('cards/2d/t_card_noise_02_d.png', 'cards/2d/t_card_back_03_d.png'),
+    };
+    writeFileSync(join(dir, 'cards.json'), JSON.stringify({ face2d: { ...FACE2D, styles } }));
+    assert.deepEqual(roomFaces(dir, URL_OF), { ...FACES, enh: {
+      colorful: { face: URL_OF('cards/2d/t_card_noise_02_d.png'), back: URL_OF('cards/2d/t_card_back_03_d.png'), tint: [0.892, 0.851, 1, 1] },
+      gold: { face: URL_OF('cards/2d/t_card_noise_04_d.png'), back: URL_OF('cards/2d/t_card_back_03_d.png'), tint: [1, 1, 1, 1] },
+      rewind: { face: FACES.face, back: URL_OF('cards/2d/t_card_back_02_d.png'), tint: [0.8, 0.8, 0.8, 1] },
+    } });
+    writeFileSync(join(dir, 'cards.json'), JSON.stringify({ face2d: { ...FACE2D, styles: { kingdom: styles.kingdom } } }));
+    assert.deepEqual(roomFaces(dir, URL_OF), FACES, 'no look reads: no enh');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** shop/catalogue.json as the room package writes it (synthetic words). */
+const CATALOGUE = {
+  relics: [
+    { id: 'R1', name: 'Relic one', description: 'Cap up', icon: 'shop/icons/r1.png', slots: 1, extra: false },
+    { id: 'R2', name: 'Relic two', description: 'Free slot', icon: '../room.json', slots: 0, extra: true },
+    { id: 'R3', name: null, description: 'no name' },
+  ],
+  goods: [{ id: 'PackA', kind: 'pack', name: 'Pack A', description: 'Three cards', icon: 'shop/icons/pack_a.png' },
+    { id: 'Pool', kind: 'relic', name: null, description: null, icon: null }],
+  enhances: [{ id: 'gold', name: 'Gold', description: 'Pays', icon: 'shop/icons/gold.png' }, { id: 'shiny', name: 'Shiny', description: '' }],
+  effect_types: { 1: { type: 'cap', text: 'Cap %s', icon: 'shop/icons/cap.png' }, 4: { type: 'gold', icon: 'cards/2d/x.png' },
+    6: { type: null, icon: 'shop/icons/pick.png' } },
+};
+
+test('a room package\'s shop/catalogue.json reads as the page\'s shop catalogue with icon URLs; none without one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'shop-'));
+  try {
+    assert.equal(roomShop(dir, URL_OF), null, 'no catalogue');
+    mkdirSync(join(dir, 'shop'));
+    writeFileSync(join(dir, 'shop', 'catalogue.json'), '[1]');
+    assert.equal(roomShop(dir, URL_OF), null, 'not an object');
+    writeFileSync(join(dir, 'shop', 'catalogue.json'), JSON.stringify(CATALOGUE));
+    assert.deepEqual(roomShop(dir, URL_OF), {
+      relics: {
+        R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('shop/icons/r1.png'), extra: false },
+        R2: { name: 'Relic two', desc: 'Free slot', icon: null, extra: true },
+      },
+      goods: { PackA: { name: 'Pack A', desc: 'Three cards', icon: URL_OF('shop/icons/pack_a.png') } },
+      enhances: { gold: { name: 'Gold', desc: 'Pays', icon: URL_OF('shop/icons/gold.png') } },
+      effects: { cap: URL_OF('shop/icons/cap.png') },
+      report: null,
+    });
+    writeFileSync(join(dir, 'shop', 'catalogue.json'), '{}');
+    assert.deepEqual(roomShop(dir, URL_OF), { relics: {}, goods: {}, enhances: {}, effects: {}, report: null });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the open hands the overlay the shop catalogue with the card art; a package without card art sends neither', async () => {
+  await withTable(['room_switch'], async ({ a, rooms, table, overlay, pushed, subscribeFaces }) => {
+    writeFileSync(join(rooms, 'cardtable', 'cards.json'), JSON.stringify({ mesh: 'm002', face2d: FACE2D }));
+    mkdirSync(join(rooms, 'cardtable', 'shop'));
+    writeFileSync(join(rooms, 'cardtable', 'shop', 'catalogue.json'), JSON.stringify({ relics: [CATALOGUE.relics[0]] }));
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    subscribeFaces();
+    assert.deepEqual(pushed, [{ ...FACES, shop: { relics: { R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('shop/icons/r1.png'), extra: false } },
+      goods: {}, enhances: {}, effects: {}, report: null } }]);
+  });
+  await withTable(['room_switch'], async ({ a, rooms, table, overlay, pushed, subscribeFaces }) => {
+    mkdirSync(join(rooms, 'cardtable', 'shop'));
+    writeFileSync(join(rooms, 'cardtable', 'shop', 'catalogue.json'), JSON.stringify(CATALOGUE));
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    subscribeFaces();
+    assert.deepEqual(pushed, []);
+  });
 });
 
 test('the open tells the overlay the package\'s card art under rooms/<id>/, replayed to a page that subscribes later', async () => {

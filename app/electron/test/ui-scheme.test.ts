@@ -101,6 +101,24 @@ test('rooms/<id>/cards/2d/ is the 2D card art of a bundled room package; nothing
   assert.equal(serve('agentic-complex-ui://app/rooms/cardtable/cards/2d/t_card_back_01_d.png').status, 404);
 });
 
+test('rooms/<id>/shop/icons/ is the shop icons of a bundled room package; not its catalogue nor anything beside them', () => {
+  const pkg = join(tmp, 'rooms', 'shoptable');
+  mkdirSync(join(pkg, 'shop', 'icons'), { recursive: true });
+  writeFileSync(join(pkg, 'shop', 'icons', 'r1.png'), 'relic');
+  writeFileSync(join(pkg, 'shop', 'icons', 'notes.json'), '{}');
+  writeFileSync(join(pkg, 'shop', 'catalogue.json'), '{}');
+  writeFileSync(join(pkg, 'shop', 'other.png'), 'other');
+  const withRooms = uiServer(root, null, null, (id) => (id === 'shoptable' ? pkg : null));
+  const r = withRooms('agentic-complex-ui://app/rooms/shoptable/shop/icons/r1.png');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['Content-Type'], 'image/png');
+  assert.equal(r.body.toString(), 'relic');
+  for (const path of ['shop/catalogue.json', 'shop/other.png', 'shop/icons/notes.json', 'shop/icons/missing.png', 'shop/icons',
+    'shop/icons/..%2Fcatalogue.json', 'shop/2d/r1.png', 'cards/icons/r1.png']) {
+    assert.equal(withRooms(`agentic-complex-ui://app/rooms/shoptable/${path}`).status, 404, path);
+  }
+});
+
 test('the CSP allows scripts, styles and fonts only from the UI scheme, and no network, frames or forms', () => {
   // web/vite.config.ts builds for this policy: no inline script, no asset inlined as data:.
   assert.equal(CSP, "default-src 'none'; script-src agentic-complex-ui:; style-src agentic-complex-ui:; "

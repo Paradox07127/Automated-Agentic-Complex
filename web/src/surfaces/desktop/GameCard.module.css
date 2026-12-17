@@ -28,6 +28,33 @@
   user-select: none;
 }
 
+/* An enhanced face: the package's face image multiplied by the enhance's tint. */
+.tint {
+  position: absolute;
+  inset: 0;
+  background: var(--tint);
+  mix-blend-mode: multiply;
+}
+
+/* The game's rainbow coat on 多彩 and 黄金 faces: a sheen across the card, drawn here. */
+.card:is([data-enh='colorful'], [data-enh='gold'])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    125deg,
+    transparent 20%,
+    color-mix(in oklch, var(--ef-g-prts-blue) 30%, transparent) 38%,
+    color-mix(in oklch, var(--ef-g-yellow) 30%, transparent) 50%,
+    color-mix(in oklch shorter hue, var(--ef-g-prts-blue), var(--ef-danger-vivid)) 62%,
+    transparent 80%
+  );
+  opacity: 0.35;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
 /* The rank glyph is a white mask: it shows in the suit's colour by its alpha. */
 .rank {
   position: absolute;

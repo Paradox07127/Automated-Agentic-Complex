@@ -6324,7 +6324,8 @@ export interface Resources {
       "handCharacter": "角色的手牌",
       "card": "{{suit}} {{rank}}",
       "hp": "血量 {{hp}}/{{max}}",
-      "seat": "角色的位置"
+      "seat": "角色的位置",
+      "plate": "看{{name}}的详情"
     },
     "suit": {
       "spades": "黑桃",
@@ -6352,7 +6353,9 @@ export interface Resources {
       "roundBothLost": "这一轮双方都爆牌，各扣 {{n}} 点血。",
       "gameWon": "角色的血扣光了，你赢下这一局。",
       "gameLost": "你的血扣光了，这一局角色赢了。",
-      "gameTie": "双方的血同时扣光，这一局平局。"
+      "gameTie": "双方的血同时扣光，这一局平局。",
+      "shop": "商店开着：你和角色各自挑东西。",
+      "shopWait": "你买好了，等角色也准备好。"
     },
     "key": {
       "start": "开始",
@@ -6372,6 +6375,120 @@ export interface Resources {
       "noGame": "这一局已经结束，牌桌已重新读取。",
       "illegal": "现在不能这样做，牌桌已重新读取。",
       "other": "{{reason}}牌桌已重新读取。"
+    },
+    "cap": "上限 {{n}}",
+    "shop": {
+      "title": "商店",
+      "sub": "用金块买祝福、卡包和改牌",
+      "closes": "秒后关门",
+      "goldHave": "金块 {{n}}",
+      "refresh": "刷新 {{n}}",
+      "finish": "买好了",
+      "buy": "购买",
+      "pick": "先选一件商品",
+      "lock": "锁定",
+      "unlock": "解锁",
+      "sold": "已售出",
+      "poor": "金块不够",
+      "full": "祝福栏满了",
+      "off": "-{{n}}%",
+      "relics": "祝福",
+      "deck": "牌库",
+      "hp": "血",
+      "cap": "点数上限",
+      "extra": "额外点数",
+      "players": "玩家",
+      "shelf": "货架",
+      "ready": "已准备",
+      "wait": "挑选中",
+      "extraRelic": "不占栏位",
+      "relicBar": "祝福 {{n}}/{{max}}，打开详情",
+      "deckOpen": "牌库 {{n}} 张，打开详情",
+      "goodLabel": "{{name}}，{{n}} 金块",
+      "kind": {
+        "relic": "祝福",
+        "pack": "卡包",
+        "change": "改牌"
+      }
+    },
+    "pick": {
+      "skip": "不要",
+      "confirm": "确定",
+      "chooseCard": "先选一张牌",
+      "deckNow": "牌库现在：",
+      "pack": {
+        "title": "卡包",
+        "line": "选 1 张放进牌库，也可以不要"
+      },
+      "peek": {
+        "title": "看牌",
+        "line": "从 3 张里选 1 张，作为这次抽到的牌"
+      },
+      "change": {
+        "line": "先选 1 张牌，再选怎么改",
+        "need": "选一张牌和一种改法",
+        "options": "改法",
+        "cards": "可以改的牌",
+        "same": "这张牌这样改不会变"
+      },
+      "option": {
+        "suit": "变成{{suit}}",
+        "rank": "点数变成 {{rank}}",
+        "delete": "删掉这张牌",
+        "enh": "加上{{name}}",
+        "enhPlain": "加一种附术"
+      },
+      "suit": {
+        "title": "选一个花色",
+        "need": "先选一个花色",
+        "count": "{{n}} 张",
+        "last": "上次选的是{{suit}}"
+      },
+      "rewind": {
+        "title": "可以丢掉的牌",
+        "line": "刚抽到的这张可以留下，也可以丢掉",
+        "keep": "留下",
+        "discard": "丢掉"
+      }
+    },
+    "effect": {
+      "title": "祝福生效",
+      "cap": "点数上限 {{v}}",
+      "points": "当前点数 {{v}}",
+      "extra": "额外点数 {{v}}",
+      "gold": "金块 {{v}}",
+      "hp": "血 {{v}}",
+      "rank": "牌的点数变了",
+      "suit": "牌的花色变了",
+      "enh": "牌加上了附术",
+      "enhNamed": "牌加上了{{name}}",
+      "delete": "删掉了牌",
+      "gain": "得到了牌",
+      "copy": "复制了牌"
+    },
+    "settle": {
+      "title": "第 {{round}} 轮结算",
+      "hp": "-{{n}}",
+      "gold": "+{{n}}",
+      "toShop": "接下来进商店"
+    },
+    "info": {
+      "title": "{{name}}的详情",
+      "hp": "血",
+      "gold": "金块",
+      "points": "当前点数",
+      "cap": "上限 {{n}}",
+      "extra": "额外点数",
+      "rule": "没有爆牌时，结算的点数是当前点数加额外点数。",
+      "relics": "祝福",
+      "hand": "手牌",
+      "deck": "牌库",
+      "close": "关闭",
+      "slots": "占用栏位 {{n}}/{{max}}",
+      "noRelics": "还没有祝福",
+      "noHand": "手里没有牌",
+      "deckCount": "共 {{n}} 张",
+      "temp": "临时 {{n}} 张"
     }
   };
   "plugins": {

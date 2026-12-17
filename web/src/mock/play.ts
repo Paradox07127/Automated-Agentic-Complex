@@ -1,7 +1,10 @@
 // GET /play/blackjack and POST /play/blackjack/start|act|leave as agentd answers them (play/blackjack.py, play/table.py),
 // without the table's clock: a choice here never times out.
 // `demo=none|turn|wait|round|over|fan` (fan: six cards in the user's hand) in the page address answers GET with that state; any step then plays on from it.
-import type { Action, WireCard, WireEvent, WireGame, Who } from '../pages/play/api';
+// `demo=settle|shop|shopfull|shopwait|pack|change|suit|peek|rewind|relic` adds the shop layer as the contract shapes it
+// (notes/plans/2026-12-17-cardgame-shop-contract.md): gold, relics, decks, the shelf, a pending choice, relic events. Ids are the
+// game's; their words come from the room package. POST /play/blackjack/shop answers a pick, buy, lock, refresh or finish on it.
+import type { Action, WireCard, WireEvent, WireGame, WireSide, WireSlot, Who } from '../pages/play/api';
 import { hashParam } from './fixtures/pick';
 import type { MockRoute } from './types';
 
@@ -51,6 +54,9 @@ class Game {
   winner: Who | null = null;
   events: WireEvent[] = [{ type: 'game_start', dealer: 'character' }];
   seed = 7;
+  /** The shop layer a demo lays over the snapshot. */
+  patch: Partial<WireGame> = {};
+  sidePatch: Partial<Record<Who, Partial<WireSide>>> = {};
 
   constructor() {
     const shared = shuffle(SUITS.flatMap((suit) => Array.from({ length: 13 }, (_, i) => card(i + 1, suit))), this.seed);
@@ -162,8 +168,10 @@ class Game {
     return {
       round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer, to_move: choosing.includes('user') ? 'user' : choosing.length ? 'character' : null,
       legal_actions: legal, choice_s: CHOICE_S, choice_left_s: choosing.includes('user') ? CHOICE_S : null, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
-      sides: { user: side(this.sides.user), character: side(this.sides.character) }, round_winner: this.roundWinner, winner: this.winner,
+      round_winner: this.roundWinner, winner: this.winner,
       events: this.events.map((e) => ({ ...e })),
+      ...this.patch,
+      sides: { user: { ...side(this.sides.user), ...this.sidePatch.user }, character: { ...side(this.sides.character), ...this.sidePatch.character } },
     };
   }
 }
@@ -180,12 +188,59 @@ function staged(o: { round: number; user: WireCard[]; character: WireCard[]; hp:
   return g;
 }
 
+const slot = (kind: WireSlot['kind'], id: string, price: number, full = price, o: Partial<WireSlot> = {}): WireSlot => ({ kind, id, price, full_price: full, locked: false, sold: false, ...o });
+const DECK = [card(1, 'spades'), card(3, 'hearts'), { ...card(5, 'hearts'), enh: 'gold' as const }, card(7, 'clubs'), card(9, 'diamonds'), card(10, 'diamonds'),
+  card(12, 'hearts'), card(13, 'clubs'), { ...card(4, 'diamonds'), temp: true }, card(8, 'spades'), card(6, 'diamonds')];
+/** Both seats' shop-layer fields: the user with two relics, her with one. */
+function layer(g: Game, user: Partial<WireSide> = {}, character: Partial<WireSide> = {}): Game {
+  g.sidePatch = {
+    user: { gold: 5, extra_points: 3, base_cap: 21, relics: ['R22', 'R84'], relic_slots: 4, deck: DECK, ready: false, ...user },
+    character: { gold: 8, extra_points: 0, base_cap: 21, relics: ['R61'], relic_slots: 4, deck: DECK.slice(0, 9), ready: true, ...character },
+  };
+  return g;
+}
+/** The shop of round `round` with `slots` and maybe a pending choice. */
+function shop(round: number, slots: WireSlot[], o: Partial<WireGame> = {}, user: Partial<WireSide> = {}, character: Partial<WireSide> = {}): Game {
+  const g = layer(staged({ round, user: [], character: [], hp: [7, 9] }), user, character);
+  g.patch = { phase: 'shop', legal_actions: [], to_move: null, choice_left_s: null, shop_s: 90, shop_left_s: 59, turn_limit: 15, shop: { slots, refresh_cost: 1, pending: null }, pending: null, ...o };
+  return g;
+}
+const SHELF = [slot('relic', 'R85', 3, 6), slot('relic', 'R41', 3, 6), slot('relic', 'R96', 3, 6, { locked: true }), slot('pack', 'FaceCardPack', 1), slot('change', 'FreeCardChange', 2)];
+
 const DEMOS: Record<string, () => Game | null> = {
   none: () => null,
   turn: () => staged({ round: 2, user: [card(9, 'hearts'), card(4, 'spades')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], drawn: ['user', 'character'] }),
   wait: () => staged({ round: 3, user: [card(10, 'diamonds'), card(7, 'clubs')], character: [card(5, 'spades'), card(6, 'hearts')], hp: [8, 7], stood: ['user'] }),
   round: () => staged({ round: 2, user: [card(1, 'spades'), card(12, 'hearts'), card(10, 'clubs')], character: [card(8, 'diamonds'), card(6, 'clubs'), card(11, 'spades')], hp: [8, 10], drawn: ['user', 'character'], settle: true }),
   fan: () => staged({ round: 3, user: [card(1, 'clubs'), card(2, 'hearts'), card(3, 'spades'), card(2, 'diamonds'), card(4, 'clubs'), card(5, 'hearts')], character: [card(10, 'spades'), card(7, 'hearts')], hp: [6, 5], drawn: ['user'] }),
+  settle: () => {
+    const g = layer(staged({ round: 2, user: [card(1, 'spades'), card(12, 'hearts'), card(10, 'clubs')], character: [card(8, 'diamonds'), card(6, 'clubs'), card(11, 'spades')], hp: [8, 10], drawn: ['user', 'character'], settle: true }), { gold: 6 }, { gold: 5 });
+    g.events.push({ type: 'gold', side: 'user', delta: 6, reason: 'settle' }, { type: 'gold', side: 'character', delta: 5, reason: 'settle' });
+    g.patch = { shop_s: 90 };
+    return g;
+  },
+  shop: () => shop(3, SHELF),
+  shopfull: () => shop(5, [slot('relic', 'R71', 6), slot('pack', 'LargeCardPack', 1, 1, { sold: true }), slot('change', 'EnhanceCardChange', 2), slot('pack', 'FaceCardPack', 1), slot('change', 'SuitCardChange', 2)], {},
+    { gold: 1, relics: ['R22', 'R84', 'R41', 'R85', 'R98'] }),
+  shopwait: () => shop(3, SHELF, {}, { ready: true }, { ready: false }),
+  pack: () => shop(3, SHELF.map((s, i) => (i === 3 ? { ...s, sold: true } : s)), { pending: { kind: 'pack', offer: [card(11, 'spades'), { ...card(12, 'hearts'), enh: 'kingdom' }, card(13, 'diamonds')] } }),
+  change: () => shop(3, SHELF.map((s, i) => (i === 4 ? { ...s, sold: true } : s)), { pending: { kind: 'change', change: 'FreeCardChange', cards: [0, 1, 2, 3, 4, 6, 7], options: [{ type: 'rank', value: 7 }, { type: 'suit', value: 'hearts' }, { type: 'enh', value: 'rewind' }, { type: 'delete' }] } }),
+  suit: () => shop(3, SHELF.map((s, i) => (i === 0 ? { ...s, sold: true } : s)), { pending: { kind: 'suit', relic: 'R74', counts: { spades: 2, hearts: 3, diamonds: 4, clubs: 2 }, last: 'diamonds' } }),
+  peek: () => {
+    const g = layer(staged({ round: 3, user: [card(9, 'hearts'), card(4, 'spades')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10] }));
+    g.patch = { pending: { kind: 'peek', offer: [card(2, 'clubs'), { ...card(7, 'hearts'), enh: 'colorful' }, card(10, 'spades')] } };
+    return g;
+  },
+  rewind: () => {
+    const g = layer(staged({ round: 3, user: [card(9, 'hearts'), { ...card(6, 'spades'), enh: 'rewind' }], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], drawn: ['user'] }));
+    g.patch = { pending: { kind: 'rewind', card: { ...card(6, 'spades'), enh: 'rewind' } } };
+    return g;
+  },
+  relic: () => {
+    const g = layer(staged({ round: 3, user: [card(9, 'hearts'), card(4, 'spades')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], drawn: ['user', 'character'] }));
+    g.events.push({ type: 'relic', side: 'user', relic: 'R85', effects: [{ type: 'extra', value: 1 }, { type: 'rank', value: 2 }] }, { type: 'relic', side: 'character', relic: 'R61', effects: [{ type: 'cap', value: 3 }] });
+    return g;
+  },
   over: () => staged({ round: 4, user: [card(10, 'spades'), card(9, 'diamonds')], character: [card(7, 'hearts'), card(5, 'clubs'), card(13, 'diamonds')], hp: [3, 2], stood: ['user'], drawn: ['character'], settle: true }),
 };
 
@@ -221,6 +276,24 @@ export const routes: MockRoute[] = [
     handler: () => {
       current();
       table = null;
+      return { status: 200, body: body() };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/play/blackjack/shop',
+    handler: (req) => {
+      const b = (req.body ?? {}) as { action?: string; slot?: number };
+      const g = current();
+      if (!g) return { status: 409, body: { error: 'no_game' } };
+      const p = g.patch;
+      const slots = p.shop?.slots ?? [];
+      if (b.action === 'pick' && p.pending) p.pending = null;
+      else if (b.action === 'buy' && slots[b.slot ?? -1]) slots[b.slot!] = { ...slots[b.slot!]!, sold: true };
+      else if (b.action === 'lock' && slots[b.slot ?? -1]) slots[b.slot!] = { ...slots[b.slot!]!, locked: !slots[b.slot!]!.locked };
+      else if (b.action === 'refresh' && p.shop) p.shop = { ...p.shop, refresh_cost: p.shop.refresh_cost + 1 };
+      else if (b.action === 'finish' && g.sidePatch.user) g.sidePatch.user.ready = true;
+      else return { status: 409, body: { error: 'illegal_action' } };
       return { status: 200, body: body() };
     },
   },

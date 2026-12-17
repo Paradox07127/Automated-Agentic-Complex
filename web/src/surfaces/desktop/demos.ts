@@ -50,4 +50,16 @@ export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'cards-round', path: '/cards', params: { demo: 'round' } },
   { name: 'cards-over', path: '/cards', params: { demo: 'over' } },
   { name: 'cards-unseated', path: '/cards', params: { demo: 'turn', seat: 'none' } },
+  // The shop layer (src/mock/play.ts): the round summary, the shop, a shelf with no relic slot left, waiting for her, each
+  // pending choice and a relic report. Without `faces=` the goods show their kind, as before the package has a catalogue.
+  { name: 'cards-settle', path: '/cards', params: { demo: 'settle' } },
+  { name: 'cards-shop', path: '/cards', params: { demo: 'shop' } },
+  { name: 'cards-shop-full', path: '/cards', params: { demo: 'shopfull' } },
+  { name: 'cards-shop-wait', path: '/cards', params: { demo: 'shopwait' } },
+  { name: 'cards-pack', path: '/cards', params: { demo: 'pack' } },
+  { name: 'cards-change', path: '/cards', params: { demo: 'change' } },
+  { name: 'cards-suit', path: '/cards', params: { demo: 'suit' } },
+  { name: 'cards-peek', path: '/cards', params: { demo: 'peek' } },
+  { name: 'cards-rewind', path: '/cards', params: { demo: 'rewind' } },
+  { name: 'cards-relic', path: '/cards', params: { demo: 'relic' } },
 ];

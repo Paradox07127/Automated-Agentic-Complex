@@ -4,17 +4,24 @@ import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { failureText } from '../../domain/errorText';
-import { actOn, leaveGame, readTable, startGame, type WireGame, type WireTable } from '../../pages/play/api';
+import { actOn, leaveGame, readTable, shopOn, startGame, type ShopAction, type WireGame, type WireTable, type Who } from '../../pages/play/api';
 import { CardBack, CardFace, rankText } from '../../pages/play/Card';
 import { useCountdown, useTableChanges } from '../../pages/play/live';
 import { ACTION_OF, tableView, type Key, type SideView, type TableView } from '../../pages/play/model';
 import { stepFailure } from '../../pages/play/usePlayTable';
 import { Btn } from '../../ui';
+import { Coin } from './cards/art';
+import { EffectReport } from './cards/EffectReport';
+import { InfoPanel } from './cards/InfoPanel';
+import { Pending } from './cards/Pending';
+import { Settle } from './cards/Settle';
+import { ShopPanel } from './cards/ShopPanel';
 import { GameCardBack, GameCardFace } from './GameCard';
 import { useRegions } from './hooks/useRegions';
 import styles from './CardsRoot.module.css';
 
-type Busy = Key | 'leave' | null;
+/** A key of the table, leave, or a shop step (`buy`, `refresh`, `finish`, `lock-<slot>`, `pick`). */
+type Busy = Key | 'leave' | string | null;
 
 /** The table read on open and again at each step agentd announces on /feed (its own as well); each step's reply replaces
  *  it, a failed step says why and reads it again. An answer to a request older than the latest one is dropped. */
@@ -64,131 +71,173 @@ function useTable() {
     const action = ACTION_OF[key];
     void run(key, action ? () => actOn(action) : startGame);
   };
+  const shop = (body: ShopAction, key: string) => void run(key, () => shopOn(body));
   const retry = () => {
     setFailure(null);
     void reread();
   };
-  return { game, read, failure, busy, press, retry, leave: () => void run('leave', leaveGame) };
+  return { game, read, failure, busy, press, shop, retry, leave: () => void run('leave', leaveGame) };
 }
 
-/** Her name from the character list, read again when the current character changes; this overlay gets no desktop state. */
-function useHerName(): string | null {
+/** Her name and head from the character list, read again when the current character changes; this overlay gets no desktop
+ *  state. */
+function useHer(): { name: string; head?: string | undefined } | null {
   const [runtime] = useRuntimeSnapshot();
   const current = runtime?.character.current;
-  const [name, setName] = useState<string | null>(null);
+  const [her, setHer] = useState<{ name: string; head?: string | undefined } | null>(null);
   useEffect(() => {
     let alive = true;
     getBridge()
       .character.list()
       .then(
-        (list) => alive && setName(list.find((c) => c.active)?.name ?? null),
+        (list) => {
+          const c = list.find((e) => e.active);
+          if (alive) setHer(c ? { name: c.name, head: c.head } : null);
+        },
         () => {},
       );
     return () => {
       alive = false;
     };
   }, [current]);
-  return name;
+  return her;
 }
 
 /** `stack.html#/cards`: 和角色打牌 at the bottom of her screen while the renderer draws her and her half of the table. The user's
- *  hand is held as a fan at the lower left with their HP and points over it and what happened above, with the seconds left
- *  of their choice; her HP stands over her head and her points under her cards once native says where she sits
+ *  hand is held as a fan at the lower left with their HP, points and gold over it and what happened above, with the seconds
+ *  left of their choice; her HP stands over her head and her points under her cards once native says where she sits
  *  (`cards.onSeat`), in a plate by the keys until then. The side that reveals first this round carries 先手. The keys stand
- *  at the lower right. Only the keys take the pointer. */
+ *  at the lower right. A settled round shows its summary; between rounds the shop covers the table until the user is done,
+ *  and a choice agentd waits for opens over everything. The user's relics report at the top left as they fire. A seat's name
+ *  plate opens its details. Only the keys, plates, panels and pop-ups take the pointer. */
 export function CardsRoot() {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
-  const { game, read, failure, busy, press, retry, leave } = useTable();
+  const { game, read, failure, busy, press, shop, retry, leave } = useTable();
   const [seat, setSeat] = useState<CardsSeat | null>(null);
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
   const [faces, setFaces] = useState<CardFaces | null>(null);
   useEffect(() => getBridge().cards.onFaces(setFaces), []);
-  const name = useHerName() ?? t('side.character');
+  const found = useHer();
+  const her = { name: found?.name ?? t('side.character'), head: found?.head };
+  const name = her.name;
   const left = useCountdown(game);
+  const shopLeft = useCountdown(game, 'shop_left_s');
+  const [info, setInfo] = useState<Who | null>(null);
   const v = tableView(game);
   useRegions(ref);
   const user = v.sides?.user;
-  const her = v.sides?.character;
-  const herLabel = her && t('aria.side', { name, points: her.points });
+  const herSide = v.sides?.character;
+  const herLabel = herSide && t('aria.side', { name, points: herSide.points });
+  const shopping = game != null && v.phase === 'shop' && user != null && !user.ready && game.shop != null;
+  const infoSide = info && v.sides?.[info];
   return (
     <div ref={ref} className={styles.root} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
-      <div className={styles.left}>
-        <Status v={v} failure={failure} left={left} />
-        {user && (
-          <section className={styles.mine} aria-label={t('aria.side', { name: t('side.user'), points: user.points })}>
-            <div className={styles.stats} data-who="user">
-              <Dealer side={user} />
-              <Hp side={user} view={v} />
-              <Points side={user} />
-            </div>
-            <Fan side={user} round={v.round} faces={faces} />
-          </section>
-        )}
-      </div>
-      {her && seat && (
+      {!shopping && (
+        <div className={styles.left}>
+          <Status v={v} failure={failure} left={v.phase === 'shop' ? shopLeft : left} />
+          {user && (
+            <section className={styles.mine} aria-label={t('aria.side', { name: t('side.user'), points: user.points })}>
+              <div className={styles.stats} data-who="user">
+                <Plate name={t('side.user')} onOpen={() => setInfo('user')} />
+                <Dealer side={user} />
+                <Hp side={user} view={v} />
+                <Points side={user} />
+                <Gold side={user} />
+              </div>
+              <Fan side={user} round={v.round} faces={faces} />
+            </section>
+          )}
+        </div>
+      )}
+      {!shopping && herSide && seat && (
         <div className={styles.seated} aria-label={herLabel} role="group" data-who="character">
           <div className={styles.overHead} style={{ '--x': `${seat.head.x + seat.head.width / 2}px`, '--y': `${seat.head.y}px` } as CSSProperties}>
-            <span className={styles.name}>{name}</span>
-            <Hp side={her} view={v} />
-            <Dealer side={her} />
+            <Plate name={name} onOpen={() => setInfo('character')} />
+            <Hp side={herSide} view={v} />
+            {v.phase === 'shop' ? <Ready side={herSide} /> : <Dealer side={herSide} />}
           </div>
           <div className={styles.underHand} style={{ '--x': `${seat.hand.x + seat.hand.width / 2}px`, '--y': `${seat.hand.y + seat.hand.height}px` } as CSSProperties}>
-            <Points side={her} />
+            <Points side={herSide} />
           </div>
         </div>
       )}
-      <section className={styles.dock} aria-label={t('aria.table')}>
-        {her && !seat && (
-          <div className={styles.hers} aria-label={herLabel} role="group">
-            <span className={styles.name}>{name}</span>
-            <Dealer side={her} />
-            <div className={styles.stats} data-who="character">
-              <Hp side={her} view={v} />
-              <Points side={her} />
+      {!shopping && (
+        <section className={styles.dock} aria-label={t('aria.table')}>
+          {herSide && !seat && (
+            <div className={styles.hers} aria-label={herLabel} role="group">
+              <Plate name={name} onOpen={() => setInfo('character')} />
+              {v.phase === 'shop' ? <Ready side={herSide} /> : <Dealer side={herSide} />}
+              <div className={styles.stats} data-who="character">
+                <Hp side={herSide} view={v} />
+                <Points side={herSide} />
+              </div>
             </div>
-          </div>
-        )}
-        {read || !failure ? (
-          <div className={styles.keys}>
-            {v.keys.map((k, i) => (
-              <span key={k.key} data-region>
-                <Btn
-                  variant={i === 0 ? 'primary' : 'ghost'}
-                  size="sm"
-                  disabled={!read || !k.enabled || (busy != null && busy !== k.key)}
-                  disabledReason={busy != null || !read ? t('reason.busy') : t('reason.notNow')}
-                  loading={busy === k.key}
-                  onClick={() => press(k.key)}
-                >
-                  {t(`key.${k.key}`)}
+          )}
+          {read || !failure ? (
+            <div className={styles.keys}>
+              {v.keys.map((k, i) => (
+                <span key={k.key} data-region>
+                  <Btn
+                    variant={i === 0 ? 'primary' : 'ghost'}
+                    size="sm"
+                    disabled={!read || !k.enabled || (busy != null && busy !== k.key)}
+                    disabledReason={busy != null || !read ? t('reason.busy') : t('reason.notNow')}
+                    loading={busy === k.key}
+                    onClick={() => press(k.key)}
+                  >
+                    {t(`key.${k.key}`)}
+                  </Btn>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className={styles.keys}>
+              <span data-region>
+                <Btn variant="ghost" size="sm" onClick={retry}>
+                  {t('common:actions.retry')}
                 </Btn>
               </span>
-            ))}
-          </div>
-        ) : (
-          <div className={styles.keys}>
-            <span data-region>
-              <Btn variant="ghost" size="sm" onClick={retry}>
-                {t('common:actions.retry')}
+            </div>
+          )}
+          {v.leave && (
+            <span className={styles.leave} data-region>
+              <Btn variant="text" size="sm" disabled={busy != null} disabledReason={t('reason.busy')} loading={busy === 'leave'} onClick={leave}>
+                {t('key.leave')}
               </Btn>
             </span>
-          </div>
-        )}
-        {v.leave && (
-          <span className={styles.leave} data-region>
-            <Btn variant="text" size="sm" disabled={busy != null} disabledReason={t('reason.busy')} loading={busy === 'leave'} onClick={leave}>
-              {t('key.leave')}
-            </Btn>
-          </span>
-        )}
-      </section>
+          )}
+        </section>
+      )}
+      {v.phase === 'round' && <Settle view={v} faces={faces} her={her} shopNext={game?.shop_s != null} />}
+      {shopping && (
+        <ShopPanel game={game} view={v} faces={faces} her={her} left={shopLeft} busy={busy} onShop={shop} onLeave={leave} onInfo={setInfo} />
+      )}
+      {shopping && failure && (
+        <p className={styles.shopFailure} role="status" data-tone="warn">
+          {failure}
+        </p>
+      )}
+      <EffectReport game={game} art={faces?.shop ?? null} />
+      {v.pending && user && (
+        <Pending
+          pending={v.pending}
+          deck={user.deck}
+          faces={faces}
+          left={v.phase === 'shop' ? shopLeft : left}
+          busy={busy != null}
+          onPick={(choice) => shop({ action: 'pick', choice }, 'pick')}
+        />
+      )}
+      {infoSide && (
+        <InfoPanel side={infoSide} name={info === 'user' ? t('side.user') : name} head={info === 'character' ? her.head : undefined} maxHp={v.maxHp} faces={faces} onClose={() => setInfo(null)} />
+      )}
     </div>
   );
 }
 
-/** What the user reads over their hand: the round and its stake while a round plays and the seconds left while they pick,
- *  else what happened; a failure over both. */
+/** What the user reads over their hand: the round and its stake while a round plays and the seconds left while they pick
+ *  (of the shop while they wait for her there), else what happened; a failure over both. */
 function Status({ v, failure, left }: { v: TableView; failure: string | null; left: number | null }) {
   const { t } = useTranslation('play');
   if (failure)
@@ -204,11 +253,23 @@ function Status({ v, failure, left }: { v: TableView; failure: string | null; le
         <span className={styles.round}>
           <span>{t('round', { round: v.round })}</span>
           {(v.phase === 'turn' || v.phase === 'wait') && <span className={styles.stake}>{t('stake', { n: v.stake })}</span>}
-          {v.phase === 'turn' && left != null && <Countdown left={left} />}
+          {(v.phase === 'turn' || v.phase === 'shop') && left != null && <Countdown left={left} />}
         </span>
       )}
       {v.phase !== 'turn' && <span className={styles.says}>{t(`status.${v.status}`, { n: v.loss })}</span>}
     </div>
+  );
+}
+
+/** A seat's name; pressing it opens the seat's details. */
+function Plate({ name, onOpen }: { name: string; onOpen: () => void }) {
+  const { t } = useTranslation('play');
+  return (
+    <span className={styles.name} data-region>
+      <button type="button" aria-label={t('aria.plate', { name })} onClick={onOpen}>
+        {name}
+      </button>
+    </span>
   );
 }
 
@@ -226,7 +287,7 @@ function Hp({ side, view }: { side: SideView; view: TableView }) {
   );
 }
 
-/** The seconds left of the user's choice; at 0 agentd stands for them. */
+/** The seconds left of the user's choice (at 0 agentd stands for them), or of the shop. */
 function Countdown({ left }: { left: number }) {
   const { t } = useTranslation('play');
   return (
@@ -242,14 +303,26 @@ function Dealer({ side }: { side: SideView }) {
   return side.dealer ? <span className={styles.dealer}>{t('dealer')}</span> : null;
 }
 
-/** A side's points, with what its hand came to. */
+/** In the shop: whether she is done choosing. */
+function Ready({ side }: { side: SideView }) {
+  const { t } = useTranslation('play');
+  return (
+    <span className={styles.dealer} data-ready={side.ready || undefined}>
+      {t(side.ready ? 'shop.ready' : 'shop.wait')}
+    </span>
+  );
+}
+
+/** A side's points, the extra points the settle adds and this round's cap, with what its hand came to. */
 function Points({ side }: { side: SideView }) {
   const { t } = useTranslation('play');
   return (
     <span className={styles.tally}>
       <span className={styles.points} data-over={side.points > side.cap || undefined} aria-hidden="true">
         {side.points}
+        {side.extra > 0 && <sup className={styles.extra}>+{side.extra}</sup>}
       </span>
+      <span className={styles.cap}>{t('cap', { n: side.cap })}</span>
       {side.marks.length > 0 && (
         <span className={styles.marks}>
           {side.marks.map((m) => (
@@ -263,8 +336,25 @@ function Points({ side }: { side: SideView }) {
   );
 }
 
+/** The user's gold, with what the last step changed; only theirs moves, as in the game. */
+function Gold({ side }: { side: SideView }) {
+  const { t } = useTranslation('play');
+  if (side.gold == null) return null;
+  return (
+    <span className={styles.gold} aria-label={t('shop.goldHave', { n: side.gold })}>
+      <Coin />
+      <b>{side.gold}</b>
+      {side.goldDelta !== 0 && (
+        <span className={styles.goldDelta} data-down={side.goldDelta < 0 || undefined} aria-hidden="true">
+          {side.goldDelta > 0 ? `+${side.goldDelta}` : side.goldDelta}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** The user's cards held as a fan about a point under the screen's edge; a dealt card comes down from the table and turns over.
- *  The game's cards once the room gives them, its own drawn cards until then. */
+ *  The game's cards once the room gives them (an enhanced card in its enhance's look), its own drawn cards until then. */
 function Fan({ side, round, faces }: { side: SideView; round: number; faces: CardFaces | null }) {
   const { t } = useTranslation('play');
   const n = side.cards.length;
@@ -289,7 +379,7 @@ function Fan({ side, round, faces }: { side: SideView; round: number; faces: Car
               )}
             </span>
             <span className={styles.rear} aria-hidden="true">
-              {faces ? <GameCardBack faces={faces} /> : <CardBack />}
+              {faces ? <GameCardBack faces={faces} enh={c.enh} /> : <CardBack />}
             </span>
           </span>
         </li>

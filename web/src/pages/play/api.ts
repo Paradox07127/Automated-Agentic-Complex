@@ -4,19 +4,24 @@ import { get, post } from '../../bridge/agentd';
 export type Who = 'user' | 'character';
 export type Suit = 'spades' | 'hearts' | 'diamonds' | 'clubs';
 export type Action = 'hit' | 'stand' | 'advance';
+/** A card's enhance: any suit, gold when drawn, may be thrown away when drawn, a higher cap when drawn. */
+export type Enh = 'colorful' | 'gold' | 'rewind' | 'kingdom';
 
 /** blackjack.py `_card`: rank 1 (ace) to 13 (king). */
 export interface WireCard {
   rank: number;
   suit: Suit;
   face_up: boolean;
+  enh?: Enh | null;
+  /** The card leaves the deck at the round's end. */
+  temp?: boolean;
 }
 
 export interface WireSide {
   hand: WireCard[];
   /** An ace counts 11 while that keeps the hand at or under score_cap. */
   points: number;
-  /** This side's own cap. */
+  /** This side's cap this round. */
   score_cap: number;
   busted: boolean;
   stood: boolean;
@@ -24,10 +29,29 @@ export interface WireSide {
   /** HP the settled round took; 0 while a round plays. */
   hp_lost: number;
   deck_count: number;
+  gold?: number;
+  /** Added to the points at the settle when the side did not bust. */
+  extra_points?: number;
+  /** The cap that lasts from round to round. */
+  base_cap?: number;
+  /** Relic ids in slot order, the ones that take no slot included. */
+  relics?: string[];
+  relic_slots?: number;
+  /** Every card of the side's deck (public). */
+  deck?: WireCard[];
+  /** Done shopping. */
+  ready?: boolean;
+}
+
+/** What a relic did, by type; `value` a number for the counted ones (cap, points, extra, gold, hp). */
+export interface WireEffect {
+  type: 'cap' | 'points' | 'extra' | 'gold' | 'hp' | 'rank' | 'suit' | 'enh' | 'delete' | 'gain' | 'copy';
+  value?: number | string | null;
 }
 
 /** What the last step did, in order: game_start, round_start, draw (from the side's own deck; `forced` at a round's start),
- *  stand (`timeout` when the user's time ran out), bust, twenty_one, round_end (`hp_loss` per side that lost HP), game_end. */
+ *  stand (`timeout` when the user's time ran out), bust, twenty_one, round_end (`hp_loss` per side that lost HP), game_end;
+ *  gold, relic, shop_start, buy, refresh, ready, shop_end, card_change. */
 export interface WireEvent {
   type: string;
   side?: Who;
@@ -37,13 +61,52 @@ export interface WireEvent {
   dealer?: Who;
   winner?: Who | null;
   hp_loss?: Partial<Record<Who, number>>;
+  /** gold */
+  delta?: number;
+  reason?: string;
+  /** relic */
+  relic?: string;
+  effects?: WireEffect[];
+  /** buy */
+  slot?: number;
+  id?: string;
+  /** refresh */
+  cost?: number;
 }
 
-/** play/table.py's body: blackjack.py `Game.snapshot()` and the seconds left of the user's choice. */
+/** A shelf slot: `price` what it costs now, `full_price` without a discount. */
+export interface WireSlot {
+  kind: 'relic' | 'pack' | 'change';
+  id: string;
+  price: number;
+  full_price: number;
+  locked: boolean;
+  sold: boolean;
+}
+
+/** What a card change can do to the chosen card. */
+export type ChangeOption = { type: 'enh'; value: Enh } | { type: 'suit'; value: Suit } | { type: 'rank'; value: number } | { type: 'delete' };
+
+/** A choice agentd waits for: a card pack (pick 1 of 3 or none), a card change (one of `cards`, deck indexes, and one of
+ *  `options`), a relic's suit, a look at 3 cards to draw 1 (play), keep or throw away a drawn rewind card (play). */
+export type WirePending =
+  | { kind: 'pack'; offer: WireCard[] }
+  | { kind: 'change'; change: string; cards: number[]; options: ChangeOption[] }
+  | { kind: 'suit'; relic: string; counts: Partial<Record<Suit, number>>; last: Suit | null }
+  | { kind: 'peek'; offer: WireCard[] }
+  | { kind: 'rewind'; card: WireCard };
+
+export interface WireShop {
+  slots: WireSlot[];
+  refresh_cost: number;
+  pending?: WirePending | null;
+}
+
+/** play/table.py's body: blackjack.py `Game.snapshot()` and the seconds left of the user's choice and of the shop. */
 export interface WireGame {
   round: number;
   turn: number;
-  phase: 'play' | 'round_over' | 'game_over';
+  phase: 'play' | 'round_over' | 'shop' | 'game_over';
   /** Whose reveal comes first this round; it moves on each round. */
   dealer: Who;
   to_move: Who | null;
@@ -58,12 +121,26 @@ export interface WireGame {
   round_winner: Who | null;
   winner: Who | null;
   events: WireEvent[];
+  turn_limit?: number;
+  shop_s?: number;
+  /** Seconds left of the shop when agentd answered; null outside it. */
+  shop_left_s?: number | null;
+  /** The user's shelf in the shop phase. */
+  shop?: WireShop | null;
+  /** The user's open choice; null when nothing waits. */
+  pending?: WirePending | null;
 }
 
 /** Every /play/blackjack reply: the game, or null without one. */
 export interface WireTable {
   game: WireGame | null;
 }
+
+/** The answer to a pending choice: an offer's index (null skips a pack), a suit, keep or discard, a card change's deck index and
+ *  option index (null changes nothing). */
+export type Choice = number | Suit | 'keep' | 'discard' | { card: number; option: number } | null;
+
+export type ShopAction = { action: 'buy' | 'lock'; slot: number } | { action: 'refresh' | 'finish' } | { action: 'pick'; choice: Choice };
 
 /** The /feed event agentd sends after each step of the game, its own (a choice timed out, her lone turn) included. */
 export const TABLE_EVENT = 'blackjack';
@@ -72,3 +149,5 @@ export const readTable = () => get<WireTable>('/play/blackjack');
 export const startGame = () => post<WireTable>('/play/blackjack/start');
 export const actOn = (action: Action) => post<WireTable>('/play/blackjack/act', { action });
 export const leaveGame = () => post<WireTable>('/play/blackjack/leave');
+/** The shop's steps and the answer to a pending choice, in the shop and during play. */
+export const shopOn = (body: ShopAction) => post<WireTable>('/play/blackjack/shop', body);

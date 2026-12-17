@@ -13,7 +13,8 @@
     "handCharacter": "The character's hand",
     "card": "{{rank}} of {{suit}}",
     "hp": "HP {{hp}}/{{max}}",
-    "seat": "The character's seat"
+    "seat": "The character's seat",
+    "plate": "Details of {{name}}"
   },
   "suit": {
     "spades": "spades",
@@ -41,7 +42,9 @@
     "roundBothLost": "You both went bust this round. Each loses {{n}} HP.",
     "gameWon": "The character is out of HP. You win the game.",
     "gameLost": "You're out of HP. The character wins the game.",
-    "gameTie": "You both ran out of HP at once. The game is a tie."
+    "gameTie": "You both ran out of HP at once. The game is a tie.",
+    "shop": "The shop is open: you and the character each pick goods.",
+    "shopWait": "You are done shopping; waiting for the character."
   },
   "key": {
     "start": "Start",
@@ -61,5 +64,119 @@
     "noGame": "This game has already ended. The table was read again.",
     "illegal": "That move isn't available now. The table was read again.",
     "other": "{{reason}} The table was read again."
+  },
+  "cap": "cap {{n}}",
+  "shop": {
+    "title": "Shop",
+    "sub": "Spend gold on relics, card packs and card changes",
+    "closes": "s until it closes",
+    "goldHave": "{{n}} gold",
+    "refresh": "Refresh {{n}}",
+    "finish": "Done",
+    "buy": "Buy",
+    "pick": "Pick a good first",
+    "lock": "Lock",
+    "unlock": "Unlock",
+    "sold": "Sold",
+    "poor": "Not enough gold",
+    "full": "Relic bar full",
+    "off": "-{{n}}%",
+    "relics": "Relics",
+    "deck": "Deck",
+    "hp": "HP",
+    "cap": "Point cap",
+    "extra": "Extra points",
+    "players": "Players",
+    "shelf": "Shelf",
+    "ready": "Ready",
+    "wait": "Choosing",
+    "extraRelic": "Takes no slot",
+    "relicBar": "Relics {{n}}/{{max}}, open details",
+    "deckOpen": "Deck of {{n}}, open details",
+    "goodLabel": "{{name}}, {{n}} gold",
+    "kind": {
+      "relic": "Relic",
+      "pack": "Card pack",
+      "change": "Card change"
+    }
+  },
+  "pick": {
+    "skip": "None",
+    "confirm": "Confirm",
+    "chooseCard": "Pick a card first",
+    "deckNow": "Deck now:",
+    "pack": {
+      "title": "Card pack",
+      "line": "Put 1 card into your deck, or take none"
+    },
+    "peek": {
+      "title": "Look ahead",
+      "line": "Pick 1 of 3 cards as this draw"
+    },
+    "change": {
+      "line": "Pick 1 card, then how to change it",
+      "need": "Pick a card and a change",
+      "options": "Changes",
+      "cards": "Cards to change",
+      "same": "This would not change the card"
+    },
+    "option": {
+      "suit": "Make it {{suit}}",
+      "rank": "Make it a {{rank}}",
+      "delete": "Remove this card",
+      "enh": "Add {{name}}",
+      "enhPlain": "Add an enhance"
+    },
+    "suit": {
+      "title": "Pick a suit",
+      "need": "Pick a suit first",
+      "count": "{{n}} cards",
+      "last": "Last time: {{suit}}"
+    },
+    "rewind": {
+      "title": "A card you may drop",
+      "line": "Keep the card you just drew, or throw it away",
+      "keep": "Keep",
+      "discard": "Throw away"
+    }
+  },
+  "effect": {
+    "title": "Relic fired",
+    "cap": "Point cap {{v}}",
+    "points": "Points {{v}}",
+    "extra": "Extra points {{v}}",
+    "gold": "Gold {{v}}",
+    "hp": "HP {{v}}",
+    "rank": "A card changed its rank",
+    "suit": "A card changed its suit",
+    "enh": "A card got an enhance",
+    "enhNamed": "A card got {{name}}",
+    "delete": "A card was removed",
+    "gain": "A card was gained",
+    "copy": "A card was copied"
+  },
+  "settle": {
+    "title": "Round {{round}} settled",
+    "hp": "-{{n}}",
+    "gold": "+{{n}}",
+    "toShop": "The shop comes next"
+  },
+  "info": {
+    "title": "Details of {{name}}",
+    "hp": "HP",
+    "gold": "Gold",
+    "points": "Points",
+    "cap": "cap {{n}}",
+    "extra": "Extra points",
+    "rule": "Without a bust, the settle counts the points plus the extra points.",
+    "relics": "Relics",
+    "hand": "Hand",
+    "deck": "Deck",
+    "close": "Close",
+    "slots": "Slots used {{n}}/{{max}}",
+    "noRelics": "No relics yet",
+    "noHand": "No cards in hand",
+    "deckCount": "{{n}} cards",
+    "temp": "{{n}} temporary"
   }
 }

@@ -69,7 +69,8 @@ function mount(table: WireGame | null, reply?: { status: number; body: unknown }
 }
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
-const keyNames = () => screen.queryAllByRole('button').map((b) => b.textContent);
+/** The table's keys, not the name plates. */
+const keyNames = () => [...(screen.queryByRole('region', { name: '牌桌' })?.querySelectorAll('[data-region] button') ?? [])].filter((b) => !b.closest('[role="group"]')).map((b) => b.textContent);
 
 describe('CardsRoot', () => {
   it('holds the user hand as a fan with both sides HP and points, and offers 要牌 and 停牌 on their turn', async () => {
@@ -101,7 +102,8 @@ describe('CardsRoot', () => {
     expect(overHead!.querySelector('[role="meter"]')?.getAttribute('aria-label')).toBe('血量 8/10');
     expect(underHand!.style.getPropertyValue('--x')).toBe('1088.5px');
     expect(underHand!.style.getPropertyValue('--y')).toBe('826px');
-    expect(underHand!.textContent).toBe('20');
+    expect(underHand!.querySelector('[aria-hidden]')?.textContent).toBe('20');
+    expect(underHand!.textContent).toContain('上限 21');
   });
 
   it('keeps her HP and points in a plate by the keys, under her name, until native places her', async () => {
@@ -113,13 +115,13 @@ describe('CardsRoot', () => {
     expect(container.querySelector('[data-who="character"] [aria-hidden]')?.textContent).toBe('20');
   });
 
-  it('reports only the keys as interactive regions', async () => {
+  it('reports only the keys and the two name plates as interactive regions', async () => {
     const { container, regions } = mount(game());
     await settle();
-    expect(container.querySelectorAll('[data-region]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-region]')).toHaveLength(5);
     expect(container.querySelector('ol [data-region]')).toBeNull();
     expect(regions).toHaveBeenCalled();
-    expect(regions.mock.calls.at(-1)![0]).toHaveLength(3);
+    expect(regions.mock.calls.at(-1)![0]).toHaveLength(5);
   });
 
   it('sends a key press to agentd and shows the settled round with 下一轮', async () => {
@@ -232,5 +234,172 @@ describe('CardsRoot', () => {
     await settle();
     expect(screen.getByRole('status').textContent).toBe('现在不能这样做，牌桌已重新读取。');
     expect(paths).toEqual(['GET /play/blackjack', 'POST /play/blackjack/act', 'GET /play/blackjack']);
+  });
+});
+
+/** A tiny synthetic shop catalogue, as the shell hands it over (cards.onFaces `shop`). */
+const ICON = (n: string) => `agentic-complex-ui://app/rooms/cardtable/shop/icons/${n}.png`;
+const SHOP: NonNullable<CardFaces['shop']> = {
+  relics: { R1: { name: 'Relic one', desc: 'Cap up', icon: ICON('r1'), extra: false }, R2: { name: 'Relic two', desc: 'Free', icon: null, extra: true } },
+  goods: { PackA: { name: 'Pack A', desc: 'Three cards', icon: ICON('pack') }, ChangeA: { name: 'Change A', desc: 'Seven cards', icon: null } },
+  enhances: { gold: { name: 'Gilded', desc: 'Pays when drawn', icon: ICON('gold') } },
+  effects: { cap: ICON('cap'), gold: ICON('coin') },
+  report: 'Fired line',
+};
+const art = (name: string) => `agentic-complex-ui://app/rooms/cardtable/cards/2d/${name}.png`;
+const FACES: CardFaces = {
+  size: [206, 288], face: art('face'), back: art('back'),
+  rank: Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), art(`rank_${i + 1}`)])),
+  suit: Object.fromEntries((['spades', 'hearts', 'diamonds', 'clubs'] as const).map((s) => [s, Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), art(`suit_${s}`)]))])) as CardFaces['suit'],
+  rankColor: { spades: [0, 0, 0, 1], hearts: [1, 0, 0, 1], diamonds: [1, 0, 0, 1], clubs: [0, 0, 0, 1] },
+  enh: { gold: { face: art('gold_face'), back: art('gold_back'), tint: [1, 0.96, 0.66, 1] } },
+  shop: SHOP,
+};
+const shopGame = (o: Partial<WireGame> = {}) => game({
+  phase: 'shop', to_move: null, legal_actions: [], choice_left_s: null, shop_s: 90, shop_left_s: 61,
+  user: { hand: [], gold: 5, relics: ['R1', 'R2'], relic_slots: 4, extra_points: 2, deck: [card(1), card(5, 'hearts')], ready: false },
+  character: { hand: [], gold: 9, relics: [], relic_slots: 4, deck: [card(2)], ready: true },
+  shop: { refresh_cost: 1, pending: null, slots: [
+    { kind: 'relic', id: 'R1', price: 3, full_price: 6, locked: false, sold: false },
+    { kind: 'pack', id: 'PackA', price: 1, full_price: 1, locked: true, sold: false },
+    { kind: 'change', id: 'ChangeA', price: 2, full_price: 2, locked: false, sold: true },
+    { kind: 'relic', id: 'R9', price: 6, full_price: 6, locked: false, sold: false },
+  ] },
+  ...o,
+});
+
+describe('CardsRoot shop', () => {
+  it('lays out the shop: gold, refresh cost, both players done or not, the goods with discount, lock, sold and poor', async () => {
+    mount(shopGame(), undefined, SEAT, FACES);
+    await settle();
+    const shop = screen.getByRole('dialog', { name: '商店' });
+    expect(shop.textContent).toContain('刷新 1');
+    expect(screen.getByLabelText('金块 5')).toBeTruthy();
+    const goods = [...shop.querySelectorAll('ol li[data-state]')];
+    expect(goods.map((g) => g.getAttribute('data-state'))).toEqual(['open', 'open', 'sold', 'poor']);
+    expect(goods[0]!.textContent).toContain('Relic one');
+    expect(goods[0]!.textContent).toContain('-50%');
+    expect(goods[0]!.querySelector('img')?.getAttribute('src')).toBe(ICON('r1'));
+    expect(goods[1]!.querySelector('button[data-lock]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(goods[3]!.textContent).toContain('祝福');
+    expect(goods[3]!.textContent).toContain('金块不够');
+    const players = screen.getByRole('list', { name: '玩家' });
+    expect([...players.querySelectorAll('li')].map((li) => li.getAttribute('data-state'))).toEqual(['wait', 'ready']);
+    expect(screen.getByRole('button', { name: '祝福 1/4，打开详情' })).toBeTruthy();
+    expect(screen.getByRole('timer').textContent).toContain('61');
+  });
+
+  it('buys the picked good with the buy key, and refreshes, locks and finishes through POST /play/blackjack/shop', async () => {
+    const posted: unknown[] = [];
+    const { paths } = mount(shopGame(), { status: 200, body: { game: shopGame() } }, SEAT, FACES);
+    const bridge = window.agenticComplex!;
+    const request = bridge.agentd.request as unknown as { mock: { calls: unknown[][] } };
+    await settle();
+    expect(screen.getByRole('button', { name: '先选一件商品' }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Relic one，3 金块' }));
+    fireEvent.click(screen.getByRole('button', { name: '购买' }));
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '刷新 1' }));
+    await settle();
+    fireEvent.click(screen.getAllByRole('button', { name: '锁定' })[0]!);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '买好了' }));
+    await settle();
+    for (const call of request.mock.calls) if (call[0] === 'POST') posted.push(call[2]);
+    expect(paths.filter((p) => p.startsWith('POST'))).toEqual(Array(4).fill('POST /play/blackjack/shop'));
+    expect(posted).toEqual([{ action: 'buy', slot: 0 }, { action: 'refresh' }, { action: 'lock', slot: 0 }, { action: 'finish' }]);
+  });
+
+  it('answers a pending card pack with the picked card, or none', async () => {
+    const offer = [card(2), card(7, 'hearts'), { ...card(12, 'clubs'), enh: 'gold' as const }];
+    const g = shopGame({ pending: { kind: 'pack', offer } });
+    mount(g, { status: 200, body: { game: g } }, SEAT, FACES);
+    const request = window.agenticComplex!.agentd.request as unknown as { mock: { calls: unknown[][] } };
+    await settle();
+    const pop = screen.getByRole('dialog', { name: '卡包' });
+    const cards = pop.querySelectorAll('ol button');
+    expect(cards).toHaveLength(3);
+    expect(cards[2]!.querySelector('img')?.getAttribute('src')).toBe(art('gold_face'));
+    fireEvent.click(cards[1]!);
+    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '不要' }));
+    await settle();
+    expect(request.mock.calls.filter((c) => c[0] === 'POST').map((c) => c[2])).toEqual([{ action: 'pick', choice: 1 }, { action: 'pick', choice: null }]);
+  });
+
+  it('answers a card change with a deck card and an option, and turns off an option that would not change it', async () => {
+    const deck = [card(1), card(5, 'hearts'), card(9, 'clubs')];
+    const g = shopGame({ pending: { kind: 'change', change: 'ChangeA', cards: [1, 2], options: [{ type: 'suit', value: 'hearts' }, { type: 'enh', value: 'gold' }, { type: 'delete' }] } });
+    g.sides.user.deck = deck;
+    mount(g, { status: 200, body: { game: g } }, SEAT, FACES);
+    const request = window.agenticComplex!.agentd.request as unknown as { mock: { calls: unknown[][] } };
+    await settle();
+    const pop = screen.getByRole('dialog', { name: 'Change A' });
+    fireEvent.click(pop.querySelectorAll('ol button')[0]!);
+    const options = screen.getAllByRole('radio');
+    expect(options.map((o) => o.textContent)).toEqual(['变成红桃', '加上Gilded', '删掉这张牌']);
+    expect((options[0] as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(options[1]!);
+    expect(pop.textContent).toContain('Pays when drawn');
+    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    await settle();
+    expect(request.mock.calls.filter((c) => c[0] === 'POST').map((c) => c[2])).toEqual([{ action: 'pick', choice: { card: 1, option: 1 } }]);
+  });
+
+  it('asks a relic\'s suit with the deck\'s counts and the last pick, and a rewind card keep or throw away', async () => {
+    const g = shopGame({ pending: { kind: 'suit', relic: 'R1', counts: { spades: 3, hearts: 1 }, last: 'hearts' } });
+    mount(g, { status: 200, body: { game: g } }, SEAT, FACES);
+    let request = window.agenticComplex!.agentd.request as unknown as { mock: { calls: unknown[][] } };
+    await settle();
+    expect(screen.getByRole('dialog', { name: '选一个花色' }).textContent).toContain('上次选的是红桃');
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['黑桃3 张', '红桃1 张', '方块0 张', '梅花0 张']);
+    fireEvent.click(screen.getAllByRole('radio')[0]!);
+    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    await settle();
+    expect(request.mock.calls.filter((c) => c[0] === 'POST').map((c) => c[2])).toEqual([{ action: 'pick', choice: 'spades' }]);
+    cleanup();
+    const r = game({ pending: { kind: 'rewind', card: { ...card(4), enh: 'rewind' } } });
+    mount(r, { status: 200, body: { game: r } }, SEAT, FACES);
+    request = window.agenticComplex!.agentd.request as unknown as { mock: { calls: unknown[][] } };
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '丢掉' }));
+    await settle();
+    expect(request.mock.calls.filter((c) => c[0] === 'POST').map((c) => c[2])).toEqual([{ action: 'pick', choice: 'discard' }]);
+  });
+
+  it('reports the user\'s relic at the top left with the catalogue\'s line and one row per effect; hers silently', async () => {
+    mount(game({ events: [
+      { type: 'relic', side: 'character', relic: 'R2', effects: [{ type: 'cap', value: 5 }] },
+      { type: 'relic', side: 'user', relic: 'R1', effects: [{ type: 'cap', value: 2 }, { type: 'gold', value: -1 }] },
+    ] }), undefined, SEAT, FACES);
+    await settle();
+    const report = screen.getByRole('status', { name: '祝福生效' });
+    expect(report.textContent).toContain('Relic one');
+    expect(report.textContent).toContain('Fired line');
+    expect([...report.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['点数上限 +2', '金块 -1']);
+    expect(report.querySelector('li img')?.getAttribute('src')).toBe(ICON('cap'));
+    expect(screen.queryByText('Relic two')).toBeNull();
+  });
+
+  it('settles a round with each seat\'s gold and lost HP, and opens a seat\'s details from its name plate', async () => {
+    mount(game({
+      phase: 'round_over', legal_actions: ['advance'], choice_left_s: null, shop_s: 90, round_winner: 'user',
+      user: { points: 20, stood: true, gold: 6, relics: ['R1'], deck: [card(3), card(4, 'hearts'), { ...card(8, 'hearts'), temp: true }] },
+      character: { points: 24, busted: true, hp: 8, hp_lost: 2, gold: 3 },
+      events: [{ type: 'round_end', winner: 'user', hp_loss: { character: 2 } }, { type: 'gold', side: 'user', delta: 6, reason: 'settle' }, { type: 'gold', side: 'character', delta: 3, reason: 'settle' }],
+    }), undefined, SEAT, FACES);
+    await settle();
+    const summary = screen.getByRole('region', { name: '第 2 轮结算' });
+    const rows = [...summary.querySelectorAll('li[data-who]')];
+    expect(rows.map((r) => r.getAttribute('data-who'))).toEqual(['user', 'character']);
+    expect(rows[0]!.textContent).toContain('+6');
+    expect(rows[1]!.textContent).toContain('-2');
+    expect(summary.textContent).toContain('接下来进商店');
+    fireEvent.click(screen.getByRole('button', { name: '看你的详情' }));
+    const info = screen.getByRole('dialog', { name: '你的详情' });
+    expect(info.textContent).toContain('Relic one');
+    fireEvent.click(screen.getByRole('tab', { name: '牌库' }));
+    expect(info.textContent).toContain('临时 1 张');
   });
 });

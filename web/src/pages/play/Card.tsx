@@ -19,6 +19,15 @@ function Pip({ suit, x, y, size }: { suit: Suit; x: number; y: number; size: num
   return <path d={SUIT_PATH[suit]} transform={`translate(${x} ${y}) scale(${size / 20})`} />;
 }
 
+/** A suit's figure alone, in the current text colour. */
+export function SuitMark({ suit, className }: { suit: Suit; className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" aria-hidden="true" data-suit={suit}>
+      <path d={SUIT_PATH[suit]} fill="currentColor" />
+    </svg>
+  );
+}
+
 /** One corner index: rank over a small suit. */
 function Corner({ card }: { card: WireCard }) {
   return (

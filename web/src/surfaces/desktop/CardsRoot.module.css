@@ -196,6 +196,40 @@
   color: var(--ef-danger-vivid);
 }
 
+/* Extra points the settle adds, raised at the points' corner as the game's felt shows them. */
+.extra {
+  margin-left: 0.15em;
+  color: var(--ef-g-prts-blue);
+  font-size: 0.45em;
+  vertical-align: 0.9em;
+}
+
+/* This round's cap, small beside the points. */
+.cap {
+  color: var(--ef-hud-ink-2);
+  font: var(--ef-t-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-4);
+  padding-right: var(--ef-sp-8);
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1 var(--ef-font-num);
+}
+
+.goldDelta {
+  color: var(--ef-g-yellow);
+  font: var(--ef-t-meta);
+  animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+}
+
+.goldDelta[data-down] {
+  color: var(--ef-danger-vivid);
+}
+
 .mark {
   padding: 0 var(--ef-sp-8);
   border: var(--ef-lw-hair) solid var(--ef-hud-ink-2);
@@ -228,6 +262,27 @@
   color: var(--ef-hud-ink-2);
   font: var(--ef-t-meta);
   white-space: nowrap;
+}
+
+/* A name plate opens the seat's details: plain text that underlines on hover. */
+.name > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.name > button:hover {
+  color: var(--ef-hud-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* The user's plate leads their stats. */
+.stats > .name {
+  padding-right: var(--ef-sp-4);
 }
 
 /* ---- Her side where the renderer draws her: HP over her head, points under her cards on the table ---- */
@@ -367,6 +422,12 @@
   white-space: nowrap;
 }
 
+/* In the shop: she is done choosing. */
+.dealer[data-ready] {
+  border-color: var(--ef-g-yellow);
+  color: var(--ef-g-yellow);
+}
+
 /* Right of her cells, so the cells stay centred over her head. */
 .overHead > .dealer {
   position: absolute;
@@ -450,6 +511,21 @@
   color: var(--ef-hud-ink-2);
 }
 
+/* A refused shop step, over the shop panel's top bar. */
+.shopFailure {
+  position: absolute;
+  top: var(--ef-sp-8);
+  left: 50%;
+  z-index: 4;
+  margin: 0;
+  padding: var(--ef-sp-4) var(--ef-sp-12);
+  border-radius: calc(var(--ef-h-sm) / 2);
+  background: var(--plate);
+  color: var(--ef-badge-dot);
+  font: var(--ef-t-meta);
+  transform: translate(-50%, 100%);
+}
+
 /* A tall screen gets larger text, as the cards grow with it. */
 @media (min-height: 1000px) {
   .status,
@@ -462,6 +538,7 @@
 @media (prefers-reduced-motion: reduce) {
   .slot[data-fresh] .flip,
   .mark,
+  .goldDelta,
   .status[data-settled],
   .hp i {
     animation: none;

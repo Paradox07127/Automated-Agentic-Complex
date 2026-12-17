@@ -1,7 +1,7 @@
 // 桌面打牌's table room: agentd opens it at a game's start and closes it at the game's end with `/feed` `room` events. The
 // shell sends each to the renderer as C3 `room` (HostLink.sendRoom) with the bundled package's directory, answers it with
 // `POST /play/blackjack/receipts`, and keeps the cards overlay up while she sits at the table, told where her head and her
-// cards are and given the package's card art. Platform-free.
+// cards are and given the package's card art and shop catalogue. Platform-free.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Box, C3Message } from '../../common/c3.ts';
@@ -60,10 +60,92 @@ const SUITS: readonly Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
 const RANKS = Array.from({ length: 13 }, (_, i) => String(i + 1));
 /** A `face2d` image: a PNG right under the package's cards/2d/ (ui-scheme.ts serves no other part of a package). */
 const FACE2D_IMAGE = /^cards\/2d\/[\w-]+\.png$/;
+/** A shop icon: a PNG right under the package's shop/icons/. */
+const SHOP_ICON = /^shop\/icons\/[\w-]+\.png$/;
+
+/** agentd's card enhances (a card's `enh`). */
+export type Enh = 'colorful' | 'gold' | 'rewind' | 'kingdom';
+const ENHS: readonly Enh[] = ['colorful', 'gold', 'rewind', 'kingdom'];
+
+/** An enhanced card's look (`face2d.styles.<enh>`): its face image in place of `face`, multiplied by `tint`, and its back. */
+export interface CardStyle { face: string; back: string; tint: [number, number, number, number] }
+
+export interface ShopEntry { name: string; desc: string; icon: string | null }
+
+/** shop/catalogue.json of the room package, icons as URLs: the game's words and pictures for agentd's ids. */
+export interface ShopArt {
+  /** By relic id; `extra` takes no relic slot. */
+  relics: Record<string, ShopEntry & { extra: boolean }>;
+  /** Card packs and card changes by their shop id. */
+  goods: Record<string, ShopEntry>;
+  enhances: Partial<Record<Enh, ShopEntry>>;
+  /** Icon by the type of a `relic` event's effect. */
+  effects: Record<string, string>;
+  /** The line under a relic's name in the effect report; null for none. */
+  report: string | null;
+}
+
+/** `cards.onFaces`: the card art, enhanced looks when the package has them, and the shop's catalogue when it has one. */
+export type RoomArt = CardFaces & { enh?: Partial<Record<Enh, CardStyle>>; shop?: ShopArt };
+
+const colour = (v: unknown) => (Array.isArray(v) && v.length === 4 && finite(...v) ? (v as [number, number, number, number]) : null);
+
+/** `face2d.styles`: each enhance whose back reads, its face the style's base map (the plain `face` where that map is a rank
+ *  image, as the game's rewind and kingdom styles have) tinted by its base colour; null without any. */
+function cardStyles(v: unknown, image: (v: unknown) => string | null, face: string, ranks: Set<string>): Partial<Record<Enh, CardStyle>> | null {
+  if (!isObject(v)) return null;
+  const prop = (s: unknown, side: string, key: string) => {
+    const p = isObject(s) && isObject(s[side]) ? s[side].properties : null;
+    return isObject(p) ? p[key] : undefined;
+  };
+  const map = (s: unknown, side: string) => {
+    const m = prop(s, side, '_BaseColorMap');
+    return isObject(m) ? image(m.png) : null;
+  };
+  const styles = ENHS.flatMap((e) => {
+    const front = map(v[e], 'front'), back = map(v[e], 'back');
+    const tint = colour(prop(v[e], 'front', '_BaseColor')) ?? [1, 1, 1, 1] as [number, number, number, number];
+    return back ? [[e, { face: front && !ranks.has(front) ? front : face, back, tint }] as const] : [];
+  });
+  return styles.length > 0 ? Object.fromEntries(styles) : null;
+}
+
+/** The shop's catalogue: shop/catalogue.json of the room package at `dir`, icons as `url` makes them; an entry without a name
+ *  is left out and an icon outside shop/icons/ is none. Null without a catalogue. */
+export function roomShop(dir: string, url: (path: string) => string): ShopArt | null {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(readFileSync(join(dir, 'shop', 'catalogue.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!isObject(doc)) return null;
+  const icon = (v: unknown) => (typeof v === 'string' && SHOP_ICON.test(v) ? url(v) : null);
+  const entry = (v: unknown): ShopEntry | null => (isObject(v) && typeof v.name === 'string' && v.name !== ''
+    ? { name: v.name, desc: typeof v.description === 'string' ? v.description : '', icon: icon(v.icon) } : null);
+  const byId = <T>(v: unknown, read: (v: Record<string, unknown>) => T | null, keys?: readonly string[]) => Object.fromEntries(
+    (Array.isArray(v) ? v : []).flatMap((e) => {
+      const r = isObject(e) && typeof e.id === 'string' && (!keys || keys.includes(e.id)) ? read(e) : null;
+      return r === null ? [] : [[(e as { id: string }).id, r] as const];
+    }));
+  return {
+    relics: byId(doc.relics, (v) => {
+      const e = entry(v);
+      return e && { ...e, extra: v.extra === true };
+    }),
+    goods: byId(doc.goods, entry),
+    enhances: byId(doc.enhances, entry, ENHS),
+    effects: Object.fromEntries((isObject(doc.effect_types) ? Object.values(doc.effect_types) : []).flatMap((v) => {
+      const i = isObject(v) && typeof v.type === 'string' ? icon(v.icon) : null;
+      return i === null ? [] : [[(v as { type: string }).type, i] as const];
+    })),
+    report: null,
+  };
+}
 
 /** The page's card art: cards.json `face2d` of the room package at `dir` with each image as
- *  `url` makes it; null without one or with a part that does not read. */
-export function roomFaces(dir: string, url: (path: string) => string): CardFaces | null {
+ *  `url` makes it; null without one or with a part that does not read. Its `enh` adds the enhanced looks that read. */
+export function roomFaces(dir: string, url: (path: string) => string): RoomArt | null {
   let doc: unknown;
   try {
     doc = JSON.parse(readFileSync(join(dir, 'cards.json'), 'utf8'));
@@ -77,14 +159,14 @@ export function roomFaces(dir: string, url: (path: string) => string): CardFaces
     const images = isObject(v) ? RANKS.map((r) => image(v[r])) : [];
     return images.length > 0 && images.every((p) => p !== null) ? Object.fromEntries(RANKS.map((r, i) => [r, images[i]!])) : null;
   };
-  const colour = (v: unknown) => (Array.isArray(v) && v.length === 4 && finite(...v) ? (v as [number, number, number, number]) : null);
   const bySuit = <T>(v: unknown, read: (v: unknown) => T | null) => {
     const values = isObject(v) ? SUITS.map((s) => read(v[s])) : [];
     return values.length > 0 && values.every((x) => x !== null) ? (Object.fromEntries(SUITS.map((s, i) => [s, values[i]!])) as Record<Suit, T>) : null;
   };
   const size = Array.isArray(f.size) && f.size.length === 2 && finite(...f.size) && f.size.every((n: number) => n > 0) ? (f.size as [number, number]) : null;
   const face = image(f.face), back = image(f.back), rank = byRank(f.rank), suit = bySuit(f.suit, byRank), rankColor = bySuit(f.rank_color, colour);
-  return size && face && back && rank && suit && rankColor ? { size, face, back, rank, suit, rankColor } : null;
+  const enh = face && rank ? cardStyles(f.styles, image, face, new Set(Object.values(rank))) : null;
+  return size && face && back && rank && suit && rankColor ? { size, face, back, rank, suit, rankColor, ...(enh && { enh }) } : null;
 }
 
 export type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'close' | 'place' | 'toPage' | 'seat' | 'faces'>;
@@ -151,8 +233,9 @@ export class CardTable {
       }
       this.seat = roomSeat(ack) ?? this.seat;
       this.o.overlay()?.start();
-      const faces = roomFaces(dir, (path) => this.o.roomUrl(c.open, path));
-      if (faces) this.o.overlay()?.faces(faces);
+      const url = (path: string) => this.o.roomUrl(c.open, path);
+      const faces = roomFaces(dir, url), shop = faces && roomShop(dir, url);
+      if (faces) this.o.overlay()?.faces(shop ? { ...faces, shop } : faces);
       this.push();
     };
     if (!this.o.link.sendRoom({ open: dir, station: c.station, stage: c.stage }, opened)) {

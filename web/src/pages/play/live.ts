@@ -1,5 +1,5 @@
 // What changes at the table without a key press: agentd's steps of its own (a choice timed out, her lone turn) and the
-// seconds left of the user's choice.
+// seconds left of the user's choice and of the shop.
 import { useEffect, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
 import { TABLE_EVENT, type WireGame } from './api';
@@ -22,11 +22,12 @@ export function useTableChanges(changed: () => void): void {
   );
 }
 
-/** Whole seconds left of the user's choice in `game`, counted down from when this snapshot came; null without a choice. */
-export function useCountdown(game: WireGame | null | undefined): number | null {
+/** Whole seconds left of the user's choice in `game` (of the shop with `shop_left_s`), counted down from when this snapshot
+ *  came; null without one. */
+export function useCountdown(game: WireGame | null | undefined, field: 'choice_left_s' | 'shop_left_s' = 'choice_left_s'): number | null {
   const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
-    const total = game?.choice_left_s;
+    const total = game?.[field];
     if (total == null) {
       setLeft(null);
       return;
@@ -36,6 +37,6 @@ export function useCountdown(game: WireGame | null | undefined): number | null {
     tick();
     const timer = setInterval(tick, 250);
     return () => clearInterval(timer);
-  }, [game]);
+  }, [game, field]);
   return left;
 }

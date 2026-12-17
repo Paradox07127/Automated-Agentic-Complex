@@ -1,6 +1,6 @@
 // agentic-complex-ui://app/ over one root directory, with `art/` from the UI art directory
 // the web-ui component copies into its ui/art, `characters/<id>/head.png` and `portrait.png` from the character packages, and
-// `rooms/<id>/cards/2d/` from the bundled room packages.
+// `rooms/<id>/cards/2d/` and `rooms/<id>/shop/icons/` from the bundled room packages.
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, join, sep } from 'node:path';
 import type { ArtKind } from '../common/character.ts';
@@ -63,15 +63,19 @@ function fileFor(realRoot: string, realArt: string | null, parts: string[]): Sta
 /** The directory of the bundled room package `id`, or null (renderer/studio.ts bundledRoom). */
 export type RoomDir = (id: string) => string | null;
 
-/** `rooms/<id>/cards/2d/<name>.png`: the 2D card art of room `id`'s package (its cards.json `face2d`), the one part of a package
- *  a page loads; null when the answer is 404. */
+/** The package directories a page loads PNGs from: the 2D card art (cards.json `face2d`) and the shop's icons
+ *  (shop/catalogue.json). */
+const ROOM_ART = new Set(['cards/2d', 'shop/icons']);
+
+/** `rooms/<id>/cards/2d/<name>.png` or `rooms/<id>/shop/icons/<name>.png` of room `id`'s package, the parts of a package a page
+ *  loads; null when the answer is 404. */
 function roomFile(rooms: RoomDir | null, parts: string[]): StaticEntry | null {
-  const [top, id, cards, flat, name] = parts;
-  if (rooms === null || parts.length !== 5 || top !== 'rooms' || cards !== 'cards' || flat !== '2d' || !name!.endsWith('.png')) return null;
+  const [top, id, area, flat, name] = parts;
+  if (rooms === null || parts.length !== 5 || top !== 'rooms' || !ROOM_ART.has(`${area}/${flat}`) || !name!.endsWith('.png')) return null;
   const dir = rooms(id!);
   if (dir === null) return null;
   try {
-    return fileUnder(realpathSync(join(dir, cards, flat)), [name!]);
+    return fileUnder(realpathSync(join(dir, area!, flat!)), [name!]);
   } catch {
     return null;
   }
