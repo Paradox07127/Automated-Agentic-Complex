@@ -338,8 +338,8 @@ class HarnessPermissionDropScopeTest(unittest.TestCase):
         self.downloads = Path(self.tmp.name) / 'Downloads'
         self.downloads.mkdir()
         self.dropped = self.downloads / 'HYTu01.txt'
-        self.dropped.write_text('hello')
-        (self.downloads / 'other.txt').write_text('private')
+        self.dropped.write_text('hello', encoding='utf-8')
+        (self.downloads / 'other.txt').write_text('private', encoding='utf-8')
         self.scope = self.workspace.create_scope(files=[str(self.dropped)])
         self.rows, self.steps = [], []
         self.service = InteractionService(self.store, emit=lambda e: self.rows.append(self.service.get(e['request_id'])),
