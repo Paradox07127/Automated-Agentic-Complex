@@ -572,6 +572,35 @@ class LiveWireTest(unittest.TestCase):
             self.assertTrue(support.wait_for(lambda: self.inbox.qsize() >= 1))
             task.assert_not_called()
 
+    def test_stop_during_a_successful_send_keeps_the_last_session_count_without_waiting_for_the_socket(self):
+        sent, release, resumed = threading.Event(), threading.Event(), threading.Event()
+        original = realtime.Realtime._send
+
+        def hold_after_write(connection, kind, **fields):
+            original(connection, kind, **fields)
+            if kind == "response.create":
+                sent.set()
+                release.wait(3)
+                resumed.set()
+
+        self.begin()
+        self.frame(1)
+        with patch.object(realtime.Realtime, "_send", hold_after_write):
+            try:
+                self.request("text", text="描述画面")
+                self.assertTrue(sent.wait(2))
+                self.assertEqual(self.images(self.receive("response.create")["response"]), [b"image\x01"])
+                self.live.stop()
+                self.assertFalse(self.live.state()["on"])
+                self.assertFalse(resumed.is_set())
+            finally:
+                release.set()
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["requests"] == 1, timeout=1))
+        usage = self.live.state()["usage"]
+        self.assertEqual((usage["images_sent"], usage["responses"]), (1, 0))
+        self.begin()
+        self.assertEqual(self.live.state()["usage"]["requests"], 0)
+
     def test_static_voice_commit_only_references_the_current_picture(self):
         self.begin()
         self.frame(1)
@@ -588,6 +617,8 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(self.images(request), [b"image\x01"])
         self.assertEqual(request["input"][1]["id"], "voice")
         self.assertIn("Frame 2,", request["input"][-1]["content"][0]["text"])
+        # The loopback peer can receive the bytes before send() returns and records this request.
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["requests"] == 1))
         self.assertEqual(self.live.state()["usage"]["images_sent"], 1)
 
     @patch.dict(plugins.resolved, computer_use=True)
@@ -694,6 +725,7 @@ class LiveWireTest(unittest.TestCase):
         self.frame(3)
         self.request("text", "auto", text="看看这个页面")
         self.response(3, "fresh")
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["requests"] == 2))
         self.assertEqual(self.live.state()["usage"]["images_sent"], 1)
 
     def test_late_creation_after_reply_timeout_cannot_cancel_the_next_answer(self):

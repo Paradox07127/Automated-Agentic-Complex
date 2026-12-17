@@ -864,7 +864,7 @@ class LiveSessions:
             if live:
                 state["usage"] = {"model": live.model, **live.timings.usage()}
             elif self._last_usage:
-                state["usage"] = self._last_usage.copy()
+                state["usage"] = self._last_usage()
             return state
 
     def expire(self):
@@ -1029,7 +1029,7 @@ class LiveSessions:
             if self._live is not live:
                 return False
             self._live, self._ended = None, reason
-            self._last_usage = {"model": live.model, **live.timings.usage()}
+            self._last_usage = live.timings.final_usage_reader(live.model)
             live.pixels = live.last = live.browser = live.notice = live.voice_anchor = live.voice_egress = live.moving = None
             live.frames.clear()
             live.audio_mode = live.voice_target = live.draft_id = live.draft_target = None

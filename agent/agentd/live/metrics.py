@@ -85,6 +85,17 @@ class Timings:
         with self._lock:
             return self._usage.copy()
 
+    def final_usage_reader(self, model):
+        """A successful socket write may return after the user ends sharing. Keep only the
+        numeric counters and their lock, never the session, its frames or the sample ring."""
+        totals, lock = self._usage, self._lock
+
+        def snapshot():
+            with lock:
+                return {"model": model, **totals}
+
+        return snapshot
+
     def uploaded(self, queued, seq, turn):
         # Sum local work for this exact frame only. Transport between processes is unmeasured.
         elapsed = self.clock() - queued
