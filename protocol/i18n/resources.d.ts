@@ -1327,6 +1327,7 @@ export interface Resources {
         "failed": "导入声线包失败：{{reason}}",
         "done": "已导入声线包 {{version}}",
         "import": "导入声线包",
+        "notTaken": "这个语音服务不使用声线包",
         "title": "声线包"
       },
       "readFailed": "读取声线失败：{{error}}",

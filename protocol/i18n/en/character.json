@@ -681,6 +681,7 @@
       "failed": "Couldn’t import the voice pack: {{reason}}",
       "done": "Imported voice pack {{version}}",
       "import": "Import Voice Pack",
+      "notTaken": "This voice service takes no voice pack",
       "title": "Voice Pack"
     },
     "readFailed": "Couldn’t read the voice: {{error}}",

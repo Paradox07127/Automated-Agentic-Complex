@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type PickedHandle } from '../../bridge';
+import { getBridge, type DesktopState, type PickedHandle } from '../../bridge';
 import type { DroppedHandle } from '../../bridge/adopt';
 import { post } from '../../bridge/agentd';
 import type { RuntimeInfo } from '../../domain';
 import { FixActions } from '../../features/fix';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { offReason } from '../../shell/switches';
+import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, Icon, IconBtn, Menu, TextArea, type MenuItem } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { AttachTray, type TrayItem } from './AttachTray';
@@ -123,6 +123,65 @@ const MAX_IMAGE = 5 * 1024 * 1024;
 
 /** The draft after its line went: the text only if it was not edited since, and not the files the line took. */
 const without = (cur: Draft, sent: Draft): Draft => ({ ...EMPTY, text: cur.text === sent.text ? '' : cur.text, files: cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle)) });
+
+/** 语音输入: held down, the push-to-talk key's press and release (desktop.action `talk`, as her hover buttons' 说话), with the
+ *  pointer or Space. Off, it says why; with the voice plug-in off a click opens its card, without the microphone its permission row. */
+function MicKey() {
+  const { t } = useTranslation(['surfaces', 'shell']);
+  const on = usePlugins().voice;
+  const [voice, setVoice] = useState<DesktopState['pips']['voice'] | null>(null);
+  useEffect(() => getBridge().desktop.onState((s) => setVoice(s.pips.voice)), []);
+  const [held, setHeld] = useState(false);
+  const holding = useRef(false);
+  const talk = (phase: 'start' | 'stop') => {
+    if (holding.current === (phase === 'start')) return;
+    holding.current = phase === 'start';
+    setHeld(holding.current);
+    void getBridge().desktop.action('talk', phase).catch(() => {
+      holding.current = false;
+      setHeld(false);
+    });
+  };
+  const stop = () => talk('stop');
+  useEffect(() => {
+    window.addEventListener('blur', stop);
+    return () => {
+      window.removeEventListener('blur', stop);
+      stop();
+    };
+  }, []);
+  const off = !on ? offReason('voice') : voice === 'denied' ? t('dock.micDenied') : voice !== 'on' ? t('dock.voiceOff') : null;
+  const openOff = () => {
+    if (!on) navigate(switchRoute('voice'));
+    else if (voice === 'denied') navigate({ page: 'settings', group: 'privacy', item: 'microphone' });
+  };
+  return (
+    <span
+      className={styles.round}
+      data-mic=""
+      onClick={off ? openOff : undefined}
+      onPointerDown={(e) => {
+        if (off || e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        talk('start');
+      }}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+      onLostPointerCapture={stop}
+      onKeyDown={(e) => {
+        if (off || e.key !== ' ') return;
+        e.preventDefault();
+        if (!e.repeat) talk('start');
+      }}
+      onKeyUp={(e) => {
+        if (e.key !== ' ') return;
+        e.preventDefault();
+        stop();
+      }}>
+      <IconBtn icon="mic" label={held ? t('dock.talkHold') : t('shared.voiceInput')} pressed={held} disabled={off != null} {...(off ? { disabledReason: off } : {})} />
+    </span>
+  );
+}
 
 /** Input area: kernel / model notices, send failure with the original text kept, quote, tray, then ＋, the input and 发送. */
 export function Composer(p: ComposerProps) {
@@ -351,6 +410,7 @@ export function Composer(p: ComposerProps) {
             void adopt(files, true);
           }}
         />
+        <MicKey />
         <span className={styles.round}>
           <Menu label={t('composer.attach')} icon="g-plus" align="right" items={plus} />
         </span>

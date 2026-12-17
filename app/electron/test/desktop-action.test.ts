@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
 import type { ActionRow } from '../src/common/c3.ts';
 import {
-  desktopAction, DesktopPlay, giftAction, localIso, RitualTap, ritualFailure,
+  desktopAction, DesktopPlay, giftAction, localIso, mainDesktopAction, RitualTap, ritualFailure,
   type DesktopActionPorts,
 } from '../src/common/desktop-action.ts';
 
@@ -103,6 +103,17 @@ test('an action whose port the shell does not give is not_implemented', async ()
   }
   assert.deepEqual(await failure(run(['talk', 'start'], null)), { code: 'not_implemented', detail: 'desktop.action talk' });
   assert.deepEqual(calls, []);
+});
+
+test("the main window's desktop.action runs only talk, start or stop, on the talk port", async () => {
+  const calls: string[] = [];
+  const run = mainDesktopAction((phase) => calls.push(phase));
+  assert.equal(await run(['talk', 'start'], null), null);
+  assert.equal(await run(['talk', 'stop'], null), null);
+  assert.deepEqual(await failure(run(['talk', 'hold'], null)), { code: 'invalid_args', detail: 'talk 的参数应是 start 或 stop' });
+  assert.deepEqual(await failure(run(['look'], null)), { code: 'not_implemented', detail: 'desktop.action look' });
+  assert.deepEqual(await failure(mainDesktopAction(undefined)(['talk', 'start'], null)), { code: 'not_implemented', detail: 'desktop.action talk' });
+  assert.deepEqual(calls, ['start', 'stop']);
 });
 
 test('a name outside the list, or an id that is not a 1–256 byte string, is invalid_args', async () => {

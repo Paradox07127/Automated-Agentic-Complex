@@ -76,8 +76,8 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean) {
   }
 }
 
-/** 重新首次设置 from 设置 › 关于, without its confirm: ⌘K's pick is the ask. */
-async function onboarding() {
+/** 重新首次设置 from 设置 › 关于, without its confirm: ⌘K's pick, or the help panel's, is the ask. */
+export async function onboarding() {
   try {
     await getBridge().app.action('open_onboarding');
     toast(i18next.t('settingsGroups:about.onboarding.done'));

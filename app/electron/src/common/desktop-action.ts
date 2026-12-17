@@ -163,6 +163,17 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
   };
 }
 
+/** The main window's `desktop.action`: 说话 only, the chat's hold-to-talk mic, on the same port as her hover buttons' 说话. */
+export function mainDesktopAction<P>(talk: DesktopActionPorts['talk']): Handler<P> {
+  return async ([name, phase]) => {
+    if (name !== 'talk') throw new BridgeFailure('not_implemented', `desktop.action ${String(name)}`);
+    if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', i18n.t('appCommon:desktopAction.talkArg'));
+    if (!talk) throw new BridgeFailure('not_implemented', 'desktop.action talk');
+    talk(phase);
+    return null;
+  };
+}
+
 /** Seconds on a monotonic clock. Clicks each within `runEnd` of the last are one run, asked for once `runEnd` passes with
  *  no click; `runEnd` is longer than the plugin's double-click window (0.35 s), so a double click's first half never asks.
  *  agentd takes a `count` up to `maxCount`. */

@@ -3,6 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { stateVisual, type ActiveRun } from '../../domain';
 import { RunRing } from '../../charts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
+import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import styles from './Chat.module.css';
 
@@ -22,7 +23,7 @@ export interface ChatBarProps {
   onStopSpeech?: () => void;
 }
 
-/** The page header: character tabs, and at the right the run state with 停止 while something runs here, or why she can't take a line while she works in another chat; 停止朗读 while she speaks. */
+/** The page header: character tabs, and at the right the run state with 停止 while something runs here, or why she can't take a line while she works in another chat; 停止朗读 while she speaks; 声线 opens her voice. */
 export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, totalSteps, onStop, onStopSpeech }: ChatBarProps) {
   const { t } = useTranslation(['chat', 'common']);
   const cur = Math.min(totalSteps, doneSteps + 1);
@@ -46,20 +47,22 @@ export function ChatBar({ tabs, status, elsewhere, run, canStop, doneSteps, tota
     </span>
   ) : undefined;
   // The bar's action slot never cuts: the readout before it drops its steps, then folds away, in a narrow window.
-  const action =
-    stoppable || (status && onStopSpeech) ? (
-      <span className={styles.head}>
-        {onStopSpeech && (
-          <Btn size="sm" variant="ghost" onClick={onStopSpeech}>
-            {t('bar.stopSpeech')}
-          </Btn>
-        )}
-        {stoppable && (
-          <Btn size="sm" variant="ghost" onClick={onStop}>
-            {t('common:actions.stop')}
-          </Btn>
-        )}
-      </span>
-    ) : undefined;
+  const action = (
+    <span className={styles.head}>
+      {status && onStopSpeech && (
+        <Btn size="sm" variant="ghost" onClick={onStopSpeech}>
+          {t('bar.stopSpeech')}
+        </Btn>
+      )}
+      {stoppable && (
+        <Btn size="sm" variant="ghost" onClick={onStop}>
+          {t('common:actions.stop')}
+        </Btn>
+      )}
+      <Btn size="sm" variant="ghost" onClick={() => navigate({ page: 'character', pane: 'voice' })}>
+        {t('common:nav.voiceStyle')}
+      </Btn>
+    </span>
+  );
   return <PageHeaderSlot tabs={tabs} right={right} action={action} />;
 }

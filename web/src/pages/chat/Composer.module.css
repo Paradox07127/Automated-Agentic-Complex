@@ -26,15 +26,15 @@
   color: var(--ef-text-2);
 }
 
-/* The white input pill across the band, then two round keys: attach, send. */
+/* The white input pill across the band, then three round keys: voice input, attach, send. */
 .cbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   gap: var(--ef-sp-8);
   align-items: center;
 }
 
-/* Round keys: the attach menu's icon key and 发送 drawn as 36 px circles; 发送 keeps its capsule shadow. */
+/* Round keys: 语音输入's and the attach menu's icon keys and 发送 drawn as 36 px circles; 发送 keeps its capsule shadow. */
 .round [data-stub='IconBtn'],
 .round [data-stub='Btn'] {
   width: var(--ef-h-lg);

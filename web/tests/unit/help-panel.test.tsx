@@ -145,6 +145,19 @@ describe('HelpPanel', () => {
     tab('排障');
     expect(await screen.findByText('最近没有出错')).toBeTruthy();
   });
+
+  it('closes and opens first-run setup from 重新运行首次设置 on every tab, with no confirm', async () => {
+    const action = vi.spyOn(bridge.app, 'action').mockResolvedValue();
+    show();
+    for (const name of ['手册', '排障']) {
+      tab(name);
+      expect(screen.getByRole('button', { name: /重新运行首次设置/ })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole('button', { name: /重新运行首次设置/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(action).toHaveBeenCalledWith('open_onboarding'));
+    expect(action).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('recentErrors', () => {

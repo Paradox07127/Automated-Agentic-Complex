@@ -6,6 +6,7 @@ import type { ErrorRecordRow } from '../../bridge/logs';
 import { fillKeys, stepShown } from '../../guide/engine';
 import { REPLAY_GUIDE, startTour } from '../../guide/GuideLayer';
 import { pageTour } from '../../guide/tours';
+import { onboarding } from '../../shell/CmdPalette';
 import { useSavedSettings } from '../../shell/hotkeys';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -166,9 +167,10 @@ function TroubleTab({ open, close }: { open: (id: string) => void; close: () => 
   );
 }
 
-/** The main window's help: 本页 (the page's tour and entries), 手册 (docs/manual) and 排障 (recent errors with their fixes). */
+/** The main window's help: 本页 (the page's tour and entries), 手册 (docs/manual) and 排障 (recent errors with their fixes), with
+ *  重新运行首次设置 under each. */
 export function HelpPanel({ page }: { page: string | undefined }) {
-  const { t } = useTranslation('features');
+  const { t } = useTranslation(['features', 'settings']);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<HelpTab>('page');
   const [entryId, setEntryId] = useState<string | null>(null);
@@ -204,6 +206,10 @@ export function HelpPanel({ page }: { page: string | undefined }) {
     setOpen(false);
     startTour(tour);
   };
+  const setup = () => {
+    setOpen(false);
+    void onboarding();
+  };
   const entry = entryId ? manualEntry(entryId) : undefined;
   const tabs: Array<{ id: HelpTab; label: string }> = [
     { id: 'page', label: t('help.tabs.page') },
@@ -219,6 +225,11 @@ export function HelpPanel({ page }: { page: string | undefined }) {
         {tab === 'page' && <PageTab page={page} open={show} replay={replay} browse={() => setTab('manual')} />}
         {tab === 'manual' && (entry ? <EntryView key={entry.id} entry={entry} open={show} back={() => setEntryId(null)} go={go} teach={teach} /> : <ManualTab open={show} />)}
         {tab === 'trouble' && <TroubleTab open={show} close={() => setOpen(false)} />}
+        <div className={styles.foot}>
+          <Btn go onClick={setup}>
+            {t('settings:rows.onb')}
+          </Btn>
+        </div>
       </div>
     </Sheet>
   );

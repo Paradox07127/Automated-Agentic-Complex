@@ -197,6 +197,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
       <Empty
         size="compact"
         title={title}
+        {...(provider !== 'gsv_remote' ? { desc: t('voice.pack.notTaken') } : {})}
         action={
           provider === 'gsv_remote' && (
             <Btn variant="primary" loading={pack.busy} onClick={pack.run}>

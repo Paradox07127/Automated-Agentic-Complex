@@ -81,9 +81,9 @@ describe('chat: run state', () => {
 
   const bar = (p: Partial<ChatBarProps>) => render(<ChatBar tabs={null} status elsewhere={false} run={null} canStop={false} doneSteps={0} totalSteps={0} onStop={() => {}} {...p} />).container;
 
-  it('shows no run state and no 停止 while nothing runs', () => {
+  it('shows no run state and no 停止 while nothing runs, only 声线', () => {
     const c = bar({});
-    expect(c.textContent).toBe('');
+    expect(c.textContent).toBe('声线');
     expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
   });
 

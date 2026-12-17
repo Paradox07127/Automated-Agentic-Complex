@@ -42,14 +42,16 @@
 }
 
 .acts,
-.related {
+.related,
+.foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ef-sp-8);
 }
 
-.related {
+.related,
+.foot {
   padding-top: var(--ef-sp-12);
   border-top: 1px solid var(--ef-line);
 }

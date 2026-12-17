@@ -18,7 +18,7 @@ import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, LA
 import { i18n } from '../common/i18n.ts';
 import { uiLanguage, type UiLanguage } from '../common/language.ts';
 import type { ActionPlayed } from '../common/c3.ts';
-import { DesktopPlay } from '../common/desktop-action.ts';
+import { DesktopPlay, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import { shownFrame } from '../common/keepclear.ts';
@@ -2102,7 +2102,8 @@ void app.whenReady().then(async () => {
   }
   syncHotkeys();
   mainCtx = opsContext('main');
-  ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState]]);
+  ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState],
+    ['desktop.action', mainDesktopAction<PageSession>(pushToTalk ? (phase) => pushToTalk.talk(phase) : undefined)]]);
   devReloader = devReload({
     devResources: config?.devResources ?? null,
     reloadWeb: () => {

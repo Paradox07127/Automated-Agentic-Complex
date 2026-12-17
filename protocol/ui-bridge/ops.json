@@ -297,6 +297,7 @@
       "computerUse.onState",
       "window.onRoute",
       "desktop.onState",
+      "desktop.action",
       "feed.unsubscribe",
       "diag.unsubscribe",
       "events.unsubscribe"
