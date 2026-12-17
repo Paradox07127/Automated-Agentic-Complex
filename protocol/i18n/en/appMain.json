@@ -327,6 +327,7 @@
     "ok": "OK",
     "upToDate": "You’re Up to Date",
     "found": "Version {{version}} Is Available",
+    "older": "The Latest Stable Version, {{version}}, Is Older Than This One",
     "download": "Download",
     "later": "Later",
     "downloadFailed": "Update Download Failed",

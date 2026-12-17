@@ -327,6 +327,7 @@
     "ok": "OK",
     "upToDate": "最新バージョンです",
     "found": "新しいバージョン {{version}} があります",
+    "older": "安定版の最新 {{version}} は現在のバージョンより古いです",
     "download": "ダウンロード",
     "later": "後で",
     "downloadFailed": "アップデートのダウンロードに失敗しました",

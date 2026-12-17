@@ -572,6 +572,7 @@ export interface Resources {
       "ok": "好",
       "upToDate": "已是最新版本",
       "found": "发现新版本 {{version}}",
+      "older": "稳定版最新是 {{version}}，比当前版本旧",
       "download": "下载",
       "later": "以后再说",
       "downloadFailed": "下载更新失败",

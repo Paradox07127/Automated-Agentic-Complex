@@ -135,13 +135,15 @@ export class Updater {
       return;
     }
     const version = found.TargetFullRelease.Version;
-    this.o.log(`update check: ${version} available`);
-    if (this.stopped) return;
+    const older = found.IsDowngrade;
+    this.o.log(`update check: ${version} available${older ? ', older than this build' : ''}`);
+    // An older 稳定版 on a beta build is found again at every check: only 检查更新 offers it.
+    if (this.stopped || (older && !this.manual)) return;
     if (this.downloaded === version) {
       // Downloaded and left for later: only 检查更新 asks again; otherwise it applies at the next launch.
       if (!this.manual) return;
     } else {
-      if (await this.o.ask(i18n.t('appMain:updater.found', { version }), '', [i18n.t('appMain:updater.download'), i18n.t('appMain:updater.later')]) !== 0 || this.stopped) return;
+      if (await this.o.ask(i18n.t(older ? 'appMain:updater.older' : 'appMain:updater.found', { version }), '', [i18n.t('appMain:updater.download'), i18n.t('appMain:updater.later')]) !== 0 || this.stopped) return;
       if (moved()) return this.run();
       try {
         await manager.downloadUpdateAsync(found);

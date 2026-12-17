@@ -263,3 +263,14 @@ test('the packed channel is the <channel> of sq.version; a run without one has n
   writeFileSync(join(dir, 'sq.version'), manifest('win-x64-beta'));
   assert.equal(packedChannel(dir), 'win-x64-beta');
 });
+
+test('an older stable release found on a beta build (IsDowngrade) is only logged when automatic; 检查更新 offers it as older', async () => {
+  const OLDER = { TargetFullRelease: { Version: '0.2.0-20261210.548' }, IsDowngrade: true } as UpdateInfo;
+  const h = harness({ found: OLDER, packed: 'osx-arm64-beta' });
+  await h.updater.check(false);
+  assert.deepEqual(h.calls, ['manager', 'check', 'log update check: 0.2.0-20261210.548 available, older than this build']);
+  h.calls.length = 0;
+  await h.updater.check(true);
+  assert.deepEqual(h.calls, ['check', 'log update check: 0.2.0-20261210.548 available, older than this build',
+    'ask 稳定版最新是 0.2.0-20261210.548，比当前版本旧 [下载/以后再说]']);
+});
