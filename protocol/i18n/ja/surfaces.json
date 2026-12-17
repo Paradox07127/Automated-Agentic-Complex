@@ -97,7 +97,9 @@
     "label": "オペレーターのボタン",
     "chatVoice": "会話に話す",
     "collabVoice": "共有に話す",
-    "openPanel": "共有バー"
+    "openPanel": "共有バー",
+    "talkHoldDraft": "離して確認",
+    "talkTapDraft": "再クリックで確認"
   },
   "camera": {
     "area": "カメラ",

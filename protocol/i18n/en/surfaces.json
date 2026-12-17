@@ -102,7 +102,9 @@
     "label": "Operator's buttons",
     "chatVoice": "Talk to chat",
     "collabVoice": "Talk to Live",
-    "openPanel": "Sharing panel"
+    "openPanel": "Sharing panel",
+    "talkHoldDraft": "Release to review",
+    "talkTapDraft": "Click to review"
   },
   "camera": {
     "area": "Camera",

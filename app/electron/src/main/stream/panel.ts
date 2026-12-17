@@ -1,10 +1,11 @@
 import { screen, type BrowserWindow, type Rectangle } from 'electron';
-import { PANEL_ACTION, PANEL_ROLE, PANEL_STATE, type PanelRequest } from '../../common/capture.ts';
+import { PANEL_ACTION, PANEL_DRAFT, PANEL_ROLE, PANEL_STATE, type PanelRequest } from '../../common/capture.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { i18n } from '../../common/i18n.ts';
 import { ORIGIN } from '../../common/ui.ts';
 import { captureBounds } from '../platform/index.ts';
 import type { MacAddon } from '../preview/window.ts';
+import { PanelDictation, type DictationPorts } from './dictation.ts';
 import { panelLocation } from './entry.ts';
 import { isolated } from './media.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
@@ -35,6 +36,16 @@ const html = `<!doctype html><html><head><style>
   #voice[aria-pressed=true]{background:#fff100;color:#101010}
   #interrupt{color:#fff100;border-color:currentColor}
   #mic{touch-action:none;user-select:none}#mic[aria-pressed=true]{background:#a33238}
+  #meter{display:flex;align-items:center;gap:8px;color:#fff100;font:600 12px system-ui;font-variant-numeric:tabular-nums}
+  #wave{display:flex;align-items:center;gap:2px;height:22px}
+  #wave i{width:3px;background:currentColor;border-radius:3px;height:2px;opacity:.35;transition:height 60ms ease-out}
+  #request[data-wrap]{height:42px;line-height:18px;padding-block:2px}
+  #request:read-only{color:#fff9b3;border-color:#fff10077}
+  #standby{display:flex;align-items:center;gap:10px;height:42px;margin-top:3px}
+  #restart{color:#111;background:#fff100;font-weight:650}
+  #cancel{color:#fff100}
+  body[data-recording] #voice{display:none}
+  @media(prefers-reduced-motion:reduce){#wave i{transition:none}}
   [hidden]{display:none!important}
   #original{height:42px;font:12px/16px monospace;padding:0 8px;border-block:5px solid #0b0b0b;white-space:pre}
   #summary{flex:1;min-width:0;max-height:42px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/14px system-ui}
@@ -43,7 +54,9 @@ const html = `<!doctype html><html><head><style>
   #summary::-webkit-scrollbar-thumb{background:#fff100;border-radius:3px}
   #summary:focus-visible{outline:1px solid #fff100}
   #proposal{flex:1.3}
-  </style></head><body><header><b></b><span role="status"></span><button id="voice" hidden aria-pressed="false"></button><button id="interrupt" hidden></button><button id="end"></button></header>
+  </style></head><body><header><b></b><span role="status"></span>
+    <div id="meter" hidden><div id="wave" aria-hidden="true"></div><time></time></div><button id="cancel" hidden></button><button id="voice" hidden aria-pressed="false"></button><button id="interrupt" hidden></button><button id="end"></button></header>
+  <div id="standby" hidden><span></span><button id="restart"></button></div>
   <form>
   <textarea id="request" rows="1" maxlength="2000" autocomplete="off"></textarea><button id="mic" type="button"></button><button id="send"></button></form>
   <div id="manual" hidden><textarea id="original" readonly></textarea><button id="dismiss"></button><button id="copy"></button></div>
@@ -51,32 +64,18 @@ const html = `<!doctype html><html><head><style>
     <button id="decline"></button><button id="approve"></button></div>
   </body></html>`;
 
-// 40 ms of mono PCM16 at the Realtime input rate. No microphone stream exists until the user requests one.
-const worklet = `registerProcessor("live-pcm", class extends AudioWorkletProcessor {
-  buffer = new Int16Array(960);
-  offset = 0;
-  constructor() {
-    super();
-    this.port.onmessage = () => {
-      if (this.offset) this.port.postMessage(this.buffer.slice(0, this.offset));
-      this.port.postMessage(null);
-    };
-  }
-  process(inputs) {
-    for (const value of inputs[0]?.[0] ?? []) {
-      this.buffer[this.offset++] = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
-      if (this.offset === this.buffer.length) {
-        this.port.postMessage(this.buffer);
-        this.offset = 0;
-      }
-    }
-    return true;
-  }
-})`;
+interface PanelServices {
+  dictation?: DictationPorts;
+  restart(scope: 'desktop' | 'window', options: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void>;
+}
 
 export class CollaborationPanel {
   private win: BrowserWindow | null = null;
   private ready = false;
+  private standby = false;
+  private dictation?: PanelDictation;
+  private readonly services?: PanelServices;
+  private quality = { fps: 30 as 30 | 60, video: false };
   private sharedVoice = false;
   private receiving = false;
   private handoff: Promise<boolean> | null = null;
@@ -92,7 +91,8 @@ export class CollaborationPanel {
   private readonly addon: Pick<MacAddon, 'setPreventsActivation'> | null;
   constructor(preload: string, client: Pick<AgentdApi, 'json'>, addon: Pick<MacAddon, 'setPreventsActivation'> | null = null,
               changed: () => void = () => {}, voiceAvailable: () => boolean = () => false, verifyFocus?: () => Promise<boolean>,
-              avoid: () => Rectangle[] = () => []) {
+              avoid: () => Rectangle[] = () => [], services?: PanelServices) {
+    this.services = services;
     this.avoid = avoid;
     this.verifyFocus = verifyFocus;
     this.changed = changed;
@@ -110,7 +110,22 @@ export class CollaborationPanel {
     return true;
   }
 
+  event(name: string, data: Record<string, unknown>) {
+    this.dictation?.event(name, data);
+  }
+
+  hidden() {
+    // The service revokes sharing on hide. Drop the window immediately so an outstanding
+    // draft_begin reply cannot open the microphone after the character disappears.
+    this.show(null, false);
+  }
+
   state(s: CollaborationState) {
+    if (s.on) this.quality = { fps: s.fps, video: s.video };
+    if (s.phase === 'paused') {
+      this.dictation?.cancel();
+      this.notice('interrupted');
+    }
     if (s.receiving === this.receiving) return;
     this.receiving = s.receiving;
     if (this.ready && this.win && !this.win.isDestroyed()) {
@@ -160,7 +175,7 @@ export class CollaborationPanel {
   syncVoice() {
     const win = this.win;
     if (!this.ready || !win || win.isDestroyed()) return;
-    const available = this.voiceAvailable();
+    const available = !this.standby && this.voiceAvailable();
     if (!available) this.voice(false);
     win.webContents.send(PANEL_STATE, available ? 'showShortcut' : 'hideShortcut');
   }
@@ -193,8 +208,20 @@ export class CollaborationPanel {
     win.webContents.send(PANEL_STATE, code, undefined, request);
   }
 
-  show(id: string | null, desktop: boolean) {
+  show(id: string | null, desktop: boolean, standby = false) {
     const old = this.win;
+    this.dictation?.cancel();
+    this.dictation = undefined;
+    if (!id && standby && old && !old.isDestroyed() && this.services) {
+      this.standby = true;
+      this.voice(false);
+      this.handoff = null;
+      this.receiving = false;
+      this.notice('standby');
+      return;
+    }
+    const position = this.standby ? this.frame() : null;
+    this.standby = false;
     this.win = null;
     this.handoff = null;
     this.receiving = this.ready = false;
@@ -202,26 +229,28 @@ export class CollaborationPanel {
     this.pending = undefined;
     old?.destroy();
     if (!id) return;
-    const win = this.win = isolated(this.preload, PANEL_ROLE, html, { width: 610, height: 98 }, worklet);
+    const win = this.win = isolated(this.preload, PANEL_ROLE, html, { width: 610, height: 98 });
     this.addon?.setPreventsActivation(win.getNativeWindowHandle());
     // Leave the document centre open, especially when a draft and a source share the display.
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     const [width, height] = win.getSize();
-    const at = panelLocation(area, { width, height }, this.avoid());
+    const at = position ?? panelLocation(area, { width, height }, this.avoid());
     win.setPosition(at.x, at.y);
     const end = () => {
       if (this.win !== win) return;
+      this.dictation?.cancel();
+      this.dictation = undefined;
       this.win = null;
       this.ready = false;
       this.voice(false);
       if (!win.isDestroyed()) win.destroy();
+      if (this.standby) { this.standby = false; return; }
       void this.client.json('POST', '/live/input', { session_id: id, phase: 'end', mode: 'ask' }).catch(() => {});
     };
     win.setAlwaysOnTop(true, 'floating');
     win.setContentProtection(true);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-    // On a non-activating panel Electron may deliver blur after the renderer has
-    // already sent its commit. Establish this barrier synchronously before blur().
+    // Non-activating panels can deliver blur after submission. Set the focus barrier first.
     const releaseFocus = () => {
       if (!win.isFocused()) return;
       this.returning(win);
@@ -230,9 +259,28 @@ export class CollaborationPanel {
     win.on('blur', () => this.returning(win));
     win.on('closed', end);
     win.webContents.once('render-process-gone', end);
-    let chain = Promise.resolve(), queued = 0;
+    const current = () => this.win === win && !win.isDestroyed();
+    if (this.services?.dictation) {
+      this.dictation = new PanelDictation(this.services.dictation, event => {
+        if (current() && !this.standby) win.webContents.send(PANEL_DRAFT, event);
+      });
+    }
+    let chain = Promise.resolve(), queued = 0, restarting = false;
+    let recording = '';
     win.webContents.ipc.on(PANEL_ACTION, (_event, data: Record<string, string>) => {
       if (win !== this.win) return;
+      if (data.phase === 'end' || queued >= 48) { end(); return; }
+      if (this.standby) {
+        if (data.phase === 'restart' && this.services && !restarting) {
+          restarting = true;
+          void this.services.restart(desktop ? 'desktop' : 'window', { ...this.quality, current })
+            .finally(() => {
+              restarting = false;
+              if (current() && this.standby) this.notice('standby');
+            });
+        }
+        return;
+      }
       if (data.phase === 'voiceClosed') {
         if (this.external && this.external.id === data.press) {
           const { cancelled } = this.external;
@@ -247,31 +295,45 @@ export class CollaborationPanel {
         win.webContents.send(PANEL_STATE, this.sharedVoice ? 'toPanel' : 'toChat');
         return;
       }
-      // The panel is not the document. Release keyboard focus before audio setup so a
-      // native focus probe can verify the editor while the microphone opens.
-      if (data.phase === 'begin') releaseFocus();
-      if (data.phase === 'end' || queued >= 48) { end(); return; }
+      // No microphone bytes, partial words or global chat routes cross this boundary.
+      if (data.phase === 'draft_finish') {
+        if (recording === data.draft_id) void this.dictation?.finish(recording);
+        return;
+      }
+      if (!['draft_begin', 'draft_ready', 'draft_discard', 'text', 'confirm', 'decline', 'interrupt', 'dismiss'].includes(data.phase)) return;
+      if (data.phase === 'draft_begin') {
+        recording = data.draft_id;
+        releaseFocus();
+      } else if (data.phase === 'draft_discard' || data.phase === 'draft_ready') {
+        if (recording === data.draft_id) recording = '';
+        this.dictation?.cancel(data.draft_id);
+      }
       queued++;
       chain = chain.then(async () => {
-        if (win !== this.win) return;
-        // Give the previously focused editor its selection back before the helper checks the front window.
-        if (data.phase === 'confirm' || data.phase === 'text' || data.phase === 'commit') {
+        if (!current() || this.standby) return;
+        if (data.phase === 'confirm' || data.phase === 'text' || data.phase === 'draft_begin') {
           releaseFocus();
           if (this.handoff && !await this.handoff) {
-            if (win === this.win) {
-              if (data.phase === 'commit') await this.client.json('POST', '/live/input', { phase: 'discard', mode: data.mode, session_id: id });
+            if (current() && !this.standby) {
               if (data.phase === 'confirm') await this.client.json('POST', '/live/input', { phase: 'decline', mode: data.mode, token: data.token, session_id: id });
+              if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'sendFailed', undefined, undefined, data.request_id);
               this.notice('no_live_window');
             }
             return;
           }
-          if (win !== this.win) return;
+          if (!current() || this.standby) return;
         }
+        if (data.phase === 'draft_begin' && data.draft_id !== recording) return;
         const r = await this.client.json('POST', '/live/input', { ...data, session_id: id });
-        if (win !== this.win) return;
-        // Moving to Stop can already have interrupted this turn. Leave newer notices intact.
-        if (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn') return;
-        if (r.status !== 200) this.notice(String(r.body?.error ?? 'failed'));
+        if (!current() || this.standby) return;
+        if (data.phase === 'draft_discard' || (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
+        if (r.status !== 200) {
+          if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'sendFailed', undefined, undefined, data.request_id);
+          this.notice(String(r.body?.error ?? 'failed'));
+        } else if (data.phase === 'draft_begin' && recording === data.draft_id) {
+          if (this.dictation) void this.dictation.start(recording);
+          else this.notice('asrError');
+        } else if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'accepted', undefined, undefined, data.request_id);
       }).catch(end).finally(() => { queued--; });
     });
     void win.loadURL(ORIGIN + '/isolated').then(() => {

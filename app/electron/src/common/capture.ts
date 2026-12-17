@@ -86,6 +86,10 @@ export function withinView(rect: Rect, source: Rect, view: Rect): Rect {
 
 export const MEDIA_REQUEST = 'collaboration:media';
 export const MEDIA_REPLY = 'collaboration:picture';
+export const PANEL_DRAFT = 'collaboration:draft';
+export type DraftEvent = { id: string } & (
+  { kind: 'listening' } | { kind: 'level'; level: number } | { kind: 'partial' | 'final'; text: string } |
+  { kind: 'error'; reason: string });
 export const PANEL_ACTION = 'collaboration:action';
 export const PANEL_STATE = 'collaboration:state';
 export interface PanelRequest { token: string; label: string; proposal?: string }

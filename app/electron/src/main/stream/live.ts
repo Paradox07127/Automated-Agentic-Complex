@@ -18,7 +18,7 @@ export interface LiveStreamPorts {
   pixels?: DecodePixels;
   windowScreen?(bounds: Rect): string | null;
   frames?: Pick<FrameHub, 'share' | 'windowVideo'>;
-  panel?(id: string | null, desktop: boolean): void;
+  panel?(id: string | null, desktop: boolean, standby?: boolean): void;
   panelFocused?(): boolean;
   allowText?(): boolean;
   notice?(code: string, request?: PanelRequest): void;
@@ -449,7 +449,9 @@ export class LiveStream {
       this.desktop = s.scope === 'desktop';
       this.fps = s.fps === 60 ? 60 : 30;
       this.video = s.video === true;
-      this.ports.panel?.(id, this.desktop);
+      // Release the grant normally. Only the visible entry survives an automatic timeout.
+      const standby = !id && (s.ended === 'idle' || s.ended === 'expired' || s.ended === 'connection_failed' || s.ended === 'connection_lost');
+      this.ports.panel?.(id, this.desktop, standby);
     }
     const on = id !== null;
     if (typeof s.frame_side === 'number') this.frameSide = s.frame_side;

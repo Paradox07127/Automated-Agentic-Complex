@@ -33,7 +33,7 @@ function problem(code: unknown): SharingIssue {
 export function collaborationEntry(p: Ports) {
   let request: object | null = null;
   const granted = (value: unknown) => value === 'granted' || value === 'notApplicable';
-  return async (op: CollaborationAction): Promise<void> => {
+  return async (op: CollaborationAction, resume?: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void> => {
     if (op === 'focus') {
       if (!p.focus()) p.inform('ended');
       return;
@@ -47,7 +47,7 @@ export function collaborationEntry(p: Ports) {
     if (request) return;
     const ticket = request = {};
     const check = () => {
-      if (ticket !== request) return false;
+      if (ticket !== request || (resume && !resume.current())) return false;
       if (!p.enabled()) { p.inform('disabled'); return false; }
       if (p.paused()) { p.inform('paused'); return false; }
       return true;
@@ -66,7 +66,7 @@ export function collaborationEntry(p: Ports) {
         return false;
       };
       if (!await ready() || !await p.confirm(op) || !check() || !await ready()) return;
-      const result = await p.client.json('POST', '/live/start', { scope: op, fps: 30, video: false });
+      const result = await p.client.json('POST', '/live/start', { scope: op, fps: resume?.fps ?? 30, video: resume?.video ?? false });
       if (request === ticket && result.status !== 200 && result.body?.error !== 'stopped') p.inform(problem(result.body?.error));
     } catch {
       if (request === ticket) p.inform('connection');

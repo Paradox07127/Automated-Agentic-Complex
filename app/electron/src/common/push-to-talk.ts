@@ -173,7 +173,7 @@ export function rejectedHint(error: string, runtime: string | null): string {
 }
 
 /** A bar's height as a share of the full height: a log scale over the 50 dB above −50 dBFS. */
-const bar = (rms: number) => (rms > 0 ? Math.min(Math.max((20 * Math.log10(rms) + 50) / 50, 0), 1) : 0);
+export const voiceLevel = (rms: number) => (rms > 0 ? Math.min(Math.max((20 * Math.log10(rms) + 50) / 50, 0), 1) : 0);
 
 /** Push-to-talk events folded into the hint and the trial readout. Times are Unix ms. */
 class HintTracker {
@@ -231,12 +231,12 @@ class HintTracker {
 
   get trial(): VoiceTrial {
     const s = Math.max(0, Math.trunc((this.lastAt - this.pressedAt) / 1000)), two = (n: number) => String(n).padStart(2, '0');
-    return { levels: this.levels.map((rms) => bar(rms) * TRIAL_BAR_HEIGHT), elapsed: `${two(Math.floor(s / 60))}:${two(s % 60)}`,
+    return { levels: this.levels.map((rms) => voiceLevel(rms) * TRIAL_BAR_HEIGHT), elapsed: `${two(Math.floor(s / 60))}:${two(s % 60)}`,
       transcript: this.text };
   }
 
   private listening(): void {
-    this.state = { kind: 'listening', levels: this.levels.slice(-HINT_BARS).map(bar), elapsed: (this.lastAt - this.pressedAt) / 1000,
+    this.state = { kind: 'listening', levels: this.levels.slice(-HINT_BARS).map(voiceLevel), elapsed: (this.lastAt - this.pressedAt) / 1000,
       text: this.text };
   }
 }
@@ -786,12 +786,18 @@ export class PushToTalk {
       this.failed('speech.model', 'locale_unsupported');
       return false;
     }
-    const asked = { locale, bytes: typeof bytes === 'number' ? bytes : null };
     this.idle();
+    this.offerModel(locale, { bytes, source });
+    return false;
+  }
+
+  /** The same explicit download card for the chat hotkey and the isolated dictation panel. */
+  offerModel(locale: string, { bytes, source }: Record<string, unknown>): void {
+    if (this.fetching) return;
+    const asked = { locale, bytes: typeof bytes === 'number' ? bytes : null };
     this.asked = asked;
     this.cancelDismissal?.();
     this.emit((h) => h.ask(asked.bytes, typeof source === 'string' ? source : ''));
-    return false;
   }
 
   /** Voice went off: the model's ask, its download or its failure no longer holds, so 下载 on it does nothing. */

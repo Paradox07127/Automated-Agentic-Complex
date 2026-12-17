@@ -20,12 +20,11 @@ export async function displays() {
 
 const registered = new Set<string>();
 
-export function isolated(preload: string, role: string, html: string, size: { width: number; height: number }, worklet?: string) {
+export function isolated(preload: string, role: string, html: string, size: { width: number; height: number }) {
   const partition = session.fromPartition('aac-' + role);
   if (registered.has(role)) partition.protocol.unhandle(SCHEME);
   registered.add(role);
   partition.protocol.handle(SCHEME, request => {
-    if (request.url === ORIGIN + '/pcm.js' && worklet) return new Response(worklet, { headers: { 'Content-Type': 'application/javascript' } });
     if (request.url !== ORIGIN + '/isolated') return new Response(null, { status: 404 });
     return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'" } });

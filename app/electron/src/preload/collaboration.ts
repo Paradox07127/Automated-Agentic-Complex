@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron';
-import { PANEL_ACTION, PANEL_STATE, type PanelRequest } from '../common/capture.ts';
+import { PANEL_ACTION, PANEL_DRAFT, PANEL_STATE, type DraftEvent, type PanelRequest } from '../common/capture.ts';
 
 export function installCollaboration() {
   let notify = (_state: string, _review?: PanelRequest, _press?: string) => {};
@@ -9,7 +9,12 @@ export function installCollaboration() {
     const form = get<HTMLFormElement>('form'), input = get<HTMLTextAreaElement>('#request');
     const mic = get<HTMLButtonElement>('#mic'), send = get<HTMLButtonElement>('#send');
     const state = get('span'), end = get('#end');
-    let ctx: AudioContext | null = null, stream: MediaStream | null = null, node: AudioWorkletNode | null = null;
+    const meter = get('#meter'), clock = get('time'), wave = get('#wave');
+    const cancel = get<HTMLButtonElement>('#cancel'), restart = get<HTMLButtonElement>('#restart');
+    const standbyRow = get('#standby');
+    const bars = Array.from({ length: 24 }, () => wave.appendChild(document.createElement('i')));
+    let take = '', draft = '', originalText = '', sending = '', started = 0, offline = false;
+    let levels: number[] = [];
     let recording = false, flushing = false, timeout = 0, shared = false, shortcut = '';
     let receiving = !!labels.receiving;
     const voice = get<HTMLButtonElement>('#voice');
@@ -46,31 +51,94 @@ export function installCollaboration() {
     voice.onclick = () => {
       if (!recording) action('voice', { target: shared ? 'chat' : 'panel' });
     };
+    const layout = () => {
+      input.removeAttribute('data-wrap');
+      if (input.scrollHeight > input.clientHeight + 1) input.toggleAttribute('data-wrap', true);
+    };
+    const controls = () => {
+      mic.disabled = !!draft || !!sending || flushing;
+      input.readOnly = recording || !!sending;
+      send.disabled = recording || !!sending || !input.value.trim();
+      cancel.hidden = (!recording && !draft) || !!sending || form.hidden;
+      cancel.textContent = recording ? labels.cancelVoice : labels.undoVoice;
+      voice.disabled = recording;
+      document.body.toggleAttribute('data-recording', recording);
+      meter.hidden = !recording;
+      layout();
+    };
     const reset = () => {
       if (shortcut) action('voiceClosed', { press: shortcut });
       recording = flushing = false;
-      shortcut = '';
-      voice.disabled = false;
+      shortcut = take = '';
       window.clearTimeout(timeout);
       mic.textContent = labels.mic;
       mic.setAttribute('aria-pressed', 'false');
-      input.disabled = mic.disabled = send.disabled = false;
-      stream?.getTracks().forEach(t => t.stop());
-      stream = null;
-      if (node) node.port.onmessage = null;
-      node = null;
-      void ctx?.close().catch(() => {});
-      ctx = null;
+      controls();
     };
-    const abort = () => { if (recording) action('discard'); reset(); };
-    const finish = () => {
+    const abort = () => {
+      if (take) {
+        action('draft_discard', { draft_id: take });
+        input.value = originalText;
+      }
+      reset();
+    };
+    const undo = () => {
+      if (sending) return;
+      if (draft) {
+        action('draft_discard', { draft_id: draft });
+        draft = '';
+        input.value = originalText;
+      }
+      abort();
+      status(standby());
+    };
+    cancel.onclick = undo;
+    const release = () => {
       if (!recording || flushing) return;
+      if (!started) { abort(); status(labels.short_audio); return; }
       flushing = true;
-      mic.disabled = true;
+      controls();
+      status(labels.processing);
+      action('draft_finish', { draft_id: take });
       window.clearTimeout(timeout);
-      node?.port.postMessage('flush');
-      timeout = window.setTimeout(abort, 1000);
+      timeout = window.setTimeout(() => { abort(); status(labels.asrError); }, 15000);
     };
+    ipcRenderer.on(PANEL_DRAFT, (_event, e: DraftEvent) => {
+      if (!recording || !take || e.id !== take || offline) return;
+      if (e.kind === 'error') { abort(); status(labels[e.reason] ?? labels.asrError); return; }
+      if (e.kind === 'listening') {
+        started = performance.now();
+        status(labels.listening);
+        mic.textContent = labels.finish;
+        mic.setAttribute('aria-pressed', 'true');
+        window.clearTimeout(timeout);
+        timeout = window.setTimeout(release, 60000);
+      } else if (e.kind === 'level') {
+        levels.push(e.level);
+        if (levels.length > bars.length) levels.shift();
+        bars.forEach((bar, i) => {
+          const v = levels[i - bars.length + levels.length] ?? 0;
+          bar.style.height = Math.round(2 + v * 20) + 'px';
+          bar.style.opacity = String(.35 + .65 * v);
+        });
+        const seconds = Math.floor((performance.now() - started) / 1000);
+        clock.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+      } else {
+        const text = originalText + e.text;
+        if (text.length > input.maxLength) { abort(); status(labels.longDraft); return; }
+        input.value = text;
+        layout();
+        input.scrollTop = input.scrollHeight;
+        if (e.kind === 'partial') {
+          if (!flushing) status(labels.partial);
+        } else {
+          draft = take;
+          action('draft_ready', { draft_id: draft });
+          reset();
+          status(labels.editDraft);
+        }
+      }
+    });
     const review = get('#review'), summary = get('#summary');
     const manual = get('#manual'), original = get<HTMLTextAreaElement>('#original');
     const dismiss = get<HTMLButtonElement>('#dismiss'), copy = get<HTMLButtonElement>('#copy');
@@ -134,6 +202,39 @@ export function installCollaboration() {
     approve.onclick = () => decide('confirm');
     decline.onclick = () => decide('decline');
     notify = (code, request, id) => {
+      if (code === 'standby') {
+        offline = true;
+        sending = draft = originalText = '';
+        reset();
+        input.value = '';
+        clearOriginal();
+        hideReview();
+        setActive();
+        form.hidden = voice.hidden = true;
+        end.textContent = labels.dismiss;
+        get('b').toggleAttribute('data-wait', true);
+        get('b').title = labels.notSharing;
+        standbyRow.hidden = false;
+        get('#standby span').textContent = labels.standbyHint;
+        restart.disabled = false;
+        restart.textContent = labels.restart;
+        status(labels.notSharing);
+        return;
+      }
+      if (offline) return;
+      if (code === 'sendFailed' && id === sending) {
+        sending = '';
+        controls();
+        return;
+      }
+      if (code === 'accepted') {
+        if (id && id === sending) {
+          sending = draft = originalText = input.value = '';
+          if (state.textContent === labels.sending) status(labels.sent);
+          controls();
+        }
+        return;
+      }
       if (code === 'showShortcut' || code === 'hideShortcut') {
         voice.hidden = code === 'hideShortcut';
         if (voice.hidden) notify('toChat');
@@ -153,7 +254,7 @@ export function installCollaboration() {
       }
       if (code === 'voiceBegin') {
         if (!id) return;
-        if (shared && !recording && !reviewToken && manual.hidden) {
+        if (shared && !recording && !sending && !draft && !reviewToken && manual.hidden) {
           shortcut = id;
           void start();
         } else action('voiceClosed', { press: id });
@@ -192,10 +293,24 @@ export function installCollaboration() {
       if (!recording) status(code === 'ready' ? standby()
         : code === 'acting' && request?.label ? request.label : labels[code] ?? labels.failed);
       if (code === 'review') validate();
+      controls();
     };
     reset();
     notify('ready');
+    restart.onclick = () => {
+      restart.disabled = true;
+      status(labels.connecting);
+      action('restart');
+    };
     end.onclick = () => { reset(); action('end'); };
+    input.oninput = () => {
+      if (draft && !input.value) {
+        action('draft_discard', { draft_id: draft });
+        draft = originalText = '';
+        status(standby());
+      }
+      controls();
+    };
     input.onkeydown = e => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
@@ -204,63 +319,36 @@ export function installCollaboration() {
     };
     form.onsubmit = event => {
       event.preventDefault();
-      if (recording || reviewToken || !input.value.trim()) return;
+      if (offline || sending || recording || reviewToken || !manual.hidden || !input.value.trim()) return;
       setActive();
-      status(labels.sent);
-      action('text', { text: input.value.trim(), request_id: crypto.randomUUID() });
-      input.value = '';
+      status(labels.sending);
+      sending = crypto.randomUUID();
+      controls();
+      action('text', { text: input.value.trim(), request_id: sending, ...(draft && { draft_id: draft }) });
     };
     document.onkeydown = e => {
       if (e.key !== 'Escape' || e.isComposing) return;
       if (!manual.hidden) dismiss.click();
       else if (reviewToken) decide('decline');
-      else if (recording) { abort(); notify('ready'); }
+      else if (recording || draft) undo();
       else action('end');
     };
-    const start = async () => {
-      if (reviewToken || !manual.hidden || recording) return;
-      voice.disabled = true;
-      // User intent revokes the previous reply before audio setup or a permission dialog can delay it.
+    const start = () => {
+      if (offline || draft || sending || reviewToken || !manual.hidden || recording) return;
       setActive();
+      take = crypto.randomUUID();
       recording = true;
-      action('begin');
-      send.disabled = input.disabled = true;
-      let opened: AudioContext | null = null;
-      try {
-        const ac = opened = ctx = new AudioContext({ sampleRate: 24000 });
-        await ac.resume();
-        await ac.audioWorklet.addModule('/pcm.js');
-        if (ctx !== ac) return;
-        const audio = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true }, video: false });
-        if (ctx !== ac) { audio.getTracks().forEach(t => t.stop()); return; }
-        stream = audio;
-        node = new AudioWorkletNode(ac, 'live-pcm');
-        node.port.onmessage = ({ data }: MessageEvent<Int16Array | null>) => {
-          if (!recording || ctx !== ac) return;
-          if (data === null) {
-            status(labels.sent);
-            action('commit', { request_id: crypto.randomUUID() });
-            reset();
-            return;
-          }
-          action('pcm', { pcm: btoa(String.fromCharCode(...new Uint8Array(data.buffer))) });
-        };
-        ac.createMediaStreamSource(audio).connect(node);
-        node.connect(ac.destination);
-        audio.getTracks()[0].onended = () => { if (ctx === ac) abort(); };
-        mic.textContent = labels.finish;
-        mic.setAttribute('aria-pressed', 'true');
-        status(labels.listening);
-        timeout = window.setTimeout(() => { abort(); notify('ready'); }, 60000);
-      } catch {
-        if (ctx === opened) { abort(); status(labels.micError); }
-      }
+      originalText = input.value;
+      started = 0;
+      levels = [];
+      clock.textContent = '00:00';
+      bars.forEach(bar => bar.removeAttribute('style'));
+      controls();
+      status(labels.preparing);
+      action('draft_begin', { draft_id: take });
+      timeout = window.setTimeout(() => { abort(); status(labels.asrError); }, 15000);
     };
     let held: { id: number; started: number; finish: boolean } | null = null;
-    const release = () => {
-      if (node) finish();
-      else { abort(); status(standby()); }
-    };
     mic.onpointerdown = e => {
       if (e.button !== 0 || held || flushing || shortcut) return;
       e.preventDefault();

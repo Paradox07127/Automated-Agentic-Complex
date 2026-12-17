@@ -46,6 +46,7 @@ class _Live:
         self.scope, self.fps, self.video = scope, fps, video
         self.audio_mode = self.voice_target = self.voice_egress = None
         self.voice_anchor = None
+        self.draft_id = None
         self.audio_bytes = 0
         self.session, self.reactor = session, reactor
         self.session_id = secrets.token_hex(12)
@@ -314,7 +315,7 @@ class LiveSessions:
             # Opening a browser intentionally replaces the shared window. Keep only its readback;
             # no desktop lease or pending review can survive a window change.
             landing = live.turn and (live.turn.landing or live.turn.issued) and not error and not live.turn.review_id
-            interrupted = (live.turn is not None and not landing) or live.audio_mode is not None
+            interrupted = (live.turn is not None and not landing) or live.audio_mode is not None or live.draft_id is not None
             live.audio_mode = live.voice_target = live.voice_egress = None
             live.voice_anchor = None
             if interrupted:
@@ -381,7 +382,7 @@ class LiveSessions:
 
         def eligible(live):
             return (live is not None and self.enabled() and not self._paused() and live.last is not None
-                    and not live.turn and not live.notice and not live.audio_mode
+                    and not live.turn and not live.notice and not live.audio_mode and not live.draft_id
                     and (not writing or plugins.on("computer_use")))
 
         with self._lock:
@@ -426,6 +427,11 @@ class LiveSessions:
     def _dismissed(self, live, key):
         with self._lock:
             if live is self._live:
+                # Closing an earlier note doesn't submit or revoke a local draft. No provider
+                # response is running while the panel holds its text for review.
+                if live.draft_id:
+                    live.session.dismissed(key)
+                    return
                 self._interrupt(live, keep_notes=True)
                 live.session.dismissed(key)
                 self._notice(live, "ready")
@@ -491,7 +497,7 @@ class LiveSessions:
                 return 200, {"ok": True}
             if phase == "begin" and mode == "act" and not plugins.on("computer_use"):
                 return 409, {"error": "computer_use_off"}
-            if phase in ("text", "begin") and self._voice() is not None:
+            if phase in ("text", "begin", "draft_begin") and self._voice() is not None:
                 self._wake_voice()
             if phase in ("confirm", "decline"):
                 if live.notice and "transfer" in live.notice:
@@ -528,6 +534,18 @@ class LiveSessions:
                     live.requests.add(request)
                 return 200, {"ok": True}
 
+            # A local dictation carries no audio or partial text. Preserve the same edit anchor
+            # as spoken input until the user submits the edited line or abandons it.
+            draft = data.get("draft_id")
+            if draft and phase != "draft_begin" and draft != live.draft_id:
+                return 409, {"error": "stale_draft"}
+            if phase in ("draft_ready", "draft_discard"):
+                if live.audio_mode == "draft":
+                    live.audio_mode = None
+                    live.reactor.rest()
+                if phase == "draft_discard":
+                    live.voice_anchor = live.draft_id = None
+                return accepted()
             if phase == "text":
                 if live.audio_mode:
                     return 409, {"error": "recording"}
@@ -535,16 +553,18 @@ class LiveSessions:
                 stop = parse_command(text, names=()) == {"action": "stop"}
                 if not stop:
                     was_acting = live.turn and live.turn.mode == "act"
+                    anchor = live.voice_anchor if draft else None
                     self._interrupt(live)
                     if takes_over(text):
                         self._acknowledge(live, live.receipts if was_acting else live.takeover)
                         return accepted()
                     live.takeover = []
                     goal = egress.user_text(text) if egress else text
-                    self._request(live, goal, mode)
+                    live.voice_anchor = anchor
+                    self._request(live, goal, mode, spoken=bool(draft))
                     return accepted()
             elif phase != "end":
-                if phase == "begin":
+                if phase in ("begin", "draft_begin"):
                     if live.audio_mode:
                         return 409, {"error": "recording"}
                     was_acting = live.turn and live.turn.mode == "act"
@@ -553,7 +573,8 @@ class LiveSessions:
                         live.takeover = live.receipts
                     if mode not in ("act", "auto"):
                         live.takeover = []
-                    live.audio_mode, live.audio_bytes = mode, 0
+                    live.draft_id = draft
+                    live.audio_mode, live.audio_bytes = "draft" if draft else mode, 0
                     live.voice_target = live.last[1] if live.last else None
                     live.voice_egress = egress
                     frame = live.frames.get(live.last[0]) if live.last else None
@@ -561,6 +582,8 @@ class LiveSessions:
                     if mode in ("act", "auto") and frame and frame["pid"] and plugins.on("computer_use"):
                         threading.Thread(target=self._pin_edit, args=(live, live.revision, frame),
                                          name="live-voice-target", daemon=True).start()
+                    if draft:
+                        return accepted()
                 elif mode != live.audio_mode:
                     return 409, {"error": "no_recording"}
                 if phase == "pcm":
@@ -598,7 +621,7 @@ class LiveSessions:
     def _pin_edit(self, live, revision, frame):
         # Read once during speech. Neither this snapshot nor its selection goes to the model.
         def current():
-            return live is self._live and live.revision == revision and live.audio_mode in ("act", "auto") and \
+            return live is self._live and live.revision == revision and live.audio_mode in ("act", "auto", "draft") and \
                 self.enabled() and plugins.on("computer_use") and not self._paused()
 
         if not current():
@@ -616,7 +639,9 @@ class LiveSessions:
             desktop.close()
 
     def _interrupt(self, live, *, keep_notes=True, reason="revoked"):
-        live.voice_anchor = None
+        if live.audio_mode == "draft":
+            live.audio_mode = None
+        live.voice_anchor = live.draft_id = None
         live.notice = None
         live.cancel_turn(reason)
         live.reactor.close(True, keep_notes=keep_notes)
@@ -856,7 +881,7 @@ class LiveSessions:
             self._last_usage = {"model": live.model, **live.timings.usage()}
             live.pixels = live.last = live.browser = live.notice = live.voice_anchor = live.voice_egress = live.moving = None
             live.frames.clear()
-            live.audio_mode = live.voice_target = None
+            live.audio_mode = live.voice_target = live.draft_id = None
             live.done.set()
             live.cancel_turn(reason)
             self._frames.notify_all()

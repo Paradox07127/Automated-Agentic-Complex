@@ -115,6 +115,15 @@ def _input(body):
         return body if body["mode"] == "act" and set(body) == keys | {"token"} and isinstance(body["token"], str) else None
     if body.get("phase") in ("confirm", "decline", "interrupt", "practice", "dismiss"):
         return body if set(body) == keys | {"token"} and isinstance(body["token"], str) else None
+    if "draft_id" in body:
+        draft = body["draft_id"]
+        if body["mode"] != "auto" or not isinstance(draft, str) or not 1 <= len(draft) <= 64:
+            return None
+        keys.add("draft_id")
+        if body.get("phase") in ("draft_begin", "draft_ready", "draft_discard"):
+            return body if set(body) == keys else None
+        if body.get("phase") != "text" or "request_id" not in body:
+            return None
     if "request_id" in body:
         if not isinstance(body["request_id"], str) or not 1 <= len(body["request_id"]) <= 64:
             return None

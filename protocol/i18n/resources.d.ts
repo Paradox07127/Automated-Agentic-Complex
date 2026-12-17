@@ -268,17 +268,17 @@ export interface Resources {
       "decline": "取消",
       "interrupt": "停止操作",
       "interrupted": "已暂停，你可以继续提问",
-      "micHint": "按住说话或点击开始",
+      "micHint": "按住说话或点一下开始，转成文字后再发送",
       "all": "协作 │ 全部屏幕",
       "window": "协作 │ 前台窗口",
-      "ready": "正在共享 │ 协作栏录音单独计费",
+      "ready": "共享中 │ 画面和请求按量计费",
       "prompt": "说出问题、需要的指引或想让我做的事",
       "send": "发送",
       "mic": "说话",
-      "finish": "说完发送",
+      "finish": "说完了",
       "stop": "结束共享",
-      "listening": "正在录音，按 Esc 放弃",
-      "micError": "请检查麦克风权限",
+      "listening": "正在听写",
+      "micError": "请检查麦克风和语音识别权限",
       "sent": "请求已发送",
       "no_live_window": "请先切到要操作的窗口",
       "capture_failed": "请检查录屏权限并重新开始",
@@ -304,9 +304,26 @@ export interface Resources {
       "shortcutLive": "快捷语音 │ 协作",
       "shortcutChat": "快捷语音 │ 聊天",
       "routeChat": "将语音快捷键和角色旁的说话按钮切回普通聊天",
-      "routeLive": "点击将语音快捷键和角色旁的说话按钮切到本次协作，API 单独计费",
-      "sharedReady": "正在共享 │ 协作语音单独计费",
-      "waiting": "等待可共享的画面"
+      "routeLive": "快捷键和角色旁的语音先在本机转成文字，确认后发给协作",
+      "sharedReady": "共享中 │ 快捷语音先转文字",
+      "waiting": "等待可共享的画面",
+      "retryMic": "已授权，请再点一次说话",
+      "asrError": "本机识别不可用，请重试或打字",
+      "modelMissing": "请先下载语音识别模型",
+      "micBusy": "麦克风正在使用中",
+      "longDraft": "文字过长，请分段说",
+      "preparing": "正在准备麦克风…",
+      "partial": "实时转写中",
+      "processing": "整理文字中…",
+      "cancelVoice": "放弃",
+      "undoVoice": "撤销听写",
+      "editDraft": "请核对文字，编辑后可发送",
+      "stale_draft": "目标已变，请撤销听写后重试",
+      "notSharing": "未共享",
+      "standbyHint": "共享已自动结束。重新开始前请确认范围和费用。",
+      "restart": "重新共享",
+      "sending": "正在发送…",
+      "connecting": "正在检查权限…"
     },
     "shared": {
       "noLink": "角色渲染进程未连接（配置异常）",
@@ -649,6 +666,7 @@ export interface Resources {
       "actOff": "电脑操作没有打开，不能替你操作：请在「功能」中打开「电脑操作」"
     },
     "liveEntry": {
+      "developer": "重新共享前，请在设置里开启开发者模式。",
       "window": "共享当前前台窗口？",
       "desktop": "共享所有屏幕？",
       "cost": "共享范围内允许读取的画面会持续发给你选择的实时模型。前台窗口模式会跟随切换。画面和协作请求按 API 用量单独计费。可随时在角色轮盘或协作栏结束。",
@@ -7282,7 +7300,7 @@ export interface Resources {
       },
       "screen_live": {
         "desc": "主动发起协作，用语音或文字请角色讲解、引导或操作。",
-        "tip": "选择的画面和请求会发送给 OpenAI，按用量计费。按住或点击「说话」时会发送麦克风音频，语音代操作另计转写费用。画面文字不会自动打码。代操作还需开启电脑操作。"
+        "tip": "所选画面和发送的文字会交给 OpenAI，按用量计费。语音在本机转写，确认后只发送文字。画面文字不会自动打码。代操作还需开启电脑操作。"
       },
       "motion_capture": {
         "desc": "从视频里提取身体、手指和表情动作，套用到当前角色上。",
@@ -7369,7 +7387,7 @@ export interface Resources {
         "local": "只用本机"
       },
       "outbound": {
-        "collaboration": "共享画面、协作文字和主动录制的语音",
+        "collaboration": "共享画面和确认发送的文字",
         "kernel": "对话内容",
         "tts": "要说出的回复",
         "motion": "动作描述",
@@ -7398,7 +7416,7 @@ export interface Resources {
       "video": "视频",
       "videoError": "视频采集失败。检查录屏权限，或结束共享后改用逐帧图片。",
       "modelDesc": "使用所选的实时模型理解画面和请求。",
-      "modelTip": "Mini 费用较低。协作按实际用量单独计费，语音代操作还会产生转写费用。",
+      "modelTip": "Mini 费用较低。画面和发送的文字按实际用量单独计费。语音在本机转写。",
       "connection": "协作连接",
       "start": "开始协作",
       "stop": "结束协作",
@@ -8858,7 +8876,9 @@ export interface Resources {
       "label": "角色的按钮",
       "chatVoice": "说给聊天",
       "collabVoice": "说给协作",
-      "openPanel": "协作栏"
+      "openPanel": "协作栏",
+      "talkHoldDraft": "听写中…松开预览",
+      "talkTapDraft": "听写中…再点预览"
     },
     "camera": {
       "area": "镜头",

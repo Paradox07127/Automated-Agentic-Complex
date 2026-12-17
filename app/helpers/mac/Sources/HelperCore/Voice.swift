@@ -244,7 +244,7 @@ enum Mic {
         if transcribe, !SpeechTranscriber.isAvailable { return asrUnavailable("SpeechTranscriber is not available") }
         let inputs = synthetic ? [] : MicInputs.list()
         let got = waitFor(115, cancelled: request.cancelled) {
-            try await begin(recording, locale: asked, transcribe: transcribe, levels: levels, watch: watch,
+            try await begin(recording, locale: asked, transcribe: transcribe, preview: flag(params, "live_preview"), levels: levels, watch: watch,
                             input: MicInputs.choose(params["device"] as? String, from: inputs), inputs: inputs)
         }
         switch got {
@@ -284,7 +284,7 @@ enum Mic {
 
     /// Prepares the transcriber, whose assets only speech.fetch installs, and opens `input`, or the default one when the HAL
     /// refuses it.
-    private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool, levels: Bool, watch: SilenceWatch?,
+    private static func begin(_ recording: Recording, locale asked: String, transcribe: Bool, preview: Bool, levels: Bool, watch: SilenceWatch?,
                               input: MicInputs.Input?, inputs: [MicInputs.Input]) async throws -> (locale: String, sampleRate: Int, device: String?) {
         // A start that was cancelled or timed out meanwhile closes what this task opened, also when it then throws.
         defer { if !isCurrent(recording) { teardown(recording) } }
@@ -295,7 +295,9 @@ enum Mic {
                 throw Failure.localeUnsupported
             }
             locale = supported.identifier(.bcp47)
-            let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults],
+            // Faster hypotheses are only appropriate for editable dictation, never auto-sent chat.
+            let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [],
+                                                reportingOptions: preview ? [.volatileResults, .fastResults] : [.volatileResults],
                                                 attributeOptions: [])
             guard await AssetInventory.status(forModules: [transcriber]) == .installed else { throw Failure.modelMissing }
             guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {

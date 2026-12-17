@@ -929,7 +929,7 @@
     },
     "screen_live": {
       "desc": "Start a session to ask questions, get guidance or request actions.",
-      "tip": "OpenAI receives the selected views and requests, billed by usage. Holding or clicking Speak sends audio. Act for me also uses paid transcription. Text on screen is not automatically redacted. Actions require Computer Control."
+      "tip": "OpenAI bills for shared views and submitted text. Dictation stays on your device until you send the text. Screen text is not automatically redacted. Actions require Computer Control."
     },
     "motion_capture": {
       "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",
@@ -1016,7 +1016,7 @@
       "local": "This computer only"
     },
     "outbound": {
-      "collaboration": "Shared views, requests and recorded voice",
+      "collaboration": "Shared views and submitted text",
       "kernel": "Conversation",
       "tts": "Replies to be spoken",
       "motion": "Motion descriptions",

@@ -498,6 +498,23 @@ class DesktopStream(unittest.TestCase):
         self.assertNotIn("保存成功", self.done())
         self.assertFalse(self.dispatches)
 
+    def test_reviewed_dictation_rechecks_the_original_selection_before_pressing(self):
+        def changed(method, args, **kw):
+            result = self.call(method, args, **kw)
+            result.update(selected_text="same", selection_length=4, selection_start=2 if len(self.calls) == 1 else 20)
+            return result
+        self.client.call = changed
+        req = dict(mode="auto", session_id=self.session, draft_id="recording")
+        self.assertEqual(self.live.input(dict(req, phase="draft_begin"), None)[0], 200)
+        self.assertTrue(support.wait_for(lambda: len(self.calls) == 1))
+        self.assertFalse(self.dispatches)
+        self.assertEqual(self.live.input(dict(req, phase="draft_ready"), None)[0], 200)
+        self.revision = 2
+        self.assertEqual(self.live.input(dict(req, phase="text", text="点击审核", request_id="edited"), None)[0], 200)
+        self.emit("click", "审核")
+        self.assertIn("变了", self.done())
+        self.assertFalse(self.dispatches)
+
     def test_recording_looks_without_marking_a_click_and_releases_on_discard(self):
         seen = []
         self.guide.on_change(seen.append)

@@ -69,7 +69,7 @@ inline const std::vector<Op>& ops() {
         {"stream.start", Platforms::both, {{"pid", "int+"}, {"window_id", "int+"}}, {{"max_fps", "num"}, {"max_side", "int+"}, {"quality", "num"}, {"video", "bool"}}, {}},
         {"stream.stop", Platforms::both, {}, {}, {}},
         {"mic.devices", Platforms::both, {}, {}, {}},
-        {"mic.start", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {{"transcribe", "bool"}, {"level_events", "bool"}, {"device", "str+"}, {"end_silence_ms", "int+"}, {"no_speech_ms", "int+"}}, {}},
+        {"mic.start", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {{"transcribe", "bool"}, {"live_preview", "bool"}, {"level_events", "bool"}, {"device", "str+"}, {"end_silence_ms", "int+"}, {"no_speech_ms", "int+"}}, {}},
         {"mic.stop", Platforms::both, {{"session", "str+"}}, {{"discard", "bool"}}, {}},
         {"speech.model", Platforms::both, {{"locale", "str+"}}, {}, {}},
         {"speech.fetch", Platforms::both, {{"session", "str+"}, {"locale", "str+"}}, {}, {}},

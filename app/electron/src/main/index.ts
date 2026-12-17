@@ -189,7 +189,7 @@ const WEB_SRC = resolve(import.meta.dirname, '../../../web');
 
 /** 开发者模式 as the pages saved it, read from any page of ours (they share one localStorage). */
 async function savedDevMode(): Promise<boolean> {
-  const page = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL().startsWith(`${ORIGIN}/`));
+  const page = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.session === session.defaultSession && w.getURL().startsWith(`${ORIGIN}/`));
   const saved: unknown = page ? await page.executeJavaScript(`localStorage.getItem(${JSON.stringify(DEV_MODE_KEY)})`).catch((e: unknown) => {
     appendLog(supportDir, 'companion', `dev mode not read from the page: ${e instanceof Error ? e.message : String(e)}`);
     return null;
@@ -785,6 +785,7 @@ const helper = config && new HelperSupervisor({
     workspaceWatch?.event(e.event, e.data);
     axWatch?.event(e.event, e.data);
     pushToTalk?.event(e.event, e.data);
+    collaboration?.event(e.event, e.data);
     attention?.event(e.event, e.data);
     watchers?.event(e.event, e.data);
     recorders?.event(e.event, e.data);
@@ -928,6 +929,23 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
 }, () => !!pushToTalk?.canShare, helper ? () => focusClear(helper) : undefined, () => {
   const sample = placer?.anchorSample(), body = sample?.visual ?? sample?.body;
   return [...(body ? [body] : []), ...desktop?.visibleCards() ?? []].map(c3Dip(screen));
+}, {
+  dictation: helper && config && !noPushToTalk ? {
+    request: (op, data, signal) => helper.request(op, data, signal),
+    locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage),
+    device: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.mic_device as string,
+    missing: (locale, model) => pushToTalk?.offerModel(locale, model),
+  } : undefined,
+  restart: async (scope, options) => {
+    if (!await savedDevMode()) {
+      if (options.current()) {
+        collaboration?.show(null, false);
+        void dialog.showMessageBox({ type: 'info', message: i18n.t('appMain:liveEntry.developer') });
+      }
+      return;
+    }
+    await collaborate?.(scope, options);
+  },
 });
 
 function collaborationAreas(space: ReturnType<typeof c3Space>): KeepClearRect[] {
@@ -991,10 +1009,10 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
     return size.width === picture.width && size.height === picture.height ? image.toBitmap() : null;
   },
   allowText: () => allowsOCR(contextPolicy(readObject(configPath))),
-  panel: (id, desktop) => {
+  panel: (id, desktop, standby) => {
     collaborating = id !== null;
     syncAttentionDemand();
-    collaboration?.show(id, desktop);
+    collaboration?.show(id, desktop, standby && !hostLink?.hidden);
   },
   changed: status => {
     collaboration?.state(status);
@@ -1560,6 +1578,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   renderer?.setEnabled(!hidden);
   if (hidden) {
     annotations.clear();
+    collaboration?.hidden();
     cardTable?.hidden();
     frames?.stopMotion();
   }

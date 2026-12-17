@@ -8,7 +8,7 @@
     "video": "Video",
     "videoError": "Video capture failed. Check permissions or stop sharing and select Images.",
     "modelDesc": "Choose the realtime model for your screen and requests.",
-    "modelTip": "Mini costs less. Collaboration is billed separately. Voice commands in Act for me also incur transcription charges.",
+    "modelTip": "Mini costs less. Shared images and submitted text use separate API billing. Dictation runs on your device.",
     "connection": "Connection",
     "start": "Start sharing",
     "stop": "Stop sharing",

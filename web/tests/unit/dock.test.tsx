@@ -160,6 +160,7 @@ describe('her hover buttons', () => {
     await flush(async () => fireEvent.click(row(/^录音中/)));
     await d.state({ ...STATE, live: shared });
     await flush(async () => fireEvent.click(row(/^说给协作$/)));
+    expect(row(/^听写中.*预览/)).toBeTruthy();
     await d.state({ ...STATE, live: shared, dock: { ...STATE.dock!, talking: true } });
     await d.state({ ...STATE, live: shared });
     await flush(async () => fireEvent.click(row(/^协作栏$/)));

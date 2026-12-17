@@ -56,7 +56,7 @@ enum C12Ops {
         Op(name: "stream.start", platforms: .both, params: [("pid", "int+"), ("window_id", "int+")], optional: [("max_fps", "num"), ("max_side", "int+"), ("quality", "num"), ("video", "bool")], oneOf: []),
         Op(name: "stream.stop", platforms: .both, params: [], optional: [], oneOf: []),
         Op(name: "mic.devices", platforms: .both, params: [], optional: [], oneOf: []),
-        Op(name: "mic.start", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [("transcribe", "bool"), ("level_events", "bool"), ("device", "str+"), ("end_silence_ms", "int+"), ("no_speech_ms", "int+")], oneOf: []),
+        Op(name: "mic.start", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [("transcribe", "bool"), ("live_preview", "bool"), ("level_events", "bool"), ("device", "str+"), ("end_silence_ms", "int+"), ("no_speech_ms", "int+")], oneOf: []),
         Op(name: "mic.stop", platforms: .both, params: [("session", "str+")], optional: [("discard", "bool")], oneOf: []),
         Op(name: "speech.model", platforms: .both, params: [("locale", "str+")], optional: [], oneOf: []),
         Op(name: "speech.fetch", platforms: .both, params: [("session", "str+"), ("locale", "str+")], optional: [], oneOf: []),

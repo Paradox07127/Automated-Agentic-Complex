@@ -230,6 +230,37 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertEqual(self.request("POST", "/live/input", dict(phase="end", session_id=token, mode="ask"))[0], 200)
             self.assertFalse(self.server.live.state()["on"])
 
+    def test_local_dictation_sends_only_the_edited_draft_once_and_rejects_a_replaced_window(self):
+        support.enable_plugins(self, "screen_live")
+        self.provide("scripted")
+        self.server.avatar["visible"] = True
+        status, state = self.request("POST", "/live/start")
+        self.assertEqual(status, 200)
+        sid = state["session_id"]
+        session = self.opened[0]
+        def post(phase, draft="one", **kw):
+            return self.request("POST", "/live/input", dict(session_id=sid, phase=phase,
+                                                           mode="auto", draft_id=draft, **kw))[0]
+        self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=sid))[1]["taken"])
+        with patch.object(session, "audio") as audio:
+            self.assertEqual(post("draft_begin", pcm="AAAA"), 400)
+            self.assertEqual(post("draft_begin"), 200)
+            self.assertEqual(self.server.live.state()["phase"], "listening")
+            line = dict(text="这张图的单位是什么？", request_id="reviewed")
+            self.assertEqual(post("text", **line), 409)
+            self.assertEqual(post("draft_ready"), 200)
+            self.assertEqual(self.server.live.state()["phase"], "sharing")
+            self.assertFalse(session.texts)
+            self.assertEqual(post("draft_discard", "other"), 409)
+            self.assertEqual(post("text", **line), 200)
+            self.assertEqual(post("text", **line), 200)
+            self.assertEqual(post("draft_begin", "two"), 200)
+            self.assertEqual(post("draft_ready", "two"), 200)
+            self.assertTrue(self.request("POST", "/live/frame", frame_body(2, session_id=sid, window_id=10))[1]["taken"])
+            self.assertEqual(post("text", "two", text="打开计算器", request_id="late"), 409)
+            self.assertEqual(session.texts, [line["text"]])
+            audio.assert_not_called()
+
     def test_hiding_stops_the_stream_and_refuses_reopening_while_hidden(self):
         support.enable_plugins(self, "screen_live")
         self.provide("scripted")

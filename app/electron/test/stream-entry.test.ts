@@ -56,3 +56,25 @@ test('explicit scoped consent is the only start path, revoked grants or a concur
   await entry('window');
   assert.deepEqual(calls, ['desktop', ['/live/stop', undefined], 'window', ['/live/start', { scope: 'window', fps: 30, video: false }]]);
 });
+
+test('a timed-out panel must renew consent and cannot revive a closed session', async () => {
+  const calls: unknown[] = [];
+  let visible = true;
+  const entry = collaborationEntry({
+    client: { json: async (_, path, data) => {
+      if (path === '/live/key') return { status: 200, body: { has_key: true } };
+      calls.push(data);
+      return { status: 200, body: {} };
+    } },
+    enabled: () => true, paused: () => false, focus: () => true,
+    permissions: async () => ({ ok: true, result: { accessibility: 'granted', screenRecording: 'granted' } }),
+    confirm: async scope => { calls.push(scope); visible = calls.length > 1; return true; },
+    inform: issue => calls.push(issue),
+  });
+  const resume = { current: () => visible, fps: 60 as const, video: true };
+  await entry('desktop', resume);
+  assert.deepEqual(calls, ['desktop']);
+  visible = true;
+  await entry('desktop', resume);
+  assert.deepEqual(calls, ['desktop', 'desktop', { scope: 'desktop', fps: 60, video: true }]);
+});

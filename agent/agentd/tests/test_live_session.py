@@ -308,6 +308,18 @@ class LiveSessionTest(unittest.TestCase):
         self.frame(2, window_id=8)
         self.assertEqual(self.shown(), [])
 
+    def test_dismissing_a_note_during_dictation_does_not_leave_the_mic_stuck(self):
+        self.frame(1)
+        self.session.emit(Mark("memo", "note", dict(x=100, y=50, width=40, height=20), 1, text="复核"))
+        req = dict(session_id=self.live.state()["session_id"], mode="auto", draft_id="take")
+        self.assertEqual(self.live.input(dict(req, phase="draft_begin"), None)[0], 200)
+        self.guide.gone(self.shown()[0]["id"], "user")
+        self.assertEqual(self.session.dismissals, ["memo"])
+        self.assertEqual(self.live.input(dict(req, phase="draft_discard"), None)[0], 200)
+        self.assertEqual(self.live.state()["phase"], "sharing")
+        self.assertEqual(self.ask("新问题")[0], 200)
+        self.assertEqual(self.session.texts, ["新问题"])
+
     def test_source_sampled_frames_are_not_throttled_again_at_arrival(self):
         self.assertIsNone(self.frame(1))
         self.later(.94)

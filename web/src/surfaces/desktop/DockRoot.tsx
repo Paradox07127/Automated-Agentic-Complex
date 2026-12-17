@@ -22,12 +22,13 @@ export type Talk = 'hold' | 'tap' | null;
 
 /** The rows in order; 快速输入, 说话 and 给她看 need agentd, 给她看 also 屏幕识读, and say 已关闭 / 未接入 when they cannot. While she
  *  records only 说话 is left. */
-export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk): OptionStackItem[] {
+export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk, dictating = false): OptionStackItem[] {
   const p = readPresence(presence);
   const away = p.offline ? i18next.t('surfaces:agentd.offline') : undefined;
   const voice: OptionStackItem = {
     id: 'talk',
-    label: talk === 'hold' ? i18next.t('surfaces:dock.talkHold') : talk === 'tap' ? i18next.t('surfaces:dock.talkTap')
+    label: talk && dictating ? i18next.t(talk === 'hold' ? 'surfaces:dock.talkHoldDraft' : 'surfaces:dock.talkTapDraft')
+      : talk === 'hold' ? i18next.t('surfaces:dock.talkHold') : talk === 'tap' ? i18next.t('surfaces:dock.talkTap')
       : s?.live?.on ? i18next.t(s.live.voice ? 'surfaces:dock.collabVoice' : 'surfaces:dock.chatVoice') : i18next.t('surfaces:shared.voiceInput'),
     icon: 'mic',
     live: talk != null,
@@ -67,6 +68,7 @@ export function DockRoot() {
   const state = useDesktopState();
   const presence = usePresence();
   const [talk, setTalk] = useState<Talk>(null);
+  const toPanel = useRef(false);
   const press = useRef<{ at: number; pointer: boolean } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
@@ -83,6 +85,7 @@ export function DockRoot() {
     previous.current = recording;
   }, [recording]);
   const start = (mode: Talk) => {
+    toPanel.current = !!state?.live?.on && state.live.voice;
     setTalk(mode);
     act('talk', 'start');
   };
@@ -136,7 +139,7 @@ export function DockRoot() {
   const [up, setUp] = useState(open);
   if (open && !up) setUp(true);
   const quietUntil = state?.quietUntil != null && state.quietUntil > Date.now() ? state.quietUntil : null;
-  const items = dockItems(state, presence, talk);
+  const items = dockItems(state, presence, talk, toPanel.current);
   const note = quietUntil != null && !talk ? t('dock.quietUntil', { time: formatClock(quietUntil) }) : undefined;
   const split = dock?.side === 'split';
   const column = (rows: OptionStackItem[], side: 'left' | 'right', withNote: boolean) =>

@@ -97,7 +97,9 @@
     "label": "角色的按钮",
     "chatVoice": "说给聊天",
     "collabVoice": "说给协作",
-    "openPanel": "协作栏"
+    "openPanel": "协作栏",
+    "talkHoldDraft": "听写中…松开预览",
+    "talkTapDraft": "听写中…再点预览"
   },
   "camera": {
     "area": "镜头",

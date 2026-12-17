@@ -481,6 +481,22 @@ test('a fatal desktop track closes the panel and watcher without reviving on a l
   assert.equal(panels.at(-1), 'next');
 });
 
+test('timeout keeps only the entry while manual end and permission loss close the panel', async () => {
+  for (const reason of ['idle', 'expired', 'connection_failed', 'connection_lost', 'permission_denied', 'stopped']) {
+    const standby: boolean[] = [];
+    const { stream, h } = await streaming({ panel: (id, _, keep) => { if (!id) standby.push(!!keep); } });
+    h.live({ ...OFF, ended: reason });
+    h.live({ ...OFF, ended: reason });
+    stream.event('stream.frame', frame(640));
+    await settle(5);
+    assert.deepEqual(standby, [['idle', 'expired', 'connection_failed', 'connection_lost'].includes(reason)]);
+    assert.equal(stream.status().on, false);
+    assert.equal(h.frames.length, 0);
+    assert.deepEqual(h.inputs, []);
+    stream.stop();
+  }
+});
+
 test('a new panel receives its view status even when a different session had identical indicators', async () => {
   const changes: string[] = [];
   const state = { ...ON, receiving: true };
