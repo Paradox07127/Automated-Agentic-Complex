@@ -506,13 +506,33 @@ class DesktopStream(unittest.TestCase):
         self.client.call = changed
         req = dict(mode="auto", session_id=self.session, draft_id="recording")
         self.assertEqual(self.live.input(dict(req, phase="draft_begin"), None)[0], 200)
-        self.assertTrue(support.wait_for(lambda: len(self.calls) == 1))
+        self.assertTrue(support.wait_for(lambda: self.live._live.voice_anchor is not None))
         self.assertFalse(self.dispatches)
         self.assertEqual(self.live.input(dict(req, phase="draft_ready"), None)[0], 200)
         self.revision = 2
         self.assertEqual(self.live.input(dict(req, phase="text", text="点击审核", request_id="edited"), None)[0], 200)
         self.emit("click", "审核")
         self.assertIn("变了", self.done())
+        self.assertFalse(self.dispatches)
+
+    def test_dictation_finished_before_the_initial_selection_read_never_rebinds_to_a_later_target(self):
+        started, release = threading.Event(), threading.Event()
+        def delayed(method, args, **kw):
+            if not started.is_set():
+                started.set()
+                release.wait(5)
+            return self.call(method, args, **kw)
+        self.client.call = delayed
+        req = dict(mode="auto", session_id=self.session, draft_id="short")
+        self.addCleanup(release.set)
+        self.assertEqual(self.live.input(dict(req, phase="draft_begin"), None)[0], 200)
+        self.assertTrue(started.wait(5))
+        self.assertEqual(self.live.input(dict(req, phase="draft_ready"), None)[0], 200)
+        release.set()
+        self.revision = 2
+        self.assertEqual(self.live.input(dict(req, phase="text", text="点击审核", request_id="once"), None)[0], 200)
+        self.emit("click", "审核")
+        self.assertIn("没能确认操作目标", self.done())
         self.assertFalse(self.dispatches)
 
     def test_recording_looks_without_marking_a_click_and_releases_on_discard(self):
