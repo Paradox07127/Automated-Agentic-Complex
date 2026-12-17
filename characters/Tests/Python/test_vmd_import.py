@@ -191,7 +191,7 @@ class VmdImportTests(unittest.TestCase):
     def testFaceSlotsTakeOnlyTheirRulesControlClass(self):
         from agentic_complex_build.mmd import morph
         rules=json.loads((CHARACTERS/'agentic_complex_build/mmd/face-slots.json').read_text(encoding='utf-8'))['slots']
-        posed=sorted({r['pose'] for r in rules.values() if 'pose' in r})
+        posed=sorted({p for r in rules.values() for p in r.get('poses',[])})
         controls=lambda p:[f'eye_{p}_L_ctrl',f'brow_{p}_R_ctrl',f'mouth_{p}_ctrl']
         face=dict(controls=[dict(name=c,bones=['b']) for p in posed+['A'] for c in controls(p)],
                   poses=[dict(name=p,weights=[dict(control=c,weight=.5) for c in controls(p)]) for p in posed+['A']],
@@ -201,9 +201,9 @@ class VmdImportTests(unittest.TestCase):
         slots=morph.load_slots()
         for name,slot in slots.items():
             rule=rules[slot]
-            if 'pose' not in rule:continue
+            if 'poses' not in rule:continue
             with self.subTest(name=name):
-                self.assertEqual(mapping[name],[(c,.5*rule['weight']) for c in controls(rule['pose']) if c.startswith(rule['controls']+'_')])
+                self.assertEqual(mapping[name],[(c,.5*rule['weight']) for c in controls(rule['poses'][0]) if c.startswith(rule['controls']+'_')])
         self.assertEqual([c for c,_ in mapping['笑い']],['eye_data_facialmorph_emotion_happysquinta_L_ctrl'])
         self.assertEqual([c for c,_ in mapping['困る']],['brow_data_facialmorph_emotion_worrieda_R_ctrl'])
         self.assertEqual([c for c,_ in mapping['ω']],['mouth_data_facialmorph_pose_happy_w_01_ctrl'])
@@ -215,8 +215,37 @@ class VmdImportTests(unittest.TestCase):
                   lipsync_groups=[dict(label='normal',vowels={})])
         mapping=morph.resolve(face,dict(default='normal'),None,dict(zip(names,[1,1,.3,.3,.16])))
         self.assertEqual(sorted(mapping['まばたき']),[('eye_close_L_ctrl',1),('eye_close_R_ctrl',1),('eye_scale_d_L_ctrl',.3),('eye_scale_d_R_ctrl',.3)])
-        for name in ['ウィンク','ウィンク２']:self.assertEqual(sorted(mapping[name]),[('eye_close_L_ctrl',1),('eye_scale_d_L_ctrl',.3)])
-        for name in ['ウィンク右','ｳｨﾝｸ２右']:self.assertEqual(sorted(mapping[name]),[('eye_close_R_ctrl',1),('eye_scale_d_R_ctrl',.3)])
+        for name in ['ウィンク','ウィンク２']:self.assertEqual(sorted(mapping[morph.morph_key(name)]),[('eye_close_L_ctrl',1),('eye_scale_d_L_ctrl',.3)])
+        for name in ['ウィンク右','ｳｨﾝｸ２右']:self.assertEqual(sorted(mapping[morph.morph_key(name)]),[('eye_close_R_ctrl',1),('eye_scale_d_R_ctrl',.3)])
+    def testWidthVariantsOfAMorphNameShareItsSlot(self):
+        from agentic_complex_build.mmd import morph
+        face=dict(controls=[dict(name='eye_close_R_ctrl',bones=['b'])],poses=[],lipsync_groups=[dict(label='normal',vowels={})])
+        mapping=morph.resolve(face,dict(default='normal'),None,{'eye_close_R_ctrl':1})
+        for spelling in ['ウィンク２右','ウィンク2右','ｳｨﾝｸ２右','ｳｨﾝｸ2右']:
+            with self.subTest(spelling=spelling):
+                dense,mapped,unmapped=morph.bake([MorphKey(spelling,0,1.0)],0,1,mapping)
+                self.assertEqual((len(mapped),unmapped),(1,[]))
+                self.assertEqual(dense['eye_close_R_ctrl'].tolist(),[1.0])
+    def testADirectControlRuleDrivesThatControl(self):
+        from agentic_complex_build.mmd import morph
+        names=['brow_offset_u_L_ctrl','brow_offset_u_R_ctrl']
+        face=dict(controls=[dict(name=c,bones=['b']) for c in names],poses=[],lipsync_groups=[dict(label='normal',vowels={})])
+        mapping=morph.resolve(face,dict(default='normal'),None,None)
+        dense,mapped,_=morph.bake([MorphKey('右眉上',0,0.0),MorphKey('右眉上',2,1.0)],0,3,mapping)
+        self.assertEqual(len(mapped),1)
+        self.assertEqual({c:v.tolist() for c,v in dense.items()},{'brow_offset_u_R_ctrl':[0.0,0.5,1.0]})
+    def testOmegaAndFrownTakeTheNextPoseWhenTheFirstDrivesNoBones(self):
+        from agentic_complex_build.mmd import morph
+        squint=['brow_happysquint_a_L_ctrl','eye_happysquint_a_L_ctrl','mouth_happysquint_a_ctrl']
+        face=dict(controls=[dict(name=c,bones=['b']) for c in squint+['mouth_sad_s_ctrl']]+[dict(name='mouth_bizui_a_M_ctrl',bones=[])],
+                  poses=[dict(name='data_facialmorph_pose_happy_w_01',weights=[]),
+                         dict(name='data_facialmorph_emotion_happysquinta',weights=[dict(control=c,weight=1.0) for c in squint]),
+                         dict(name='data_facialmorph_pose_lipbase_sad',weights=[dict(control='mouth_bizui_a_M_ctrl',weight=1.0)]),
+                         dict(name='data_facialmorph_emotion_sads',weights=[dict(control='mouth_sad_s_ctrl',weight=1.0)])],
+                  lipsync_groups=[dict(label='normal',vowels={})])
+        mapping=morph.resolve(face,dict(default='normal'),None,None)
+        self.assertEqual(mapping.get('ω'),[('mouth_happysquint_a_ctrl',1.0)])
+        self.assertEqual(mapping.get('∧'),[('mouth_sad_s_ctrl',1.0)])
     def testCheckedMorphVmdAndAutoFpsAndToeEX(self):
         morph_only=self.root/'morph.vmd'
         write_vmd(Vmd(morphs=[MorphKey('あ',0,0.0),MorphKey('あ',30,1.0),MorphKey('まばたき',60,0.8)]),morph_only)

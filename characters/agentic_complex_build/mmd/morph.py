@@ -1,6 +1,7 @@
 """VMD morph tracks baked onto a package's original face controls as an endfield-original-named-facial-animation/v1 clip."""
 from importlib import resources
 import json
+import unicodedata
 import numpy as np
 
 from .io import FPS, name_key
@@ -8,10 +9,15 @@ from .io import FPS, name_key
 TOLERANCES = (0.002, 0.005, 0.01, 0.02)
 
 
+def morph_key(name):
+    """The name as VMD stores it (15 bytes) with width variants folded: NFKC (ｳｨﾝｸ２ and ウィンク2 match) and wave dashes as ~."""
+    return unicodedata.normalize('NFKC', name_key(name)).replace('〜', '~')
+
+
 def load_slots():
-    """{VMD-stored MMD morph name: slot} from morph-names.json."""
+    """{morph_key of an MMD morph name: slot} from morph-names.json."""
     doc = json.loads(resources.files(__package__).joinpath('morph-names.json').read_text(encoding='utf-8'))
-    return {name_key(name): slot for name, slot in doc['slots'].items()}
+    return {morph_key(name): slot for name, slot in doc['slots'].items()}
 
 
 def load_rules():
@@ -20,10 +26,10 @@ def load_rules():
 
 
 def resolve(face_controls, emotion_map, override, blink):
-    """{MMD name: [(control, weight)]}: the override's morphs first, then each slot's rule from face-slots.json: a vowel
-    through the default lipsync group's pose, a blink through blink ({control: value with the eyes closed}, None leaves
-    blinks unmapped) on its _L_/_R_ side, any other one through one class of the controls of a pose the package has;
-    only controls with bones."""
+    """{morph_key of an MMD name: [(control, weight)]}: the override's morphs first, then each slot's rule from
+    face-slots.json: a vowel through the default lipsync group's pose, a blink through blink ({control: value with the eyes
+    closed}, None leaves blinks unmapped) on its _L_/_R_ side, direct through its {control: weight}, any other one through
+    one class of the controls of the first of its poses that drives a control of that class; only controls with bones."""
     usable = {c['name'] for c in face_controls['controls'] if c['bones']}
     poses = {p['name']: p['weights'] for p in face_controls['poses']}
     mapping = {}
@@ -32,7 +38,7 @@ def resolve(face_controls, emotion_map, override, blink):
         for row in rows:
             weight = row.get('weight', 1)
             pairs += [(w['control'], w['weight'] * weight) for w in poses[row['pose']]] if 'pose' in row else [(row['control'], weight)]
-        mapping[name_key(name)] = pairs
+        mapping[morph_key(name)] = pairs
     vowels = {g['label']: g['vowels'] for g in face_controls['lipsync_groups']}[emotion_map['default']]
     rules = load_rules()
     sides = dict(both=('_L_', '_R_'), left=('_L_',), right=('_R_',))
@@ -46,9 +52,15 @@ def resolve(face_controls, emotion_map, override, blink):
         elif 'blink' in rule:
             if blink is not None:
                 mapping[name] = [(c, v) for c, v in blink.items() if any(s in c for s in sides[rule['blink']])]
-        elif rule['pose'] in poses:
-            mapping[name] = [(w['control'], w['weight'] * rule['weight']) for w in poses[rule['pose']]
-                             if w['control'].startswith(rule['controls'] + '_')]
+        elif 'direct' in rule:
+            mapping[name] = list(rule['direct'].items())
+        else:
+            for pose in rule['poses']:
+                pairs = [(w['control'], w['weight'] * rule['weight']) for w in poses.get(pose, [])
+                         if w['control'].startswith(rule['controls'] + '_') and w['control'] in usable]
+                if pairs:
+                    mapping[name] = pairs
+                    break
     mapping = {name: [(c, w) for c, w in pairs if c in usable] for name, pairs in mapping.items()}
     return {name: pairs for name, pairs in mapping.items() if pairs}
 
@@ -86,7 +98,7 @@ def bake(morph_keys, first, count, mapping, frame_times=None):
     """(dense {control: (count,) values in [0, 1]}, mapped names, unmapped names) for source frames first..first+count-1."""
     by = {}
     for key in morph_keys:
-        by.setdefault(name_key(key.name), {})[key.frame] = key.weight  # a repeated frame keeps the last key
+        by.setdefault(morph_key(key.name), {})[key.frame] = key.weight  # a repeated frame keeps the last key
     frames = np.arange(first, first + count, dtype=float) if frame_times is None else np.asarray(frame_times, float)
     dense = {}
     mapped = sorted(by.keys() & mapping.keys())

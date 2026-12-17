@@ -1,1 +1,16 @@
-{"schema":"endfield-mmd-morph-names/v2","slots":{"あ":"a","い":"i","う":"u","え":"e","お":"o","まばたき":"blink","ウィンク":"blink_l","ウィンク２":"blink_l","ｳｨﾝｸ":"blink_l","ｳｨﾝｸ２":"blink_l","ウィンク右":"blink_r","ウィンク２右":"blink_r","ｳｨﾝｸ右":"blink_r","ｳｨﾝｸ２右":"blink_r","右ウィンク":"blink_r","右ウィンク２":"blink_r","笑い":"happy","なごみ":"calm","じと目":"jito","びっくり":"surprised","瞳小":"small_pupils","はぅ":"squeeze","にこり":"smile","困る":"troubled","真面目":"serious","怒り":"angry","上":"brow_up","下":"brow_down","ワ":"mouth_wa","▲":"mouth_triangle","∧":"mouth_frown","ω":"mouth_omega","にやり":"mouth_smirk","ぺろっ":"mouth_tongue","大口":"mouth_wide"}}
+{"schema":"endfield-mmd-morph-names/v3","slots":{
+"あ":"a","あ２":"a","あ３":"a","ああ":"a","あー":"a","い":"i","い２":"i","いい":"i","いー":"i","口横広げ":"i","う":"u","うう":"u","うー":"u","え":"e","えー":"e","お":"o","お２":"o","おお":"o","おー":"o",
+"まばたき":"blink","まばたき２":"blink","閉じる":"blink",
+"ウィンク":"blink_l","ウィンク２":"blink_l","ウィンク１":"blink_l","ウィンク左":"blink_l","まば左":"blink_l",
+"ウィンク右":"blink_r","ウィンク２右":"blink_r","ウィンク右２":"blink_r","右ウィンク":"blink_r","右ウィンク２":"blink_r","まば右":"blink_r",
+"笑い":"happy","笑":"happy","笑い目":"happy","嬉し目":"happy","なごみ":"calm","－－":"calm","じと目":"jito","ジト目":"jito","じと目２":"jito",
+"びっくり":"surprised","驚く":"surprised","驚き":"surprised","見開き":"surprised","見開く":"surprised","瞳小":"small_pupils","はぅ":"squeeze",
+"キリッ":"eye_sharp","細目":"eye_narrow","糸目":"eye_slit","下瞼上げ":"lower_lid","下瞼↑":"lower_lid",
+"にこり":"smile","喜ぶ":"smile","困る":"troubled","困る２":"troubled","困り":"troubled","真面目":"serious","怒り":"angry","怒り２":"angry","怒る":"angry","怒り眉":"angry",
+"泣き眉":"brow_sad","疑い眉":"brow_doubt","怪訝":"brow_doubt","上":"brow_up","下":"brow_down",
+"左眉上":"brow_up_l","上左":"brow_up_l","右眉上":"brow_up_r","上右":"brow_up_r","左眉下":"brow_down_l","下L":"brow_down_l","右眉下":"brow_down_r","下R":"brow_down_r",
+"ワ":"mouth_wa","ワ大":"mouth_wa","わー":"mouth_wa","わーい":"mouth_wa","▲":"mouth_triangle","△":"mouth_triangle","△１":"mouth_triangle",
+"∧":"mouth_frown","Λ":"mouth_frown","へ":"mouth_frown","口角下げ":"mouth_frown","ω":"mouth_omega","ω□":"mouth_omega","ω口":"mouth_omega",
+"にっこり":"mouth_smile","にこ":"mouth_smile","ニコ":"mouth_smile","ニッ":"mouth_smile","にっ":"mouth_smile","ニカッ":"mouth_smile","口角上げ":"mouth_smile","口わらい":"mouth_smile","口わらい２":"mouth_smile",
+"にやり":"mouth_smirk","にやり２":"mouth_smirk","ニヤリ":"mouth_smirk","む":"mouth_pout","むっ":"mouth_pout","むす":"mouth_pout","ぺろっ":"mouth_tongue",
+"大口":"mouth_wide","叫び":"mouth_wide","ぽかーん":"mouth_wide","ぽかーん２":"mouth_wide"}}
