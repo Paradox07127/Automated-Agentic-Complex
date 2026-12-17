@@ -461,18 +461,20 @@ class ManagedRunnerSession:
                 option_id = handler(request)
             except Exception:
                 option_id = None
+            # (None, message): a deny agentd decided itself, with the reason the model reads.
+            option_id, message = option_id if isinstance(option_id, tuple) else (option_id, None)
             with self._state_lock:
                 current = self._active is active and not active["cancelled"] and generation == self._generation
             if not current or cancelled_now(active["cancel_signal"]) or not isinstance(option_id, str):
                 option_id = None
-            self._permission_result(proc, request_id, run_id, option_id)
+            self._permission_result(proc, request_id, run_id, option_id, message)
 
         threading.Thread(target=active["context"].copy().run, args=(work,), name="character-permission", daemon=True).start()
 
-    def _permission_result(self, proc, request_id, run_id, option_id):
+    def _permission_result(self, proc, request_id, run_id, option_id, message=None):
         try:
             self._write({"type": "permission_result", "run_id": run_id, "request_id": request_id,
-                         "option_id": option_id}, proc)
+                         "option_id": option_id, **({"message": message} if isinstance(message, str) else {})}, proc)
         except (HarnessError, ValueError, TypeError):
             pass
 

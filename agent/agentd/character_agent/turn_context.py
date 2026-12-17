@@ -370,6 +370,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     if scope_id:
         scope = controller.workspace.get_scope(scope_id)
         names = [f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']]
-        context += '\nSelected material (read it with your own file tools, without asking which): '
+        context += '\nSelected material (read it with your own file tools, without asking which; copy each path exactly ' \
+                   'as written here, do not retype it, and do not list its folder): '
         context += egress.observed(', '.join(names[:10])) + (f' ({len(names)} in all)' if len(names) > 10 else '')
     return system, before_input, history, unheard_text, context, knowledge, directives

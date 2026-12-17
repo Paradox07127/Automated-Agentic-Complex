@@ -321,3 +321,68 @@ class HarnessPermissionDangerTest(unittest.TestCase):
         self.assertEqual(egress.redactions['key'], 2)
         data = self.card('plain', request, EgressPolicy(redact=False))
         self.assertEqual((data['preview']['title'], data['preview']['raw_input']['command']), ('Bash: ' + command, command))
+
+
+class HarnessPermissionDropScopeTest(unittest.TestCase):
+    """A Claude Read of a file the user dropped on her needs no card; another file beside it is refused by name."""
+    def setUp(self):
+        from types import SimpleNamespace
+        from brain.egress import EgressPolicy
+        from character_agent.services.workspace import WorkspaceService
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = RunStore(Path(self.tmp.name) / 'runs.sqlite')
+        self.addCleanup(self.store.close)
+        self.workspace = WorkspaceService(Path(self.tmp.name) / 'state')
+        self.addCleanup(self.workspace.close)
+        self.downloads = Path(self.tmp.name) / 'Downloads'
+        self.downloads.mkdir()
+        self.dropped = self.downloads / 'HYTu01.txt'
+        self.dropped.write_text('hello')
+        (self.downloads / 'other.txt').write_text('private')
+        self.scope = self.workspace.create_scope(files=[str(self.dropped)])
+        self.rows, self.steps = [], []
+        self.service = InteractionService(self.store, emit=lambda e: self.rows.append(self.service.get(e['request_id'])),
+                                          wait_seconds=0)
+        self.addCleanup(self.service.close)
+        self.controller = SimpleNamespace(
+            store=self.store, interactions=self.service, semantic=SimpleNamespace(reply=lambda: None),
+            workspace=self.workspace, server=SimpleNamespace(
+                _turn_trace={'turn_id': 'run'}, _traced=lambda trace: True, egress=EgressPolicy(),
+                _step=lambda trace, kind, span, **kw: self.steps.append((kind, kw['attrs']))))
+        self.store.begin('run', 'c' * 32, 'aster', 1, self.scope['scope_id'])
+
+    def ask(self, request):
+        from types import MethodType
+        from character_agent.integration import CharacterAgentController
+        return MethodType(CharacterAgentController._harness_permission, self.controller)(
+            {'run_id': 'run', 'request_id': 'req', 'kind': None,
+             'options': [{'option_id': 'allow_once', 'kind': 'allow_once'},
+                         {'option_id': 'reject_once', 'kind': 'reject_once'}], **request}, 'claude', 'Claude Code')
+
+    def read(self, path):
+        return self.ask({'title': 'Read', 'locations': [str(path)], 'raw_input': {'file_path': str(path)}})
+
+    def test_a_read_of_the_dropped_file_is_allowed_without_a_card(self):
+        self.assertEqual(self.read(self.dropped), 'allow_once')
+        self.assertEqual(self.rows, [])
+        self.assertEqual(self.steps, [('approval.decided', {'request_id': 'req', 'kernel': 'claude', 'tool': 'Read',
+                                                            'decision': 'allow', 'by': 'drop_scope'})])
+
+    def test_a_read_of_another_file_beside_it_is_refused_with_the_dropped_paths(self):
+        option_id, message = self.read(self.downloads / 'HYTUO1.txt')
+        self.assertIsNone(option_id)
+        self.assertEqual(message, 'Not a dropped file. The dropped files are: ' + str(self.dropped.resolve()))
+        self.assertEqual(self.rows, [])
+        self.assertEqual([(kind, attrs['decision'], attrs['by']) for kind, attrs in self.steps],
+                         [('approval.decided', 'deny', 'drop_scope')])
+
+    def test_a_read_of_the_dropped_file_after_its_scope_is_revoked_opens_a_card(self):
+        self.workspace.revoke_scope(self.scope['scope_id'])
+        self.assertIsNone(self.read(self.dropped))
+        self.assertEqual([row['state'] for row in self.rows if row][0], 'pending')
+
+    def test_a_command_in_a_run_with_a_drop_scope_opens_a_card(self):
+        self.assertIsNone(self.ask({'title': 'Bash: ls -la ' + str(self.downloads), 'locations': None,
+                                    'raw_input': {'command': 'ls -la ' + str(self.downloads)}}))
+        self.assertEqual([row['state'] for row in self.rows if row][0], 'pending')

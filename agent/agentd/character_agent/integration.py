@@ -34,7 +34,7 @@ from character_agent.harness import deepseek
 from character_agent.harness.discovery import DiscoveryService
 from character_agent.harness.registry import DISCOVERED, HARNESSES, acp_agent, harness, native_web, pi_catalog
 from character_agent.harness.transport import HarnessError
-from character_agent.services.workspace import WorkspaceService
+from character_agent.services.workspace import WorkspaceError, WorkspaceService
 from infra import paths, plugins
 from infra.localtime import local_time
 from infra.secrets import MemorySecrets
@@ -818,13 +818,37 @@ class CharacterAgentController:
 
     def _harness_permission(self, request, source, agent_name):
         """One harness permission request as an approval card; the allow_once option id once the user allows it.
-        source: claude, codex, pi or acp_agent."""
+        source: claude, codex, pi or acp_agent. A Claude Read in a run with a live drop scope takes no card: its
+        dropped files and folders are allowed, another file in a dropped file's directory is (None, the deny reason)."""
         run_id = request["run_id"]
         run = self.store.get(run_id)
         allow = next((o["option_id"] for o in request.get("options") or []
                       if isinstance(o, dict) and o.get("kind") == "allow_once"), None)
         if run is None or allow is None:
             return None
+        locations = request.get("locations")
+        if source == "claude" and request.get("title") == "Read" and run["scope_id"] and self.workspace is not None and \
+                isinstance(locations, list) and len(locations) == 1 and isinstance(locations[0], str) and \
+                os.path.isabs(locations[0]):
+            try:
+                scope = self.workspace.validate_scope(run["scope_id"])
+            except WorkspaceError:
+                scope = None
+            real = os.path.realpath(locations[0])
+            dropped = [os.path.realpath(f["path"]) for f in (scope or {}).get("files", [])]
+            answer = None
+            if real in dropped or any(Path(real).is_relative_to(os.path.realpath(r["path"])) for r in (scope or {}).get("roots", [])):
+                answer = {"decision": "allow", "by": "drop_scope"}
+            elif os.path.dirname(real) in {os.path.dirname(p) for p in dropped}:
+                # The model retypes a path it was given; naming the right one keeps it from listing the folder.
+                answer = {"decision": "deny", "by": "drop_scope"}
+            if answer:
+                trace = run_trace(self.server, run_id)
+                if trace:
+                    self.server._step(trace, "approval.decided", new_span_id(), attrs={
+                        "request_id": request.get("request_id"), "kernel": source, "tool": "Read", **answer})
+                return allow if answer["decision"] == "allow" else \
+                    (None, self.server.egress.observed("Not a dropped file. The dropped files are: " + ", ".join(dropped)))
         # The card is stored and shown: its command may carry a credential.
         preview = {"source": source, "agent": agent_name, "title": request.get("title"), "kind": request.get("kind"),
                    "locations": request.get("locations"),

@@ -405,7 +405,7 @@ class PermissionPreviewTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(preview["content"].startswith("中"))
         runner._accept({"type": "permission_result", "run_id": "run-1", "request_id": frame["request_id"],
                         "option_id": "allow_once"})
-        self.assertTrue(await task)
+        self.assertEqual(await task, (True, None))
         self.assertEqual(len(raw["content"]), 50000)
 
     async def test_a_long_command_keeps_the_card_title_short(self):
@@ -422,7 +422,24 @@ class PermissionPreviewTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(frame["title"].startswith("Bash: echo x"))
         runner._accept({"type": "permission_result", "run_id": "run-1", "request_id": frame["request_id"],
                         "option_id": "allow_once"})
-        self.assertTrue(await task)
+        self.assertEqual(await task, (True, None))
+
+    async def test_agentds_deny_reason_reaches_the_model_and_any_other_deny_keeps_the_fixed_text(self):
+        sys.path.insert(0, str(AGENTD))
+        from character_agent.harness.claude_runner import PERMISSION_TOOL, ClaudeRunner
+        runner = ClaudeRunner()
+        runner.native, runner.active = True, {"id": "run-1", "cancelled": False, "done": None}
+        frames = []
+        runner.emit = frames.append
+        reason = "Not a dropped file. The dropped files are: /Users/me/Downloads/HYTu01.jpeg"
+        for answer, expected in (({"message": reason}, reason), ({}, "The user did not allow this")):
+            task = asyncio.create_task(runner.mcp_call(PERMISSION_TOOL, {
+                "tool_name": "Read", "input": {"file_path": "/Users/me/Downloads/HYTUO1.jpeg"}}))
+            await asyncio.sleep(0)
+            runner._accept({"type": "permission_result", "run_id": "run-1", "request_id": frames[-1]["request_id"],
+                            "option_id": None, **answer})
+            result = await task
+            self.assertEqual(json.loads(result["content"][0]["text"]), {"behavior": "deny", "message": expected})
 
 
 class ContextTokensTest(unittest.IsolatedAsyncioTestCase):

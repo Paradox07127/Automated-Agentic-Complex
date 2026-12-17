@@ -272,8 +272,9 @@ class ClaudeRunner(Runner):
 
     async def mcp_call(self, name, args):
         if self.native and name == PERMISSION_TOOL and isinstance(args, dict):
-            allowed = not self.abandoned and await self.permission(args)
-            decision = {"behavior": "allow"} if allowed else {"behavior": "deny", "message": "The user did not allow this"}
+            allowed, reason = (False, None) if self.abandoned else await self.permission(args)
+            decision = {"behavior": "allow"} if allowed else \
+                {"behavior": "deny", "message": reason or "The user did not allow this"}
             return {"content": [{"type": "text", "text": json.dumps(decision)}]}
         if name not in self.allowed_names or not isinstance(args, dict):
             return {"isError": True, "content": [{"type": "text", "text": "unknown_tool"}]}
@@ -284,20 +285,22 @@ class ClaudeRunner(Runner):
         return mcp_result(await self.tool(name, args, ids.popleft() if ids else None))
 
     async def permission(self, args):
+        """(allowed, agentd's deny reason or None)."""
         run, tool, raw = self.active, args.get("tool_name"), args.get("input")
         if not run or run["cancelled"] or "done" not in run or not isinstance(tool, str):
-            return False
+            return False, None
         # The bridge's own tools carry their own product approvals.
         if tool.startswith(TOOL_PREFIX) and tool.removeprefix(TOOL_PREFIX) in self.allowed_names:
-            return True
+            return True, None
         path = raw.get("file_path") if isinstance(raw, dict) else None
         # The card shows title and locations, not raw_input.
         command = raw.get("command") if isinstance(raw, dict) else None
-        option_id = await self.ask_permission(run, {
+        option_id, reason = await self.permission_answer(run, {
             "title": (f"{tool}: {command}" if isinstance(command, str) else tool)[:500],  # the whole command is in raw_input
             "kind": None, "locations": [path] if isinstance(path, str) else None,
             "raw_input": preview_input(raw) if isinstance(raw, dict) else None, "options": PERMISSION_OPTIONS})
-        return option_id == "allow_once" and not run["cancelled"] and self.active is run
+        return option_id == "allow_once" and not run["cancelled"] and self.active is run, \
+            reason if isinstance(reason, str) else None
 
     def cli_message(self, message):
         kind = message.get("type")

@@ -223,6 +223,14 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertTrue(events[-1]["success"])
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
+    def test_a_handlers_deny_reason_is_returned_to_runner(self):
+        session = self.session(permission_handler=lambda request: (None, "Not a dropped file."))
+        events = list(session.stream("permission", system_prompt="persona", run_id="run-p"))
+        self.assertEqual(self.permission_reply(events), {"v": 1, "type": "permission_result", "run_id": "run-p",
+                                                         "request_id": "perm-1", "option_id": None,
+                                                         "message": "Not a dropped file."})
+
+    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_permission_handler_runs_in_the_turn_of_its_stream(self):
         from traces.trace_store import TURN_TRACE
         seen = []

@@ -216,7 +216,7 @@ KINDS = {
     "dispatch.failed": {"request_id": _str, "error": _str},
     "dispatch.finished": {"request_id": _str},
     "approval.opened": {"request_id": _str, "tool": _opt_str},
-    "approval.decided": {"request_id": _str, "tool": _opt_str, "decision": _str, "by": _enum("card", "native")},
+    "approval.decided": {"request_id": _str, "tool": _opt_str, "decision": _str, "by": _enum("card", "native", "drop_scope")},
     "approval.retired": {"request_id": _str, "tool": _opt_str, "reason": _str},
     "trace.dropped": {"count": _int, "since": valid_wall},
     "desktop.lease_opened": {"run_id": _str, "session_id": _str},

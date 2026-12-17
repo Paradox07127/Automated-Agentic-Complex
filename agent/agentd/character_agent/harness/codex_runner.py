@@ -109,7 +109,7 @@ class Runner:
         self.active = None
         self.run_task = None
         self.pending = {}
-        # request_id -> (run id, future of the option_id agentd answers).
+        # request_id -> (run id, future of the option_id and deny message agentd answers).
         self.permissions = {}
         self.allowed_names = set()
         self.shutdown = False
@@ -128,7 +128,7 @@ class Runner:
         if message.get("type") == "permission_result":
             match = self.permissions.get(message.get("request_id"))
             if match and match[0] == message.get("run_id") and not match[1].done():
-                match[1].set_result(message.get("option_id"))
+                match[1].set_result((message.get("option_id"), message.get("message")))
             return
         try:
             self.queue.put_nowait(message)
@@ -191,6 +191,10 @@ class Runner:
     async def ask_permission(self, run, card):
         """Emit a permission_request frame of run with card's title, kind, locations, raw_input and options; the
         option_id agentd answers, None on timeout or after release_permissions."""
+        return (await self.permission_answer(run, card))[0]
+
+    async def permission_answer(self, run, card):
+        """ask_permission's (option_id, message): message is agentd's reason for a deny it decided without a card."""
         request_id = secrets.token_hex(12)
         future = asyncio.get_running_loop().create_future()
         self.permissions[request_id] = (run["id"], future)
@@ -202,14 +206,14 @@ class Runner:
                 self.emit({**frame, "raw_input": {"truncated": True}})
             return await asyncio.wait_for(future, self.config.get("permission_timeout", POLICY.window("exact_call")))
         except asyncio.TimeoutError:
-            return None
+            return None, None
         finally:
             self.permissions.pop(request_id, None)
 
     def release_permissions(self, run_id):
         for pending_run, future in list(self.permissions.values()):
             if pending_run == run_id and not future.done():
-                future.set_result(None)
+                future.set_result((None, None))
 
     def cancel_active(self, run_id):
         """Marks run_id cancelled and ends its tool calls and permission cards; False when it is not the active run."""
