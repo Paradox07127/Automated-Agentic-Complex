@@ -49,7 +49,6 @@ function setup(over: Partial<ShellMenusOptions> = {}) {
     desktop: () => desktop, placer: () => null,
     restartChildren: () => calls.push('restartChildren'),
     openMain: (route) => calls.push(`openMain ${route}`), quit: () => calls.push('quit'),
-    log: (line) => calls.push(`log ${line}`),
     notice: (id, title) => calls.push(`notice ${id} ${title}`),
     setIcon: (icon) => icons.push(icon),
     ...over,

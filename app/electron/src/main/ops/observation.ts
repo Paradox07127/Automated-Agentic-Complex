@@ -85,17 +85,6 @@ export class ObservationControl {
     await this.load();
   }
 
-  /** `until` in epoch seconds, null to end quiet. agentd changes meeting and pause
-   *  with it, so `/state` is read again. */
-  async setQuiet(until: number | null): Promise<void> {
-    const reply = await this.ports.request('PUT', '/observation/quiet', { until });
-    if (reply.status < 200 || reply.status >= 300) throw new BridgeFailure('failed', `HTTP ${reply.status}`);
-    const o = record(parse(reply.body));
-    if (o === null) throw new BridgeFailure('failed', i18n.t('appMain:observation.notObject'));
-    this.keep({ quietUntil: parseWall(o.quiet_until) });
-    await this.load();
-  }
-
   /** Pauses observation for `minutes`, 0 resumes it, then reads `/state` again; resolves with the end agentd keeps. */
   async pause(minutes: number): Promise<number | null> {
     const reply = await this.ports.request('PUT', '/observation/paused', { minutes });

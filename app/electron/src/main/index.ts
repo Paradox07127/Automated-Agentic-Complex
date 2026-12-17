@@ -1611,7 +1611,6 @@ const menus = shellMenus({
     void renderer?.restart();
   },
   openMain: openMainAt, quit: () => app.quit(),
-  log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line),
   notice: (id, title) => desktop?.source.addFailure(id, title),
   setIcon: (icon: IconBitmap) => tray?.setImage(trayIcon(icon)),
 });

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { devModeOn, iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuState, processStatus, quietUntil } from '../src/common/menus.ts';
+import { devModeOn, iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuState, processStatus } from '../src/common/menus.ts';
 import { PLUGIN_IDS, type Plugins } from '../src/common/plugins.ts';
 import { appMenu, closeShortcut, pageShortcut } from '../src/main/menus/app.ts';
 import { makeOverlay } from '../src/main/platform/index.ts';
@@ -30,12 +30,10 @@ function ports(without: (keyof MenuPorts)[] = []) {
   const calls: string[] = [];
   const rec = (name: string) => (...args: unknown[]) => { calls.push(args.length ? `${name} ${args.map((a) => JSON.stringify(a)).join(' ')}` : name); };
   const all: MenuPorts = {
-    openMain: rec('openMain'), quit: rec('quit'), log: rec('log'),
+    openMain: rec('openMain'), quit: rec('quit'),
     openAnnouncement: rec('openAnnouncement'), markAllAnnouncementsRead: rec('markAllAnnouncementsRead'),
-    setQuiet: async (until) => { calls.push(`setQuiet ${until}`); },
     resetPosition: rec('resetPosition'), switchCharacter: rec('switchCharacter'),
     restartChildren: rec('restartChildren'), resetPanels: rec('resetPanels'),
-    now: () => Date.UTC(2026, 10, 20, 6, 0, 0),
   };
   for (const key of without) delete all[key];
   return { calls, ports: all };
@@ -111,7 +109,7 @@ test('menus: each tray item calls its port; a missing port greys its item', asyn
     'resetPanels', 'openMain "/settings"', 'openMain "/diag"', 'openMain "/diag?tab=turns"', 'restartChildren', 'quit',
     'openAnnouncement "a2"', 'markAllAnnouncementsRead', 'switchCharacter "birch"', 'openMain "/character"']);
 
-  const bare = trayMenu(SAMPLE, ports(['setQuiet', 'resetPosition', 'resetPanels', 'switchCharacter',
+  const bare = trayMenu(SAMPLE, ports(['resetPosition', 'resetPanels', 'switchCharacter',
     'restartChildren', 'openAnnouncement', 'markAllAnnouncementsRead']).ports);
   for (const label of ['重置角色位置', '重置桌面浮窗', '重启后台服务与角色']) {
     assert.equal(find(bare, label).enabled, false, label);
@@ -137,14 +135,6 @@ test('menus: 诊断 and 对话轮次 only in 开发者模式, 诊断 kept on a c
 test('menus: 开发者模式 follows the pages\' saved ef.devMode; unset, off in the packaged app and on in a repo launch', () => {
   assert.deepEqual([devModeOn('1', true), devModeOn('0', false), devModeOn(null, true), devModeOn(null, false)], [true, false, false, true]);
   assert.equal(MENU_STATE_DEFAULTS.devMode, false);
-});
-
-test('menus: 到明早 7:00 is the next local 07:00 strictly after now', () => {
-  const at = (h: number, m = 0) => new Date(2026, 10, 20, h, m, 0).getTime();
-  assert.equal(quietUntil('untilMorning', at(6, 59)), new Date(2026, 10, 20, 7).getTime() / 1000);
-  assert.equal(quietUntil('untilMorning', at(7)), new Date(2026, 10, 21, 7).getTime() / 1000);
-  assert.equal(quietUntil('untilMorning', at(23, 30)), new Date(2026, 10, 21, 7).getTime() / 1000);
-  assert.equal(quietUntil('halfHour', at(12)), at(12) / 1000 + 1800);
 });
 
 test('settings.onChange sends the setting ids of known config keys until cancelled', () => {

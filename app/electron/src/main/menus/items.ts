@@ -11,20 +11,14 @@ export interface MenuPorts {
   /** A main window hash route (`MENU_ROUTES`), the window brought up. */
   openMain(route: string): void;
   quit(): void;
-  /** companion.log. */
-  log(line: string): void;
   /** 最近消息: marks one read and selects its session when it has one. */
   openAnnouncement?(id: string): void;
   markAllAnnouncementsRead?(): void;
-  /** `PUT /observation/quiet`: `until` in epoch seconds, null to end it. */
-  setQuiet?(until: number | null): Promise<void>;
   resetPosition?(): void;
   switchCharacter?(id: string): void;
   restartChildren?(): void;
   /** 复位浮窗: the desktop panels back to their default offsets. */
   resetPanels?(): void;
-  /** Epoch milliseconds; tests drive it. */
-  now?(): number;
 }
 
 export const SEPARATOR: MenuItem = { type: 'separator' };

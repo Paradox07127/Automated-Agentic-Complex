@@ -37,21 +37,6 @@ export const MENU_ROUTES = {
   home: '/home', conversation: '/chat', diag: '/diag', turns: '/diag?tab=turns', character: '/character', settings: '/settings',
 } as const;
 
-export type QuietSpan = 'halfHour' | 'hour' | 'untilMorning';
-
-/** The end of a quiet span in epoch seconds; 到明早 is the next local 07:00 strictly after `now` (ms). */
-export function quietUntil(span: QuietSpan, now: number): number {
-  if (span === 'halfHour') return Math.floor(now / 1000) + 30 * 60;
-  if (span === 'hour') return Math.floor(now / 1000) + 60 * 60;
-  const morning = new Date(now);
-  morning.setHours(7, 0, 0, 0);
-  if (morning.getTime() <= now) {
-    morning.setDate(morning.getDate() + 1);
-    morning.setHours(7, 0, 0, 0);
-  }
-  return Math.floor(morning.getTime() / 1000);
-}
-
 // MARK: menu bar icon
 
 export type MenuBarLevel = 'running' | 'recovering' | 'failed';

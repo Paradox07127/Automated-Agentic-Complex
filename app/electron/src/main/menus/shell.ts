@@ -32,8 +32,6 @@ export interface ShellMenusOptions {
   restartChildren(): void;
   openMain(route: string): void;
   quit(): void;
-  /** companion.log. */
-  log(line: string): void;
   /** A notice card on the stack, under `id`. */
   notice(id: string, title: string): void;
   /** Puts the icon in the menu bar or the notification area. */
@@ -108,7 +106,7 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
   const ports = (): MenuPorts => {
     const desktop = o.desktop(), placer = o.placer(), recent = o.recent;
     return {
-      openMain: o.openMain, quit: o.quit, log: o.log,
+      openMain: o.openMain, quit: o.quit,
       openAnnouncement: recent ? (id) => openAnnouncement(recent, o.openMain, id) : undefined,
       markAllAnnouncementsRead: recent ? () => recent.markAllRead() : undefined,
       resetPosition: placer ? () => placer.resetPosition() : undefined,

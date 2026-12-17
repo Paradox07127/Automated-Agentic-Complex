@@ -65,23 +65,6 @@ test('load reads GET /state; a failed read leaves the state as it was', async ()
   assert.deepEqual(down.state, { pausedUntil: null, meeting: false, off: false, quietUntil: null });
 });
 
-test('setQuiet puts the end in epoch seconds or null, keeps agentd\'s quiet_until, then reads /state again', async () => {
-  const a = agentd({
-    'PUT /observation/quiet': { status: 200, body: { quiet_until: QUIET } },
-    'GET /state': { status: 200, body: { observation: { paused_until: PAUSED, meeting: true, off: false, quiet_until: QUIET } } },
-  });
-  const o = new ObservationControl({ request: a.request, now: () => 0 });
-  await o.setQuiet(1_800_000_000);
-  assert.deepEqual(a.calls, [['PUT', '/observation/quiet', { until: 1_800_000_000 }], ['GET', '/state', undefined]]);
-  assert.deepEqual(o.state, { pausedUntil: Date.parse(PAUSED), meeting: true, off: false, quietUntil: Date.parse(QUIET) });
-  const end = agentd({ 'PUT /observation/quiet': { status: 200, body: { quiet_until: null } }, 'GET /state': { status: 503, body: {} } });
-  const e = new ObservationControl({ request: end.request, now: () => 0 });
-  e.state.quietUntil = Date.parse(QUIET);
-  await e.setQuiet(null);
-  assert.deepEqual(end.calls[0], ['PUT', '/observation/quiet', { until: null }]);
-  assert.equal(e.state.quietUntil, null, 'the reply ends it even when /state cannot be read');
-});
-
 test('pause puts the minutes, keeps agentd\'s paused_until, then reads /state again; an error status fails it and reads nothing', async () => {
   const a = agentd({
     'PUT /observation/paused': { status: 200, body: { paused_until: PAUSED } },
@@ -222,16 +205,6 @@ test('a /state read that says observation is paused or in a meeting tells paused
       now: () => Date.parse(PAUSED) - 60_000, paused: () => { paused += 1; } });
     await o.load();
     assert.equal(paused, told, JSON.stringify(observation));
-  }
-});
-
-test('setQuiet fails on an error status or a reply that is not an object, and leaves the state', async () => {
-  for (const [reply, detail] of [[{ status: 409, body: { error: 'x' } }, 'HTTP 409'], [{ status: 200, body: '[1]' }, '后台的回包不是对象']] as const) {
-    const a = agentd({ 'PUT /observation/quiet': reply });
-    const o = new ObservationControl({ request: a.request, now: () => 0 });
-    await assert.rejects(o.setQuiet(1), (e: unknown) => e instanceof BridgeFailure && e.code === 'failed' && e.detail === detail);
-    assert.equal(o.state.quietUntil, null);
-    assert.equal(a.calls.length, 1, 'no /state read after a failure');
   }
 });
 
