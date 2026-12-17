@@ -156,6 +156,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/components/remove', templates: ['/components/remove'], class: 'write', surfaces: ['main'] },
   { method: 'POST', path: '/play/blackjack/start', templates: ['/play/blackjack/start'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', noBody: ['/play/blackjack/start'] },
   { method: 'POST', path: '/play/blackjack/act', templates: ['/play/blackjack/act'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game' },
+  { method: 'POST', path: '/play/blackjack/shop', templates: ['/play/blackjack/shop'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game' },
   { method: 'POST', path: '/play/blackjack/leave', templates: ['/play/blackjack/leave'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', noBody: ['/play/blackjack/leave'] },
   { method: 'POST', path: '/scene/station', templates: ['/scene/station'], class: 'write', surfaces: ['main'], plugin: 'scene_studio' },
   { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice' },

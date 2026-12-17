@@ -34,6 +34,18 @@ OPEN = {"open": "cardtable", "station": "cards", "stage": "band"}
 DEALS = ("playcard_deal_self", "playcard_deal_out")  # her package's deal rows
 
 
+def next_step(game):
+    """(path, body) of the user's next step: stand from 15, finish shopping, a choice's default."""
+    if game["phase"] == "shop" and game["pending"] is None:
+        return "/play/blackjack/shop", {"action": "finish"}
+    if game["pending"] is not None:
+        kind = game["pending"]["kind"]
+        return "/play/blackjack/shop", {"action": "pick", "choice": {"rewind": "keep", "peek": 0, "suit": "hearts"}.get(kind)}
+    action = "stand" if "stand" in game["legal_actions"] and game["sides"]["user"]["points"] >= 15 \
+        else game["legal_actions"][0]
+    return "/play/blackjack/act", {"action": action}
+
+
 class SeatTest(unittest.TestCase):
     def setUp(self):
         self.sent, self.traced, self.on, self.shown = [], [], True, True
@@ -140,9 +152,7 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual(({row["place"] for row in start[0]["cards"]}, start[0]["deal"]), ({"deck_her", "deck_user"}, None))
         drawn = [(e["side"], e["card"]) for e in game["events"] if e["type"] == "draw"]  # every draw of the game, in order
         while game["phase"] != "game_over":
-            action = "stand" if "stand" in game["legal_actions"] and game["sides"]["user"]["points"] >= 15 \
-                else game["legal_actions"][0]
-            game = self.step("/play/blackjack/act", {"action": action})
+            game = self.step(*next_step(game))
             drawn += [(e["side"], e["card"]) for e in game["events"] if e["type"] == "draw"]
         sent = self.cards()
         for item in sent:
@@ -250,7 +260,7 @@ class SeatedBodyTest(SpatialCase):
                                       for row in (*DEALS, RAISE_HAND)])
         self.rooms, self.timers, self.opened = [], Timers(), None
         self.server = SimpleNamespace(
-            card_table=Table(random.Random(7), timer=Timers()), spatial=self.spatial, avatar={"visible": True},
+            card_table=Table(random.Random(7), timer=Timers()), spatial=self.spatial, avatar={"visible": True}, character=None,
             registry=self.registry, feed=SimpleNamespace(publish=lambda event, data: event == "room" and self.rooms.append(data)),
             turn_generation=self.generation,
             _trace=lambda kind, trace_id, attrs=None, **_: None,
@@ -297,9 +307,7 @@ class SeatedBodyTest(SpatialCase):
         self.post("/play/blackjack/receipts", {"request_id": room["request_id"], "seq": 1, "ok": True})
         while game["phase"] != "game_over":
             self.run_clock(4)
-            action = "stand" if "stand" in game["legal_actions"] and game["sides"]["user"]["points"] >= 15 \
-                else game["legal_actions"][0]
-            game = self.post("/play/blackjack/act", {"action": action})["game"]
+            game = self.post(*next_step(game))["game"]
         seated, closed, self.opened = self.sent[self.opened:], len(self.sent), None
         self.assertEqual(self.rooms[-1]["close"], True)
         table =[m for m in seated if m["type"] == "perform" and "action" in m]

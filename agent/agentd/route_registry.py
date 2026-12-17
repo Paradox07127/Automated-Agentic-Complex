@@ -434,6 +434,8 @@ REGISTRY = (
           no_body=("/play/blackjack/start",)),
     Route("POST", "/play/blackjack/act", UI, "write", ("main", "stack"),
           owner=PLAY, summary="Play one step of the game: hit, stand or advance"),
+    Route("POST", "/play/blackjack/shop", UI, "write", ("main", "stack"),
+          owner=PLAY, summary="Take one shop step between rounds (buy, lock, refresh, finish) or pick what the game asks"),
     Route("POST", "/play/blackjack/leave", UI, "write", ("main", "stack"),
           owner=PLAY, summary="End the game in progress and clear it", no_body=("/play/blackjack/leave",)),
     Route("POST", "/scene/station", UI, "write", ("main",),

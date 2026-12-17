@@ -1,11 +1,13 @@
 """The game of twenty-one in progress between the user and the character: one at a time, kept in memory only. The table
-keeps a turn's time: a choice the user has not made within CHOICE_S stands, and a turn only the character still plays goes
-on by itself after LONE_TURN_S; stepped(body, cause) hears each step taken so."""
+keeps the game's time: a choice the user has not made within CHOICE_S takes its timeout, a turn only the character still
+plays goes on by itself after LONE_TURN_S, the shop closes after SHOP_S, and her shop steps come when the game says;
+stepped(body, cause) hears each step taken so, and bought(relic) each relic she buys."""
 import random
 import threading
 import time
 
 from play.blackjack import ADVANCE, CHOICE_S, USER, Game
+from play.shop import SHOP_S
 
 LONE_TURN_S = 3.0  # time for the reveal of her last draw before her next lone turn
 
@@ -16,8 +18,9 @@ class NoGame(LookupError):
 
 class Table:
     """Holds the current Game; each method returns the {"game": snapshot or None} body, whose snapshot adds choice_left_s:
-    the seconds left of the user's choice, None while the user does not choose. rng is for tests' seeds; timer has
-    threading.Timer's signature and clock is time.monotonic's, for tests."""
+    the seconds left of the user's choice, None while the user does not choose, and shop_left_s: the seconds left of
+    the shop, None outside it. rng is for tests' seeds; timer has threading.Timer's signature and clock is
+    time.monotonic's, for tests."""
 
     def __init__(self, rng=None, timer=threading.Timer, clock=time.monotonic):
         self._rng = rng if rng is not None else random.Random()
@@ -25,9 +28,12 @@ class Table:
         self._lock = threading.Lock()
         self.game = None
         self.stepped = lambda body, cause: None  # cause: timeout or turn
-        self._pending = None  # the timer of the current turn
-        self._deadline = None  # the clock at which the user's choice stands
-        self._armed = 0  # counts the turns timed; a timer of an older one does nothing
+        self.bought = lambda relic: None
+        self._timers = []  # the timers of the current step
+        self._deadline = None  # the clock at which the user's choice times out
+        self._shop_deadline = None  # the clock at which the shop closes
+        self._her_at = None  # the clock of her next shop step
+        self._armed = 0  # counts the steps timed; a timer of an older one does nothing
 
     def view(self):
         with self._lock:
@@ -42,8 +48,7 @@ class Table:
     def act(self, action):
         """Raises NoGame without a game, blackjack.IllegalAction for a step the game refuses; either leaves it as it was."""
         with self._lock:
-            if self.game is None:
-                raise NoGame()
+            self._game()
             if action == ADVANCE:
                 self.game.advance()
             else:
@@ -51,42 +56,91 @@ class Table:
             self._arm()
             return self._body()
 
+    def shop(self, action, slot=None, choice=None):
+        """The user's shop step or pick (blackjack.Game.shop); raises as act does."""
+        with self._lock:
+            self._game().shop(action, slot, choice)
+            bought = list(self.game.bought)
+            self._arm()
+            body = self._body()
+        for relic in bought:
+            self.bought(relic)
+        return body
+
     def leave(self):
         with self._lock:
             self.game = None
             self._arm()
             return self._body()
 
+    def _game(self):
+        if self.game is None:
+            raise NoGame()
+        return self.game
+
     def _arm(self):
-        if self._pending is not None:
-            self._pending.cancel()
-        self._pending = self._deadline = None
+        for timer in self._timers:
+            timer.cancel()
+        self._timers, self._deadline = [], None
         self._armed += 1
-        choosing = self.game.choosing() if self.game is not None else []
+        if self.game is None or self.game.phase != "shop":
+            self._shop_deadline = self._her_at = None
+        if self.game is None:
+            return
+        now = self._clock()
+        if self.game.phase == "shop":
+            if self._shop_deadline is None:
+                self._shop_deadline = now + SHOP_S
+            self._start(self._shop_deadline - now, "shop")
+            wait = self.game.next_step_s()
+            if wait is None:
+                self._her_at = None
+                return
+            if self._her_at is None:
+                self._her_at = now + wait
+            self._start(self._her_at - now, "her")
+            return
+        choosing = self.game.choosing()
         if not choosing:
             return
-        seconds = CHOICE_S if USER in choosing else LONE_TURN_S
         if USER in choosing:
-            self._deadline = self._clock() + seconds
-        self._pending = self._timer(seconds, self._expire, args=(self._armed,))
-        self._pending.daemon = True
-        self._pending.start()
+            self._deadline = now + CHOICE_S
+        self._start(CHOICE_S if USER in choosing else LONE_TURN_S, "turn")
 
-    def _expire(self, armed):
+    def _start(self, seconds, kind):
+        timer = self._timer(max(0.0, seconds), self._expire, args=(self._armed, kind))
+        timer.daemon = True
+        self._timers.append(timer)
+        timer.start()
+
+    def _expire(self, armed, kind):
         with self._lock:
             if armed != self._armed:
                 return
-            timed_out = USER in self.game.choosing()
-            if timed_out:
+            if kind == "shop":
+                self.game.shop_timeout()
+                cause = "timeout"
+            elif kind == "her":
+                self._her_at = None
+                self.game.character_step()
+                cause = "turn"
+            elif USER in self.game.choosing():
                 self.game.time_out()
+                cause = "timeout"
             else:
                 self.game.advance()
+                cause = "turn"
+            bought = list(self.game.bought)
             self._arm()
             body = self._body()
-        self.stepped(body, "timeout" if timed_out else "turn")
+        for relic in bought:
+            self.bought(relic)
+        self.stepped(body, cause)
 
     def _body(self):
         if self.game is None:
             return {"game": None}
-        left = None if self._deadline is None else round(max(0.0, self._deadline - self._clock()), 3)
-        return {"game": {**self.game.snapshot(), "choice_left_s": left}}
+        now = self._clock()
+        left = lambda deadline: None if deadline is None else round(max(0.0, deadline - now), 3)
+        return {"game": {**self.game.snapshot(), "choice_left_s": left(self._deadline),
+                         "shop_left_s": left(self._shop_deadline)}}

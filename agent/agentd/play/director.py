@@ -4,12 +4,12 @@ A step's events play one after another, BEAT apart; each beat is an `expression`
 of her package, any of them absent. Nobody deals: each side draws from its own deck, and she raises a hand at each of her
 draws and stands. The first beat of a round's start, a draw and a round's end also sends the whole table as a `cards`
 event, whose deal is always null: the renderer flies a drawn card from the top of its seat's own deck to that seat's hand
-itself, and a round's end puts each hand back on its own deck. A newer step drops
-the beats an older one has still to play. Every C1 command sent is traced as face.expression, gaze.target or
-table.cards."""
+itself, and a round's end puts each hand back on its own deck. Every card row tells its enhancement, back cards too. A
+newer step drops the beats an older one has still to play. Every C1 command sent is traced as face.expression,
+gaze.target or table.cards."""
 import threading
 
-from play.blackjack import CHARACTER, DECK_SIZE, USER
+from play.blackjack import CHARACTER, USER
 
 BEAT = 1.0  # seconds between the beats of one step
 HOLD_S, FADE_S = 2.0, 0.2  # an expression's hold and fades
@@ -23,7 +23,7 @@ ASIDE = [0.8, 1.2, 0.6]
 USER_LOOK, OWN_HAND = {"kind": "user"}, {"kind": "own_hand"}
 RAISE_HAND = "playcard_raise_hand"  # her package's action row of the seated raise of a hand
 ACTIONS = (RAISE_HAND,)  # every action row the table plays, the only body clips while she sits at it
-HER_BACKS, USER_BACKS = 0, DECK_SIZE  # back cards u0..u9 stand for her deck's cards, u10..u19 for the user's
+BACKS = 64  # back cards u0..u63: her cards' numbers first, then the user's; the place tells the owner
 CARD_EVENTS = ("round_start", "draw", "round_end")  # the events whose first beat sends the table
 
 
@@ -37,29 +37,49 @@ def _card_id(card):
 
 def table(game, n):
     """The `cards` event's {"cards", "deal"} once events[n] of the step `game` (its snapshot) has played. Each seat's deck
-    holds the back cards of the cards it has not drawn, order 0 its bottom; her hand is her drawn cards face up, the
-    user's hand the back cards drawn off the top of the user's deck. Once the round has ended each hand lies face down on
-    top of its own deck again, the user's back cards back at their own orders."""
+    holds the back cards of the cards it has not drawn, order 0 its bottom, each with its enhancement; her hand is her
+    drawn cards face up, the user's hand the back cards drawn off the top of the user's deck; a card discarded this round
+    is gone. Her cards number from u0 and the user's after all of hers, so a card keeps its id through a round. Once the
+    round has ended each hand and discard lies face down on top of its own deck again. A face her hand already shows
+    once, and any card past u63, stays off the table."""
     events, later = game["events"][:n + 1], game["events"][n + 1:]
-    hands = {}
-    for side in (CHARACTER, USER):
-        hand = game["sides"][side]["hand"]
-        hands[side] = hand[:len(hand) - sum(e["type"] == "draw" and e["side"] == side for e in later)]
     back = any(e["type"] == "round_end" for e in events)
-    her_deck = [f"u{HER_BACKS + k}" for k in range(DECK_SIZE - len(hands[CHARACTER]))]
-    user_deck = [f"u{USER_BACKS + k}" for k in range(DECK_SIZE - len(hands[USER]))]
-    user_hand = [f"u{USER_BACKS + DECK_SIZE - 1 - k}" for k in range(len(hands[USER]))]
-    rows = []
-    if back:
-        her_deck += [_card_id(card) for card in hands[CHARACTER]]
-        user_deck += user_hand[::-1]
-    else:
-        rows += [{"id": _card_id(card), "face": "up" if card["face_up"] else "down", "place": "hand_her", "order": k}
-                 for k, card in enumerate(hands[CHARACTER])]
-        rows += [{"id": ident, "face": "down", "place": "hand_user", "order": k} for k, ident in enumerate(user_hand)]
-    rows += [{"id": ident, "face": "down", "place": "deck_her", "order": k} for k, ident in enumerate(her_deck)]
-    rows += [{"id": ident, "face": "down", "place": "deck_user", "order": k} for k, ident in enumerate(user_deck)]
-    return {"cards": rows, "deal": None}
+    rows, base = [], 0
+    for side, deck_place, hand_place in ((CHARACTER, "deck_her", "hand_her"), (USER, "deck_user", "hand_user")):
+        state = game["sides"][side]
+        hand, pile = list(state["hand"]), list(state["deck_backs"])
+        gone = len(state["deck"]) - len(pile) - len(hand)
+        for e in reversed(later):  # the hand, the pile and the discards as they were at events[n]
+            if e.get("side") == side and e["type"] == "draw" and hand:
+                hand.pop()
+                pile.append(e["card"]["enh"])
+            elif e.get("side") == side and e["type"] == "discard":
+                hand.insert(e["at"], e["card"])
+                gone -= 1
+        total = len(pile) + len(hand) + gone
+        deck = [(f"u{base + k}", enh) for k, enh in enumerate(pile)]
+        gone_ids = [(f"u{base + len(pile) + k}", None) for k in range(gone)]
+        if side == CHARACTER:
+            faces, held = [], []
+            for c in hand:
+                ident = _card_id(c)
+                (held if ident in {f for f, _ in faces} else faces).append((ident, c))
+            gone_ids += [(f"u{base + len(pile) + gone + k}", c["enh"]) for k, (_, c) in enumerate(held)]
+            shown = [(ident, c["enh"]) for ident, c in faces]
+        else:
+            shown = [(f"u{base + total - 1 - k}", c["enh"]) for k, c in enumerate(hand)]
+        if back:
+            deck += (shown if side == CHARACTER else shown[::-1]) + gone_ids
+        else:
+            rows += [{"id": ident, "face": "up" if side == CHARACTER else "down", "place": hand_place, "order": k,
+                      "enh": enh} for k, (ident, enh) in enumerate(shown)]
+            rows += [{"id": ident, "face": "down", "place": "gone", "order": k, "enh": enh}
+                     for k, (ident, enh) in enumerate(gone_ids)]
+        rows += [{"id": ident, "face": "down", "place": deck_place, "order": k, "enh": enh}
+                 for k, (ident, enh) in enumerate(deck)]
+        base += total
+    rows = [row for row in rows if not row["id"].startswith("u") or int(row["id"][1:]) < BACKS]
+    return {"cards": rows[:BACKS], "deal": None}
 
 
 def beats(event, game):

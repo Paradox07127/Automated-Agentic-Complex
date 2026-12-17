@@ -15,6 +15,7 @@ from infra.secrets import MemorySecrets
 from motion.performer import Performer
 from motion.settings import MotionSettings
 from play.director import RAISE_HAND
+from play.shop import card
 from play.table import Table
 from test_play_director import Timers
 from test_plugin_routes import request
@@ -121,7 +122,7 @@ class PlayRaiseHandTest(unittest.TestCase):
         self.call("POST", "/play/blackjack/start")
         self.offered.clear()
         game = self.server.card_table.game
-        game._seats["character"].hand = [(10, "spades"), (8, "hearts")]
+        game._seats["character"].hand = [card(10, "spades"), card(8, "hearts")]
         _, body = self.call("POST", "/play/blackjack/act", {"action": "hit"})
         self.assertIn({"type": "stand", "side": "character", "timeout": False}, body["game"]["events"])
         self.assertEqual(self.raised(), [RAISE_HAND])

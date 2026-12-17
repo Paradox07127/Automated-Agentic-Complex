@@ -1,6 +1,6 @@
 """The card table's director: each game step's events to her C1 expression, gaze and table actions, BEAT apart, each
-command traced; nobody deals, she raises a hand at her draws and stands, and every table goes out with a null deal; a
-newer step drops what an older one still had to play."""
+command traced; nobody deals, she raises a hand at her draws and stands, and every table goes out with a null deal and
+each card's enhancement; a newer step drops what an older one still had to play."""
 import random
 import unittest
 from unittest.mock import patch
@@ -10,7 +10,7 @@ import c1
 from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from play.blackjack import CHARACTER, USER
-from play.director import ACTIONS, BEAT, DECK, RAISE_HAND, USER_CARD, Director, beats
+from play.director import ACTIONS, BEAT, DECK, RAISE_HAND, USER_CARD, Director, beats, table
 from play.table import Table
 from test_plugin_routes import request
 from traces.trace_format import KINDS
@@ -44,17 +44,23 @@ class _Timer:
         self.cancelled = True
 
 
-def card(rank, suit):
-    return {"rank": rank, "suit": suit, "face_up": True}
+def card(rank, suit, enh=None):
+    return {"rank": rank, "suit": suit, "face_up": True, "enh": enh, "temp": False}
 
 
 def draw(side, c, forced=False):
     return {"type": "draw", "side": side, "card": c, "forced": forced}
 
 
-def game(events, busted=False, her=(), user=()):
-    return {"events": events, "sides": {CHARACTER: {"busted": busted, "hand": list(her)},
-                                        USER: {"busted": False, "hand": list(user)}}}
+def game(events, busted=False, her=(), user=(), her_pile=None, user_pile=None, gone=0):
+    """A step's snapshot: each seat holds ten cards unless its pile (the enhancements of its backs from the bottom) says
+    otherwise; gone: the user's cards discarded this round."""
+    sides = {}
+    for side, hand, backs, extra in ((CHARACTER, list(her), her_pile, 0), (USER, list(user), user_pile, gone)):
+        backs = [None] * (10 - len(hand) - extra) if backs is None else list(backs)
+        sides[side] = {"busted": busted and side == CHARACTER, "hand": hand, "deck_backs": backs,
+                       "deck": hand + [card(2, "clubs")] * (len(backs) + extra)}
+    return {"events": events, "sides": sides}
 
 
 class DirectorTest(unittest.TestCase):
@@ -141,8 +147,8 @@ class DirectorTest(unittest.TestCase):
         first, second = self.cards()
         self.assertEqual([data["deal"] for data in (first, second)], [None, None])
         rows = {row["id"]: row for row in first["cards"]}
-        self.assertEqual((rows["h7"], rows["s12"]), ({"id": "h7", "face": "up", "place": "hand_her", "order": 0},
-                                                     {"id": "s12", "face": "up", "place": "hand_her", "order": 1}))
+        self.assertEqual((rows["h7"], rows["s12"]), ({"id": "h7", "face": "up", "place": "hand_her", "order": 0, "enh": None},
+                                                     {"id": "s12", "face": "up", "place": "hand_her", "order": 1, "enh": None}))
         # Back cards u0-u9 stand for her deck, u10-u19 for the user's; each of the user's draws takes its deck's top.
         self.assertEqual([(row["id"], row["order"]) for row in first["cards"] if row["place"] == "deck_her"],
                          [(f"u{k}", k) for k in range(8)])
@@ -177,6 +183,32 @@ class DirectorTest(unittest.TestCase):
         self.assertEqual(deck(end, "deck_her"), [(f"u{k}", k, "down") for k in range(8)] + [("d10", 8, "down"), ("c9", 9, "down")])
         self.assertEqual(deck(end, "deck_user"), [(f"u{10 + k}", k, "down") for k in range(10)])
         self.assertEqual({row["place"] for row in end["cards"]}, {"deck_her", "deck_user"})
+
+    def test_backs_tell_enhancements_number_the_user_s_cards_after_all_of_hers_and_discards_are_gone(self):
+        her = [card(5, "hearts", "kingdom")]
+        user = [card(2, "diamonds"), card(9, "clubs", "gold")]
+        her_pile = ["gold"] + [None] * 10 + ["rewind"]  # twelve cards: she gained two in the shop
+        drawn = card(4, "spades", "rewind")
+        step = game([draw(USER, drawn), {"type": "discard", "side": USER, "card": drawn, "at": 2}],
+                    her=her, user=user, her_pile=her_pile, user_pile=[None] * 7, gone=1)
+        first = table(step, 0)
+        rows = {row["id"]: row for row in first["cards"]}
+        self.assertEqual(c1.check_message({"event": "cards", "seq": 1, **first, "turn_generation": 1, "trace_id": "t"}), [])
+        self.assertEqual((rows["u0"]["enh"], rows["u11"]["enh"], rows["u11"]["place"], rows["h5"]["enh"]),
+                         ("gold", "rewind", "deck_her", "kingdom"))
+        # Her thirteen cards take u0-u12, so the user's ten are u13-u22; before the discard the user held three.
+        self.assertEqual([(row["id"], row["enh"]) for row in first["cards"] if row["place"] == "hand_user"],
+                         [("u22", None), ("u21", "gold"), ("u20", "rewind")])
+        self.assertEqual([row["id"] for row in first["cards"] if row["place"] == "deck_user"], [f"u{13 + k}" for k in range(7)])
+        after = {row["id"]: row["place"] for row in table(step, 1)["cards"]}
+        self.assertEqual((after["u20"], after["u21"], after["u22"]), ("gone", "hand_user", "hand_user"))
+
+    def test_a_face_her_hand_shows_twice_is_listed_once(self):
+        her = [card(10, "spades"), card(10, "spades", "gold")]
+        rows = table(game([{"type": "round_start"}], her=her), 0)["cards"]
+        self.assertEqual([row["id"] for row in rows if row["place"] == "hand_her"], ["s10"])
+        self.assertEqual(c1.check_message({"event": "cards", "seq": 1, "cards": rows, "deal": None, "turn_generation": 1,
+                                           "trace_id": "t"}), [])
 
     def test_the_deck_looks_aim_at_each_seat_s_deck(self):
         # Her seated root: room (0, 0, 1.97), facing -z, so her right is room -x; the decks' tops (cards.json deck_her and

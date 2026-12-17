@@ -103,9 +103,11 @@ GAZE_DURATION_S = (0.2, 30)
 GAZE_POINT_MAX = 10  # metres on each axis
 # `cards`: the whole card table after a step; nobody deals, so its deal is always null. A face is its suit initial and
 # rank; a back card stands for a card whose face is not shown (the decks' cards, the user's drawn cards: the user's own
-# card faces are not on the table)
+# card faces are not on the table), its place telling whose it is; enh, when present, is the card's enhancement, which
+# shows on its back too
 CARD_ID = re.compile(r"[shdc](?:[1-9]|1[0-3])")
-BACK_ID = re.compile(r"u(?:[0-9]|1[0-9])")
+BACK_ID = re.compile(r"u(?:[0-9]|[1-5][0-9]|6[0-3])")
+CARD_ENH = (None, "colorful", "gold", "rewind", "kingdom")
 CARD_FACES = ("up", "down")
 CARD_PLACES = ("deck_her", "deck_user", "hand_her", "hand_user", "gone")
 BACK_PLACES = ("deck_user", "hand_user")  # places only back cards take; hand_her takes only faces
@@ -451,12 +453,14 @@ def _cards(m):
     for n, card in enumerate(cards):
         ident = card.get("id")
         back = isinstance(ident, str) and BACK_ID.fullmatch(ident) is not None
-        if set(card) != {"id", "face", "place", "order"} or not (back or isinstance(ident, str) and CARD_ID.fullmatch(ident)) \
+        if set(card) - {"enh"} != {"id", "face", "place", "order"} \
+                or not (back or isinstance(ident, str) and CARD_ID.fullmatch(ident)) \
                 or card["face"] not in CARD_FACES or card["place"] not in CARD_PLACES \
-                or not (_int(card["order"]) and CARD_ORDER[0] <= card["order"] <= CARD_ORDER[1]):
-            problems.append(f"cards[{n}] is {{id, face, place, order}}: id a face (s, h, d or c and a rank 1-13) or a back"
-                            f" card u0-u19, face one of {CARD_FACES}, place one of {CARD_PLACES}, order an int"
-                            f" in {CARD_ORDER[0]}-{CARD_ORDER[1]}")
+                or not (_int(card["order"]) and CARD_ORDER[0] <= card["order"] <= CARD_ORDER[1]) \
+                or card.get("enh") not in CARD_ENH:
+            problems.append(f"cards[{n}] is {{id, face, place, order, enh?}}: id a face (s, h, d or c and a rank 1-13) or a"
+                            f" back card u0-u63, face one of {CARD_FACES}, place one of {CARD_PLACES}, order an int"
+                            f" in {CARD_ORDER[0]}-{CARD_ORDER[1]}, enh one of {CARD_ENH}")
             continue
         if card["place"] in BACK_PLACES and not back or card["place"] == "hand_her" and back:
             problems.append(f"cards[{n}]: only faces go to hand_her, only back cards to {' and '.join(BACK_PLACES)}")

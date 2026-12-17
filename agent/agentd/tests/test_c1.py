@@ -847,14 +847,16 @@ class FaceGazeTest(unittest.TestCase):
 
 
 TABLE = {"event": "cards", "seq": 11, "cards": [{"id": "h7", "face": "up", "place": "hand_her", "order": 0},
-                                               {"id": "u0", "face": "down", "place": "deck_her", "order": 0},
-                                               {"id": "u10", "face": "down", "place": "deck_user", "order": 0},
-                                               {"id": "u19", "face": "down", "place": "hand_user", "order": 0}],
+                                               {"id": "u0", "face": "down", "place": "deck_her", "order": 0, "enh": "gold"},
+                                               {"id": "u10", "face": "down", "place": "deck_user", "order": 0, "enh": None},
+                                               {"id": "u63", "face": "down", "place": "hand_user", "order": 0,
+                                                "enh": "rewind"}],
          "deal": None, "turn_generation": 3, "trace_id": "t-9"}
 
 
 class CardsTest(unittest.TestCase):
-    """`cards` is the whole table after a step: faces and back cards at each seat's deck and hand; nobody deals."""
+    """`cards` is the whole table after a step: faces and back cards u0-u63 at each seat's deck and hand, each with its
+    enhancement or none; nobody deals."""
     def broken(self, change):
         bad = copy.deepcopy(TABLE)
         change(bad)
@@ -868,7 +870,8 @@ class CardsTest(unittest.TestCase):
         backs = [{"id": f"u{j}", "face": "down", "place": "deck_her" if j < 10 else "deck_user", "order": j % 10} for j in range(12)]
         self.assertEqual(c1.check_message({**TABLE, "cards": faces + backs}), [])
         for change in (lambda m: m["cards"][0].update(id="h14"), lambda m: m["cards"][0].update(id="x7"),
-                       lambda m: m["cards"][1].update(id="u20"), lambda m: m["cards"][0].update(face="side"),
+                       lambda m: m["cards"][1].update(id="u64"), lambda m: m["cards"][0].update(face="side"),
+                       lambda m: m["cards"][1].update(enh="shiny"), lambda m: m["cards"][1].update(enh=["gold"]),
                        lambda m: m["cards"][0].update(place="table"), lambda m: m["cards"][0].update(place="her"),
                        lambda m: m["cards"][1].update(place="deck"), lambda m: m["cards"][0].update(order=64),
                        lambda m: m["cards"][0].update(order=-1), lambda m: m["cards"][0].update(order=True),

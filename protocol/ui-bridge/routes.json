@@ -133,6 +133,7 @@
   {"method": "POST", "path": "/components/remove", "class": "write", "surfaces": ["main"]},
   {"method": "POST", "path": "/play/blackjack/start", "class": "write", "surfaces": ["main", "stack"], "plugin": "card_game"},
   {"method": "POST", "path": "/play/blackjack/act", "class": "write", "surfaces": ["main", "stack"], "plugin": "card_game"},
+  {"method": "POST", "path": "/play/blackjack/shop", "class": "write", "surfaces": ["main", "stack"], "plugin": "card_game"},
   {"method": "POST", "path": "/play/blackjack/leave", "class": "write", "surfaces": ["main", "stack"], "plugin": "card_game"},
   {"method": "POST", "path": "/scene/station", "class": "write", "surfaces": ["main"], "plugin": "scene_studio"},
   {"method": "POST", "path": "/voice/test", "class": "write", "surfaces": ["main", "onboarding"], "plugin": "voice"},

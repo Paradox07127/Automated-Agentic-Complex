@@ -1,12 +1,15 @@
-"""GET /play/blackjack, POST /play/blackjack/start, /act and /leave, and the shell's POST /play/blackjack/receipts: the
-game of twenty-one in server.card_table. Each step, a route's or one the table takes by itself (a choice timed out, her
-lone turn), goes out as a /feed `blackjack` event {cause} for the pages to read the table again, and its events go to the
-card table's director (play/director.py): her face, her gaze, her table actions and the cards; starting a game opens the
-table room and leaving or ending it closes the room (play/seat.py)."""
+"""GET /play/blackjack, POST /play/blackjack/start, /act, /shop and /leave, and the shell's POST /play/blackjack/receipts:
+the game of twenty-one in server.card_table. Each step, a route's or one the table takes by itself (a choice timed out,
+her lone turn, her shop step, the shop's end), goes out as a /feed `blackjack` event {cause, game} carrying the new
+snapshot, and its events go to the card table's director (play/director.py): her face, her gaze, her table actions and
+the cards; starting a game opens the table room and leaving or ending it closes the room (play/seat.py). When she buys
+a relic of the cap family she says one line about it, written as her other lines are."""
+import secrets
 import threading
 
 from character.stations import valid_receipt
-from play.blackjack import ADVANCE, HIT, STAND, IllegalAction
+from play import relics
+from play.blackjack import ADVANCE, BUY, FINISH, HIT, LOCK, PICK, REFRESH, STAND, IllegalAction
 from play.director import ACTIONS, Director
 from play.seat import Seat
 from play.table import NoGame
@@ -20,13 +23,14 @@ def route(h, method, path):
     elif path == "/play/blackjack/start":
         server = h.server
         table.stepped = lambda body, cause: _stepped(server, body, cause)
+        table.bought = lambda relic: _bought(server, relic)
         body = table.start()
         h._json(200, body)
         seat(server).open_table()
         _stepped(server, body, "start")
     elif path == "/play/blackjack/leave":
         h._json(200, table.leave())
-        h.server.feed.publish("blackjack", {"cause": "leave"})
+        h.server.feed.publish("blackjack", {"cause": "leave", "game": None})
         director(h.server).step(None, lambda: False)
         seat(h.server).close_table("leave")
     elif path == "/play/blackjack/receipts":
@@ -35,6 +39,19 @@ def route(h, method, path):
             h._json(400, {"error": "invalid_receipt"})
         else:
             h._json(200, {"applied": seat(h.server).receipt(payload)})
+    elif path == "/play/blackjack/shop":
+        payload = h.body_or_none()
+        if not _shop_step(payload):
+            h._json(400, {"error": "invalid_payload"})
+            return True
+        try:
+            body = table.shop(payload["action"], payload.get("slot"), payload.get("choice"))
+            h._json(200, body)
+            _stepped(h.server, body, "shop")
+        except NoGame:
+            h._json(409, {"error": "no_game"})
+        except IllegalAction:
+            h._json(409, {"error": "illegal_action"})
     else:
         payload = h.body_or_none()
         if not isinstance(payload, dict) or set(payload) != {"action"} or payload["action"] not in (HIT, STAND, ADVANCE):
@@ -49,6 +66,15 @@ def route(h, method, path):
         except IllegalAction:
             h._json(409, {"error": "illegal_action"})
     return True
+
+
+def _shop_step(payload):
+    """{"action": buy|lock, "slot": n}, {"action": refresh|finish} or {"action": pick, "choice": any}."""
+    if not isinstance(payload, dict):
+        return False
+    keys = {BUY: {"action", "slot"}, LOCK: {"action", "slot"}, REFRESH: {"action"}, FINISH: {"action"},
+            PICK: {"action", "choice"}}.get(payload.get("action"))
+    return keys is not None and set(payload) == keys and ("slot" not in keys or type(payload["slot"]) is int)
 
 
 def director(server, timer=threading.Timer):
@@ -73,10 +99,24 @@ def seat(server):
 def _stepped(server, body, cause):
     """One step of the game, cause start, act, timeout or turn: the feed's event, then the step to her; the game's end
     closes the room."""
-    server.feed.publish("blackjack", {"cause": cause})
+    server.feed.publish("blackjack", {"cause": cause, "game": body["game"]})
     _direct(server, body["game"])
     if body["game"]["phase"] == "game_over":
         seat(server).close_table("game_end")
+
+
+def _bought(server, relic):
+    """Her one line about a relic of the cap family she bought, when there is a character, shown, not muted or quiet,
+    and idle."""
+    if relics.family(relic) != relics.CAP or server.character is None or not server.avatar["visible"] or server.muted \
+            or server.quiet_until is not None:
+        return
+    user = server.user_title()
+    server.claim_line(f"cardgame-{secrets.token_hex(6)}",
+                      f"At the card table, in the shop between two rounds of twenty-one, she just bought something that lets "
+                      f"her hand go higher than before. Say one short line to {user} about it, playful and sure of herself, "
+                      "without naming it or explaining the rules.",
+                      reason={"code": "card_game"})
 
 
 def _direct(server, game):

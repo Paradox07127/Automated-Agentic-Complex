@@ -1,0 +1,134 @@
+"""The shop between two rounds of twenty-one, by the game's ids: a seat's shelf, its prices, refreshes and locks, and
+what a card pack shows and a card change offers. The game publishes neither its roll odds nor its later refresh costs;
+ours: every relic and good equally likely, a shelf never offers a relic its seat owns, refreshes cost 0, 1, 2 … in a
+visit, and locks end with the visit."""
+SHOP_S = 90  # the shop's time; then everyone still shopping is done
+SUITS = ("spades", "hearts", "diamonds", "clubs")
+ENHANCES = ("colorful", "gold", "rewind", "kingdom")
+RELIC_SLOTS = 4  # relics a seat may own besides the slotless ones
+SLOTLESS = frozenset({"R95", "R96", "R98", "R99"})  # the extra relics, which take no relic slot
+RELIC_PRICE, FIRST_RELIC_PRICE = 6, 3  # a visit's first relic bought costs FIRST_RELIC_PRICE
+PRICES = {"pack": 1, "change": 2}
+SHELF_RELICS = 3
+GOODS = ("pack", "change", "pack", "change", "pack")  # the goods slots after the first round, two or (relics full) five
+PACKS = {
+    "SmallCardPack": [(rank, suit) for suit in SUITS for rank in range(2, 7)],
+    "LargeCardPack": [(rank, suit) for suit in SUITS for rank in range(7, 11)],
+    "FaceCardPack": [(rank, suit) for suit in SUITS for rank in range(11, 14)],
+    "EnhancedCardPack": [(rank, suit) for suit in SUITS for rank in range(1, 14)],  # each shown card with an enhancement
+    **{f"{suit.capitalize()}CardPack": [(rank, suit) for rank in range(1, 14)] for suit in SUITS},
+}
+PACK_CARDS = 3
+_ENH_IDS = {"colorful": "Colorful", "gold": "Mining", "rewind": "TransBack", "kingdom": "Royal"}
+OPTIONS = {  # a card change's option: (what it changes, to what); None deletes the card
+    **{f"EnhanceChange_{_ENH_IDS[enh]}": ("enh", enh) for enh in ENHANCES},
+    **{f"SuitChange_{suit.capitalize()}": ("suit", suit) for suit in SUITS},
+    **{f"FreeChange_{_ENH_IDS[enh]}": ("enh", enh) for enh in ENHANCES},
+    **{f"FreeChange_{suit.capitalize()}": ("suit", suit) for suit in SUITS},
+    "FreeChange_Ace": ("rank", 1), "FreeChange_Rank7": ("rank", 7), "FreeChange_Delete": None,
+}
+CHANGES = {name: [option for option in OPTIONS if option.startswith(prefix)]
+           for name, prefix in (("EnhanceCardChange", "EnhanceChange_"), ("SuitCardChange", "SuitChange_"),
+                                ("FreeCardChange", "FreeChange_"))}
+CHANGE_CARDS = 7  # deck cards a change shows
+FREE_OPTIONS = 4  # options of FreeCardChange, drawn from all of its own
+GOODS_IDS = {"pack": tuple(PACKS), "change": tuple(CHANGES)}
+
+
+def card(rank, suit, enh=None, temp=False):
+    """A card of a seat's deck; temp: it leaves at the round's end."""
+    return {"rank": rank, "suit": suit, "enh": enh, "temp": temp}
+
+
+def shown(c):
+    """The card as the snapshot shows it."""
+    return {"rank": c["rank"], "suit": c["suit"], "face_up": True, "enh": c["enh"], "temp": c["temp"]}
+
+
+def slots_used(owned):
+    return sum(relic not in SLOTLESS for relic in owned)
+
+
+def full(owned, relic):
+    """The relic needs a slot its owner does not have."""
+    return relic not in SLOTLESS and slots_used(owned) >= RELIC_SLOTS
+
+
+class Visit:
+    """One seat's shelf in one shop: slots of {kind, id, locked, sold}. The first shop offers SHELF_RELICS relics; later
+    ones add goods, and a seat with every relic slot used gets five goods and no relic. pool: the relics a shelf may
+    offer."""
+
+    def __init__(self, rng, first, owned, pool):
+        self.pool = pool
+        if first:
+            self.kinds = ["relic"] * SHELF_RELICS
+        elif slots_used(owned) >= RELIC_SLOTS:
+            self.kinds = list(GOODS)
+        else:
+            self.kinds = ["relic"] * SHELF_RELICS + list(GOODS[:2])
+        self.slots = [None] * len(self.kinds)
+        self.refreshes = 0
+        self.relic_bought = False
+        self.ready = False
+        self.roll(rng, owned)
+
+    def roll(self, rng, owned):
+        """Every slot but the locked ones again; a relic is one its seat does not own and the shelf does not show."""
+        shown = {slot["id"] for slot in self.slots if slot is not None and slot["locked"]}
+        pool = [relic for relic in self.pool if relic not in owned and relic not in shown]
+        for k, kind in enumerate(self.kinds):
+            if self.slots[k] is not None and self.slots[k]["locked"]:
+                continue
+            if kind == "relic":
+                if not pool:
+                    self.slots[k] = {"kind": kind, "id": None, "locked": False, "sold": True}
+                    continue
+                ident = pool.pop(rng.randrange(len(pool)))
+            else:
+                ident = GOODS_IDS[kind][rng.randrange(len(GOODS_IDS[kind]))]
+            self.slots[k] = {"kind": kind, "id": ident, "locked": False, "sold": False}
+
+    def full_price(self, k):
+        kind = self.slots[k]["kind"]
+        return RELIC_PRICE if kind == "relic" else PRICES[kind]
+
+    def price(self, k):
+        return FIRST_RELIC_PRICE if self.slots[k]["kind"] == "relic" and not self.relic_bought else self.full_price(k)
+
+    def view(self):
+        return {"slots": [dict(slot, price=self.price(k), full_price=self.full_price(k)) for k, slot in enumerate(self.slots)],
+                "refresh_cost": self.refreshes}
+
+
+def pack_offer(rng, pack):
+    """The PACK_CARDS different cards the pack shows."""
+    pool = PACKS[pack]
+    picks = [pool[k] for k in rng.sample(range(len(pool)), PACK_CARDS)]
+    enhanced = pack == "EnhancedCardPack"
+    return [card(rank, suit, ENHANCES[rng.randrange(len(ENHANCES))] if enhanced else None) for rank, suit in picks]
+
+
+def change_offer(rng, change, deck_size):
+    """(deck indexes of the cards shown, the options) of a card change on a deck of deck_size cards."""
+    cards = sorted(rng.sample(range(deck_size), min(CHANGE_CARDS, deck_size)))
+    options = CHANGES[change]
+    if change == "FreeCardChange":
+        options = [options[k] for k in sorted(rng.sample(range(len(options)), FREE_OPTIONS))]
+    return cards, list(options)
+
+
+def option_view(option):
+    """The option as the snapshot shows it: {"type": rank|suit|enh|delete, "value"}."""
+    if OPTIONS[option] is None:
+        return {"type": "delete", "value": None}
+    what, to = OPTIONS[option]
+    return {"type": what, "value": to}
+
+
+def changed(old, option):
+    """The card after the option, None when it deletes it; the same card when it changes nothing."""
+    if OPTIONS[option] is None:
+        return None
+    what, to = OPTIONS[option]
+    return {**old, what: to}
