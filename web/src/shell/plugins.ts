@@ -49,8 +49,8 @@ export function setRunningPlugins(raw: Readonly<Record<string, boolean | undefin
 export async function loadPlugins(bridge: AgenticComplexBridge): Promise<void> {
   try {
     setPlugins((await bridge.settings.read()).saved);
-  } catch {
-    // The settings page says the file cannot be read.
+  } catch (e) {
+    console.error('plugins: reading config.json failed', e);
   }
 }
 

@@ -80,7 +80,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     setEndedHere(null);
     void getBridge().guide.state().then(
       (s) => live && setSeen(s.seen),
-      () => {},
+      (e) => console.error('guide state read failed', e),
     );
     return () => {
       live = false;
@@ -98,7 +98,10 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     };
     void getBridge().settings.read().then(
       (r) => open(r.saved),
-      () => open({}),
+      (e) => {
+        console.error('guide settings read failed', e);
+        open({});
+      },
     );
   }, []);
 
@@ -111,7 +114,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     setEndedHere(id);
     if (how === 'missing') return;
     setSeen((s) => [...(s ?? []), id]);
-    void getBridge().guide.mark(id).catch(() => {});
+    void getBridge().guide.mark(id).catch((e) => console.error('guide mark failed', e));
   };
 
   // Leaving the page ends its tour as a skip, and drops a strong tour that has not opened yet.

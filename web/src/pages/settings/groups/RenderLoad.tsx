@@ -21,7 +21,7 @@ export function RenderLoad({ cap, reloading }: { cap: number; reloading: boolean
     let pushed = false;
     getBridge()
       .app.runtime()
-      .then((s) => live && !pushed && setRt(s), () => {});
+      .then((s) => live && !pushed && setRt(s), (e) => console.error('reading runtime failed', e));
     const off = getBridge().app.onRuntime((s) => {
       pushed = true;
       setRt(s);

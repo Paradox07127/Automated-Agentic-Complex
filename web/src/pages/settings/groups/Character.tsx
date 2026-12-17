@@ -110,8 +110,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
   // While these rows are open she walks clear of the main window, so a change shows on her.
   useEffect(() => {
     if (!avatar) return;
-    getBridge().avatar.keepClearOfMain(true).catch(() => {});
-    return () => void getBridge().avatar.keepClearOfMain(false).catch(() => {});
+    getBridge().avatar.keepClearOfMain(true).catch((e) => console.error('keepClearOfMain(true) failed', e));
+    return () => void getBridge().avatar.keepClearOfMain(false).catch((e) => console.error('keepClearOfMain(false) failed', e));
   }, [avatar]);
 
   const reset = useRef(() => {});

@@ -40,7 +40,10 @@ function MicDeviceRow() {
     void bridge.settings.microphones().then((list) => {
       setInputs(list);
       setNames((n) => ({ ...n, ...Object.fromEntries(list.map((d) => [d.id, d.name])) }));
-    }, () => setInputs([]));
+    }, (e) => {
+      console.error('listing microphones failed', e);
+      setInputs([]);
+    });
   }, [bridge]);
   useEffect(reread, [reread]);
   const saved = String(model.value('micDevice') ?? '');

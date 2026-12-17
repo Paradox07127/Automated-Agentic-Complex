@@ -33,7 +33,10 @@ function useNoModel() {
         }
         return null;
       },
-      () => null,
+      (e) => {
+        console.error('character runtime read failed', e);
+        return null;
+      },
     );
   };
   useEffect(() => {
@@ -100,7 +103,7 @@ export function QuickInput({ role, prefill, voice, autoFocus, look, initial, att
   const { why: noModel, recheck: recheckRuntime } = useNoModel();
 
   // Closed while it records: the recording ends and goes out as it would on the second click.
-  useEffect(() => () => void (talkingRef.current && bridge.desktop.action('talk', 'stop').catch(() => {})), [bridge]);
+  useEffect(() => () => void (talkingRef.current && bridge.desktop.action('talk', 'stop').catch((e) => console.error('talk stop failed', e))), [bridge]);
 
   const talk = () => {
     const next = !talking;

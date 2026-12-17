@@ -83,7 +83,7 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
     let live = true;
     readMotion().then(
       (r) => live && setSrc(r),
-      () => {},
+      (e) => console.error('reading service secrets failed', e),
     );
     return () => {
       live = false;
@@ -245,7 +245,7 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
     let live = true;
     readMocap().then(
       (r) => live && setSrc(r),
-      () => {},
+      (e) => console.error('reading service secrets failed', e),
     );
     return () => {
       live = false;

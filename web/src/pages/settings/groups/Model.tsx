@@ -45,7 +45,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
     let live = true;
     readServices().then(
       (s) => live && setLlmUrl(s.llm.url),
-      () => {},
+      (e) => console.error('reading services failed', e),
     );
     return () => {
       live = false;

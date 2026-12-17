@@ -76,7 +76,7 @@ export function Layout() {
         (r) => {
           if (live && mine === latest && r.status >= 200 && r.status < 300 && r.body?.plugins) setRunningPlugins(r.body.plugins);
         },
-        () => {},
+        (e) => console.error('capabilities refresh failed', e),
       );
     };
     refresh();

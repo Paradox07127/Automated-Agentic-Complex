@@ -54,7 +54,7 @@ export function SceneBackdrop({ pick }: { pick: ScenePick }) {
     }
     if (!room.state?.on || room.state.station === pick.station || asked.current === pick.station) return;
     asked.current = pick.station;
-    void room.go(pick.station, pick.camera).catch(() => {});
+    void room.go(pick.station, pick.camera).catch((e) => console.error('scene backdrop room.go failed', e));
   }, [preview.phase, room.state, pick.station, pick.camera]);
   return (
     <div

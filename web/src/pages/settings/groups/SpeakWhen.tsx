@@ -12,7 +12,7 @@ import type { ProactiveState } from './SpeakCompanion';
 const ASKED = 'asked';
 
 /** The 主动交互频率 level agentd runs without proactive speech (interactions.py). */
-export const SILENT_LEVEL = 'quiet';
+const SILENT_LEVEL = 'quiet';
 
 /**
  * One question over 主动发言, 主动提示 and 主动交互频率: 仅响应对话 writes the first two off; each level keeps them on and writes the level.

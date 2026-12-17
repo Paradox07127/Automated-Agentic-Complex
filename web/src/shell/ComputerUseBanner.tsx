@@ -17,7 +17,7 @@ export function ComputerUseBanner({ demo }: { demo?: ComputerUseState }) {
     let pushed = false;
     cu.state()
       .then((s) => !pushed && setState(s))
-      .catch(() => {});
+      .catch((e) => console.error('computer use state read failed', e));
     const off = cu.onState((s) => {
       pushed = true;
       setState(s);

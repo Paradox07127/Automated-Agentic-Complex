@@ -51,7 +51,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   useEffect(() => {
     if (!bridge.capabilities.avatar) return;
     let alive = true;
-    void bridge.character.list().then((list) => { if (alive) setRoster(list); }).catch(() => {});
+    void bridge.character.list().then((list) => { if (alive) setRoster(list); }).catch((e) => console.error('character list failed', e));
     return () => { alive = false; };
   }, [bridge]);
   const process = state?.pips.agentd.state;
@@ -82,7 +82,8 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     setSwitching(true);
     try {
       await bridge.desktop.action(hide ? 'hide' : 'show');
-    } catch {
+    } catch (e) {
+      console.error('console hide/show failed', e);
       setNote(t(hide ? 'console.hideFailed' : 'console.showFailed'));
     } finally {
       setSwitching(false);
@@ -92,7 +93,10 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
     void bridge.desktop.openAnnouncement(id).then(close, () => setNote(t('console.openMessageFailed')));
   };
   const markAllRead = () => {
-    void bridge.desktop.markAllRead().catch(() => setNote(t('console.markReadFailed')));
+    void bridge.desktop.markAllRead().catch((e) => {
+      console.error('mark all read failed', e);
+      setNote(t('console.markReadFailed'));
+    });
   };
 
   const dev = useDevMode();
@@ -153,7 +157,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
                 <DarkRow title={waiting.title} sub={waiting.kind} mark="new" compact onPress={() => {
                   if (state?.live?.on && state.live.pending) {
                     close();
-                    void bridge.desktop.action('collaborate', 'focus').catch(() => {});
+                    void bridge.desktop.action('collaborate', 'focus').catch((e) => console.error('collaborate focus failed', e));
                   } else go(resolveWorkRoute(plugins, { kind: 'pending' }));
                 }}
                   end={<span className={styles.more}>{waiting.total > 1 && t('console.more', { count: waiting.total - 1 })}<Icon name="chev" size={16} /></span>} />
