@@ -1,28 +1,29 @@
-// `stack.html#/cards`: 桌面打牌. The user's hand as a fan, both sides' HP and points, the keys of each phase, and the keys as the
-// only interactive regions; steps go to agentd's /play/blackjack straight from the stack page.
+// `stack.html#/cards`: 桌面打牌. The user's hand as a fan, both sides' HP and points, the keys of each phase, the seconds left of
+// the user's choice, 先手 by the side that reveals first, and the keys as the only interactive regions; steps go to agentd's
+// /play/blackjack straight from the stack page, and each step agentd announces on /feed reads the table again.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { CardsSeat } from '../../src/bridge';
+import type { CardsSeat, StreamEvent } from '../../src/bridge';
 import type { WireCard, WireGame } from '../../src/pages/play/api';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
 
 const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true });
 
 function game(o: Partial<WireGame> & { user?: Partial<WireGame['sides']['user']>; character?: Partial<WireGame['sides']['character']> } = {}): WireGame {
-  const side = { hand: [card(9), card(4, 'hearts')], points: 13, busted: false, stood: false, hp: 10, deck_count: 50 };
+  const side = { hand: [card(9), card(4, 'hearts')], points: 13, score_cap: 21, busted: false, stood: false, hp: 10, hp_lost: 0, deck_count: 8 };
   const { user, character, ...rest } = o;
   return {
-    round: 2, turn: 3, phase: 'play', dealer: 'user', to_move: 'user', legal_actions: ['hit', 'stand'], score_cap: 21, max_hp: 10, hp_at_stake: 2,
-    sides: { user: { ...side, ...user }, character: { ...side, ...character } }, round_winner: null, winner: null, events: [],
+    round: 2, turn: 3, phase: 'play', dealer: 'user', to_move: 'user', legal_actions: ['hit', 'stand'], choice_s: 15, choice_left_s: 12, max_hp: 10,
+    hp_at_stake: 2, sides: { user: { ...side, ...user }, character: { ...side, ...character } }, round_winner: null, winner: null, events: [],
     ...rest,
   };
 }
 
 const ROUND = game({
-  phase: 'round_over', to_move: null, legal_actions: ['advance'], round_winner: 'user',
-  user: { stood: true, points: 20 }, character: { busted: true, points: 24, hp: 8 },
-  events: [{ type: 'round_end', winner: 'user', hp_loss: 2 }],
+  phase: 'round_over', to_move: null, legal_actions: ['advance'], round_winner: 'user', choice_left_s: null,
+  user: { stood: true, points: 20 }, character: { busted: true, points: 24, hp: 8, hp_lost: 2 },
+  events: [{ type: 'round_end', winner: 'user', hp_loss: { character: 2 } }],
 });
 
 afterEach(() => {
@@ -33,25 +34,34 @@ afterEach(() => {
 
 const SEAT: CardsSeat = { head: { x: 1040, y: 415, width: 110, height: 140 }, hand: { x: 932, y: 760, width: 313, height: 66 } };
 
-/** The stack bridge with agentd answering GET with `table` and each POST with `reply` (or `table`); native places her at `seat`,
- *  or never with null. */
+/** The stack bridge with agentd answering GET with `table` (or what `answer.table` holds then) and each POST with `reply` (or
+ *  `table`); native places her at `seat`, or never with null. As on the real overlay, no desktop state comes. `feed` sends a
+ *  /feed event to the page. */
 function mount(table: WireGame | null, reply?: { status: number; body: unknown }, seat: CardsSeat | null = SEAT) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   vi.spyOn(bridge.cards, 'onSeat').mockImplementation((cb) => {
     if (seat) cb(seat);
     return () => {};
   });
+  vi.spyOn(bridge.desktop, 'onState').mockImplementation(() => () => {});
+  const listeners: Array<(e: StreamEvent) => void> = [];
+  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => {
+    listeners.push(cb);
+    return () => {};
+  });
+  const answer = { table };
   const paths: string[] = [];
   vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path) => {
     paths.push(`${method} ${path}`);
-    const res = method === 'GET' || !reply ? { status: 200, body: { game: table } } : reply;
+    const res = method === 'GET' || !reply ? { status: 200, body: { game: answer.table } } : reply;
     const code = (res.body as { error?: string } | null)?.error;
     return { ...res, ...(code ? { error: { code } } : {}) } as never;
   });
   const regions = vi.spyOn(bridge.window, 'setInteractiveRegions');
   window.agenticComplex = bridge;
   const { container } = render(<CardsRoot />);
-  return { container, paths, regions };
+  const feed = (event: string) => act(() => listeners.forEach((cb) => cb({ event, id: null, data: '{"seq": 1, "cause": "timeout"}' })));
+  return { container, paths, regions, answer, feed };
 }
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
@@ -124,6 +134,67 @@ describe('CardsRoot', () => {
     await settle();
     expect(screen.queryByRole('list')).toBeNull();
     expect(keyNames()).toEqual(['开始']);
+  });
+
+  it('names her from the character list, as no desktop state reaches this overlay', async () => {
+    mount(game(), undefined, null);
+    await settle();
+    expect(screen.getByRole('group', { name: '示例乙，13 点' }).textContent).toContain('示例乙');
+    expect(screen.queryByText('角色')).toBeNull();
+  });
+
+  it('reads the table again at each step agentd announces, such as a choice that ran out of time', async () => {
+    const { paths, answer, feed } = mount(game());
+    await settle();
+    answer.table = game({ to_move: 'character', legal_actions: ['advance'], choice_left_s: null, user: { stood: true }, events: [{ type: 'stand', side: 'user', timeout: true }] });
+    feed('station');
+    await settle();
+    expect(paths).toEqual(['GET /play/blackjack']);
+    feed('blackjack');
+    await settle();
+    expect(paths).toEqual(['GET /play/blackjack', 'GET /play/blackjack']);
+    expect(screen.getByRole('status').textContent).toContain('时间到，你自动停牌了；角色还在要牌。');
+    expect(keyNames()).toEqual(['继续', '结束这一局']);
+  });
+
+  it('counts down the seconds left of the choice while the user picks, and warns in the last ones', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    try {
+      mount(game({ choice_left_s: 6.4 }));
+      await act(async () => vi.advanceTimersByTimeAsync(30));
+      expect(screen.getByRole('timer').textContent).toBe('还剩 7 秒');
+      expect(screen.getByRole('timer').hasAttribute('data-warn')).toBe(false);
+      await act(async () => vi.advanceTimersByTimeAsync(2500));
+      expect(screen.getByRole('timer').textContent).toBe('还剩 4 秒');
+      expect(screen.getByRole('timer').hasAttribute('data-warn')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows no countdown when the user does not pick', async () => {
+    mount(game({ to_move: 'character', legal_actions: ['advance'], choice_left_s: null, user: { stood: true } }));
+    await settle();
+    expect(screen.queryByRole('timer')).toBeNull();
+  });
+
+  it('marks the side that reveals first this round with 先手', async () => {
+    const { container } = mount(game({ dealer: 'character' }));
+    await settle();
+    const flags = [...container.querySelectorAll('[data-who="character"] span, [role="group"] span')].filter((s) => s.textContent === '先手');
+    expect(flags).toHaveLength(1);
+    expect(container.querySelector('[data-who="user"]')?.textContent).not.toContain('先手');
+  });
+
+  it('says both lost when both went bust, and a tie when both ran out of HP at once', async () => {
+    mount(game({ phase: 'round_over', legal_actions: ['advance'], choice_left_s: null, user: { busted: true, points: 25, hp_lost: 2, hp: 8 }, character: { busted: true, points: 23, hp_lost: 2, hp: 8 } }));
+    await settle();
+    expect(screen.getByRole('status').textContent).toContain('这一轮双方都爆牌，各扣 2 点血。');
+    expect(screen.getAllByRole('meter').map((m) => m.querySelectorAll('[data-cell="lost"]').length)).toEqual([2, 2]);
+    cleanup();
+    mount(game({ phase: 'game_over', legal_actions: [], choice_left_s: null, user: { busted: true, hp: 0, hp_lost: 1 }, character: { busted: true, hp: 0, hp_lost: 1 } }));
+    await settle();
+    expect(screen.getByRole('status').textContent).toContain('双方的血同时扣光，这一局平局。');
   });
 
   it('says why a refused step failed and reads the table again', async () => {

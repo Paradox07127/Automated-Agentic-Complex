@@ -4,6 +4,7 @@ import { useScene } from '../../shell/scene';
 import { Btn, Spinner } from '../../ui';
 import type { WireGame, Who } from './api';
 import { CardBack, CardFace, rankText } from './Card';
+import { useCountdown } from './live';
 import { tableView, type Key, type SideView, type TableView } from './model';
 import styles from './Page.module.css';
 
@@ -24,6 +25,7 @@ export interface TableProps {
 export function Table({ game, busy = null, pending, bar, onPress, onLeave }: TableProps) {
   const { t } = useTranslation('play');
   const v = tableView(game);
+  const left = useCountdown(game);
   const scene = useScene();
   return (
     <div className={styles.page} data-page="play" data-phase={v.phase} data-scene={scene?.side}>
@@ -31,7 +33,7 @@ export function Table({ game, busy = null, pending, bar, onPress, onLeave }: Tab
       <section className={styles.table} aria-label={t('aria.table')}>
         {bar}
         <Side who="character" view={v} />
-        <Center v={v} busy={busy} pending={pending} onPress={onPress} />
+        <Center v={v} left={left} busy={busy} pending={pending} onPress={onPress} />
         <Side who="user" view={v} />
         <div className={styles.foot}>
           {v.leave && (
@@ -46,7 +48,7 @@ export function Table({ game, busy = null, pending, bar, onPress, onLeave }: Tab
   );
 }
 
-function Center({ v, busy, pending, onPress }: { v: TableView; busy: Key | 'leave' | null; pending: boolean | undefined; onPress: (key: Key) => void }) {
+function Center({ v, left, busy, pending, onPress }: { v: TableView; left: number | null; busy: Key | 'leave' | null; pending: boolean | undefined; onPress: (key: Key) => void }) {
   const { t } = useTranslation('play');
   const playing = v.phase === 'turn' || v.phase === 'wait';
   return (
@@ -55,6 +57,11 @@ function Center({ v, busy, pending, onPress }: { v: TableView; busy: Key | 'leav
         <div className={styles.round}>
           <span>{t('round', { round: v.round })}</span>
           {playing && <span className={styles.stake}>{t('stake', { n: v.stake })}</span>}
+          {v.phase === 'turn' && left != null && (
+            <span className={styles.clock} data-warn={left < 5 || undefined} role="timer">
+              {t('countdown', { n: left })}
+            </span>
+          )}
         </div>
       )}
       {pending ? (
@@ -95,6 +102,7 @@ function Side({ who, view }: { who: Who; view: TableView }) {
     <section className={styles.side} data-who={who} aria-label={s ? t('aria.side', { name, points: s.points }) : name}>
       <div className={styles.head}>
         <span className={styles.name}>{name}</span>
+        {s?.dealer && <span className={styles.dealer}>{t('dealer')}</span>}
         {s && <Hp side={s} max={view.maxHp} />}
       </div>
       <div className={styles.felt}>
@@ -106,9 +114,9 @@ function Side({ who, view }: { who: Who; view: TableView }) {
         <Hand side={s} who={who} round={view.round} />
         {s && (
           <div className={styles.score}>
-            <span className={styles.points} data-over={s.points > view.cap || undefined}>
+            <span className={styles.points} data-over={s.points > s.cap || undefined}>
               <b>{s.points}</b>
-              <span aria-hidden="true">/{view.cap}</span>
+              <span aria-hidden="true">/{s.cap}</span>
             </span>
             {s.marks.map((m) => (
               <span key={m} className={styles.mark} data-mark={m}>

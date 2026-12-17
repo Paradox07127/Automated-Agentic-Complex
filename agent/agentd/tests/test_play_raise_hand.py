@@ -1,4 +1,4 @@
-"""At the twenty-one table she raises a hand once each time she asks for a card, through her package's action row."""
+"""At the twenty-one table she raises a hand once at each of her draws and stands, through her package's action row."""
 import json
 from pathlib import Path
 import random
@@ -16,6 +16,7 @@ from motion.performer import Performer
 from motion.settings import MotionSettings
 from play.director import RAISE_HAND
 from play.table import Table
+from test_play_director import Timers
 from test_plugin_routes import request
 
 CLIP = "A_actor_test_interact_sit_playcard"
@@ -51,7 +52,7 @@ class PlayRaiseHandTest(unittest.TestCase):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
         server.server_port = 48810
-        server.card_table = Table(random.Random(7))
+        server.card_table = Table(random.Random(7), timer=Timers())
         self.server = server
         self.addCleanup(server.server_close)
         tmp = tempfile.TemporaryDirectory()
@@ -86,21 +87,23 @@ class PlayRaiseHandTest(unittest.TestCase):
         return [spec["action"]["id"] for spec in self.offered]
 
     def hit(self):
-        """Starts a game and plays the user's first hit, on which she, holding no card yet, asks for one too."""
+        """Starts a game, where she draws her forced card, and plays the user's first hit, on which she, holding one card,
+        draws too."""
         self.assertEqual(self.call("POST", "/play/blackjack/start")[0], 200)
         status, body = self.call("POST", "/play/blackjack/act", {"action": "hit"})
         self.assertEqual(status, 200)
-        self.assertIn({"type": "hit", "side": "character"}, body["game"]["events"])
+        self.assertEqual([e["forced"] for e in body["game"]["events"] if e["type"] == "draw" and e["side"] == "character"],
+                         [False])
 
-    def test_she_raises_a_hand_once_when_she_asks_for_a_card(self):
+    def test_she_raises_a_hand_once_at_her_forced_card_and_once_when_she_draws(self):
         support.enable_plugins(self, "card_game", "scene_studio")
         self.performer([RAISE_ROW])
         self.seat()
         self.hit()
-        self.assertEqual(self.raised(), [RAISE_HAND])
+        self.assertEqual(self.raised(), [RAISE_HAND, RAISE_HAND])
         self.assertEqual(self.offered[0]["action"]["length_s"], 2.667)
         self.assertEqual([(kind, attrs["action_id"], attrs["group"]) for kind, attrs in self.traced],
-                         [("motion.matched", RAISE_HAND, "card_game")])
+                         [("motion.matched", RAISE_HAND, "card_game")] * 2)
 
     def test_nothing_is_raised_away_from_a_card_station(self):
         support.enable_plugins(self, "card_game", "scene_studio")
@@ -111,15 +114,17 @@ class PlayRaiseHandTest(unittest.TestCase):
         self.hit()
         self.assertEqual(self.raised(), [])
 
-    def test_a_turn_she_stands_raises_nothing(self):
-        support.enable_plugins(self, "card_game")
+    def test_a_turn_she_stands_raises_a_hand_too(self):
+        support.enable_plugins(self, "card_game", "scene_studio")
         self.performer([RAISE_ROW])
+        self.seat()
         self.call("POST", "/play/blackjack/start")
+        self.offered.clear()
         game = self.server.card_table.game
-        game._sides["character"].hand = [(10, "spades"), (8, "hearts")]
+        game._seats["character"].hand = [(10, "spades"), (8, "hearts")]
         _, body = self.call("POST", "/play/blackjack/act", {"action": "hit"})
-        self.assertIn({"type": "stand", "side": "character"}, body["game"]["events"])
-        self.assertEqual(self.raised(), [])
+        self.assertIn({"type": "stand", "side": "character", "timeout": False}, body["game"]["events"])
+        self.assertEqual(self.raised(), [RAISE_HAND])
 
     def test_nothing_is_raised_with_the_plugin_off_without_a_game_hidden_or_without_the_row(self):
         self.performer([RAISE_ROW])

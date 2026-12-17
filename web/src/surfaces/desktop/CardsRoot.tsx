@@ -2,19 +2,21 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CardsSeat } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { failureText } from '../../domain/errorText';
 import { actOn, leaveGame, readTable, startGame, type WireGame, type WireTable } from '../../pages/play/api';
 import { CardBack, CardFace, rankText } from '../../pages/play/Card';
+import { useCountdown, useTableChanges } from '../../pages/play/live';
 import { ACTION_OF, tableView, type Key, type SideView, type TableView } from '../../pages/play/model';
 import { stepFailure } from '../../pages/play/usePlayTable';
 import { Btn } from '../../ui';
-import { useDesktopState } from './hooks/useDesktopState';
 import { useRegions } from './hooks/useRegions';
 import styles from './CardsRoot.module.css';
 
 type Busy = Key | 'leave' | null;
 
-/** The table read once on open; each step's reply replaces it, a failed step says why and reads it again. */
+/** The table read on open and again at each step agentd announces on /feed (its own as well); each step's reply replaces
+ *  it, a failed step says why and reads it again. An answer to a request older than the latest one is dropped. */
 function useTable() {
   const { t } = useTranslation('play');
   const [game, setGame] = useState<WireGame | null>(null);
@@ -22,10 +24,14 @@ function useTable() {
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const running = useRef(false);
+  const asked = useRef(0);
 
   const reread = useCallback(async () => {
+    const mine = ++asked.current;
     try {
-      setGame((await readTable()).game);
+      const table = await readTable();
+      if (mine !== asked.current) return;
+      setGame(table.game);
       setRead(true);
     } catch (e) {
       const reason = e instanceof AgentdCallError ? failureText(e).text : String(e);
@@ -33,14 +39,17 @@ function useTable() {
     }
   }, [t]);
   useEffect(() => void reread(), [reread]);
+  useTableChanges(() => void reread());
 
   const run = async (key: Busy, call: () => Promise<WireTable>) => {
     if (running.current) return;
     running.current = true;
     setBusy(key);
     setFailure(null);
+    const mine = ++asked.current;
     try {
-      setGame((await call()).game);
+      const table = await call();
+      if (mine === asked.current) setGame(table.game);
       setRead(true);
     } catch (e) {
       setFailure(stepFailure(e));
@@ -61,17 +70,39 @@ function useTable() {
   return { game, read, failure, busy, press, retry, leave: () => void run('leave', leaveGame) };
 }
 
+/** Her name from the character list, read again when the current character changes; this overlay gets no desktop state. */
+function useHerName(): string | null {
+  const [runtime] = useRuntimeSnapshot();
+  const current = runtime?.character.current;
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getBridge()
+      .character.list()
+      .then(
+        (list) => alive && setName(list.find((c) => c.active)?.name ?? null),
+        () => {},
+      );
+    return () => {
+      alive = false;
+    };
+  }, [current]);
+  return name;
+}
+
 /** `stack.html#/cards`: 和角色打牌 at the bottom of her screen while the renderer draws her and her half of the table. The user's
- *  hand is held as a fan at the lower left with their HP and points over it and what happened above; her HP stands over her
- *  head and her points under her cards once native says where she sits (`cards.onSeat`), in a plate by the keys until then.
- *  The keys stand at the lower right. Only the keys take the pointer. */
+ *  hand is held as a fan at the lower left with their HP and points over it and what happened above, with the seconds left
+ *  of their choice; her HP stands over her head and her points under her cards once native says where she sits
+ *  (`cards.onSeat`), in a plate by the keys until then. The side that reveals first this round carries 先手. The keys stand
+ *  at the lower right. Only the keys take the pointer. */
 export function CardsRoot() {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
   const { game, read, failure, busy, press, retry, leave } = useTable();
   const [seat, setSeat] = useState<CardsSeat | null>(null);
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
-  const name = useDesktopState()?.character?.name ?? t('side.character');
+  const name = useHerName() ?? t('side.character');
+  const left = useCountdown(game);
   const v = tableView(game);
   useRegions(ref);
   const user = v.sides?.user;
@@ -80,12 +111,13 @@ export function CardsRoot() {
   return (
     <div ref={ref} className={styles.root} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
       <div className={styles.left}>
-        <Status v={v} failure={failure} />
+        <Status v={v} failure={failure} left={left} />
         {user && (
           <section className={styles.mine} aria-label={t('aria.side', { name: t('side.user'), points: user.points })}>
             <div className={styles.stats} data-who="user">
+              <Dealer side={user} />
               <Hp side={user} view={v} />
-              <Points side={user} view={v} />
+              <Points side={user} />
             </div>
             <Fan side={user} round={v.round} />
           </section>
@@ -96,9 +128,10 @@ export function CardsRoot() {
           <div className={styles.overHead} style={{ '--x': `${seat.head.x + seat.head.width / 2}px`, '--y': `${seat.head.y}px` } as CSSProperties}>
             <span className={styles.name}>{name}</span>
             <Hp side={her} view={v} />
+            <Dealer side={her} />
           </div>
           <div className={styles.underHand} style={{ '--x': `${seat.hand.x + seat.hand.width / 2}px`, '--y': `${seat.hand.y + seat.hand.height}px` } as CSSProperties}>
-            <Points side={her} view={v} />
+            <Points side={her} />
           </div>
         </div>
       )}
@@ -106,9 +139,10 @@ export function CardsRoot() {
         {her && !seat && (
           <div className={styles.hers} aria-label={herLabel} role="group">
             <span className={styles.name}>{name}</span>
+            <Dealer side={her} />
             <div className={styles.stats} data-who="character">
               <Hp side={her} view={v} />
-              <Points side={her} view={v} />
+              <Points side={her} />
             </div>
           </div>
         )}
@@ -150,8 +184,9 @@ export function CardsRoot() {
   );
 }
 
-/** What the user reads over their hand: the round and its stake while they pick, else what happened; a failure over both. */
-function Status({ v, failure }: { v: TableView; failure: string | null }) {
+/** What the user reads over their hand: the round and its stake while a round plays and the seconds left while they pick,
+ *  else what happened; a failure over both. */
+function Status({ v, failure, left }: { v: TableView; failure: string | null; left: number | null }) {
   const { t } = useTranslation('play');
   if (failure)
     return (
@@ -166,6 +201,7 @@ function Status({ v, failure }: { v: TableView; failure: string | null }) {
         <span className={styles.round}>
           <span>{t('round', { round: v.round })}</span>
           {(v.phase === 'turn' || v.phase === 'wait') && <span className={styles.stake}>{t('stake', { n: v.stake })}</span>}
+          {v.phase === 'turn' && left != null && <Countdown left={left} />}
         </span>
       )}
       {v.phase !== 'turn' && <span className={styles.says}>{t(`status.${v.status}`, { n: v.loss })}</span>}
@@ -187,12 +223,28 @@ function Hp({ side, view }: { side: SideView; view: TableView }) {
   );
 }
 
+/** The seconds left of the user's choice; at 0 agentd stands for them. */
+function Countdown({ left }: { left: number }) {
+  const { t } = useTranslation('play');
+  return (
+    <span className={styles.clock} data-warn={left < 5 || undefined} role="timer">
+      {t('countdown', { n: left })}
+    </span>
+  );
+}
+
+/** 先手 by the side that reveals first this round. */
+function Dealer({ side }: { side: SideView }) {
+  const { t } = useTranslation('play');
+  return side.dealer ? <span className={styles.dealer}>{t('dealer')}</span> : null;
+}
+
 /** A side's points, with what its hand came to. */
-function Points({ side, view }: { side: SideView; view: TableView }) {
+function Points({ side }: { side: SideView }) {
   const { t } = useTranslation('play');
   return (
     <span className={styles.tally}>
-      <span className={styles.points} data-over={side.points > view.cap || undefined} aria-hidden="true">
+      <span className={styles.points} data-over={side.points > side.cap || undefined} aria-hidden="true">
         {side.points}
       </span>
       {side.marks.length > 0 && (

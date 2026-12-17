@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBridge } from '../../src/bridge';
+import { getBridge, type StreamEvent } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { WireCard, WireGame } from '../../src/pages/play/api';
 import { PlayGate } from '../../src/pages/play/Gate';
@@ -13,26 +13,26 @@ import { pluginsOn, pluginsReset } from './plugins';
 const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true });
 
 function game(o: Partial<WireGame> & { user?: Partial<WireGame['sides']['user']>; character?: Partial<WireGame['sides']['character']> } = {}): WireGame {
-  const side = { hand: [card(9), card(4, 'hearts')], points: 13, busted: false, stood: false, hp: 10, deck_count: 50 };
+  const side = { hand: [card(9), card(4, 'hearts')], points: 13, score_cap: 21, busted: false, stood: false, hp: 10, hp_lost: 0, deck_count: 8 };
   const { user, character, ...rest } = o;
   return {
-    round: 2, turn: 3, phase: 'play', dealer: 'user', to_move: 'user', legal_actions: ['hit', 'stand'], score_cap: 21, max_hp: 10, hp_at_stake: 2,
-    sides: { user: { ...side, ...user }, character: { ...side, ...character } }, round_winner: null, winner: null, events: [],
+    round: 2, turn: 3, phase: 'play', dealer: 'user', to_move: 'user', legal_actions: ['hit', 'stand'], choice_s: 15, choice_left_s: 12, max_hp: 10,
+    hp_at_stake: 2, sides: { user: { ...side, ...user }, character: { ...side, ...character } }, round_winner: null, winner: null, events: [],
     ...rest,
   };
 }
 
 const TURN = game();
-const WAIT = game({ to_move: 'character', legal_actions: ['advance'], user: { stood: true, points: 18 } });
+const WAIT = game({ to_move: 'character', legal_actions: ['advance'], choice_left_s: null, user: { stood: true, points: 18 } });
 const ROUND = game({
-  phase: 'round_over', to_move: null, legal_actions: ['advance'], round_winner: 'user',
-  user: { stood: true, points: 20 }, character: { busted: true, points: 24, hp: 8 },
-  events: [{ type: 'bust', side: 'character' }, { type: 'round_end', winner: 'user', hp_loss: 2 }],
+  phase: 'round_over', to_move: null, legal_actions: ['advance'], round_winner: 'user', choice_left_s: null,
+  user: { stood: true, points: 20 }, character: { busted: true, points: 24, hp: 8, hp_lost: 2 },
+  events: [{ type: 'bust', side: 'character' }, { type: 'round_end', winner: 'user', hp_loss: { character: 2 } }],
 });
 const OVER = game({
-  round: 4, hp_at_stake: 4, phase: 'game_over', to_move: null, legal_actions: [], round_winner: 'character', winner: 'character',
-  user: { busted: true, points: 23, hp: 0 }, character: { stood: true, points: 19 },
-  events: [{ type: 'round_end', winner: 'character', hp_loss: 3 }, { type: 'game_end', winner: 'character' }],
+  round: 4, hp_at_stake: 3, phase: 'game_over', to_move: null, legal_actions: [], round_winner: 'character', winner: 'character', choice_left_s: null,
+  user: { busted: true, points: 23, hp: 0, hp_lost: 3 }, character: { stood: true, points: 19 },
+  events: [{ type: 'round_end', winner: 'character', hp_loss: { user: 3 } }, { type: 'game_end', winner: 'character' }],
 });
 
 /** agentd's /play/blackjack: GET answers `table`; each POST answers `reply` (a status and body). Returns the paths asked. */
@@ -95,6 +95,29 @@ describe('和角色打牌 table', () => {
     expect(screen.getByText('这一轮输了扣 2 点血')).toBeTruthy();
     expect(screen.getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['血量 10/10', '血量 10/10']);
     expect(screen.getByRole('list', { name: '你的手牌' }).querySelectorAll('[role="img"]')).toHaveLength(2);
+  });
+
+  it("shows the seconds left of the user's choice and 先手 by the side that reveals first", async () => {
+    asAgentd(game({ dealer: 'character' }));
+    mount();
+    await settle();
+    expect(screen.getByRole('timer').textContent).toBe('还剩 12 秒');
+    expect(screen.getByRole('region', { name: '角色，13 点' }).textContent).toContain('先手');
+    expect(screen.getByRole('region', { name: '你，13 点' }).textContent).not.toContain('先手');
+  });
+
+  it('reads the table again at each step agentd announces on the feed', async () => {
+    let onEvent: ((e: StreamEvent) => void) | undefined;
+    vi.spyOn(getBridge().feed, 'subscribe').mockImplementation((cb) => {
+      onEvent = cb;
+      return () => {};
+    });
+    const paths = asAgentd(TURN);
+    mount();
+    await settle();
+    act(() => onEvent?.({ event: 'blackjack', id: null, data: '{"seq": 4, "cause": "turn"}' }));
+    await settle();
+    expect(paths).toEqual(['GET /play/blackjack', 'GET /play/blackjack']);
   });
 
   it('lets a key be pressed only when legal_actions has it', async () => {

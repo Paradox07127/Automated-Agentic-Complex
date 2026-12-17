@@ -1,7 +1,8 @@
 """GET /play/blackjack, POST /play/blackjack/start, /act and /leave, and the shell's POST /play/blackjack/receipts: the
-game of twenty-one in server.card_table. Each step's events go to the card table's director (play/director.py): her
-face, her gaze, her table actions and the cards; starting a game opens the table room and leaving or ending it closes
-the room (play/seat.py)."""
+game of twenty-one in server.card_table. Each step, a route's or one the table takes by itself (a choice timed out, her
+lone turn), goes out as a /feed `blackjack` event {cause} for the pages to read the table again, and its events go to the
+card table's director (play/director.py): her face, her gaze, her table actions and the cards; starting a game opens the
+table room and leaving or ending it closes the room (play/seat.py)."""
 import threading
 
 from character.stations import valid_receipt
@@ -17,12 +18,15 @@ def route(h, method, path):
     if method == "GET":
         h._json(200, table.view())
     elif path == "/play/blackjack/start":
+        server = h.server
+        table.stepped = lambda body, cause: _stepped(server, body, cause)
         body = table.start()
         h._json(200, body)
-        seat(h.server).open_table()
-        _direct(h.server, body["game"])
+        seat(server).open_table()
+        _stepped(server, body, "start")
     elif path == "/play/blackjack/leave":
         h._json(200, table.leave())
+        h.server.feed.publish("blackjack", {"cause": "leave"})
         director(h.server).step(None, lambda: False)
         seat(h.server).close_table("leave")
     elif path == "/play/blackjack/receipts":
@@ -39,9 +43,7 @@ def route(h, method, path):
         try:
             body = table.act(payload["action"])
             h._json(200, body)
-            _direct(h.server, body["game"])
-            if body["game"]["phase"] == "game_over":
-                seat(h.server).close_table("game_end")
+            _stepped(h.server, body, "act")
         except NoGame:
             h._json(409, {"error": "no_game"})
         except IllegalAction:
@@ -66,6 +68,15 @@ def seat(server):
                                 lambda: server.avatar["visible"],
                                 hold=lambda held: server.spatial.table(ACTIONS if held else None))
     return server.card_seat
+
+
+def _stepped(server, body, cause):
+    """One step of the game, cause start, act, timeout or turn: the feed's event, then the step to her; the game's end
+    closes the room."""
+    server.feed.publish("blackjack", {"cause": cause})
+    _direct(server, body["game"])
+    if body["game"]["phase"] == "game_over":
+        seat(server).close_table("game_end")
 
 
 def _direct(server, game):

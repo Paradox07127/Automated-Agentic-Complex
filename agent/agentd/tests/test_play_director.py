@@ -1,5 +1,6 @@
 """The card table's director: each game step's events to her C1 expression, gaze and table actions, BEAT apart, each
-command traced; a newer step drops what an older one still had to play."""
+command traced; nobody deals, she raises a hand at her draws and stands, and every table goes out with a null deal; a
+newer step drops what an older one still had to play."""
 import random
 import unittest
 from unittest.mock import patch
@@ -9,7 +10,7 @@ import c1
 from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from play.blackjack import CHARACTER, USER
-from play.director import BEAT, CARD, DEAL, DECK, RAISE_HAND, Director, beats
+from play.director import ACTIONS, BEAT, DECK, RAISE_HAND, USER_CARD, Director, beats
 from play.table import Table
 from test_plugin_routes import request
 from traces.trace_format import KINDS
@@ -47,6 +48,10 @@ def card(rank, suit):
     return {"rank": rank, "suit": suit, "face_up": True}
 
 
+def draw(side, c, forced=False):
+    return {"type": "draw", "side": side, "card": c, "forced": forced}
+
+
 def game(events, busted=False, her=(), user=()):
     return {"events": events, "sides": {CHARACTER: {"busted": busted, "hand": list(her)},
                                         USER: {"busted": False, "hand": list(user)}}}
@@ -65,14 +70,21 @@ class DirectorTest(unittest.TestCase):
     def looks(self):
         return [data["target"] for event, data in self.sent if event == "gaze"]
 
+    def cards(self):
+        return [data for event, data in self.sent if event == "cards"]
+
     def test_the_table_maps_each_event_to_its_face_gaze_and_action(self):
+        c = card(5, "clubs")
         self.assertEqual(beats({"type": "game_start"}, None), [("happy", {"kind": "user"}, None)])
         self.assertEqual(beats({"type": "round_start"}, None),
                          [("relaxed", {"kind": "user"}, None), (None, {"kind": "room_point", "point": DECK}, None)])
-        self.assertEqual(beats({"type": "hit", "side": CHARACTER}, None), [("think", {"kind": "own_hand"}, RAISE_HAND)])
-        self.assertEqual(beats({"type": "hit", "side": USER}, None), [("puzzled", {"kind": "user"}, None)])
-        self.assertEqual(beats({"type": "deal", "side": USER}, None),
-                         [(None, {"kind": "room_point", "point": CARD[USER]}, DEAL[USER])])
+        self.assertEqual(beats(draw(CHARACTER, c), None), [("think", {"kind": "own_hand"}, RAISE_HAND)])
+        self.assertEqual(beats(draw(CHARACTER, c, forced=True), None), [(None, {"kind": "own_hand"}, RAISE_HAND)])
+        self.assertEqual(beats(draw(USER, c), None), [("puzzled", {"kind": "room_point", "point": USER_CARD}, None)])
+        self.assertEqual(beats(draw(USER, c, forced=True), None), [(None, {"kind": "room_point", "point": USER_CARD}, None)])
+        self.assertEqual(beats({"type": "stand", "side": CHARACTER, "timeout": False}, None),
+                         [("confident", {"kind": "user"}, RAISE_HAND)])
+        self.assertEqual(beats({"type": "stand", "side": USER, "timeout": True}, None), [])
         self.assertEqual(beats({"type": "bust", "side": CHARACTER}, None),
                          [("surprised", None, None), ("sad", {"kind": "own_hand"}, None)])
         self.assertEqual(beats({"type": "bust", "side": USER}, None), [("laugh", {"kind": "user"}, None)])
@@ -81,22 +93,33 @@ class DirectorTest(unittest.TestCase):
         self.assertEqual([b[0] for b in beats({"type": "round_end", "winner": USER}, game([], busted=True))], ["sad"])
         self.assertEqual([b[0] for b in beats({"type": "round_end", "winner": USER}, game([]))], ["smug"])
         self.assertEqual(beats({"type": "round_end", "winner": None}, game([])), [("puzzled", None, None)])
-        self.assertEqual([b[0] for b in beats({"type": "game_end", "winner": USER}, None)], ["sad"])
-        self.assertEqual(beats({"type": "stand", "side": USER}, None), [])
+        self.assertEqual([beats({"type": "game_end", "winner": w}, None)[0][0] for w in (USER, CHARACTER, None)],
+                         ["sad", "happy", "puzzled"])
+
+    def test_the_table_plays_only_her_raise_of_a_hand(self):
+        self.assertEqual(ACTIONS, (RAISE_HAND,))
 
     def test_a_step_plays_its_first_beat_now_and_the_rest_beat_apart(self):
-        step = game([{"type": "hit", "side": CHARACTER}, {"type": "deal", "side": CHARACTER, "card": card(9, "hearts")},
-                     {"type": "bust", "side": CHARACTER, "points": 25}], her=[card(10, "spades"), card(6, "clubs"),
-                                                                              card(9, "hearts")])
+        step = game([draw(CHARACTER, card(9, "hearts")), {"type": "bust", "side": CHARACTER, "points": 25}],
+                    her=[card(10, "spades"), card(6, "clubs"), card(9, "hearts")])
         self.director.step(step, lambda: True)
         self.assertEqual((self.faces(), self.looks(), self.performed), (["think"], [{"kind": "own_hand"}], [RAISE_HAND]))
-        self.assertEqual([t.interval for t in self.timers.made], [BEAT, 2 * BEAT, 3 * BEAT])
+        self.assertEqual([t.interval for t in self.timers.made], [BEAT, 2 * BEAT])
         self.timers.run()
         self.assertEqual(self.faces(), ["think", "surprised", "sad"])
-        self.assertEqual(self.performed, [RAISE_HAND, DEAL[CHARACTER]])
+        self.assertEqual(self.performed, [RAISE_HAND])
         for event, data in self.sent:
             self.assertEqual(c1.check_message({"event": event, "seq": 1, **data}), [], (event, data))
             self.assertEqual(data["turn_generation"], 4)
+
+    def test_she_raises_a_hand_at_each_of_her_draws_and_stands_and_never_deals(self):
+        step = game([draw(USER, card(3, "clubs")), draw(CHARACTER, card(9, "hearts")),
+                     {"type": "stand", "side": USER, "timeout": False},
+                     {"type": "stand", "side": CHARACTER, "timeout": False}], her=[card(9, "hearts")], user=[card(3, "clubs")])
+        self.director.step(step, lambda: True)
+        self.timers.run()
+        self.assertEqual(self.performed, [RAISE_HAND, RAISE_HAND])
+        self.assertEqual(self.faces(), ["puzzled", "think", "confident"])
 
     def test_every_command_is_traced_in_its_kind(self):
         self.director.step(game([{"type": "game_start"}, {"type": "round_start"}]), lambda: True)
@@ -110,55 +133,49 @@ class DirectorTest(unittest.TestCase):
                 self.assertTrue(ok(attrs[key]), (kind, key, attrs))
         self.assertEqual(self.traced[-1][1]["event"], "round_start")
 
-    def cards(self):
-        return [data for event, data in self.sent if event == "cards"]
-
-    def test_each_deal_sends_the_whole_table_with_the_card_it_deals(self):
+    def test_each_draw_sends_the_whole_table_with_a_null_deal(self):
         her = [card(7, "hearts"), card(12, "spades")]
-        step = game([{"type": "hit", "side": CHARACTER}, {"type": "deal", "side": CHARACTER, "card": her[1]},
-                     {"type": "hit", "side": USER}, {"type": "deal", "side": USER, "card": card(3, "clubs")}],
-                    her=her, user=[card(2, "diamonds")] * 5)
+        step = game([draw(CHARACTER, her[1]), draw(USER, card(3, "clubs"))], her=her, user=[card(2, "diamonds")] * 5)
         self.director.step(step, lambda: True)
         self.timers.run()
         first, second = self.cards()
-        self.assertEqual([data["deal"] for data in (first, second)],
-                         [{"id": "s12", "action": "playcard_deal_self", "to": "her"},
-                          {"id": "u0", "action": "playcard_deal_out", "to": "user"}])
+        self.assertEqual([data["deal"] for data in (first, second)], [None, None])
         rows = {row["id"]: row for row in first["cards"]}
-        self.assertEqual(len(rows), 56)
         self.assertEqual((rows["h7"], rows["s12"]), ({"id": "h7", "face": "up", "place": "her", "order": 0},
                                                      {"id": "s12", "face": "up", "place": "her", "order": 1}))
         self.assertEqual([rows[f"u{j}"]["place"] for j in range(4)], ["user"] * 4)  # the user held four cards before
-        self.assertEqual([row["id"] for row in first["cards"] if row["place"] == "deck"][:3], ["s1", "s2", "s3"])
+        self.assertEqual(len(rows), 6)
         flights = {row["id"]: (row["place"], row["order"]) for row in second["cards"] if row["id"].startswith("u")}
         self.assertEqual(flights, {"u0": ("user", 4), "u1": ("user", 1), "u2": ("user", 2), "u3": ("user", 3)})
-        self.assertEqual(self.performed, [RAISE_HAND, DEAL[CHARACTER], DEAL[USER]])
+        self.assertEqual(self.performed, [RAISE_HAND])
         for data in (first, second):
             self.assertEqual(c1.check_message({"event": "cards", "seq": 1, **data}), [], data)
             self.assertEqual((data["turn_generation"], data["trace_id"]), (4, "t-1"))
         traced = [attrs for kind, attrs in self.traced if kind == "table.cards"]
-        self.assertEqual([(a["event"], a["her"], a["user"], a["deck"], a["gone"]) for a in traced],
-                         [("deal:character", ["h7", "s12"], 4, 50, 0), ("deal:user", ["h7", "s12"], 4, 50, 0)])
+        self.assertEqual([(a["event"], a["deal"], a["her"], a["user"], a["deck"], a["gone"]) for a in traced],
+                         [("draw:character", None, ["h7", "s12"], 4, 0, 0), ("draw:user", None, ["h7", "s12"], 4, 0, 0)])
 
-    def test_a_round_starts_with_every_card_in_the_deck_and_its_end_takes_them_away(self):
+    def test_a_round_starts_with_every_card_in_the_deck_and_its_end_puts_hers_back(self):
         self.director.step(game([{"type": "game_start"}, {"type": "round_start"}]), lambda: True)
         self.timers.run()
         her, user = [card(10, "diamonds"), card(9, "clubs")], [card(10, "hearts")]
-        self.director.step(game([{"type": "stand", "side": USER}, {"type": "stand", "side": CHARACTER},
+        self.director.step(game([{"type": "stand", "side": USER, "timeout": False},
+                                 {"type": "stand", "side": CHARACTER, "timeout": False},
                                  {"type": "round_end", "winner": CHARACTER}], her=her, user=user), lambda: True)
+        self.timers.run()
         start, end = self.cards()
-        self.assertEqual(start["deal"], None)
-        self.assertEqual({row["place"] for row in start["cards"]}, {"deck"})
-        self.assertEqual([row["order"] for row in start["cards"]], list(range(56)))
-        gone = [(row["id"], row["order"]) for row in end["cards"] if row["place"] == "gone"]
-        self.assertEqual((gone, end["deal"]), ([("d10", 0), ("c9", 1), ("u0", 0)], None))
-        self.assertEqual(len(end["cards"]), 56)
+        self.assertEqual((start["deal"], {row["place"] for row in start["cards"]}), (None, {"deck"}))
+        self.assertEqual([row["order"] for row in start["cards"]], list(range(4)))
+        self.assertEqual(([(row["id"], row["order"]) for row in end["cards"]], end["deal"]),
+                         ([("d10", 0), ("c9", 1), ("u0", 2), ("u1", 3), ("u2", 4), ("u3", 5)], None))
+        self.assertEqual({row["place"] for row in end["cards"]}, {"deck"})
 
     def test_a_newer_step_drops_the_older_beats_and_body_off_keeps_the_actions(self):
-        self.director.step(game([{"type": "hit", "side": USER}, {"type": "hit", "side": CHARACTER}]), lambda: False)
-        self.director.step(game([{"type": "stand", "side": USER}]), lambda: False)
+        self.director.step(game([draw(USER, card(2, "clubs")), draw(CHARACTER, card(3, "clubs"))],
+                                her=[card(3, "clubs")], user=[card(2, "clubs")]), lambda: False)
+        self.director.step(game([{"type": "stand", "side": CHARACTER, "timeout": False}]), lambda: False)
         self.timers.run()
-        self.assertEqual((self.faces(), self.performed), (["puzzled"], []))
+        self.assertEqual((self.faces(), self.performed), (["puzzled", "confident"], []))
         self.assertTrue(all(t.cancelled for t in self.timers.made))
 
 
@@ -167,7 +184,7 @@ class DirectorRouteTest(unittest.TestCase):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
         server.server_port = 48810
-        server.card_table = Table(random.Random(7))
+        server.card_table = Table(random.Random(7), timer=Timers(), clock=lambda: 100.0)
         self.server = server
         self.addCleanup(server.server_close)
         self.timers = Timers()
@@ -177,13 +194,16 @@ class DirectorRouteTest(unittest.TestCase):
     def events(self):
         return [(i["event"], i) for i in self.server.registry.intents_since(0) if i["event"] in ("expression", "gaze")]
 
-    def test_a_started_game_greets_the_user_and_looks_at_the_deck(self):
-        self.assertEqual(request(self.server, "POST", "/play/blackjack/start")[0], 200)
+    def test_a_started_game_greets_the_user_looks_at_the_deck_and_at_each_forced_card(self):
+        status, body = request(self.server, "POST", "/play/blackjack/start")
+        self.assertEqual(status, 200)
         self.timers.run()
         sent = self.events()
+        draws = {CHARACTER: [("gaze", "own_hand")], USER: [("gaze", "room_point")]}
+        dealer = body["game"]["dealer"]
         self.assertEqual([(e, i.get("tag") or i["target"]["kind"]) for e, i in sent],
                          [("expression", "happy"), ("gaze", "user"), ("expression", "relaxed"), ("gaze", "user"),
-                          ("gaze", "room_point")])
+                          ("gaze", "room_point"), *draws[dealer], *draws[USER if dealer == CHARACTER else CHARACTER]])
         for event, item in sent:
             self.assertEqual(c1.check_message(item), [])
 

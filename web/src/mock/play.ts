@@ -1,164 +1,192 @@
-// GET /play/blackjack and POST /play/blackjack/start|act|leave as agentd answers them (play/blackjack.py, play/table.py).
+// GET /play/blackjack and POST /play/blackjack/start|act|leave as agentd answers them (play/blackjack.py, play/table.py),
+// without the table's clock: a choice here never times out.
 // `demo=none|turn|wait|round|over|fan` (fan: six cards in the user's hand) in the page address answers GET with that state; any step then plays on from it.
 import type { Action, WireCard, WireEvent, WireGame, Who } from '../pages/play/api';
 import { hashParam } from './fixtures/pick';
 import type { MockRoute } from './types';
 
 const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
+const SEATS = ['user', 'character'] as const;
 const CAP = 21;
 const MAX_HP = 10;
+const CHOICE_S = 15;
 
 interface Side {
   hp: number;
   deck: WireCard[];
   hand: WireCard[];
   stood: boolean;
+  lost: number;
 }
 
 const card = (rank: number, suit: WireCard['suit']): WireCard => ({ rank, suit, face_up: true });
-const pointsOf = (hand: WireCard[]) => hand.reduce((n, c) => n + Math.min(c.rank, 10), 0);
-const active = (s: Side) => !s.stood && pointsOf(s.hand) < CAP;
+/** blackjack.py `hand_points`: an ace counts 11 while that keeps the hand at or under the cap. */
+function pointsOf(hand: WireCard[]): number {
+  let n = hand.reduce((sum, c) => sum + Math.min(c.rank, 10), 0);
+  for (const c of hand) if (c.rank === 1 && n + 10 <= CAP) n += 10;
+  return n;
+}
+const hpLoss = (round: number) => (round >= 4 ? 3 : round >= 2 ? 2 : 1);
+const other = (who: Who): Who => (who === 'user' ? 'character' : 'user');
 
 /** A fixed-seed shuffle, so a demo plays the same cards every time. */
-function shuffled(seed: number): WireCard[] {
-  const deck = SUITS.flatMap((suit) => Array.from({ length: 13 }, (_, i) => card(i + 1, suit)));
+function shuffle(deck: WireCard[], seed: number): WireCard[] {
+  const out = [...deck];
   let x = seed;
-  for (let i = deck.length - 1; i > 0; i--) {
+  for (let i = out.length - 1; i > 0; i--) {
     x = (x * 1103515245 + 12345) % 2147483648;
     const j = x % (i + 1);
-    [deck[i], deck[j]] = [deck[j]!, deck[i]!];
+    [out[i], out[j]] = [out[j]!, out[i]!];
   }
-  return deck;
+  return out;
 }
 
 class Game {
-  sides: Record<Who, Side> = { user: { hp: MAX_HP, deck: [], hand: [], stood: false }, character: { hp: MAX_HP, deck: [], hand: [], stood: false } };
+  sides: Record<Who, Side> = { user: { hp: MAX_HP, deck: [], hand: [], stood: false, lost: 0 }, character: { hp: MAX_HP, deck: [], hand: [], stood: false, lost: 0 } };
   dealer: Who = 'character';
   round = 0;
   turn = 0;
   phase: WireGame['phase'] = 'play';
   roundWinner: Who | null = null;
   winner: Who | null = null;
-  events: WireEvent[] = [{ type: 'game_start' }];
+  events: WireEvent[] = [{ type: 'game_start', dealer: 'character' }];
   seed = 7;
 
   constructor() {
+    const shared = shuffle(SUITS.flatMap((suit) => Array.from({ length: 13 }, (_, i) => card(i + 1, suit))), this.seed);
+    shared.slice(0, 20).forEach((c, k) => this.sides[SEATS[k % 2]!].deck.push(c));
     this.startRound();
   }
 
-  toMove(): Who | null {
-    if (this.phase !== 'play') return null;
-    if (active(this.sides.user)) return 'user';
-    return active(this.sides.character) ? 'character' : null;
+  choosing(): Who[] {
+    return this.phase === 'play' ? SEATS.filter((w) => this.sides[w].hp > 0 && !this.sides[w].stood) : [];
+  }
+
+  order(): Who[] {
+    return [this.dealer, other(this.dealer)];
   }
 
   startRound() {
+    if (this.round) this.dealer = other(this.dealer);
     this.round += 1;
     this.turn = 1;
     this.phase = 'play';
     this.roundWinner = null;
-    for (const who of ['user', 'character'] as const) {
+    for (const who of SEATS) {
+      const s = this.sides[who];
       this.seed += 13;
-      Object.assign(this.sides[who], { deck: shuffled(this.seed), hand: [], stood: false });
+      Object.assign(s, { deck: shuffle([...s.deck, ...s.hand], this.seed), hand: [], stood: false, lost: 0 });
     }
-    this.events.push({ type: 'round_start' });
+    this.events.push({ type: 'round_start', dealer: this.dealer });
+    for (const who of this.order()) this.draw(who, true);
   }
 
   step(action: Action): boolean {
-    const to = this.toMove();
+    const choosing = this.choosing();
     if (action === 'advance') {
-      if (to === 'character') this.play({ character: this.herChoice() });
+      if (choosing.length && !choosing.includes('user')) this.play({});
       else if (this.phase === 'round_over') {
         this.events = [];
         this.startRound();
       } else return false;
       return true;
     }
-    if (to !== 'user') return false;
-    this.play(active(this.sides.character) ? { user: action, character: this.herChoice() } : { user: action });
+    if (!choosing.includes('user') || (action === 'hit' && !this.sides.user.deck.length)) return false;
+    this.play({ user: action });
     return true;
   }
 
-  herChoice(): Action {
-    return pointsOf(this.sides.character.hand) < 17 ? 'hit' : 'stand';
+  draw(who: Who, forced: boolean) {
+    const s = this.sides[who];
+    const c = s.deck.shift()!;
+    s.hand.push(c);
+    this.events.push({ type: 'draw', side: who, card: c, forced });
+    const p = pointsOf(s.hand);
+    if (p > CAP) {
+      s.stood = true;
+      this.events.push({ type: 'bust', side: who });
+    } else if (p === CAP) {
+      s.stood = true;
+      this.events.push({ type: 'twenty_one', side: who });
+    }
   }
 
   play(choices: Partial<Record<Who, Action>>) {
     this.events = [];
-    for (const who of [this.dealer, this.dealer === 'user' ? 'character' : 'user'] as const) {
+    for (const who of this.choosing()) {
+      const s = this.sides[who];
+      choices[who] ??= s.deck.length && pointsOf(s.hand) < 17 ? 'hit' : 'stand';
+    }
+    for (const who of this.order()) {
       const choice = choices[who];
       if (!choice) continue;
-      const side = this.sides[who];
       if (choice === 'stand') {
-        side.stood = true;
-        this.events.push({ type: 'stand', side: who });
-        continue;
-      }
-      const c = side.deck.shift()!;
-      side.hand.push(c);
-      this.events.push({ type: 'hit', side: who }, { type: 'deal', side: who, card: c });
-      const p = pointsOf(side.hand);
-      if (p > CAP) this.events.push({ type: 'bust', side: who });
-      else if (p === CAP) this.events.push({ type: 'twenty_one', side: who });
+        this.sides[who].stood = true;
+        this.events.push({ type: 'stand', side: who, timeout: false });
+      } else this.draw(who, false);
     }
     this.turn += 1;
-    if (!active(this.sides.user) && !active(this.sides.character)) this.settle();
+    if (!this.choosing().length) this.settle();
   }
 
   settle() {
-    const [u, c] = [pointsOf(this.sides.user.hand), pointsOf(this.sides.character.hand)];
-    const [ub, cb] = [u > CAP, c > CAP];
-    const winner: Who | null = ub !== cb ? (ub ? 'character' : 'user') : ub || u === c ? null : u > c ? 'user' : 'character';
-    let loss = 0;
-    if (winner) {
-      const loser = this.sides[winner === 'user' ? 'character' : 'user'];
-      loss = Math.min(this.round, loser.hp);
-      loser.hp -= loss;
+    const scores = SEATS.filter((w) => pointsOf(this.sides[w].hand) <= CAP).map((w) => [w, pointsOf(this.sides[w].hand)] as const);
+    const top = Math.max(...scores.map(([, p]) => p));
+    const first = scores.filter(([, p]) => p === top).map(([w]) => w);
+    const lost: Partial<Record<Who, number>> = {};
+    for (const who of SEATS) {
+      if (first.includes(who)) continue;
+      const s = this.sides[who];
+      s.lost = lost[who] = Math.min(hpLoss(this.round), s.hp);
+      s.hp -= s.lost;
     }
-    this.roundWinner = winner;
+    this.roundWinner = first.length === 1 ? first[0]! : null;
     this.phase = 'round_over';
-    this.events.push({ type: 'round_end', winner, hp_loss: loss });
-    if (winner && this.sides[winner === 'user' ? 'character' : 'user'].hp === 0) {
+    this.events.push({ type: 'round_end', winner: this.roundWinner, hp_loss: lost });
+    const left = SEATS.filter((w) => this.sides[w].hp > 0);
+    if (left.length <= 1) {
       this.phase = 'game_over';
-      this.winner = winner;
-      this.events.push({ type: 'game_end', winner });
+      this.winner = left[0] ?? null;
+      this.events.push({ type: 'game_end', winner: this.winner });
     }
   }
 
   snapshot(): WireGame {
-    const to = this.toMove();
-    const legal: Action[] = to === 'user' ? ['hit', 'stand'] : to || this.phase === 'round_over' ? ['advance'] : [];
+    const choosing = this.choosing();
+    const legal: Action[] = choosing.includes('user') ? (this.sides.user.deck.length ? ['hit', 'stand'] : ['stand'])
+      : choosing.length || this.phase === 'round_over' ? ['advance'] : [];
     const side = (s: Side) => {
       const points = pointsOf(s.hand);
-      return { hand: s.hand.map((c) => ({ ...c })), points, busted: points > CAP, stood: s.stood, hp: s.hp, deck_count: s.deck.length };
+      return { hand: s.hand.map((c) => ({ ...c })), points, score_cap: CAP, busted: points > CAP, stood: s.stood, hp: s.hp, hp_lost: s.lost, deck_count: s.deck.length };
     };
     return {
-      round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer, to_move: to, legal_actions: legal, score_cap: CAP, max_hp: MAX_HP,
-      hp_at_stake: this.round, sides: { user: side(this.sides.user), character: side(this.sides.character) }, round_winner: this.roundWinner, winner: this.winner,
+      round: this.round, turn: this.turn, phase: this.phase, dealer: this.dealer, to_move: choosing.includes('user') ? 'user' : choosing.length ? 'character' : null,
+      legal_actions: legal, choice_s: CHOICE_S, choice_left_s: choosing.includes('user') ? CHOICE_S : null, max_hp: MAX_HP, hp_at_stake: hpLoss(this.round),
+      sides: { user: side(this.sides.user), character: side(this.sides.character) }, round_winner: this.roundWinner, winner: this.winner,
       events: this.events.map((e) => ({ ...e })),
     };
   }
 }
 
 /** A game set to a demo state: hands, hp and phase as given, settled when the phase says so. */
-function staged(o: { round: number; user: WireCard[]; character: WireCard[]; hp: [number, number]; stood?: Who[]; settle?: boolean; dealt?: Who[] }): Game {
+function staged(o: { round: number; user: WireCard[]; character: WireCard[]; hp: [number, number]; stood?: Who[]; settle?: boolean; drawn?: Who[] }): Game {
   const g = new Game();
   g.round = o.round;
-  g.turn = o.user.length + 1;
+  g.turn = o.user.length;
   g.sides.user = { ...g.sides.user, hand: o.user, hp: o.hp[0], stood: o.stood?.includes('user') ?? false };
   g.sides.character = { ...g.sides.character, hand: o.character, hp: o.hp[1], stood: o.stood?.includes('character') ?? false };
-  g.events = (o.dealt ?? []).map((who) => ({ type: 'deal', side: who, card: g.sides[who].hand.at(-1)! }));
+  g.events = (o.drawn ?? []).map((who) => ({ type: 'draw', side: who, card: g.sides[who].hand.at(-1)!, forced: false }));
   if (o.settle) g.settle();
   return g;
 }
 
 const DEMOS: Record<string, () => Game | null> = {
   none: () => null,
-  turn: () => staged({ round: 2, user: [card(9, 'hearts'), card(4, 'spades')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], dealt: ['user', 'character'] }),
+  turn: () => staged({ round: 2, user: [card(9, 'hearts'), card(4, 'spades')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], drawn: ['user', 'character'] }),
   wait: () => staged({ round: 3, user: [card(10, 'diamonds'), card(7, 'clubs')], character: [card(5, 'spades'), card(6, 'hearts')], hp: [8, 7], stood: ['user'] }),
-  round: () => staged({ round: 2, user: [card(1, 'spades'), card(12, 'hearts'), card(10, 'clubs')], character: [card(8, 'diamonds'), card(6, 'clubs'), card(11, 'spades')], hp: [8, 10], dealt: ['user', 'character'], settle: true }),
-  fan: () => staged({ round: 3, user: [card(1, 'clubs'), card(2, 'hearts'), card(3, 'spades'), card(2, 'diamonds'), card(4, 'clubs'), card(5, 'hearts')], character: [card(10, 'spades'), card(7, 'hearts')], hp: [6, 5], dealt: ['user'] }),
-  over: () => staged({ round: 4, user: [card(10, 'spades'), card(9, 'diamonds')], character: [card(7, 'hearts'), card(5, 'clubs'), card(13, 'diamonds')], hp: [3, 2], stood: ['user'], dealt: ['character'], settle: true }),
+  round: () => staged({ round: 2, user: [card(1, 'spades'), card(12, 'hearts'), card(10, 'clubs')], character: [card(8, 'diamonds'), card(6, 'clubs'), card(11, 'spades')], hp: [8, 10], drawn: ['user', 'character'], settle: true }),
+  fan: () => staged({ round: 3, user: [card(1, 'clubs'), card(2, 'hearts'), card(3, 'spades'), card(2, 'diamonds'), card(4, 'clubs'), card(5, 'hearts')], character: [card(10, 'spades'), card(7, 'hearts')], hp: [6, 5], drawn: ['user'] }),
+  over: () => staged({ round: 4, user: [card(10, 'spades'), card(9, 'diamonds')], character: [card(7, 'hearts'), card(5, 'clubs'), card(13, 'diamonds')], hp: [3, 2], stood: ['user'], drawn: ['character'], settle: true }),
 };
 
 let table: Game | null | undefined;

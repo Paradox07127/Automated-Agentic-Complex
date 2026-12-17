@@ -1,7 +1,7 @@
 // What the table shows for a snapshot: the phase, the keys and whether each can be pressed, each side's marks and hit points.
 import type { Action, WireCard, WireGame, Who } from './api';
 
-/** none: no game; turn: the user picks; wait: only the character still draws; round: a round is settled; over: a side is out of HP. */
+/** none: no game; turn: the user picks; wait: only the character still draws; round: a round is settled; over: the game is over. */
 export type Phase = 'none' | 'turn' | 'wait' | 'round' | 'over';
 
 /** A key at the table and the request it sends: an action of the game, or start / leave. */
@@ -18,24 +18,27 @@ export type Mark = 'bust' | 'twentyOne' | 'stood';
 export interface SideView {
   who: Who;
   cards: WireCard[];
-  /** How many of the last cards the last step dealt. */
+  /** How many of the last cards the last step drew. */
   fresh: number;
   points: number;
+  /** This side's own cap. */
+  cap: number;
   hp: number;
   /** Cells that go if this side loses the round being played. */
   atStake: number;
   /** Cells the settled round took. */
   lost: number;
   marks: Mark[];
+  /** This side reveals first this round. */
+  dealer: boolean;
 }
 
-export type Status = 'none' | 'turn' | 'wait' | 'roundWon' | 'roundLost' | 'roundTie' | 'gameWon' | 'gameLost';
+export type Status = 'none' | 'turn' | 'wait' | 'timedOut' | 'roundWon' | 'roundLost' | 'roundTie' | 'roundBothLost' | 'gameWon' | 'gameLost' | 'gameTie';
 
 export interface TableView {
   phase: Phase;
   round: number;
   stake: number;
-  cap: number;
   maxHp: number;
   status: Status;
   /** HP the loser of the settled round lost (round and over). */
@@ -56,51 +59,54 @@ function phaseOf(game: WireGame): Phase {
   return game.legal_actions.includes('hit') || game.legal_actions.includes('stand') ? 'turn' : 'wait';
 }
 
-function side(game: WireGame, who: Who, phase: Phase, loss: number): SideView {
+function side(game: WireGame, who: Who, phase: Phase): SideView {
   const s = game.sides[who];
   const marks: Mark[] = [];
   if (s.busted) marks.push('bust');
-  else if (s.points === game.score_cap) marks.push('twentyOne');
+  else if (s.points === s.score_cap) marks.push('twentyOne');
   else if (s.stood) marks.push('stood');
-  const loser = game.round_winner != null && game.round_winner !== who;
   return {
     who,
     cards: s.hand,
-    fresh: Math.min(s.hand.length, game.events.filter((e) => e.type === 'deal' && e.side === who).length),
+    fresh: Math.min(s.hand.length, game.events.filter((e) => e.type === 'draw' && e.side === who).length),
     points: s.points,
+    cap: s.score_cap,
     hp: s.hp,
     atStake: phase === 'turn' || phase === 'wait' ? Math.min(game.hp_at_stake, s.hp) : 0,
-    lost: (phase === 'round' || phase === 'over') && loser ? loss : 0,
+    lost: phase === 'round' || phase === 'over' ? s.hp_lost : 0,
     marks,
+    dealer: game.dealer === who,
   };
+}
+
+function statusOf(game: WireGame, phase: Phase): Status {
+  if (phase === 'turn') return 'turn';
+  if (phase === 'wait') return game.events.some((e) => e.type === 'stand' && e.side === 'user' && e.timeout) ? 'timedOut' : 'wait';
+  if (phase === 'over') return game.winner === 'user' ? 'gameWon' : game.winner === 'character' ? 'gameLost' : 'gameTie';
+  if (game.round_winner === 'user') return 'roundWon';
+  if (game.round_winner === 'character') return 'roundLost';
+  return game.sides.user.hp_lost > 0 ? 'roundBothLost' : 'roundTie';
 }
 
 export function tableView(game: WireGame | null): TableView {
   if (!game)
-    return { phase: 'none', round: 0, stake: 0, cap: 21, maxHp: 10, status: 'none', loss: 0, keys: [{ key: 'start', enabled: true }], leave: false, sides: null };
+    return { phase: 'none', round: 0, stake: 0, maxHp: 10, status: 'none', loss: 0, keys: [{ key: 'start', enabled: true }], leave: false, sides: null };
   const phase = phaseOf(game);
   const legal = (a: Action) => game.legal_actions.includes(a);
-  const ended = game.events.find((e) => e.type === 'round_end');
-  const loss = ended?.hp_loss ?? (game.round_winner ? game.hp_at_stake : 0);
   const keys: KeyView[] =
     phase === 'turn' ? [{ key: 'hit', enabled: legal('hit') }, { key: 'stand', enabled: legal('stand') }]
     : phase === 'wait' ? [{ key: 'advance', enabled: legal('advance') }]
     : phase === 'round' ? [{ key: 'next', enabled: legal('advance') }]
     : [{ key: 'again', enabled: true }];
-  const status: Status =
-    phase === 'turn' || phase === 'wait' ? phase
-    : phase === 'over' ? (game.winner === 'user' ? 'gameWon' : 'gameLost')
-    : game.round_winner === 'user' ? 'roundWon' : game.round_winner === 'character' ? 'roundLost' : 'roundTie';
   return {
     phase,
     round: game.round,
     stake: game.hp_at_stake,
-    cap: game.score_cap,
     maxHp: game.max_hp,
-    status,
-    loss,
+    status: statusOf(game, phase),
+    loss: Math.max(game.sides.user.hp_lost, game.sides.character.hp_lost),
     keys,
     leave: phase !== 'over',
-    sides: { character: side(game, 'character', phase, loss), user: side(game, 'user', phase, loss) },
+    sides: { character: side(game, 'character', phase), user: side(game, 'user', phase) },
   };
 }

@@ -23,20 +23,25 @@
   },
   "round": "Round {{round}}",
   "stake": "The loser of this round loses {{n}} HP",
+  "countdown": "{{n}} s left",
+  "dealer": "First",
   "mark": {
     "bust": "Bust",
     "twentyOne": "Exactly 21",
     "stood": "Stood"
   },
   "status": {
-    "none": "Get closer to 21 than the character. Going over 21 is a bust; the loser of each round loses HP, and whoever runs out first loses the game.",
+    "none": "Get closer to 21 than the character, each drawing from your own 10 cards. Going over 21 is a bust; whoever doesn't end a round on top loses HP, bust or not, and whoever runs out first loses the game.",
     "turn": "Your move: draw another card, or stand.",
     "wait": "You're done drawing this round. The character is still drawing.",
+    "timedOut": "Time's up, so you stood. The character is still drawing.",
     "roundWon": "You won this round. The character loses {{n}} HP.",
     "roundLost": "The character won this round. You lose {{n}} HP.",
     "roundTie": "This round is a tie. Nobody loses HP.",
+    "roundBothLost": "You both went bust this round. Each loses {{n}} HP.",
     "gameWon": "The character is out of HP. You win the game.",
-    "gameLost": "You're out of HP. The character wins the game."
+    "gameLost": "You're out of HP. The character wins the game.",
+    "gameTie": "You both ran out of HP at once. The game is a tie."
   },
   "key": {
     "start": "Start",

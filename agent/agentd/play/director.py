@@ -1,27 +1,27 @@
 """The card table's director: each step of the game of twenty-one to her face, her gaze and her body.
 
 A step's events play one after another, BEAT apart; each beat is an `expression` tag, a `gaze` target and an action row
-of her package, any of them absent. The first beat of a round's start, a deal and a round's end also sends the whole
-table as a `cards` event. A newer step drops the beats an older one has still to play. Every C1 command sent is traced
-as face.expression, gaze.target or table.cards."""
+of her package, any of them absent. Nobody deals: each side draws from its own deck, and she raises a hand at each of her
+draws and stands. The first beat of a round's start, a draw and a round's end also sends the whole table as a `cards`
+event, whose deal is always null, so the renderer eases each card from the deck to its place itself. A newer step drops
+the beats an older one has still to play. Every C1 command sent is traced as face.expression, gaze.target or
+table.cards."""
 import threading
 
-from play.blackjack import CHARACTER, SUITS, USER
+from play.blackjack import CHARACTER, USER
 
 BEAT = 1.0  # seconds between the beats of one step
 HOLD_S, FADE_S = 2.0, 0.2  # an expression's hold and fades
 GAZE_S = {"user": 2.0, "own_hand": 1.5, "room_point": 1.2}  # how long each kind of look lasts
 # Points of the table in her frame, metres from her root along her right, up and ahead.
 DECK = [0.3, 0.76, 0.35]
-CARD = {USER: [0.0, 0.76, 0.55], CHARACTER: [-0.15, 0.76, 0.3]}  # where the card dealt to each side lands
+USER_CARD = [0.0, 0.76, 0.55]  # where the user's drawn card lands
 ASIDE = [0.8, 1.2, 0.6]
 USER_LOOK, OWN_HAND = {"kind": "user"}, {"kind": "own_hand"}
 RAISE_HAND = "playcard_raise_hand"  # her package's action row of the seated raise of a hand
-DEAL = {USER: "playcard_deal_out", CHARACTER: "playcard_deal_self"}  # her package's rows of a deal to each side
-ACTIONS = (RAISE_HAND, *DEAL.values())  # every action row the table plays, the only body clips while she sits at it
-PLACE = {USER: "user", CHARACTER: "her"}  # a `cards` place of each side's hand
+ACTIONS = (RAISE_HAND,)  # every action row the table plays, the only body clips while she sits at it
 FLIGHTS = 4  # flight cards u0..u3 carry the user's cards off the table, reused in turn
-CARD_EVENTS = ("round_start", "deal", "round_end")  # the events whose first beat sends the table
+CARD_EVENTS = ("round_start", "draw", "round_end")  # the events whose first beat sends the table
 
 
 def _at(point):
@@ -33,30 +33,27 @@ def _card_id(card):
 
 
 def table(game, n):
-    """The `cards` event's {"cards", "deal"} once events[n] of the step `game` (its snapshot) has played. Her deck's 52
-    cards and the flight cards each have one row; order is a card's index in the hand it went to (or left, when gone),
-    and in the deck its index there: her undealt cards in suit and rank order, then the idle flight cards."""
+    """The `cards` event's {"cards", "deal"} once events[n] of the step `game` (its snapshot) has played. Her hand's cards
+    and the flight cards each have one row: in her hand or with the user, order is a card's index in that hand; once the
+    round has ended her cards and the flights the user held are back in the deck. In the deck, order is a row's index
+    among the deck's rows: her returned cards, then the flight cards."""
     events, later = game["events"][:n + 1], game["events"][n + 1:]
     hands = {}
     for side in (CHARACTER, USER):
         hand = game["sides"][side]["hand"]
-        hands[side] = hand[:len(hand) - sum(e["type"] == "deal" and e["side"] == side for e in later)]
-    gone = any(e["type"] == "round_end" for e in events)
-    rows = [{"id": _card_id(card), "face": "up" if card["face_up"] else "down", "place": "gone" if gone else "her",
-             "order": k} for k, card in enumerate(hands[CHARACTER])]
-    held = {row["id"] for row in rows}
-    deck = [ident for suit in SUITS for rank in range(1, 14) if (ident := suit[0] + str(rank)) not in held]
-    users = len(hands[USER])
-    flown = {k % FLIGHTS: k for k in range(users)}  # flight -> the user's latest card it carried
-    deck += [f"u{j}" for j in range(FLIGHTS) if j not in flown]
+        hands[side] = hand[:len(hand) - sum(e["type"] == "draw" and e["side"] == side for e in later)]
+    back = any(e["type"] == "round_end" for e in events)
+    flown = {k % FLIGHTS: k for k in range(len(hands[USER]))}  # flight -> the user's latest card it carried
+    rows, deck = [], []
+    if back:
+        deck = [_card_id(card) for card in hands[CHARACTER]] + [f"u{j}" for j in range(FLIGHTS)]
+    else:
+        rows += [{"id": _card_id(card), "face": "up" if card["face_up"] else "down", "place": "her", "order": k}
+                 for k, card in enumerate(hands[CHARACTER])]
+        rows += [{"id": f"u{j}", "face": "down", "place": "user", "order": k} for j, k in sorted(flown.items())]
+        deck = [f"u{j}" for j in range(FLIGHTS) if j not in flown]
     rows += [{"id": ident, "face": "down", "place": "deck", "order": k} for k, ident in enumerate(deck)]
-    rows += [{"id": f"u{j}", "face": "down", "place": "gone" if gone else "user", "order": k} for j, k in sorted(flown.items())]
-    deal = None
-    if events[-1]["type"] == "deal":
-        side = events[-1]["side"]
-        deal = {"id": _card_id(events[-1]["card"]) if side == CHARACTER else f"u{(users - 1) % FLIGHTS}",
-                "action": DEAL[side], "to": PLACE[side]}
-    return {"cards": rows, "deal": deal}
+    return {"cards": rows, "deal": None}
 
 
 def beats(event, game):
@@ -67,10 +64,12 @@ def beats(event, game):
         return [("happy", USER_LOOK, None)]
     if kind == "round_start":
         return [("relaxed", USER_LOOK, None), (None, _at(DECK), None)]
-    if kind == "deal":
-        return [(None, _at(CARD[side]), DEAL[side])]
-    if kind == "hit":
-        return [("think", OWN_HAND, RAISE_HAND)] if mine else [("puzzled", USER_LOOK, None)]
+    if kind == "draw":
+        if mine:
+            return [(None if event["forced"] else "think", OWN_HAND, RAISE_HAND)]
+        return [(None if event["forced"] else "puzzled", _at(USER_CARD), None)]
+    if kind == "stand":
+        return [("confident", USER_LOOK, RAISE_HAND)] if mine else []
     if kind == "bust":
         return [("surprised", None, None), ("sad", OWN_HAND, None)] if mine else [("laugh", USER_LOOK, None)]
     if kind == "twenty_one":
@@ -83,7 +82,8 @@ def beats(event, game):
             return [("sad" if game["sides"][CHARACTER]["busted"] else "smug", _at(ASIDE), None)]
         return [("puzzled", None, None)]
     if kind == "game_end":
-        return [("happy" if event["winner"] == CHARACTER else "sad", USER_LOOK, None)]
+        return [("happy" if event["winner"] == CHARACTER else "sad" if event["winner"] == USER else "puzzled",
+                 USER_LOOK, None)]
     return []
 
 

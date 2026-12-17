@@ -306,6 +306,24 @@
   color: var(--ef-badge-dot);
 }
 
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The last seconds before agentd stands for the user. */
+.clock[data-warn] {
+  color: var(--ef-danger-vivid);
+}
+
+/* 先手: the side whose card shows first this round. */
+.dealer {
+  padding: 0 var(--ef-sp-8);
+  border: var(--ef-lw-hair) solid var(--ef-mission-accent);
+  color: var(--ef-mission-accent);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
 .line {
   display: flex;
   flex-wrap: wrap;

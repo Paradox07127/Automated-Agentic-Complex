@@ -347,6 +347,35 @@
   color: var(--ef-badge-dot);
 }
 
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The last seconds before agentd stands for the user. */
+.clock[data-warn] {
+  color: var(--ef-danger-vivid);
+}
+
+/* 先手: the side whose card shows first this round. */
+.dealer {
+  padding: 0 var(--ef-sp-6);
+  border: var(--ef-lw-hair) solid var(--ef-accent);
+  border-radius: calc(var(--ef-h-sm) / 2);
+  color: var(--ef-accent);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+/* Right of her cells, so the cells stay centred over her head. */
+.overHead > .dealer {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  margin-left: var(--ef-sp-8);
+  background: var(--plate);
+  transform: translateY(-50%);
+}
+
 /* A settled round or game: the sentence large, with a bar in the colour of who won. */
 .status[data-settled] {
   padding-left: var(--ef-sp-16);

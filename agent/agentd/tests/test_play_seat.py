@@ -1,5 +1,6 @@
 """Her seat at the card table: a started game opens the table room over /feed, each step sends the whole table as C1
-`cards`, and leaving or the game's end closes the room; nothing goes out while card_game is off or she is hidden."""
+`cards` with a null deal, and leaving or the game's end closes the room; nothing goes out while card_game is off or she is
+hidden. Her package keeps its deal rows, which the table no longer plays."""
 import json
 from pathlib import Path
 import random
@@ -30,7 +31,7 @@ from test_spatial import PACK, SpatialCase
 from traces.trace_store import TraceStore
 
 OPEN = {"open": "cardtable", "station": "cards", "stage": "band"}
-DEALS = ("playcard_deal_self", "playcard_deal_out")
+DEALS = ("playcard_deal_self", "playcard_deal_out")  # her package's deal rows
 
 
 class SeatTest(unittest.TestCase):
@@ -94,7 +95,7 @@ class SeatRouteTest(unittest.TestCase):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
         server.server_port = 48810
-        server.card_table = Table(random.Random(7))
+        server.card_table = Table(random.Random(7), timer=Timers())
         self.server = server
         self.addCleanup(server.server_close)
         db = Path(tempfile.mkdtemp()) / "trace.sqlite3"
@@ -135,33 +136,31 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual(len(self.rooms()), 1)
         self.assertEqual({k: v for k, v in self.rooms()[0].items() if k not in ("seq", "request_id")}, OPEN)
         start = self.cards()
-        self.assertEqual(len(start), 1)
+        self.assertEqual(len(start), 3)  # the round's start and each side's forced card
         self.assertEqual(({row["place"] for row in start[0]["cards"]}, start[0]["deal"]), ({"deck"}, None))
-        dealt = []  # (side, card) of every deal of the game, in order
+        drawn = [(e["side"], e["card"]) for e in game["events"] if e["type"] == "draw"]  # every draw of the game, in order
         while game["phase"] != "game_over":
             action = "stand" if "stand" in game["legal_actions"] and game["sides"]["user"]["points"] >= 15 \
                 else game["legal_actions"][0]
             game = self.step("/play/blackjack/act", {"action": action})
-            dealt += [(e["side"], e["card"]) for e in game["events"] if e["type"] == "deal"]
+            drawn += [(e["side"], e["card"]) for e in game["events"] if e["type"] == "draw"]
         sent = self.cards()
         for item in sent:
             self.assertEqual(c1.check_message(item), [], item)
             self.assertLessEqual(len(item["cards"]), 64)
-        deals = [item["deal"] for item in sent if item["deal"] is not None]
-        self.assertEqual(len(deals), len(dealt))
-        for deal, (side, card) in zip(deals, dealt):
+            self.assertIsNone(item["deal"])
+        self.assertEqual(len(sent), len(drawn) + 2 * game["round"])  # each draw, and each round's start and end
+        tables = iter(item for item in sent if {r["place"] for r in item["cards"]} != {"deck"})
+        for side, card in drawn:  # each draw's table has the card at its side's place
+            places = {row["id"]: row["place"] for row in next(tables)["cards"]}
             if side == "character":
-                self.assertEqual(deal, {"id": card["suit"][0] + str(card["rank"]), "action": "playcard_deal_self",
-                                        "to": "her"})
+                self.assertEqual(places[card["suit"][0] + str(card["rank"])], "her")
             else:
-                self.assertEqual((deal["id"][0], deal["action"], deal["to"]), ("u", "playcard_deal_out", "user"))
+                self.assertIn("user", places.values())
         for item in sent:  # her cards on the table are her hand in order, face up
             her = sorted((row for row in item["cards"] if row["place"] == "her"), key=lambda row: row["order"])
             self.assertEqual([row["order"] for row in her], list(range(len(her))))
             self.assertTrue(all(row["face"] == "up" for row in her))
-        self.assertEqual(sum(item["deal"] is None and {r["place"] for r in item["cards"]} == {"deck"} for item in sent),
-                         game["round"])  # each round starts with every card in the deck
-        self.assertEqual(sum(any(r["place"] == "gone" for r in item["cards"]) for item in sent), game["round"])
         rooms = self.rooms()
         self.assertEqual((len(rooms), {k: v for k, v in rooms[-1].items() if k not in ("seq", "request_id")}),
                          (2, {"close": True}))
@@ -170,9 +169,9 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual(len(self.traced("table.cards")), len(sent))
         self.assertEqual(self.server.trace_errors, 0)
 
-    def test_leave_closes_the_table_and_the_receipt_seats_her_for_the_deal_actions(self):
+    def test_leave_closes_the_table_and_the_receipt_seats_her_for_her_raise_of_a_hand(self):
         support.enable_plugins(self, "card_game")
-        self.motion(*DEALS)
+        self.motion(*DEALS, RAISE_HAND)
         self.step("/play/blackjack/start")
         self.step("/play/blackjack/act", {"action": "hit"})
         self.assertEqual(self.played, [])  # the renderer has not confirmed the table yet
@@ -183,21 +182,22 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/play/blackjack/receipts", {"request_id": "x"})[0], 400)
         self.step("/play/blackjack/start")
         self.step("/play/blackjack/act", {"action": "hit"})
-        self.assertEqual(sorted(self.played), sorted(DEALS))
+        self.assertEqual(self.played, [RAISE_HAND, RAISE_HAND])  # her forced card and her first draw; no deal
         self.assertEqual(len(self.rooms()), 1)  # a new game at the open table opens nothing
         self.step("/play/blackjack/leave")
         self.assertEqual(self.rooms()[-1]["close"], True)
         self.assertEqual([e["attrs"]["reason"] for e in self.traced("scene.room")], ["start", "leave"])
 
-    def test_a_character_without_the_deal_rows_still_moves_the_cards(self):
+    def test_a_character_without_the_raise_row_still_moves_the_cards(self):
         support.enable_plugins(self, "card_game")
         self.motion("wave")
         self.step("/play/blackjack/start")
         opened = self.rooms()[0]
         self.call("POST", "/play/blackjack/receipts", {"request_id": opened["request_id"], "seq": opened["seq"], "ok": True})
+        before = len(self.cards())
         self.step("/play/blackjack/act", {"action": "hit"})
         self.assertEqual(self.played, [])
-        self.assertEqual(len([i for i in self.cards() if i["deal"] is not None]), 2)
+        self.assertEqual([i["deal"] for i in self.cards()[before:]], [None, None])
 
     def test_card_game_off_publishes_and_schedules_nothing(self):
         with patch.dict(plugins.resolved, card_game=False):
@@ -250,8 +250,9 @@ class SeatedBodyTest(SpatialCase):
                                       for row in (*DEALS, RAISE_HAND)])
         self.rooms, self.timers, self.opened = [], Timers(), None
         self.server = SimpleNamespace(
-            card_table=Table(random.Random(7)), spatial=self.spatial, avatar={"visible": True}, registry=self.registry,
-            feed=SimpleNamespace(publish=lambda event, data: self.rooms.append(data)), turn_generation=self.generation,
+            card_table=Table(random.Random(7), timer=Timers()), spatial=self.spatial, avatar={"visible": True},
+            registry=self.registry, feed=SimpleNamespace(publish=lambda event, data: event == "room" and self.rooms.append(data)),
+            turn_generation=self.generation,
             _trace=lambda kind, trace_id, attrs=None, **_: None,
             stations=SimpleNamespace(view=lambda: {"current": None, "stations": []}),
             motion=Performer(MotionSettings(state, MemorySecrets()), self.registry.publish_event, lambda: pkg, state / "cache",
@@ -303,9 +304,8 @@ class SeatedBodyTest(SpatialCase):
         self.assertEqual(self.rooms[-1]["close"], True)
         table =[m for m in seated if m["type"] == "perform" and "action" in m]
         self.assertEqual([m for m in seated if m not in table], [], "nothing of the desktop's goes out at the table")
-        self.assertTrue({m["action"]["id"] for m in table} >= {"playcard_deal_out"})
-        self.assertLessEqual({m["action"]["id"] for m in table}, {*DEALS, RAISE_HAND})
-        for behavior_id in [i for i, m in self.unity.items() if "action" in m]:  # the renderer plays the last deal out
+        self.assertEqual({m["action"]["id"] for m in table}, {RAISE_HAND})
+        for behavior_id in [i for i, m in self.unity.items() if "action" in m]:  # the renderer plays the last raise out
             self.receipt(behavior_id, "completed")
         self.run_clock(5)
         self.assertTrue([m for m in self.sent[closed:] if "clip" in m], "the chooser's loop plays again after the table")
