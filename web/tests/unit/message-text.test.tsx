@@ -50,4 +50,38 @@ describe('MessageText', () => {
     render(<MessageText text="只是一句话，带 `npm ci` 行内代码。" />);
     expect(screen.queryByRole('button', { name: '复制代码' })).toBeNull();
   });
+
+  it('draws a table that follows a line of text, with a divider of any dash count', () => {
+    const { container } = render(<MessageText text={'对比如下：\n| 项 | A |\n|--|:-:|\n| 价格 | 1 |'} />);
+    expect(container.textContent).toContain('对比如下：');
+    expect([...container.querySelectorAll('th, td')].map((c) => c.textContent)).toEqual(['项', 'A', '价格', '1']);
+    expect(container.textContent).not.toContain('|');
+  });
+
+  it('nests an indented list item under the one above it and keeps an ordered list\'s first number', () => {
+    const { container } = render(<MessageText text={'- 一\n  - 一点一\n- 二\n\n3. 三\n4. 四'} />);
+    expect(container.querySelector('ul > li > ul > li')?.textContent).toBe('一点一');
+    expect(container.querySelectorAll(':scope > div > ul > li')).toHaveLength(2);
+    expect(container.querySelector('ol')?.getAttribute('start')).toBe('3');
+  });
+
+  it('marks a task list item done or open with a checkbox instead of its brackets', () => {
+    render(<MessageText text={'- [ ] 待办\n- [x] 完成'} />);
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes.map((b) => (b as HTMLInputElement).checked)).toEqual([false, true]);
+    expect(document.body.textContent).not.toContain('[x]');
+  });
+
+  it('strikes ~~text~~ through and draws a lone --- as a rule', () => {
+    const { container } = render(<MessageText text={'这是~~删掉~~的\n\n---\n\n下面'} />);
+    expect(container.querySelector('del')?.textContent).toBe('删掉');
+    expect(container.querySelector('hr')).not.toBeNull();
+    expect(container.textContent).not.toContain('~~');
+  });
+
+  it('draws the finished paragraphs of a streaming reply, the last one still as it arrives', () => {
+    const { container } = render(<MessageText text={'| 项 | A |\n| --- | --- |\n| 价格 | 1 |\n\n然后 **加'} streaming />);
+    expect(container.querySelector('table')).not.toBeNull();
+    expect(container.textContent).toContain('**加');
+  });
 });

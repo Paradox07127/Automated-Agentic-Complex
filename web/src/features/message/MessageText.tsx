@@ -8,13 +8,14 @@ const KEYWORD = /(~\/[^\s，。、「」]+|[\w-]+\.(?:md|csv|swift|json|log)|\b[
 const BARE = /https?:\/\/[^\s<>"'`（）「」【】，。、；：！？]+/u;
 /** A link target: no spaces, one level of parentheses may nest. */
 const TARGET = String.raw`((?:[^()\s]|\([^()\s]*\))+)`;
-/** One inline mark: code, image, link, bold, italic (* or _), or a bare web address. */
+/** One inline mark: code, image, link, bold, strikethrough, italic (* or _), or a bare web address. */
 const INLINE = new RegExp(
   [
     /(`[^`\n]+`)/u.source,
     String.raw`!\[([^\]\n]*)\]\(${TARGET}\)`,
     String.raw`\[([^\]\n]+)\]\(${TARGET}\)`,
     /\*\*([^*\n]+?)\*\*/u.source,
+    /~~([^~\n]+?)~~/u.source,
     /\*([^*\s][^*\n]*?)\*/u.source,
     /(?<![\p{L}\p{N}_])_([^_\n]+?)_(?![\p{L}\p{N}_])/u.source,
     `(${BARE.source})`,
@@ -28,6 +29,10 @@ const SENTENCE_END = /^[.,;:!?)\]。，、；：！？」』）】]*$/u;
 const PICTURE = /^(?:data:image\/|blob:|agentic-complex-ui:)/i;
 const BULLET = /^\s*[-*+]\s+/;
 const NUMBERED = /^\s*\d+[.)]\s+/;
+/** A list item: indent, ordered number (absent for a bullet), its text. */
+const ITEM = /^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/;
+const TASK = /^\[([ xX])\]\s+/;
+const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
 const HEADING = /^#{1,6}\s+/;
 const QUOTE = /^\s*>\s?/;
 
@@ -65,7 +70,7 @@ function inline(text: string, live: boolean, key = 'i'): ReactNode[] {
   for (const m of text.matchAll(INLINE)) {
     const k = `${key}-${m.index}`;
     let whole = m[0];
-    const [, code, alt, src, label, href, bold, star, under, bare] = m;
+    const [, code, alt, src, label, href, bold, strike, star, under, bare] = m;
     if (bare) whole = trimUrl(bare);
     out.push(...words(text.slice(at, m.index), `${k}w`));
     at = m.index + whole.length;
@@ -73,6 +78,7 @@ function inline(text: string, live: boolean, key = 'i'): ReactNode[] {
     else if (src != null) out.push(live && PICTURE.test(src) ? <MessageImage key={k} src={src} alt={alt ?? ''} /> : live && webUrl(src) ? <LinkCard key={k} href={src} /> : (alt ?? ''));
     else if (label != null) out.push(live && webUrl(href!) ? <MessageLink key={k} href={href!}>{inline(label, false, k)}</MessageLink> : <span key={k}>{inline(label, live, k)}</span>);
     else if (bold != null) out.push(<strong key={k}>{inline(bold, live, k)}</strong>);
+    else if (strike != null) out.push(<del key={k}>{inline(strike, live, k)}</del>);
     else if (star != null || under != null) out.push(<em key={k}>{inline((star ?? under)!, live, k)}</em>);
     else out.push(live && webUrl(whole) ? <MessageLink key={k} href={whole}>{whole}</MessageLink> : whole);
   }
@@ -87,7 +93,7 @@ function tableCells(line: string) {
 function markdownTable(lines: string[], key: string, live: boolean) {
   if (lines.length < 2 || !lines[0]?.includes('|')) return null;
   const [header, divider, ...rows] = lines.map(tableCells);
-  if (!header || !divider || header.length < 2 || divider.length !== header.length || !divider.every((cell) => /^:?-{3,}:?$/.test(cell))) return null;
+  if (!header || !divider || header.length < 2 || divider.length !== header.length || !divider.every((cell) => /^:?-+:?$/.test(cell))) return null;
   if (!rows.every((cells) => cells.length === header.length)) return null;
   return (
     <div className={styles.messageTable} key={key}>
@@ -100,52 +106,109 @@ function markdownTable(lines: string[], key: string, live: boolean) {
 }
 
 /** Which block a line belongs to. */
-function kindOf(line: string, live: boolean): 'heading' | 'ul' | 'ol' | 'quote' | 'url' | 'text' {
+function kindOf(line: string, live: boolean): 'heading' | 'list' | 'quote' | 'rule' | 'url' | 'text' {
   if (HEADING.test(line)) return 'heading';
-  if (BULLET.test(line)) return 'ul';
-  if (NUMBERED.test(line)) return 'ol';
+  if (RULE.test(line)) return 'rule';
+  if (BULLET.test(line) || NUMBERED.test(line)) return 'list';
   if (QUOTE.test(line)) return 'quote';
   if (live && lineUrl(line)) return 'url';
   return 'text';
 }
 
+/** List lines as nested lists: an item indented past the one above it goes in that item's list; a change between bullets
+ *  and numbers at one depth starts a new list. */
+function lists(lines: string[], live: boolean, key: string): ReactNode[] {
+  const items = lines.map((line) => {
+    const [, indent = '', n, text = ''] = ITEM.exec(line)!;
+    return { indent: indent.replace(/\t/g, '    ').length, n: n == null ? null : Number(n), text };
+  });
+  let i = 0;
+  const list = (depth: number): ReactNode => {
+    const first = items[i]!;
+    const ordered = first.n != null;
+    const id = `${key}-${i}`;
+    const lis: ReactNode[] = [];
+    while (i < items.length && items[i]!.indent >= depth && (items[i]!.n != null) === ordered) {
+      const item = items[i]!;
+      const k = `${key}-${i}`;
+      i += 1;
+      const child = i < items.length && items[i]!.indent > item.indent ? list(items[i]!.indent) : null;
+      const task = TASK.exec(item.text);
+      lis.push(
+        <li key={k}>
+          {task && <input type="checkbox" className={styles.task} checked={task[1] !== ' '} readOnly disabled />}
+          {inline(task ? item.text.slice(task[0].length) : item.text, live, k)}
+          {child}
+        </li>,
+      );
+    }
+    return ordered ? <ol key={id} start={first.n !== 1 ? first.n! : undefined}>{lis}</ol> : <ul key={id}>{lis}</ul>;
+  };
+  const out: ReactNode[] = [];
+  while (i < items.length) out.push(list(items[i]!.indent));
+  return out;
+}
+
+/** Whether a table starts at line `i`: a row with a pipe over a divider row. */
+const tableAt = (lines: string[], i: number) => lines[i]!.includes('|') && markdownTable(lines.slice(i, i + 2), '', false) !== null;
+
 function paragraph(text: string, key: string, live: boolean) {
   const lines = text.split('\n');
-  const table = markdownTable(lines, key, live);
-  if (table) return table;
-  const groups: Array<{ kind: ReturnType<typeof kindOf>; lines: string[] }> = [];
-  for (const line of lines) {
+  const groups: Array<{ kind: ReturnType<typeof kindOf> | 'table'; lines: string[] }> = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (tableAt(lines, i)) {
+      let end = i + 2;
+      while (end < lines.length && lines[end]!.includes('|')) end += 1;
+      groups.push({ kind: 'table', lines: lines.slice(i, end) });
+      i = end - 1;
+      continue;
+    }
+    const line = lines[i]!;
     const kind = kindOf(line, live);
     const last = groups.at(-1);
-    if (last && last.kind === kind && kind !== 'heading' && kind !== 'url') last.lines.push(line);
+    if (last && last.kind === kind && kind !== 'heading' && kind !== 'url' && kind !== 'rule') last.lines.push(line);
     else groups.push({ kind, lines: [line] });
   }
   return groups.map(({ kind, lines }, index) => {
     const id = `${key}-${index}`;
     const first = lines[0] ?? '';
+    if (kind === 'table') return markdownTable(lines, id, live) ?? <div key={id}>{inline(lines.join('\n'), live, id)}</div>;
     if (kind === 'heading') return <strong className={styles.messageHeading} key={id}>{inline(first.replace(HEADING, ''), live, id)}</strong>;
+    if (kind === 'rule') return <hr className={styles.messageRule} key={id} />;
     if (kind === 'url') return <LinkCard key={id} href={lineUrl(first)!} />;
-    if (kind === 'ul' || kind === 'ol') {
-      const List = kind;
-      return <List key={id}>{lines.map((line, i) => <li key={i}>{inline(line.replace(kind === 'ul' ? BULLET : NUMBERED, ''), live, `${id}-${i}`)}</li>)}</List>;
-    }
+    if (kind === 'list') return lists(lines, live, id);
     if (kind === 'quote') return <blockquote key={id}>{inline(lines.map((l) => l.replace(QUOTE, '')).join('\n'), live, id)}</blockquote>;
     return <div key={id}>{inline(lines.join('\n'), live, id)}</div>;
   });
 }
 
-/** A reply still arriving, as one inline run; what lies between fences stays plain, so an open fence makes no link or picture. */
-function streamed(text: string, live: boolean) {
+/** A reply's last paragraph still arriving, as one inline run; what lies between fences stays plain, so an open fence makes
+ *  no link or picture. */
+function arriving(text: string, live: boolean) {
   const parts = text.split(/^```/m);
   return parts.flatMap((part, i) => (i % 2 ? [`\`\`\`${part}${i < parts.length - 1 ? '```' : ''}`] : inline(part, live, `s${i}`)));
+}
+
+const fences = (text: string) => text.split(/^```/m).length - 1;
+
+/** A reply still arriving: the paragraphs before its last blank line drawn as blocks (code without copy buttons), the rest
+ *  as it arrives; all of it as it arrives while a fence before that line is still open. */
+function streamed(text: string, live: boolean) {
+  const cut = text.lastIndexOf('\n\n');
+  if (cut < 0 || fences(text.slice(0, cut)) % 2) return arriving(text, live);
+  return [...blocks(text.slice(0, cut), live, false), ...arriving(text.slice(cut), live)];
+}
+
+function blocks(text: string, live: boolean, copy: boolean) {
+  return text.split(/^```[^\n]*\n([\s\S]*?)^```[ \t]*$/gm).map((section, i) => i % 2
+    ? live && copy ? <MessageCode code={section.trimEnd()} key={i} /> : <pre className={styles.messageCode} key={i}><code>{section.trimEnd()}</code></pre>
+    : section.trim().split(/\n\s*\n/).filter(Boolean).map((p, j) => paragraph(p, `${i}-${j}`, live)));
 }
 
 /** A reply's blocks; while it streams, one inline run, so an open fence stays text. Without `live` there are no copy buttons and links and images stay words. */
 export function messageBlocks(text: string, streaming?: boolean, live = true) {
   if (streaming) return streamed(text, live);
-  return text.split(/^```[^\n]*\n([\s\S]*?)^```[ \t]*$/gm).map((section, i) => i % 2
-    ? live ? <MessageCode code={section.trimEnd()} key={i} /> : <pre className={styles.messageCode} key={i}><code>{section.trimEnd()}</code></pre>
-    : section.trim().split(/\n\s*\n/).filter(Boolean).map((p, j) => paragraph(p, `${i}-${j}`, live)));
+  return blocks(text, live, true);
 }
 
 /** Structured text and code; raw HTML stays text, and only http(s) addresses become links. */

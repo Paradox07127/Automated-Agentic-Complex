@@ -19,6 +19,9 @@
 .text em { font-style: italic; }
 .text blockquote { margin: 0; padding-left: 10px; border-left: 3px solid color-mix(in srgb, currentColor 40%, transparent); color: color-mix(in srgb, currentColor 80%, transparent); }
 .messageHeading { display: block; font-size: 16px; font-weight: 600; }
+.messageRule { margin: 6px 0; border: 0; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
+.task { margin: 0 6px 0 0; vertical-align: -2px; }
+.text li > :is(ul, ol) { margin-top: 2px; }
 .messageTable { max-width: 100%; overflow-x: auto; }
 .messageTable table { width: 100%; border-collapse: collapse; white-space: normal; font-size: 14px; line-height: 20px; }
 .messageTable :is(th, td) { padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); text-align: start; }
