@@ -241,11 +241,13 @@ function inkArrow(from: Point, r: Rect, rand: Rand, w: number): Stroke[] {
 }
 
 /** A drop of ink just off the side of `r` facing `from` (lower left without one), and a few small splashes off its far side. */
-function inkDrop(r: Rect, from: Point | undefined, rand: Rand, w: number): string[] {
-  const c = center(r), R = w * 1.1 + 2;
+function inkDrop(r: Rect, from: Point | undefined, rand: Rand, w: number, framed: boolean): string[] {
+  const c = center(r), R = framed ? w * 1.1 + 2 : Math.min(POINTER_R, r.width / 2, r.height / 2);
   const dx = from ? from.x - c.x : -0.6, dy = from ? from.y - c.y : 0.8, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
-  // Beyond a box loop round the same place, as the guide draws one under each of its drops.
-  const at = reach(r, ux, uy, INK_PAD + w * 2.4 + 6 + R * 1.25), p = { x: c.x + ux * at, y: c.y + uy * at };
+  // A button's drop sits outside its frame. A standalone pointer marks a precise point,
+  // where even a small visual offset can indicate a different chart value.
+  const at = framed ? reach(r, ux, uy, INK_PAD + w * 2.4 + 6 + R * 1.25) : 0;
+  const p = { x: c.x + ux * at, y: c.y + uy * at };
   const [a, b, d] = [rand(), rand(), rand()].map((v) => v * 2 * Math.PI);
   const blob = (o: Point, s: number, k: number) => poly(Array.from({ length: k }, (_, i) => {
     const t = (i / k) * 2 * Math.PI, m = s * (1 + 0.1 * Math.sin(2 * t + a!) + 0.07 * Math.sin(3 * t + b!) + 0.05 * Math.sin(5 * t + d!));
@@ -253,7 +255,7 @@ function inkDrop(r: Rect, from: Point | undefined, rand: Rand, w: number): strin
   }), true);
   // Away from `r`: any step within 60 degrees of this goes farther from it.
   const q = { x: clamp(p.x, r.x, r.x + r.width), y: clamp(p.y, r.y, r.y + r.height) };
-  const g = Math.atan2(p.y - q.y, p.x - q.x);
+  const g = framed ? Math.atan2(p.y - q.y, p.x - q.x) : Math.atan2(uy, ux);
   const splashes = Array.from({ length: 3 + Math.floor(rand() * 3) }, () => {
     const t = g + (rand() - 0.5) * 2, s = R * (1.5 + rand() * 1.3);
     return blob({ x: p.x + Math.cos(t) * s, y: p.y + Math.sin(t) * s }, R * (0.12 + rand() * 0.18), 8);
@@ -368,10 +370,15 @@ function InkStrokes({ strokes, color, drawMs, calm, pen }: { strokes: Stroke[]; 
   });
 }
 
-function InkShape({ a, color, calm }: { a: PageAnnotation; color: string; calm: boolean }) {
+function InkShape({ a, color, calm, annotations }: {
+  a: PageAnnotation; color: string; calm: boolean; annotations: PageAnnotation[];
+}) {
   const r = a.rect, fx = a.from?.x, fy = a.from?.y;
   const strokes = useMemo(() => inkStrokes(a), [a.id, a.kind, r.x, r.y, r.width, r.height, fx, fy]);
-  const drop = useMemo(() => (a.kind === 'pointer' ? inkDrop(r, a.from, seeded(a.id), inkWidth(r)) : []), [a.id, a.kind, r.x, r.y, r.width, r.height, fx, fy]);
+  const framed = a.kind === 'pointer' && annotations.some(({ kind, rect }) =>
+    (kind === 'box' || kind === 'ring') && rect.x === r.x && rect.y === r.y && rect.width === r.width && rect.height === r.height);
+  const drop = useMemo(() => a.kind === 'pointer' ? inkDrop(r, a.from, seeded(a.id), inkWidth(r), framed) : [],
+    [a.id, a.kind, r.x, r.y, r.width, r.height, fx, fy, framed]);
   if (a.kind === 'pointer') {
     const [blob, ...splashes] = drop;
     return (
@@ -644,7 +651,7 @@ export function AnnotateRoot() {
         {list.filter(a => !a.typography && a.kind !== 'highlight' && a.kind !== 'note').map((a) => (
           <g key={`${a.id}:${a.kind}`} data-kind={a.kind} className={a.fading && !calm ? styles.vanish : undefined}>
             {a.points || a.angles ? <Pen a={a} color={ink} calm={calm} /> :
-              ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} />}
+              ink === undefined ? <Shape a={a} calm={calm} /> : <InkShape a={a} color={ink} calm={calm} annotations={list} />}
           </g>
         ))}
       </svg>

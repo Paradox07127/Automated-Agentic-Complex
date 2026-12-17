@@ -325,6 +325,8 @@ class DesktopStream(unittest.TestCase):
         self.done()
         self.assertFalse(self.dispatches)
         self.events.clear()
+        cues = []
+        self.guide.on_change(lambda place: cues.append(place) if place else None)
         self.request(goal)
         self.emit("point", 100, 70, 40, 80)
         self.emit("click", "Next")
@@ -332,6 +334,8 @@ class DesktopStream(unittest.TestCase):
         self.done()
         first = next(a for e, d in self.events if e == "annotations" for a in d["annotations"] if a["kind"] == "box")
         self.assertEqual(first["rect"], dict(x=50, y=35, width=20, height=40))
+        self.assertEqual((cues[0]["rect"], cues[0]["gesture"]), (first["rect"], "look"))
+        self.assertEqual([cue.get("act") for cue in cues if cue["gesture"] == "live"], [True])
         self.assertEqual((self.dispatches, self.state), (["3", "3"], "Step 3 of 3"))
 
     def test_unresolved_prohibitions_do_not_grant_the_last_verb(self):

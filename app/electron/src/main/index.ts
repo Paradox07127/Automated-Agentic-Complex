@@ -1020,6 +1020,7 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
   },
   changed: status => {
     collaboration?.state(status);
+    annotationOverlay?.prepareAction(status.phase === 'acting' && status.receiving && !hostLink?.hidden);
     desktop?.pushState();
   },
   notice: (code, request) => collaboration?.notice(code, request),

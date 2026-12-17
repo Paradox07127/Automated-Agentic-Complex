@@ -104,6 +104,35 @@ test('layout follows visible text and review targets, never treating a note as c
   } finally { o.overlay.stop(); }
 });
 
+test('preparing an action stays hidden, reuses the page on first mark and discards an unused page', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const o = overlayWith();
+  try {
+    o.overlay.prepareAction(true);
+    o.overlay.prepareAction(true);
+    t.mock.timers.tick(1500);
+    assert.equal(o.made(), 1);
+    assert.equal(o.overlay.open, false);
+    assert.equal(o.listening(), 0);
+    assert.equal(o.requests.length, 0);
+    assert.ok(!o.calls.includes('showInactive'));
+    assert.equal(o.overlay.drawingWindow, null);
+    o.overlay.set([{ ...BOX[0], text: 'previous title' }]);
+    o.overlay.prepareAction(false);
+    assert.equal(o.made(), 1);
+    assert.ok(o.calls.includes('showInactive'));
+    assert.equal(o.listening(), 1);
+    o.overlay.set([]);
+    o.overlay.prepareAction(true);
+    o.call('annotate.onState', 1);
+    assert.deepEqual(o.pushed.at(-1), { annotations: [] });
+    o.overlay.prepareAction(false);
+    assert.equal(o.calls.at(-1), 'destroy');
+    assert.equal(o.calls.filter(c => c === 'showInactive').length, 1);
+    assert.equal(o.listening(), 0);
+  } finally { o.overlay.stop(); }
+});
+
 test('a label stays private while it may still be on the compositor, even after replacement', () => {
   const { overlay } = overlayWith();
   try {

@@ -158,7 +158,7 @@ class Reactor:
         self._guide.mark(self, ("action", "press"), "ring", frame["window_id"], rect, duration=480,
                          target=target if dispatch else None, pressed=dispatch, gesture="live")
 
-    def draw(self, command, frame, *, with_speech=False):
+    def draw(self, command, frame, *, with_speech=False, before_click=False):
         op, a = command.op, command.args
         def box(x, y, w, h):
             return {"x": x, "y": y, "width": w, "height": h}
@@ -200,7 +200,10 @@ class Reactor:
                 self.mark(mark, frame, measure=True)
             self._pending[mark.id] = (mark, frame)
             return True
-        return self.mark(mark, frame, gesture=op if op in ("look", "walk", "unit") else None)
+        # A requested pointer before navigation stays on its own subject. A flight to that
+        # spot would be recalled by the next button before reaching it. Lead with her gaze.
+        gesture = op if op in ("look", "walk", "unit") else "look" if before_click else None
+        return self.mark(mark, frame, gesture=gesture)
 
     def _draw_pending(self):
         for mark, frame in self._pending.values():

@@ -183,6 +183,19 @@ describe('AnnotateRoot', () => {
       ['box', 'ring', 'arrow', 'pointer'].forEach((k, i) => expect(strokes(other.container, k), k).not.toEqual(a[i]));
     });
 
+    it('keeps a chart pointer on its own data point when a separate button is framed', () => {
+      const target = { x: 183, y: 321, width: 12, height: 12 };
+      const s = inked('other', rect);
+      s.annotations.unshift({ id: 'chart', kind: 'pointer', rect: target, from: { x: 900, y: 348 }, drawMs: 300 });
+      const { container } = mount(s);
+      const drop = points(strokes(container, 'pointer')[0]!);
+      for (const axis of ['x', 'y'] as const) {
+        const values = drop.map(p => p[axis]);
+        const center = (Math.min(...values) + Math.max(...values)) / 2;
+        expect(Math.abs(center - (target[axis] + 6))).toBeLessThan(1);
+      }
+    });
+
     it('keeps every stroke off the control it marks, small or wide', () => {
       for (const r of [SMALL, WIDE, rect]) {
         for (const id of ['g1', 'g2', 'g3', 'g17', 'x']) {

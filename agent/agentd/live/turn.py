@@ -791,7 +791,8 @@ class Turn:
                 self._missed_mark = True
                 self.journal.step("ignored", "unknown", reason="no_unique_title")
                 return
-            if self.clicks and self.clicks.point_first:
+            before_click = bool(self.clicks and self.clicks.point_first)
+            if before_click:
                 if op not in ("point", "move") or self._marked:
                     raise Refused("invalid")
                 if self.bar_request:
@@ -808,7 +809,7 @@ class Turn:
                     x, y = x + args[2] / 2, y + args[3] / 2
                 if not self._same_pointer(frame, x, y):
                     raise Refused("stale_snapshot")
-            if not self._show(lambda r: r.draw(command, frame, with_speech=self.mode != "act")):
+            if not self._show(lambda r: r.draw(command, frame, with_speech=self.mode != "act", before_click=before_click)):
                 raise Refused("outside_target")
             self._marked = True
 

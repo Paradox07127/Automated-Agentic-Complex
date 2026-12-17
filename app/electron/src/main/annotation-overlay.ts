@@ -91,6 +91,14 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     return Number.isSafeInteger(id) && id > 0 ? id : null;
   }
 
+  /** Load the transparent page while a visual action is being planned. Until a mark actually
+   *  arrives it stays hidden, with no window polling, pointer timer or input subscription. */
+  prepareAction(needed: boolean): void {
+    if (this.open) return;
+    if (needed) this.window();
+    else if (this.win) this.end();
+  }
+
   /** Replaces the annotations and the style they are drawn in; an empty list takes the window down. */
   set(list: Annotation[], style: AnnotationStyle | null = null): void {
     this.list = this.o.matchPage?.(list, this.list) ?? [...list];
@@ -101,7 +109,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
       this.end();
       return;
     }
-    if (!this.win) {
+    if (this.screenId === null) {
       const screen = this.screen();
       if (!screen) return;
       const win = this.window();
@@ -141,6 +149,10 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   /** Drops the annotations, stops the polls and destroys the window. */
   protected end(): void {
     this.list = [];
+    this.states.send({ annotations: [] });
+    this.style = null;
+    this.visible = null;
+    this.regions = [];
     this.hadText = false;
     this.targets = [];
     this.textBoxes = [];
