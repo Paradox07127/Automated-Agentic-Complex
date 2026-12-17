@@ -115,3 +115,69 @@ def classify(text):
             _ACTION.match(instruction) or re.search(r"(?:して|してください|てください|お願いします)[。！!]*$", text)):
         return "act"
     return "ask"
+
+
+# Unquoted user words determine the initial evidence. A screen sentence, a generated answer or a
+# recent picture must never acquire another view. Ambiguous conversation stays text-only.
+_NO_VIEW = re.compile(
+    r"(?:不想|不要|不许|不用|无需|别|不必|禁止|不需要|不)(?:再|去|给我|你|分享|查看|读取|读|看|截取|截|使用|共享|访问|打开|当前|我的|的|\s)*(?:屏幕|画面|窗口|桌面|截图|屏)|"
+    r"(?:只|仅)(?:用|看|根据)?(?:文字|文本)|\b(?:without (?:using |looking at |reading |capturing )?|"
+    r"(?:do not|don['’]t|never|no) (?:read|view|use|share|look at|capture|access|see)?\s*)(?:(?:my|the|this|current) )?"
+    r"(?:screen|desktop|window|screenshots?)\b|\btext[ -]only\b|"
+    r"(?:画面|スクリーン)(?:を)?(?:見ない|見ず|使わず|読まない|共有しない)|テキストのみ", re.I)
+# A quoted example, a request to write prose and a general question about a UI term
+# are not instructions to inspect the user's workspace.
+_SELF_CONTAINED = re.compile(
+    r"^(?:请|帮我|给我|能否|麻烦|你能|可以|请你|please\s+|can you\s+)*"
+    r"(?:(?:写|编|创作|起草)(?:一?[首篇封段份个])(?:诗|信|邮件|文案|故事|文章|笑话|总结|脚本|代码)|"
+    r"(?:write|compose|draft|make)\s+(?:me\s+)?(?:an? |some )?(?:story|poem|email|letter|song|joke|recipe|example|script)\b|"
+    r"(?:什么是|解释一下|介绍一下)(?:桌面|窗口|屏幕|按钮|表格|图表)|"
+    r"what (?:is|are) (?:a |an )?(?:desktop|screen|window|button|chart|table)s?\b)", re.I)
+_VIEW = re.compile(
+    r"屏幕|桌面上|(?:当前|我的|看|在|整个)桌面|窗口|画面|界面|页面|选中|选区|选段|鼠标|光标|按钮|"
+    r"这[张幅页行列边项里图块处]|这个(?:是|怎么|哪里|报错|错误|弹窗|应用|软件|网页|控件|文件|界面|图标|菜单|表|框|图)|"
+    r"这是什么|这里|那里|左边|右边|左侧|右侧|报表|图里|图上|柱子|图表|表格|表里|哪里点|点哪|图标|工具栏|"
+    r"(?:这周|本周|本季度|这季度|本月).{0,12}(?:上周|上季度|上月).{0,8}(?:差多少|相比|对比|比较)|"
+    r"(?:查看|看看|读|总结|翻译|解释|对比|指出|标出|看).{0,6}(?:当前|这[个段些份篇]|那个)|"
+    r"标注|标记|圈出|画[一出个]|便签|贴[一张]|指向|指给|划线|涂鸦|手绘|刚才.{0,6}变|"
+    r"\b(?:screen|window|desktop|here|selected|selection|visible|highlight|draw|sketch|point to|toolbar|button|cursor|"
+    r"annotate|mark|sticky note|on (?:the |my )?page|(?:this|these|the|current|visible) (?:charts?|tables?|rows?|"
+    r"columns?|pages?|apps?|dialogs?|documents?|images?|icons?|fields?|menus?|errors?)|what(?: is|'s) this(?=[?.! ]*$)|"
+    r"(?:read|describe|summarize|look at|explain) this(?=[?.! ]*$))\b|"
+    r"ウィンドウ|デスクトップ|この(?:ページ|表|アプリ|図|項目|部分|エラー)|これは何|ここ|選択|表の|グラフ|ボタン|描いて|示して|囲んで|付箋", re.I)
+_MARK = re.compile(
+    r"指向|指出|指给|指一下|圈|框|箭头|标记|标注|标出|高亮|画(?!面)|写上|加上|涂鸦|手绘|贴|便签|笔记|划线|小聪明|看向|走到|"
+    r"\b(?:show|point|mark|draw|sketch|label|highlight|underline|circle|annotate|note|pin|outline|walk|look at)\b|"
+    r"示して|描いて|囲んで|付箋|マーク", re.I)
+_DESCRIPTION = re.compile(
+    r"(?:简述|概括|总结|描述|一句话|简要说明|读出|念出|是什么页面|"
+    r"\b(?:summarize|describe|in one sentence|read out|briefly explain)\b|要約|説明して|一言で|読み上げ)", re.I)
+
+
+def no_view(text):
+    words = outside(text)
+    if _NO_VIEW.search(words):
+        return True
+    return bool(_SELF_CONTAINED.match(words) and not re.search(
+        r"根据|这[张个页]|选中|帮我点|当前|屏幕上|\b(?:this|selected|my screen|visible|click)\b", words, re.I))
+
+
+def needs_view(text, mode):
+    if no_view(text):
+        return False
+    words = outside(text)
+    if mode == "act" or (mode == "guide" and re.search(
+            r"加粗|居中|下划线|斜体|格式工具|另存为|\b(?:bold|underline|italic|align|save as)\b|太字|中央揃え|下線", words, re.I)):
+        return True
+    if words != text.strip() and re.search(r"翻译|改写|润色|translate|rewrite|翻訳", words, re.I) and not re.search(
+            r"屏幕|选中|选区|当前|画面|\b(?:selection|selected|on screen)\b", words, re.I):
+        return False
+    return bool(_VIEW.search(words))
+
+
+def wants_marks(text):
+    return bool(_MARK.search(outside(text)))
+
+
+def description_only(text):
+    return bool(_DESCRIPTION.search(outside(text)) and not wants_marks(text))

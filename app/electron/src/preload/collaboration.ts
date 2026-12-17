@@ -269,9 +269,9 @@ export function installCollaboration() {
         return;
       }
       if (code === 'ready' && (recording || draft || finished) && !reviewToken && manual.hidden && !activeToken) return;
-      if (['choosing', 'lookingUp', 'readingResult', 'retryTool', 'responding'].includes(code)) {
+      if (['readingView', 'choosing', 'lookingUp', 'readingResult', 'retryTool', 'responding'].includes(code)) {
         if (!recording && (!draft || sending) && !reviewToken && manual.hidden && !finished) {
-          setActive();
+          setActive(request?.token);
           status(labels[code], 'progress');
         }
         return;

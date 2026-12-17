@@ -12,11 +12,11 @@
     "connection": "Connection",
     "start": "Start sharing",
     "stop": "Stop sharing",
-    "idle": "All visible displays will be sent to OpenAI. API charges apply.",
+    "idle": "All visible displays go to OpenAI when needed. API charges apply.",
     "starting": "Connecting. You can stop at any time.",
     "watching": "Connected. Type or speak in the floating panel.",
     "stopping": "Stopping sharing.",
-    "waiting": "Connected. Open an app or website, or switch to a window to share it.",
+    "waiting": "Connected. Ask in the panel. The screen is read only when needed.",
     "capture": "Can’t capture this window. Check screen recording permission and start sharing again.",
     "off": "Enable live desktop collaboration and apply changes.",
     "paused": "Show the character and resume observation first.",
@@ -42,7 +42,7 @@
     "front": "Front window",
     "rate": "Capture limit",
     "rateDesc": "Higher local frame rates use more resources.",
-    "windowCost": "The front window will be sent to OpenAI. API charges apply.",
+    "windowCost": "The front window goes to OpenAI when needed. API charges apply.",
     "scopeDesc": "Sharing all screens stops when the display layout changes."
   },
   "shared": {

@@ -430,7 +430,7 @@
   "live": {
     "window": "Window",
     "desktop": "All displays",
-    "waiting": "Waiting for view",
+    "waiting": "Connected, view on demand",
     "sharing": "Sharing",
     "starting": "Connecting",
     "review": "Review",

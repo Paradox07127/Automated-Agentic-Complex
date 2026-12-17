@@ -19,7 +19,8 @@ const reasons = new Set(['stopped', 'expired', 'idle', 'paused', 'permission_den
 export function collaborationState(s: Record<string, unknown>): CollaborationState {
   const on = s.on === true && typeof s.session_id === 'string' && !!s.session_id;
   const receiving = on && s.receiving === true && s.wanted === true && !s.capture_error;
-  const phase = phases.find(key => key === s.phase);
+  const phase = typeof s.phase === 'string' && ['readingView', 'choosing', 'lookingUp', 'readingResult', 'retryTool'].includes(s.phase)
+    ? 'responding' : phases.find(key => key === s.phase);
   const ended = !on && typeof s.ended === 'string' ? (reasons.has(s.ended) ? s.ended : 'connection_failed') : null;
   return {
     on, receiving, ended, scope: s.scope === 'desktop' ? 'desktop' : 'window',

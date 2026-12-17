@@ -418,7 +418,7 @@
   "live": {
     "window": "前台窗口",
     "desktop": "所有屏幕",
-    "waiting": "等待画面",
+    "waiting": "已连接，按需查看",
     "sharing": "正在共享",
     "starting": "正在连接",
     "review": "等待确认",

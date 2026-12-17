@@ -552,8 +552,7 @@ export class PushToTalk {
     const grants = await this.ports.helper.request('permissions.status');
     if (!grants.ok) return this.failed('permissions.status', grants.error.code);
     this.mic = grants.result.microphone;
-    // Only notDetermined is a speech grant not asked for yet.
-    if (this.mic === 'granted') return grants.result.speech === 'notDetermined' ? this.requestSpeechAccess() : this.record();
+    if (this.mic === 'granted') return this.record();
     if (this.mic === 'notDetermined') return this.requestAccess();
     this.micDenied();
   }
@@ -583,16 +582,6 @@ export class PushToTalk {
     if (this.mic === 'granted') this.retryHint();
     else this.micDenied();
     // The key was let go while the prompt was up, so no release dismisses this hint.
-    this.dismissLater();
-  }
-
-  /** The microphone request with the microphone allowed asks for speech only;
-   *  either answer lets the next press record. */
-  private async requestSpeechAccess(): Promise<void> {
-    this.idle();
-    const reply = await this.ports.helper.request('permissions.request', { kind: 'microphone' });
-    if (!reply.ok) return this.failed('permissions.request', reply.error.code);
-    this.retryHint();
     this.dismissLater();
   }
 

@@ -846,22 +846,12 @@ test('a line /say took marks ui.submitted and ui.ack', async () => {
   assert.deepEqual(marks, ['ui.submitted t1 l1 8', 'ui.ack t1 l1 8']);
 });
 
-test('an undecided speech grant is asked for on a press with the microphone allowed; that press records nothing', async () => {
-  let speech = 'notDetermined';
-  const s = setup({ helper: { 'permissions.status': () => ok({ microphone: 'granted', speech }),
-    'permissions.request': () => { speech = 'granted'; return ok({ state: 'granted' }); } } });
+test('local transcription starts with the microphone grant alone', async () => {
+  const s = setup({ helper: { 'permissions.status': ok({ microphone: 'granted', speech: 'notDetermined' }) } });
   await s.up();
   await s.event('ptt.down');
-  assert.deepEqual(s.stops, [undefined, 7], 'still a barge-in');
-  assert.deepEqual(s.requests.find(([op]) => op === 'permissions.request')![1], { kind: 'microphone' },
-    'the helper asks for speech with the microphone');
-  assert.ok(!s.ops().includes('mic.start'));
-  assert.deepEqual(s.last(), { phase: 'error', error: HINT.micAllowed });
-  await s.event('ptt.up');
-  await s.advance(1500);
-  assert.deepEqual(s.last(), { phase: 'idle' });
-  await s.event('ptt.down');
-  assert.ok(s.ops().includes('mic.start'), 'the next press records');
+  assert.ok(s.ops().includes('mic.start'));
+  assert.ok(!s.ops().includes('permissions.request'));
 });
 
 test('a speech grant the helper cannot ask for, or does not report, records at once', async () => {

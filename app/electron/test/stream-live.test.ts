@@ -3,6 +3,7 @@
 // is our own capture. Nothing here captures the real screen.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import { appKitY, type AttentionSample, parseBlacklist } from '../src/common/attention.ts';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
 import { captureHides } from '../src/common/give-way.ts';
@@ -17,7 +18,7 @@ import { FrameChanges } from '../src/main/stream/changes.ts';
 import { settle, until } from './wait.ts';
 
 const OWN = 4000;
-const ON = { session_id: 'session', on: true, wanted: true, reason: null, ended: null, frame_side: 1280 };
+const ON = { session_id: 'session', capture_id: 'view', on: true, wanted: true, reason: null, ended: null, frame_side: 1280 };
 const OFF = { on: false, wanted: false, reason: 'no_session', ended: 'stopped', frame_side: 1280 };
 const BOUNDS = { x: 200, y: 120, width: 900, height: 600 };
 
@@ -230,6 +231,46 @@ test('only sustained motion revokes the active turn, never a panel review or ano
   stream.stop();
 });
 
+test('dictation binds only the foreground caret and never needs the document tree for an empty selection', async () => {
+  const { h, stream } = await streaming({ state: { ...ON, capture_id: undefined, watch_input: true } });
+  stream.sampled(sample(640, { frontBounds: BOUNDS }));
+  let offset = 8;
+  h.answers['ax.focused'] = params => {
+    assert.deepEqual(params, { pid: 702, check_selection: true });
+    return { ok: true, result: { focus: { pid: 702, frame: BOUNDS, element_key: 'private-key', editable: true,
+      caret_offset: offset, selection_empty: true } } };
+  };
+  const first = await stream.draftTarget();
+  assert.equal(first?.pid, 702);
+  assert.deepEqual(await stream.draftTarget(), first);
+  assert.doesNotMatch(JSON.stringify(first), /notes\.txt|private-key/);
+  offset++;
+  assert.notDeepEqual(await stream.draftTarget(), first);
+  stream.sampled(sample(640, { frontBounds: BOUNDS, secureInput: true }));
+  assert.equal(await stream.draftTarget(), null);
+  assert.deepEqual(h.ops(), ['ax.focused', 'ax.focused', 'ax.focused']);
+  stream.stop();
+});
+
+test('first capture allows takeover before an action, while a read-only answer only offers a stop button', async () => {
+  const shown: unknown[] = [];
+  const { h, stream } = await streaming({ state: { ...ON, watch_input: true },
+    notice: (code, request) => shown.push([code, request]) });
+  const notice = (token: string, monitor: boolean) => h.feed!({ event: 'live.notice',
+    data: JSON.stringify({ session_id: 'session', code: 'readingView', token, monitor }) });
+  notice('read', false);
+  stream.event('input.activity', { kind: 'key' });
+  assert.deepEqual(h.inputs, []);
+  assert.ok(!h.calls.some(([op]) => op === 'input.watch'));
+  notice('edit', true);
+  stream.event('input.activity', { kind: 'move', motion: 'nudge' });
+  stream.event('input.activity', { kind: 'scroll' });
+  await settle();
+  assert.deepEqual(h.inputs, ['nudge', 'interrupt'].map(phase => ({ session_id: 'session', phase, mode: 'act', token: 'edit' })));
+  assert.deepEqual(shown, ['read', 'edit'].map(token => ['readingView', { token, label: '' }]));
+  stream.stop();
+});
+
 test('physical input can revoke pending dictation before routing, without showing an action', async () => {
   const shown: string[] = [];
   const { h, stream } = await streaming({ notice: code => shown.push(code) });
@@ -411,13 +452,60 @@ test('each frame of the streamed window goes to POST /live/frame, others and fra
   stream.event('stream.frame', frame(640, 7));
   stream.event('stream.frame', frame(641, 8));
   await settle(5);
-  assert.deepEqual(h.frames, [{ session_id: 'session', pid: 702, seq: 1, jpeg_base64: 'JPEG7', width: 4, height: 3, window_id: 640, window: BOUNDS, captured_at: 1.5,
+  assert.deepEqual(h.frames, [{ session_id: 'session', capture_id: 'view', pid: 702, seq: 1, jpeg_base64: 'JPEG7', width: 4, height: 3, window_id: 640, window: BOUNDS, captured_at: 1.5,
     change_ratio: 0.4 }]);
   h.live(OFF);
   await settle(5);
   stream.event('stream.frame', frame(640, 9));
   await settle(5);
   assert.equal(h.frames.length, 1);
+});
+
+test('a reviewed lookup never starts the whole desktop or an unrelated foreground window', async () => {
+  const idle = { ...ON, scope: 'desktop', capture_id: undefined };
+  const { h, stream } = await streaming({ state: idle, frames: {
+    share: () => { throw new Error('not the reviewed window'); }, windowVideo: () => { throw new Error('unused'); },
+  } });
+  const capture_source = createHash('sha256').update('queryhost:www.google.com').digest('hex');
+  h.live({ ...idle, capture_id: 'query', capture_source });
+  const browser = { ...sample(641).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: 'other.example' };
+  stream.sampled(sample(641, { front: browser }));
+  assert.equal(h.ops().includes('stream.start'), false);
+  browser.urlHost = 'www.google.com';
+  stream.sampled(sample(641, { front: browser, frontIncognito: true }));
+  assert.equal(h.ops().includes('stream.start'), false);
+  stream.sampled(sample(641, { front: browser }));
+  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'www.google.com' } });
+  stream.event('stream.frame', frame(641));
+  await settle(8);
+  assert.deepEqual(h.frames.map(f => f.window_id), [641]);
+  stream.sampled(sample(640));
+  assert.equal(h.invalidated.length, 1);
+  assert.equal(h.calls.filter(([op]) => op === 'stream.start').length, 1);
+  stream.stop();
+});
+
+test('an open session takes no pixels until requested and releases the track before the next turn', async () => {
+  const idle = { ...ON, capture_id: undefined, watch_input: true };
+  const { h, stream } = await streaming({ state: idle });
+  stream.event('stream.frame', frame(640));
+  assert.equal(h.frames.length, 0);
+  assert.ok(!h.calls.some(([op]) => op === 'stream.start' || op === 'input.watch'));
+  h.live({ ...idle, capture_id: 'first' });
+  stream.event('stream.frame', frame(640));
+  await settle(5);
+  h.live(idle);
+  stream.event('stream.frame', frame(640, 2));
+  await settle(5);
+  assert.deepEqual(h.frames.map(f => f.capture_id), ['first']);
+  assert.equal(h.invalidated.length, 0);
+  assert.deepEqual(h.calls.filter(([op]) => op.startsWith('stream.')).map(([op]) => op), ['stream.start', 'stream.stop']);
+  assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch'), []);
+  h.live({ ...idle, capture_id: 'second' });
+  stream.event('stream.frame', frame(640, 3));
+  await settle(5);
+  assert.deepEqual(h.frames.map(f => f.capture_id), ['first', 'second']);
+  stream.stop();
 });
 
 test('while a frame is in flight only the latest pending frame is uploaded next', async () => {
@@ -441,11 +529,11 @@ test('switch, screen lock and reconnect invalidate old work even during an uploa
   stream.event('stream.frame', frame(640, 2));
   await settle();
   stream.sampled(sample(641));
-  assert.deepEqual(h.invalidated, [{ session_id: 'session', seq: 2 }]);
+  assert.deepEqual(h.invalidated, [{ session_id: 'session', capture_id: 'view', seq: 2 }]);
   stream.event('stream.frame', frame(641, 3));
   await settle();
   stream.sampled(sample(641, { locked: true }));
-  assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', seq: 4 });
+  assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', capture_id: 'view', seq: 4 });
   h.live({ ...ON, session_id: 'fresh' });
   stream.sampled(sample(641));
   stream.event('stream.frame', frame(641, 4));
@@ -481,9 +569,10 @@ test('a fatal desktop track closes the panel and watcher without reviving on a l
     share: (_fps, _side, _send, failed) => { fail = failed; return () => {}; },
     windowVideo: () => { throw new Error('unused'); },
   } });
+  h.feed!({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'readingView', token: 'early', monitor: true }) });
   fail('unexpected private details');
   await settle(4);
-  assert.deepEqual(h.invalidated, [{ session_id: 'session', seq: 1, error: 'capture_failed' }]);
+  assert.deepEqual(h.invalidated, [{ session_id: 'session', capture_id: 'view', seq: 1, error: 'capture_failed' }]);
   assert.equal(stream.status().ended, 'capture_failed');
   assert.equal(stream.status().receiving, false);
   assert.deepEqual(panels, ['session', null]);
@@ -538,7 +627,7 @@ test('a capture refusal is visible to the session without forwarding native deta
   h.answers['stream.start'] = () => ({ ok: false, error: { code: 'permission_denied', message: 'private' } });
   stream.sampled(sample(646));
   await settle(5);
-  assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', seq: 2, error: 'permission_denied' });
+  assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', capture_id: 'view', seq: 2, error: 'permission_denied' });
   stream.event('stream.frame', frame(646));
   assert.equal(h.frames.length, 0);
 });
@@ -696,7 +785,7 @@ test('only the current operation is armed, before a window read and once per rev
     { session_id: 'session', phase: 'panel', mode: 'ask' }, post('interrupt', 'second'), post('interrupt', 'third')]);
   h.live(OFF);
   assert.deepEqual(h.calls.filter(([op]) => op === 'input.watch'),
-    [['input.watch', { enabled: true }], ['input.watch', { enabled: false }]]);
+    [true, false, true, false].map(enabled => ['input.watch', { enabled }]));
   stream.stop();
 });
 
@@ -752,7 +841,7 @@ test('only an identical uncovered document can carry notes after a move, without
     stream.sampled(sample(640, { frontBounds: bounds }));
     assert.equal(stream.pageSurface(), null);
     assert.equal(stream.mayPlace(640, 702, bounds), false);
-    assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', seq: 2, moving: true });
+    assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', capture_id: 'view', seq: 2, moving: true });
     stream.event('stream.frame', { ...frame(640, changed === 'content' ? 2 : 1), bounds });
     await settle();
     assert.equal(h.frames.at(-1)?.moved_from, changed === 'nothing' ? 1 : undefined, changed);

@@ -31,18 +31,32 @@ enum Attention {
         return !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String)
     }
 
+    // The capture indicator can itself be a layer-zero window above the document it belongs
+    // to. Match a unique focused window by geometry, never by a title or arbitrary size cutoff.
+    static func frontWindow(_ windows: [Windows.Window], pid: Int32, focused: () -> CGRect?) -> Windows.Window? {
+        let candidates = windows.filter { $0.pid == pid && $0.alpha > 0 && !$0.bounds.isEmpty }
+        guard candidates.count > 1, let bounds = focused() else { return candidates.first }
+        let matches = candidates.filter { $0.bounds == bounds }
+        return matches.count == 1 ? matches.first : candidates.first
+    }
+
     static func sample(_ params: [String: Any]) -> Outcome {
         let titles = flag(params, "include_titles")
         let signalsOnly = flag(params, "signals_only")
         let media = params["include_media"] as? Bool != false
-        let windows = signalsOnly ? [] : Windows.onScreen().filter { $0.layer == 0 }
+        let windows = signalsOnly ? [] : Windows.onScreen(titles: titles).filter { $0.layer == 0 }
         let ids = Windows.BundleIds()
         let frontApp = signalsOnly && !media ? nil : DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication }
         var front: [String: Any]?
         var mode: String?
         if !signalsOnly, let app = frontApp {
             let pid = app.processIdentifier
-            let window = windows.first { $0.pid == pid }
+            let window = frontWindow(windows, pid: pid) {
+                guard AX.trusted, !AX.skipped(pid) else { return nil }
+                let reader = AXReader(pid: pid, limit: AX.probe)
+                guard let focused = reader.element(reader.app(), kAXFocusedWindowAttribute) else { return nil }
+                return reader.frame(focused)
+            }
             mode = screenMode(window: window?.bounds, displays: displays())
             front = self.front(pid: pid, name: app.localizedName, appId: app.bundleIdentifier,
                                window: window.map { Windows.json($0, titles: titles, ids: ids) } ?? NSNull(), category: category(app),

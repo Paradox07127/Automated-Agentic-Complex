@@ -155,7 +155,7 @@ def available(config, bridge, acp_capabilities=None):
         return ()
     from tool_gateway.desktop import status
     try:
-        on = status(bridge, 'character:desktop-task-status')
+        on = status(bridge, 'character:desktop-task-status', switches_only=True)
     except ComputerUseError:
         return ()
     return tuple(mode for mode, ready in (('act', capable and on.get('enabled') is True), ('guide', on.get('reading') is True))

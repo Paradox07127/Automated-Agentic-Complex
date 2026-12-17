@@ -175,6 +175,8 @@ class ComputerUseError(Exception):
 
 def validate(method, params):
     """A deliberately small validator for our closed schema; native code validates again before acting."""
+    if method == "desktop_status" and isinstance(params, dict) and set(params) == {"switches_only"} and params["switches_only"] is True:
+        return  # internal tool availability only, never proof of permission to act
     if method == "desktop_release" and params == {}:
         return  # agentd's own run-end release; not in TOOLS, so the model is not offered it
     if method not in TOOL_NAMES + GUIDE_TOOL_NAMES or not isinstance(params, dict):

@@ -191,6 +191,12 @@ export class ControlHost {
 
   handle(request: ControlRequest): Promise<ControlResponse> {
     const { id, sessionId: session } = request;
+    // Frequent tool discovery needs only two local switches. It must not start a
+    // control session, inspect permissions or wait behind an ongoing action.
+    if (request.method === 'desktop_status' && request.params.switches_only === true && validSession(session)) {
+      const on = this.ports.enabled();
+      return Promise.resolve(okResponse(id, { enabled: on.act, reading: on.read }));
+    }
     if (request.method === 'desktop_cancel') {
       if (!validSession(session)) return Promise.resolve(errorResponse(id, 'invalid_request', '请求缺少会话或方法', false));
       const known = this.sessions.has(session);
@@ -267,7 +273,7 @@ export class ControlHost {
     if (pid === null && bundle === null) throw new ControlError('target_required', 'targetRequired');
     let app;
     try {
-      app = chooseApp(decodeApps(await this.call('apps.running', {})), pid, bundle, this.ports.ownPids());
+      app = chooseApp(decodeApps(await this.call('apps.running', pid === null ? {} : { pid })), pid, bundle, this.ports.ownPids());
     } catch (e) {
       if (e instanceof ControlError && e.code === 'target_ambiguous') throw new ControlError('target_ambiguous', 'targetAmbiguous');
       throw e;
@@ -293,7 +299,7 @@ export class ControlHost {
    *  observe, act and verify passes controlRefusal here. */
   private async resolve(raw: Record<string, unknown>, signal: AbortSignal): Promise<{ target: ControlTarget }> {
     const pid = requestedInteger(raw, 'pid', PID_MAX), bundle = typeof raw.bundle_id === 'string' ? raw.bundle_id : null;
-    const app = chooseApp(decodeApps(await this.call('apps.running', {}, signal)), pid, bundle, this.ports.ownPids());
+    const app = chooseApp(decodeApps(await this.call('apps.running', pid === null ? {} : { pid }, signal)), pid, bundle, this.ports.ownPids());
     const { secureInput, state } = await this.readState(signal);
     const refusal = controlRefusal(app, undefined, secureInput, state);
     if (refusal) throw refusal;

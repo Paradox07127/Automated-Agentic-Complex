@@ -6,7 +6,17 @@ enum Apps {
     /// Main thread: NSWorkspace updates its list there.
     static func running(_ params: [String: Any]) -> Outcome {
         let regularOnly = flag(params, "regular_only")
-        let apps: [[String: Any]] = NSWorkspace.shared.runningApplications.compactMap { app in
+        let candidates: [NSRunningApplication]
+        if let pid = JSON.int(params["pid"]) {
+            guard let native = pid_t(exactly: pid), native > 0,
+                  let app = NSRunningApplication(processIdentifier: native), !app.isTerminated else {
+                return .success(["apps": []])
+            }
+            candidates = [app]
+        } else {
+            candidates = NSWorkspace.shared.runningApplications
+        }
+        let apps: [[String: Any]] = candidates.compactMap { app in
             let regular = app.activationPolicy == .regular
             guard app.processIdentifier > 0, regular || !regularOnly else { return nil }
             return ["pid": Int(app.processIdentifier), "name": JSON.optional(app.localizedName),

@@ -3,7 +3,6 @@ import AVFoundation
 import CoreGraphics
 import Darwin
 import IOKit.hid
-import Speech
 import UserNotifications
 
 /// The process TCC charges this one's grants to (libsystem; no public counterpart).
@@ -33,7 +32,9 @@ enum Permissions {
             "microphone": microphone(AVCaptureDevice.authorizationStatus(for: .audio)),
             "automation": automation(),
             "inputMonitoring": inputMonitoring(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)),
-            "speech": speech(SFSpeechRecognizer.authorizationStatus(), askable: speechAskable()),
+            // Local SpeechAnalyzer modules use the microphone grant. SFSpeechRecognizer's server
+            // permission does not apply and requesting it can terminate a helper launched by another app.
+            "speech": "notApplicable",
             "notifications": notifications(),
             "browserAutomation": Browser.automation(Browser.all.map { Browser.permission($0, ask: false) }),
         ]
@@ -60,20 +61,6 @@ enum Permissions {
         case .denied: "denied"
         default: "notDetermined"
         }
-    }
-
-    /// notDetermined only where asking is possible, notApplicable where asking ends the process.
-    static func speech(_ status: SFSpeechRecognizerAuthorizationStatus, askable: Bool) -> String {
-        switch status {
-        case .authorized: "granted"
-        case .denied, .restricted: "denied"
-        default: askable ? "notDetermined" : "notApplicable"
-        }
-    }
-
-    /// A bundle without the usage description ends the process when it asks for speech recognition.
-    static func speechAskable() -> Bool {
-        Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil
     }
 
     static func microphone(_ status: AVAuthorizationStatus) -> String {
@@ -115,10 +102,7 @@ enum Permissions {
 struct PermissionPrompts {
     let accessibility: () -> Void
     let screenRecording: () -> Void
-    /// Whether the microphone was granted.
-    let microphone: () -> Bool
-    let speechUndecided: () -> Bool
-    let speech: () -> Void
+    let microphone: () -> Void
     let automation: () -> Void
     let browserAutomation: () -> Void
     let inputMonitoring: () -> Void
@@ -130,19 +114,7 @@ struct PermissionPrompts {
         screenRecording: { _ = CGRequestScreenCaptureAccess() },
         microphone: {
             let done = DispatchSemaphore(value: 0)
-            let granted = Flag()
-            AVCaptureDevice.requestAccess(for: .audio) { answer in
-                granted.value = answer
-                done.signal()
-            }
-            done.wait()
-            return granted.value
-        },
-        // False in a bundle without the usage description, where asking ends the process.
-        speechUndecided: { Permissions.speechAskable() && SFSpeechRecognizer.authorizationStatus() == .notDetermined },
-        speech: {
-            let done = DispatchSemaphore(value: 0)
-            SFSpeechRecognizer.requestAuthorization { _ in done.signal() }
+            AVCaptureDevice.requestAccess(for: .audio) { _ in done.signal() }
             done.wait()
         },
         automation: { _ = Permissions.automationStatus(ask: true) },
@@ -159,10 +131,6 @@ struct PermissionPrompts {
         states: Permissions.states)
 }
 
-private final class Flag: @unchecked Sendable {
-    var value = false
-}
-
 private final class Reading: @unchecked Sendable {
     var status = UNAuthorizationStatus.notDetermined
 }
@@ -174,8 +142,7 @@ extension Permissions {
         switch kind {
         case "screenRecording": prompts.screenRecording()
         case "accessibility": prompts.accessibility()
-        case "microphone":
-            if prompts.microphone(), prompts.speechUndecided() { prompts.speech() }
+        case "microphone": prompts.microphone()
         case "automation": prompts.automation()
         case "browserAutomation": prompts.browserAutomation()
         case "notifications": prompts.notifications()

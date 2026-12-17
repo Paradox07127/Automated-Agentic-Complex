@@ -76,17 +76,14 @@ class LiveWireTest(unittest.TestCase):
         self.assertTrue(self.live.frame(seq, base64.b64encode(b"image" + bytes([seq])).decode(), 640, 360, 17,
             dict(x=0, y=20, width=1280, height=720), 1.0, .5)[1]["taken"])
 
-    def ack(self, seq):
-        item = self.receive("conversation.item.create")["item"]
-        image = item["content"][0]
-        self.assertEqual(image["type"], "input_image")
-        self.assertEqual(base64.b64decode(image["image_url"].split(",")[1]), b"image" + bytes([seq]))
-        self.reply("conversation.item.done", item={"id": item["id"]})
-        return item["id"]
+    def images(self, request):
+        images = [item for item in request["input"] if item["type"] == "message"]
+        return [base64.b64decode(content["image_url"].split(",")[1]) for item in images
+                for content in item["content"] if content["type"] == "input_image"]
 
-    def response(self, ref, ident):
+    def response(self, seq, ident):
         request = self.receive("response.create")["response"]
-        self.assertEqual(request["input"][0]["id"], ref)
+        self.assertEqual(self.images(request), [b"image" + bytes([seq])])
         self.reply("response.created", response={"id": ident, "metadata": request["metadata"]})
         return request["input"][-1]["content"][0]["text"]
 
@@ -129,7 +126,7 @@ class LiveWireTest(unittest.TestCase):
             web_search=SimpleNamespace(backend=lambda: "service"))
         self.begin()
         self.frame(1)
-        self.ack(1)
+
         query = "帮我查一下上海今天的天气"
         self.request("text", "auto", text=query, request_id="weather")
         self.assertIn(query, self.choose("one", '["tool","search"]'))
@@ -145,9 +142,8 @@ class LiveWireTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: any(d.get("hint") for e, d in self.events if e == "live.notice")))
         self.live.allow_text = lambda: True
         self.frame(2)
-        new = self.ack(2)
-        self.receive("conversation.item.delete")
-        self.response(new, "reading")
+
+        self.response(2, "reading")
         read = next(d for e, d in self.events if e == "live.read")
         self.assertEqual(read["seq"], 2)
         self.request("evidence", "auto", seq=2, token=read["token"],
@@ -207,7 +203,7 @@ class LiveWireTest(unittest.TestCase):
         self.begin()
         self.frame(1)
         self.request("text", text="在两个区域标注")
-        self.response(self.ack(1), "first")
+        self.response(1, "first")
         for chunk in ('["inline","left",22,28,"West +24.0%","serif",18,400,',
                       '"#263729","#faf8f1"]\n["inline","right",320,257,"Check previous",',
                       '"mono",14,500,"#88d4a9","#17212d"]\n'):
@@ -265,7 +261,7 @@ class LiveWireTest(unittest.TestCase):
         self.begin()
         self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17,
                         dict(x=0, y=20, width=1280, height=720), 1., .5, capture_ms=12.3)
-        self.ack(1)
+
         self.request("begin", "auto")
         self.request("pcm", "auto", pcm=base64.b64encode(bytes(9600)).decode())
         self.receive("session.update")
@@ -288,8 +284,9 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(summary["counts"]["missing_usage"], 1)  # ASR receipt omitted
         self.assertGreaterEqual(summary["timings_ms"]["capture_to_upload"], 12.3)
         self.assertIn("submit_to_transcript", summary["timings_ms"])
-        self.assertIn("frame_rtt", summary["timings_ms"])
-        self.assertIn("send_to_first_token", summary["timings_ms"])
+        self.assertEqual(summary["counts"]["images_sent"], 1)
+        timings = summary["timings_ms"]
+        self.assertGreaterEqual(timings["request_to_first_token"], timings["send_to_first_token"])
         self.assertNotIn("怎么打开", str(events))
         self.assertNotIn("看看这里", str(events))
 
@@ -299,7 +296,7 @@ class LiveWireTest(unittest.TestCase):
     def test_searched_site_is_bound_to_one_review(self, lookup, launch):
         self.begin()
         self.frame(1)
-        self.ack(1)
+
         self.request("text", "auto", text="帮我打开示例工具官网")
         req = self.receive("response.create")["response"]
         self.assertEqual([item["type"] for item in req["input"]], ["message"])
@@ -351,27 +348,19 @@ class LiveWireTest(unittest.TestCase):
         self.reply("response.output_text.delta", response_id="no-frame", delta='["say","可以提问。"]\n')
         self.assertTrue(support.wait_for(lambda: any(n == "line" for n, _ in self.events)))
 
-    def test_frames_continue_during_text_then_ground_a_box_on_the_last_picture(self):
+    def test_frames_stay_local_during_generation_until_the_next_request(self):
         self.begin()
         self.frame(1)
         self.request("text", text="看看这个")
-        self.response(self.ack(1), "first")
+        self.response(1, "first")
         self.reply("response.output_text.delta", response_id="first", delta='["say","看到了"]\n')
         self.assertTrue(support.wait_for(lambda: any(n == "line" for n, _ in self.events)))
         self.frame(2)
         self.frame(3)
-        # The writer may already have started 2; acknowledge it if so.
-        item = self.receive("conversation.item.create")["item"]
-        self.reply("conversation.item.done", item={"id": item["id"]})
-        if base64.b64decode(item["content"][0]["image_url"].split(",")[1]) == b"image\x02":
-            latest = self.ack(3)
-            self.receive("conversation.item.delete")
-        else:
-            latest = item["id"]
+        self.assertTrue(self.inbox.empty())
         self.request("text", text="加粗在哪")
         self.assertEqual(self.receive("response.cancel")["response_id"], "first")
-        self.receive("conversation.item.delete")
-        self.assertIn("加粗在哪", self.response(latest, "second"))
+        self.assertIn("加粗在哪", self.response(3, "second"))
         self.reply("response.output_text.delta", response_id="first", delta='["say","obsolete"]\n')
         self.reply("response.output_text.delta", response_id="second", delta='["point",19,40,24,18,"加粗"]\n["say",')
         self.reply("response.output_text.delta", response_id="second", delta='"在这里。"]')
@@ -387,7 +376,7 @@ class LiveWireTest(unittest.TestCase):
     def test_cancel_late_generation_by_identity_and_reject_a_malformed_reply_without_losing_the_session(self):
         self.begin()
         self.frame(1)
-        picture = self.ack(1)
+
         self.request("text", text="上一题")
         old = self.receive("response.create")["response"]
         self.request("text", text="新问题")
@@ -400,7 +389,7 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(self.receive("response.cancel")["response_id"], "new")
         self.reply("response.done", response={"id": "new", "status": "cancelled", "usage": {"output_tokens": 4}})
         self.request("text", text="再看这里")
-        self.assertIn("再看这里", self.response(picture, "valid"))
+        self.assertIn("再看这里", self.response(1, "valid"))
         # Starting the next reply is independent of receiving the cancelled reply's bill.
         self.assertTrue(support.wait_for(lambda: self.live.measurements()["usage"]["responses"] == 1))
         self.assertEqual(self.live.measurements()["usage"]["output_tokens"], 4)
@@ -409,36 +398,34 @@ class LiveWireTest(unittest.TestCase):
     def test_a_locally_refused_write_cuts_the_generation_without_another_upload(self):
         self.begin()
         self.frame(1)
-        picture = self.ack(1)
+
         self.request("text", "guide", text="告诉我该选哪个。")
-        self.response(picture, "wrong")
+        self.response(1, "wrong")
         self.reply("response.output_text.delta", response_id="wrong", delta='["click","Send"]\n')
         self.assertEqual(self.receive("response.cancel")["response_id"], "wrong")
         self.reply("response.done", response={"id": "wrong", "status": "cancelled"})
         self.request("text", "ask", text="这是什么？")
-        self.assertIn("这是什么", self.response(picture, "next"))
+        self.assertIn("这是什么", self.response(1, "next"))
         self.assertEqual(self.live.state()["usage"]["missing_usage"], 1)
 
     def test_a_question_flushes_only_the_newest_idle_picture(self):
-        with patch.object(realtime, "IMAGE_INTERVAL", 60):
-            self.begin()
-            self.frame(1)
-            self.request("text", text="看看这个")
-            self.response(self.ack(1), "first")
-            self.reply("response.output_text.delta", response_id="first", delta='["say","ready"]\n')
-            self.reply("response.done", response={"id": "first", "status": "completed"})
-            self.assertTrue(support.wait_for(lambda: any(e.get("final") for _, e in self.events)))
-            self.frame(2)
-            self.frame(3)
-            self.request("text", text="刚才变成什么了")
-            latest = self.ack(3)
-            self.receive("conversation.item.delete")
-            self.assertIn("刚才变成什么了", self.response(latest, "followup"))
+        self.begin()
+        self.frame(1)
+        self.request("text", text="看看这个")
+        self.response(1, "first")
+        self.reply("response.output_text.delta", response_id="first", delta='["say","ready"]\n')
+        self.reply("response.done", response={"id": "first", "status": "completed"})
+        self.assertTrue(support.wait_for(lambda: any(e.get("final") for _, e in self.events)))
+        self.frame(2)
+        self.frame(3)
+        self.request("text", text="刚才变成什么了")
+
+        self.assertIn("刚才变成什么了", self.response(3, "followup"))
 
     def test_explicit_voice_turn_references_streamed_audio_and_image_without_an_automatic_greeting(self):
         self.begin()
         self.frame(1)
-        picture = self.ack(1)
+
         with self.assertRaises(queue.Empty):
             self.inbox.get(timeout=.12)
         self.request("begin")
@@ -449,19 +436,16 @@ class LiveWireTest(unittest.TestCase):
         self.receive("input_audio_buffer.commit")
         self.reply("input_audio_buffer.committed", item_id="spoken")
         request = self.receive("response.create")["response"]
-        self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "spoken"])
+        self.assertEqual(self.images(request), [b"image\x01"])
+        self.assertEqual(request["input"][1]["id"], "spoken")
 
     def test_discard_during_a_blocked_audio_send_retires_the_rest_of_the_batch(self):
         self.begin()
-        picture, audio = threading.Event(), threading.Event()
-        resume_picture, resume_audio = threading.Event(), threading.Event()
+        audio, resume_audio = threading.Event(), threading.Event()
         send = realtime.Realtime._send
 
         def slow(peer, kind, **payload):
             send(peer, kind, **payload)
-            if kind == "conversation.item.create":
-                picture.set()
-                resume_picture.wait(3)
             if kind == "input_audio_buffer.append":
                 audio.set()
                 resume_audio.wait(3)
@@ -469,12 +453,10 @@ class LiveWireTest(unittest.TestCase):
         with patch.object(realtime.Realtime, "_send", slow):
             try:
                 self.frame(1)
-                self.assertTrue(picture.wait(2))
-                self.ack(1)
+
                 self.request("begin")
                 for n in (202, 404, 606):
                     self.request("pcm", pcm=base64.b64encode(bytes(n)).decode())
-                resume_picture.set()
                 self.assertTrue(audio.wait(2))
                 self.receive("input_audio_buffer.append")
                 self.request("discard")
@@ -482,45 +464,42 @@ class LiveWireTest(unittest.TestCase):
                 self.receive("input_audio_buffer.clear")
             finally:
                 resume_audio.set()
-                resume_picture.set()
         self.live.stop()
         usage = self.live.state()["usage"]
-        self.assertEqual((usage["audio_samples"], usage["images_sent"], usage["requests"]), (101, 1, 0))
+        self.assertEqual((usage["audio_samples"], usage["images_sent"], usage["requests"]), (101, 0, 0))
 
     def test_audio_keeps_priority_over_changes_and_commit_includes_only_latest(self):
-        with patch.object(realtime, "IMAGE_INTERVAL", 60):
-            self.begin()
-            self.frame(1)
-            self.ack(1)
-            self.request("begin")
-            self.request("pcm", pcm=base64.b64encode(bytes(9600)).decode())
-            self.receive("input_audio_buffer.append")
-            self.frame(2)
-            self.frame(3)
-            self.request("commit")
-            self.receive("input_audio_buffer.commit")
-            self.reply("input_audio_buffer.committed", item_id="latest-voice")
-            latest = self.ack(3)
-            self.receive("conversation.item.delete")
-            self.response(latest, "current")
-            self.reply("response.output_text.delta", response_id="current", delta='["say","看到了"]\n')
-            self.reply("response.done", response={"id": "current", "status": "completed", "usage": {
-                "input_tokens": 45, "output_tokens": 3,
-                "input_token_details": {"cached_tokens": 4, "image_tokens": 27, "audio_tokens": 9}}})
-            self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["responses"] == 1))
-            self.live.stop()
-            usage = self.live.state()["usage"]
-            self.assertEqual((usage["frames_received"], usage["images_sent"], usage["image_pixels"]), (3, 2, 640 * 360 * 2))
-            self.assertEqual((usage["image_tokens"], usage["audio_tokens"], usage["output_tokens"]), (27, 9, 3))
-            self.assertEqual((usage["requests"], usage["audio_samples"]), (1, 4800))
-            self.assertNotIn("latest-voice", json.dumps(usage))
+        self.begin()
+        self.frame(1)
+
+        self.request("begin")
+        self.request("pcm", pcm=base64.b64encode(bytes(9600)).decode())
+        self.receive("input_audio_buffer.append")
+        self.frame(2)
+        self.frame(3)
+        self.request("commit")
+        self.receive("input_audio_buffer.commit")
+        self.reply("input_audio_buffer.committed", item_id="latest-voice")
+
+        self.response(3, "current")
+        self.reply("response.output_text.delta", response_id="current", delta='["say","看到了"]\n')
+        self.reply("response.done", response={"id": "current", "status": "completed", "usage": {
+            "input_tokens": 45, "output_tokens": 3,
+            "input_token_details": {"cached_tokens": 4, "image_tokens": 27, "audio_tokens": 9}}})
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["responses"] == 1))
+        self.live.stop()
+        usage = self.live.state()["usage"]
+        self.assertEqual((usage["frames_received"], usage["images_sent"], usage["image_pixels"]), (3, 1, 640 * 360))
+        self.assertEqual((usage["image_tokens"], usage["audio_tokens"], usage["output_tokens"]), (27, 9, 3))
+        self.assertEqual((usage["requests"], usage["audio_samples"]), (1, 4800))
+        self.assertNotIn("latest-voice", json.dumps(usage))
 
     @patch.dict(plugins.resolved, computer_use=True)
     def test_focus_then_navigation_validates_a_visual_cue_and_each_independent_button_step(self):
         self.begin()
         self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17,
                         dict(x=0, y=20, width=1280, height=720), 1., .5, pid=44)
-        ref = self.ack(1)
+
         buttons = []
         def view(lease):
             lease.view = dict(target=lease.target, tree=f"1 button Next\n2 static text, Value: Step {1+len(buttons)} of 3",
@@ -534,7 +513,7 @@ class LiveWireTest(unittest.TestCase):
         with patch("live.turn.Desktop.acquire", view), patch("live.turn.Desktop.observe", view), patch("live.turn.Desktop.perform", press):
             self.request("text", "auto", text="点击 Next 两次。操作前先指向图表中的最高点。禁止发送或保存。")
             req = self.receive("response.create")["response"]
-            self.assertEqual(req["input"][0]["id"], ref)
+            self.assertEqual(self.images(req), [b"image\x01"])
             self.assertNotIn("insert", req["instructions"])
             self.reply("response.created", response={"id": "mixed", "metadata": req["metadata"]})
             for index, command in enumerate(['["move",100,90]', '["click","Next"]', '["click","Next"]']):
@@ -550,10 +529,10 @@ class LiveWireTest(unittest.TestCase):
     def test_guidance_uses_only_the_shared_view_even_without_a_controllable_window(self):
         self.begin()
         self.frame(1)
-        picture = self.ack(1)
+
         with patch("live.turn.Desktop.perform") as task:
             self.request("text", "guide", text="帮我操作保存")
-            self.assertIn("帮我操作保存", self.response(picture, "guide"))
+            self.assertIn("帮我操作保存", self.response(1, "guide"))
             self.reply("response.output_text.delta", response_id="guide", delta='["say","看这里"]\n')
             self.assertTrue(support.wait_for(lambda: any(n == "line" for n, _ in self.events)))
             self.request("begin", "guide")
@@ -564,14 +543,15 @@ class LiveWireTest(unittest.TestCase):
             self.receive("input_audio_buffer.commit")
             self.reply("input_audio_buffer.committed", item_id="voice-guide")
             request = self.receive("response.create")["response"]
-            self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "voice-guide"])
+            self.assertEqual(self.images(request), [b"image\x01"])
+            self.assertEqual(request["input"][1]["id"], "voice-guide")
             task.assert_not_called()
 
     @patch.dict(plugins.resolved, computer_use=True)
     def test_voice_cannot_dispatch_before_commit_or_after_target_changed(self):
         self.begin()
         self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1.0, .5, pid=44)
-        self.ack(1)
+
         def open_editor(lease):
             lease.view = {"target": lease.target, "tree": "", "elements": []}
 
@@ -589,13 +569,13 @@ class LiveWireTest(unittest.TestCase):
             self.assertEqual(request["input"][1]["id"], "a")
             self.live.invalidate()
             self.reply("conversation.item.input_audio_transcription.completed", item_id="a", transcript="click")
-            self.assertTrue(support.wait_for(lambda: self.inbox.qsize() >= 2))
+            self.assertTrue(support.wait_for(lambda: self.inbox.qsize() >= 1))
             task.assert_not_called()
 
-    def test_static_voice_commit_reuses_only_identical_acknowledged_pixels(self):
+    def test_static_voice_commit_only_references_the_current_picture(self):
         self.begin()
         self.frame(1)
-        picture = self.ack(1)
+
         self.request("begin")
         self.request("pcm", pcm=base64.b64encode(bytes(9600)).decode())
         self.receive("input_audio_buffer.append")
@@ -605,7 +585,8 @@ class LiveWireTest(unittest.TestCase):
         self.receive("input_audio_buffer.commit")
         self.reply("input_audio_buffer.committed", item_id="voice")
         request = self.receive("response.create")["response"]
-        self.assertEqual([i["id"] for i in request["input"][:-1]], [picture, "voice"])
+        self.assertEqual(self.images(request), [b"image\x01"])
+        self.assertEqual(request["input"][1]["id"], "voice")
         self.assertIn("Frame 2,", request["input"][-1]["content"][0]["text"])
         self.assertEqual(self.live.state()["usage"]["images_sent"], 1)
 
@@ -626,17 +607,16 @@ class LiveWireTest(unittest.TestCase):
         with patch("live.turn.Desktop.acquire", acquire), patch("live.turn.Desktop.observe", observe), \
                 patch("live.turn.Desktop.perform", return_value=dict(action_id="one", verified=True)) as perform:
             screen(1)
-            before = self.ack(1)
+
             self.request("text", "act", text="Click Review then click Details")
-            self.response(before, "open")
+            self.response(1, "open")
             self.reply("response.output_text.delta", response_id="open", delta='["click","Review"]\n["wait"]\n')
             self.reply("response.done", response={"id": "open", "status": "completed"})
             self.assertTrue(support.wait_for(lambda: perform.called))
             screen(2)
-            after = self.ack(2)
+
             request = self.receive("response.create")["response"]
-            self.assertEqual([i["id"] for i in request["input"][:-1]], [before, after])
-            self.assertEqual(self.receive("conversation.item.delete")["item_id"], before)
+            self.assertEqual(self.images(request), [b"image\x01", b"image\x02"])
             perform.assert_called_once()
 
     def interrupted(self, reason):
@@ -651,7 +631,7 @@ class LiveWireTest(unittest.TestCase):
         self.live.trace = lambda kind, tid, status, attrs: events.append(attrs)
         self.begin()
         self.live.frame(1, base64.b64encode(b"image\x01").decode(), 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1., .5, pid=44)
-        picture = self.ack(1)
+
         def acquire(lease):
             lease.view = dict(target=lease.target, tree="1 button Review", elements=[
                 dict(element_id="1", role="AXButton", enabled=True, actions=["AXPress"],
@@ -660,7 +640,7 @@ class LiveWireTest(unittest.TestCase):
                 patch("live.turn.Desktop.perform", return_value=dict(action_id="one", verified=False)) as send, \
                 patch.object(realtime, "RESPONSE_LIMIT", .35):
             self.request("text", "act", text="Click Review")
-            self.response(picture, "pending")
+            self.response(1, "pending")
             self.reply("response.output_text.delta", response_id="pending", delta='["click","Review"]\n')
             self.assertTrue(support.wait_for(lambda: send.called))
             self.interrupted("response_timeout")
@@ -672,23 +652,48 @@ class LiveWireTest(unittest.TestCase):
             self.reply("response.output_text.delta", response_id="pending", delta='["click","Review"]\n')
             self.assertIn("还没能核实", "".join(d["text_delta"] for n,d in self.events if n == "line"))
             self.request("text", text="继续")
-            self.response(picture, "new")
+            self.response(1, "new")
             send.assert_called_once()
 
-    def test_frame_ack_timeout_retires_only_that_item_and_requires_a_new_picture(self):
+    def test_short_description_closes_local_capture_before_the_first_token(self):
         self.begin()
-        with patch.object(realtime, "ACK_LIMIT", .12):
-            self.frame(1)
-            old = self.receive("conversation.item.create")["item"]["id"]
-            self.interrupted("frame_timeout")
+        self.request("text", "auto", text="用一句话概括当前画面", request_id="caption")
+        capture = self.live.state()["capture_id"]
+        self.frame(1)
+        response = self.receive("response.create")["response"]
+        self.assertEqual(len(self.images(response)), 1)
+        self.assertNotIn("capture_id", self.live.state())
         self.assertFalse(self.live.state()["receiving"])
-        self.reply("conversation.item.done", item={"id": old})
-        self.assertEqual(self.receive("conversation.item.delete")["item_id"], old)
+        stale = self.live.frame(2, "dGVzdA==", 640, 360, 17, dict(x=0, y=20, width=1280, height=720),
+                                2.0, .5, capture_id=capture)
+        self.assertEqual(stale[1]["reason"], "stale_capture")
+        self.reply("response.created", response={"id": "summary", "metadata": response["metadata"]})
+        self.reply("response.output_text.delta", response_id="summary", delta='["say","这是一个审批表。"]\n')
+        self.reply("response.done", response={"id": "summary", "status": "completed"})
+        self.assertTrue(support.wait_for(lambda: self.panel().get("label") == "这是一个审批表。"))
+        self.assertEqual(self.live.state()["usage"]["frames_received"], 1)
+        self.request("text", "auto", text="圈出这张表格的标题")
+        self.assertNotEqual(self.live.state()["capture_id"], capture)
+
+    def test_idle_and_plain_text_do_not_send_a_picture_even_with_a_local_frame(self):
+        self.begin()
+        self.frame(1)
         self.frame(2)
-        current = self.ack(2)
-        self.request("text", text="请看新的表格")
-        self.assertIn("Frame 2,", self.response(current, "fresh"))
-        self.assertEqual(self.live.measurements()["usage"]["requests"], 1)
+        self.request("text", "auto", text="不要看屏幕，解释什么是复利")
+        req = self.receive("response.create")["response"]
+        self.assertEqual(self.images(req), [])
+        self.assertEqual(self.live.state()["usage"]["images_sent"], 0)
+        self.assertNotIn("inline", req["instructions"])
+        self.reply("response.created", response={"id": "plain", "metadata": req["metadata"]})
+        self.reply("response.output_text.delta", response_id="plain", delta='["say","解释。"]\\n')
+        self.reply("response.done", response={"id": "plain", "status": "completed", "usage": {
+            "input_tokens": 20, "output_tokens": 6, "input_token_details": {"cached_tokens": 4}}})
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["responses"] == 1))
+        self.assertEqual(self.live.state()["usage"]["images_sent"], 0)
+        self.frame(3)
+        self.request("text", "auto", text="看看这个页面")
+        self.response(3, "fresh")
+        self.assertEqual(self.live.state()["usage"]["images_sent"], 1)
 
     def test_late_creation_after_reply_timeout_cannot_cancel_the_next_answer(self):
         self.begin()
@@ -748,7 +753,8 @@ class LiveWireTest(unittest.TestCase):
         self.reply("conversation.item.input_audio_transcription.completed", item_id="first", transcript="打开 example.org")
         self.reply("conversation.item.input_audio_transcription.completed", item_id="second", transcript="怎样编辑文档？")
         req = self.receive("response.create")["response"]
-        self.assertEqual(req["input"][0]["id"], "second")
+        # The final transcript suffices for a nonvisual question. Neither recording is resent.
+        self.assertEqual([item["type"] for item in req["input"]], ["message"])
         self.assertIn("编辑文档", req["input"][-1]["content"][0]["text"])
         launch.assert_not_called()
 

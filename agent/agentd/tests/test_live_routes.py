@@ -29,7 +29,7 @@ def jpeg(width, height):
 
 
 def frame_body(seq, **changes):
-    return {"pid": 22, "seq": seq, "jpeg_base64": base64.b64encode(jpeg(640, 400)).decode(), "width": 640, "height": 400,
+    return {"capture_id": "inactive", "pid": 22, "seq": seq, "jpeg_base64": base64.b64encode(jpeg(640, 400)).decode(), "width": 640, "height": 400,
             "window_id": 7, "window": {"x": 0, "y": 25, "width": 1280, "height": 800}, "captured_at": 1765800000.5,
             "change_ratio": 0.4, **changes}
 
@@ -81,6 +81,52 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertFalse([t for t in threading.enumerate() if t.name.startswith("live-")])
         self.assertFalse([d for e, d in [(i["event"], i["data"]) for i in self.server.feed.since(0)] if e == "live"])
 
+    def visual_request(self, sid, goal="帮我看这个页面"):
+        status, _ = self.request("POST", "/live/input", dict(session_id=sid, phase="text", mode="auto", text=goal))
+        self.assertEqual(status, 200)
+        return self.server.live.state()["capture_id"]
+
+    def test_a_cold_request_cannot_follow_a_replaced_window_or_a_cancelled_question(self):
+        support.enable_plugins(self, "screen_live", "computer_use")
+        self.server.avatar["visible"] = True
+        self.provide("scripted")
+        sid = self.request("POST", "/live/start")[1]["session_id"]
+
+        def post(phase, **fields):
+            return self.request("POST", "/live/input", dict(session_id=sid, mode="act", phase=phase, **fields))
+
+        first = self.visual_request(sid, "点击审核")
+        waiting = post("panel")[1]
+        self.assertEqual((waiting["code"], waiting["monitor"]), ("readingView", True))
+        self.assertEqual(post("nudge", token=waiting["token"])[0], 200)
+        self.assertEqual(self.server.live.state()["capture_id"], first)
+        self.assertEqual(post("interrupt", token=waiting["token"])[0], 200)
+        second = self.visual_request(sid)
+        self.assertEqual(post("interrupt", token=waiting["token"])[0], 409)
+        self.assertTrue(self.request("POST", "/live/invalidate", dict(session_id=sid, seq=1, capture_id=second))[1]["ok"])
+        for i, capture in enumerate((first, second), 2):
+            frame = frame_body(i, session_id=sid, capture_id=capture, window_id=99)
+            self.assertEqual(self.request("POST", "/live/frame", frame)[1]["reason"], "stale_capture")
+        self.assertNotIn("capture_id", self.server.live.state())
+        self.assertEqual(self.opened[0].texts, [])
+        self.assertEqual(self.request("POST", "/live/input", dict(session_id=sid, mode="auto", phase="text", text="二加二是多少"))[0], 200)
+        progress = post("panel")[1]
+        self.assertEqual(progress["code"], "responding")
+        self.assertEqual(post("interrupt", token=progress["token"])[0], 200)
+        self.assertEqual(post("interrupt", token=progress["token"])[0], 409)
+        self.assertEqual(self.opened[0].texts, ["二加二是多少"])
+
+    def test_live_frames_and_receipts_do_not_trigger_character_runtime_discovery(self):
+        support.enable_plugins(self, "screen_live")
+        self.server.avatar["visible"] = True
+        self.provide("scripted")
+        sid = self.request("POST", "/live/start")[1]["session_id"]
+        with patch.object(self.server, "runtime_notice") as notice:
+            capture = self.visual_request(sid)
+            self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=sid, capture_id=capture))[1]["taken"])
+            self.request("POST", "/live/invalidate", dict(seq=2, session_id=sid, capture_id=capture))
+            notice.poke.assert_not_called()
+
     def test_once_on_a_session_takes_frames_of_the_named_model_and_none_without_one(self):
         support.enable_plugins(self, "screen_live")
         self.server.avatar["visible"] = True
@@ -90,27 +136,41 @@ class LiveRoutesTest(unittest.TestCase):
         status, state = self.request("POST", "/live/start")
         self.assertEqual((status, state["on"], state["wanted"]), (200, True, True))
         self.assertEqual(self.opened[0].config.frame_side, state["frame_side"])
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=state["session_id"])), (200, {"taken": True, "reason": None}))
-        self.assertEqual(self.opened[0].frames, [1])
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(2, session_id=state["session_id"], width=641))[0], 400)
         old = state["session_id"]
-        self.assertTrue(self.request("POST", "/live/invalidate", {"seq": 3, "session_id": old})[1]["ok"])
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(2, session_id=old))[1]["reason"], "out_of_order")
+        self.assertNotIn("capture_id", state)
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=old))[1]["reason"], "stale_capture")
+        first = self.visual_request(old)
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=old, capture_id=first)),
+                         (200, {"taken": True, "reason": None}))
+        self.assertEqual(self.opened[0].frames, [1])
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(2, session_id=old, capture_id=first, width=641))[0], 400)
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=old, capture_id=first))[1]["reason"], "out_of_order")
+        self.assertTrue(support.wait_for(lambda: self.opened[0].texts))
+        second = self.visual_request(old)
+        self.assertNotEqual(first, second)
+        stale = dict(seq=3, session_id=old, capture_id=first)
+        self.assertFalse(self.request("POST", "/live/invalidate", stale)[1]["ok"])
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(3, session_id=old, capture_id=first))[1]["reason"],
+                         "stale_capture")
         self.assertFalse(self.server.live.state()["receiving"])
+        self.assertTrue(self.request("POST", "/live/frame", frame_body(4, session_id=old, capture_id=second))[1]["taken"])
+        self.assertTrue(self.request("POST", "/live/invalidate", dict(stale, seq=5, capture_id=second))[1]["ok"])
         self.request("POST", "/live/stop")
         new = self.request("POST", "/live/start")[1]["session_id"]
         self.assertNotEqual(new, old)
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(4, session_id=old))[0], 409)
-        self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=new))[1]["taken"])
-        self.assertFalse(self.request("POST", "/live/invalidate", {"seq": 5, "session_id": old})[1]["ok"])
+        self.assertEqual(self.request("POST", "/live/frame", frame_body(4, session_id=old, capture_id=first))[0], 409)
+        current = self.visual_request(new)
+        self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=new, capture_id=current))[1]["taken"])
+        self.assertFalse(self.request("POST", "/live/invalidate", stale)[1]["ok"])
         self.assertTrue(self.server.live.state()["receiving"])
-        refused = {"seq": 2, "session_id": new, "error": "permission_denied"}
+        refused = {"seq": 2, "session_id": new, "capture_id": current, "error": "permission_denied"}
         self.assertTrue(self.request("POST", "/live/invalidate", refused)[1]["ok"])
         self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "permission_denied")
         self.assertTrue(self.opened[-1].closed.is_set())
         self.assertEqual(self.request("POST", "/live/frame", frame_body(3, session_id=new))[0], 409)
         fresh = self.request("POST", "/live/start")[1]["session_id"]
-        self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=fresh, capture_ms=3.2))[1]["taken"])
+        image = frame_body(1, session_id=fresh, capture_id=self.visual_request(fresh), capture_ms=3.2)
+        self.assertTrue(self.request("POST", "/live/frame", image)[1]["taken"])
         self.assertNotIn("capture_error", self.server.live.state())
         self.assertEqual(self.request("POST", "/live/stop"), (200, {"stopped": True}))
         self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "stopped")
@@ -214,7 +274,7 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertEqual((status, state["scope"], state["fps"], state["frame_side"]), (200, "desktop", 60, 2560))
             token = state["session_id"]
             self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=token))[0], 409)
-            frame = frame_body(2, session_id=token, focus=None, left=None, pid=0, window_id=0,
+            frame = frame_body(2, session_id=token, capture_id=self.visual_request(token, "左边是什么"), focus=None, left=None, pid=0, window_id=0,
                                window=dict(x=-1280, y=0, width=3200, height=1080),
                                views=[dict(x=0, y=0, width=512, height=320), dict(x=512, y=125, width=128, height=72)],
                                screens=[dict(x=-1280, y=100, width=1280, height=800),
@@ -225,7 +285,7 @@ class LiveRoutesTest(unittest.TestCase):
             query = dict(phase="text", text="左边是什么", session_id=token, mode="ask")
             self.assertEqual(self.request("POST", "/live/input", dict(query, session_id="old"))[0], 409)
             self.assertEqual(self.request("POST", "/live/input", dict(query, mode="act"))[0], 409)
-            self.assertEqual(self.request("POST", "/live/input", query)[0], 200)
+            self.assertTrue(support.wait_for(lambda: self.opened[0].texts))
             self.assertEqual(self.opened[0].texts, ["左边是什么"])
             self.assertEqual(self.request("POST", "/live/input", dict(phase="end", session_id=token, mode="ask"))[0], 200)
             self.assertFalse(self.server.live.state()["on"])
@@ -241,7 +301,8 @@ class LiveRoutesTest(unittest.TestCase):
         def post(phase, draft="one", **kw):
             return self.request("POST", "/live/input", dict(session_id=sid, phase=phase,
                                                            mode="auto", draft_id=draft, **kw))[0]
-        self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=sid))[1]["taken"])
+        target = dict(pid=22, window_id=7, bounds=frame_body(1)["window"])
+        self.assertNotIn("capture_id", state)
         with patch.object(session, "audio") as audio:
             self.assertEqual(post("draft_begin", pcm="AAAA"), 400)
             self.assertEqual(post("draft_begin", unbound="true"), 400)
@@ -253,15 +314,18 @@ class LiveRoutesTest(unittest.TestCase):
             line = dict(text="这张图的单位是什么？", request_id="reviewed")
             self.assertEqual(post("text", **line), 409)
             self.assertEqual(post("draft_ready"), 200)
-            self.assertEqual(self.server.live.state()["phase"], "sharing")
+            self.assertEqual(self.server.live.state()["phase"], "waiting")
             self.assertFalse(session.texts)
             self.assertEqual(post("draft_discard", "other"), 409)
             self.assertEqual(post("text", **line), 200)
             self.assertEqual(post("text", **line), 200)
-            self.assertEqual(post("draft_begin", "two"), 200)
+            capture = self.server.live.state()["capture_id"]
+            self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=sid, capture_id=capture))[1]["taken"])
+            self.assertTrue(support.wait_for(lambda: session.texts))
+            self.assertEqual(post("draft_begin", "two", target=target), 200)
+            self.assertNotIn("capture_id", self.server.live.state())
             self.assertEqual(post("draft_ready", "two"), 200)
-            self.assertTrue(self.request("POST", "/live/frame", frame_body(2, session_id=sid, window_id=10))[1]["taken"])
-            self.assertEqual(post("text", "two", text="打开计算器", request_id="late"), 409)
+            self.assertEqual(post("text", "two", text="打开计算器", request_id="late", target=dict(target, window_id=10)), 409)
             self.assertEqual(session.texts, [line["text"]])
             audio.assert_not_called()
 

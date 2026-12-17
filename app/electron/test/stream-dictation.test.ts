@@ -40,10 +40,18 @@ test('dictation belongs to one device and take, only the final text becomes an e
   assert.equal(requests.filter(r => r.op === 'mic.stop').length, 1);
 });
 
-test('blocked speech and a missing input device give different actionable reasons', async () => {
-  const blocked = setup({ 'permissions.status': async () => ({ ok: true, result: { microphone: 'granted', speech: 'denied' } }) });
+test('local recognition does not request permission for a remote speech service', async () => {
+  const { d, sent, requests } = setup({ 'permissions.status': async () => ({ ok: true, result: { microphone: 'granted', speech: 'notDetermined' } }) });
+  await d.start('local');
+  assert.deepEqual(sent, [{ id: 'local', kind: 'listening' }]);
+  assert.ok(!requests.some(r => r.op === 'permissions.request'));
+  d.cancel();
+});
+
+test('a missing device is reported separately from microphone access', async () => {
+  const blocked = setup({ 'permissions.status': async () => ({ ok: true, result: { microphone: 'denied' } }) });
   await blocked.d.start('one');
-  assert.deepEqual(blocked.sent, [{ id: 'one', kind: 'error', reason: 'speechDenied' }]);
+  assert.deepEqual(blocked.sent, [{ id: 'one', kind: 'error', reason: 'micError' }]);
   assert.equal(blocked.requests.length, 1);
   const absent = setup({ 'mic.start': async () => ({ ok: false, error: { code: 'no_audio_device' } }) });
   await absent.d.start('two');

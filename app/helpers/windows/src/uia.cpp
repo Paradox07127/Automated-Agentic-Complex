@@ -667,8 +667,22 @@ thread_local std::shared_ptr<Watch> t_starting;
 
 // ---- ax.focused, ax.selected_text
 
+// Comparing endpoints avoids reading selected text or a potentially long prefix of the document.
+// UIA text units can span multiple UTF-16 code units, so use the caret geometry, never a guessed offset.
+void check_selection(IUIAutomationElement* element, Reads& reads, json::Value& focus) {
+    ComPtr<IUIAutomationTextPattern> pattern = text_pattern(element, reads);
+    ComPtr<IUIAutomationTextRangeArray> ranges;
+    ComPtr<IUIAutomationTextRange> first;
+    int count = 0, order = 0;
+    if (pattern && reads.ok(pattern->GetSelection(&ranges)) && ranges && SUCCEEDED(ranges->get_Length(&count)) &&
+        count == 1 && reads.ok(ranges->GetElement(0, &first)) && first &&
+        reads.ok(first->CompareEndpoints(TextPatternRangeEndpoint_Start, first.Get(), TextPatternRangeEndpoint_End, &order))) {
+        focus.set("selection_empty", json::boolean(order == 0));
+    }
+}
+
 // Never the value; no app_pid on Windows.
-Outcome focused_read(IUIAutomation* automation, DWORD pid) {
+Outcome focused_read(IUIAutomation* automation, DWORD pid, bool check) {
     Reads reads;
     reads.pid = pid;
     ComPtr<IUIAutomationElement> element = focused(automation, pid, reads);
@@ -687,6 +701,7 @@ Outcome focused_read(IUIAutomation* automation, DWORD pid) {
         focus.set("caret", can_edit ? caret(element.Get(), i, reads) : json::null());
         focus.set("editable", json::boolean(can_edit));
         focus.set("element_key", element_key(element.Get()));
+        if (check && !i.secure && !reads.timed_out) check_selection(element.Get(), reads, focus);
     }
     if (reads.timed_out) return timeout();
     return success(result_with("focus", std::move(focus)));
@@ -712,8 +727,9 @@ Outcome ax_focused(const json::Value& params) {
     // UIA asks the foreground window's thread for the focus.
     HWND front = GetForegroundWindow();
     if (front && !uia::answers(front)) return uia::timeout();
-    return uia::on_uia(uia::kProbeMs, pid, [pid](IUIAutomation* automation) {
-        return uia::focused_read(automation, pid);
+    const bool check = win32::flag(params, "check_selection");
+    return uia::on_uia(uia::kProbeMs, pid, [pid, check](IUIAutomation* automation) {
+        return uia::focused_read(automation, pid, check);
     });
 }
 

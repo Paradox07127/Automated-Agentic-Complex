@@ -54,7 +54,7 @@ def route(h, method, path):
         h.json(*result)
     elif path == "/live/invalidate":
         body = h.body_or_none()
-        if not _envelope(body) or set(body) - {"seq", "session_id", "error", "moving"} \
+        if not _envelope(body) or set(body) - {"seq", "session_id", "capture_id", "error", "moving"} \
                 or "moving" in body and (body["moving"] is not True or "error" in body) \
                 or body.get("error") not in (None, "permission_denied", "capture_failed"):
             h.json(400, {"error": "invalid_payload"})
@@ -100,12 +100,12 @@ def _input(body):
     keys = {"session_id", "mode", "phase"}
     if body.get("phase") == "bars":
         bars = body.get("bars")
-        if set(body) == keys | {"token", "seq", "bars"} and body["mode"] == "auto" and _envelope(body) and \
+        if set(body) == keys | {"token", "seq", "bars"} and body["mode"] == "auto" and _whole(body["seq"]) and body["seq"] >= 0 and \
                 isinstance(body["token"], str) and isinstance(bars, list) and len(bars) in (0, 2) and all(map(_rect, bars)):
             return body
         return None
     if body.get("phase") == "evidence":
-        return body if set(body) == keys | {"token", "seq", "lines"} and body["mode"] == "auto" and _envelope(body) \
+        return body if set(body) == keys | {"token", "seq", "lines"} and body["mode"] == "auto" and _whole(body["seq"]) and body["seq"] >= 0 \
             and isinstance(body["token"], str) and valid_lines(body["lines"]) else None
     if body.get("phase") == "panel":
         return body if set(body) == keys else None
@@ -122,6 +122,23 @@ def _input(body):
         keys.add("draft_id")
         if body.get("phase") == "draft_begin" and body.get("unbound") is True:
             keys.add("unbound")
+        elif body.get("phase") in ("draft_begin", "text") and "target" in body:
+            target = body["target"]
+            if not isinstance(target, dict):
+                return None
+            fields = {"pid", "window_id", "bounds"}
+            if "focus_id" in target:
+                if not isinstance(target["focus_id"], str) or not 0 < len(target["focus_id"]) <= 128:
+                    return None
+                fields.add("focus_id")
+                if "caret_offset" in target:
+                    if not _whole(target["caret_offset"]) or target["caret_offset"] < 0:
+                        return None
+                    fields.add("caret_offset")
+            if set(target) != fields or not _rect(target["bounds"]) or \
+                    not all(_whole(target[k]) and target[k] > 0 for k in ("pid", "window_id")):
+                return None
+            keys.add("target")
         if body.get("phase") in ("draft_begin", "draft_ready", "draft_discard"):
             return body if set(body) == keys else None
         if body.get("phase") != "text" or "request_id" not in body:
@@ -154,6 +171,7 @@ def _rect(bounds):
 
 def _envelope(body):
     return isinstance(body, dict) and isinstance(body.get("session_id"), str) and bool(body["session_id"]) \
+        and isinstance(body.get("capture_id"), str) and 0 < len(body["capture_id"]) <= 64 \
         and _whole(body.get("seq")) and body["seq"] >= 0
 
 
@@ -165,7 +183,7 @@ def _frame(body):
         return None
     desktop = "screens" in body
     side = DESKTOP_SIDE if desktop else FRAME_SIDE
-    keys = {"session_id", "pid", "seq", "jpeg_base64", "width", "height", "window_id", "window",
+    keys = {"session_id", "capture_id", "pid", "seq", "jpeg_base64", "width", "height", "window_id", "window",
             "captured_at", "change_ratio"}
     if "moved_from" in body:
         if desktop or not _whole(body["moved_from"]) or not 0 <= body["moved_from"] < body["seq"] or "gap" in body:
@@ -236,7 +254,7 @@ def _frame(body):
         return None
     if image_size(jpeg) != ("image/jpeg", body["width"], body["height"]):
         return None
-    return {"session_id": body["session_id"], "pid": pid, "seq": body["seq"], "jpeg": body["jpeg_base64"], "width": body["width"], "height": body["height"],
+    return {"session_id": body["session_id"], "capture_id": body["capture_id"], "pid": pid, "seq": body["seq"], "jpeg": body["jpeg_base64"], "width": body["width"], "height": body["height"],
             "window_id": body["window_id"], "bounds": bounds, "captured_at": body["captured_at"],
             "regions": regions, "gap": body.get("gap", False), "moved_from": body.get("moved_from"),
             **({"capture_ms": body["capture_ms"]} if "capture_ms" in body else {}),

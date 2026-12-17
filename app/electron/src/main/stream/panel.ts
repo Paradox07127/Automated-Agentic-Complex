@@ -68,6 +68,7 @@ const html = `<!doctype html><html><head><style>
 
 interface PanelServices {
   dictation?: DictationPorts;
+  draftTarget?(): Promise<{ pid: number; window_id: number; bounds: Rectangle } | null> | null;
   log?(message: string): void;
   restart(scope: 'desktop' | 'window', options: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void>;
 }
@@ -335,7 +336,11 @@ export class CollaborationPanel {
           if (!current() || this.standby) return;
         }
         if (data.phase === 'draft_begin' && data.draft_id !== recording) return;
-        const r = await this.client.json('POST', '/live/input', { ...data, session_id: id, ...(unbound && { unbound }) });
+        const target = (data.phase === 'draft_begin' || (data.phase === 'text' && data.draft_id)) &&
+          !unbound && await this.services?.draftTarget?.();
+        if (!current() || this.standby || (data.phase === 'draft_begin' && data.draft_id !== recording)) return;
+        const r = await this.client.json('POST', '/live/input', { ...data, session_id: id, ...(unbound && { unbound }),
+          ...(target && { target }) });
         if (!current() || this.standby) return;
         if (data.phase === 'draft_discard' || (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
         this.services?.log?.(data.phase + ' status=' + r.status);

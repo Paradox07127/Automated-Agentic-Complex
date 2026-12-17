@@ -47,7 +47,7 @@
     "focus": {
       "fields": {"pid": "int+", "role": "str?", "native_role": "str?", "subrole": "str?", "frame": "rect", "caret": "rect?",
                  "editable": "bool"},
-      "optional": {"element_key": "str?"}
+      "optional": {"element_key": "str?", "selection_empty": "bool", "caret_offset": "uint"}
     },
     "ax_hit": {"fields": {"role": "str?", "native_role": "str?", "subrole": "str?", "frame": "rect?"}},
     "ax_node": {
@@ -187,7 +187,7 @@
     "ax.focused": {
       "group": "ax", "platforms": ["macos", "windows"], "timeout_ms": 1000,
       "params": {},
-      "params_optional": {"pid": "int+"},
+      "params_optional": {"pid": "int+", "check_selection": "bool"},
       "result": {"focus": "focus?"},
       "result_optional": {"app_pid": "int+?"},
       "errors": ["permission_denied", "ax_timeout"]
@@ -417,7 +417,7 @@
     "apps.running": {
       "group": "apps", "platforms": ["macos", "windows"], "timeout_ms": 2000,
       "params": {},
-      "params_optional": {"regular_only": "bool"},
+      "params_optional": {"regular_only": "bool", "pid": "int+"},
       "result": {"apps": "arr<app>"},
       "errors": []
     },

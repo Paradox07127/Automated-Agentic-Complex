@@ -47,6 +47,13 @@ IDEMPOTENCY_KEY_MAX = 128  # bytes of an Idempotency-Key header
 # Endpoints that store nothing while observation is paused.
 PAUSED_INPUTS = ("/context/attention", "/context/events", "/context/timeline", "/context/browser", "/context/text",
                  "/context/image")
+# These observations and receipts don't change the character's runtime settings or
+# readiness. Rebuilding it on every picture, pose or playback event contacts the
+# desktop bridge even while the user is only dictating a question.
+_RUNTIME_NEUTRAL = frozenset((*PAUSED_INPUTS, "/live/frame", "/live/invalidate", "/live/input", "/trace/events",
+                              "/speech/playback", "/user/coarse", "/context/panel", "/annotations/gone", "/behavior/receipts",
+                              "/behavior/unit_states", "/behavior/motion_state", "/behavior/body_state",
+                              "/behavior/window_scene", "/scene/receipts", "/avatar/looks/receipts"))
 # Hook disconnect error details by reply language code; "harness" (None) takes the Chinese ones.
 HOOK_DETAILS = {
     "zh-Hans": {"hook_file_unavailable": "后台尚未定位此工具的配置文件，请重启后台服务后重试",
@@ -283,7 +290,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self._json(503, {"error": str(error)})
         finally:
             # Settings, sign-ins, keys and the character all change through writes; the notice compares the snapshot.
-            if self.command != "GET" and self.server.runtime_notice is not None:
+            if self.command != "GET" and self.server.runtime_notice is not None and self.route.path not in _RUNTIME_NEUTRAL:
                 self.server.runtime_notice.poke()
 
     do_POST = do_PUT = do_PATCH = do_DELETE = do_GET

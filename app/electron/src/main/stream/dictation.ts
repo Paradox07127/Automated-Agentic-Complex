@@ -45,13 +45,12 @@ export class PanelDictation {
       const grants = await p.request('permissions.status');
       if (this.take !== t) return;
       if (!grants.ok) return this.fail(t, 'micError');
-      const { microphone, speech } = grants.result;
-      if (microphone === 'notDetermined' || speech === 'notDetermined') {
+      const { microphone } = grants.result;
+      if (microphone === 'notDetermined') {
         const grant = await p.request('permissions.request', { kind: 'microphone' });
         return this.fail(t, grant.ok && grant.result.state === 'granted' ? 'retryMic' : 'micError');
       }
       if (microphone !== 'granted') return this.fail(t, 'micError');
-      if (speech === 'denied' || speech === 'restricted') return this.fail(t, 'speechDenied');
       const locale = await p.locale();
       if (this.take !== t) return;
       const model = await p.request('speech.model', { locale });

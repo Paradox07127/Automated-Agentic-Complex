@@ -931,6 +931,7 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
   return [...(body ? [body] : []), ...desktop?.visibleCards() ?? []].map(c3Dip(screen));
 }, {
   log: message => { if (config) appendLog(config.supportDir, 'companion', 'LIVE panel ' + message); },
+  draftTarget: () => live?.draftTarget() ?? null,
   dictation: helper && config && !noPushToTalk ? {
     request: (op, data, signal) => helper.request(op, data, signal),
     locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage),

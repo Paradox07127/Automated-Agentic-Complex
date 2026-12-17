@@ -142,6 +142,7 @@ class Turn:
         self.browser_done = threading.Event()
         self.issued = False
         self.reading_launch = self.may_lookup = False
+        self.readback_source = None
         self.browser_ok = self.browser_sent = None
         self.browser_changed = False
         if destination and destination.kind == "browser" and live.browser:
@@ -813,6 +814,15 @@ class Turn:
         try:
             self.desktop.acquire()
             self._initial = self.desktop.view
+            if self.voice and isinstance(self._anchor, dict):
+                # Focus and caret geometry were compared locally at dictation start and confirmation.
+                # Pin the first actual read, then revalidate as usual immediately before the write.
+                target = self._initial["target"]
+                if any(target.get(k) != self._anchor[k] for k in ("pid", "window_id", "bounds")) or \
+                        self._initial.get("selected_text") or self._initial.get("selection_length") or \
+                        ("caret_offset" in self._anchor and self._anchor["caret_offset"] != self._initial.get("selection_start")):
+                    raise Refused("target_changed")
+                self._anchor = edit_anchor(self._initial)
         except Refused:
             self.desktop.close()
             self.desktop = None
@@ -897,6 +907,12 @@ class Turn:
                     raise Refused("ambiguous" if matches else "app_missing")
                 target, (name, bundle) = matches.popitem()
                 window = {"app": name, "bundle_id": bundle}
+            if self.reading_launch:
+                # Use the OS-resolved application or the locally constructed search host, never a model URL.
+                source = window.get("url_host") if website else window.get("bundle_id")
+                if not source:
+                    raise Refused("app_missing")
+                self.readback_source = ("host:" if website else "app:") + source.lower()
             if self.owner.blacklist and self.owner.blacklist.hides(window):
                 raise Refused("blocked")
             if self.destination and self.destination.kind == "site" and kind == "website":
@@ -919,7 +935,7 @@ class Turn:
         except (OSError, ValueError, subprocess.SubprocessError):
             raise Refused("launch_failed") from None
         # Acceptance by the OS is not proof of a loaded page. Never repeat an uncertain dispatch.
-        self.live.timings.count(launches=1)
+        self.live.timings.count(turn=self.revision, launches=1)
         self._record(receipt, sent=True, actor="assistant", reason="dispatched")
         self.result = kind
         pending = self.landing
@@ -1169,6 +1185,8 @@ class Turn:
             if self.mode == "act" and self.effects is None and self.voice_input:
                 self._bind_voice_goal(event)
             if isinstance(event, Command):
+                if self.live.single_view and event.op != "say":
+                    raise Refused("read_only")
                 if event.op == "lookup":
                     if not self.may_lookup or self.context or self._spoken or self._marked or not lookup.eligible(self.goal):
                         raise Refused("read_only")
@@ -1276,11 +1294,12 @@ class Turn:
             self.live.receipts = [dict(e) for e in self.receipts]
             self.journal.step("end", "ok" if self.result in (None, "verified", "already", "format", "shown", "draft", "background", "editor_saved", "page_loaded", "browser_verified") else
                               "unknown" if self.result in ("sent", "save_sent", "format_save", "website", "search", "app", "browser", "editor_uncertain", "unconfirmed") else "blocked",
-                              reason=self.result or ("clarification" if self._answer and self.mode == "act" else "answer"),
+                              reason=self.result or ("clarification" if self._answer and self.mode == "act" and self.context != "lookup" else "answer"),
                               dispatched=sum(r.get("sent") is True for r in self.receipts),
                               verified=sum(r.get("verified") is True for r in self.receipts))
             self.live.reactor.rest()
             self.live.turn = None
+            self.owner._release_view(self.live)
             if self.live.request_id and not self.destination and not self.manual:
                 reply = text if self.result else self._answer or "".join(self._parts)
                 if reply:

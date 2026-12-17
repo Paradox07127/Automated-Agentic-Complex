@@ -476,6 +476,18 @@ def projected_editor(view, text):
         any(c in text for c in "\n\r\t{}[]()\"'" + chr(96))
 
 
+def _named_field(goal):
+    """Only the name in an explicit field instruction. Neither replacement text nor screen content can select a field."""
+    matches = re.findall(
+        r"(?:在|向|往)\s*([^，。；,;\n…]{1,80}?)\s*(?:输入框中?|栏中?|字段中?)?\s*(?:输入|填入|填写|写入)|"
+        r"\bfill\s+(?:in\s+)?(?:the\s+)?([^,.;\n…]{1,80}?)\s+(?:field\s+)?with\b|"
+        r"(?:^|[、。])\s*([^、。\n…]{1,80}?)\s*(?:欄)?に(?:入力|記入)", outside(goal), re.I)
+    names = [canonical(value) for match in matches for value in match if value.strip()]
+    if len(names) > 1:
+        raise Refused("ambiguous")
+    return names[0] if names else None
+
+
 def resolve(command, frame, view, goal):
     """Point replies can snap to a unique title. Input coordinates are always local to the granted window."""
     op, args = command.op, command.args
@@ -505,7 +517,12 @@ def resolve(command, frame, view, goal):
     point = _local(frame, *args[:2]) if len(args) > 1 else None
     if op == "fill":
         fields = [c for c in controls(view) if c.role in _FIELDS and c.rect]
-        if len(fields) > 1 and point:
+        name = _named_field(goal)
+        if name:
+            fields = [field for field in fields if canonical(field.label) == name]
+            if len(fields) == 1 and point and not contains(fields[0].rect, *point):
+                raise Refused("target_changed")
+        elif len(fields) > 1 and point:
             fields = [c for c in fields if contains(c.rect, *point)]
         if len(fields) != 1 or view.get("truncated"):
             raise Refused("ambiguous" if fields else "not_found")

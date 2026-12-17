@@ -21,7 +21,7 @@ async function identity(p: LiveStreamPorts, view: WindowImage) {
   const screen = p.windowScreen?.(bounds);
   if (!screen || p.paused() || p.panelFocused?.()) return null;
   const [app, list, active] = await Promise.all([
-    p.helper.request('apps.running'), p.helper.request('windows.list', { include_titles: true }),
+    p.helper.request('apps.running', { pid }), p.helper.request('windows.list', { include_titles: true }),
     p.helper.request('ax.focused'),
   ]);
   if (!app.ok || !list.ok || !active.ok || !Array.isArray(list.result.windows)) return null;

@@ -44,13 +44,20 @@ enum AXOps {
         }
         let editable = AXRules.isEditable(role: role, subrole: subrole)
         let secure = AXRules.isSecure(role: role, subrole: subrole, title: v[4] as? String, description: v[5] as? String)
-        let caret = editable && !secure ? caret(element, field: frame, reader: reader) : nil
+        let check = flag(params, "check_selection")
+        let range = (editable || check) && !secure ? selectionRange(element, reader: reader) : nil
+        let caret = editable ? range.flatMap { caretBounds(element, field: frame, selection: $0, reader: reader) } : nil
         if reader.timedOut { return AX.timeout(AX.probe) }
-        return .success(focusedAnswer([
+        var focus: [String: Any] = [
             "pid": Int(reader.pid), "role": JSON.optional(role), "native_role": JSON.optional(role), "subrole": JSON.optional(subrole),
             "frame": rectJSON(frame), "caret": caret.map(rectJSON) ?? NSNull(), "editable": editable,
             "element_key": String(CFHash(element)),
-        ] as [String: Any], appPid: appPid))
+        ]
+        if check, let range {
+            focus["selection_empty"] = range.length == 0
+            if range.length == 0 { focus["caret_offset"] = range.location }
+        }
+        return .success(focusedAnswer(focus, appPid: appPid))
     }
 
     /// `ax.focused`'s result: `app_pid` only when no pid was asked (`appPid` nil), null when no app has the focus.
@@ -69,11 +76,17 @@ enum AXOps {
         return reader.timedOut ? nil : (v[0] as? String, AXRules.doc(v[1] as? String))
     }
 
-    /// The caret at the selection start: a zero-length range first, then one character.
-    private static func caret(_ element: AXUIElement, field: CGRect, reader: AXReader) -> CGRect? {
+    /// Range metadata only. Never obtain the value or selected text to guard local dictation.
+    private static func selectionRange(_ element: AXUIElement, reader: AXReader) -> CFRange? {
         var selection = CFRange()
         guard let value = reader.value(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID(),
-              AXValueGetValue(value as! AXValue, .cfRange, &selection) else { return nil }
+              AXValueGetValue(value as! AXValue, .cfRange, &selection),
+              selection.location != NSNotFound, selection.location >= 0, selection.length >= 0 else { return nil }
+        return selection
+    }
+
+    /// The caret at the selection start: a zero-length range first, then one character.
+    private static func caretBounds(_ element: AXUIElement, field: CGRect, selection: CFRange, reader: AXReader) -> CGRect? {
         for length in [0, 1] {
             var range = CFRange(location: selection.location, length: length)
             guard let parameter = AXValueCreate(.cfRange, &range) else { continue }

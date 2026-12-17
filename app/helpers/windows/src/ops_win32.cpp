@@ -385,11 +385,13 @@ Outcome clipboard_read(const json::Value& params) {
 
 // The processes of this helper's session; regular ones have a window the taskbar shows.
 Outcome apps_running(const json::Value& params) {
+    const json::Value* pid = params.get("pid");
     bool regular_only = flag(params, "regular_only");
     std::set<DWORD> regular = pids_with_app_windows();
     Apps apps;
     json::Value list = json::array();
     for (const Process& process : session_processes()) {
+        if (pid && pid->i != process.pid) continue;
         bool is_regular = regular.count(process.pid) > 0;
         if (regular_only && !is_regular) continue;
         const App& app = apps.get(process.pid, process.exe);

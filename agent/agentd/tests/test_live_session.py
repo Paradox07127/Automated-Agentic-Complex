@@ -152,6 +152,24 @@ class LiveSessionTest(unittest.TestCase):
         """The annotations of the last `annotations` event."""
         return [data for event, data in self.events if event == "annotations"][-1]["annotations"]
 
+    def test_only_questions_about_visible_content_take_a_view_and_drawing_keeps_its_commands(self):
+        for question in ("请帮我看看 27 加 35 是多少", "请翻译这句话「请点击屏幕上的按钮」", "这个词怎么翻译：hello",
+                         "请不要读屏幕，告诉我怎么打开窗口", "当前时间如何用英文表达", "什么是桌面协作",
+                         "What is a window?", "Write a poem about my cat", "Translate this word: test",
+                         "Don't read my screen. What is a chart?", "この言葉を翻訳してください「画面」"):
+            self.assertEqual(self.ask(question, "auto")[0], 200, question)
+            self.assertNotIn("capture_id", self.live.state(), question)
+            self.assertEqual(self.session.mode, "plain", question)
+        for index, (question, mode) in enumerate((
+                ("用一句话告诉我当前画面是什么", "describe"), ("圈出这个页面的总计，再概括", "ask"),
+                ("Describe the visible chart", "describe"), ("この画面を要約して", "describe"),
+                ("What is this?", "ask"), ("怎么加粗？", "guide"), ("这个页面怎么导出", "guide")), 1):
+            self.assertEqual(self.ask(question, "auto")[0], 200)
+            self.assertIn("capture_id", self.live.state(), question)
+            self.frame(index)
+            self.assertTrue(support.wait_for(lambda: self.session.texts[-1] == question), question)
+            self.assertEqual(self.session.mode, mode, question)
+
     def test_shared_state_changes_only_on_transitions_and_never_carries_the_review(self):
         def feed():
             return [value for name, value in self.events if name == "live"]
@@ -210,7 +228,10 @@ class LiveSessionTest(unittest.TestCase):
 
     def test_chat_transfer_rechecks_the_shared_view_and_never_sends_without_confirmation(self):
         text = "在增长最大的行旁边画个圈"
-        self.assertIsNone(self.live.review_offer(text))
+        # An offer can exist before any image. It is still only a proposal.
+        self.assertTrue(callable(self.live.review_offer(text)))
+        self.assertEqual(self.session.frames, [])
+        self.assertEqual(self.session.texts, [])
         self.frame(1)
         for instruction in ("别用实时协作，帮我标注", "Don't use Realtime", "リアルタイム共有を使わないで"):
             self.assertIsNone(self.live.review_offer(instruction))
@@ -404,8 +425,8 @@ class LiveSessionTest(unittest.TestCase):
         self.live.start("desktop", 30)
         self.session = self.opened[-1]
         self.live.frame(1, "anBlZw==", 640, 400, 0, BOUNDS, 1, 1, pid=0, screens=[BOUNDS])
-        for text, mode in [("这个是什么", "ask"), ("教我怎么打开计算器", "guide"),
-                           ("别打开计算器", "ask"), ("打开计算器会怎样？", "ask")]:
+        for text, mode in [("这个是什么", "ask"), ("教我怎么打开计算器", "plain"),
+                           ("别打开计算器", "plain"), ("打开计算器会怎样？", "plain")]:
             self.assertEqual(self.ask(text, "auto")[0], 200)
             self.assertEqual(self.session.mode, mode)
         launch.assert_not_called()
@@ -487,7 +508,7 @@ class LiveSessionTest(unittest.TestCase):
         launch.assert_called_once_with("https://www.google.com/search?q=C%2B%2B+%26+Python", website=True)
         for value in ["file:///tmp/example", "https://a@example.org", "javascript:alert(1)", "https://example.org:22"]:
             self.ask("打开 " + value, "auto")
-            self.assertEqual(self.session.mode, "ask")
+            self.assertEqual(self.session.mode, "plain")
         self.assertEqual(launch.call_count, 1)
 
     @patch.dict(plugins.resolved, computer_use=True)

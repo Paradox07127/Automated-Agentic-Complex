@@ -7,8 +7,8 @@ import time
 
 # Only measurements named here may leave the in-memory ring. Counters never carry action arguments.
 _FIRST = frozenset(("submit_to_transcript", "submit_to_acknowledgement", "submit_to_first_frame",
-                    "submit_to_reused_frame", "send_to_first_token", "context_prepare", "submit_to_first_action",
-                    "submit_to_point", "submit_to_verified", "submit_to_playback", "frame_rtt", "video_queue_to_send",
+                    "request_to_view", "send_to_first_token", "context_prepare", "submit_to_first_action",
+                    "submit_to_point", "submit_to_verified", "submit_to_playback", "video_queue_to_send",
                     "capture_to_upload", "ocr", "visual_measure", "ax_startup", "ax_tree", "ax_retry_wait", "action_preflight"))
 _TOTAL = frozenset(("review_wait", "action_to_readback", "action_wait_for_transcript", "native_observe", "verification_wait"))
 
@@ -31,11 +31,13 @@ class Timings:
         """One active foreground request. Preserve pre-acknowledged media timing of its own picture only."""
         with self._lock:
             self._turn, self._frame = turn, frame
+            self._submitted = self.clock()
             self._durations = {}
-            self._counts = dict(requests=0, responses=0, missing_usage=0, retries=0, stale=0)
+            self._counts = dict.fromkeys(self._usage, 0)
+            self._counts.update(retries=0, stale=0)
             if frame is not None:
                 for sample in self._samples:
-                    if sample["seq"] == frame and sample["name"] in ("frame_rtt", "video_queue_to_send", "capture_to_upload"):
+                    if sample["seq"] == frame and sample["name"] in ("video_queue_to_send", "capture_to_upload"):
                         self._durations[sample["name"]] = sample["ms"]
 
     def summary(self, turn):
@@ -62,24 +64,22 @@ class Timings:
 
     def charge(self, usage, transcription=False, turn=None):
         with self._lock:
-            if turn is not None and turn == self._turn:
-                self._counts["missing_usage"] += int(not usage)
-                self._counts["responses"] += int(not transcription)
-            # A cancelled request may still cost tokens. Do not treat a missing bill as a free response.
-            if not usage:
-                self._usage["missing_usage"] += 1
+            # Provider totals include image and cached tokens. Keep the breakdown without adding
+            # it twice, and never attribute an old response to a new foreground request.
+            values = {"missing_usage": int(not usage)}
             if transcription:
-                self._usage["transcriptions"] += 1
-                self._usage["transcription_tokens"] += usage.get("total_tokens", 0)
+                values.update(transcriptions=1, transcription_tokens=usage.get("total_tokens", 0))
                 if usage.get("type") == "duration":
-                    self._usage["transcription_seconds"] += usage.get("seconds", 0)
-                return
-            self._usage["responses"] += 1
-            for key in ("input_tokens", "output_tokens"):
-                self._usage[key] += usage.get(key, 0)
-            details = usage.get("input_token_details") or {}
-            for key in ("cached_tokens", "image_tokens", "audio_tokens"):
-                self._usage[key] += details.get(key, 0)
+                    values["transcription_seconds"] = usage.get("seconds", 0)
+            else:
+                values.update(responses=1, input_tokens=usage.get("input_tokens", 0), output_tokens=usage.get("output_tokens", 0))
+                details = usage.get("input_token_details") or {}
+                for key in ("cached_tokens", "image_tokens", "audio_tokens"):
+                    values[key] = details.get(key, 0)
+            for key, value in values.items():
+                self._usage[key] += value
+                if turn is not None and turn == self._turn:
+                    self._counts[key] += value
 
     def usage(self):
         with self._lock:
@@ -105,6 +105,9 @@ class Timings:
             self._samples.append({"name": name, "ms": ms, "seq": seq, "turn": turn})
             if self._turn is None or not (turn == self._turn or turn is None and seq is not None and seq == self._frame):
                 return
+            if name == "send_to_first_token":
+                # Includes cold capture, any local evidence preparation and queuing, unlike the socket interval.
+                self._durations.setdefault("request_to_first_token", round((self.clock() - self._submitted) * 1000, 2))
             if name in _FIRST:
                 self._durations.setdefault(name, ms)
             elif name in _TOTAL:

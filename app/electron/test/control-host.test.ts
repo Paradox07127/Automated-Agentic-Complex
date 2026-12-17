@@ -192,6 +192,20 @@ test('a read whose input watch cannot start is still answered, and asks once', a
   } finally { h.cleanup(); }
 });
 
+test('discovery reads the live switches without asking for permissions, window metadata or an input watch', async () => {
+  const h = await setup();
+  try {
+    const start = h.requests.length;
+    const switches = async () => (await h.ask('desktop_status', { switches_only: true })).result;
+    assert.deepEqual(await switches(), { enabled: true, reading: true });
+    h.state.plugins = { read: true, act: false };
+    assert.deepEqual(await switches(), { enabled: false, reading: true });
+    assert.equal(h.requests.slice(start).some(([name]) => name !== 'control.respond'), false);
+    await h.observe();
+    assert.deepEqual(new Set(h.sent('apps.running').map(([, p]) => p.pid)), new Set([TARGET.pid]));
+  } finally { h.cleanup(); }
+});
+
 test('desktop_status: the switches, whether this session is stopped and the target app\'s windows without titles', async () => {
   const h = await setup();
   try {

@@ -12,7 +12,7 @@ from infra import plugins
 from infra.secrets import ModelError
 from live.commands import Command
 from live.desktop import Refused
-from live.intent import search_for
+from live.intent import no_view, search_for
 from live.language import outside
 from live.provider import Say
 from live.sites import clean_title
@@ -52,7 +52,7 @@ def _sources(turn):
     sources = []
     if _backend(turn) is not None:
         sources.append("search")
-    if plugins.on("computer_use"):
+    if plugins.on("computer_use") and not no_view(turn.goal):
         sources.extend(("browser", "app"))
     return sources
 
@@ -131,7 +131,9 @@ def _open(turn, tool, name):
     # A launch may replace the foreground window. Keep only a readback, never a new write lease.
     with turn.owner._lock:
         turn.reading_launch = True
-        previous = turn.live.frames[turn.live.last[0]]["picture"] if turn.live.last else None
+        if turn.live.capture_id:
+            turn.owner._release_view(turn.live)
+            turn.owner._announce()
         after = turn.live.high_water
     try:
         turn._launch("search" if browser else "app", search_for(turn.goal).value if browser else name)
@@ -140,6 +142,9 @@ def _open(turn, tool, name):
             if not turn.current():
                 raise Refused("interrupted")
             hint = {"en": "Checking results…", "ja": "検索結果を確認中…"}.get(turn.owner._language(), "正在核对查询结果…")
+            if not turn.readback_source:
+                raise Refused("lookup_empty")
+            turn.owner._acquire_view(turn.live, source=turn.readback_source)
             turn.owner._notice(turn.live, "acting", token=turn.input_id, hint=hint)
             deadline = time.monotonic() + 6
             # Accept only a fresh, privacy-filtered picture, after the new view has settled.
@@ -147,11 +152,18 @@ def _open(turn, tool, name):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     return None
-                if turn.live.last and turn.live.last[0] > after and turn.live.frames[turn.live.last[0]]["picture"] != previous:
-                    # Animated clocks and video can keep changing. Use the newest frame after a short paint delay.
-                    turn.owner._frames.wait_for(lambda: not turn.current() or not turn.live.last, min(.65, remaining))
-                    if turn.current() and turn.live.last:
-                        return turn.live.last[0]
+                if turn.live.last and turn.live.last[0] > after:
+                    # Wait for the last redraw of the approved app. A browser launch can show a
+                    # previous search before navigation, so allow the full paint interval there.
+                    # Cap the wait even on a page with a clock or a continuous animation.
+                    settled = min(deadline, time.monotonic() + .65)
+                    while turn.current() and turn.live.last:
+                        latest = turn.live.last[0]
+                        left = settled - time.monotonic()
+                        if left <= 0 or not turn.owner._frames.wait_for(
+                                lambda: not turn.current() or not turn.live.last or turn.live.last[0] != latest,
+                                left if browser else min(.18, left)):
+                            return latest
                 else:
                     turn.owner._frames.wait(remaining)
     finally:
@@ -192,8 +204,10 @@ def _readback(turn, seq):
             turn.read_started = time.monotonic()
             turn.owner._publish("live.read", dict(session_id=turn.live.session_id, seq=seq, token=turn.read_id))
     response = _ask(turn, "readback", _ANSWER)
-    if check and response.op == "say":
-        turn.read_done.wait(.2)
+    if check and response.op == "say" and (_CLOCK.search(response.args[0]) or _TEMPERATURE.search(response.args[0])):
+        # A cold OCR can finish after a fast answer. Bound the whole parallel check, never add a
+        # fixed sleep after a slow response and never wait on OCR for a qualitative answer.
+        turn.read_done.wait(max(0, turn.read_started + .55 - time.monotonic()))
     with turn.owner._lock:
         turn.read_started = None
         lines, turn.lines = turn.lines, []
@@ -259,9 +273,15 @@ def run(turn):
                 if exc.code != "app_missing":
                     raise
                 continue
-            if seq is None:
-                continue
-            response, evidence = _readback(turn, seq)
+            try:
+                if seq is None:
+                    continue
+                response, evidence = _readback(turn, seq)
+            finally:
+                with turn.owner._lock:
+                    if turn.current():
+                        turn.owner._release_view(turn.live)
+                        turn.owner._announce()
         if not turn.current():
             raise Refused("interrupted")
         if response.op == "say" and response.args[0].strip():
@@ -270,7 +290,8 @@ def run(turn):
                 turn.journal.step("crosscheck", "unknown", reason="unsupported_reading")
             if not turn._answer:
                 continue
-            turn.journal.step("answer", source=tool)
+            turn.context = "lookup"
+            turn.journal.step("answer", source=tool, has_evidence=bool(evidence))
             return
         if response.op != "uncertain":
             raise Refused("invalid")

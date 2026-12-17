@@ -8,11 +8,9 @@ final class PermissionsTests: XCTestCase {
                                                    "automation": "notDetermined", "inputMonitoring": "denied", "notifications": "granted",
                                                    "browserAutomation": "denied"]
 
-    /// Prompts that record what was called; the microphone answers `micGranted`, the speech permission is `speechUndecided`.
-    private func prompts(_ calls: Recorder, micGranted: Bool = true, speechUndecided: Bool = true) -> PermissionPrompts {
+    private func prompts(_ calls: Recorder) -> PermissionPrompts {
         PermissionPrompts(accessibility: { calls.add("accessibility") }, screenRecording: { calls.add("screenRecording") },
-                          microphone: { calls.add("microphone"); return micGranted },
-                          speechUndecided: { calls.add("speechUndecided"); return speechUndecided }, speech: { calls.add("speech") },
+                          microphone: { calls.add("microphone") },
                           automation: { calls.add("automation") }, browserAutomation: { calls.add("browserAutomation") },
                           inputMonitoring: { calls.add("inputMonitoring") },
                           notifications: { calls.add("notifications") }, states: { calls.add("states"); return Self.states })
@@ -21,21 +19,10 @@ final class PermissionsTests: XCTestCase {
     func testEachKindAsksItsOwnPromptThenReadsItsState() {
         for kind in ["accessibility", "screenRecording", "automation", "browserAutomation", "inputMonitoring", "microphone", "notifications"] {
             let calls = Recorder()
-            let answer = Permissions.request(["kind": kind], prompts(calls, speechUndecided: false))
-            let asked = kind == "microphone" ? ["microphone", "speechUndecided"] : [kind]
-            XCTAssertEqual(calls.names, asked + ["states"], kind)
+            let answer = Permissions.request(["kind": kind], prompts(calls))
+            XCTAssertEqual(calls.names, [kind, "states"], kind)
             guard case .success(let result) = answer else { return XCTFail("\(kind): \(answer)") }
             XCTAssertEqual(result as? [String: String], ["state": Self.states[kind]!], kind)
-        }
-    }
-
-    func testTheMicrophoneAsksForSpeechOnlyWhenGrantedAndSpeechUndecided() {
-        for (granted, undecided, asked) in [(true, true, ["microphone", "speechUndecided", "speech"]),
-                                            (true, false, ["microphone", "speechUndecided"]),
-                                            (false, true, ["microphone"])] {
-            let calls = Recorder()
-            _ = Permissions.request(["kind": "microphone"], prompts(calls, micGranted: granted, speechUndecided: undecided))
-            XCTAssertEqual(calls.names, asked + ["states"], "granted \(granted), undecided \(undecided)")
         }
     }
 

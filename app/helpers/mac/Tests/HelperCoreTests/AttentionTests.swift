@@ -4,6 +4,18 @@ import CoreGraphics
 import XCTest
 
 final class AttentionTests: XCTestCase {
+    func testCaptureIndicatorOverTheDocumentDoesNotReplaceTheFocusedWindow() {
+        let bounds = CGRect(x: 405, y: 160, width: 1110, height: 792)
+        func window(_ id: Int, _ pid: Int32, _ rect: CGRect) -> Windows.Window {
+            Windows.Window(id: id, pid: pid, bounds: rect, layer: 0, alpha: 1, title: nil, owner: nil)
+        }
+        let badge = CGRect(x: 411, y: 166, width: 66, height: 20)
+        let windows = [window(1, 20, bounds), window(2, 10, badge), window(3, 10, bounds)]
+        XCTAssertEqual(Attention.frontWindow(windows, pid: 10) { bounds }?.id, 3)
+        XCTAssertEqual(Attention.frontWindow(windows, pid: 10) { badge }?.id, 2)
+        XCTAssertEqual(Attention.frontWindow(windows, pid: 20) { XCTFail("no extra AX read"); return nil }?.id, 1)
+    }
+
     func testDeviceStatesAreUnknownUnlessOneIsActiveOrAllAreIdle() {
         XCTAssertEqual(Devices.anyActive([false, nil, true]), true)
         XCTAssertNil(Devices.anyActive([false, nil]))

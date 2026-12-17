@@ -30,8 +30,9 @@ def release_session(config, session_id, reason, timeout=2):
     threading.Thread(target=revoke_session, args=(config, session_id, reason, timeout), daemon=True).start()
 
 
-def status(config, session_id):
-    return ComputerControlClient(config, session_id, timeout=3).call("desktop_status", {})
+def status(config, session_id, *, switches_only=False):
+    params = {"switches_only": True} if switches_only else {}
+    return ComputerControlClient(config, session_id, timeout=3).call("desktop_status", params)
 
 
 def session_client(config, session_id, mode):

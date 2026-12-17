@@ -27,6 +27,25 @@ def control(identifier, role, y):
 
 
 class StreamParsing(unittest.TestCase):
+    def test_explicit_field_name_disambiguates_a_short_fill_without_bypassing_review(self):
+        frame = dict(width=800, height=520, bounds=BOUNDS)
+        view = dict(elements=[control(str(i), "AXTextField", 50*i) for i in (1, 2, 3)],
+                    tree="1 text field Batch, Value: OP-12\n2 text field Draft reference\n3 text field Routing note")
+        command = Command("fill", ("ALPHA-42",), 1, 1)
+        for goal in ("请在 Draft reference 输入「ALPHA-42」，然后点击 Prepare", "Fill Draft reference with ALPHA-42"):
+            action = resolve(command, frame, view, goal)
+            self.assertEqual(action.params["element_id"], "2")
+            self.assertFalse(action.review)
+        self.assertTrue(resolve(command, frame, view, "在 Batch 填入 ALPHA-42").review)
+        for goal in ("输入「Draft reference」", "在 Missing 填入 ALPHA-42", "在 Batch 填入 A，在 Routing note 输入 B"):
+            with self.assertRaises(Refused):
+                resolve(command, frame, view, goal)
+        with self.assertRaises(Refused):
+            resolve(Command("fill", (500, 60, "ALPHA-42"), 1, 1), frame, view, "在 Draft reference 填入 ALPHA-42")
+        for bad in (dict(view, truncated=True), dict(view, tree=view["tree"].replace("Routing note", "Draft reference"))):
+            with self.assertRaises(Refused):
+                resolve(command, frame, bad, "在 Draft reference 填入 ALPHA-42")
+
     def test_never_dispatch_a_prefix_incomplete_or_unsupported_line(self):
         stream = Lines(41, 3, 900, 400)
         self.assertEqual(list(stream.feed('["insert","a\\n中')), [])
@@ -497,6 +516,24 @@ class DesktopStream(unittest.TestCase):
         self.emit("say", "保存成功")
         self.assertNotIn("保存成功", self.done())
         self.assertFalse(self.dispatches)
+
+    def test_cold_dictation_defers_the_tree_and_rejects_a_caret_move_before_the_first_action(self):
+        self.live.invalidate()
+        req = dict(session_id=self.session, mode="auto", draft_id="question")
+        target = dict(TARGET, focus_id="annotation-free", caret_offset=3)
+        self.assertEqual(self.live.input(dict(req, phase="draft_begin", target=target), None)[0], 200)
+        self.assertEqual(self.live.input(dict(req, phase="draft_ready"), None)[0], 200)
+        submit = dict(req, phase="text", text="点击审核", request_id="edited", target=target)
+        self.assertEqual(self.live.input(dict(submit, target=dict(target, focus_id="other")), None)[0], 409)
+        self.assertEqual(self.calls, [])
+        self.client.call = lambda *a, **kw: dict(self.call(*a, **kw), selection_start=4, selection_length=0)
+        self.assertEqual(self.live.input(submit, None)[0], 200)
+        self.assertEqual(self.provider.texts, [])
+        self.frame(2)
+        self.assertTrue(support.wait_for(lambda: self.calls))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.assertFalse(self.dispatches)
+        self.assertIn("变了", "".join(d["text_delta"] for e, d in self.events if e == "line"))
 
     def test_reviewed_dictation_rechecks_the_original_selection_before_pressing(self):
         def changed(method, args, **kw):
