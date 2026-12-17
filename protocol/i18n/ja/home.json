@@ -44,6 +44,13 @@
   },
   "right": {
     "label": "ツール",
+    "groups": {
+      "talk": "やりとり",
+      "record": "記録",
+      "character": "オペレーター",
+      "settings": "設定",
+      "dev": "開発者"
+    },
     "quickInput": "クイック入力",
     "stopSpeech": "音声停止",
     "sched": "定期",

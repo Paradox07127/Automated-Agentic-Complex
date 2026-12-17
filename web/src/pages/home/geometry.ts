@@ -95,16 +95,45 @@ export const KEY = { w: 64, h: 64, gap: 4 } as const;
 /** Every key's plate, as under the game's menu cards: 6 px down-right of the face. */
 export const KEY_SHIFT = [6, 6] as const;
 
-/** Key `i` of the list scrolled `s` px: its box, and its row centre's y. */
-export function listKey(i: number, s: number): { box: Box; y: number } {
-  const y = ROW.y0 + ROW.pitch * Math.floor(i / 2) - s;
-  const dx = (KEY.w + KEY.gap) / 2;
-  return { box: box(arcX(y) + (i % 2 === 0 ? -dx : dx), y, KEY.w, KEY.h), y };
+/** A group's heading over its first row: the rows open `room` px further apart there for an `h` px line. */
+export const HEAD = { room: 28, h: 14 } as const;
+
+/** The list's layout with the list at its top, for groups of `sizes` keys: each group starts a row of its own, and every
+ *  group after the first has a heading over it. Each key's row centre y and column; each heading's centre y. */
+export function listRows(sizes: readonly number[]): { keys: Array<{ y: number; col: 0 | 1 }>; heads: number[] } {
+  const keys: Array<{ y: number; col: 0 | 1 }> = [];
+  const heads: number[] = [];
+  let y = ROW.y0 - ROW.pitch;
+  sizes.forEach((n, g) => {
+    if (g > 0) {
+      y += HEAD.room;
+      // Nearer the keys it heads than the plates of the row above.
+      heads.push(y + ROW.pitch - KEY.h / 2 - 4 - HEAD.h / 2);
+    }
+    for (let i = 0; i < n; i++) {
+      if (i % 2 === 0) y += ROW.pitch;
+      keys.push({ y, col: i % 2 === 0 ? 0 : 1 });
+    }
+  });
+  return { keys, heads };
 }
 
-/** How far a list of `n` keys scrolls: until its last row clears the bottom fade. */
-export function listMax(n: number): number {
-  const last = ROW.y0 + ROW.pitch * (Math.ceil(n / 2) - 1);
+const DX = (KEY.w + KEY.gap) / 2;
+
+/** A key in column `col` of the row at `y0` with the list at its top, scrolled `s` px: its box, and its row centre's y. */
+export function listKey(y0: number, col: 0 | 1, s: number): { box: Box; y: number } {
+  const y = y0 - s;
+  return { box: box(arcX(y) + (col === 0 ? -DX : DX), y, KEY.w, KEY.h), y };
+}
+
+/** A heading at `y0` with the list at its top, scrolled `s` px: over both keys of a row, from the left key's edge. */
+export function listHead(y0: number, s: number): { box: Box; y: number } {
+  const y = y0 - s;
+  return { box: box(arcX(y), y, KEY.w * 2 + KEY.gap, HEAD.h), y };
+}
+
+/** How far the list scrolls with its last row at `last` at the top: until that row clears the bottom fade. */
+export function listMax(last: number): number {
   return Math.max(0, last + KEY.h / 2 - (LIST.bottom - LIST.fade));
 }
 

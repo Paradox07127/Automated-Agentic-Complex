@@ -46,6 +46,13 @@
   },
   "right": {
     "label": "Tools",
+    "groups": {
+      "talk": "Interact",
+      "record": "Records",
+      "character": "Operator",
+      "settings": "Settings",
+      "dev": "Developer"
+    },
     "quickInput": "Quick Input",
     "stopSpeech": "Stop Voice",
     "sched": "Scheduled",

@@ -7,7 +7,7 @@ import { FACTS_KEY, readMemory, type MemoryView } from '../../src/data/memory';
 import { createQueryClient } from '../../src/data/queryClient';
 import { isCandidate } from '../../src/pages/memory/model';
 import { setPlugins } from '../../src/shell/plugins';
-import { LIST, listKey, ROW } from '../../src/pages/home/geometry';
+import { LIST, listKey, listRows, ROW } from '../../src/pages/home/geometry';
 import { HomePage } from '../../src/pages/home/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { stubMatchMedia } from './mediaStub';
@@ -49,12 +49,15 @@ describe('home right list', () => {
   // Reduced motion: no fling or spring, so each step lands at once.
   beforeEach(() => stubMatchMedia(new Set(['(prefers-reduced-motion: reduce)'])));
 
-  it('opens at the top: five rows in view, the rest out of it', async () => {
+  it('opens at the top: 搜索 and the groups under it as far as the window reaches, the rest out of it', async () => {
     const list = await mount();
     const keys = within(list).getAllByRole('button');
-    expect(top(keys[0]!)).toBe(listKey(0, 0).box.top);
-    expect(keys.slice(0, 10).every((b) => !slot(b).hasAttribute('data-out'))).toBe(true);
-    expect(keys.slice(10).every((b) => slot(b).hasAttribute('data-out'))).toBe(true);
+    expect(top(keys[0]!)).toBe(listKey(ROW.y0, 0, 0).box.top);
+    // 搜索, 交流, 记录, 角色, 设置, the developer views.
+    const rows = listRows([1, 3, 5, 3, 2, 4]).keys;
+    const inView = rows.map((k) => k.y >= LIST.top + LIST.fade && k.y <= LIST.bottom - LIST.fade);
+    expect(keys.map((b) => !slot(b).hasAttribute('data-out'))).toEqual(inView.slice(0, keys.length));
+    expect(inView.filter(Boolean).length).toBeGreaterThanOrEqual(6);
   });
 
   it('draws no cut-off key at the foot and says how many wait below, until scrolled to the end', async () => {
@@ -116,20 +119,25 @@ describe('home right list', () => {
     expect(slot(far).hasAttribute('data-out')).toBe(false);
     expect(top(far) + 64).toBeLessThan(LIST.bottom - LIST.fade + 270);
     act(() => key(list, '搜索').focus());
-    expect(top(key(list, '搜索'))).toBe(listKey(0, 0).box.top);
+    expect(top(key(list, '搜索'))).toBe(listKey(ROW.y0, 0, 0).box.top);
   });
 
-  it('moves focus a row with the arrow keys and across with left and right', async () => {
+  it('moves focus a row with the arrow keys, to the one key of a row that it has one, and across with left and right', async () => {
     pluginsOn();
     const list = await mount();
     const keys = within(list).getAllByRole('button');
     act(() => keys[0]!.focus());
+    // 搜索 alone, then 交流: 快速输入 屏幕识读 / 停止语音.
     fireEvent.keyDown(keys[0]!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(keys[1]);
+    fireEvent.keyDown(keys[1]!, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(keys[2]);
     fireEvent.keyDown(keys[2]!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(keys[2]);
+    fireEvent.keyDown(keys[2]!, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(keys[3]);
-    fireEvent.keyDown(keys[3]!, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(keys[3]);
+    fireEvent.keyDown(keys[3]!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(keys[1]);
     for (let i = 0; i < 7; i++) fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
     expect(slot(document.activeElement as HTMLElement).hasAttribute('data-out')).toBe(false);
   });
@@ -139,7 +147,7 @@ describe('home right list', () => {
     for (let i = 0; i < 6; i++) fireEvent.wheel(within(list).getAllByRole('button')[0]!, { deltaY: 100 });
     cleanup();
     const again = await mount();
-    expect(top(within(again).getAllByRole('button')[0]!)).toBe(listKey(0, 0).box.top);
+    expect(top(within(again).getAllByRole('button')[0]!)).toBe(listKey(ROW.y0, 0, 0).box.top);
   });
 
   it('shows no 待确认 dot from a cached read once AI 对话 is off', async () => {
@@ -151,12 +159,13 @@ describe('home right list', () => {
     expect(within(key(list, '档案')).queryByRole('img', { name: /条待处理$/ })).toBeNull();
   });
 
-  it('puts 档案\'s 待确认 dot on the line over the list once the key scrolls out above', async () => {
+  it('puts 档案\'s 待确认 dot on the line under the list while the key waits below, and over it once it scrolls out above', async () => {
     const list = await mount();
     const facts = await within(list).findByRole('img', { name: /^\d+ 条待处理$/ }, { timeout: 3000 });
     expect(key(list, '档案').contains(facts)).toBe(true);
+    expect(slot(key(list, '档案')).hasAttribute('data-out')).toBe(true);
     expect(line(list, 'up').querySelector('i')).toBeNull();
-    expect(line(list, 'down').querySelector('i')).toBeNull();
+    expect(line(list, 'down').querySelector('i')).not.toBeNull();
     for (let i = 0; i < 40; i++) fireEvent.wheel(key(list, '搜索'), { deltaY: 100 });
     expect(slot(key(list, '档案')).hasAttribute('data-out')).toBe(true);
     expect(line(list, 'up').querySelector('i')).not.toBeNull();
@@ -221,7 +230,7 @@ describe('home right list keys', () => {
     }
   });
 
-  it('draws a page key locked at the list end while its plug-in is off, opening its switch', async () => {
+  it('draws a page key locked at the end of its group while its plug-in is off, opening its switch', async () => {
     pluginsReset();
     setDevMode(false);
     const list = await mount();
@@ -232,7 +241,8 @@ describe('home right list keys', () => {
       expect(b.hasAttribute('data-dormant'), name).toBe(true);
       expect(b.querySelector('[data-icon="lock"]'), name).toBeTruthy();
       expect(b.textContent, name).toContain(name);
-      expect(all.indexOf(name), name).toBeGreaterThan(all.indexOf('隐私'));
+      expect(all.indexOf(name), name).toBeGreaterThan(all.indexOf('档案'));
+      expect(all.indexOf(name), name).toBeLessThan(all.indexOf('外观'));
     }
     for (const name of ['档案', '外观', '功能']) {
       expect(key(list, name).hasAttribute('data-dormant'), name).toBe(false);

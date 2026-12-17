@@ -13,7 +13,7 @@ import i18next from '../../src/i18n';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3 } from '../../src/mock/fixtures/ids';
 import { Disc } from '../../src/pages/home/Disc';
-import { BANNER, BAR_SLOTS, CARD, CLOSE, COUNTERS, leftTiles, listKey, QUIT, STAGE, TOP_ICON, type Box } from '../../src/pages/home/geometry';
+import { BANNER, BAR_SLOTS, CARD, CLOSE, COUNTERS, leftTiles, listHead, listKey, listRows, QUIT, STAGE, TOP_ICON, type Box } from '../../src/pages/home/geometry';
 import { HomePage } from '../../src/pages/home/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { OPEN_PALETTE } from '../../src/shell/Layout';
@@ -69,13 +69,13 @@ const TODAY_READS = ['/agent/snapshot', '/sessions', '/agent/runs', '/trace/turn
 const names = (group: HTMLElement) => within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
 /** The left keys. */
 const LEFT = (...ids: string[]) => ids.map(title);
-const ACTIONS = ['搜索', '快速输入', '屏幕识读', '停止语音'];
-/** The right-hand list with every plug-in on, outside 开发者模式. */
-const RIGHT = [...ACTIONS, '定时', '档案', '回顾', '外观', '动作', '舞蹈', '当日动态', '时间', '功能', '隐私'];
+/** The right-hand list's groups with every plug-in on, outside 开发者模式: 搜索, then 交流, 记录, 角色 and 设置. */
+const RIGHT_G = [['搜索'], ['快速输入', '屏幕识读', '停止语音'], ['当日动态', '时间', '定时', '档案', '回顾'], ['外观', '动作', '舞蹈'], ['功能', '隐私']];
+const RIGHT = RIGHT_G.flat();
 /** Appended in 开发者模式. */
 const RIGHT_DEV = ['诊断', '对话轮次', '日志', '管线'];
-/** `list` with the keys of switched-off plug-ins moved to its end, as the home lists them. */
-const offLast = (list: string[], off: string[]) => [...list.filter((n) => !off.includes(n)), ...list.filter((n) => off.includes(n))];
+/** The list with the keys of switched-off plug-ins moved to their group's end, as the home lists them. */
+const offLast = (groups: string[][], off: string[]) => groups.flatMap((g) => [...g.filter((n) => !off.includes(n)), ...g.filter((n) => off.includes(n))]);
 /** The keys each default-off plug-in owns. */
 const OWNED = { personal_agent: ['定时'], screen_reading: ['屏幕识读'], screen_awareness: ['回顾', '时间'], daily_brief: ['当日动态'] };
 
@@ -102,6 +102,17 @@ describe('home tiles', () => {
     setDevMode(false);
     mount();
     expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(RIGHT);
+  });
+
+  it('heads each group of the right list, the developer views only in 开发者模式', async () => {
+    const heads = (group: HTMLElement) => [...group.querySelectorAll('[data-g^="group"] > span:not([data-stub])')].map((h) => h.textContent);
+    setDevMode(true);
+    mount();
+    expect(heads(await screen.findByRole('group', { name: '工具' }))).toEqual(['交流', '记录', '角色', '设置', '开发者']);
+    cleanup();
+    setDevMode(false);
+    mount();
+    expect(heads(await screen.findByRole('group', { name: '工具' }))).toEqual(['交流', '记录', '角色', '设置']);
   });
 
   it('spells the key hints Ctrl on the Windows shell', async () => {
@@ -339,7 +350,12 @@ describe('home quit', () => {
 describe('home geometry', () => {
   const boxes = (): Array<[string, Box]> => [
     ...leftTiles(4).map((k, i): [string, Box] => [`left ${i}`, k.box]),
-    ...Array.from({ length: 10 }, (_, i): [string, Box] => [`right ${i}`, listKey(i, 0).box]),
+    ...listRows([1, 3, 5])
+      .keys.filter((k) => k.y < 220)
+      .map((k, i): [string, Box] => [`right ${i}`, listKey(k.y, k.col, 0).box]),
+    ...listRows([1, 3, 5])
+      .heads.filter((y) => y < 220)
+      .map((y, i): [string, Box] => [`head ${i}`, listHead(y, 0).box]),
     ['top', TOP_ICON],
     ['card', CARD],
     ...BAR_SLOTS.map((k, i): [string, Box] => [`slot ${i}`, k.box]),
@@ -401,13 +417,13 @@ describe('home with the plug-ins at their defaults', () => {
     setDevMode(false);
   });
 
-  it('keeps every action key, moves 定时 and 屏幕识读 locked to the list end where they open their switches, draws the 任务 key locked, and leaves out 待处理, the banner and the report', async () => {
+  it('keeps every action key, moves 定时 and 屏幕识读 locked to the end of their group where they open their switches, draws the 任务 key locked, and leaves out 待处理, the banner and the report', async () => {
     mount();
     const main = await screen.findByRole('group', { name: '主要页面' });
     expect(names(main)).toEqual(LEFT('character', 'chat', 'memory', 'tasks'));
     const placed = [...main.querySelectorAll<HTMLElement>('[data-stub="WatchKey"]')].map((s) => [s.style.left, s.style.top]);
     expect(placed).toEqual(leftTiles(4).map((k) => [`${k.box.left}px`, `${k.box.top}px`]));
-    expect(names(screen.getByRole('group', { name: '工具' }))).toEqual(offLast(RIGHT, Object.values(OWNED).flat()));
+    expect(names(screen.getByRole('group', { name: '工具' }))).toEqual(offLast(RIGHT_G, Object.values(OWNED).flat()));
     for (const name of ['定时', '屏幕识读']) {
       const b = screen.getByRole('button', { name });
       expect(b.hasAttribute('disabled'), name).toBe(false);
@@ -521,7 +537,7 @@ describe('home with the plug-ins at their defaults', () => {
   it('offers no 派发任务 key and no dispatch dialog with 派发任务与定时任务 on and 日报与简报 off', async () => {
     pluginsOn('personal_agent');
     mount();
-    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(RIGHT, [...OWNED.screen_reading, ...OWNED.screen_awareness, ...OWNED.daily_brief]));
+    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(RIGHT_G, [...OWNED.screen_reading, ...OWNED.screen_awareness, ...OWNED.daily_brief]));
     expect(screen.queryByRole('button', { name: '派发任务' })).toBeNull();
     expect(screen.getByRole('button', { name: '定时' }).hasAttribute('data-dormant')).toBe(false);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -539,7 +555,7 @@ describe('home with the plug-ins at their defaults', () => {
     pluginsOn('daily_brief', 'personal_agent', 'screen_reading');
     mount();
     // 每日简报 needs 屏幕感知: its key waits with 屏幕感知's.
-    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(RIGHT, [...OWNED.screen_awareness, ...OWNED.daily_brief]));
+    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(RIGHT_G, [...OWNED.screen_awareness, ...OWNED.daily_brief]));
     expect(screen.getByRole('button', { name: '定时' }).hasAttribute('data-dormant')).toBe(false);
     expect(screen.getByRole('region', { name: '待处理' })).toBeTruthy();
     expect(names(screen.getByRole('group', { name: '主要页面' }))).toEqual(LEFT('character', 'chat', 'memory', 'tasks'));
