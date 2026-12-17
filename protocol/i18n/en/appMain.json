@@ -85,8 +85,8 @@
     "speechDenied": "Allow speech recognition in system settings",
     "noDevice": "No microphone. Check your input device.",
     "connectionError": "Connection lost. Receipt unknown.",
-    "responding": "Received · Answering…",
-    "choosing": "Received · Choosing a source…",
+    "responding": "Received │ Answering…",
+    "choosing": "Received │ Choosing a source…",
     "lookingUp": "Searching for current information…",
     "readingResult": "Checking the results…",
     "retryTool": "Checking another source…"

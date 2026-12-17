@@ -451,7 +451,7 @@ class LiveSessions:
             if phase in ("evidence", "bars"):
                 turn = live.turn
                 if not turn or not turn.current() or turn.read_started is None or \
-                        (not turn.bar_request if phase == "bars" else turn.context != "table") or data["token"] != turn.read_id or \
+                        (not turn.bar_request if phase == "bars" else turn.context not in ("table", "readback")) or data["token"] != turn.read_id or \
                         data["seq"] != turn.first_seq or turn.read_done.is_set():
                     return 409, {"error": "stale_turn"}
                 if self.allow_text() and plugins.on("screen_reading"):

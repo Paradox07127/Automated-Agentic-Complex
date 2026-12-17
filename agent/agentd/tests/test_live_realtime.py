@@ -98,6 +98,15 @@ class LiveWireTest(unittest.TestCase):
                      "在屏幕上标出气温", "How to check the weather", "Translate the weather report"):
             self.assertFalse(requested(text), text)
 
+    def test_unconfirmed_precise_readings_do_not_reach_the_panel_or_voice(self):
+        from live.lookup import checked_answer
+        answer = "上海小雨，9°C/14°C。更新时间为12:40。"
+        evidence = "浦东观测站 12月17日13:40更新 当地时间\n9°C/14°C"
+        self.assertEqual(checked_answer(answer, evidence), "上海小雨，9°C/14°C。")
+        self.assertEqual(checked_answer(answer, ""), "上海小雨，9°C/14°C。")
+        self.assertEqual(checked_answer("更新时间为13:40。", evidence), "更新时间为13:40。")
+        self.assertFalse(checked_answer("气温39°C。", evidence))
+
     def choose(self, ident, line):
         request = self.receive("response.create")["response"]
         self.assertEqual([i["type"] for i in request["input"]], ["message"])
@@ -109,7 +118,7 @@ class LiveWireTest(unittest.TestCase):
     def panel(self):
         return self.live.input(dict(phase="panel", mode="ask", session_id=self.live.state()["session_id"]), None)[1]
 
-    @patch.dict(plugins.resolved, computer_use=True)
+    @patch.dict(plugins.resolved, computer_use=True, screen_reading=True)
     @patch("live.turn.launch")
     @patch("live.lookup.search", return_value=[])
     def test_empty_search_can_switch_to_reviewed_browser_and_only_a_new_view_can_answer(self, search, launch):
@@ -134,11 +143,16 @@ class LiveWireTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: launch.called))
         self.assertEqual(parse_qs(urlsplit(launch.call_args.args[0]).query), {"q": [query]})
         self.assertTrue(support.wait_for(lambda: any(d.get("hint") for e, d in self.events if e == "live.notice")))
+        self.live.allow_text = lambda: True
         self.frame(2)
         new = self.ack(2)
         self.receive("conversation.item.delete")
         self.response(new, "reading")
-        self.reply("response.output_text.delta", response_id="reading", delta='["say","上海今天小雨，12 至 16 度。"]\n')
+        read = next(d for e, d in self.events if e == "live.read")
+        self.assertEqual(read["seq"], 2)
+        self.request("evidence", "auto", seq=2, token=read["token"],
+                     lines=[dict(text="13:40 更新", bounds=dict(x=.1, y=.1, width=.2, height=.02))])
+        self.reply("response.output_text.delta", response_id="reading", delta='["say","上海今天小雨，12 至 16 度。更新于12:40。"]\n')
         self.reply("response.done", response={"id": "reading", "status": "completed"})
         self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "answer"))
         self.assertEqual(self.panel(), dict(code="answer", token="weather", label="上海今天小雨，12 至 16 度。"))
