@@ -313,7 +313,7 @@ def mouth_lane(face, mids):
     lane = np.zeros(len(mids))
     for curve in face["curves"]:
         if "mouth" not in curve["control"].lower(): continue
-        keys = curve["curve"]["m_curve"]
+        keys = curve["curve"]["m_Curve"]
         lane = np.maximum(lane, np.abs(np.interp(mids, [k["time"] for k in keys], [k["value"] for k in keys])))
     return np.clip(lane, 0, 1).tolist()
 

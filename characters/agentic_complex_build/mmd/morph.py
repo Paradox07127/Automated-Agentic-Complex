@@ -124,14 +124,14 @@ def clip_document(name, duration, curves, pause_auto_blink, fps=FPS, tangent_mod
         vals = [v for _, v in points]
         if tangent_mode == 'pchip':
             d = pchip_slopes(times, vals)
-            rows = [dict(time=t, value=v, in_slope=d[k], out_slope=d[k], weighted_mode=0)
+            rows = [dict(time=t, value=v, inSlope=d[k], outSlope=d[k], weightedMode=0)
                     for k, (t, v) in enumerate(zip(times, vals))]
         else:
             slopes = [(v1 - v0) * fps / (f1 - f0) for (f0, v0), (f1, v1) in zip(points, points[1:])]
-            rows = [dict(time=t, value=v, in_slope=slopes[k - 1] if k else 0.0,
-                         out_slope=slopes[k] if k < len(slopes) else 0.0, weighted_mode=0)
+            rows = [dict(time=t, value=v, inSlope=slopes[k - 1] if k else 0.0,
+                         outSlope=slopes[k] if k < len(slopes) else 0.0, weightedMode=0)
                     for k, (t, v) in enumerate(zip(times, vals))]
-        tracks.append(dict(control=control, curve=dict(m_curve=rows)))
+        tracks.append(dict(control=control, curve=dict(m_Curve=rows)))
     return dict(schema='endfield-original-named-facial-animation/v1', name=name, duration=duration, additive=False,
                 override=False, pause_auto_blink=pause_auto_blink, curves=tracks)
 

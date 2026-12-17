@@ -179,6 +179,15 @@ class VmdImportTests(unittest.TestCase):
         self.assertIsNone(morph.budgeted({'c':values(20001)}))
         self.assertIsNone(morph.budgeted({f'c{k}':np.zeros(2) for k in range(257)}))
 
+    def testFaceClipKeysAreThePlayersCurveKeys(self):
+        # The player core (facial_animation.cpp) reads the game's curve keys; a package with any other spelling does not load.
+        from agentic_complex_build.mmd import morph
+        for mode in ('pchip','linear'):
+            doc=morph.clip_document('n',2.0,{'mouth_a':[(0,0.0),(30,1.0),(60,0.0)]},True,tangent_mode=mode)
+            curve=doc['curves'][0]['curve']
+            self.assertEqual(list(curve),['m_Curve'])
+            self.assertEqual(set(curve['m_Curve'][0]),{'time','value','inSlope','outSlope','weightedMode'})
+
     def testFaceSlotsTakeOnlyTheirRulesControlClass(self):
         from agentic_complex_build.mmd import morph
         rules=json.loads((CHARACTERS/'agentic_complex_build/mmd/face-slots.json').read_text(encoding='utf-8'))['slots']
