@@ -133,7 +133,7 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
 /** A started capturer whose first automatic read of the front window is done, with empty records. */
 async function running(o: Parameters<typeof setup>[0] = {}) {
   const s = setup(o);
-  s.c.start();
+  s.c.start('automatic');
   await s.beat();
   await s.beat();
   s.requests.length = s.posts.length = s.logs.length = 0;
@@ -279,11 +279,32 @@ test('text request: consent revoked during the read drops the text; the settings
   assert.ok(!s.posts.some(([p]) => p === '/context/privacy/sync'));
 });
 
+test('manual reading cannot resume a pending window lookup after consent is revoked and restored', async () => {
+  const s = setup({ policy: ALL_ON });
+  s.c.start('manual');
+  await s.beat();
+  let resume!: (result: HelperAnswer) => void;
+  s.helper['windows.list'] = () => new Promise<HelperAnswer>(done => { resume = done; });
+  await s.request('text', 640, 'look_window');
+  s.state.policy = contextPolicy({});
+  await s.beat();
+  s.state.policy = ALL_ON;
+  await s.beat();
+  resume(list(TEXTEDIT));
+  await s.beat();
+  assert.equal(s.reads(), 0);
+  assert.equal(textPosts(s.posts).length, 0);
+  s.helper['windows.list'] = list(TEXTEDIT);
+  await s.request('text', 640, 'look_window', 'fresh');
+  assert.deepEqual(textPosts(s.posts).map(p => p.request_id), ['fresh']);
+  s.c.stop();
+});
+
 test('requests: only between start and stop', async () => {
   const s = setup();
   await s.request('text');
   assert.equal(s.requests.length, 0);
-  s.c.start();
+  s.c.start('automatic');
   s.c.stop();
   await s.request('text');
   assert.ok(!s.ops().includes('windows.list'));
@@ -616,7 +637,7 @@ test('text area: an automatic whole-window read is one read, measured against th
   const s = setup({ policy: WINDOW_TEXT });
   s.helper['ax.window_text'] = () => axText('hello', {
     coverage: { status: 'truncated', scope: 'visible_window', reasons: ['char_budget'], captured_nodes: 1, captured_chars: 5 } });
-  s.c.start();
+  s.c.start('automatic');
   const front = sample({ frontBounds: { x: 0, y: 25, width: 800, height: 600 } });
   await s.beat(front);
   await s.beat(front);
@@ -631,7 +652,7 @@ test('text area: an automatic whole-window read is one read, measured against th
 
 test('automatic: the front app is watched for value, title and focus and its text posted without a request id', async () => {
   const s = setup();
-  s.c.start();
+  s.c.start('automatic');
   await s.beat();
   assert.deepEqual(s.requests.find(([op]) => op === 'ax.watch')?.[1], { watch_id: 'shared', pid: 702, notifications: ['focus', 'title', 'value'] });
   assert.equal(textPosts(s.posts).length, 0, 'waits for the beat after the read');
@@ -824,7 +845,7 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
     [{ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] }) }, sample()],
   ] as [Parameters<typeof setup>[0], AttentionSample][]) {
     const s = setup(o);
-    s.c.start();
+    s.c.start('automatic');
     await s.beat(s0);
     await s.beat(s0);
     assert.ok(!s.ops().includes('ax.window_text'));
@@ -835,7 +856,7 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
 
 test('automatic: without the Accessibility permission (no watch) nothing is read', async () => {
   const s = setup({ helper: { 'ax.watch': err('permission_denied') } });
-  s.c.start();
+  s.c.start('automatic');
   await s.beat();
   await s.beat();
   assert.ok(s.logs.includes('CAPTURE ax.watch failed pid=702 code=permission_denied'));
@@ -844,7 +865,7 @@ test('automatic: without the Accessibility permission (no watch) nothing is read
 
 test('automatic: start asks for a beat; stop ends the watch and the reads', async () => {
   const s = setup();
-  s.c.start();
+  s.c.start('automatic');
   assert.equal(s.refreshes(), 1);
   await s.beat();
   s.c.stop();

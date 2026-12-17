@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { i18n } from '../../common/i18n.ts';
 import type { AttentionSample } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
+import type { Subsystem } from '../../common/plugins.ts';
 import {
   contextPolicy, type LookResult, lookResult, resultText, type SelectionDecision,
 } from '../../common/screen-context.ts';
@@ -20,6 +21,8 @@ export interface ShellContextOptions {
   /** Shared blacklist file. */
   blacklist: BlacklistFile;
   agentd: Pick<AgentdApi, 'json'>;
+  /** Manual reading and screen awareness share context. Only awareness supplies attention. */
+  plan(): ReadonlySet<Subsystem>;
   /** config.json as saved now; `{}` when it cannot be read. */
   settings(): Record<string, unknown>;
   /** The attention sampler, whose `user` the automatic reads follow, paused until `reading` says agentd confirmed its intake
@@ -101,7 +104,10 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
     ownPids: o.ownPids, newId: () => randomUUID().toUpperCase(), now: clock.now, after: clock.after, log: o.log,
   });
   return {
-    agentd: (running) => { if (running) capturer.start(); else capturer.stop(); },
+    agentd: (running) => {
+      if (running) capturer.start(o.plan().has('attention') ? 'automatic' : 'manual');
+      else capturer.stop();
+    },
     helper: (running) => capturer.helper(running),
     sampled: (s, freshWorkspace) => capturer.update(s, freshWorkspace),
     feed: (e) => capturer.feed(e),

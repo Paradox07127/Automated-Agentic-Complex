@@ -1,5 +1,5 @@
-// The screen context and selection capture over the platform helper: while agentd
-// runs, the front window's AX text goes to `POST /context/text` on its own triggers, and the feed's `request`s are answered
+// The screen context and selection capture over the platform helper: only screen awareness
+// triggers automatic reads of the front window. Explicit feed requests are answered
 // with a window's text, OCR text or screenshot (`/context/text`, `/context/image`). Logs metadata only, never window text,
 // titles or URLs.
 import { createHash } from 'node:crypto';
@@ -94,7 +94,8 @@ export class ContextCapturer {
   private triggers = new CaptureTriggers();
   /** The last accepted signature per window, for automatic reads. */
   private lastSent = new Map<number, string>();
-  private active = false;
+  private mode: 'off' | 'manual' | 'automatic' = 'off';
+  private pendingRequests = 0;
   /** The last tick found agentd's screen intake paused. */
   private intakeOff = false;
   private cancelRead: (() => void) | null = null;
@@ -131,9 +132,12 @@ export class ContextCapturer {
       this.waiters = [];
       for (const w of waiters) w(sample);
     }
-    if (!this.active) return;
+    // A manual look needs a fresh sample and must notice a permission revoked and restored
+    // mid-read. When idle it needs neither a settings read nor a front-window watch.
+    if (this.mode === 'off' || (this.mode === 'manual' && !this.pendingRequests)) return;
     const previous = this.policy;
     this.refreshPolicy();
+    if (this.mode !== 'automatic') return;
     if (sample.input && sample.input.idles.key < 2) {
       this.triggers.keyPressed();
       // The gap starts over, so a read armed for the longer gap moves to the new deadline.
@@ -155,19 +159,20 @@ export class ContextCapturer {
 
   /** agentd is up. A restarted agentd has forgotten every window's text, so the dedup and trigger
    *  state start over. */
-  start(): void {
-    if (this.active) return;
+  start(mode: 'manual' | 'automatic'): void {
+    if (this.mode === mode) return;
+    if (this.mode !== 'off') this.stop();
     this.consent.invalidate();
     this.triggers = new CaptureTriggers();
     this.lastSent = new Map();
-    this.active = true;
+    this.mode = mode;
     this.sampleKey = null;
-    this.ports.refreshAttention();
+    if (mode === 'automatic') this.ports.refreshAttention();
   }
 
   /** Reads in flight are dropped and the watch stops. */
   stop(): void {
-    this.active = false;
+    this.mode = 'off';
     this.consent.invalidate();
     this.cancelRead?.();
     this.cancelRead = null;
@@ -191,7 +196,7 @@ export class ContextCapturer {
   }
 
   private scheduleRead(): void {
-    if (!this.active || this.cancelRead !== null) return;
+    if (this.mode !== 'automatic' || this.cancelRead !== null) return;
     const due = this.triggers.notificationDue();
     if (due === null) return;
     this.cancelRead = this.ports.after(Math.max(1, Math.ceil((due - this.seconds()) * 1000)), () => {
@@ -202,9 +207,11 @@ export class ContextCapturer {
 
   /** Every `/feed` event; `request`s are handled only between `start()` and `stop()`. */
   feed(e: { event: string; data: string }): void {
-    if (!this.active) return;
+    if (this.mode === 'off') return;
     const request = feedRequest(e);
-    if (request) void this.handle(request);
+    if (!request || (this.mode === 'manual' && request.reason !== 'look' && request.reason !== 'look_window')) return;
+    this.pendingRequests++;
+    void this.handle(request).then(() => this.sending).finally(() => { this.pendingRequests--; });
   }
 
   /** For the attention sampler's `ownCaptureRecent`: a screenshot or OCR of ours is running or just ended. */
@@ -372,7 +379,7 @@ export class ContextCapturer {
   }
 
   private tick(): void {
-    if (!this.active) return;
+    if (this.mode !== 'automatic') return;
     this.refreshPolicy();
     const paused = this.ports.user().paused;
     // Resumed on the same window, its text is read and sent afresh.
@@ -500,8 +507,9 @@ export class ContextCapturer {
       if (request.mode === 'image') this.reportFailure(request, namedWindow(request.windowId), 'capture_failed');
       return;
     }
+    const generation = this.consent.generation;
     const found = await this.windowNow(request.windowId);
-    if (this.pausedSince(request, found?.window ?? namedWindow(request.windowId))) return;
+    if (generation !== this.consent.generation || this.pausedSince(request, found?.window ?? namedWindow(request.windowId))) return;
     if (!found) {
       log(`CAPTURE request_dropped id=${id} reason=no_window`);
       if (request.mode === 'image') this.reportFailure(request, namedWindow(request.windowId), 'window_gone');
@@ -649,8 +657,9 @@ export class ContextCapturer {
   /** Reads the window agentd named at the level the policy allows for it, and reports every refusal so agentd can ask
    *  for an image. */
   private async readWindowText(request: FeedRequest): Promise<void> {
-    const id = request.requestId;
+    const id = request.requestId, generation = this.consent.generation;
     const found = await this.windowNow(request.windowId);
+    if (generation !== this.consent.generation) return;
     const window = found?.window ?? namedWindow(request.windowId);
     const plan = windowReadPlan(found !== null, this.policy, this.sample?.front?.windowId === request.windowId,
       found ? this.readGate(found.window).refusal : null, await this.axTrusted());
@@ -660,7 +669,7 @@ export class ContextCapturer {
       this.ports.log(`CAPTURE request_blocked id=${id} reason=${failure}`);
       return this.reportFailure(request, window, failure);
     }
-    const generation = this.consent.generation;
+    if (generation !== this.consent.generation) return;
     const read = await this.axWindowText(found.window, found.bounds, plan.level);
     if (this.pausedSince(request, window)) return;
     let refusal: CaptureFailure | null;

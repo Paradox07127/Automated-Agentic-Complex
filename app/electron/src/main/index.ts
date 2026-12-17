@@ -915,7 +915,7 @@ const recorders = config && helper && agentdClient !== null && workspaceWatch &&
 /** ContextCapturer over the helper (src/main/context/shell.ts), running while agentd runs with `context` in the plan; none
  *  with `--no-attention`. */
 const context = config && helper && agentdClient !== null && axWatch && sharedBlacklist ? shellContext({
-  argv: process.argv, helper, axWatch, blacklist: sharedBlacklist, agentd: agentdClient,
+  argv: process.argv, helper, axWatch, blacklist: sharedBlacklist, agentd: agentdClient, plan,
   settings: () => readObject(configPath), attention: () => attention, refreshAttention: () => attention?.refresh(),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   log: (line) => appendLog(config!.supportDir, 'companion', line),

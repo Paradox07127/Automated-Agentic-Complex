@@ -84,6 +84,7 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
         return { status: r.status, body: r.body };
       },
     },
+    plan: () => new Set(['context', 'reading']),
     settings: () => ({}), attention: () => null, ownPids: () => [4000], log: (line) => logs.push(line),
     onLook: lookReceipt(() => (state.desktop ? stack : null)),
     refreshAttention: () => {},

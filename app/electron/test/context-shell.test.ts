@@ -41,7 +41,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
   let clock = 1_763_539_200_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
-  const state = { settings: o.settings ?? { share_window_text: true, share_screenshots: true },
+  const state = { awareness: true, settings: o.settings ?? { share_window_text: true, share_screenshots: true },
     attention: null as { user: UserAnswer; reading: boolean } | null };
   const requests: [string, Record<string, unknown>][] = [];
   const posts: [string, Record<string, unknown>][] = [];
@@ -79,6 +79,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
         return { status: r.status, body: r.body };
       },
     },
+    plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: state.awareness, screen_reading: true, screen_live: true }),
     settings: () => state.settings, ownPids: () => [4000], log: (line) => logs.push(line),
     attention: () => state.attention,
     refreshAttention: () => {},
@@ -105,8 +106,8 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
       }
       await settle(30);
     },
-    request: async (mode: string, id = 'r1') => {
-      context?.feed({ event: 'request', data: JSON.stringify({ seq: 1, request_id: id, window_id: 640, mode, reason: 'judge' }) });
+    request: async (mode: string, id = 'r1', reason = 'judge') => {
+      context?.feed({ event: 'request', data: JSON.stringify({ seq: 1, request_id: id, window_id: 640, mode, reason }) });
       await settle(30);
     },
     done: () => rmSync(dir, { recursive: true, force: true }),
@@ -142,6 +143,40 @@ test('ports: a feed request is answered through agentd\'s POST, under config.jso
     assert.deepEqual(imagePosts(s.posts).at(-1), { request_id: 'r3', window_id: 640, url_host: null, error: 'permission_denied' });
     assert.ok(s.logs.includes('CAPTURE request_blocked id=r3 reason=local_policy'), s.logs.join('\n'));
     assert.equal(s.ops().filter((op) => op === 'capture.window').length, 1);
+  } finally {
+    s.context!.stop();
+    s.done();
+  }
+});
+
+test('manual reading alongside live collaboration never watches or uploads the front window on a beat', async () => {
+  const s = setup();
+  const reads = () => s.ops().filter(op => op === 'ax.window_text').length;
+  try {
+    s.state.awareness = false;
+    s.state.attention = { user: NO_ANSWER, reading: true };
+    s.context!.agentd(true);
+    await s.beat();
+    await s.advance(10_000);
+    await s.beat();
+    await s.request('image', 'stale', 'judge');
+    assert.equal(s.ops().length, 0);
+    assert.equal(s.posts.length, 0);
+    await s.request('text', 'named', 'look_window');
+    await s.request('image', 'direct', 'look');
+    assert.deepEqual(s.posts.map(([path, body]) => [path, body.request_id]), [
+      ['/context/text', 'named'], ['/context/image', 'direct'],
+    ]);
+    assert.equal(reads(), 1);
+    assert.ok(!s.ops().includes('ax.watch'));
+
+    s.context!.agentd(false);
+    s.state.awareness = true;
+    s.context!.agentd(true);
+    await s.beat();
+    await s.beat();
+    assert.equal(reads(), 2);
+    assert.equal(s.posts.at(-1)?.[1].request_id, null);
   } finally {
     s.context!.stop();
     s.done();
