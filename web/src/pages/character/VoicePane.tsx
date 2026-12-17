@@ -185,7 +185,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
   const plugins = usePlugins();
   const [tab, setTab] = useState<VoiceTab>(() => (new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') === 'cfg' ? 'cfg' : 'log'));
   const key = ['character', 'voice', character];
-  const q = useQuery({ queryKey: key, queryFn: () => readCharacterVoice(character), enabled: character !== '' });
+  const q = useQuery({ queryKey: key, queryFn: () => readCharacterVoice(character), enabled: character !== '' && plugins.voice });
   const settings = useCharSettings().q;
   const provider = settings.data?.saved.voiceProvider;
   const volume = settings.data?.saved.voice_volume;

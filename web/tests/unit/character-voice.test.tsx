@@ -294,15 +294,24 @@ describe('声线 without a service', () => {
     }
   });
 
-  it('covers the pane with 已关闭 语音 and its switch when the voice plug-in is off, the rows greyed and inert', async () => {
+  it('covers the pane with 已关闭 语音 and its switch when the voice plug-in is off, the body greyed and inert', async () => {
     setPlugins({ 'plugins.voice': false });
     onTestFinished(() => setPlugins({}));
     await open();
     const board = await screen.findByRole('status', { name: '语音' });
     expect(within(board).getByText('已关闭')).toBeTruthy();
     expect(within(board).getByRole('button', { name: '前往开启' })).toBeTruthy();
-    expect(screen.getByRole('list', { name: '语音记录', hidden: true }).closest('[inert]')).not.toBeNull();
+    expect(document.querySelector('[data-pane="voice"] [inert]')).not.toBeNull();
     expect(document.body.textContent).not.toContain('可发声');
+  });
+
+  it('reads nothing of her voice from agentd while the voice plug-in is off', async () => {
+    setPlugins({ 'plugins.voice': false });
+    onTestFinished(() => setPlugins({}));
+    await open();
+    await screen.findByRole('status', { name: '语音' });
+    await act(async () => {});
+    expect(sent('GET', '/characters/si/voice')).toEqual([]);
   });
 
   it('says she has no voice, with no button', async () => {

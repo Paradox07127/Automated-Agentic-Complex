@@ -184,6 +184,7 @@ export const PLUGINS = [
     "agentd": {
       "routes": [
         "/observation/briefs",
+        "/brief/day",
         "/memory/sessions",
         "/memory/tasks",
         "/memory/days",
