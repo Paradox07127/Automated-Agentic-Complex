@@ -331,7 +331,7 @@ class LiveSessions:
             if error == "permission_denied" or error == "capture_failed" and live.scope == "desktop":
                 # Losing the desktop track is terminal. Only a window stream can recover on a new front window.
                 return self._end(live, error, cut=True)
-            if error:
+            if error and error != "blocked":
                 live.capture_error = error
             live.moving = None
             if moving and not error and live.last and live.scope == "window" and not (live.turn or live.audio_mode or live.notice):

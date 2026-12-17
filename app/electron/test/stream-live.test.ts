@@ -485,6 +485,21 @@ test('each frame of the streamed window goes to POST /live/frame, others and fra
   assert.equal(h.frames.length, 1);
 });
 
+test('a protected first view rejects this request immediately and cannot follow the next window', async () => {
+  const idle = { ...ON, capture_id: undefined, phase: 'waiting' };
+  const { h, stream } = await streaming({ state: idle });
+  stream.sampled(sample(640, { secureInput: true }));
+  h.live({ ...ON, phase: 'readingView' });
+  stream.sampled(sample(641));
+  await settle(4);
+  assert.deepEqual(h.invalidated, [{ session_id: 'session', capture_id: 'view', seq: 1, error: 'blocked' }]);
+  assert.ok(!h.ops().includes('stream.start'));
+  h.live({ ...ON, capture_id: 'fresh', phase: 'readingView' });
+  await settle(4);
+  assert.equal(h.ops().filter(op => op === 'stream.start').length, 1);
+  stream.stop();
+});
+
 test('a reviewed lookup never starts the whole desktop or an unrelated foreground window', async () => {
   const idle = { ...ON, scope: 'desktop', capture_id: undefined };
   const { h, stream } = await streaming({ state: idle, frames: {

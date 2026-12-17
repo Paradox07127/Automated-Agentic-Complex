@@ -11,7 +11,7 @@ import { focusClear, type FrameHub, type DesktopFrame } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, browserState, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { PanelRequest } from '../../common/capture.ts';
-import { readGate } from '../../common/capture-rules.ts';
+import { captureBlockReason, readGate } from '../../common/capture-rules.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 
@@ -105,6 +105,7 @@ export class LiveStream {
   private sessionId: string | null = null;
   private captureId: string | null = null;
   private captureSource: string | null = null;
+  private awaitingFirstFrame = false;
   private seq = 0;
   private monitor: Promise<boolean> | null = null;
   private needsMonitor = false;
@@ -507,6 +508,7 @@ export class LiveStream {
   private state(s: Record<string, unknown>): void {
     const id = s.on === true && typeof s.session_id === 'string' ? s.session_id : null;
     const replaced = this.sessionId !== id;
+    this.awaitingFirstFrame = s.phase === 'readingView' && !s.receiving;
     const capture = id && s.wanted === true && typeof s.capture_id === 'string' && s.capture_id ? s.capture_id : null;
     if (this.captureId !== capture) {
       // A response or cancellation closes the local track. Do not invalidate a newer request.
@@ -606,6 +608,22 @@ export class LiveStream {
       if (this.target) this.stopStream();
       this.stopDesktop();
       return;
+    }
+    // Don't wait out the camera startup timeout on a known privacy refusal. Never switch
+    // to a later, unrelated window. Ignore transient focus on our own panel during handoff.
+    const sample = this.sample;
+    if (this.awaitingFirstFrame && !this.target && !this.release && sample && !this.ports.panelFocused?.()) {
+      const w = sample.front, own = this.ports.ownPids();
+      const blocked = !this.desktop && w?.pid && !own.includes(w.pid) &&
+        captureBlockReason({ window: w, incognito: sample.frontIncognito, secureInput: sample.secureInput }, this.ports.blacklist(), own);
+      if (sample.secureInput || blocked === 'blacklisted' || blocked === 'incognito') {
+        const capture = this.captureId;
+        this.captureId = null;
+        void this.call('POST', '/live/invalidate', {
+          session_id: this.sessionId, capture_id: capture, seq: ++this.seq, error: 'blocked',
+        });
+        return;
+      }
     }
     if (this.desktop) {
       const s = this.sample;

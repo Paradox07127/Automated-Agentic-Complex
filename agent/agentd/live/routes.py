@@ -56,7 +56,7 @@ def route(h, method, path):
         body = h.body_or_none()
         if not _envelope(body) or set(body) - {"seq", "session_id", "capture_id", "error", "moving"} \
                 or "moving" in body and (body["moving"] is not True or "error" in body) \
-                or body.get("error") not in (None, "permission_denied", "capture_failed"):
+                or body.get("error") not in (None, "permission_denied", "capture_failed", "blocked"):
             h.json(400, {"error": "invalid_payload"})
         else:
             h.json(200, {"ok": live.invalidate(**body)})

@@ -109,6 +109,10 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertEqual(self.request("POST", "/live/frame", frame)[1]["reason"], "stale_capture")
         self.assertNotIn("capture_id", self.server.live.state())
         self.assertEqual(self.opened[0].texts, [])
+        blocked = dict(session_id=sid, seq=4, capture_id=self.visual_request(sid), error="blocked")
+        self.assertTrue(self.request("POST", "/live/invalidate", blocked)[1]["ok"])
+        self.assertNotIn("capture_id", self.server.live.state())
+        self.assertNotIn("capture_error", self.server.live.state())
         self.assertEqual(self.request("POST", "/live/input", dict(session_id=sid, mode="auto", phase="text", text="二加二是多少"))[0], 200)
         progress = post("panel")[1]
         self.assertEqual(progress["code"], "responding")
