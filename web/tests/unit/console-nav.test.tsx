@@ -230,42 +230,11 @@ describe('控制台 page links', () => {
     }
   });
 
-  it('are 对话, 任务, 记忆, 每日简报, 角色 and 设置: 快速输入 opens from her hover buttons, her wheel and its hot key', async () => {
+  it('are 对话, 任务 and 记忆: 快速输入 opens from her hover buttons, her wheel and its hot key', async () => {
     stackBridge();
     mount();
     const keys = await screen.findByRole('group', { name: '常用入口' });
-    expect(within(keys).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['对话', '任务', '记忆', '每日简报', '角色', '设置']);
-  });
-
-  it('每日简报 is locked on its switch while off and opens its page while on; 角色 and 设置 always open theirs', async () => {
-    for (const [plugins, locked, want] of [
-      ['light_ai', true, '/features?item=plugins.daily_brief&focus=set-plugins.daily_brief&still=1'],
-      // 每日简报 needs 屏幕感知: on without it, the key is locked on 屏幕感知's switch.
-      ['light_ai,daily_brief', true, '/features?item=plugins.screen_awareness&focus=set-plugins.screen_awareness&still=1'],
-      ['light_ai,daily_brief,screen_awareness', false, '/overview?still=1'],
-    ] as const) {
-      const bridge = stackBridge();
-      const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
-      mount(plugins);
-      const keys = await screen.findByRole('group', { name: '常用入口' });
-      const brief = within(keys).getByRole('button', { name: '每日简报' });
-      expect(!!brief.querySelector('[data-icon="lock"]'), plugins).toBe(locked);
-      fireEvent.click(brief);
-      expect(openMain).toHaveBeenCalledExactlyOnceWith(want);
-      cleanup();
-      vi.restoreAllMocks();
-    }
-    for (const [name, want] of [['角色', '/character?still=1'], ['设置', '/settings?still=1']]) {
-      const bridge = stackBridge();
-      const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
-      mount('light_ai');
-      const key = within(await screen.findByRole('group', { name: '常用入口' })).getByRole('button', { name });
-      expect(key.querySelector('[data-icon="lock"]'), name).toBeNull();
-      fireEvent.click(key);
-      expect(openMain).toHaveBeenCalledExactlyOnceWith(want);
-      cleanup();
-      vi.restoreAllMocks();
-    }
+    expect(within(keys).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['对话', '任务', '记忆']);
   });
 
   it('asks once before 退出, and Escape takes the question back without closing the menu', async () => {
