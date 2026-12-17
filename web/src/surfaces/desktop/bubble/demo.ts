@@ -103,6 +103,12 @@ export function bubbleTalk(demo: string | null): TalkRow[] | undefined {
       { kind: 'you', id: 'you:d1', text: '帮我补上吧', at },
     ];
   }
+  if (demo === 'long') {
+    return [
+      { kind: 'her', of: 'line', bar: saidBar('d-long-1', '同步慢的原因找到了：**每次都拉全量**，\n- 列表 1200 条\n- 每条带完整附件'), at },
+      { kind: 'you', id: 'you:dl', text: '那换哪种同步好？对比一下', at },
+    ];
+  }
   if (demo === 'hidden') return [{ kind: 'her', of: 'line', bar: saidBar('d-hidden-0', '构建停在 tokens.css 第 41 行。'), at }];
   return undefined;
 }
@@ -113,6 +119,6 @@ export function bubbleTalk(demo: string | null): TalkRow[] | undefined {
  */
 export function bubbleLine(demo: string | null): Parameters<typeof useComm>[0] {
   if (window.agenticComplex) return null;
-  if (demo === 'stack' || demo === 'talk') return demo;
+  if (demo === 'stack' || demo === 'talk' || demo === 'long') return demo;
   return demo === 'speech' || demo === 'queue' || demo === 'hidden' ? 'reply' : null;
 }

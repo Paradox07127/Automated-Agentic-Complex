@@ -970,6 +970,33 @@ describe('her lines one after another come together in the talk float', () => {
     expect(reply).toBeLessThan(look!);
   });
 
+  it('widens for a long reply, draws the line above with its marks, and opens that turn in 对话', async () => {
+    const TABLE = '对比如下：\n| 方案 | 延迟 |\n| --- | --- |\n| 轮询 | 5 秒 |\n| 长连接 | 1 秒 |';
+    const b = mountBubble();
+    const openMain = vi.spyOn(b.bridge.window, 'openMain').mockImplementation(() => {});
+    await b.presence(presenceOf({ thought: null }));
+    await b.line('r1', '原因是**每次都拉全量**', true, { code: 'proactive', kind: 'error' });
+    await b.line('p1', TABLE, true, { code: 'proactive', kind: 'error' });
+    const float = document.querySelector<HTMLElement>('[data-talk]')!;
+    expect(float.hasAttribute('data-wide')).toBe(true);
+    expect(document.querySelector('[data-surface-root="bubble"]')?.getAttribute('data-mode')).toBe('long');
+    expect(float.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(within(float).getByText('每次都拉全量').tagName).toBe('STRONG');
+    fireEvent.click(within(float).getByRole('button', { name: '在对话页打开' }));
+    expect(openMain).toHaveBeenCalledExactlyOnceWith('/chat?turn=p1');
+  });
+
+  it('keeps its usual size and no 在对话页打开 for short lines', async () => {
+    const b = mountBubble();
+    await b.presence(presenceOf({ thought: null }));
+    await b.line('r1', REPLY, true, { code: 'proactive', kind: 'error' });
+    await b.line('p1', LOOK, true, { code: 'proactive', kind: 'error' });
+    const float = document.querySelector<HTMLElement>('[data-talk]')!;
+    expect(float.hasAttribute('data-wide')).toBe(false);
+    expect(document.querySelector('[data-surface-root="bubble"]')?.getAttribute('data-mode')).toBe('talk');
+    expect(within(float).queryByRole('button', { name: '在对话页打开' })).toBeNull();
+  });
+
   it('keeps every line of a batch that arrives at once, not only the last', async () => {
     const b = mountBubble();
     await b.presence(presenceOf({ thought: null }));

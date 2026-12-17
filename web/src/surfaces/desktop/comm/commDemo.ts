@@ -2,7 +2,7 @@ import type { StreamEvent, Unsubscribe } from '../../../bridge';
 
 // Scripted `/feed` events for screenshots (the bubble plays `reply` for `#/bubble?demo=speech|hidden`); `still=1` delivers them all at once.
 
-const COMM_DEMOS = ['reply', 'stack', 'talk'] as const;
+const COMM_DEMOS = ['reply', 'stack', 'talk', 'long'] as const;
 export type CommDemo = (typeof COMM_DEMOS)[number];
 
 type Line = Record<string, unknown>;
@@ -44,6 +44,8 @@ function script(demo: CommDemo): Line[] {
       ];
     case 'talk':
       return streamed('d-talk-4', '好，补好了，正在重跑。', { reason: { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟' } });
+    case 'long':
+      return streamed('d-long-3', "三种同步方案我对比了一下：\n| 方案 | 延迟 | 断网时 | 要改的地方 |\n| --- | --- | --- | --- |\n| 轮询 | 约 5 秒 | 照常，恢复后补齐 | 只改客户端 |\n| 长连接 | 不到 1 秒 | 断开后要重连 | 客户端和服务端 |\n| 推送通知 | 1–3 秒 | 丢消息要补拉 | 加推送服务 |\n\n我建议先用**长连接**：\n- 延迟最低，实时协作最需要这个\n- 重连逻辑现成的库就有\n\n轮询留着做兜底，断网恢复时补一次全量。", {}, 40);
   }
 }
 

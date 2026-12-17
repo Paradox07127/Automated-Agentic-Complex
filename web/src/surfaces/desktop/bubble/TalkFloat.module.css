@@ -338,9 +338,10 @@
   min-width: 0;
 }
 
-/* An earlier line: three lines at most, whole in the 通讯窗 on a click. */
+/* An earlier line, with its marks: four lines at most, whole in the 通讯窗 on a click. */
 .past {
-  display: -webkit-box;
+  display: block;
+  max-height: calc(4 * var(--ef-lh-text));
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -350,8 +351,6 @@
   text-align: start;
   white-space: pre-wrap;
   cursor: pointer;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
 }
 
 .past:focus-visible {
@@ -412,4 +411,20 @@
   .st[data-speaking] .arc {
     animation: none;
   }
+}
+
+/* A long reply: the frame widens and grows, and her current line drops the bubble's five-line cap. */
+.frame[data-wide] {
+  width: 560px;
+}
+
+.frame[data-wide] [data-live] [data-kind='speech'] > :first-child {
+  max-height: none;
+  -webkit-mask: none;
+  mask: none;
+}
+
+.past :is(ul, ol) {
+  margin: 0;
+  padding-inline-start: 1.3em;
 }

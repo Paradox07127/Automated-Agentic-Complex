@@ -26,7 +26,7 @@ import { pickShown, type Shown } from './bubble/rank';
 import { Reminder } from './bubble/Reminder';
 import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { Speech } from './bubble/Speech';
-import { TalkFloat, useHead } from './bubble/TalkFloat';
+import { isLong, TalkFloat, useHead } from './bubble/TalkFloat';
 import { Thought } from './bubble/Thought';
 import { useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
@@ -64,25 +64,29 @@ const PAD_TOP = 22;
 const PAD_BOTTOM = 16;
 /** The tallest card per mode: the text card is padding 13 + kind row 22 + five 24 px lines + one action row 32 + padding 15;
  *  the approval holds a four-line command, a wrapped title and a note; the talk float and the 通讯窗 it turns into are as
- *  tall as they are wide, so 回复 does not resize the panel. */
-const CARD_MAX_H = { text: 202, talk: 420, confirm: 300, comm: 420 };
+ *  tall as they are wide, so 回复 does not resize the panel; a long reply's float (`isLong`) is wider and taller. */
+const CARD_MAX_H = { text: 202, talk: 420, long: 640, confirm: 300, comm: 420 };
 type Mode = keyof typeof CARD_MAX_H;
 /** The hover actions' room under the text card, or over it while the tail is at its bottom; ✕ reaches 6 px into it. */
 const ACTS_H = 40;
 const PANEL_W = CARD_W + 2 * PAD_X;
 /** The talk float's and the 通讯窗's width; their panel has PAD_X all round. */
 const COMM_W = 420;
+/** The talk float's width for a long reply (`isLong`). */
+const LONG_W = 560;
 /** The float stays its newest line's time and this much for each line above it, MAX_TALK_MS at most. */
 const TALK_ROW_MS = 1500;
 const MAX_TALK_MS = 20_000;
 
 /** The panel's fixed size in `mode`. */
 function panelSize(mode: Mode): CSSProperties {
-  const framed = mode === 'comm' || mode === 'talk';
+  const framed = mode === 'comm' || mode === 'talk' || mode === 'long';
+  // A long reply's float takes at most 60% of the screen's height.
+  const max = mode === 'long' ? Math.min(CARD_MAX_H.long, Math.round(window.screen.availHeight * 0.6)) : CARD_MAX_H[mode];
   return {
-    width: framed ? COMM_W + 2 * PAD_X : PANEL_W,
-    height: (framed ? 2 * PAD_X : PAD_TOP + PAD_BOTTOM) + CARD_MAX_H[mode] + (mode === 'text' ? ACTS_H : 0),
-    '--card-max': `${CARD_MAX_H[mode]}px`,
+    width: mode === 'long' ? LONG_W + 2 * PAD_X : framed ? COMM_W + 2 * PAD_X : PANEL_W,
+    height: (framed ? 2 * PAD_X : PAD_TOP + PAD_BOTTOM) + max + (mode === 'text' ? ACTS_H : 0),
+    '--card-max': `${max}px`,
   } as CSSProperties;
 }
 
@@ -536,7 +540,7 @@ export function BubbleRoot() {
         {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
       </>
     );
-    if (said && floated) mode = 'talk';
+    if (said && floated) mode = rows.some((r) => r.kind === 'her' && rowId(r) === current && isLong(r.bar.text)) ? 'long' : 'talk';
     body = said && floated && current != null ? (
       <TalkFloat
         key="talk"
@@ -545,6 +549,7 @@ export function BubbleRoot() {
         rows={rows}
         current={current}
         live={main}
+        onRead={openChat}
         onOpen={(r) => {
           toComm();
           input.expand(r.bar);

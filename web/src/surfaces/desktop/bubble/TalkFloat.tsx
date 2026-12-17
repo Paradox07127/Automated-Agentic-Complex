@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { gameClips } from '../../../design/gameClips.generated';
 import { formatClock } from '../../../domain';
+import { messageBlocks } from '../../../features/message';
 import { useGameClip } from '../../../ui/fx/useGameClip';
 import { IconBtn } from '../../../ui/IconBtn';
 import { WhiteCapsule } from '../../../ui/game';
@@ -133,7 +134,12 @@ export interface TalkFloatProps {
   speaking: boolean;
   /** Under the rows: the one next step, notices and errors. */
   notes: ReactNode;
+  /** 在对话页打开 under a long reply: that turn in the main window's 对话. */
+  onRead: (turn: string) => void;
 }
+
+/** A reply that reads better wide: a table, code, or more than about five lines. */
+export const isLong = (text: string) => [...text].length > 160 || /\n\s*\|/.test(text) || text.includes('```');
 
 /**
  * The talk float, once she has said two or more lately: the comm window's title bar, her lines and the user's in bubbles
@@ -141,15 +147,17 @@ export interface TalkFloatProps {
  * 回复 and the votes on the right. 回复 turns it into the 通讯窗 in place. It comes in as the game's SNS panel does
  * (snsBasicIn: the title bar and the panel drop in).
  */
-export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vote, onStop, close, speaking, notes }: TalkFloatProps) {
+export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vote, onStop, close, speaking, notes, onRead }: TalkFloatProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const frame = useRef<HTMLElement>(null);
   useGameClip(gameClips.snsBasicIn, frame, { autoplay: true });
   const log = usePinned<HTMLDivElement>(rows);
   const who = (i: number) => rows[i]?.kind ?? null;
   const hers = rows.filter((r) => r.kind === 'her').length;
+  const now = rows.find((r) => rowId(r) === current);
+  const wide = now?.kind === 'her' && isLong(now.bar.text);
   return (
-    <section ref={frame} className={styles.frame} aria-label={name} data-talk="" data-region="">
+    <section ref={frame} className={styles.frame} aria-label={name} data-talk="" data-region="" data-wide={wide || undefined}>
       <TalkHead name={name} speaking={speaking} g="title" />
       <div className={styles.panel} data-talk-panel="" data-g="tabs">
         <div className={styles.x}>{close}</div>
@@ -162,7 +170,7 @@ export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vo
             return (
               <TalkLine key={id} who="her" first={first} head={head} of={r.of}>
                 <button type="button" className={styles.past} data-past="" aria-label={t('bubble.expandPast', { text: r.bar.text })} onClick={() => onOpen(r)}>
-                  {r.bar.text}
+                  {messageBlocks(r.bar.text, false, false)}
                 </button>
               </TalkLine>
             );
@@ -172,6 +180,7 @@ export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vo
         <div className={styles.foot}>
           <p className={styles.meta}>{t('bubble.talkMeta', { time: formatClock(rows[0]?.at ?? Date.now()), count: hers })}</p>
           <div className={styles.acts} data-bubble-acts="">
+            {wide && <WhiteCapsule label={t('bubble.openInChat')} icon="g-chat" onClick={() => onRead(current)} />}
             <WhiteCapsule label={t('bubble.reply')} icon="send" onClick={onReply} />
             {onStop && <StopAct onStop={onStop} />}
             {vote &&
