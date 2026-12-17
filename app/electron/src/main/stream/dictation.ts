@@ -50,7 +50,8 @@ export class PanelDictation {
         const grant = await p.request('permissions.request', { kind: 'microphone' });
         return this.fail(t, grant.ok && grant.result.state === 'granted' ? 'retryMic' : 'micError');
       }
-      if (microphone !== 'granted' || speech === 'denied' || speech === 'restricted') return this.fail(t, 'micError');
+      if (microphone !== 'granted') return this.fail(t, 'micError');
+      if (speech === 'denied' || speech === 'restricted') return this.fail(t, 'speechDenied');
       const locale = await p.locale();
       if (this.take !== t) return;
       const model = await p.request('speech.model', { locale });
@@ -65,7 +66,11 @@ export class PanelDictation {
       const device = p.device();
       const opened = await p.request('mic.start', { session: t.session, locale, transcribe: true, live_preview: true, level_events: true,
         ...(device && { device }) }, t.opening.signal);
-      if (!opened.ok) return this.fail(t, opened.error.code === 'mic_busy' ? 'micBusy' : 'micError');
+      if (!opened.ok) {
+        const code = opened.error.code;
+        return this.fail(t, code === 'mic_busy' ? 'micBusy' : code === 'no_audio_device' ? 'noDevice'
+          : code === 'permission_denied' ? 'micError' : code === 'model_missing' ? 'modelMissing' : 'asrError');
+      }
       if (this.take !== t) return this.discard(t);
       t.phase = 'listening';
       this.publish({ id, kind: 'listening' });

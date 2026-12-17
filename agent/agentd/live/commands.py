@@ -28,6 +28,8 @@ Coordinates are in the current picture, origin top left. ["point",x,y,width,heig
 {drawing}
 For a doodle or diagram use ["sketch",id,speed,[[[x,y],[x,y]],[[x,y],[x,y],[x,y]]]].
 Each inner path is a separate stroke, up to 32 strokes and 128 total points. Prefer short strokes. Use highlight to emphasize text.
+In ask mode, for a question requiring current external information, output only ["lookup"] to request
+source selection instead of guessing, drawing an answer or saying you cannot access the internet.
 In ask and guide draw what was requested before its short spoken explanation. Do not type into the app.
 IDs are short ASCII names. Reuse to replace, ["erase",id] to remove. Speed is pixels/second.
 For freehand use ["pen",id,x,y,speed] then ["stroke",x,y] for each vertex and ["lift"]. Draw before its ["say"].
@@ -127,7 +129,10 @@ def _box(args, size):
 
 def _valid(op, a, size):
     n = len(a)
-    if op == "uncertain":
+    if op == "tool":
+        return (n == 1 and a[0] in ("search", "browser", "location") or
+                n == 2 and a[0] == "app" and _text(a[1], 64))
+    if op in ("uncertain", "lookup"):
         return n == 0
     if op == "table":
         return 2 <= n <= 17 and a[0] in ("select", "max", "min", "sum", "average") and all(_text(x, 64) for x in a[1:])
@@ -310,7 +315,7 @@ class Lines:
                         if op == "key":
                             cause = "invalid_key"
                         elif op not in ACTIONS and op not in SHAPES and op not in PAGE_LAYOUTS and op not in (
-                                "say", "site", "settings", "table", "check", "wait", "up", "release", "lift",
+                                "say", "site", "tool", "lookup", "settings", "table", "check", "wait", "up", "release", "lift",
                                 "handoff", "pen", "stroke", "down", "look", "walk", "unit", "move", "point", "erase"):
                             cause = "unknown_command"
                         if self.read_only and not commands and not first and not prefixed and (op in SHAPES or op in PAGE_LAYOUTS):

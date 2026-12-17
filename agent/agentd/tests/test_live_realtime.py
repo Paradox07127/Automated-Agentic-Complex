@@ -90,6 +90,104 @@ class LiveWireTest(unittest.TestCase):
         self.reply("response.created", response={"id": ident, "metadata": request["metadata"]})
         return request["input"][-1]["content"][0]["text"]
 
+    def test_current_questions_are_distinct_from_teaching_or_quoted_text(self):
+        from live.lookup import requested
+        for question in ("今天天气怎么样", "帮忙查一下今天的天气", "明日の天気を教えて", "What is the weather today?"):
+            self.assertTrue(requested(question), question)
+        for text in ("怎么查天气", "如何查看天气", "解释天气预报", "把「查天气」填入表格", "不要上网查天气",
+                     "在屏幕上标出气温", "How to check the weather", "Translate the weather report"):
+            self.assertFalse(requested(text), text)
+
+    def choose(self, ident, line):
+        request = self.receive("response.create")["response"]
+        self.assertEqual([i["type"] for i in request["input"]], ["message"])
+        self.reply("response.created", response={"id": ident, "metadata": request["metadata"]})
+        self.reply("response.output_text.delta", response_id=ident, delta=line + "\n")
+        self.reply("response.done", response={"id": ident, "status": "completed"})
+        return request["input"][0]["content"][0]["text"]
+
+    def panel(self):
+        return self.live.input(dict(phase="panel", mode="ask", session_id=self.live.state()["session_id"]), None)[1]
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    @patch("live.lookup.search", return_value=[])
+    def test_empty_search_can_switch_to_reviewed_browser_and_only_a_new_view_can_answer(self, search, launch):
+        from types import SimpleNamespace
+        from urllib.parse import parse_qs, urlsplit
+        self.live._controller = lambda: SimpleNamespace(
+            settings=SimpleNamespace(snapshot=lambda: dict(web_access="search")),
+            web_search=SimpleNamespace(backend=lambda: "service"))
+        self.begin()
+        self.frame(1)
+        self.ack(1)
+        query = "帮我查一下上海今天的天气"
+        self.request("text", "auto", text=query, request_id="weather")
+        self.assertIn(query, self.choose("one", '["tool","search"]'))
+        self.assertIn('"failed": ["search"]', self.choose("two", '["tool","browser"]'))
+        self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "review"))
+        search.assert_called_once_with("service", query, count=5)
+        launch.assert_not_called()
+        review = self.panel()
+        self.assertIn(query, review["label"])
+        self.request("confirm", "auto", token=review["token"])
+        self.assertTrue(support.wait_for(lambda: launch.called))
+        self.assertEqual(parse_qs(urlsplit(launch.call_args.args[0]).query), {"q": [query]})
+        self.assertTrue(support.wait_for(lambda: any(d.get("hint") for e, d in self.events if e == "live.notice")))
+        self.frame(2)
+        new = self.ack(2)
+        self.receive("conversation.item.delete")
+        self.response(new, "reading")
+        self.reply("response.output_text.delta", response_id="reading", delta='["say","上海今天小雨，12 至 16 度。"]\n')
+        self.reply("response.done", response={"id": "reading", "status": "completed"})
+        self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "answer"))
+        self.assertEqual(self.panel(), dict(code="answer", token="weather", label="上海今天小雨，12 至 16 度。"))
+        self.assertNotIn("上海", str([d for e, d in self.events if e in ("live", "live.notice")]))
+        self.request("text", "auto", text=query, request_id="weather")
+        self.assertEqual(launch.call_count, 1)
+        self.request("text", "auto", text="下一题", request_id="next")
+        self.assertNotIn("label", self.panel())
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_offline_cannot_call_search_and_declining_local_application_stops_retry(self, launch):
+        self.begin()
+        self.request("text", "auto", text="今天天气怎么样", request_id="test")
+        prompt = self.choose("choose", '["tool","app","Weather"]')
+        self.assertNotIn("search", json.loads(prompt.splitlines()[-1])["available"])
+        self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "review"))
+        self.request("decline", "auto", token=self.panel()["token"])
+        self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "answer"))
+        launch.assert_not_called()
+        self.assertTrue(self.inbox.empty())
+
+    @patch.dict(plugins.resolved, computer_use=False)
+    @patch("live.lookup.search", return_value=[dict(url="https://forecast.example/", title="Daily forecast",
+                                                    snippet="Seattle 12–16 °C, light rain")])
+    def test_ask_can_request_a_source_without_any_computer_input(self, search):
+        from types import SimpleNamespace
+        self.live._controller = lambda: SimpleNamespace(
+            settings=SimpleNamespace(snapshot=lambda: dict(web_access="search")),
+            web_search=SimpleNamespace(backend=lambda: "service"))
+        self.begin()
+        self.request("text", "auto", text="Do I need an umbrella in Seattle today?", request_id="rain")
+        self.choose("start", '["lookup"]')
+        self.choose("choose", '["tool","search"]')
+        prompt = self.choose("answer", '["say","Light rain, bring an umbrella."]')
+        self.assertIn("forecast.example", prompt)
+        self.assertTrue(support.wait_for(lambda: self.panel().get("label") == "Light rain, bring an umbrella."))
+        self.assertEqual(search.call_count, 1)
+
+    @patch.dict(plugins.resolved, computer_use=True)
+    @patch("live.turn.launch")
+    def test_result_text_cannot_open_another_app_or_commit_a_click(self, launch):
+        self.begin()
+        self.request("text", "auto", text="北京天气", request_id="test")
+        self.choose("choose", '["tool","browser"]' + '\n' + '["click","Continue"]')
+        self.assertTrue(support.wait_for(lambda: self.panel()["code"] == "answer"))
+        launch.assert_not_called()
+        self.assertNotIn("review", [d.get("code") for e, d in self.events])
+
     def test_two_page_annotations_stream_independently_without_scaling_the_fonts(self):
         self.appearance = "page"
         self.begin()

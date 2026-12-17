@@ -244,6 +244,10 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=sid))[1]["taken"])
         with patch.object(session, "audio") as audio:
             self.assertEqual(post("draft_begin", pcm="AAAA"), 400)
+            self.assertEqual(post("draft_begin", unbound="true"), 400)
+            self.assertEqual(post("draft_begin", unbound=True), 200)
+            self.assertEqual(post("draft_ready", unbound=True), 400)
+            self.assertEqual(post("draft_discard"), 200)
             self.assertEqual(post("draft_begin"), 200)
             self.assertEqual(self.server.live.state()["phase"], "listening")
             line = dict(text="这张图的单位是什么？", request_id="reviewed")

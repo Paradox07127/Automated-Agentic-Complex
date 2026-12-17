@@ -35,7 +35,9 @@ const html = `<!doctype html><html><head><style>
   b[data-wait]:before{box-shadow:none;filter:grayscale(1);opacity:.6}
   #voice[aria-pressed=true]{background:#fff100;color:#101010}
   #interrupt{color:#fff100;border-color:currentColor}
-  #mic{touch-action:none;user-select:none}#mic[aria-pressed=true]{background:#a33238}
+  header span[data-reply]{-webkit-app-region:no-drag;cursor:text;user-select:text;color:#fff9b3;white-space:pre-wrap}
+  header span[data-progress]{color:#fff100}
+  #mic{touch-action:none;user-select:none;min-width:76px}#mic[data-opening]{border-color:#fff100;color:#fff100}#mic[aria-pressed=true]{background:#a33238}
   #meter{display:flex;align-items:center;gap:8px;color:#fff100;font:600 12px system-ui;font-variant-numeric:tabular-nums}
   #wave{display:flex;align-items:center;gap:2px;height:22px}
   #wave i{width:3px;background:currentColor;border-radius:3px;height:2px;opacity:.35;transition:height 60ms ease-out}
@@ -66,6 +68,7 @@ const html = `<!doctype html><html><head><style>
 
 interface PanelServices {
   dictation?: DictationPorts;
+  log?(message: string): void;
   restart(scope: 'desktop' | 'window', options: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void>;
 }
 
@@ -262,7 +265,11 @@ export class CollaborationPanel {
     const current = () => this.win === win && !win.isDestroyed();
     if (this.services?.dictation) {
       this.dictation = new PanelDictation(this.services.dictation, event => {
-        if (current() && !this.standby) win.webContents.send(PANEL_DRAFT, event);
+        if (!current() || this.standby) return;
+        if (event.kind !== 'partial' && event.kind !== 'level') {
+          this.services?.log?.('dictation ' + (event.kind === 'error' ? event.reason : event.kind));
+        }
+        win.webContents.send(PANEL_DRAFT, event);
       });
     }
     let chain = Promise.resolve(), queued = 0, restarting = false;
@@ -303,7 +310,7 @@ export class CollaborationPanel {
       if (!['draft_begin', 'draft_ready', 'draft_discard', 'text', 'confirm', 'decline', 'interrupt', 'dismiss'].includes(data.phase)) return;
       if (data.phase === 'draft_begin') {
         recording = data.draft_id;
-        releaseFocus();
+        this.services?.log?.('dictation requested');
       } else if (data.phase === 'draft_discard' || data.phase === 'draft_ready') {
         if (recording === data.draft_id) recording = '';
         this.dictation?.cancel(data.draft_id);
@@ -311,30 +318,41 @@ export class CollaborationPanel {
       queued++;
       chain = chain.then(async () => {
         if (!current() || this.standby) return;
+        let unbound = false;
         if (data.phase === 'confirm' || data.phase === 'text' || data.phase === 'draft_begin') {
           releaseFocus();
           if (this.handoff && !await this.handoff) {
-            if (current() && !this.standby) {
+            this.services?.log?.(data.phase + ' focus not restored');
+            // Local dictation needs no target. A failed handoff cannot authorize a later edit.
+            if (data.phase === 'draft_begin') unbound = true;
+            else if (current() && !this.standby) {
               if (data.phase === 'confirm') await this.client.json('POST', '/live/input', { phase: 'decline', mode: data.mode, token: data.token, session_id: id });
               if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'sendFailed', undefined, undefined, data.request_id);
               this.notice('no_live_window');
+              return;
             }
-            return;
           }
           if (!current() || this.standby) return;
         }
         if (data.phase === 'draft_begin' && data.draft_id !== recording) return;
-        const r = await this.client.json('POST', '/live/input', { ...data, session_id: id });
+        const r = await this.client.json('POST', '/live/input', { ...data, session_id: id, ...(unbound && { unbound }) });
         if (!current() || this.standby) return;
         if (data.phase === 'draft_discard' || (data.phase === 'interrupt' && r.status === 409 && r.body?.error === 'stale_turn')) return;
+        this.services?.log?.(data.phase + ' status=' + r.status);
         if (r.status !== 200) {
-          if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'sendFailed', undefined, undefined, data.request_id);
-          this.notice(String(r.body?.error ?? 'failed'));
+          if (data.phase === 'text') win.webContents.send(PANEL_STATE,
+            r.status > 0 && r.status < 500 ? 'sendFailed' : 'uncertainDelivery', undefined, undefined, data.request_id);
+          this.notice(r.status ? String(r.body?.error ?? 'failed') : 'connectionError');
         } else if (data.phase === 'draft_begin' && recording === data.draft_id) {
           if (this.dictation) void this.dictation.start(recording);
           else this.notice('asrError');
         } else if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'accepted', undefined, undefined, data.request_id);
-      }).catch(end).finally(() => { queued--; });
+      }).catch(() => {
+        if (!current() || this.standby) return;
+        this.services?.log?.(data.phase + ' connection failed');
+        if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'uncertainDelivery', undefined, undefined, data.request_id);
+        this.notice('connectionError');
+      }).finally(() => { queued--; });
     });
     void win.loadURL(ORIGIN + '/isolated').then(() => {
       if (this.win !== win) return;

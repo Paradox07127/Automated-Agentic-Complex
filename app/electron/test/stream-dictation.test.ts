@@ -40,6 +40,16 @@ test('dictation belongs to one device and take, only the final text becomes an e
   assert.equal(requests.filter(r => r.op === 'mic.stop').length, 1);
 });
 
+test('blocked speech and a missing input device give different actionable reasons', async () => {
+  const blocked = setup({ 'permissions.status': async () => ({ ok: true, result: { microphone: 'granted', speech: 'denied' } }) });
+  await blocked.d.start('one');
+  assert.deepEqual(blocked.sent, [{ id: 'one', kind: 'error', reason: 'speechDenied' }]);
+  assert.equal(blocked.requests.length, 1);
+  const absent = setup({ 'mic.start': async () => ({ ok: false, error: { code: 'no_audio_device' } }) });
+  await absent.d.start('two');
+  assert.deepEqual(absent.sent, [{ id: 'two', kind: 'error', reason: 'noDevice' }]);
+});
+
 test('closing during setup or recognition drops late results and releases only the old microphone', async () => {
   const open = Promise.withResolvers<HelperAnswer>(), stop = Promise.withResolvers<HelperAnswer>();
   const { d, requests, sent } = setup({ 'mic.start': () => open.promise, 'mic.stop': () => stop.promise });

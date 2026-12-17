@@ -120,6 +120,8 @@ def _input(body):
         if body["mode"] != "auto" or not isinstance(draft, str) or not 1 <= len(draft) <= 64:
             return None
         keys.add("draft_id")
+        if body.get("phase") == "draft_begin" and body.get("unbound") is True:
+            keys.add("unbound")
         if body.get("phase") in ("draft_begin", "draft_ready", "draft_discard"):
             return body if set(body) == keys else None
         if body.get("phase") != "text" or "request_id" not in body:

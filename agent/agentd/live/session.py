@@ -8,6 +8,7 @@ import time
 from brain.parser import parse_command
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
+from live import lookup
 from live.commands import Command
 from live.desktop import Desktop, Refused, background_request, edit_anchor, permits, takes_over
 from live.guidance import takeover_reply
@@ -42,6 +43,7 @@ class _Live:
         self.notice = None
         self.view_epoch = 0
         self.moving = None
+        self.panel_reply = self.request_id = None
         self.requests = set()  # IDs only. A late delivery must not become a fresh turn during this session.
         self.scope, self.fps, self.video = scope, fps, video
         self.audio_mode = self.voice_target = self.voice_egress = None
@@ -314,7 +316,7 @@ class LiveSessions:
             live.last = None
             # Opening a browser intentionally replaces the shared window. Keep only its readback;
             # no desktop lease or pending review can survive a window change.
-            landing = live.turn and (live.turn.landing or live.turn.issued) and not error and not live.turn.review_id
+            landing = live.turn and (live.turn.landing or live.turn.issued or live.turn.reading_launch) and not error and not live.turn.review_id
             interrupted = (live.turn is not None and not landing) or live.audio_mode is not None or live.draft_id is not None
             live.audio_mode = live.voice_target = live.voice_egress = None
             live.voice_anchor = None
@@ -408,6 +410,8 @@ class LiveSessions:
         # Keep review text out of the shared replay history. Only the host may read a pending proposal.
         live.notice = {"code": code, **details} if code in ("transcribing", "acting", "review", "practice", "manual") else None
         public = {} if code in ("review", "manual") else {key: value for key, value in details.items() if key in ("token", "hint")}
+        if live.panel_reply and code == "ready":
+            public["answer"] = True
         self._publish("live.notice", {"session_id": live.session_id, "code": code, **public})
         self._announce()
 
@@ -459,7 +463,7 @@ class LiveSessions:
                 turn.read_done.set()
                 return 200, {"ok": True}
             if phase == "panel":
-                return 200, {k: v for k, v in (live.notice or {"code": "ready"}).items() if k != "transfer"}
+                return 200, {k: v for k, v in (live.notice or live.panel_reply or {"code": "ready"}).items() if k != "transfer"}
             if phase == "dismiss":
                 if not live.notice or live.notice["code"] != "manual" or live.notice["token"] != data["token"]:
                     return 409, {"error": "stale_turn"}
@@ -525,6 +529,8 @@ class LiveSessions:
                 return 200, {"ok": True}
             request = data.get("request_id")
             if request and request in live.requests:
+                if live.panel_reply and live.panel_reply["token"] == request and not live.notice:
+                    self._notice(live, "ready")
                 return 200, {"ok": True}
 
             def accepted():
@@ -555,6 +561,7 @@ class LiveSessions:
                     was_acting = live.turn and live.turn.mode == "act"
                     anchor = live.voice_anchor if draft else None
                     self._interrupt(live)
+                    live.request_id = request
                     if takes_over(text):
                         self._acknowledge(live, live.receipts if was_acting else live.takeover)
                         return accepted()
@@ -577,7 +584,7 @@ class LiveSessions:
                     live.audio_mode, live.audio_bytes = "draft" if draft else mode, 0
                     live.voice_target = live.last[1] if live.last else None
                     live.voice_egress = egress
-                    frame = live.frames.get(live.last[0]) if live.last else None
+                    frame = live.frames.get(live.last[0]) if live.last and not data.get("unbound") else None
                     live.reactor.listen(frame, lambda: not live.done.is_set() and self.enabled() and not self._paused())
                     if mode in ("act", "auto") and frame and frame["pid"] and plugins.on("computer_use"):
                         threading.Thread(target=self._pin_edit, args=(live, live.revision, frame),
@@ -643,6 +650,7 @@ class LiveSessions:
             live.audio_mode = None
         live.voice_anchor = live.draft_id = None
         live.notice = None
+        live.panel_reply = live.request_id = None
         live.cancel_turn(reason)
         live.reactor.close(True, keep_notes=keep_notes)
         live.revision += 1
@@ -669,9 +677,14 @@ class LiveSessions:
 
     def _route(self, live, text, mode, spoken, journal):
         target = None
-        if mode == "auto" and text is not None:
+        automatic = mode == "auto"
+        research = False
+        if automatic and text is not None:
             target = destination(text)
             mode = "act" if target else classify(text)
+            research = (mode in ("ask", "guide") or bool(target and target.kind == "search")) and lookup.requested(text)
+            if research:
+                target, mode = None, "ask"
         if mode == "auto":
             # Wait for the final transcript. Stop or a changed view revokes this pending turn.
             live.turn = Turn(self, live, mode, None, None, journal=journal)
@@ -679,7 +692,7 @@ class LiveSessions:
                 self._notice(live, "transcribing", token=live.turn.input_id)
             return
         frame = live.frames.get(live.last[0]) if live.last else None
-        journal.step("route", mode=mode, destination=target.kind if target else None,
+        journal.step("route", mode=mode, destination="lookup" if research else target.kind if target else None,
                      has_view=bool(frame), has_target=bool(frame and frame["pid"]))
         if mode == "act" and not target:
             if not background_request(text) and (
@@ -691,6 +704,9 @@ class LiveSessions:
         if mode == "act" and not plugins.on("computer_use"):
             raise ProviderError("computer_use_off")
         live.turn = Turn(self, live, mode, frame, text, destination=target, spoken=spoken, journal=journal)
+        live.turn.may_lookup = automatic and mode == "ask"
+        if research:
+            live.turn.context = "lookup"
         live.voice_anchor = None
         if spoken and live.notice and live.notice["code"] == "transcribing":
             # An interrupt sent while awaiting ASR remains valid during the transition to acting.
@@ -702,6 +718,8 @@ class LiveSessions:
             self._notice(live, "acting", token=live.turn.input_id)
         if text is not None and not target and not live.turn.context and mode != "act":
             live.session.text(text, mode)
+        if mode != "act" and not live.turn.context:
+            self._notice(live, "responding")
         self._announce()
         live.turn.start()
 
@@ -713,6 +731,8 @@ class LiveSessions:
             state = self._state()
             if live and live.notice:
                 state["panel_pending"] = True
+            if live and live.panel_reply:
+                state["panel_answer"] = True
             # Queried explicitly by the host. Do not broadcast, persist or poll for usage.
             if live:
                 state["usage"] = {"model": live.model, **live.timings.usage()}
@@ -883,6 +903,7 @@ class LiveSessions:
             live.frames.clear()
             live.audio_mode = live.voice_target = live.draft_id = None
             live.done.set()
+            live.panel_reply = live.request_id = None
             live.cancel_turn(reason)
             self._frames.notify_all()
             live.reactor.close(cut)

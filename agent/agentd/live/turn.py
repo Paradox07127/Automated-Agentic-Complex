@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from infra import plugins
 from infra.platform.launch import applications, launch
-from live import editor, sites, tables
+from live import editor, lookup, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
 from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, copies_title, title_transfer, draft_field, explicit_result,
                           edit_anchor, edit_changes, format_controls, format_requested, insertion_verified, mentioned, named, peak_target, resolve,
@@ -28,6 +28,9 @@ from live.provider import Say
 LOG = logging.getLogger(__name__)
 # Speak only a local observation. The model may predict the desired outcome before the app receives any input.
 _MESSAGES = {
+    "lookup_disabled": ("没有可用的查询方式。请在设置里开启电脑操作或配置网页搜索。", "Enable computer control or configure web search in Settings.", "設定でパソコン操作かウェブ検索を有効にしてください。"),
+    "need_location": ("想查哪个城市？请把城市和问题一起发给我。", "Please include the city in your question.", "都市名を添えてもう一度質問してください。"),
+    "lookup_empty": ("还没读到能核对的最新结果。请把结果页切到前台再问我。", "I couldn’t verify a current result. Bring the results forward and ask again.", "最新の結果を確認できませんでした。結果を手前に表示してもう一度聞いてください。"),
     "search_disabled": ("搜索已关闭。你可以直接提供网页地址。", "Search is off. You can give me the web address.", "検索がオフです。ウェブのアドレスを教えてください。"),
     "response_timeout": ("这次回复超时了，我已停下。你可以继续提问。", "I stopped after the reply timed out. You can ask again.", "応答が遅れたため停止しました。もう一度質問できます。"),
     "frame_timeout": ("画面传送超时了，请重新显示目标窗口。", "The picture timed out. Bring the target window forward again.", "画面の送信がタイムアウトしました。対象のウィンドウを再表示してください。"),
@@ -138,6 +141,7 @@ class Turn:
         self.browser = None
         self.browser_done = threading.Event()
         self.issued = False
+        self.reading_launch = self.may_lookup = False
         self.browser_ok = self.browser_sent = None
         self.browser_changed = False
         if destination and destination.kind == "browser" and live.browser:
@@ -232,6 +236,7 @@ class Turn:
 
     def _speak(self, text, final=False):
         self._spoken = True
+        self._parts.append(text)
         self._show(lambda r: r.say(Say(text, final, self.live.high_water, self.revision)))
 
     def _record(self, entry, **values):
@@ -894,7 +899,7 @@ class Turn:
                 window = {"app": name, "bundle_id": bundle}
             if self.owner.blacklist and self.owner.blacklist.hides(window):
                 raise Refused("blocked")
-            if self.destination.kind == "site" and kind == "website":
+            if self.destination and self.destination.kind == "site" and kind == "website":
                 title = {"en": "Search result. Official status unverified. Open?", "ja": "検索結果です。公式かは未確認です。開きますか？"}.get(
                     self.owner._language(), "搜索结果，尚未核实官网身份。要打开吗？")
                 self._approve(title + "\n" + target + "\n" + self.candidate_title)
@@ -1124,6 +1129,8 @@ class Turn:
         self._measure_bars()
 
     def _commands(self):
+        if self.context == "lookup":
+            return lookup.run(self)
         if self.mode == "act":
             if not plugins.on("computer_use"):
                 raise Refused("computer_use_off")
@@ -1162,6 +1169,13 @@ class Turn:
             if self.mode == "act" and self.effects is None and self.voice_input:
                 self._bind_voice_goal(event)
             if isinstance(event, Command):
+                if event.op == "lookup":
+                    if not self.may_lookup or self.context or self._spoken or self._marked or not lookup.eligible(self.goal):
+                        raise Refused("read_only")
+                    end = self.queue.get(timeout=35)
+                    if not isinstance(end, Say) or not end.final:
+                        raise Refused("invalid")
+                    return lookup.run(self)
                 steps = self.effects.before(event) if self.effects else (event,)
                 for step in steps:
                     n = len(self.receipts)
@@ -1213,6 +1227,7 @@ class Turn:
 
     def _run(self):
         self._answer = ""
+        self._parts = []
         try:
             self._commands()
         except queue.Empty:
@@ -1266,6 +1281,10 @@ class Turn:
                               verified=sum(r.get("verified") is True for r in self.receipts))
             self.live.reactor.rest()
             self.live.turn = None
+            if self.live.request_id and not self.destination and not self.manual:
+                reply = text if self.result else self._answer or "".join(self._parts)
+                if reply:
+                    self.live.panel_reply = dict(code="answer", token=self.live.request_id, label=reply)
             if self.destination:
                 self.owner._notice(self.live, "ready" if self.result == "declined" else self.result)
             elif self.manual:

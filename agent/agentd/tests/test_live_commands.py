@@ -535,6 +535,17 @@ class DesktopStream(unittest.TestCase):
         self.assertIn("没能确认操作目标", self.done())
         self.assertFalse(self.dispatches)
 
+    def test_dictation_without_focus_can_prepare_text_but_has_no_permission_to_click(self):
+        req = dict(mode="auto", session_id=self.session, draft_id="unbound")
+        self.assertEqual(self.live.input(dict(req, phase="draft_begin", unbound=True), None)[0], 200)
+        self.assertEqual(self.live.input(dict(req, phase="draft_ready"), None)[0], 200)
+        self.assertFalse(self.calls)
+        self.revision = 2
+        self.assertEqual(self.live.input(dict(req, phase="text", text="点击审核", request_id="late"), None)[0], 200)
+        self.emit("click", "审核")
+        self.assertIn("没能确认操作目标", self.done())
+        self.assertFalse(self.dispatches)
+
     def test_recording_looks_without_marking_a_click_and_releases_on_discard(self):
         seen = []
         self.guide.on_change(seen.append)

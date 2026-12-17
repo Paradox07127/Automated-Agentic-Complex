@@ -46,7 +46,16 @@ export function installCollaboration() {
       action('interrupt', { mode: 'act', token: activeToken });
       setActive();
     };
-    const status = (text: string) => { state.textContent = text; };
+    let submitted = '', finished = false;
+    let retry: { id: string; text: string; draft: string } | null = null;
+    const status = (text: string, style: 'reply' | 'progress' | '' = '') => {
+      state.toggleAttribute('data-reply', style === 'reply');
+      state.toggleAttribute('data-progress', style === 'progress');
+      state.tabIndex = style === 'reply' ? 0 : -1;
+      state.textContent = text;
+      state.title = style === 'reply' ? text : '';
+      state.scrollTop = 0;
+    };
     const standby = () => !receiving ? labels.waiting : shared ? labels.sharedReady : labels.ready;
     voice.onclick = () => {
       if (!recording) action('voice', { target: shared ? 'chat' : 'panel' });
@@ -56,6 +65,8 @@ export function installCollaboration() {
       if (input.scrollHeight > input.clientHeight + 1) input.toggleAttribute('data-wrap', true);
     };
     const controls = () => {
+      send.textContent = sending ? labels.sending : labels.send;
+      mic.toggleAttribute('data-opening', recording && !started);
       mic.disabled = !!draft || !!sending || flushing;
       input.readOnly = recording || !!sending;
       send.disabled = recording || !!sending || !input.value.trim();
@@ -66,7 +77,9 @@ export function installCollaboration() {
       meter.hidden = !recording;
       layout();
     };
+    let held: { id: number; started: number; finish: boolean } | null = null;
     const reset = () => {
+      held = null;
       if (shortcut) action('voiceClosed', { press: shortcut });
       recording = flushing = false;
       shortcut = take = '';
@@ -105,9 +118,10 @@ export function installCollaboration() {
     };
     ipcRenderer.on(PANEL_DRAFT, (_event, e: DraftEvent) => {
       if (!recording || !take || e.id !== take || offline) return;
-      if (e.kind === 'error') { abort(); status(labels[e.reason] ?? labels.asrError); return; }
+      if (e.kind === 'error') { abort(); finished = true; status(labels[e.reason] ?? labels.asrError); return; }
       if (e.kind === 'listening') {
         started = performance.now();
+        mic.removeAttribute('data-opening');
         status(labels.listening);
         mic.textContent = labels.finish;
         mic.setAttribute('aria-pressed', 'true');
@@ -222,16 +236,43 @@ export function installCollaboration() {
         return;
       }
       if (offline) return;
-      if (code === 'sendFailed' && id === sending) {
-        sending = '';
+      if (code === 'sendFailed' || code === 'uncertainDelivery') {
+        if (id !== sending) return;
+        if (code === 'uncertainDelivery') {
+          retry = { id: sending, text: input.value.trim(), draft };
+        }
+        sending = submitted = '';
+        status(labels.failed);
         controls();
         return;
       }
       if (code === 'accepted') {
         if (id && id === sending) {
           sending = draft = originalText = input.value = '';
-          if (state.textContent === labels.sending) status(labels.sent);
+          if (state.textContent === labels.sending) status(labels.responding, 'progress');
           controls();
+        }
+        return;
+      }
+      if (code === 'answer') {
+        if (recording || reviewToken || !manual.hidden || !request) return;
+        if (retry && request.token === retry.id) {
+          submitted = retry.id;
+          retry = null;
+          draft = originalText = input.value = '';
+          controls();
+        }
+        if (request.token !== submitted) return;
+        finished = true;
+        setActive();
+        status(request.label, 'reply');
+        return;
+      }
+      if (code === 'ready' && (recording || draft || finished) && !reviewToken && manual.hidden && !activeToken) return;
+      if (['choosing', 'lookingUp', 'readingResult', 'retryTool', 'responding'].includes(code)) {
+        if (!recording && (!draft || sending) && !reviewToken && manual.hidden && !finished) {
+          setActive();
+          status(labels[code], 'progress');
         }
         return;
       }
@@ -244,8 +285,11 @@ export function installCollaboration() {
         if (code === 'viewOn' || code === 'viewOff') receiving = code === 'viewOn';
         else shared = code === 'toPanel';
         headline();
+        if (code.startsWith('to') && !recording && !sending && !draft && !activeToken && !reviewToken && manual.hidden && !submitted) {
+          status(shared ? labels.sharedReady : labels.chatReady);
+        }
         if (!activeToken && !recording && !reviewToken && manual.hidden &&
-            (code.startsWith('to') || [labels.waiting, labels.sharedReady, labels.ready].includes(state.textContent ?? ''))) status(standby());
+            [labels.waiting, labels.sharedReady, labels.ready].includes(state.textContent ?? '')) status(standby());
         return;
       }
       if (code === 'focusPanel') {
@@ -268,6 +312,7 @@ export function installCollaboration() {
         return;
       }
       if (code === 'sent' && (activeToken || reviewToken || !manual.hidden)) return;
+      finished = !['ready', 'acting', 'sent', 'review', 'manual'].includes(code);
       setActive(code === 'acting' && !recording ? request?.token : '');
       if (!manual.hidden) clearOriginal();
       if (code === 'manual' && request?.label) {
@@ -290,7 +335,7 @@ export function installCollaboration() {
         hideReview();
         if (code !== 'ready' && code !== 'acting') abort();
       }
-      if (!recording) status(code === 'ready' ? standby()
+      if (!recording) status(code === 'ready' ? (submitted ? labels.sent : standby())
         : code === 'acting' && request?.label ? request.label : labels[code] ?? labels.failed);
       if (code === 'review') validate();
       controls();
@@ -304,6 +349,7 @@ export function installCollaboration() {
     };
     end.onclick = () => { reset(); action('end'); };
     input.oninput = () => {
+      retry = null;
       if (draft && !input.value) {
         action('draft_discard', { draft_id: draft });
         draft = originalText = '';
@@ -321,8 +367,11 @@ export function installCollaboration() {
       event.preventDefault();
       if (offline || sending || recording || reviewToken || !manual.hidden || !input.value.trim()) return;
       setActive();
-      status(labels.sending);
-      sending = crypto.randomUUID();
+      finished = false;
+      status(labels.sending, 'progress');
+      // A response can be lost after a successful dispatch. Retrying the same text must not repeat that input.
+      submitted = sending = retry && retry.text === input.value.trim() && retry.draft === draft ? retry.id : crypto.randomUUID();
+      retry = null;
       controls();
       action('text', { text: input.value.trim(), request_id: sending, ...(draft && { draft_id: draft }) });
     };
@@ -336,6 +385,9 @@ export function installCollaboration() {
     const start = () => {
       if (offline || draft || sending || reviewToken || !manual.hidden || recording) return;
       setActive();
+      submitted = '';
+      retry = null;
+      finished = false;
       take = crypto.randomUUID();
       recording = true;
       originalText = input.value;
@@ -344,26 +396,38 @@ export function installCollaboration() {
       clock.textContent = '00:00';
       bars.forEach(bar => bar.removeAttribute('style'));
       controls();
-      status(labels.preparing);
+      mic.textContent = labels.opening;
+      status(labels.preparing, 'progress');
       action('draft_begin', { draft_id: take });
       timeout = window.setTimeout(() => { abort(); status(labels.asrError); }, 15000);
     };
-    let held: { id: number; started: number; finish: boolean } | null = null;
+    let pointerClick = false;
     mic.onpointerdown = e => {
-      if (e.button !== 0 || held || flushing || shortcut) return;
+      if (e.button !== 0 || flushing || shortcut || mic.disabled) return;
+      if (held && held.id !== e.pointerId) return;
       e.preventDefault();
       held = { id: e.pointerId, started: performance.now(), finish: recording };
-      mic.setPointerCapture(e.pointerId);
-      if (!recording) void start();
+      pointerClick = true;
+      if (!recording) start();
+      if (mic.hasPointerCapture(e.pointerId)) return;
+      try { mic.setPointerCapture(e.pointerId); } catch { /* The native panel may already have released capture. */ }
     };
-    mic.onpointerup = e => {
+    document.addEventListener('pointerup', e => {
       if (!held || e.pointerId !== held.id) return;
       if (held.finish || performance.now() - held.started >= 350) release();
       held = null;
+      window.setTimeout(() => { pointerClick = false; }, 0);
+    });
+    mic.onpointercancel = () => {
+      if (!held) return;
+      pointerClick = false;
+      abort();
+      status(labels.voiceCancelled);
     };
-    mic.onpointercancel = () => { held = null; abort(); status(standby()); };
-    // Keyboard activation has no pointer sequence.
-    mic.onclick = e => { if (!shortcut && e.detail === 0) recording ? release() : void start(); };
+    mic.onclick = e => {
+      if (shortcut || flushing || (e.detail && pointerClick)) return;
+      recording ? release() : start();
+    };
     window.addEventListener('pagehide', abort, { once: true });
   });
 }

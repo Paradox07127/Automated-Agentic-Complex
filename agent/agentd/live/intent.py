@@ -7,6 +7,7 @@ from live.desktop import background_request, permits, title_transfer
 from live.language import outside, read_only, wants_help
 
 _ALIASES = {
+    "天气": ("Weather", "MSN Weather"), "天気": ("Weather", "MSN Weather"),
     "计算器": ("Calculator",), "電卓": ("Calculator",), "文本编辑": ("TextEdit",),
     "テキストエディット": ("TextEdit",), "记事本": ("Notepad",), "メモ帳": ("Notepad",),
     "备忘录": ("Notes",), "日历": ("Calendar",), "设置": ("System Settings", "Settings"),

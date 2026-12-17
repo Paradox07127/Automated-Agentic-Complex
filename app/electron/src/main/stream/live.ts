@@ -360,6 +360,14 @@ export class LiveStream {
       this.surface = null;
       this.seq++; // A late HTTP acknowledgement must not repopulate the local page sampler.
     }
+    if (code === 'ready' && data.answer === true) {
+      void this.refreshPanel();
+      return;
+    }
+    if (code === 'answer' && privateCard && typeof token === 'string' && typeof label === 'string') {
+      this.ports.notice?.('answer', { token, label });
+      return;
+    }
     if (code === 'transcribing') return; // Guard physical takeover without implying permission to act.
     if (this.inputToken) {
       void this.arm(this.inputToken);
@@ -414,6 +422,8 @@ export class LiveStream {
       void this.call('POST', '/live/input', { session_id: this.sessionId, phase: 'end', mode: 'ask' });
     } else if (r.body.panel_pending === true && r.body.wanted === true) {
       if (typeof r.body.phase === 'string') this.panelPhase = r.body.phase;
+      void this.refreshPanel();
+    } else if (r.body.panel_answer === true && r.body.wanted === true) {
       void this.refreshPanel();
     } else if (pending) this.notice({ code: 'ready' }, false);
   }

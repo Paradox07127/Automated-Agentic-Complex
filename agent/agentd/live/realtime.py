@@ -385,7 +385,7 @@ class Realtime:
                 if old != before and (not ready or old != ready.item) and (not active or not active.frame or old != active.frame.item):
                     self._send("conversation.item.delete", item_id=old)
                     retained.remove(old)
-            if (ready or mode in ("ask", "guide", "site", "explain", "settings", "table")) and not active and not waiting and not flush and question:
+            if (ready or mode in ("ask", "guide", "site", "explain", "settings", "table", "choose", "sources")) and not active and not waiting and not flush and question:
                 with self._lock:
                     if self._closed.is_set() or self._finished == revision or (self._epoch, self._revision) != (epoch, revision):
                         continue
@@ -400,7 +400,7 @@ class Realtime:
                 prompt += f"Active mode: {mode}. Current user: " + question
                 prompt += "\nOutput only newline-separated JSON arrays. Begin with [. No introductions or unrequested steps."
                 route = pointing_route(question) if mode == "act" and not receipts else ()
-                focused = mode in ("explain", "settings", "table", "selection")
+                focused = mode in ("explain", "settings", "table", "selection", "choose", "sources", "readback")
                 if focused:
                     # The submitted facts are tied to one document or picture. No prior images, notes or receipts.
                     compare = False
@@ -444,7 +444,7 @@ class Realtime:
                 self._send("response.create", response={"conversation": "none", "output_modalities": ["text"], **instructions,
                            "metadata": {"request": active.request}, "input": [
                                *([{"type": "item_reference", "id": before}] if compare else []),
-                               *([{"type": "item_reference", "id": ready.item}] if ready and mode != "site" and not focused else []),
+                               *([{"type": "item_reference", "id": ready.item}] if ready and mode != "site" and (not focused or mode == "readback") else []),
                                *([{"type": "item_reference", "id": audio_id}] if audio_id and mode != "site" and not focused else []),
                                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": prompt}]}]})
                 before = None

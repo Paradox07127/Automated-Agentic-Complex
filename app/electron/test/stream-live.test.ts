@@ -253,6 +253,20 @@ test('the panel can stop the current action before a hint arrives and after reco
   stream.stop();
 });
 
+test('the answer is fetched only for the current session and never enters the desktop summary', async () => {
+  const shown: unknown[] = [];
+  const { h, stream } = await streaming({ review: Promise.resolve({ code: 'answer', token: 'mine', label: 'private reply' }),
+    notice: (code, request) => shown.push([code, request]) });
+  const finish = (session_id: string) => h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id, code: 'ready', answer: true }) });
+  finish('old');
+  finish('session');
+  await settle(8);
+  assert.deepEqual(h.inputs, [{ phase: 'panel', session_id: 'session', mode: 'ask' }]);
+  assert.deepEqual(shown, [['answer', { token: 'mine', label: 'private reply' }]]);
+  assert.ok(!JSON.stringify(stream.status()).includes('private'));
+  stream.stop();
+});
+
 test('reconnecting during a review never replays approval or revives withdrawn text', async () => {
   const request = Promise.withResolvers<Record<string, unknown>>(), shown: string[] = [];
   const { h, stream } = await streaming({ review: request.promise, notice: code => shown.push(code) });

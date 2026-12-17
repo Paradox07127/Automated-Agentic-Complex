@@ -930,6 +930,7 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
   const sample = placer?.anchorSample(), body = sample?.visual ?? sample?.body;
   return [...(body ? [body] : []), ...desktop?.visibleCards() ?? []].map(c3Dip(screen));
 }, {
+  log: message => { if (config) appendLog(config.supportDir, 'companion', 'LIVE panel ' + message); },
   dictation: helper && config && !noPushToTalk ? {
     request: (op, data, signal) => helper.request(op, data, signal),
     locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage),
