@@ -1,5 +1,5 @@
 // The page's actions, floating at its bottom and drawn only when there are some (no bar across the page): 派发任务 / 新建定时任务
-// under the list in 开发者模式; at the detail's bottom right a line saying what the right-hand button does (none for a schedule: its
+// under the list while 派发任务与定时任务 is on; at the detail's bottom right a line saying what the right-hand button does (none for a schedule: its
 // delete dialog says what goes with it), then the white capsules for the selection (or 取消 / the yellow 派出去 · 保存 while editing).
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +7,7 @@ import { keyText } from '../../bridge/platformText';
 import { stoppable, type Task } from '../../domain';
 import type { Schedule } from '../../domain/schedules';
 import { canContinue } from '../../features/task';
-import { Btn, DevMark, IconBtn, InfoTip } from '../../ui';
+import { Btn, IconBtn, InfoTip } from '../../ui';
 import type { EditDraft } from './draft';
 import type { TasksTab } from './params';
 import type { TaskDesk } from './useTaskDesk';
@@ -16,12 +16,11 @@ import styles from './Bar.module.css';
 /** jobs.py resume takes a note only in these states. */
 const RESUMABLE = ['interrupted', 'needs_review', 'failed', 'waiting_user', 'rejected'];
 
-/** The editor for a new task or schedule, a developer tool: new tasks are told to her in the chat. */
+/** The editor for a new task or schedule, as ⌘N opens it. */
 export function NewButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <Btn variant="ghost" kbd={keyText('⌘N')} onClick={onClick}>
       {label}
-      <DevMark />
     </Btn>
   );
 }
@@ -30,7 +29,8 @@ export interface BottomBarProps {
   tab: TasksTab;
   empty: boolean;
   newLabel: string;
-  onNew: () => void;
+  /** Absent while 派发任务与定时任务 is off. */
+  onNew?: (() => void) | undefined;
   draft: EditDraft | null;
   problem: string | null;
   busy: boolean;
@@ -141,11 +141,11 @@ export function BottomBar(p: BottomBarProps) {
       </>
     );
   }
-  const left = p.dev && !p.draft && !p.empty;
+  const left = !p.draft && !p.empty ? p.onNew : undefined;
   if (!left && !right && !tip) return null;
   return (
     <div className={styles.bot} data-tasks-bar="">
-      <span className={styles.left}>{left && <NewButton label={p.newLabel} onClick={p.onNew} />}</span>
+      <span className={styles.left}>{left && <NewButton label={p.newLabel} onClick={left} />}</span>
       {(tip || right) && (
         <span className={styles.acts}>
           {tip && <span className={styles.tip}>{tip}</span>}

@@ -86,7 +86,7 @@ describe('menus, ⌘K and the hotkeys', () => {
     expect(page.run).toEqual({ kind: 'nav', target: { page: 'overview' } });
     expect(items.find((i) => i.key === 'look')?.run).toEqual({ kind: 'off', reason: '已关闭：请在「功能」开启「屏幕识读」' });
     expect(items.find((i) => i.key === 'recheck')?.run).toEqual({ kind: 'recheck' });
-    const all = { ...DEFAULT_PLUGINS, daily_brief: true, screen_reading: true, harness_bridge: true };
+    const all = { ...DEFAULT_PLUGINS, screen_awareness: true, daily_brief: true, screen_reading: true, harness_bridge: true };
     const on = paletteItems('', visibleRoutes(false), undefined, {}, {}, all);
     expect(on.find((i) => i.key === 'page-overview')?.hint).toBe('');
     expect(on.find((i) => i.key === 'look')?.run.kind).toBe('desktop');
@@ -125,7 +125,7 @@ describe('每日简报 off', () => {
   });
 
   it('leaves the page alone while it is on', async () => {
-    pluginsOn('daily_brief');
+    pluginsOn('screen_awareness', 'daily_brief');
     mount(OverviewGate);
     await waitFor(() => expect(document.querySelector('[data-page="overview"]')).not.toBeNull());
     expect(document.querySelector('[inert]')).toBeNull();

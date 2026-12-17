@@ -7,6 +7,8 @@ import type { ServiceId } from '../../bridge/services';
 import { codeText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { pluginKey, usePlugins } from '../../shell/plugins';
+import { prerequisiteReason } from '../../shell/switches';
+export { eitherText } from '../../shell/switches';
 import { useSettings } from './ctx';
 import type { PermRow } from './perms';
 import { SERVICE_NAME } from './servicesDraft';
@@ -57,10 +59,6 @@ function down(rt: RuntimeService | null | undefined): boolean {
 
 const manifest = (id: PluginId) => PLUGINS.find((p) => p.id === id)!;
 
-/** `a|b` as「A 或 B」. */
-export const eitherText = (item: string) =>
-  item.split('|').map((p): string => i18next.t(`plugins:${p as PluginId}`)).reduce((a, b) => i18next.t('settings:feature.or', { a, b }));
-
 const state = (s: FeatureStateId, missing: string[] = [], why: string | null = null): Feature => ({ state: s, missing, why });
 
 /** Whether a plug-in can be used now, and what it lacks: its switch, the restart, permissions, then agentd's account of it. */
@@ -78,8 +76,7 @@ export function featureState(plugin: PluginId, { saved, running, agentd, perms, 
   if (agentd === 'offline') return state('unknown', [], i18next.t('settings:feature.why.offline'));
   if (agentd === 'reading') return state('unknown', [], i18next.t('settings:feature.why.reading'));
   if (agentd.state === 'missing_prerequisite') {
-    const names = agentd.requires_unmet.map(eitherText).join(i18next.t('settings:listSep'));
-    return state('missing_prerequisite', agentd.requires_unmet, i18next.t('settings:feature.why.prerequisite', { names }));
+    return state('missing_prerequisite', agentd.requires_unmet, prerequisiteReason(agentd.requires_unmet));
   }
   if (agentd.state === 'missing_account' && agentd.account?.source === 'screen_live') {
     return state('missing_account', ['screen_live'], agentd.account.error === 'secret_store_unavailable'

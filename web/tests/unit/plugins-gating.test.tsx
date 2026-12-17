@@ -67,7 +67,9 @@ describe('pages a user is offered', () => {
   });
 
   it('match web.pages of protocol/plugins/plugins.json', () => {
-    for (const p of PLUGINS) expect(pageRoutes.filter((r) => r.plugin === p.id).map((r) => r.id).sort(), p.id).toEqual([...p.web.pages].sort());
+    const gates = (r: (typeof pageRoutes)[number]) => (r.plugin ? [r.plugin] : (r.pluginsAny ?? []));
+    for (const p of PLUGINS) for (const id of p.web.pages as readonly string[]) expect(gates(pageRoutes.find((r) => r.id === id)!), id).toContain(p.id);
+    for (const r of pageRoutes) if (r.plugin) expect(PLUGINS.find((p) => p.id === r.plugin)!.web.pages, r.id).toContain(r.id);
   });
 
   it('turn 屏幕识读 and 重新检测内核 off in ⌘K while their plug-ins are off', () => {

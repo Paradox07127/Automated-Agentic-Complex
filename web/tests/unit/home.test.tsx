@@ -500,7 +500,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.personal_agent/);
     window.location.hash = '';
     cleanup();
-    pluginsOn('daily_brief');
+    pluginsOn('screen_awareness', 'daily_brief');
     mount();
     const main = await screen.findByRole('group', { name: '主要页面' });
     const key = within(main).getByRole('button', { name: title('tasks') });
@@ -538,7 +538,8 @@ describe('home with the plug-ins at their defaults', () => {
     cleanup();
     pluginsOn('daily_brief', 'personal_agent', 'screen_reading');
     mount();
-    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(RIGHT, OWNED.screen_awareness));
+    // 每日简报 needs 屏幕感知: its key waits with 屏幕感知's.
+    expect(names(await screen.findByRole('group', { name: '工具' }))).toEqual(offLast(RIGHT, [...OWNED.screen_awareness, ...OWNED.daily_brief]));
     expect(screen.getByRole('button', { name: '定时' }).hasAttribute('data-dormant')).toBe(false);
     expect(screen.getByRole('region', { name: '待处理' })).toBeTruthy();
     expect(names(screen.getByRole('group', { name: '主要页面' }))).toEqual(LEFT('character', 'chat', 'memory', 'tasks'));

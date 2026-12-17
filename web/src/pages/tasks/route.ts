@@ -10,6 +10,6 @@ export const route: PageRoute = {
   order: 40,
   group: 'secondary',
   hotkey: '⌘5',
-  plugin: 'personal_agent',
+  pluginsAny: ['personal_agent', 'coding_sessions'],
   component: lazyRouteComponent(() => import('./Gate'), 'TasksGate'),
 };

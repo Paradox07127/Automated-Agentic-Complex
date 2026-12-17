@@ -39,15 +39,17 @@ describe('tasks bottom bar', () => {
     expect(screen.queryByRole('button', { name: '跳转终端' })).toBeNull();
   });
 
-  it('outside 开发者模式 offers no 派发任务 and no 再派一次; in it both are there, the new entry marked DEV', () => {
+  it('offers 派发任务 unmarked to everyone, none without onNew, and 再派一次 only in 开发者模式', () => {
     const ended = view.tasks.find((t) => ['done', 'failed', 'stopped'].includes(view.effective[t.id] ?? ''))!;
     const ui = render(<BottomBar {...base} task={ended} />);
-    expect(screen.queryByRole('button', { name: /派发任务/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /派发任务/ }).querySelector('[data-stub="DevMark"]')).toBeNull();
     expect(screen.queryByRole('button', { name: /再派一次/ })).toBeNull();
     ui.unmount();
+    const off = render(<BottomBar {...base} task={ended} onNew={undefined} />);
+    expect(screen.queryByRole('button', { name: /派发任务/ })).toBeNull();
+    off.unmount();
     render(<BottomBar {...base} task={ended} dev />);
-    const add = screen.getByRole('button', { name: /派发任务/ });
-    expect(add.querySelector('[data-stub="DevMark"]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /派发任务/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /再派一次/ })).toBeTruthy();
   });
 });

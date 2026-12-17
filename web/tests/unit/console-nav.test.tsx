@@ -210,7 +210,8 @@ describe('控制台 page links', () => {
   it('任务 is locked on the 派发任务与定时任务 switch while it and 每日简报 are off, opens 每日简报 unlocked with 每日简报 on, and the tasks page with 派发任务与定时任务 on', async () => {
     for (const [plugins, locked, want] of [
       ['', true, '/features?item=plugins.personal_agent&focus=set-plugins.personal_agent&still=1'],
-      ['light_ai,daily_brief', false, '/overview?still=1'],
+      ['light_ai,screen_awareness,daily_brief', false, '/overview?still=1'],
+      ['light_ai,coding_sessions', false, '/tasks?still=1'],
       ['light_ai,personal_agent', false, '/tasks?still=1'],
     ] as const) {
       const bridge = stackBridge();

@@ -1,4 +1,4 @@
-// 任务页：一路读取失败不拖垮另一路的下拉选项；带 sel 打开时数据晚到不先说「未找到」；新任务在对话里交代，⌘N 与 create= 人人可用，页内新建键只在开发者模式。
+// 任务页：一路读取失败不拖垮另一路的下拉选项；带 sel 打开时数据晚到不先说「未找到」；新任务在对话里交代，⌘N、create= 与页内新建键人人可用。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -132,28 +132,36 @@ describe('tasks page: new tasks are told in the chat', () => {
   const bar = () => document.body.appendChild(document.createElement('div'));
   const rows = () => waitFor(() => expect(document.querySelector('[data-row]')).not.toBeNull());
 
-  it('outside 开发者模式 has no 派发任务 or 新建定时任务 key, yet create=role and ⌘N open the editor', async () => {
+  it('outside 开发者模式 has 派发任务 and 新建定时任务 with no DEV mark, and create=role and ⌘N open the editor', async () => {
     setDevMode(false);
     install(() => undefined);
     const bottom = bar();
     mountTasks('&create=role', bottom);
     await rows();
     expect(await screen.findByRole('form', { name: '派发任务' })).toBeTruthy();
-    expect(within(acts()).queryByRole('button', { name: /派发任务/ })).toBeNull();
     cleanup();
     bottom.remove();
     const plain = bar();
     mountTasks('', plain);
     await rows();
     expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
-    fireEvent.keyDown(document, { key: 'n', metaKey: true });
+    const assign = within(acts()).getByRole('button', { name: /派发任务/ });
+    expect(assign.querySelector('[data-stub="DevMark"]')).toBeNull();
+    fireEvent.click(assign);
     expect(await screen.findByRole('form', { name: '派发任务' })).toBeTruthy();
     cleanup();
     plain.remove();
+    const keyed = bar();
+    mountTasks('', keyed);
+    await rows();
+    fireEvent.keyDown(document, { key: 'n', metaKey: true });
+    expect(await screen.findByRole('form', { name: '派发任务' })).toBeTruthy();
+    cleanup();
+    keyed.remove();
     const sched = bar();
     mountTasks('&tab=sched', sched);
     await within(await list()).findByText('日报');
-    expect(within(acts()).queryByRole('button', { name: /新建定时任务/ })).toBeNull();
+    expect(within(acts()).getByRole('button', { name: /新建定时任务/ })).toBeTruthy();
     sched.remove();
   });
 
@@ -170,7 +178,7 @@ describe('tasks page: new tasks are told in the chat', () => {
     mountTasks('&tab=sched&state=empty');
     expect(await screen.findByText(/每周五下午整理周报/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '打开对话' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /新建定时任务/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /新建定时任务/ })).toBeTruthy();
   });
 
   it('with chat off an empty 进行中 and 定时 say to turn it on first, and a locked 打开对话 goes to its switch', async () => {
@@ -203,13 +211,13 @@ describe('tasks page: new tasks are told in the chat', () => {
     bottom.remove();
   });
 
-  it('in 开发者模式 keeps 派发任务 marked DEV, and ⌘N opens the editor', async () => {
+  it('in 开发者模式 keeps 派发任务, and ⌘N opens the editor', async () => {
     setDevMode(true);
     install(() => undefined);
     const bottom = bar();
     mountTasks('', bottom);
     await rows();
-    expect(within(acts()).getByRole('button', { name: /派发任务/ }).querySelector('[data-stub="DevMark"]')).toBeTruthy();
+    expect(within(acts()).getByRole('button', { name: /派发任务/ })).toBeTruthy();
     fireEvent.keyDown(document, { key: 'n', metaKey: true });
     expect(await screen.findByRole('form', { name: '派发任务' })).toBeTruthy();
     bottom.remove();

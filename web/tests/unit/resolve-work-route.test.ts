@@ -9,8 +9,8 @@ const only = (...on: Array<keyof PluginState>): PluginState =>
 const BRIEF_SWITCH = { page: 'features', item: 'plugins.daily_brief' };
 
 describe('resolveWorkRoute', () => {
-  it('with 每日简报 on keeps the briefing targets', () => {
-    const p = only('light_ai', 'daily_brief');
+  it('with 每日简报 and 屏幕感知 on keeps the briefing targets', () => {
+    const p = only('light_ai', 'screen_awareness', 'daily_brief');
     expect(resolveWorkRoute(p, { kind: 'item', id: 'a1' })).toEqual({ page: 'overview', sel: 'a1', focus: 'item-a1' });
     expect(resolveWorkRoute(p, { kind: 'pending' })).toEqual({ page: 'overview', focus: 'pending' });
     expect(resolveWorkRoute(p, { kind: 'jobs' })).toEqual({ page: 'overview' });
@@ -33,7 +33,21 @@ describe('resolveWorkRoute', () => {
     expect(resolveWorkRoute(p, { kind: 'reminders' })).toEqual(BRIEF_SWITCH);
   });
 
-  it('does not send 智能体会话 alone to the tasks page, which 派发任务与定时任务 gates', () => {
-    expect(resolveWorkRoute(only('light_ai', 'coding_sessions'), { kind: 'pending' })).toEqual(BRIEF_SWITCH);
+  it('sends 智能体会话 alone to the tasks page, which lists its sessions and approvals', () => {
+    const p = only('light_ai', 'coding_sessions');
+    expect(resolveWorkRoute(p, { kind: 'item', id: 'a1' })).toEqual({ page: 'tasks' });
+    expect(resolveWorkRoute(p, { kind: 'pending' })).toEqual({ page: 'tasks' });
+    expect(resolveWorkRoute(p, { kind: 'reminders' })).toEqual(BRIEF_SWITCH);
+  });
+
+  it('with 每日简报 on and 屏幕感知 off skips the briefing and leads to 屏幕感知', () => {
+    const awareness = { page: 'features', item: 'plugins.screen_awareness' };
+    expect(resolveWorkRoute(only('light_ai', 'daily_brief'), { kind: 'pending' })).toEqual(awareness);
+    expect(resolveWorkRoute(only('light_ai', 'daily_brief'), { kind: 'reminders' })).toEqual(awareness);
+    expect(resolveWorkRoute(only('light_ai', 'daily_brief', 'personal_agent'), { kind: 'jobs' })).toEqual({ page: 'tasks' });
+  });
+
+  it('with 派发任务与定时任务 on and every engine off leads to AI 对话', () => {
+    expect(resolveWorkRoute(only('personal_agent'), { kind: 'jobs' })).toEqual({ page: 'features', item: 'plugins.light_ai' });
   });
 });

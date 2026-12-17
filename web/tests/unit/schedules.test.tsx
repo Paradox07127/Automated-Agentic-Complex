@@ -14,6 +14,7 @@ import { TasksPage } from '../../src/pages/tasks/Page';
 import { useScheduleWrites, type SchedulePayload } from '../../src/pages/tasks/schedules';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';
+import { pluginsOn, pluginsReset } from './plugins';
 
 function install() {
   resetSchedules();
@@ -105,6 +106,8 @@ describe('overview RunningSection header entry', () => {
 });
 
 describe('tasks page 定时 tab', () => {
+  beforeEach(() => pluginsOn('personal_agent'));
+  afterEach(() => pluginsReset());
   const bar = () => document.body.appendChild(document.createElement('div'));
   const list = () => screen.findByRole('region', { name: '任务列表' });
   const detail = () => screen.getByRole('region', { name: '详情' });

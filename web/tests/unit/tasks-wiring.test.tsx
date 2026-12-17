@@ -654,7 +654,10 @@ describe('chat TaskDrawer: what it offers', () => {
 
 describe('tasks: 立即运行 on a schedule', () => {
   // Under a bridge the page clock is the wall clock; the fixture scope is in force at NOW.
-  beforeEach(() => void vi.spyOn(Date, 'now').mockReturnValue(NOW));
+  beforeEach(() => {
+    pluginsOn('personal_agent');
+    void vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
 
   it('a schedule whose last run failed but whose scope is in force can run now; a scope gone now blocks it', async () => {
     const { bridge } = install((m, p) => (m === 'GET' && p === '/schedules' ? listed() : null));
@@ -751,7 +754,10 @@ describe('tasks: a pending read that half failed', () => {
 });
 
 describe('tasks: an accepted proposal that was paused', () => {
-  beforeEach(() => void vi.spyOn(Date, 'now').mockReturnValue(NOW));
+  beforeEach(() => {
+    pluginsOn('personal_agent');
+    void vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
 
   it('is listed under 暂停 with its ON/OFF switch, not as a proposal to decline', async () => {
     const paused: WireSchedule = { ...SCHED, created_from: 'agent_proposal', enabled: false, accepted_at: NOW_S - 3600, last_error: null, scope_id: null };
@@ -828,6 +834,7 @@ describe('tasks: a coding session made from the editor', () => {
   });
 
   it('a plugin_off refusal says the switch is off', async () => {
+    pluginsOn('personal_agent');
     const { bridge } = install((m, p) => (m === 'POST' && p === '/sessions' ? { status: 409, body: { error: 'plugin_off', plugin: 'coding_sessions' }, error: { code: 'plugin_off' } } : null));
     await send(bridge);
     expect(await screen.findByText('派发失败：「智能体会话」还没开启。在「功能」开启后即可创建。')).toBeTruthy();

@@ -18,7 +18,7 @@ import { OPEN_PALETTE } from '../../shell/Layout';
 import { pageTitle, useGo, type PageId } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { useVisibleRoutes } from '../../shell/registry';
-import { offReason, routeOff, switchRoute } from '../../shell/switches';
+import { pluginBlock, routeBlock } from '../../shell/switches';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import { useScene } from '../../shell/scene';
 import { Btn, Dialog, fxCalm, Stage3D, useGameClip } from '../../ui';
@@ -102,7 +102,8 @@ export function HomePage() {
   const off = useDesktopOff();
   const dev = useDevMode();
   // Each widget reads only from the plug-in(s) that own its data; daily_brief owns only the today card and brief reads.
-  const todayOn = plugins.daily_brief;
+  const todayOff = pluginBlock('daily_brief', plugins);
+  const todayOn = !todayOff;
   const pendingOn = plugins.personal_agent || plugins.coding_sessions || plugins.external_access;
   const remindersOn = plugins.personal_agent || plugins.external_access || todayOn;
   const deliveriesOn = plugins.personal_agent;
@@ -138,14 +139,13 @@ export function HomePage() {
   const pages = (keys: readonly string[]) =>
     keys.flatMap((id): ListKey[] => {
       const r = listed(id);
-      const closed = r && routeOff(r, plugins);
+      const closed = r && routeBlock(r, plugins);
       if (!r?.icon) return [];
       const base = { id, icon: r.icon, title: pageTitle(r), hotkey: r.hotkey };
       if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
       // 任务 with 派发任务与定时任务 off and 每日简报 on: today's runs are on 每日简报.
       if (id === 'tasks' && todayOn) return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
-      const plugin = (r.plugin ?? r.pluginsAny?.[0])!;
-      return [{ ...base, dormant: closed, onClick: () => go(switchRoute(plugin)) }];
+      return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
     });
   const acts: Record<ActId, () => void> = {
     search: () => window.dispatchEvent(new Event(OPEN_PALETTE)),
@@ -158,12 +158,11 @@ export function HomePage() {
   const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
   const keys: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
     const { to } = k;
-    // 时间 needs 屏幕感知 as well as 每日简报.
-    const plugin = k.id === 'time' && plugins.daily_brief ? 'screen_awareness' : k.plugin;
     if ((k.dev && !dev) || (to && !listed(to.page))) return [];
     const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
     const cant = k.act && k.act in off ? off[k.act as keyof typeof off] : undefined;
-    if (plugin && !plugins[plugin] && !cant) return [{ ...base, dormant: offReason(plugin), onClick: () => go(switchRoute(plugin)) }];
+    const closed = k.plugin && pluginBlock(k.plugin, plugins);
+    if (closed && !cant) return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
     if (k.act) return [{ ...base, off: cant, onClick: acts[k.act] }];
     return [{ ...base, dot: k.id === 'facts' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined, onClick: () => to && go(to) }];
   });
@@ -206,8 +205,8 @@ export function HomePage() {
   const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
   // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.
   const chat = routeOf('chat');
-  const chatOff = chat && routeOff(chat, plugins);
-  const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff, onClick: () => go(chatOff ? switchRoute((chat.plugin ?? chat.pluginsAny?.[0])!) : { page: 'chat' }) } as const;
+  const chatOff = chat && routeBlock(chat, plugins);
+  const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff?.reason, onClick: () => go(chatOff ? chatOff.to : { page: 'chat' }) } as const;
 
   return (
     <div ref={fit} className={styles.page} data-page="home" data-scene={scene?.side} onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>
@@ -260,7 +259,7 @@ export function HomePage() {
               </div>
             )}
             <div className={styles.layer} style={z(12)}>
-            <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today), dormant: todayOn ? undefined : offReason('daily_brief'), onClick: () => go(todayOn ? { page: 'overview' } : switchRoute('daily_brief')) }} />
+            <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today), dormant: todayOff?.reason, onClick: () => go(todayOff ? todayOff.to : { page: 'overview' }) }} />
             </div>
             <Counters box={COUNTERS} now={now} still={still} />
             <CloseKey box={QUIT} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setQuitting(true)} />

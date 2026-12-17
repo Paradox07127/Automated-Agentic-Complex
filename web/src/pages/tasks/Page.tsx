@@ -1,5 +1,5 @@
 // 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=、create=。
-// 新任务在对话里交代；新建任务和定时任务的编辑器（底栏的新建、⌘N、create=）只在开发者模式。
+// 新任务在对话里交代；派发任务与定时任务开着时，底栏的新建、⌘N、create= 也打开新建任务和定时任务的编辑器。只开智能体会话时没有定时和新建。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
@@ -59,9 +59,12 @@ function DetailCol({ label, children }: { label: string; children: ReactNode }) 
 
 export function TasksPage() {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
+  const plugins = usePlugins();
+  // The route also opens for 智能体会话 alone: then no schedules, no editor and no 定时 tab.
+  const agentOn = plugins.personal_agent;
   const tabList = [
     { id: 'run', label: t('common:status.inProgress'), icon: 'sync' as const },
-    { id: 'sched', label: t('page.tabs.sched'), icon: 'clock' as const },
+    ...(agentOn ? [{ id: 'sched', label: t('page.tabs.sched'), icon: 'clock' as const }] : []),
     { id: 'done', label: t('common:nav.history'), icon: 'ok' as const },
   ];
   const { state, demo } = useDemo();
@@ -91,9 +94,9 @@ export function TasksPage() {
     setNote(false);
     put({ sel: id ?? undefined });
   });
-  const sched = useSchedules(state, true);
+  const sched = useSchedules(state, agentOn);
   const writes = useScheduleWrites(push);
-  const opts = useContextOptions(state !== 'loading');
+  const opts = useContextOptions(state !== 'loading' && agentOn);
   const convTitle = (id: string) => opts.data?.conversations?.find((c) => c.id === id)?.label ?? null;
   const view = desk.view;
   const now = desk.now;
@@ -101,7 +104,7 @@ export function TasksPage() {
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
   const scheds = sched.data ?? [];
   // A bare `sel` picks the tab it belongs to.
-  const tab: TasksTab = params.tab ?? (params.sel && scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : params.sel && ended.some((t) => t.id === params.sel) ? 'done' : 'run');
+  const tab: TasksTab = (params.tab === 'sched' && !agentOn ? undefined : params.tab) ?? (params.sel && scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : params.sel && ended.some((t) => t.id === params.sel) ? 'done' : 'run');
   const groups: RowGroup[] = useMemo(() => {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];
@@ -148,7 +151,9 @@ export function TasksPage() {
     setDraft(null);
     setLeave(null);
   };
-  const openNew = (kind: CreateKind, title?: string) => open(newDraft(kind, title));
+  const openNew = (kind: CreateKind, title?: string) => {
+    if (agentOn) open(newDraft(kind, title));
+  };
   const chooseFolder = async () => {
     const h = await pickFolder(push);
     if (h && draft) setDraft({ ...draft, cwd: h });
@@ -182,7 +187,7 @@ export function TasksPage() {
   // `create=` (⌘N 派发任务, ⌘K) opens the editor once, then leaves the address.
   useEffect(() => {
     if (!params.create) return;
-    open(newDraft(params.create));
+    openNew(params.create);
     put({ create: undefined });
   }, [params.create]);
 
@@ -234,7 +239,6 @@ export function TasksPage() {
   const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;
   const newKind: CreateKind = tab === 'sched' ? 'sched' : 'role';
   const newLabel = tab === 'sched' ? t('page.newSchedule') : t('common:actions.assignTask');
-  const plugins = usePlugins();
   // New tasks are told in the chat; with every chat plug-in off its key is locked and opens the first one's switch.
   const chatOff = routeOff(chatRoute, plugins);
   const chatPlugin = chatRoute.pluginsAny![0]!;
@@ -246,6 +250,11 @@ export function TasksPage() {
         {null}
       </PowerState>
     ) : null;
+  const agentOff = agentOn ? null : (
+    <PowerState state="off" mode="block" title={t('plugins:personal_agent')} reason={t('gate.reason')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => go(switchRoute('personal_agent')) }}>
+      {null}
+    </PowerState>
+  );
 
   const listBody = loading ? (
     <div className={styles.scroll} data-g="listBody">
@@ -254,6 +263,7 @@ export function TasksPage() {
   ) : (
     <div className={styles.scroll} data-list="" data-g="listBody">
       {codeOff}
+      {agentOff}
       {errText && (
         <div className={styles.tipsR} role="alert">
           <Warn />
@@ -339,15 +349,16 @@ export function TasksPage() {
           <span className={blank.big}>
             <TypeIcon kind={tab === 'sched' ? 'sched' : 'role'} />
           </span>
-          <b>{emptyText}</b>
+          {(agentOn || tab === 'done') && <b>{emptyText}</b>}
           <span className={blank.shade} aria-hidden="true" />
-          {!off && tab !== 'done' && (
+          {!off && agentOn && tab !== 'done' && (
             <Btn variant="ghost" icon={chatOff ? 'lock' : 'send'} tip={chatOff} data-dormant={chatOff ? '' : undefined} onClick={() => go(chatOff ? switchRoute(chatPlugin) : { page: 'chat' })}>
               {t('page.openChat')}
             </Btn>
           )}
-          {!off && dev && <NewButton label={newLabel} onClick={() => openNew(newKind)} />}
+          {!off && agentOn && <NewButton label={newLabel} onClick={() => openNew(newKind)} />}
           {codeOff}
+          {agentOff}
         </div>
       ) : (
         <>
@@ -377,7 +388,7 @@ export function TasksPage() {
         tab={tab}
         empty={(empty || off) && !draft}
         newLabel={newLabel}
-        onNew={() => openNew(newKind)}
+        onNew={agentOn ? () => openNew(newKind) : undefined}
         draft={draft}
         problem={problem}
         busy={busy}

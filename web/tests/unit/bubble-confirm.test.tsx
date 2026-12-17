@@ -76,7 +76,7 @@ describe('the bubble approval card', () => {
 
   it('详情 with 每日简报 on opens it on the approval itself', async () => {
     const approval = approvalCard();
-    const route = await details('light_ai,daily_brief');
+    const route = await details('light_ai,screen_awareness,daily_brief');
     expect(route.startsWith('/overview?')).toBe(true);
     const q = new URLSearchParams(route.slice(route.indexOf('?') + 1));
     expect(q.get('focus')).toBe(`item-${approval.id}`);

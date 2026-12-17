@@ -243,13 +243,14 @@ describe('home right list keys', () => {
     expect(query().get('item')).toBe('plugins.screen_awareness');
   });
 
-  it('draws 时间 locked with 每日简报 on and 屏幕感知 off, opening the 屏幕感知 switch as 回顾 does', async () => {
+  it('draws 时间 and 当日动态 locked with 每日简报 on and 屏幕感知 off, opening the 屏幕感知 switch as 回顾 does', async () => {
     pluginsOn('daily_brief');
     setDevMode(false);
     const list = await mount();
     const b = key(list, '时间');
     expect(b.hasAttribute('data-dormant')).toBe(true);
-    expect(key(list, '当日动态').hasAttribute('data-dormant')).toBe(false);
+    expect(b.getAttribute('title')).toBe('需要先开启：屏幕感知');
+    expect(key(list, '当日动态').hasAttribute('data-dormant')).toBe(true);
     fireEvent.click(b);
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(query().get('item')).toBe('plugins.screen_awareness');

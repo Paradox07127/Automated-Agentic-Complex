@@ -11,7 +11,7 @@ import { RIGHT } from '../pages/home/rightKeys';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pageTitle, type NavTarget, type PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
-import { offReason, openable, PLUGIN_OPEN, routeOff } from './switches';
+import { offReason, PLUGIN_OPEN, pluginBlock, routeBlock } from './switches';
 import type { IconName } from '../ui/Icon';
 import type { PageRoute } from './types';
 
@@ -95,8 +95,14 @@ const desktop = (op: DesktopOp, hint: string, off: Partial<Record<DesktopOp, str
   return reason ? { hint: reason, run: { kind: 'off' as const, reason } } : { hint, run: { kind: 'desktop' as const, op } };
 };
 
-/** An action whose plug-in is off: listed, disabled with its 已关闭 reason. */
-const closed = (id: PluginId) => ({ hint: offReason(id), run: { kind: 'off' as const, reason: offReason(id) } });
+/** An action that cannot be used: listed, disabled with its reason. */
+const closed = (reason: string) => ({ hint: reason, run: { kind: 'off' as const, reason } });
+
+/** `ok` while plug-in `id` (if any) can be used, else closed with its 已关闭 reason or the prerequisites to turn on first. */
+function gated<T>(id: PluginId | undefined, plugins: PluginState, ok: () => T) {
+  const b = id && pluginBlock(id, plugins);
+  return b ? closed(b.reason) : ok();
+}
 
 /** A place inside a page that ⌘K opens: 主页's right-hand keys that open a page, then the 角色 panes they leave out. */
 interface Place {
@@ -157,13 +163,17 @@ export function paletteItems(
       group: pageGroup,
       label: p.title,
       icon: p.icon,
-      ...(p.plugin && !plugins[p.plugin] ? closed(p.plugin) : { hint: pageTitle({ id: p.to.page, title: p.to.page }), run: { kind: 'nav' as const, target: p.to } }),
+      ...gated(p.plugin, plugins, () => ({ hint: pageTitle({ id: p.to.page, title: p.to.page }), run: { kind: 'nav' as const, target: p.to } })),
     }));
+  const pageHint = (r: PageRoute) => {
+    const b = routeBlock(r, plugins);
+    return !b ? '' : b.prerequisite ? t('settings:feature.state.missing_prerequisite') : t('common:status.off');
+  };
   const pages: PaletteItem[] = routes
     .filter((r) => r.nav !== false)
     .flatMap((r): PaletteItem[] => [
       ...(has(`${pageTitle(r)} ${r.en} ${r.id}`)
-        ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r), ...(r.icon ? { icon: r.icon } : {}), hint: routeOff(r, plugins) ? t('common:status.off') : '', shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
+        ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r), ...(r.icon ? { icon: r.icon } : {}), hint: pageHint(r), shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
         : []),
       ...(r.id === 'character' ? inside.filter((p) => p.key === 'page-mmd') : []),
     ]);
@@ -174,7 +184,7 @@ export function paletteItems(
     ? PLUGINS.flatMap((p): Array<PaletteItem & { words: string }> => {
         const to = PLUGIN_OPEN[p.id];
         return [
-          ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...(openable(p.id, plugins) ? { hint: pageTitle({ id: to.page, title: to.page }), run: { kind: 'nav' as const, target: to } } : closed(p.id)) }] : []),
+          ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...gated(p.id, plugins, () => ({ hint: pageTitle({ id: to.page, title: to.page }), run: { kind: 'nav' as const, target: to } })) }] : []),
           ...(switchable(p.id, dev)
             ? [{ key: `flip-${p.id}`, group: actionGroup, label: t(saved[p.id] ? 'shell:palette.plugin.off' : 'shell:palette.plugin.on', { name: name(p.id) }), words: `${p.id} ${t('shell:palette.plugin.words')}`, hint: t('common:nav.features'), run: { kind: 'plugin' as const, id: p.id, on: !saved[p.id] } }]
             : []),
@@ -185,10 +195,10 @@ export function paletteItems(
   const engineOff: PluginId | null = !plugins.light_ai ? 'light_ai' : !pi && !plugins.harness_bridge ? 'harness_bridge' : null;
   const actions: PaletteItem[] = [
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint'), off) },
-    { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...(plugins.screen_reading ? desktop('look', t('shell:palette.look.hint'), off) : closed('screen_reading')) },
+    { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...gated('screen_reading', plugins, () => desktop('look', t('shell:palette.look.hint'), off)) },
     { key: 'quiet', group: actionGroup, label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), words: t('shell:palette.quiet.words'), run: { kind: 'quiet' as const } },
-    { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(engineOff ? closed(engineOff) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
-    { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...(plugins.personal_agent ? { hint: t('common:nav.tasks'), run: { kind: 'nav' as const, target: { page: 'tasks', create: 'role', focus: 'task-create' } as NavTarget } } : closed('personal_agent')) },
+    { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(engineOff ? closed(offReason(engineOff)) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
+    { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...gated('personal_agent', plugins, () => ({ hint: t('common:nav.tasks'), run: { kind: 'nav' as const, target: { page: 'tasks', create: 'role', focus: 'task-create' } as NavTarget } })) },
     { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: t('common:nav.firstTimeSetup'), run: { kind: 'onboarding' as const } },
     ...(index?.tasks ?? []).filter(stoppable).map((task) => ({
       key: `stop-${task.id}`,
