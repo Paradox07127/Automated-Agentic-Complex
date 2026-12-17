@@ -2,6 +2,7 @@ import { Field, NumberField, parseTime, PresetField, Select, Switch, TimeField, 
 import { GameSeg } from '../../ui/game';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
+import { chatRuns } from '../../shell/switches';
 import { useSettings } from './ctx';
 import { targetOf, type Opt } from './fields';
 import { optionsOf } from './native';
@@ -29,7 +30,7 @@ export function useControls() {
   const plugins = usePlugins();
   const v = model.value;
   const unread = (id: string) => targetOf(id) != null && v(id) === undefined;
-  const unreadWhy = (label: string) => (plugins.light_ai || plugins.harness_bridge ? i18next.t('settings:controls.unreadTip', { label }) : pluginOffText('light_ai'));
+  const unreadWhy = (label: string) => (chatRuns(plugins) ? i18next.t('settings:controls.unreadTip', { label }) : pluginOffText('light_ai'));
   const lock = (id: string) => groupRo || (agentdOff && targetOf(id) != null) || unread(id);
   const why = (id: string, reason?: string) =>
     groupRo ? roReason : agentdOff && targetOf(id) != null ? i18next.t('settings:controls.offReason') : unread(id) ? unreadWhy(labelOf(id)) : reason;

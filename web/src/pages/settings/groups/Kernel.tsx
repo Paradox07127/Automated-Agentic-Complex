@@ -5,6 +5,7 @@ import { formatTokens, type RuntimeInfo } from '../../../domain';
 import i18next from '../../../i18n';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { usePlugins } from '../../../shell/plugins';
+import { kernelOff } from '../../../shell/switches';
 import { Btn, Fold, Missing, RadioDot, Select, Skel, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
@@ -46,9 +47,8 @@ export function KernelGroup() {
   const acp = useAcpAgents(agentdOff, plugins.harness_bridge || model.value(OTHERS) === true);
   const selected = String(model.value('kernel') ?? runtime?.selected ?? 'pi');
   const pi = selected === 'pi';
-  // Pi runs on light_ai alone; every other kernel needs harness_bridge too (agentd integration.py available_backends). A gated
-  // pick drafts harness_bridge on.
-  const on = plugins.light_ai && (pi || plugins.harness_bridge || model.value(OTHERS) === true);
+  // A gated pick drafts harness_bridge on.
+  const on = !kernelOff(pi, (id) => plugins[id] || (id === 'harness_bridge' && model.value(OTHERS) === true));
   const mainKey = pi ? '' : selected === 'acp' ? `acp:${String(model.value('acpAgent') ?? '')}` : selected;
   const routeKeys = shown('routes') ? ROUTES.map((p) => String(model.value(routeIds(p).kernel) ?? '')) : [];
   const w = runtime?.wire;

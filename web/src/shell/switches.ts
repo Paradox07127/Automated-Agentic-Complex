@@ -25,8 +25,26 @@ export const PLUGIN_OPEN: Partial<Record<PluginId, NavTarget>> = {
   card_game: { page: 'play' },
 };
 
-/** Whether a plug-in's place can be used: 对话 runs on light_ai or, for another kernel, harness_bridge. */
-export const openable = (id: PluginId, plugins: PluginState): boolean => plugins[id] || (id === 'light_ai' && plugins.harness_bridge);
+/** Whether 对话 runs: on light_ai or, for another kernel, harness_bridge. */
+export const chatRuns = (plugins: PluginState): boolean => plugins.light_ai || plugins.harness_bridge;
+
+/** Whether a plug-in's place can be used; light_ai's is 对话. */
+export const openable = (id: PluginId, plugins: PluginState): boolean => (id === 'light_ai' ? chatRuns(plugins) : plugins[id]);
+
+/** The first plug-in the kernel runs on that `on` finds off: Pi runs on light_ai alone, any other kernel on harness_bridge too
+ *  (agentd integration.py available_backends). */
+export const kernelOff = (pi: boolean, on: (id: PluginId) => boolean): PluginId | undefined =>
+  (pi ? (['light_ai'] as const) : (['light_ai', 'harness_bridge'] as const)).find((id) => !on(id));
+
+/** The values saving plug-in `id`'s switch writes: 「AI 对话」 turns harness_bridge on with light_ai for another kernel than Pi and off
+ *  with it, and 编码会话 its one reading on with it (turning that reading off deletes what it recorded, so only its card, which asks
+ *  first, does). */
+export function pluginSaveChanges(id: PluginId, on: boolean, pi: boolean): Record<string, boolean> {
+  const changes: Record<string, boolean> = { [pluginKey(id)]: on };
+  if (id === 'light_ai' && (!on || !pi)) changes[pluginKey('harness_bridge')] = on;
+  if (id === 'coding_sessions' && on) changes.agent_sessions = true;
+  return changes;
+}
 
 /** `a|b` as「A 或 B」. */
 export const eitherText = (item: string) =>

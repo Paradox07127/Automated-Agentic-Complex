@@ -1,4 +1,5 @@
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
+import { unmetRequires } from '../shell/switches';
 
 const CALLS = { calls: 1, input_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 20, output_tokens: 10, cost_usd: 0,
   unpriced: 1, incomplete: 0, failed: 0, cancelled: 0, local: 0, usage_missing: 0, pricing_unverified: 0, estimated_usd: 0.00051 };
@@ -11,7 +12,7 @@ export function pluginsStateBody(on: Readonly<Record<string, boolean>>, demo: st
   const useLive = on.computer_use && on.screen_live && (!kernel.ready || !(on.light_ai || on.harness_bridge));
   const plugins = Object.fromEntries(PLUGINS.map((p) => {
     const running = on[p.id] === true;
-    const unmet = (p.requires as readonly string[]).filter((item) => !item.split('|').some((id) => on[id] === true));
+    const unmet = unmetRequires(p.id, on);
     const account = p.id === 'screen_live' ? (running ? live : null)
       : p.id === 'computer_use' ? (useLive ? { ...live, source: 'screen_live' } : { ...kernel, source: 'kernel' })
         : ['model', 'model_high', 'own_account'].includes(p.cost) ? kernel : null;

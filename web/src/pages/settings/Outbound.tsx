@@ -3,6 +3,7 @@ import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { VOICE_PROVIDERS, voiceSource } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { usePlugins, type PluginState } from '../../shell/plugins';
+import { chatRuns } from '../../shell/switches';
 import { Btn } from '../../ui';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
@@ -81,7 +82,7 @@ function useSources(): Source[] {
   const used = diag.screenshots;
   return [
     // AI 对话's switch runs light_ai, or harness_bridge under an outside kernel: your words always go to the role kernel then.
-    { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: plugins.light_ai || plugins.harness_bridge },
+    { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: chatRuns(plugins) },
     // At `status` saved_consent turns window text off whatever its own switch says.
     { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(typeof grain === 'string' && { detail: GRAIN_DETAIL[grain] }), on: read('wintext', 'wintext', windowText) },
     { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },

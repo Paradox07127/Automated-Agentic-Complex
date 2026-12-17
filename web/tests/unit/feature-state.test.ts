@@ -4,11 +4,14 @@ import { describe, expect, it } from 'vitest';
 import type { PermissionKind } from '../../src/bridge';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
 import { featureState, type AgentdPlugin, type FeatureInput } from '../../src/pages/settings/featureState';
+import { DEFAULT_PLUGINS, type PluginState } from '../../src/shell/plugins';
 
-const ok = (over: Partial<AgentdPlugin> = {}): AgentdPlugin => ({ running: true, state: 'usable', requires_unmet: [], account: null, services: {}, ...over });
+const ok = (over: Partial<AgentdPlugin> = {}): AgentdPlugin => ({ running: true, state: 'usable', account: null, services: {}, ...over });
 const granted = (...denied: PermissionKind[]) =>
   (['accessibility', 'screenRecording', 'microphone', 'browserAutomation'] as const).map((kind) => ({ kind, state: denied.includes(kind) ? ('denied' as const) : ('granted' as const) }));
-const on = (over: Partial<FeatureInput> = {}): FeatureInput => ({ saved: true, running: true, agentd: ok(), perms: granted(), runtimeServices: {}, ...over });
+const ALL = Object.fromEntries(Object.keys(DEFAULT_PLUGINS).map((id) => [id, true])) as PluginState;
+const runs = (over: Partial<PluginState>): PluginState => ({ ...ALL, ...over });
+const on = (over: Partial<FeatureInput> = {}): FeatureInput => ({ saved: true, plugins: ALL, agentd: ok(), perms: granted(), runtimeServices: {}, ...over });
 const url = (reachable: boolean): RuntimeService => ({ mode: 'url', state: null, pid: null, detail: null, reachable });
 
 describe('featureState', () => {
@@ -17,7 +20,7 @@ describe('featureState', () => {
   });
 
   it('b: waits for the restart while saved on and not yet run', () => {
-    expect(featureState('daily_brief', on({ running: false })).state).toBe('restart');
+    expect(featureState('daily_brief', on({ plugins: runs({ daily_brief: false }) })).state).toBe('restart');
   });
 
   it('c: lists each permission it needs and lacks; one the platform has not got is not missing', () => {
@@ -27,8 +30,8 @@ describe('featureState', () => {
     expect(featureState('screen_awareness', on({ perms: [...granted().filter((p) => p.kind !== 'browserAutomation'), { kind: 'browserAutomation', state: 'unsupported' }] })).state).toBe('usable');
   });
 
-  it('d: names the prerequisite agentd finds unmet, either of an `a|b` item', () => {
-    const f = featureState('personal_agent', on({ agentd: ok({ state: 'missing_prerequisite', requires_unmet: ['light_ai|harness_bridge'] }) }));
+  it('d: names the prerequisite none of whose `a|b` parts runs', () => {
+    const f = featureState('personal_agent', on({ plugins: runs({ light_ai: false, harness_bridge: false }), agentd: ok({ state: 'missing_prerequisite' }) }));
     expect(f).toEqual({ state: 'missing_prerequisite', missing: ['light_ai|harness_bridge'], why: '需要先开启：AI 对话 或 外部内核接入' });
   });
 
@@ -62,7 +65,7 @@ describe('featureState', () => {
 
   it('is unknown, never usable, while agentd does not answer; 高精度三维场景 needs no agentd', () => {
     expect(featureState('daily_brief', on({ agentd: 'offline' }))).toEqual({ state: 'unknown', missing: [], why: '后台服务未连接' });
-    expect(featureState('scene_studio', on({ agentd: 'offline', running: false })).state).toBe('usable');
+    expect(featureState('scene_studio', on({ agentd: 'offline', plugins: runs({ scene_studio: false }) })).state).toBe('usable');
     expect(featureState('scene_studio', on({ agentd: 'offline', saved: false })).state).toBe('off');
   });
 });

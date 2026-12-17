@@ -17,7 +17,8 @@ import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.da
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
-import { pluginKey, pluginState, usePlugins, type PluginId } from './plugins';
+import { pluginState, usePlugins, type PluginId } from './plugins';
+import { pluginSaveChanges } from './switches';
 import { toast } from './toast';
 import type { PageRoute } from './types';
 import styles from './CmdPalette.module.css';
@@ -48,17 +49,10 @@ async function recheck(qc: QueryClient) {
   navigate({ page: 'settings', group: 'kernel', item: 'kcur' });
 }
 
-/** The values 功能's card switch saves for a plug-in: 「AI 对话」 turns harness_bridge on with light_ai for another kernel than Pi
- *  and off with it, and 编码会话 its one reading on with it (turning that reading off deletes what it recorded, so only the card,
- *  which asks first, does). */
+/** The values 功能's card switch saves for a plug-in; only 「AI 对话」 needs the kernel. */
 async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean): Promise<Record<string, SettingValue>> {
-  const changes: Record<string, SettingValue> = { [pluginKey(id)]: on };
-  if (id === 'light_ai') {
-    const kernel = await qc.fetchQuery({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 }).then((r) => r.backend, () => 'pi');
-    if (!on || kernel !== 'pi') changes[pluginKey('harness_bridge')] = on;
-  }
-  if (id === 'coding_sessions' && on) changes.agent_sessions = true;
-  return changes;
+  const kernel = id === 'light_ai' ? await qc.fetchQuery({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 }).then((r) => r.backend, () => 'pi') : 'pi';
+  return pluginSaveChanges(id, on, kernel === 'pi');
 }
 
 /** 开启 / 关闭 a plug-in: saved to config.json as its card on 功能 saves it; agentd runs it after its restart, offered in the notice. */

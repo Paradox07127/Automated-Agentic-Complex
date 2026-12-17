@@ -8,7 +8,7 @@ import { Btn, Fold, InfoTip, Pill, StatusTag } from '../../ui';
 import { navigate } from '../../shell/nav';
 import type { PluginId } from '../../shell/plugins';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { offReason, openable, PLUGIN_OPEN } from '../../shell/switches';
+import { offReason, openable, PLUGIN_OPEN, unmetRequires } from '../../shell/switches';
 import { useControls } from './controls';
 import { useSettings } from './ctx';
 import { eitherText, FeatureCards, FeatureServices, useFeature, type Feature, type FeatureStateId } from './featureState';
@@ -86,6 +86,7 @@ function Tags({ plugin }: { plugin: PluginId }) {
   const { perms, model, native } = useSettings();
   const running = usePlugins();
   const p = PLUGINS.find((x) => x.id === plugin)!;
+  const unmet = unmetRequires(plugin, running);
   const sends = (p.outbound as readonly string[])
     .filter((k) => !(k in NARROWED_BY) || model.value(NARROWED_BY[k]!) !== false)
     // Window text at 仅应用状态 sends no text.
@@ -109,12 +110,11 @@ function Tags({ plugin }: { plugin: PluginId }) {
         );
       })}
       {(p.requires as readonly string[]).map((item) => {
-        const parts = item.split('|') as PluginId[];
         const name = eitherText(item);
-        return parts.some((x) => running[x]) ? (
+        return !unmet.includes(item) ? (
           <Pill key={item}>{t('feature.pill.needOn', { name })}</Pill>
         ) : (
-          <Go key={item} to={pluginKey(parts[0]!)}>
+          <Go key={item} to={pluginKey(item.split('|')[0] as PluginId)}>
             {t('feature.pill.needOff', { name })}
           </Go>
         );

@@ -13,13 +13,14 @@ import { optionsOf } from '../native';
 import { labelOf, useRowShown } from '../registry';
 import { RowSource } from '../RowSource';
 import { pluginKey } from '../../../shell/plugins';
+import { kernelOff, pluginSaveChanges } from '../../../shell/switches';
 import { ScopeList } from '../ScopeList';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { useComponents } from './Components';
 import { LiveScreen } from './LiveScreen';
 import { HookRows } from './Hooks';
-import { LIGHT, OTHERS } from './Kernel';
+import { LIGHT } from './Kernel';
 import { ServiceCards, useServices } from './ServicesData';
 import { ProactiveRows, VoiceBand } from './Speak';
 import styles from '../groups.module.css';
@@ -84,10 +85,9 @@ export function ActGroup() {
 function AiBand({ pi }: { pi: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, native } = useSettings();
-  const light = model.value(LIGHT) === true;
-  const checked = light && (pi || model.value(OTHERS) === true);
+  const checked = !kernelOff(pi, (id) => model.value(pluginKey(id)) === true);
   const setOn = (next: boolean) => {
-    const want: Vals = next ? { [LIGHT]: true, ...(pi ? {} : { [OTHERS]: true }) } : { [LIGHT]: false, [OTHERS]: false };
+    const want: Vals = pluginSaveChanges('light_ai', next, pi);
     const changes = Object.fromEntries(Object.entries(want).filter(([id, v]) => model.vals[id] !== v));
     if (Object.keys(changes).length === 0) return;
     const old = Object.fromEntries(Object.keys(changes).map((id) => [id, model.vals[id] ?? null]));

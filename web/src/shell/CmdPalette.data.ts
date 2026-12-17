@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { request } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
-import { fromDelivery, fromFact, fromLedgerTask, fromTaskRow, mergeTasks, type Delivery, type Fact, type Task, type WireFact, type WireLedgerTask, type WireTaskRow } from '../domain';
+import { fromDelivery, fromFact, fromLedgerTask, fromSession, fromTaskRow, mergeTasks, type Delivery, type Fact, type Task, type WireFact, type WireLedgerTask, type WireSession, type WireTaskRow } from '../domain';
 import type { HotkeyLabels } from './hotkeys';
 import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
 import { stoppable as canStop } from '../domain';
 import type { DesktopOp } from './desktopOps';
 import { RIGHT } from '../pages/home/rightKeys';
+import { route as memoryRoute } from '../pages/memory/route';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pageTitle, type NavTarget, type PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
-import { offReason, PLUGIN_OPEN, pluginBlock, routeBlock } from './switches';
+import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock } from './switches';
 import type { IconName } from '../ui/Icon';
 import type { PageRoute } from './types';
 
@@ -33,12 +34,13 @@ async function read<T>(path: string, missing: string[]): Promise<T | null> {
 
 export async function loadPaletteIndex(): Promise<PaletteIndex> {
   const missing: string[] = [];
-  // Tasks exist only with 派发任务与定时任务 on.
-  const agent = getPlugins().personal_agent;
-  const [role, other, memory] = await Promise.all([
-    agent ? read<{ tasks: WireTaskRow[] }>('/agent/tasks', missing) : null,
-    agent ? read<{ tasks: WireLedgerTask[] }>('/tasks', missing) : null,
-    read<{ facts: WireFact[] }>('/memory', missing),
+  // Each read only while its plug-in runs, as the task and memory pages read them.
+  const plugins = getPlugins();
+  const [role, other, own, memory] = await Promise.all([
+    plugins.personal_agent ? read<{ tasks: WireTaskRow[] }>('/agent/tasks', missing) : null,
+    plugins.personal_agent ? read<{ tasks: WireLedgerTask[] }>('/tasks', missing) : null,
+    plugins.coding_sessions ? read<{ sessions: WireSession[] }>('/sessions', missing) : null,
+    routeBlock(memoryRoute, plugins) ? null : read<{ facts: WireFact[] }>('/memory', missing),
   ]);
   const rows = role?.tasks ?? [];
   const ledger = other?.tasks ?? [];
@@ -46,6 +48,7 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
     tasks: mergeTasks(
       rows.map((r) => fromTaskRow(r, ledger.find((l) => l.task_id === r.task_id))),
       ledger.map(fromLedgerTask),
+      (own?.sessions ?? []).map(fromSession),
     ),
     deliveries: rows.flatMap((r) => (r.delivery ? [fromDelivery(r.delivery)] : [])),
     facts: (memory?.facts ?? []).map((f) => fromFact(f, appNow())),
@@ -54,7 +57,8 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
 }
 
 export function usePaletteIndex() {
-  return useQuery({ queryKey: ['cmd-palette', usePlugins().personal_agent], queryFn: loadPaletteIndex, staleTime: 30_000 });
+  const plugins = usePlugins();
+  return useQuery({ queryKey: ['cmd-palette', plugins.personal_agent, plugins.coding_sessions, !routeBlock(memoryRoute, plugins)], queryFn: loadPaletteIndex, staleTime: 30_000 });
 }
 
 export type PaletteRun =
@@ -86,7 +90,8 @@ export interface PaletteItem {
 
 const MAX_HITS = 5;
 
-/** The task page's rule, without own sessions (the index has none); a task stops through its job, its character ledger row or its run. */
+/** The task page's rule, without own sessions' turn states (the index keeps their tasks only); a task stops through its job, its
+ *  character ledger row or its run. */
 const stoppable = (t: Task) =>
   canStop(t, { sessions: [] }) && (t.id.startsWith('job:') || (t.target === 'character' && t.task_id != null) || t.run_id != null);
 
@@ -191,8 +196,8 @@ export function paletteItems(
         ];
       })
     : [];
-  // The kernel recheck needs light_ai, and harness_bridge too for another kernel than Pi.
-  const engineOff: PluginId | null = !plugins.light_ai ? 'light_ai' : !pi && !plugins.harness_bridge ? 'harness_bridge' : null;
+  // The kernel recheck needs the kernel's plug-ins.
+  const engineOff = kernelOff(pi, (id) => plugins[id]);
   const actions: PaletteItem[] = [
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint'), off) },
     { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...gated('screen_reading', plugins, () => desktop('look', t('shell:palette.look.hint'), off)) },

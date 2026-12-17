@@ -6,8 +6,8 @@ import type { RuntimeService } from '../../bridge/runtimeSnapshot';
 import type { ServiceId } from '../../bridge/services';
 import { codeText } from '../../domain/errorText';
 import i18next from '../../i18n';
-import { pluginKey, usePlugins } from '../../shell/plugins';
-import { prerequisiteReason } from '../../shell/switches';
+import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
+import { prerequisiteReason, unmetRequires } from '../../shell/switches';
 export { eitherText } from '../../shell/switches';
 import { useSettings } from './ctx';
 import type { PermRow } from './perms';
@@ -17,8 +17,6 @@ import { SERVICE_NAME } from './servicesDraft';
 export interface AgentdPlugin {
   running: boolean;
   state: 'off' | 'missing_prerequisite' | 'missing_account' | 'missing_service' | 'usable';
-  /** The `requires` items none of whose `a|b` parts runs. */
-  requires_unmet: string[];
   /** The kernel's readiness, for a plug-in that spends model quota. */
   account: { ready: boolean; error: string | null; source?: 'screen_live' | 'kernel' } | null;
   services: Record<string, { state: string; reason: string | null }>;
@@ -36,7 +34,8 @@ export interface Feature {
 
 export interface FeatureInput {
   saved: boolean;
-  running: boolean;
+  /** The running plug-ins. */
+  plugins: PluginState;
   /** This plug-in in `GET /plugins/state`; 'offline' when agentd did not answer, 'reading' before it has. */
   agentd: AgentdPlugin | 'offline' | 'reading';
   perms: readonly Pick<PermRow, 'kind' | 'state'>[];
@@ -62,10 +61,10 @@ const manifest = (id: PluginId) => PLUGINS.find((p) => p.id === id)!;
 const state = (s: FeatureStateId, missing: string[] = [], why: string | null = null): Feature => ({ state: s, missing, why });
 
 /** Whether a plug-in can be used now, and what it lacks: its switch, the restart, permissions, then agentd's account of it. */
-export function featureState(plugin: PluginId, { saved, running, agentd, perms, runtimeServices }: FeatureInput): Feature {
+export function featureState(plugin: PluginId, { saved, plugins, agentd, perms, runtimeServices }: FeatureInput): Feature {
   const shellOnly = SHELL_ONLY.has(plugin);
   if (!saved) return state('off');
-  if (!running && !shellOnly) return state('restart');
+  if (!plugins[plugin] && !shellOnly) return state('restart');
   // The shell reports a kind its platform has not got as `unsupported`; one it leaves out it has not got either.
   const need = (manifest(plugin).permissions as readonly string[]).filter((k) => {
     const s = perms.find((p) => p.kind === k)?.state;
@@ -75,9 +74,8 @@ export function featureState(plugin: PluginId, { saved, running, agentd, perms, 
   if (shellOnly) return state('usable');
   if (agentd === 'offline') return state('unknown', [], i18next.t('settings:feature.why.offline'));
   if (agentd === 'reading') return state('unknown', [], i18next.t('settings:feature.why.reading'));
-  if (agentd.state === 'missing_prerequisite') {
-    return state('missing_prerequisite', agentd.requires_unmet, prerequisiteReason(agentd.requires_unmet));
-  }
+  const unmet = unmetRequires(plugin, plugins);
+  if (unmet.length) return state('missing_prerequisite', unmet, prerequisiteReason(unmet));
   if (agentd.state === 'missing_account' && agentd.account?.source === 'screen_live') {
     return state('missing_account', ['screen_live'], agentd.account.error === 'secret_store_unavailable'
       ? i18next.t('settingsGroups:liveScreen.storageError') : i18next.t('settingsGroups:liveScreen.key'));
@@ -119,10 +117,10 @@ export function usePluginsState() {
 /** A plug-in's state on its card. */
 export function useFeature(plugin: PluginId): Feature {
   const { model, perms, agentdOff } = useSettings();
-  const running = usePlugins()[plugin];
+  const plugins = usePlugins();
   const runtimeServices = useContext(FeatureServices) ?? {};
   const q = usePluginsState();
   const item = q.data?.plugins[plugin];
   const agentd = agentdOff || q.isError ? 'offline' : item ?? 'reading';
-  return featureState(plugin, { saved: model.vals[pluginKey(plugin)] === true, running, agentd, perms, runtimeServices });
+  return featureState(plugin, { saved: model.vals[pluginKey(plugin)] === true, plugins, agentd, perms, runtimeServices });
 }

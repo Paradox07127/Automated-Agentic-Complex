@@ -2,6 +2,8 @@ import { getBridge } from '../../bridge';
 import type { RuntimeInfo } from '../../domain';
 import { kernelBreak } from '../../features/kernel';
 import i18next from '../../i18n';
+import { pluginKey } from '../../shell/plugins';
+import { kernelOff } from '../../shell/switches';
 import { useSettings } from './ctx';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../../domain/runtimeError';
 import type { Vals } from './fields';
@@ -11,10 +13,10 @@ import { runInTerminal } from './terminal';
 /** The chain's nodes, by index. */
 const NODE = ['installed', 'entry', 'signedIn'] as const;
 
-/** What a readiness code says. plugin_off means a restart is due only while the kernel's plug-ins are saved on (Pi needs light_ai,
- *  the others harness_bridge too); otherwise the AI switch is off. */
+/** What a readiness code says. plugin_off means a restart is due only while the kernel's plug-ins are saved on; otherwise the AI
+ *  switch is off. */
 export function runtimeProblem(code: string, kernel: string, vals: Vals): RuntimeError {
-  const pluginsSaved = vals['plugins.light_ai'] === true && (kernel === 'pi' || vals['plugins.harness_bridge'] === true);
+  const pluginsSaved = !kernelOff(kernel === 'pi', (id) => vals[pluginKey(id)] === true);
   if (code === 'plugin_off' && !pluginsSaved) {
     return { label: pluginOffText('light_ai'), fix: { row: 'plugins.light_ai', action: i18next.t('common:actions.turnOnInSettings') } };
   }
