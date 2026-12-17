@@ -179,6 +179,7 @@
   {"method": "POST", "path": "/avatar/looks/receipts", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/scene/active", "class": "host_only", "surfaces": [], "plugin": "scene_studio"},
   {"method": "POST", "path": "/scene/receipts", "class": "host_only", "surfaces": [], "plugin": "scene_studio"},
+  {"method": "POST", "path": "/play/blackjack/receipts", "class": "host_only", "surfaces": [], "plugin": "card_game"},
   {"method": "POST", "path": "/motions/generate", "class": "host_only", "surfaces": [], "plugin": "motion_generation"},
   {"method": "POST", "path": "/motions/try", "class": "write", "surfaces": ["main"], "plugin": "motion_generation"},
   {"method": "POST", "path": "/motion/test", "class": "write", "surfaces": ["main"], "plugin": "motion_generation"},

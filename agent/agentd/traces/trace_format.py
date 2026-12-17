@@ -174,6 +174,9 @@ KINDS = {
     # her station in the room scene went out (character/stations.py); situation is null before the first poll
     "scene.station": {"situation": _opt_str, "from": _opt_str, "to": _str, "camera": _opt_str,
                       "reason": _enum("auto", "named")},
+    # the card table room opened (room and station set) or closed (both null) for the game (play/seat.py)
+    "scene.room": {"room": _opt_str, "station": _opt_str, "reason": _enum("start", "leave", "game_end", "hidden"),
+                   "request_id": _str},
     "motion.chosen": {"clip": _str, "why": _str, "layer": lambda v: v is None or v in ("base", "overlay"),
                       "behavior_id": _opt_str, "t_s": lambda v: _number(v) and v >= 0},
     # the chooser's move between pose families or stances without a path: a blend over the gap, or skipped (she stays)
@@ -228,6 +231,10 @@ KINDS = {
     "face.expression": {"tag": _str, "hold_s": _positive, "fade_s": _positive, "event": _str},
     "gaze.target": {"kind": _enum("user", "own_hand", "room_point"), "duration_s": _positive, "event": _str,
                     "point": lambda v: v is None or _list(v) and len(v) == 3 and all(map(_number, v))},
+    # a C1 cards table state the director sent: the card dealt (null for none), her cards in order and the other counts
+    "table.cards": {"event": _str,
+                    "deal": lambda v: v is None or isinstance(v, dict) and all(_str(v.get(k)) for k in ("id", "action", "to")),
+                    "her": lambda v: _list(v) and all(map(_str, v)), "user": _int, "deck": _int, "gone": _int},
     # one of motion.ambient's decisions: {started}, {skipped}, or its generation's end {motion_id or failed, ms}
     "motion.ambient": {},
     "live.step": {"stage": _str, "elapsed_ms": _int},

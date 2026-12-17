@@ -528,6 +528,8 @@ REGISTRY = (
           owner=SCENE, summary="The room scene the renderer runs and its stations, or none"),
     Route("POST", "/scene/receipts", UI, "host_only", (),
           owner=SCENE, summary="Companion's receipt of a /feed station event: whether the renderer went there"),
+    Route("POST", "/play/blackjack/receipts", UI, "host_only", (),
+          owner=PLAY, summary="Companion's receipt of a /feed room event: whether the renderer opened or closed the card table"),
     Route("POST", "/motions/generate", UI, "host_only", (),
           owner=MOTION, summary="Generate a motion for geometry the host computed; answered by event: motion"),
     Route("POST", "/motions/try", UI, "write", ("main",),

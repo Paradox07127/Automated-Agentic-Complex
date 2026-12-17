@@ -202,6 +202,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/avatar/looks/receipts', templates: ['/avatar/looks/receipts'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/scene/active', templates: ['/scene/active'], class: 'host_only', surfaces: [], plugin: 'scene_studio' },
   { method: 'POST', path: '/scene/receipts', templates: ['/scene/receipts'], class: 'host_only', surfaces: [], plugin: 'scene_studio' },
+  { method: 'POST', path: '/play/blackjack/receipts', templates: ['/play/blackjack/receipts'], class: 'host_only', surfaces: [], plugin: 'card_game' },
   { method: 'POST', path: '/motions/generate', templates: ['/motions/generate'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
   { method: 'POST', path: '/motions/try', templates: ['/motions/try'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'POST', path: '/motion/test', templates: ['/motion/test'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },

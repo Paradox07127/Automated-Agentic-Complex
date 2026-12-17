@@ -356,6 +356,8 @@ class CharacterSwitchMixin:
         if hiding:
             self.live.stop()
             self.guide.clear("hidden")
+            if getattr(self, "card_seat", None) is not None:
+                self.card_seat.close_table("hidden")
         if hiding and self.capture is not None:
             self.capture.withdraw("paused")
         return dict(self.avatar)

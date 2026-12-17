@@ -238,6 +238,26 @@ class TraceFormatTest(unittest.TestCase):
         self.assertIn("bad attrs.played: 'welcome'",
                       validate_event({**base, "kind": "motion.returned", "attrs": {**good, "played": "welcome"}}))
 
+    def test_the_card_table_room_and_cards(self):
+        base = {k: v for k, v in sample()[16].items() if k != "text"}
+        good = {
+            "scene.room": {"room": "cardtable", "station": "cards", "reason": "start", "request_id": "0123456789abcdef"},
+            "table.cards": {"event": "deal:character", "deal": {"id": "h7", "action": "playcard_deal_self", "to": "her"},
+                            "her": ["h7"], "user": 0, "deck": 55, "gone": 0},
+        }
+        for kind, attrs in good.items():
+            with self.subTest(kind):
+                self.assertEqual(validate_event({**base, "kind": kind, "attrs": attrs}), [])
+        self.assertEqual(validate_event({**base, "kind": "scene.room", "attrs": {**good["scene.room"], "room": None,
+                                                                                  "station": None, "reason": "hidden"}}), [])
+        self.assertEqual(validate_event({**base, "kind": "table.cards", "attrs": {**good["table.cards"], "deal": None}}), [])
+        cases = [("scene.room", "reason", "auto"), ("scene.room", "request_id", None), ("table.cards", "deal", {"id": "h7"}),
+                 ("table.cards", "her", "h7"), ("table.cards", "deck", -1)]
+        for kind, key, value in cases:
+            with self.subTest(kind=kind, key=key, value=value):
+                self.assertIn(f"bad attrs.{key}: {value!r}",
+                              validate_event({**base, "kind": kind, "attrs": {**good[kind], key: value}}))
+
     def test_stream_rules_reject(self):
         events = sample()
         events[2]["event_id"] = events[1]["event_id"]

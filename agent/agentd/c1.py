@@ -1,5 +1,5 @@
 """C1 message checks: behavior, behavior_cancel, clause_intent, text_line,
-motion, session_reaction, expression, gaze and the execution receipt (`check_message`)."""
+motion, session_reaction, expression, gaze, cards and the execution receipt (`check_message`)."""
 import math
 import re
 
@@ -101,6 +101,15 @@ EXPRESSION_FADE_S = (0.05, 2)  # absent: 0.2
 GAZE_KINDS = ("user", "own_hand", "room_point")
 GAZE_DURATION_S = (0.2, 30)
 GAZE_POINT_MAX = 10  # metres on each axis
+# `cards`: the whole card table after a step. A card of her deck is its suit initial and rank; a card dealt to the user
+# is one of the flight cards (the user's own card faces are not on the table)
+CARD_ID = re.compile(r"[shdc](?:[1-9]|1[0-3])")
+FLIGHT_ID = re.compile(r"u[0-3]")
+CARD_FACES = ("up", "down")
+CARD_PLACES = ("deck", "her", "user", "gone")
+CARDS_MAX = 64
+CARD_ORDER = (0, 63)
+DEALS = {"her": "playcard_deal_self", "user": "playcard_deal_out"}  # where a deal goes -> her action that deals it
 
 
 def _int(value):
@@ -433,6 +442,36 @@ def _gaze(m):
     return problems
 
 
+def _cards(m):
+    cards, deal = m.get("cards"), m.get("deal", "missing")
+    if not isinstance(cards, list) or len(cards) > CARDS_MAX or not all(isinstance(c, dict) for c in cards):
+        return [f"cards is a list of at most {CARDS_MAX} card objects"]
+    problems, places = [], {}
+    for n, card in enumerate(cards):
+        ident = card.get("id")
+        flight = isinstance(ident, str) and FLIGHT_ID.fullmatch(ident) is not None
+        if set(card) != {"id", "face", "place", "order"} or not (flight or isinstance(ident, str) and CARD_ID.fullmatch(ident)) \
+                or card["face"] not in CARD_FACES or card["place"] not in CARD_PLACES \
+                or not (_int(card["order"]) and CARD_ORDER[0] <= card["order"] <= CARD_ORDER[1]):
+            problems.append(f"cards[{n}] is {{id, face, place, order}}: id a card of her deck (s, h, d or c and a rank 1-13)"
+                            f" or a flight card u0-u3, face one of {CARD_FACES}, place one of {CARD_PLACES}, order an int"
+                            f" in {CARD_ORDER[0]}-{CARD_ORDER[1]}")
+            continue
+        if card["place"] == ("her" if flight else "user"):
+            problems.append(f"cards[{n}]: only her deck's cards go to her, only flight cards to the user")
+        if ident in places:
+            problems.append(f"cards[{n}]: {ident} is listed twice")
+        places[ident] = card["place"]
+    if deal is not None and (not isinstance(deal, dict) or set(deal) != {"id", "action", "to"}
+                             or not isinstance(deal["id"], str) or deal["to"] not in tuple(DEALS)
+                             or deal["action"] != DEALS[deal["to"]] or places.get(deal["id"]) != deal["to"]):
+        problems.append(f"deal is null or {{id, action, to}}: to one of {tuple(DEALS)}, action its deal {DEALS}, and id a"
+                        " listed card at that place")
+    if not isinstance(m.get("trace_id"), str):
+        problems.append("trace_id is a string")
+    return problems
+
+
 def _receipt(m):
     problems = []
     phase = m.get("phase")
@@ -521,7 +560,7 @@ def check_switches(body):
 
 CHECKS = {"snapshot": _snapshot, "behavior": _behavior, "behavior_cancel": _cancel, "clause_intent": _clause_intent,
           "text_line": _text_line, "motion": _motion_event, "session_reaction": _session_reaction, "receipt": _receipt,
-          "expression": _expression, "gaze": _gaze}
+          "expression": _expression, "gaze": _gaze, "cards": _cards}
 
 
 def check_message(message):

@@ -1,9 +1,13 @@
-"""GET /play/blackjack and POST /play/blackjack/start, /act and /leave: the game of twenty-one in server.card_table.
-Each step's events go to the card table's director (play/director.py): her face, her gaze and her table actions."""
+"""GET /play/blackjack, POST /play/blackjack/start, /act and /leave, and the shell's POST /play/blackjack/receipts: the
+game of twenty-one in server.card_table. Each step's events go to the card table's director (play/director.py): her
+face, her gaze, her table actions and the cards; starting a game opens the table room and leaving or ending it closes
+the room (play/seat.py)."""
 import threading
 
+from character.stations import valid_receipt
 from play.blackjack import ADVANCE, HIT, STAND, IllegalAction
 from play.director import Director
+from play.seat import Seat
 from play.table import NoGame
 from traces.trace_store import new_trace_id
 
@@ -15,10 +19,18 @@ def route(h, method, path):
     elif path == "/play/blackjack/start":
         body = table.start()
         h._json(200, body)
+        seat(h.server).open_table()
         _direct(h.server, body["game"])
     elif path == "/play/blackjack/leave":
         h._json(200, table.leave())
         director(h.server).step(None, lambda: False)
+        seat(h.server).close_table("leave")
+    elif path == "/play/blackjack/receipts":
+        payload = h.body_or_none()
+        if not valid_receipt(payload):
+            h._json(400, {"error": "invalid_receipt"})
+        else:
+            h._json(200, {"applied": seat(h.server).receipt(payload)})
     else:
         payload = h.body_or_none()
         if not isinstance(payload, dict) or set(payload) != {"action"} or payload["action"] not in (HIT, STAND, ADVANCE):
@@ -28,6 +40,8 @@ def route(h, method, path):
             body = table.act(payload["action"])
             h._json(200, body)
             _direct(h.server, body["game"])
+            if body["game"]["phase"] == "game_over":
+                seat(h.server).close_table("game_end")
         except NoGame:
             h._json(409, {"error": "no_game"})
         except IllegalAction:
@@ -43,18 +57,31 @@ def director(server, timer=threading.Timer):
     return server.card_director
 
 
+def seat(server):
+    """The server's seat at the card table, made at its first use."""
+    if getattr(server, "card_seat", None) is None:
+        server.card_seat = Seat(lambda data: server.feed.publish("room", data),
+                                lambda attrs: server._trace("scene.room", new_trace_id(), attrs=attrs),
+                                lambda: server.avatar["visible"])
+    return server.card_seat
+
+
 def _direct(server, game):
-    """The step's face, gaze and actions while she is shown; a hidden character gets none."""
+    """The step's face, gaze, actions and cards while she is shown; a hidden character gets none."""
     if server.avatar["visible"]:
         director(server).step(game, lambda: _seated(server))
 
 
 def _seated(server):
-    """She is shown and sits at a station of the room scene that suits a game (its `when` lists play)."""
+    """She is shown and sits at the card table the renderer opened, or at a station of the room scene that suits a game
+    (its `when` lists play)."""
+    if not server.avatar["visible"]:
+        return False
+    if seat(server).seated():
+        return True
     scene = server.stations.view()
     at = scene["current"]
-    return server.avatar["visible"] and at is not None and any(row["id"] == at["station"] and "play" in row["when"]
-                                                               for row in scene["stations"])
+    return at is not None and any(row["id"] == at["station"] and "play" in row["when"] for row in scene["stations"])
 
 
 def _perform(server, action_id, trace_id):

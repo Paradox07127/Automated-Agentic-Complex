@@ -43,8 +43,13 @@ class _Timer:
         self.cancelled = True
 
 
-def game(events, busted=False):
-    return {"events": events, "sides": {CHARACTER: {"busted": busted}, USER: {"busted": False}}}
+def card(rank, suit):
+    return {"rank": rank, "suit": suit, "face_up": True}
+
+
+def game(events, busted=False, her=(), user=()):
+    return {"events": events, "sides": {CHARACTER: {"busted": busted, "hand": list(her)},
+                                        USER: {"busted": False, "hand": list(user)}}}
 
 
 class DirectorTest(unittest.TestCase):
@@ -80,8 +85,9 @@ class DirectorTest(unittest.TestCase):
         self.assertEqual(beats({"type": "stand", "side": USER}, None), [])
 
     def test_a_step_plays_its_first_beat_now_and_the_rest_beat_apart(self):
-        step = game([{"type": "hit", "side": CHARACTER}, {"type": "deal", "side": CHARACTER, "card": {}},
-                     {"type": "bust", "side": CHARACTER, "points": 25}])
+        step = game([{"type": "hit", "side": CHARACTER}, {"type": "deal", "side": CHARACTER, "card": card(9, "hearts")},
+                     {"type": "bust", "side": CHARACTER, "points": 25}], her=[card(10, "spades"), card(6, "clubs"),
+                                                                              card(9, "hearts")])
         self.director.step(step, lambda: True)
         self.assertEqual((self.faces(), self.looks(), self.performed), (["think"], [{"kind": "own_hand"}], [RAISE_HAND]))
         self.assertEqual([t.interval for t in self.timers.made], [BEAT, 2 * BEAT, 3 * BEAT])
@@ -96,12 +102,57 @@ class DirectorTest(unittest.TestCase):
         self.director.step(game([{"type": "game_start"}, {"type": "round_start"}]), lambda: True)
         self.timers.run()
         self.assertEqual([kind for kind, _ in self.traced],
-                         ["face.expression", "gaze.target", "face.expression", "gaze.target", "gaze.target"])
+                         ["face.expression", "gaze.target", "face.expression", "gaze.target", "table.cards",
+                          "gaze.target"])
         self.assertEqual(len(self.traced), len(self.sent))
         for kind, attrs in self.traced:
             for key, ok in KINDS[kind].items():
                 self.assertTrue(ok(attrs[key]), (kind, key, attrs))
         self.assertEqual(self.traced[-1][1]["event"], "round_start")
+
+    def cards(self):
+        return [data for event, data in self.sent if event == "cards"]
+
+    def test_each_deal_sends_the_whole_table_with_the_card_it_deals(self):
+        her = [card(7, "hearts"), card(12, "spades")]
+        step = game([{"type": "hit", "side": CHARACTER}, {"type": "deal", "side": CHARACTER, "card": her[1]},
+                     {"type": "hit", "side": USER}, {"type": "deal", "side": USER, "card": card(3, "clubs")}],
+                    her=her, user=[card(2, "diamonds")] * 5)
+        self.director.step(step, lambda: True)
+        self.timers.run()
+        first, second = self.cards()
+        self.assertEqual([data["deal"] for data in (first, second)],
+                         [{"id": "s12", "action": "playcard_deal_self", "to": "her"},
+                          {"id": "u0", "action": "playcard_deal_out", "to": "user"}])
+        rows = {row["id"]: row for row in first["cards"]}
+        self.assertEqual(len(rows), 56)
+        self.assertEqual((rows["h7"], rows["s12"]), ({"id": "h7", "face": "up", "place": "her", "order": 0},
+                                                     {"id": "s12", "face": "up", "place": "her", "order": 1}))
+        self.assertEqual([rows[f"u{j}"]["place"] for j in range(4)], ["user"] * 4)  # the user held four cards before
+        self.assertEqual([row["id"] for row in first["cards"] if row["place"] == "deck"][:3], ["s1", "s2", "s3"])
+        flights = {row["id"]: (row["place"], row["order"]) for row in second["cards"] if row["id"].startswith("u")}
+        self.assertEqual(flights, {"u0": ("user", 4), "u1": ("user", 1), "u2": ("user", 2), "u3": ("user", 3)})
+        self.assertEqual(self.performed, [RAISE_HAND, DEAL[CHARACTER], DEAL[USER]])
+        for data in (first, second):
+            self.assertEqual(c1.check_message({"event": "cards", "seq": 1, **data}), [], data)
+            self.assertEqual((data["turn_generation"], data["trace_id"]), (4, "t-1"))
+        traced = [attrs for kind, attrs in self.traced if kind == "table.cards"]
+        self.assertEqual([(a["event"], a["her"], a["user"], a["deck"], a["gone"]) for a in traced],
+                         [("deal:character", ["h7", "s12"], 4, 50, 0), ("deal:user", ["h7", "s12"], 4, 50, 0)])
+
+    def test_a_round_starts_with_every_card_in_the_deck_and_its_end_takes_them_away(self):
+        self.director.step(game([{"type": "game_start"}, {"type": "round_start"}]), lambda: True)
+        self.timers.run()
+        her, user = [card(10, "diamonds"), card(9, "clubs")], [card(10, "hearts")]
+        self.director.step(game([{"type": "stand", "side": USER}, {"type": "stand", "side": CHARACTER},
+                                 {"type": "round_end", "winner": CHARACTER}], her=her, user=user), lambda: True)
+        start, end = self.cards()
+        self.assertEqual(start["deal"], None)
+        self.assertEqual({row["place"] for row in start["cards"]}, {"deck"})
+        self.assertEqual([row["order"] for row in start["cards"]], list(range(56)))
+        gone = [(row["id"], row["order"]) for row in end["cards"] if row["place"] == "gone"]
+        self.assertEqual((gone, end["deal"]), ([("d10", 0), ("c9", 1), ("u0", 0)], None))
+        self.assertEqual(len(end["cards"]), 56)
 
     def test_a_newer_step_drops_the_older_beats_and_body_off_keeps_the_actions(self):
         self.director.step(game([{"type": "hit", "side": USER}, {"type": "hit", "side": CHARACTER}]), lambda: False)

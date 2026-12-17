@@ -10,7 +10,7 @@ from play.table import Table
 from test_plugin_routes import request
 
 ROUTES = (("GET", "/play/blackjack"), ("POST", "/play/blackjack/start"), ("POST", "/play/blackjack/act"),
-          ("POST", "/play/blackjack/leave"))
+          ("POST", "/play/blackjack/leave"), ("POST", "/play/blackjack/receipts"))
 
 
 class PlayRoutesTest(unittest.TestCase):
