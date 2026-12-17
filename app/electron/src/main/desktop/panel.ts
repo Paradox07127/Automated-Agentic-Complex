@@ -466,8 +466,12 @@ export class DesktopPanel implements FollowPanel {
     if (path === this.clipPath) return;
     this.clipPath = path;
     const old = this.clipCss;
-    this.clipCss = path ? contents.insertCSS(`html { clip-path: path(evenodd, 'M0 0H99999V99999H0Z${path}') !important; }`).catch(() => '') : null;
-    if (old) void old.then((key) => contents.removeInsertedCSS(key)).catch(() => {});
+    this.clipCss = path ? contents.insertCSS(`html { clip-path: path(evenodd, 'M0 0H99999V99999H0Z${path}') !important; }`).catch((e: unknown) => {
+      this.desk(`clip-path insert failed: ${e instanceof Error ? e.message : String(e)}`);
+      return '';
+    }) : null;
+    if (old) void old.then((key) => contents.removeInsertedCSS(key))
+      .catch((e: unknown) => this.desk(`clip-path remove failed: ${e instanceof Error ? e.message : String(e)}`));
   }
 
   /** `pointer`: where the pointer was at the press. */

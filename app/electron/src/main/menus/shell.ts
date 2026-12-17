@@ -24,7 +24,7 @@ export interface ShellMenusOptions {
   processes(): Pick<MenuBarStatus, 'agentdConnected' | 'childFailed' | 'restarting'>;
   link: Pick<HostLink, 'hidden' | 'clickThroughAll' | 'currentCharacter'> | null;
   switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'> | null;
-  observation: Pick<ObservationControl, 'state' | 'quietUntil' | 'load' | 'setQuiet'> | null;
+  observation: Pick<ObservationControl, 'state' | 'quietUntil' | 'load'> | null;
   pushToTalk: Pick<PushToTalk, 'held'> | null;
   /** The desktop panels; null until the app is ready. */
   desktop(): Pick<DesktopAssembly, 'resetOffsets'> | null;
@@ -99,7 +99,6 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       ...MENU_STATE_DEFAULTS,
       recent: o.recent?.rows() ?? [],
       configError: characters ? null : i18n.t('menus:shell.configError'),
-      quiet: (observation?.quietUntil() ?? null) !== null,
       characters: characters ?? [],
       currentCharacter: current(),
       characterSwitching: switcher?.busy ?? false,
@@ -112,11 +111,6 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
       openMain: o.openMain, quit: o.quit, log: o.log,
       openAnnouncement: recent ? (id) => openAnnouncement(recent, o.openMain, id) : undefined,
       markAllAnnouncementsRead: recent ? () => recent.markAllRead() : undefined,
-      // applyQuiet: the icon follows once agentd has it.
-      setQuiet: observation ? async (until) => {
-        await observation.setQuiet(until);
-        refreshIcon();
-      } : undefined,
       resetPosition: placer ? () => placer.resetPosition() : undefined,
       resetPanels: desktop ? () => desktop.resetOffsets() : undefined,
       switchCharacter: switcher ? (id) => {

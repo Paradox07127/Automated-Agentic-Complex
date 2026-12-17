@@ -50,7 +50,7 @@ function setup(o: { modifiers?: HelperReply; noWindow?: boolean; platform?: 'mac
       timers.push(t);
       return () => { t.cancelled = true; };
     } },
-    ...(o.platform && { platform: o.platform }),
+    platform: o.platform ?? 'mac',
   });
   return { ...w, timers, asked, recorder };
 }

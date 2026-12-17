@@ -9,7 +9,7 @@ import type { HelperReply } from '../src/main/helper/client.ts';
 import { processUsageReader } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { ProcessHistory, supervisorOps } from '../src/main/ops/supervisor.ts';
-import { cpuSecondsReader, psCpuSeconds } from '../src/main/platform/index.ts';
+import { cpuSecondsReader } from '../src/main/platform/index.ts';
 
 
 /** `supervisor.state` over a running agentd and avatar with these pids and CPU seconds. */
@@ -38,8 +38,8 @@ test('avatar stats on Windows: CPU from the helper\'s process.usage, each read s
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(asked, [['process.usage', { pids: [process.pid] }]]);
   assert.equal(cpuSeconds(process.pid), 10);
-  assert.equal(cpuSecondsReader('windows'), null, 'no helper, no CPU');
-  assert.equal(cpuSecondsReader('mac'), psCpuSeconds);
+  assert.equal(cpuSecondsReader(() => {}, 'windows'), null, 'no helper, no CPU');
+  assert.equal(typeof cpuSecondsReader(() => {}, 'mac'), 'function');
   const macUsage = processUsageReader({
     request: async () => ({ ok: true, result: { usage: [{ pid: process.pid, cpu_time_ns: 4e9, resident_bytes: 64 * 1024 * 1024 }] } }),
   });

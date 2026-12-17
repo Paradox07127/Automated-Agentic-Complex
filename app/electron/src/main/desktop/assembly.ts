@@ -305,7 +305,7 @@ export class DesktopAssembly {
       this.testCommand = null;
     }
     this.recentChanged();
-    if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath));
+    if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath, this.o.log));
     this.started = true;
     this.syncPresenceDemand();
     this.syncHoverTimer();
@@ -858,12 +858,13 @@ export class DesktopAssembly {
 }
 
 /** config.json's `hotkey_quick_input`, read once at start; the settings table's default without one. */
-function quickInputHotkey(configPath: string): string {
+function quickInputHotkey(configPath: string, log: (line: string) => void): string {
   const fallback = current({}, null).values.hotkey_quick_input as string;
   try {
     const v = (JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>).hotkey_quick_input;
     return typeof v === 'string' ? v : fallback;
-  } catch {
+  } catch (e) {
+    log(`desk: quick input hotkey not read from ${configPath}, default ${fallback}: ${e instanceof Error ? e.message : String(e)}`);
     return fallback;
   }
 }

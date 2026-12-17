@@ -8,7 +8,6 @@ export interface MenuAnnouncement { id: string; text: string; time: string; unre
 
 export interface MenuState {
   recent: MenuAnnouncement[];
-  quiet: boolean;
   characters: MenuOption[];
   currentCharacter: string | null;
   characterSwitching: boolean;
@@ -20,7 +19,7 @@ export interface MenuState {
 
 /** The menu state before anything is known. */
 export const MENU_STATE_DEFAULTS: MenuState = {
-  recent: [], quiet: false,
+  recent: [],
   characters: [], currentCharacter: null, characterSwitching: false,
   configError: null, devMode: false,
 };

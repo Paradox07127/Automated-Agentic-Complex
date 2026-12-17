@@ -106,14 +106,14 @@ test('the agentic-complex script runs tools/agentic_complex.py on the state dir 
 test('on Windows the build is the host component\'s version in the portable directory, else ?', () => {
   const dir = mkdtempSync(join(tmpdir(), 'build-')), host = join(dir, 'resources', 'components', 'host');
   try {
-    assert.equal(bundleBuild(dir, 'windows'), '?', 'no host component.json');
+    assert.equal(bundleBuild(dir, () => {}, 'windows'), '?', 'no host component.json');
     mkdirSync(host, { recursive: true });
     writeFileSync(join(host, 'component.json'), JSON.stringify({ id: 'host' }));
-    assert.equal(bundleBuild(dir, 'windows'), '?', 'no version');
+    assert.equal(bundleBuild(dir, () => {}, 'windows'), '?', 'no version');
     writeFileSync(join(host, 'component.json'), JSON.stringify({ id: 'host', version: '20261121.2' }));
-    assert.equal(bundleBuild(dir, 'windows'), '20261121.2');
+    assert.equal(bundleBuild(dir, () => {}, 'windows'), '20261121.2');
     writeFileSync(join(dir, 'Info.plist'), '<plist><dict><key>CFBundleVersion</key><string>1</string></dict></plist>');
-    assert.equal(bundleBuild(dir, 'mac'), '1');
+    assert.equal(bundleBuild(dir, () => {}, 'mac'), '1');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

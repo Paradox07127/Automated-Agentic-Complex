@@ -36,10 +36,6 @@ function setup(over: Partial<ShellMenusOptions> = {}) {
   const observation = {
     state, quietUntil: () => state.quietUntil,
     load: async () => { loads.n += 1; },
-    setQuiet: async (until: number | null) => {
-      calls.push(`setQuiet ${until}`);
-      state.quietUntil = until;
-    },
   };
   /** What the next switch comes to. */
   const outcome: { next: SwitchOutcome } = { next: { kind: 'switched' } };
@@ -116,15 +112,6 @@ test('icon: redrawn when recording or a character switch starts and when it ends
   h.switcher.busy = false;
   h.menus.refreshIcon();
   assert.deepEqual(h.icons, [icon('recording'), icon('switching'), icon('normal')]);
-});
-
-test('icon: redrawn when quiet starts and ends from the menu, after agentd answers', async () => {
-  const h = setup();
-  const ports = h.menus.ports();
-  await ports.setQuiet!(1_900_000_000);
-  assert.deepEqual(h.icons, [icon('quiet')]);
-  await ports.setQuiet!(null);
-  assert.deepEqual(h.icons, [icon('quiet'), icon('normal')]);
 });
 
 test('icon: a menu opened while agentd runs reads /state again and redraws (refreshObservationState)', async () => {

@@ -58,9 +58,9 @@ function devReceipt(devResources: string | null): { devCommit: string; devDirty:
 }
 
 /** The diagnostics' build (platform/index.ts `buildRecord`); `?` without one, as with no packaged app (`contents` null). */
-export function bundleBuild(contents: string | null, platform: ShellPlatform = 'mac'): string {
+export function bundleBuild(contents: string | null, log: (line: string) => void, platform: ShellPlatform = 'mac'): string {
   if (contents === null) return '?';
-  const record = buildRecord(contents, platform);
+  const record = buildRecord(contents, log, platform);
   return record.build(readText(record.file)) ?? '?';
 }
 

@@ -18,8 +18,8 @@ export interface HotkeyRecorderOptions {
   /** The C12 platform helper; null without one, which records no right Option. */
   helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperReply> } | null;
   clock?: { after(ms: number, fn: () => void): () => void };
-  /** Absent is macOS, whose helper knows no right Ctrl alone. */
-  platform?: ShellPlatform;
+  /** macOS's helper knows no right Ctrl alone. */
+  platform: ShellPlatform;
 }
 
 export class HotkeyRecorder {
@@ -30,7 +30,7 @@ export class HotkeyRecorder {
 
   constructor(o: HotkeyRecorderOptions) {
     this.o = o;
-    this.platform = o.platform ?? 'mac';
+    this.platform = o.platform;
   }
 
   /** The config.json name of the next hot key; null on Esc, after 15 s, when another recording starts, when the page goes

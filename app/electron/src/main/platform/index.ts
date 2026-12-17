@@ -131,11 +131,12 @@ export function ownSshListeners(listeners: Listener[], platform: ShellPlatform =
 }
 
 /** CPU seconds (user + system) from `ps -o time=`, `[[dd-]hh:]mm:ss.cc`; null when gone or unreadable. */
-export function psCpuSeconds(pid: number): number | null {
+export function psCpuSeconds(pid: number, log: (line: string) => void): number | null {
   let out: string;
   try {
     out = execFileSync('ps', ['-o', 'time=', '-p', String(pid)], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
+  } catch (e) {
+    log(`ps cpu time pid=${pid} not read: ${e instanceof Error ? e.message : String(e)}`);
     return null;
   }
   const m = /^(?:(\d+)-)?([\d:.]+)$/.exec(out);
@@ -145,8 +146,8 @@ export function psCpuSeconds(pid: number): number | null {
 }
 
 /** A process's CPU seconds without the helper: `ps` on macOS; Windows has none. */
-export function cpuSecondsReader(platform: ShellPlatform = shellPlatform()): ((pid: number) => number | null) | null {
-  return platform === 'mac' ? psCpuSeconds : null;
+export function cpuSecondsReader(log: (line: string) => void, platform: ShellPlatform = shellPlatform()): ((pid: number) => number | null) | null {
+  return platform === 'mac' ? (pid) => psCpuSeconds(pid, log) : null;
 }
 
 /** No Dock icon on macOS. */
@@ -226,13 +227,17 @@ export function packagedAppDir(resources: string, platform: ShellPlatform = shel
 
 /** Where a packaged app (`contents`) keeps its build number and how to read it: CFBundleVersion of `Info.plist` (XML, as
  *  package_app.py writes it) on macOS; on Windows, which has no Info.plist, the host component's `version`. Null without one. */
-export function buildRecord(contents: string, platform: ShellPlatform = shellPlatform()): { file: string; build(text: string): string | null } {
+export function buildRecord(contents: string, log: (line: string) => void, platform: ShellPlatform = shellPlatform()):
+  { file: string; build(text: string): string | null } {
   if (platform === 'windows') {
-    return { file: join(contents, 'resources', 'components', 'host', 'component.json'), build: (text) => {
+    const file = join(contents, 'resources', 'components', 'host', 'component.json');
+    return { file, build: (text) => {
       let version: unknown;
       try {
         version = (JSON.parse(text) as Record<string, unknown>).version;
-      } catch { /* none */ }
+      } catch (e) {
+        log(`build version not read from ${file}: ${e instanceof Error ? e.message : String(e)}`);
+      }
       return typeof version === 'string' && version !== '' ? version : null;
     } };
   }

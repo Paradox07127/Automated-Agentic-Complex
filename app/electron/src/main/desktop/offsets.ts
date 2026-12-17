@@ -61,8 +61,9 @@ export class OffsetFile implements OffsetStore {
     try {
       text = readFileSync(this.path, 'utf8');
       v = asObject(JSON.parse(text));
-    } catch {
+    } catch (e) {
       // Unread, it reads as empty; read but not JSON, it is moved aside below.
+      if (text === null) this.log(`DESKTOP offsets_unreadable not read ${this.path}:${e instanceof Error ? e.message : String(e)}`);
     }
     this.cache = v ?? {};
     this.mtimeMs = mtime;

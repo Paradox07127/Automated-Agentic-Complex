@@ -13,7 +13,7 @@ export function installedWindowsLauncher(executable = process.execPath): string 
     && existsSync(join(root, 'Update.exe')) && existsSync(launcher) ? launcher : null;
 }
 
-export function windowsDesktopShortcut(launcher: string, enabled?: boolean): boolean {
+export function windowsDesktopShortcut(launcher: string, log: (line: string) => void, enabled?: boolean): boolean {
   const folder = app.getPath('desktop');
   const shortcut = join(folder, `${app.getName()}.lnk`);
   const matches = () => {
@@ -21,7 +21,8 @@ export function windowsDesktopShortcut(launcher: string, enabled?: boolean): boo
     try {
       const target = resolve(shell.readShortcutLink(shortcut).target).toLowerCase();
       return target === launcher.toLowerCase() || target === process.execPath.toLowerCase();
-    } catch {
+    } catch (e) {
+      log(`desktop shortcut ${shortcut} not read: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
   };

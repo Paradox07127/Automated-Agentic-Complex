@@ -188,7 +188,10 @@ const WEB_SRC = resolve(import.meta.dirname, '../../../web');
 /** 开发者模式 as the pages saved it, read from any page of ours (they share one localStorage). */
 async function savedDevMode(): Promise<boolean> {
   const page = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL().startsWith(`${ORIGIN}/`));
-  const saved: unknown = page ? await page.executeJavaScript(`localStorage.getItem(${JSON.stringify(DEV_MODE_KEY)})`).catch(() => null) : null;
+  const saved: unknown = page ? await page.executeJavaScript(`localStorage.getItem(${JSON.stringify(DEV_MODE_KEY)})`).catch((e: unknown) => {
+    appendLog(supportDir, 'companion', `dev mode not read from the page: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }) : null;
   return devModeOn(saved, CONTENTS !== null);
 }
 /** parent_watch.py: beside the packaged app's resources, else the repo's. */
@@ -789,7 +792,7 @@ axWatch = helper && !process.argv.includes('--no-attention') ? new AxWatchMux(he
 workspaceWatch = helper && !process.argv.includes('--no-attention') ? new WorkspaceWatch(helper) : null;
 /** The status monitor's CPU and memory readings, shared across surfaces via `ac-helper` when running. */
 const processUsage = helper ? processUsageReader(helper) : null;
-const cpuSeconds = processUsage ? processUsage.cpuSeconds : cpuSecondsReader();
+const cpuSeconds = processUsage ? processUsage.cpuSeconds : cpuSecondsReader((line) => appendLog(supportDir, 'companion', line));
 const processHistory = new ProcessHistory();
 
 /** A test run's switch: push-to-talk is left out, so the helper registers no key and opens no microphone. */
@@ -1389,13 +1392,13 @@ function opsContext(surface: Surface): OpsContext {
       },
     },
     app: { version: app.getVersion(), os: `${osName()} ${process.getSystemVersion()}`, buildGit: typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : '',
-      build: bundleBuild(CONTENTS, shellPlatform()), updateChannel: PACKED_UPDATE_CHANNEL },
+      build: bundleBuild(CONTENTS, (line) => appendLog(supportDir, 'companion', line), shellPlatform()), updateChannel: PACKED_UPDATE_CHANNEL },
     loginItem: {
       // Only the installed app's instance owns the system login item.
       enabled: () => openAtLogin(app, config?.supportDir === DEFAULT_SUPPORT_DIR, windowsLauncher, explicitConfig),
       set: (on) => app.setLoginItemSettings(windowsLauncher ? { path: windowsLauncher, openAtLogin: on } : { openAtLogin: on }),
     },
-    desktopShortcut: windowsLauncher && !explicitConfig ? (on) => windowsDesktopShortcut(windowsLauncher, on) : undefined,
+    desktopShortcut: windowsLauncher && !explicitConfig ? (on) => windowsDesktopShortcut(windowsLauncher, (line) => appendLog(supportDir, 'companion', line), on) : undefined,
     uiLanguage: uiLanguageNow,
     saved: {
       fps: () => { hostLink?.fpsSettingsChanged(); },

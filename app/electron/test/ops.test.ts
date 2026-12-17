@@ -1551,12 +1551,12 @@ test('复制诊断 works while config.json does not load, from the logs the laun
 test('the build number is the packaged app\'s Info.plist CFBundleVersion, else ?', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ops-'));
   try {
-    assert.equal(bundleBuild(null), '?', 'not packaged');
-    assert.equal(bundleBuild(dir), '?', 'no Info.plist');
+    assert.equal(bundleBuild(null, () => {}), '?', 'not packaged');
+    assert.equal(bundleBuild(dir, () => {}), '?', 'no Info.plist');
     writeFileSync(join(dir, 'Info.plist'), '<?xml version="1.0"?>\n<plist version="1.0"><dict><key>CFBundleName</key><string>A</string></dict></plist>');
-    assert.equal(bundleBuild(dir), '?', 'no CFBundleVersion');
+    assert.equal(bundleBuild(dir, () => {}), '?', 'no CFBundleVersion');
     writeFileSync(join(dir, 'Info.plist'), '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleVersion</key>\n\t<string>20261120.141852</string>\n</dict>\n</plist>');
-    assert.equal(bundleBuild(dir), '20261120.141852');
+    assert.equal(bundleBuild(dir, () => {}), '20261120.141852');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
