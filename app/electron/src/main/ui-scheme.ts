@@ -1,5 +1,6 @@
 // agentic-complex-ui://app/ over one root directory, with `art/` from the UI art directory
-// the web-ui component copies into its ui/art, and `characters/<id>/head.png` and `portrait.png` from the character packages.
+// the web-ui component copies into its ui/art, `characters/<id>/head.png` and `portrait.png` from the character packages, and
+// `rooms/<id>/cards/2d/` from the bundled room packages.
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, join, sep } from 'node:path';
 import type { ArtKind } from '../common/character.ts';
@@ -40,10 +41,8 @@ function partsOf(url: string): string[] | null {
 
 interface StaticEntry { path: string; mtimeMs: number; size: number }
 
-/** The file under `realRoot` (`art/` under `realArt`) the parts name, or null when the answer is 404. */
-function fileFor(realRoot: string, realArt: string | null, parts: string[]): StaticEntry | null {
-  if (parts[0] === 'characters') return null;
-  const [base, rest] = parts[0] === 'art' && realArt !== null ? [realArt, parts.slice(1)] : [realRoot, parts];
+/** The file `rest` names under the real directory `base`, or null when the answer is 404. */
+function fileUnder(base: string, rest: string[]): StaticEntry | null {
   try {
     const file = realpathSync(join(base, ...rest));
     if (!file.startsWith(base + sep)) return null;
@@ -54,11 +53,35 @@ function fileFor(realRoot: string, realArt: string | null, parts: string[]): Sta
   }
 }
 
+/** The file under `realRoot` (`art/` under `realArt`) the parts name, or null when the answer is 404. */
+function fileFor(realRoot: string, realArt: string | null, parts: string[]): StaticEntry | null {
+  if (parts[0] === 'characters' || parts[0] === 'rooms') return null;
+  const [base, rest] = parts[0] === 'art' && realArt !== null ? [realArt, parts.slice(1)] : [realRoot, parts];
+  return fileUnder(base, rest);
+}
+
+/** The directory of the bundled room package `id`, or null (renderer/studio.ts bundledRoom). */
+export type RoomDir = (id: string) => string | null;
+
+/** `rooms/<id>/cards/2d/<name>.png`: the 2D card art of room `id`'s package (its cards.json `face2d`), the one part of a package
+ *  a page loads; null when the answer is 404. */
+function roomFile(rooms: RoomDir | null, parts: string[]): StaticEntry | null {
+  const [top, id, cards, flat, name] = parts;
+  if (rooms === null || parts.length !== 5 || top !== 'rooms' || cards !== 'cards' || flat !== '2d' || !name!.endsWith('.png')) return null;
+  const dir = rooms(id!);
+  if (dir === null) return null;
+  try {
+    return fileUnder(realpathSync(join(dir, cards, flat)), [name!]);
+  } catch {
+    return null;
+  }
+}
+
 export type UiServe = ((url: string) => UiResponse) & { invalidateCharacters?: () => void };
 
-/** Answers requests from `root`'s files, `art/` from `art`'s and `characters/` from `characters`; `root` must exist, a missing
- *  `art` leaves `art/` to `root`. Every answer carries the CSP. */
-export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null): UiServe {
+/** Answers requests from `root`'s files, `art/` from `art`'s, `characters/` from `characters` and `rooms/` from `rooms`; `root`
+ *  must exist, a missing `art` leaves `art/` to `root`. Every answer carries the CSP. */
+export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null, rooms: RoomDir | null = null): UiServe {
   const realRoot = realpathSync(root);
   let realArt: string | null = null;
   try {
@@ -93,7 +116,7 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
   const serve: UiServe = (url): UiResponse => {
     const parts = partsOf(url);
     const found = parts && characterArt(parts);
-    const entry = !found && parts ? fileFor(realRoot, realArt, parts) : null;
+    const entry = !found && parts ? roomFile(rooms, parts) ?? fileFor(realRoot, realArt, parts) : null;
     const mime = found ? 'image/png' : entry && MIME_TYPES[extname(entry.path).slice(1).toLowerCase()];
     if (!mime || (!found && !entry)) return missing();
     let body: Buffer;

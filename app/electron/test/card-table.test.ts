@@ -9,7 +9,7 @@ import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
-import { CardTable, feedRoom, ROOM_SEAT } from '../src/main/commands/table.ts';
+import { CardTable, feedRoom, ROOM_SEAT, roomFaces } from '../src/main/commands/table.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { bundledRoom, ROOMS_DIR_ENV } from '../src/main/renderer/studio.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
@@ -84,7 +84,7 @@ const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x
 /** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd. */
 async function withTable(capabilities: string[], body: (t: {
   a: FakeAvatar; rooms: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
-  pushed: unknown[]; subscribe(): void; setVisible(v: Rect): void; setGame(g: unknown): void;
+  pushed: unknown[]; subscribe(): void; subscribeFaces(): void; setVisible(v: Rect): void; setGame(g: unknown): void;
 }) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), rooms = join(dir, 'rooms'), log: string[] = [];
   mkdirSync(join(rooms, 'cardtable'), { recursive: true });
@@ -104,6 +104,7 @@ async function withTable(capabilities: string[], body: (t: {
   });
   let game: unknown = { phase: 'player_turn' };
   const table = new CardTable({ link, overlay: () => overlay, room: (id) => bundledRoom(id, null, { [ROOMS_DIR_ENV]: rooms }),
+    roomUrl: (id, path) => `agentic-complex-ui://app/rooms/${id}/${path}`,
     fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
     get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l) });
   await link.start();
@@ -116,6 +117,7 @@ async function withTable(capabilities: string[], body: (t: {
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
     await body({ a, rooms, table, overlay, posted, log, calls, pushed,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
+      subscribeFaces: () => { ops.get('cards.onFaces')!([2], page); },
       setVisible: (v) => { main = { ...main, visibleFrame: v }; },
       setGame: (g) => { game = g; } });
   } finally {
@@ -222,6 +224,60 @@ test('agentd back without a game at the open table: C3 room close and the overla
     // That close answers no event of agentd's.
     await sleep(50);
     assert.equal(posted.length, 1);
+  });
+});
+
+const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
+const RED = [0.949, 0.09, 0.475, 1], BLACK = [0.08, 0.08, 0.1, 1];
+const RANKS = Array.from({ length: 13 }, (_, i) => String(i + 1));
+const pad = (r: string) => r.padStart(2, '0');
+/** cards.json `face2d` as build_room.card_face2d writes it. */
+const FACE2D = {
+  size: [206, 288], pixels: [412, 576], face: 'cards/2d/t_card_face_01_d.png', back: 'cards/2d/t_card_back_01_d.png',
+  rank: Object.fromEntries(RANKS.map((r) => [r, `cards/2d/t_card_rank_${pad(r)}_d.png`])),
+  suit: Object.fromEntries(SUITS.map((s) => [s, Object.fromEntries(RANKS.map((r) => [r, `cards/2d/t_card_suit_${s}${Number(r) > 10 ? `_${r}` : ''}_d.png`]))])),
+  rank_color: { spades: BLACK, hearts: RED, diamonds: RED, clubs: BLACK },
+};
+const URL_OF = (path: string) => `agentic-complex-ui://app/rooms/cardtable/${path}`;
+/** FACE2D as the page hears it. */
+const FACES = {
+  size: [206, 288], face: URL_OF(FACE2D.face), back: URL_OF(FACE2D.back),
+  rank: Object.fromEntries(Object.entries(FACE2D.rank).map(([r, p]) => [r, URL_OF(p)])),
+  suit: Object.fromEntries(Object.entries(FACE2D.suit).map(([s, by]) => [s, Object.fromEntries(Object.entries(by).map(([r, p]) => [r, URL_OF(p)]))])),
+  rankColor: FACE2D.rank_color,
+};
+
+test('a room package\'s cards.json `face2d` reads as the page\'s card art; one with a part that does not read gives none', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'faces-'));
+  const write = (cards: unknown) => writeFileSync(join(dir, 'cards.json'), JSON.stringify(cards));
+  try {
+    assert.equal(roomFaces(dir, URL_OF), null, 'no cards.json');
+    write({ mesh: 'm002' });
+    assert.equal(roomFaces(dir, URL_OF), null, 'no face2d');
+    write({ mesh: 'm002', face2d: FACE2D });
+    assert.deepEqual(roomFaces(dir, URL_OF), FACES);
+    const { 13: _k, ...twelve } = FACE2D.rank;
+    for (const bad of [{ ...FACE2D, face: '../room.json' }, { ...FACE2D, back: 'cards/2d/back.png?x' }, { ...FACE2D, rank: twelve },
+      { ...FACE2D, suit: { ...FACE2D.suit, clubs: undefined } }, { ...FACE2D, rank_color: { ...FACE2D.rank_color, hearts: [1, 0, 0] } },
+      { ...FACE2D, size: [206, 0] }]) {
+      write({ face2d: bad });
+      assert.equal(roomFaces(dir, URL_OF), null, JSON.stringify(bad).slice(0, 120));
+    }
+    writeFileSync(join(dir, 'cards.json'), '{');
+    assert.equal(roomFaces(dir, URL_OF), null, 'not JSON');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the open tells the overlay the package\'s card art under rooms/<id>/, replayed to a page that subscribes later', async () => {
+  await withTable(['room_switch'], async ({ a, rooms, table, overlay, pushed, subscribeFaces }) => {
+    writeFileSync(join(rooms, 'cardtable', 'cards.json'), JSON.stringify({ mesh: 'm002', face2d: FACE2D }));
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    subscribeFaces();
+    assert.deepEqual(pushed, [FACES]);
   });
 });
 

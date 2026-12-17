@@ -3,7 +3,7 @@
 // card in, grants after 3 s and flies it back, again and again; `demo=granted` holds the success mark. On the annotation page
 // `demo=ink` draws a character's ink style on small, mid and wide controls, `demo=ink-plain` the same ones without a style.
 import type { CameraOps, CameraOverlayState, CameraValue } from '../camera';
-import type { CardsOps, CardsSeat } from '../cards';
+import type { CardFaces, CardsOps, CardsSeat } from '../cards';
 import type { GrantGuideState, GrantOps } from '../grant';
 import type { PhotoOverlayState } from '../photo';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
@@ -105,6 +105,24 @@ export function fakeCards(query: () => URLSearchParams): CardsOps {
       const scale = (r: CardsSeat['head']) => ({ x: r.x * sx, y: r.y * sy, width: r.width * sx, height: r.height * sy });
       cb({ head: scale(SEAT_DEMO.head), hand: scale(SEAT_DEMO.hand) });
       return () => {};
+    },
+    // `faces=<package URL>`: that room package's cards.json `face2d` (dev screenshots); the app ships no card art of its own.
+    onFaces: (cb) => {
+      const base = query().get('faces');
+      if (!base) return () => {};
+      let alive = true;
+      const url = (p: string) => new URL(p, new URL(base, window.location.href)).href;
+      const urls = (by: Record<string, string>) => Object.fromEntries(Object.entries(by).map(([k, p]) => [k, url(p)]));
+      void fetch(url('cards.json'))
+        .then((r) => r.json())
+        .then(({ face2d: f }) => {
+          if (!alive) return;
+          const suit = Object.fromEntries(Object.entries(f.suit as Record<string, Record<string, string>>).map(([s, by]) => [s, urls(by)]));
+          cb({ size: f.size, face: url(f.face), back: url(f.back), rank: urls(f.rank), suit: suit as CardFaces['suit'], rankColor: f.rank_color });
+        });
+      return () => {
+        alive = false;
+      };
     },
   };
 }

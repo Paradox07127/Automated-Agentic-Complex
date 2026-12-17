@@ -1461,7 +1461,8 @@ function makeServe(): UiServe | null {
     }
     const catalog = config?.characterCatalog ?? null;
     return uiServer(root, art, catalog === null ? null
-      : { bytes: (id, kind) => characterArt(catalog, id, kind), image: (bytes) => nativeImage.createFromBuffer(bytes) });
+      : { bytes: (id, kind) => characterArt(catalog, id, kind), image: (bytes) => nativeImage.createFromBuffer(bytes) },
+      (id) => bundledRoom(id, CONTENTS === null ? null : RESOURCES));
   } catch (e) {
     log(`no web UI (${e instanceof Error ? e.message : String(e)}); showing the error page`);
     return null;
@@ -2156,7 +2157,7 @@ void app.whenReady().then(async () => {
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) }));
     // agentd's card table room, opened and closed as the stations are, with the cards overlay over it.
     const table = cardTable = new CardTable({ link: hostLink, overlay: () => cardsOverlay,
-      room: (id) => bundledRoom(id, CONTENTS === null ? null : RESOURCES),
+      room: (id) => bundledRoom(id, CONTENTS === null ? null : RESOURCES), roomUrl: (id, path) => `${ORIGIN}/rooms/${id}/${path}`,
       fromC3: (b) => (cursorSpace ??= c3Space(screen)).rectFromC3(b),
       post: (path, body) => client.request('POST', path, body), get: (path) => client.json('GET', path),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) });

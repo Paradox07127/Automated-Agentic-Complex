@@ -3,7 +3,8 @@
    穿透到桌面。中间留给渲染器画的她和半张牌桌。按键、血量格和点数跟着屏幕高度缩放，和渲染器画的牌桌一起变大变小。 */
 .root {
   --card-w: clamp(104px, 15.5vh, 200px);
-  --card-h: calc(var(--card-w) * 1.4);
+  /* The game's card: 206 x 288. */
+  --card-h: calc(var(--card-w) * 288 / 206);
   --key-h: max(var(--ef-h-md), 5.6vh);
   --cell-w: max(6px, 1.1vh);
   --cell-h: max(9px, 1.45vh);
@@ -84,7 +85,7 @@
   filter:
     drop-shadow(0.5px 1px 0 color-mix(in srgb, var(--ef-paper) 70%, var(--ef-ink-s2)))
     drop-shadow(0.5px 1px 0 color-mix(in srgb, var(--ef-paper) 40%, var(--ef-ink-s2)))
-    drop-shadow(-3px 6px 7px color-mix(in srgb, var(--ef-hud-shade) 38%, transparent));
+    drop-shadow(3px 6px 7px color-mix(in srgb, var(--ef-hud-shade) 38%, transparent));
 }
 
 /* The coated face catches the light from the upper left. */

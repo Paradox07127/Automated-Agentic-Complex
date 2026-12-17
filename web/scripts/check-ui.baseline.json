@@ -662,6 +662,9 @@
   "src/surfaces/desktop/DeskPanel.tsx": {
     "btn": 1
   },
+  "src/surfaces/desktop/GameCard.tsx": {
+    "color": 2
+  },
   "src/surfaces/desktop/PhotoRoot.module.css": {
     "fontPx": 2,
     "space": 7

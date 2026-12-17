@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type CardsSeat } from '../../bridge';
+import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { failureText } from '../../domain/errorText';
@@ -10,6 +10,7 @@ import { useCountdown, useTableChanges } from '../../pages/play/live';
 import { ACTION_OF, tableView, type Key, type SideView, type TableView } from '../../pages/play/model';
 import { stepFailure } from '../../pages/play/usePlayTable';
 import { Btn } from '../../ui';
+import { GameCardBack, GameCardFace } from './GameCard';
 import { useRegions } from './hooks/useRegions';
 import styles from './CardsRoot.module.css';
 
@@ -101,6 +102,8 @@ export function CardsRoot() {
   const { game, read, failure, busy, press, retry, leave } = useTable();
   const [seat, setSeat] = useState<CardsSeat | null>(null);
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
+  const [faces, setFaces] = useState<CardFaces | null>(null);
+  useEffect(() => getBridge().cards.onFaces(setFaces), []);
   const name = useHerName() ?? t('side.character');
   const left = useCountdown(game);
   const v = tableView(game);
@@ -119,7 +122,7 @@ export function CardsRoot() {
               <Hp side={user} view={v} />
               <Points side={user} />
             </div>
-            <Fan side={user} round={v.round} />
+            <Fan side={user} round={v.round} faces={faces} />
           </section>
         )}
       </div>
@@ -260,8 +263,9 @@ function Points({ side }: { side: SideView }) {
   );
 }
 
-/** The user's cards held as a fan about a point under the screen's edge; a dealt card comes down from the table and turns over. */
-function Fan({ side, round }: { side: SideView; round: number }) {
+/** The user's cards held as a fan about a point under the screen's edge; a dealt card comes down from the table and turns over.
+ *  The game's cards once the room gives them, its own drawn cards until then. */
+function Fan({ side, round, faces }: { side: SideView; round: number; faces: CardFaces | null }) {
   const { t } = useTranslation('play');
   const n = side.cards.length;
   const first = n - side.fresh;
@@ -278,10 +282,14 @@ function Fan({ side, round }: { side: SideView; round: number }) {
         >
           <span className={styles.flip}>
             <span className={styles.front}>
-              <CardFace card={c} label={t('aria.card', { suit: t(`suit.${c.suit}`), rank: rankText(c.rank) })} />
+              {faces ? (
+                <GameCardFace card={c} faces={faces} label={t('aria.card', { suit: t(`suit.${c.suit}`), rank: rankText(c.rank) })} />
+              ) : (
+                <CardFace card={c} label={t('aria.card', { suit: t(`suit.${c.suit}`), rank: rankText(c.rank) })} />
+              )}
             </span>
             <span className={styles.rear} aria-hidden="true">
-              <CardBack />
+              {faces ? <GameCardBack faces={faces} /> : <CardBack />}
             </span>
           </span>
         </li>

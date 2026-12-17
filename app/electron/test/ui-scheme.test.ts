@@ -78,6 +78,29 @@ test('art/ comes from the UI art directory, as ui/art of the web-ui component; w
   }
 });
 
+test('rooms/<id>/cards/2d/ is the 2D card art of a bundled room package; nothing else of a package, and nothing without one', () => {
+  const pkg = join(tmp, 'rooms', 'cardtable');
+  mkdirSync(join(pkg, 'cards', '2d'), { recursive: true });
+  writeFileSync(join(pkg, 'cards', '2d', 't_card_back_01_d.png'), 'back');
+  writeFileSync(join(pkg, 'cards', '2d', 'notes.json'), '{}');
+  writeFileSync(join(pkg, 'cards', 'other.png'), 'other');
+  writeFileSync(join(pkg, 'cards.json'), '{}');
+  writeFileSync(join(tmp, 'beside.png'), 'beside');
+  symlinkSync(join(tmp, 'beside.png'), join(pkg, 'cards', '2d', 'escape.png'));
+  const withRooms = uiServer(root, null, null, (id) => (id === 'cardtable' ? pkg : null));
+  const r = withRooms('agentic-complex-ui://app/rooms/cardtable/cards/2d/t_card_back_01_d.png');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['Content-Type'], 'image/png');
+  assert.equal(r.headers['Content-Security-Policy'], CSP);
+  assert.equal(r.body.toString(), 'back');
+  for (const path of ['cards.json', 'cards/other.png', 'cards/2d/notes.json', 'cards/2d/missing.png', 'cards/2d/..%2F..%2Fcards.json',
+    'cards/2d/escape.png', 'cards/2d', 'cards/2d/t_card_back_01_d.png/x']) {
+    assert.equal(withRooms(`agentic-complex-ui://app/rooms/cardtable/${path}`).status, 404, path);
+  }
+  assert.equal(withRooms('agentic-complex-ui://app/rooms/other/cards/2d/t_card_back_01_d.png').status, 404);
+  assert.equal(serve('agentic-complex-ui://app/rooms/cardtable/cards/2d/t_card_back_01_d.png').status, 404);
+});
+
 test('the CSP allows scripts, styles and fonts only from the UI scheme, and no network, frames or forms', () => {
   // web/vite.config.ts builds for this policy: no inline script, no asset inlined as data:.
   assert.equal(CSP, "default-src 'none'; script-src agentic-complex-ui:; style-src agentic-complex-ui:; "

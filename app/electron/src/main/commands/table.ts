@@ -1,11 +1,13 @@
 // 桌面打牌's table room: agentd opens it at a game's start and closes it at the game's end with `/feed` `room` events. The
 // shell sends each to the renderer as C3 `room` (HostLink.sendRoom) with the bundled package's directory, answers it with
 // `POST /play/blackjack/receipts`, and keeps the cards overlay up while she sits at the table, told where her head and her
-// cards are. Platform-free.
+// cards are and given the package's card art. Platform-free.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Box, C3Message } from '../../common/c3.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import type { Rect } from '../../common/placement.ts';
-import type { CardsOverlayWindow } from '../cards-overlay.ts';
+import type { CardFaces, CardsOverlayWindow, Suit } from '../cards-overlay.ts';
 import { finite, type Region } from '../interactive-overlay.ts';
 import type { CommandResult, HostLink, LinkEvent } from '../renderer/link.ts';
 
@@ -54,13 +56,46 @@ export function windowToPlacement(r: Region, frame: Rect): Rect {
   return { x: frame.x + r.x, y: frame.y + frame.h - (r.y + r.height), w: r.width, h: r.height };
 }
 
-export type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'close' | 'place' | 'toPage' | 'seat'>;
+const SUITS: readonly Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
+const RANKS = Array.from({ length: 13 }, (_, i) => String(i + 1));
+/** A `face2d` image: a PNG right under the package's cards/2d/ (ui-scheme.ts serves no other part of a package). */
+const FACE2D_IMAGE = /^cards\/2d\/[\w-]+\.png$/;
+
+/** The page's card art: cards.json `face2d` of the room package at `dir` with each image as
+ *  `url` makes it; null without one or with a part that does not read. */
+export function roomFaces(dir: string, url: (path: string) => string): CardFaces | null {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(readFileSync(join(dir, 'cards.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+  const f = isObject(doc) ? doc.face2d : null;
+  if (!isObject(f)) return null;
+  const image = (v: unknown) => (typeof v === 'string' && FACE2D_IMAGE.test(v) ? url(v) : null);
+  const byRank = (v: unknown) => {
+    const images = isObject(v) ? RANKS.map((r) => image(v[r])) : [];
+    return images.length > 0 && images.every((p) => p !== null) ? Object.fromEntries(RANKS.map((r, i) => [r, images[i]!])) : null;
+  };
+  const colour = (v: unknown) => (Array.isArray(v) && v.length === 4 && finite(...v) ? (v as [number, number, number, number]) : null);
+  const bySuit = <T>(v: unknown, read: (v: unknown) => T | null) => {
+    const values = isObject(v) ? SUITS.map((s) => read(v[s])) : [];
+    return values.length > 0 && values.every((x) => x !== null) ? (Object.fromEntries(SUITS.map((s, i) => [s, values[i]!])) as Record<Suit, T>) : null;
+  };
+  const size = Array.isArray(f.size) && f.size.length === 2 && finite(...f.size) && f.size.every((n: number) => n > 0) ? (f.size as [number, number]) : null;
+  const face = image(f.face), back = image(f.back), rank = byRank(f.rank), suit = bySuit(f.suit, byRank), rankColor = bySuit(f.rank_color, colour);
+  return size && face && back && rank && suit && rankColor ? { size, face, back, rank, suit, rankColor } : null;
+}
+
+export type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'close' | 'place' | 'toPage' | 'seat' | 'faces'>;
 
 export interface CardTableOptions {
   link: Pick<HostLink, 'sendRoom' | 'avatarFrame' | 'on'>;
   overlay(): TableOverlay | null;
   /** The directory of the bundled room package `id`; null when the app has none (studio.ts bundledRoom). */
   room(id: string): string | null;
+  /** The URL a page loads `path` of the bundled room package `id` from (ui-scheme.ts `rooms/`). */
+  roomUrl(id: string, path: string): string;
   /** A C3 global rect in the placement space. */
   fromC3(b: Box): Rect;
   /** agentd's HTTP API. */
@@ -116,6 +151,8 @@ export class CardTable {
       }
       this.seat = roomSeat(ack) ?? this.seat;
       this.o.overlay()?.start();
+      const faces = roomFaces(dir, (path) => this.o.roomUrl(c.open, path));
+      if (faces) this.o.overlay()?.faces(faces);
       this.push();
     };
     if (!this.o.link.sendRoom({ open: dir, station: c.station, stage: c.stage }, opened)) {

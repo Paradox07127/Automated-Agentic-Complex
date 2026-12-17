@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { CardsSeat, StreamEvent } from '../../src/bridge';
+import type { CardFaces, CardsSeat, StreamEvent } from '../../src/bridge';
 import type { WireCard, WireGame } from '../../src/pages/play/api';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
 
@@ -37,8 +37,12 @@ const SEAT: CardsSeat = { head: { x: 1040, y: 415, width: 110, height: 140 }, ha
 /** The stack bridge with agentd answering GET with `table` (or what `answer.table` holds then) and each POST with `reply` (or
  *  `table`); native places her at `seat`, or never with null. As on the real overlay, no desktop state comes. `feed` sends a
  *  /feed event to the page. */
-function mount(table: WireGame | null, reply?: { status: number; body: unknown }, seat: CardsSeat | null = SEAT) {
+function mount(table: WireGame | null, reply?: { status: number; body: unknown }, seat: CardsSeat | null = SEAT, faces: CardFaces | null = null) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
+  vi.spyOn(bridge.cards, 'onFaces').mockImplementation((cb) => {
+    if (faces) cb(faces);
+    return () => {};
+  });
   vi.spyOn(bridge.cards, 'onSeat').mockImplementation((cb) => {
     if (seat) cb(seat);
     return () => {};
@@ -127,6 +131,30 @@ describe('CardsRoot', () => {
     expect(screen.getByRole('status').textContent).toContain('这一轮你赢了，角色扣 2 点血。');
     expect(screen.getByRole('status').hasAttribute('data-settled')).toBe(true);
     expect(keyNames()).toEqual(['下一轮', '结束这一局']);
+  });
+
+  it('draws the game\'s cards from the room\'s art once native gives it: face, suit art, rank glyph in the suit colour; the back', async () => {
+    const art = (name: string) => `agentic-complex-ui://app/rooms/cardtable/cards/2d/${name}.png`;
+    const ranks = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), art(`rank_${i + 1}`)]));
+    const suit = (s: string) => Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), art(i < 10 ? `suit_${s}` : `suit_${s}_${i + 1}`)]));
+    const faces: CardFaces = {
+      size: [206, 288], face: art('face'), back: art('back'), rank: ranks,
+      suit: { spades: suit('spades'), hearts: suit('hearts'), diamonds: suit('diamonds'), clubs: suit('clubs') },
+      rankColor: { spades: [0.08, 0.08, 0.1, 1], hearts: [0.949, 0.09, 0.475, 1], diamonds: [0.949, 0.09, 0.475, 1], clubs: [0.08, 0.08, 0.1, 1] },
+    };
+    const { container } = mount(game({ user: { hand: [card(1, 'hearts'), card(12, 'spades')] } }), undefined, SEAT, faces);
+    await settle();
+    const [ace, queen] = screen.getAllByRole('img');
+    expect(ace!.getAttribute('aria-label')).toBe('红桃 A');
+    expect([...ace!.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([art('face'), art('suit_hearts')]);
+    const glyph = ace!.lastElementChild as HTMLElement;
+    expect(glyph.style.getPropertyValue('--glyph')).toBe(`url("${art('rank_1')}")`);
+    expect(glyph.style.getPropertyValue('--ink')).toBe('rgb(242 23 121 / 1)');
+    expect([...queen!.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([art('face'), art('suit_spades_12')]);
+    expect((queen!.lastElementChild as HTMLElement).style.getPropertyValue('--ink')).toBe('rgb(20 20 26 / 1)');
+    expect(ace!.style.getPropertyValue('--w')).toBe('206');
+    expect([...container.querySelectorAll('[aria-hidden="true"] img')].map((i) => i.getAttribute('src'))).toEqual([art('back'), art('back')]);
+    expect(container.querySelector('svg')).toBeNull();
   });
 
   it('without a game offers 开始 and no hand', async () => {
