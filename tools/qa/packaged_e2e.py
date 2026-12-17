@@ -52,7 +52,9 @@ VOICE_BASE = INSTALLED_STATE.parent / 'voice-base'
 CHARACTERS = ('pelica', 'chen', 'arcane')
 FORBIDDEN_PORT = 48800
 ELECTRON_ARGUMENTS = ['--no-push-to-talk', '--no-attention']
-ROUTES = ('/home', '/overview', '/chat', '/memory', '/character', '/settings', '/tasks', '/onboarding', '/diag')
+ROUTES = ('/home', '/overview', '/chat', '/memory', '/character', '/features', '/settings', '/tasks', '/onboarding', '/diag')
+# Pages the shipped app opens only in 开发者模式 (devMode.ts, off by default there).
+DEV_ROUTES = ('/diag',)
 SIZES = ((800, 600), (1280, 800))
 LINES = {
     'pelica_1': '你好，用一句话介绍一下你自己。',
@@ -627,6 +629,7 @@ class Run:
                 try:
                     self.page.send('Emulation.setDeviceMetricsOverride', dict(width=width, height=height, deviceScaleFactor=1, mobile=False))
                     self.page.send('Page.bringToFront')
+                    if route in DEV_ROUTES: self.page.evaluate("localStorage.setItem('ef.devMode', '1')")
                     self.page.evaluate("location.hash = %s" % json.dumps('#' + route))
                     time.sleep(2.5)
                     hash_now = self.page.evaluate('location.hash')
@@ -659,6 +662,7 @@ class Run:
                       '; '.join(row.get('errors', []) + (['error page'] if row['error_page'] else [])
                                 + [c['kind'] + ': ' + str(c['text'])[:200] for c in row['console'] if c['kind'] == 'exception']) or None,
                       console_errors=len(row['console']))
+        self.page.evaluate("localStorage.removeItem('ef.devMode')")
         try: self.page.send('Emulation.clearDeviceMetricsOverride')
         except Failure: pass
         self.page.evaluate("location.hash = '#/home'")
