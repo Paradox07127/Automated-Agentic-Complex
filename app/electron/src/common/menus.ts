@@ -14,14 +14,24 @@ export interface MenuState {
   characterSwitching: boolean;
   /** Config failed to load: the tray menu keeps only the error, 打开主页, 诊断, a grey 重启后台和角色 and 退出. */
   configError: string | null;
+  /** 开发者模式 (`devModeOn`): the tray menu shows 诊断 and 对话轮次. */
+  devMode: boolean;
 }
 
 /** The menu state before anything is known. */
 export const MENU_STATE_DEFAULTS: MenuState = {
   recent: [], quiet: false,
   characters: [], currentCharacter: null, characterSwitching: false,
-  configError: null,
+  configError: null, devMode: false,
 };
+
+/** The pages' localStorage key for 开发者模式 (web/src/shell/devMode.ts). */
+export const DEV_MODE_KEY = 'ef.devMode';
+
+/** 开发者模式 from the pages' saved `ef.devMode`; unset, it follows the pages' build: off in the packaged app's, on in a repo launch's. */
+export function devModeOn(saved: unknown, packaged: boolean): boolean {
+  return saved === '1' || (saved !== '0' && !packaged);
+}
 
 /** The main window's hash routes the menus open. */
 export const MENU_ROUTES = {

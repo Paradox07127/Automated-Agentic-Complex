@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuState, processStatus, quietUntil } from '../src/common/menus.ts';
+import { devModeOn, iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuState, processStatus, quietUntil } from '../src/common/menus.ts';
 import { PLUGIN_IDS, type Plugins } from '../src/common/plugins.ts';
 import { appMenu, closeShortcut, pageShortcut } from '../src/main/menus/app.ts';
 import { makeOverlay } from '../src/main/platform/index.ts';
@@ -22,6 +22,7 @@ const SAMPLE: MenuState = {
     { id: 'a5', text: 'TTS 隧道断开', time: '14:03', unread: false }],
   characters: [{ id: 'aster', name: '示例甲' }, { id: 'birch', name: '示例乙' }],
   currentCharacter: 'aster',
+  devMode: true,
 };
 
 /** Every port, each recording its call; `without` leaves ports out. */
@@ -116,7 +117,6 @@ test('menus: each tray item calls its port; a missing port greys its item', asyn
     assert.equal(find(bare, label).enabled, false, label);
     assert.equal(find(bare, label).click, undefined, label);
   }
-  assert.ok(sub(bare, '免打扰').every((i) => i.type === 'separator' || i.enabled === false));
   assert.ok(sub(bare, '最近消息').every((i) => i.type === 'separator' || i.enabled === false));
   assert.equal(find(sub(bare, '切换角色'), '示例甲').enabled, false);
   assert.equal(find(sub(bare, '切换角色'), '打开角色页…').enabled, true);
@@ -124,24 +124,19 @@ test('menus: each tray item calls its port; a missing port greys its item', asyn
   await settle();
 });
 
-test('menus: 免打扰 sets quiet for its span, 结束免打扰 only while quiet; a failure is logged', async () => {
-  const h = ports();
-  const now = h.ports.now!();
-  const quiet = sub(trayMenu(SAMPLE, h.ports), '免打扰');
-  assert.equal(find(trayMenu(SAMPLE, h.ports), '免打扰').checked, false);
-  assert.equal(find(quiet, '结束免打扰').enabled, false);
-  for (const label of ['30 分钟', '1 小时', '到明早 7:00']) click(find(quiet, label));
-  const on = sub(trayMenu({ ...SAMPLE, quiet: true }, h.ports), '免打扰');
-  assert.equal(find(trayMenu({ ...SAMPLE, quiet: true }, h.ports), '免打扰').checked, true);
-  click(find(on, '结束免打扰'));
-  await settle();
-  assert.deepEqual(h.calls, [`setQuiet ${now / 1000 + 1800}`, `setQuiet ${now / 1000 + 3600}`,
-    `setQuiet ${quietUntil('untilMorning', now)}`, 'setQuiet null']);
-  const failing = ports();
-  failing.ports.setQuiet = async () => { throw new Error('agentd 不在'); };
-  click(find(sub(trayMenu(SAMPLE, failing.ports), '免打扰'), '1 小时'));
-  await settle();
-  assert.deepEqual(failing.calls, ['log "quiet span=hour failed: agentd 不在"']);
+test('menus: 诊断 and 对话轮次 only in 开发者模式, 诊断 kept on a config error; no 免打扰, the desktop status column has it', () => {
+  const off = { ...SAMPLE, devMode: false };
+  for (const s of [SAMPLE, off]) assert.ok(!deepTitles(trayMenu(s, ports().ports)).includes('免打扰'));
+  assert.deepEqual(titles(trayMenu(off, ports().ports)), ['打开主页', '对话', '最近消息', '重置角色位置', '重置桌面浮窗', '切换角色', '设置…',
+    '检查更新', '重启后台服务与角色', '退出 Agentic Complex']);
+  for (const label of ['诊断', '对话轮次']) assert.ok(titles(trayMenu(SAMPLE, ports().ports)).includes(label), label);
+  assert.deepEqual(titles(trayContextMenu('windows', off, ports().ports)), titles(trayMenu(off, ports().ports)));
+  assert.ok(titles(trayMenu({ ...off, configError: 'x' }, ports().ports)).includes('诊断'));
+});
+
+test('menus: 开发者模式 follows the pages\' saved ef.devMode; unset, off in the packaged app and on in a repo launch', () => {
+  assert.deepEqual([devModeOn('1', true), devModeOn('0', false), devModeOn(null, true), devModeOn(null, false)], [true, false, false, true]);
+  assert.equal(MENU_STATE_DEFAULTS.devMode, false);
 });
 
 test('menus: 到明早 7:00 is the next local 07:00 strictly after now', () => {

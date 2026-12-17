@@ -29,7 +29,7 @@ import {
   componentStoreDir, type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle,
 } from '../common/config.ts';
 import { FeedSource, SharedSource } from '../common/feed.ts';
-import { processStatus } from '../common/menus.ts';
+import { DEV_MODE_KEY, devModeOn, processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { readObject, readSaved } from './saved.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
@@ -184,6 +184,13 @@ const PYTHON_FLAGS = pythonFlags(CONTENTS !== null);
 const DEV_WEB = devWebServer(process.argv, CONTENTS !== null);
 /** The served root with DEV_WEB: only `art/` and `characters/` are read under it. */
 const WEB_SRC = resolve(import.meta.dirname, '../../../web');
+
+/** 开发者模式 as the pages saved it, read from any page of ours (they share one localStorage). */
+async function savedDevMode(): Promise<boolean> {
+  const page = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL().startsWith(`${ORIGIN}/`));
+  const saved: unknown = page ? await page.executeJavaScript(`localStorage.getItem(${JSON.stringify(DEV_MODE_KEY)})`).catch(() => null) : null;
+  return devModeOn(saved, CONTENTS !== null);
+}
 /** parent_watch.py: beside the packaged app's resources, else the repo's. */
 const WATCHER = CONTENTS === null ? resolve(import.meta.dirname, '../../Resources/parent_watch.py') : join(RESOURCES, 'parent_watch.py');
 const SUPPORT_BASE = dirname(DEFAULT_SUPPORT_DIR);
@@ -2127,8 +2134,8 @@ void app.whenReady().then(async () => {
   const click = (right: boolean, keys: { altKey?: boolean }, bounds: Rectangle) => {
     trayClick(trayClickOf(shellPlatform(), right, keys, bounds), {
       desktop, toPlacement: (b) => space.fromDip(b),
-      popUpMenu: () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(), menus.state(),
-        { ...menus.ports(), checkUpdates }))),
+      popUpMenu: () => void savedDevMode().then((devMode) => tray?.popUpContextMenu(Menu.buildFromTemplate(trayContextMenu(shellPlatform(),
+        { ...menus.state(), devMode }, { ...menus.ports(), checkUpdates })))),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line),
     });
   };

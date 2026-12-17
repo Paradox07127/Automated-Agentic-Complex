@@ -40,11 +40,6 @@
     "minimize": "Minimize"
   },
   "items": {
-    "quiet": "Do Not Disturb",
-    "halfHour": "30 Minutes",
-    "hour": "1 Hour",
-    "untilMorning": "Until 7:00 Tomorrow",
-    "endQuiet": "End Do Not Disturb",
     "characterPage": "Open Operator Page…"
   },
   "shell": {

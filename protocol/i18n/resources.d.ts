@@ -4550,11 +4550,6 @@ export interface Resources {
       "minimize": "最小化"
     },
     "items": {
-      "quiet": "免打扰",
-      "halfHour": "30 分钟",
-      "hour": "1 小时",
-      "untilMorning": "到明早 7:00",
-      "endQuiet": "结束免打扰",
       "characterPage": "打开角色页…"
     },
     "shell": {

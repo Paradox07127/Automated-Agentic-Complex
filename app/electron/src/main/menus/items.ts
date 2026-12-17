@@ -2,7 +2,7 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { i18n } from '../../common/i18n.ts';
 import { idsOfKeys } from '../../common/settings.ts';
-import { MENU_ROUTES, type MenuState, type QuietSpan, quietUntil } from '../../common/menus.ts';
+import { MENU_ROUTES, type MenuState } from '../../common/menus.ts';
 import { PushSource } from '../../common/push.ts';
 
 export type MenuItem = MenuItemConstructorOptions;
@@ -54,24 +54,6 @@ export function label(id: string, text: string): MenuItem {
 }
 
 export const page = (ports: MenuPorts, route: string) => () => ports.openMain(route);
-
-function setQuiet(ports: MenuPorts, span: QuietSpan | null): (() => void) | undefined {
-  const set = ports.setQuiet;
-  if (!set) return undefined;
-  return () => {
-    const until = span === null ? null : quietUntil(span, ports.now?.() ?? Date.now());
-    set(until).catch((e: unknown) => ports.log(`quiet span=${span ?? 'end'} failed: ${e instanceof Error ? e.message : String(e)}`));
-  };
-}
-
-/** 免打扰: checked while quiet, with its spans and 结束免打扰. */
-export function quietItem(s: MenuState, ports: MenuPorts): MenuItem {
-  return submenu('quiet', i18n.t('menus:items.quiet'), [
-    item('quiet.halfHour', i18n.t('menus:items.halfHour'), setQuiet(ports, 'halfHour')), item('quiet.hour', i18n.t('menus:items.hour'), setQuiet(ports, 'hour')),
-    item('quiet.untilMorning', i18n.t('menus:items.untilMorning'), setQuiet(ports, 'untilMorning')), SEPARATOR,
-    item('quiet.end', i18n.t('menus:items.endQuiet'), setQuiet(ports, null), { enabled: s.quiet }),
-  ], { checked: s.quiet });
-}
 
 /** The character list and 打开角色页…, under 切换角色. */
 export function characterEntries(s: MenuState, ports: MenuPorts): MenuItem[] {

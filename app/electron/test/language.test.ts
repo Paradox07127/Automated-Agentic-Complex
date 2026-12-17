@@ -61,9 +61,9 @@ test('the tray and app menus are worded in the language set when they are built'
   const words = () => [...deepTitles(trayMenu(state, ports)), ...deepTitles(appMenu(ports, plugins))];
   assert.ok(words().includes('切换角色'));
   await i18n.changeLanguage('en');
-  assert.ok(['Open Home', 'Switch Operator', 'Do Not Disturb', 'Daily Report', 'Quit Agentic Complex'].every((w) => words().includes(w)));
+  assert.ok(['Open Home', 'Switch Operator', 'Daily Report', 'Quit Agentic Complex'].every((w) => words().includes(w)));
   await i18n.changeLanguage('ja');
-  assert.ok(['ホームを開く', 'オペレーター切り替え', 'サイレント', '日報'].every((w) => words().includes(w)));
+  assert.ok(['ホームを開く', 'オペレーター切り替え', '日報'].every((w) => words().includes(w)));
   assert.equal(trayMenu({ ...state, configError: 'x' }, ports)[0]!.label, '設定エラー：x');
 });
 

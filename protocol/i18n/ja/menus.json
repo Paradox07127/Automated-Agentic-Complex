@@ -40,11 +40,6 @@
     "minimize": "しまう"
   },
   "items": {
-    "quiet": "サイレント",
-    "halfHour": "30分",
-    "hour": "1時間",
-    "untilMorning": "明朝7:00まで",
-    "endQuiet": "サイレントを終了",
     "characterPage": "オペレーターページを開く…"
   },
   "shell": {

@@ -172,11 +172,13 @@
   white-space: nowrap;
 }
 
-/* The three keys; the square's clear margin hangs past the left edge, so the first face starts on the cards' edge and the
-   last plate ends on their right one. */
+/* The keys, three to a row; the square's clear margin hangs past the left edge, so each row's first face starts on the
+   cards' edge and its last plate ends on their right one. */
 .keys {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  row-gap: var(--ef-sp-12);
   margin-left: calc(-1 * var(--ef-sp-2));
   padding: var(--ef-sp-2) 0 var(--ef-sp-8);
 }
