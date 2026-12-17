@@ -1,7 +1,7 @@
 """User-requested button steps. Transport retries never count towards a requested repetition."""
 import re
 
-from live.desktop import Refused, canonical, controls, named, window_title
+from live.desktop import Refused, canonical, controls, named, same_page_after_press, window_title
 from live.language import NAVIGATION, click_words
 
 _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
@@ -118,6 +118,19 @@ class ClickSteps:
             self.matched = True
         elif self.matched and expected:
             raise Refused("missing_steps")
+
+    def focus_returned_to_page(self, prior, before, after, now, action):
+        """Require consecutive native presses on two distinct buttons in the user's explicit order."""
+        if not 0 < self.completed < len(self.requested) or not prior or not before or \
+                prior["op"] != "click" or prior["sent"] is not True or prior["actor"] != "assistant":
+            return False
+        previous, following = self.requested[self.completed - 1:self.completed + 1]
+        if previous == following or canonical(action.title) != following or previous not in self.previous:
+            return False
+        pressed = self.previous[previous][0]
+        if any(a.params["action"] != "press" or a.review or not a.rect for a in (pressed, action)):
+            return False
+        return same_page_after_press(before, after, now, pressed, action)
 
     def applied(self, action, verified, advanced=False):
         label = canonical(action.title)

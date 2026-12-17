@@ -217,6 +217,60 @@ class DesktopStream(unittest.TestCase):
         self.assertNotIn("没有完成", str(self.events))
         self.assertNotIn("clock", str(self.provider.receipts))
 
+    def test_disabled_press_can_return_focus_to_the_same_page_between_named_steps(self):
+        self.actions = {"1": "准备", "2": "执行", "3": "确认"}
+        def sequence(method, args, **kw):
+            result = self.call(method, args, **kw)
+            n = len(self.dispatches)
+            result["elements"] += [dict(control("6", "AXWindow", 0), actions=[]),
+                                   dict(control("7", "AXWebArea", 10), actions=[])]
+            result["tree"] += "\n6 window Example\n7 web area Example"
+            for i, item in enumerate(result["elements"][:3]):
+                item["enabled"] = i == n
+            result["focused"] = self.dispatches[-1] if method == "desktop_act" else "7"
+            result.update(selection_start=0, selection_length=0)
+            if scenario in ("late_blur", "changed_field", "changed_caret"):
+                result["elements"].append(control("8", "AXTextField", 180))
+                result["tree"] += "\n8 text field Draft, Value: ALPHA"
+                if not n or n == 1 and method == "desktop_act":
+                    result.update(focused="8", selection_start=5, selection_length=0)
+            if scenario == "replaced_draft":
+                result["elements"].append(control("8", "AXTextField", 180))
+                result["tree"] += "\n8 text field Draft, Value: " + ("BETA" if n else "ALPHA")
+            if n == 1 and method == "desktop_observe":
+                if scenario == "editor":
+                    result.update(focused="8", selection_start=0, selection_length=2, selected_text="ok")
+                    result["elements"].append(control("8", "AXTextField", 180))
+                    result["tree"] += "\n8 text field Draft, Value: ok"
+                if scenario == "changed_field":
+                    result["tree"] = result["tree"].replace("ALPHA", "BETA")
+                if scenario == "changed_caret":
+                    result["selection_start"] = 2
+                if scenario == "user_input":
+                    result["user_inputs"] += 1
+            if scenario == "other_page" and n:
+                result["tree"] = result["tree"].replace("web area Example", "web area Other")
+            if scenario == "already_enabled" and n == 0:
+                result["elements"][1]["enabled"] = True
+            if n == 3:
+                result["tree"] = result["tree"].replace("未提交", "操作完成")
+            return result
+
+        self.client.call = sequence
+        for scenario in ("editor", "changed_field", "changed_caret", "user_input", "other_page",
+                         "already_enabled", "replaced_draft", "late_blur", "button_blur"):
+            with self.subTest(scenario=scenario):
+                valid = scenario in ("late_blur", "button_blur")
+                self.dispatches.clear()
+                self.events.clear()
+                self.request("点击准备，再点击执行，再点击确认。最后显示「操作完成」。")
+                for label in self.actions.values():
+                    self.emit("click", label)
+                self.emit("check", "操作完成")
+                reply = self.done()
+                self.assertEqual(self.dispatches, ["1", "2", "3"] if valid else ["1"])
+                self.assertEqual("操作完成" in reply, valid)
+
     def test_wizard_rebinds_next_after_real_progress_and_ignores_replayed_line(self):
         self.actions = {"3": "下一步"}
         def update(_):

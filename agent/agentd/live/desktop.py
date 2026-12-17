@@ -186,8 +186,12 @@ def controls(view):
 
 
 def named(view, title):
+    return _named(controls(view), title)
+
+
+def _named(items, title):
     name = canonical(title)
-    return [c for c in controls(view) if name and (c.role in _PRESS or c.pressable) and canonical(c.label) == name]
+    return [c for c in items if name and (c.role in _PRESS or c.pressable) and canonical(c.label) == name]
 
 
 def peak_target(view, frame, goal, bars):
@@ -372,7 +376,12 @@ _CLOCK = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d(?:[.,]\d{1,6})?(?: [AP]
 
 def same_review(before, after, action):
     """Keep full authority over controls and selection. A distant ticking clock is not a new canvas."""
-    if not same_edit(before, after) or before.get("truncated") or after.get("truncated"):
+    return same_edit(before, after) and _same_controls(before, after, action)
+
+
+def _same_controls(before, after, action):
+    """Compare the visible controls independently of the caller's focus checks."""
+    if before.get("truncated") or after.get("truncated"):
         return False
     old = {c.id: c for c in controls(before)}
     new = {c.id: c for c in controls(after)}
@@ -398,6 +407,44 @@ def same_review(before, after, action):
                     not _CLOCK.fullmatch(c.value):
                 return False
     return True
+
+
+def same_page_after_press(before, after, now, pressed, action):
+    """A button that disables itself can return focus to its page just after readback.
+    Check all three snapshots and the opposite change on the next named button."""
+    # The first read can still show the pre-press caret, or briefly the disabled button.
+    # Never accept a new editor, selection, user input or a change to the field's value.
+    if after.get("focused") == pressed.params["element_id"]:
+        if edit_changes(after, now) != ["focus"]:
+            return False
+    elif not edit_anchor(after)[3] or not same_edit(before, after) or now.get("selection_start") not in (None, 0):
+        return False
+    inputs = before.get("user_inputs")
+    title = window_title(before)
+    if inputs is None or not title or title != window_title(after):
+        return False
+    context = None
+    for view, initial in ((before, True), (after, False), (now, False)):
+        if view.get("truncated") or view.get("selected_text") or view.get("selection_length") or \
+                view.get("user_inputs") != inputs or view["target"] != before["target"]:
+            return False
+        items = list(controls(view))
+        pages = [c for c in items if c.role == "AXWebArea"]
+        if len(pages) != 1 or pages[0].pressable or pages[0].id != now.get("focused"):
+            return False
+        current = pages[0], [c for c in items if c.role in _FIELDS]
+        if context and current != context:
+            return False
+        context = current
+        for step, enabled in ((pressed, initial), (action, not initial)):
+            candidates = _named(items, step.title)
+            if len(candidates) != 1:
+                return False
+            button = candidates[0]
+            if button.role != "AXButton" or button.id != step.params["element_id"] or \
+                    button.rect != step.rect or button.enabled != enabled:
+                return False
+    return _same_controls(after, now, action)
 
 
 def same_document_after_edit(before, now):

@@ -481,6 +481,9 @@ class Turn:
                 if not same_edit(old, latest):
                     rebound = bool(save_key(command) and self.effects and self.effects.edited and
                                    same_document_after_edit(old, latest))
+                    if not rebound and op == "click" and len(command.args) == 1 and len(self.receipts) > 1:
+                        rebound = self.clicks.focus_returned_to_page(self.receipts[-2], self._before_dispatch,
+                                                                    old, latest, action)
                     self.journal.step("preflight", "ok" if rebound else "blocked",
                                       changed=edit_changes(old, latest), rebound=rebound)
                     if not rebound:
