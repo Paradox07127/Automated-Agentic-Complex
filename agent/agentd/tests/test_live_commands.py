@@ -46,6 +46,17 @@ class StreamParsing(unittest.TestCase):
             with self.assertRaises(Refused):
                 resolve(command, frame, bad, "在 Draft reference 填入 ALPHA-42")
 
+    def test_a_field_value_is_bound_only_for_the_first_line_of_an_explicit_form(self):
+        def first(line, **options):
+            return next(Lines(14, 2, 900, 400, **options).feed(line, final=True))
+        self.assertEqual(first('["fill"]', field_value="A-4").args, ("A-4",))
+        for invalid in ('["fill","Item: A-4"]', '["fill","B"]', '["fill",22,40,"A-4"]', '["fill"]["click","Submit"]'):
+            self.assertEqual(first(invalid, field_value="A-4").op, "invalid")
+        self.assertEqual(first('["fill"]').op, "invalid")
+        self.assertEqual(first('["fill"]', field_value="A-4", read_only=True).op, "invalid")
+        commands = list(Lines(14, 2, 900, 400, field_value="A-4").feed('["fill"]\n["fill"]\n'))
+        self.assertEqual([c.op for c in commands], ["fill", "invalid"])
+
     def test_never_dispatch_a_prefix_incomplete_or_unsupported_line(self):
         stream = Lines(41, 3, 900, 400)
         self.assertEqual(list(stream.feed('["insert","a\\n中')), [])
@@ -311,6 +322,40 @@ class DesktopStream(unittest.TestCase):
         self.request("请点击「下一步」两次", request_id="wizard")
         self.assertEqual((self.dispatches, self.state), (["3", "3"], "第3步"))
         self.assertEqual([r["verified"] for r in self.provider.receipts], [True, True])
+
+    def test_a_named_form_cannot_skip_the_field_or_delegate_a_different_value(self):
+        for goal, op, value in (
+                ("在代号填入「BLUE」，点击审核，最后显示「完成」。", "click", "审核"),
+                ('Fill Item with "BLUE", then click Review. Check the page shows "Ready".', "fill", "RED")):
+            self.events.clear()
+            self.request(goal)
+            self.emit(op, value)
+            self.done()
+            self.assertFalse(self.dispatches)
+            self.assertFalse(any(n == "live.notice" and d.get("code") == "review" for n, d in self.events))
+
+    def test_form_does_not_turn_a_wait_into_another_view_or_a_named_save_into_a_shortcut(self):
+        def read(method, params, **kw):
+            if method == "desktop_act":
+                self.dispatches.append(params["action"])
+            value = "BLUE" if self.dispatches else ""
+            state = "Ready" if "press" in self.dispatches else "Draft"
+            return dict(mode="full", target=TARGET, snapshot_id="t", elements=[
+                control("1", "AXTextField", 10), control("2", "AXButton", 50), control("3", "AXStaticText", 90)],
+                tree=f"1 text field Item, Value: {value}\n2 button Save\n3 static text, Value: {state}",
+                action_id="done" if value else None, user_inputs=0)
+        self.client.call = read
+        for valid in (False, True):
+            self.dispatches.clear()
+            self.events.clear()
+            self.request('Fill Item with "BLUE", then click Save. Check the page shows "Ready".')
+            self.emit("fill", "BLUE")
+            if not valid:
+                self.emit("wait")
+            self.emit("click", "Save")
+            result = self.done()
+            self.assertEqual(self.dispatches, ["set_value", "press"] if valid else ["set_value"])
+            self.assertEqual("Ready" in result, valid)
 
     def test_a_chart_pointer_is_not_redirected_to_the_button_named_in_a_later_step(self):
         self.actions = {"3": "Next"}

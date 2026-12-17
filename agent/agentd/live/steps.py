@@ -1,7 +1,8 @@
 """User-requested button steps. Transport retries never count towards a requested repetition."""
 import re
 
-from live.desktop import Refused, canonical, controls, named, same_page_after_press, window_title
+from live.desktop import (Refused, canonical, controls, explicit_result, named, named_field, quoted_values,
+                          same_page_after_press, window_title)
 from live.language import NAVIGATION, click_words
 
 _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
@@ -54,6 +55,33 @@ def pointing_route(goal):
     return steps if steps and all(label in NAVIGATION for label in steps) else ()
 
 
+def form_route(goal):
+    """A finite form needs one quoted value, only named presses and a user-specified end state.
+    Never truncate open-ended instructions, mixed edits, or a point before a press."""
+    if not goal or not explicit_result(goal):
+        return ()
+    values = quoted_values(goal)
+    if len(values) != 1:
+        return ()
+    clauses = [phrase.strip() for phrase in _CLAUSE.split(click_words(goal)) if phrase.strip()]
+    if len(clauses) < 3 or not re.fullmatch(
+            r"(?:(?:请|帮我|请帮我)?(?:在|向|往)[^…]{1,80}(?:输入|填入|填写|写入)|"
+            r"(?:please )?fill\b[^…]{1,80}\bwith|[^…]{1,80}に入力)\s*…", clauses[0], re.I):
+        return ()
+    if not re.fullmatch(r"(?:(?:最后|直到|确认)?(?:显示|看到|出现)|(?:check (?:the )?(?:page )?)?shows?|表示)\s*…", clauses[-1], re.I):
+        return ()
+    if not all(_CLICK.fullmatch(s) or _JA.fullmatch(s) for s in clauses[1:-1]):
+        return ()
+    try:
+        field = named_field(goal)
+    except Refused:
+        return ()
+    names = tuple(_steps(goal))
+    if not field or len(names) < len(clauses) - 2:
+        return ()
+    return (("fill", values[0]), *(("click", name) for name in names))
+
+
 def _page(view):
     """An ordinal in an explicit page/step marker. A changed clock or generic tree diff is not progress."""
     if view.get("truncated"):
@@ -89,6 +117,7 @@ class ClickSteps:
     def __init__(self, goal):
         self.requested = tuple(_steps(goal))
         self.point_first = pointing_route(goal)
+        self.form = form_route(goal)
         self.completed = 0
         self.previous = {}
         self.matched = False

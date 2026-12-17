@@ -1148,6 +1148,29 @@ class Turn:
         self.clicks = ClickSteps(self.goal)
         self._measure_bars()
 
+    def _fill_form(self):
+        """Only the user's literal and ordered button names. No generated wait may reopen
+        the private request with a screenshot, and a Save button needs no extra shortcut."""
+        for index, (op, value) in enumerate(self.clicks.form):
+            event = self.queue.get(timeout=40)
+            if not self.current() or event is None:
+                return
+            if not isinstance(event, Command) or event.failure:
+                raise Refused("missing_steps")
+            if not index and event.op == "say":
+                self._handle(event)
+                return
+            if event.op != op or len(event.args) != 1:
+                raise Refused("missing_steps")
+            if "[已遮蔽:" in value:
+                raise Refused("blocked")
+            if (canonical(event.args[0]) if op == "click" else event.args[0]) != value:
+                raise Refused("missing_steps")
+            self._handle(event)
+            if self.corrected:
+                return
+        self._check(explicit_result(self.goal))
+
     def _commands(self):
         if self.context == "lookup":
             return lookup.run(self)
@@ -1182,6 +1205,8 @@ class Turn:
             self._settings()
             if self.mode == "act":
                 return
+        if self.clicks and self.clicks.form:
+            return self._fill_form()
         while self.current():
             event = self.queue.get(timeout=40)
             if not self.current() or event is None:

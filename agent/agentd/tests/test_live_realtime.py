@@ -601,6 +601,46 @@ class LiveWireTest(unittest.TestCase):
         self.begin()
         self.assertEqual(self.live.state()["usage"]["requests"], 0)
 
+    @patch.dict(plugins.resolved, computer_use=True)
+    def test_named_form_keeps_pixels_local_and_accounts_for_a_repeated_suffix_before_the_readback(self):
+        from live.desktop import Refused
+        steps = []
+        self.live.trace = lambda kind, tid, status, attrs: steps.append(attrs)
+        self.begin()
+        self.live.frame(1, "anBlZw==", 640, 360, 17, dict(x=0, y=20, width=1280, height=720), 1., .5, pid=44)
+        release = threading.Event()
+
+        def acquiring(lease):
+            release.wait(4)
+            raise Refused("target_changed")
+
+        with patch("live.turn.Desktop.acquire", acquiring), patch("live.turn.Desktop.perform") as action:
+            try:
+                self.request("text", "act", text="在代号填入「BLUE」，点击审核，最后显示「完成」。")
+                req = self.receive("response.create")["response"]
+                self.assertEqual(self.images(req), [])
+                user = req["input"][-1]["content"][0]["text"]
+                self.assertIn("审核", user)
+                self.assertNotIn("BLUE", user)
+                self.assertNotIn("完成", user)
+                self.reply("response.created", response={"id": "form", "metadata": req["metadata"]})
+                self.reply("response.output_text.delta", response_id="form",
+                           delta='["fill"]\n["click","审核"]\n["check","完成"]["fill","BLUE"]\n')
+                self.assertEqual(self.receive("response.cancel")["response_id"], "form")
+                self.reply("response.done", response={"id": "form", "status": "cancelled",
+                                                       "usage": {"input_tokens": 124, "output_tokens": 22}})
+                self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["responses"] == 1))
+            finally:
+                release.set()
+            self.assertTrue(support.wait_for(lambda: any(s["stage"] == "end" for s in steps)))
+            action.assert_not_called()
+        self.assertEqual([s["op"] for s in steps if s["stage"] == "command"], ["fill", "click"])
+        end = next(s for s in steps if s["stage"] == "end")
+        self.assertEqual(end["reason"], "target_changed")
+        self.assertEqual(end["counts"]["input_tokens"], 124)
+        self.assertEqual(end["counts"]["pending_usage"], 0)
+        self.assertNotIn("capture_to_upload", end["timings_ms"])
+
     def test_static_voice_commit_only_references_the_current_picture(self):
         self.begin()
         self.frame(1)

@@ -122,12 +122,17 @@ def canonical(s):
     return "".join(unicodedata.normalize("NFKC", s).casefold().split())
 
 
-def literal(text, goal):
-    """Compare a dictated literal with independently transcribed spelling. Disagreement needs review."""
+def quoted_values(goal):
     quoted = re.findall(r"(?:改成|改为|替换(?:为|成)|输入|填入|填写|写入|插入|置換|入力|(?:\b(?:type|enter|write|insert|with)))\s*"
                         r"(?:「([^」]+)」|“([^”]+)”|\"([^\"]+)\")", goal, re.I)
+    return tuple(part for captures in quoted for part in captures if part)
+
+
+def literal(text, goal):
+    """Compare a dictated literal with independently transcribed spelling. Disagreement needs review."""
+    quoted = quoted_values(goal)
     if quoted:
-        return text in {part for captures in quoted for part in captures if part}
+        return text in quoted
     if text and text in goal and not re.fullmatch("[a-zA-Z0-9-]+", text):
         return True
     if re.search(r"大写|大文字|\buppercase\b", goal, re.I) and text.upper() != text:
@@ -476,7 +481,7 @@ def projected_editor(view, text):
         any(c in text for c in "\n\r\t{}[]()\"'" + chr(96))
 
 
-def _named_field(goal):
+def named_field(goal):
     """Only the name in an explicit field instruction. Neither replacement text nor screen content can select a field."""
     matches = re.findall(
         r"(?:在|向|往)\s*([^，。；,;\n…]{1,80}?)\s*(?:输入框中?|栏中?|字段中?)?\s*(?:输入|填入|填写|写入)|"
@@ -517,7 +522,7 @@ def resolve(command, frame, view, goal):
     point = _local(frame, *args[:2]) if len(args) > 1 else None
     if op == "fill":
         fields = [c for c in controls(view) if c.role in _FIELDS and c.rect]
-        name = _named_field(goal)
+        name = named_field(goal)
         if name:
             fields = [field for field in fields if canonical(field.label) == name]
             if len(fields) == 1 and point and not contains(fields[0].rect, *point):

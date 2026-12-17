@@ -233,11 +233,12 @@ _DECODER = json.JSONDecoder(object_pairs_hook=_members, parse_constant=_nonfinit
 class Lines:
     """Each response has its own parser and immutable source. A broken line poisons the rest of this response."""
 
-    def __init__(self, seq, revision, width, height, normalized=False, *, read_only=False):
+    def __init__(self, seq, revision, width, height, normalized=False, *, read_only=False, field_value=None):
         self.seq, self.revision = seq, revision
         self.size = width, height
         self.normalized = normalized
         self.read_only = read_only
+        self.field_value = field_value
         self.pending = ""
         self.count = 0
         self.failed = False
@@ -309,6 +310,12 @@ class Lines:
                             raise ValueError
                         commands.extend(Command(op, (chunk,), self.seq, self.revision, line=self.line) for chunk in chunks)
                         continue
+                    if op == "fill" and self.field_value is not None:
+                        # The literal was withheld from this model. Only accept a request to use
+                        # the bound value. A model-supplied alternative is never a replacement.
+                        if args or self.count != 1 or self.read_only:
+                            raise ValueError
+                        args = [self.field_value]
                     if not _valid(op, args, (1000, 1000) if self.normalized else self.size):
                         if self.read_only and op == "point" and not first and not commands and not prefixed and \
                                 3 <= len(args) <= 5 and all(_number(v) for v in args[:-1]) and _text(args[-1]):
