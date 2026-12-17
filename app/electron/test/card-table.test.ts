@@ -1,0 +1,244 @@
+// agentd's `/feed` `room` events relayed to a fake renderer as C3 `room` (src/main/commands/table.ts), each answered with one
+// receipt, and the cards overlay up while she sits at the table, told her seat in its page.
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import type { BrowserWindow } from 'electron';
+import { PageSession } from '../src/common/page.ts';
+import type { Rect, ScreenInfo } from '../src/common/placement.ts';
+import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
+import { CardTable, feedRoom, ROOM_SEAT } from '../src/main/commands/table.ts';
+import { HostLink } from '../src/main/renderer/link.ts';
+import { bundledRoom, ROOMS_DIR_ENV } from '../src/main/renderer/studio.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
+import { sleep, until } from './wait.ts';
+
+const RID = '0123456789abcdef', RID2 = 'fedcba9876543210';
+const event = (data: unknown) => ({ event: 'room', id: '1', data: JSON.stringify(data) });
+const OPEN = { seq: 3, request_id: RID, open: 'cardtable', station: 'cards', stage: 'band' };
+const CLOSE = { seq: 5, request_id: RID2, close: true };
+
+test('a feed `room` event decodes as an open or a close; anything malformed is not one', () => {
+  assert.deepEqual(feedRoom(event(OPEN)), { seq: 3, requestId: RID, open: 'cardtable', station: 'cards', stage: 'band' });
+  assert.deepEqual(feedRoom(event(CLOSE)), { seq: 5, requestId: RID2, close: true });
+  for (const data of [{ ...OPEN, request_id: 'r' }, { ...OPEN, seq: 1.5 }, { ...OPEN, open: '' }, { ...OPEN, station: 3 },
+    { ...OPEN, stage: 'full' }, { ...OPEN, extra: 1 }, { seq: 3, request_id: RID, open: 'cardtable', station: 'cards' },
+    { ...CLOSE, close: false }, { ...CLOSE, open: 'cardtable' }, { seq: 5, request_id: RID2 }]) {
+    assert.equal(feedRoom(event(data)), null, JSON.stringify(data));
+  }
+  assert.equal(feedRoom({ event: 'station', data: JSON.stringify(OPEN) }), null);
+  assert.equal(feedRoom({ event: 'room', data: '{' }), null);
+});
+
+test('a bundled room is the packaged app\'s Resources/rooms/<id>, a dev run\'s under AAC_ROOMS_DIR; none without room.json', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rooms-'));
+  try {
+    for (const root of [join(dir, 'Resources', 'rooms'), join(dir, 'dev')]) {
+      mkdirSync(join(root, 'cardtable'), { recursive: true });
+      writeFileSync(join(root, 'cardtable', 'room.json'), '{}');
+    }
+    mkdirSync(join(dir, 'dev', 'empty'));
+    assert.equal(bundledRoom('cardtable', join(dir, 'Resources'), {}), join(dir, 'Resources', 'rooms', 'cardtable'));
+    // A packaged app reads no dev path.
+    assert.equal(bundledRoom('cardtable', join(dir, 'none'), { [ROOMS_DIR_ENV]: join(dir, 'dev') }), null);
+    assert.equal(bundledRoom('cardtable', null, { [ROOMS_DIR_ENV]: join(dir, 'dev') }), join(dir, 'dev', 'cardtable'));
+    assert.equal(bundledRoom('cardtable', null, {}), null);
+    assert.equal(bundledRoom('empty', null, { [ROOMS_DIR_ENV]: join(dir, 'dev') }), null);
+    assert.equal(bundledRoom('../dev/cardtable', null, { [ROOMS_DIR_ENV]: join(dir, 'dev') }), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+type Handler = (...args: never[]) => void;
+
+function fakeWindow(calls: string[]) {
+  let bounds = { x: 0, y: 0, width: 0, height: 0 };
+  const win = {
+    webContents: { id: 61, isDestroyed: () => false, send: () => {}, on: () => {} },
+    on: (_name: string, _fn: Handler) => {},
+    isDestroyed: () => false,
+    loadURL: async () => {},
+    showInactive: () => calls.push('showInactive'),
+    focus: () => {},
+    setFocusable: () => {},
+    setIgnoreMouseEvents: () => {},
+    getBounds: () => bounds,
+    setBounds: (b: typeof bounds) => {
+      bounds = b;
+      calls.push(`bounds ${b.x},${b.y} ${b.width}x${b.height}`);
+    },
+    destroy: () => calls.push('destroy'),
+  };
+  return win as unknown as BrowserWindow;
+}
+
+/** Her window at (200, 100) 800x250 in C3 (macOS points, y up), drawn at 2 device pixels per point. */
+const FRAME = { x: 200, y: 100, w: 800, h: 250 };
+const SEAT = { head: { x: 400, y: 40, width: 60, height: 70 }, hand: { x: 300, y: 180, width: 200, height: 40 } };
+/** SEAT in the page of an overlay over the visible frame (0, 0) 1440x875 at 2 placement units per CSS px. */
+const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x: 250, y: 352.5, width: 100, height: 20 } };
+
+/** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd. */
+async function withTable(capabilities: string[], body: (t: {
+  a: FakeAvatar; rooms: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
+  pushed: unknown[]; subscribe(): void; setVisible(v: Rect): void; setGame(g: unknown): void;
+}) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'tbl-')), rooms = join(dir, 'rooms'), log: string[] = [];
+  mkdirSync(join(rooms, 'cardtable'), { recursive: true });
+  writeFileSync(join(rooms, 'cardtable', 'room.json'), '{}');
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
+    log: (l) => log.push(l), offers: ['room_switch'] });
+  let main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
+  let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
+  const calls: string[] = [], pushed: unknown[] = [], posted: [string, unknown][] = [];
+  const overlay = new CardsOverlayWindow({
+    url: 'agentic-complex-ui://app/stack.html#/cards', makeWindow: () => fakeWindow(calls),
+    // Main screen 900 high, y down, 2 placement units per DIP.
+    toDip: (r) => ({ x: r.x / 2, y: (900 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
+    fromC3: (b) => b, cursor: () => ({ x: -1, y: -1 }),
+    register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
+    screens: () => [main], figure: () => null,
+  });
+  let game: unknown = { phase: 'player_turn' };
+  const table = new CardTable({ link, overlay: () => overlay, room: (id) => bundledRoom(id, null, { [ROOMS_DIR_ENV]: rooms }),
+    fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
+    get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l) });
+  await link.start();
+  link.rendererStarted();
+  const a = new FakeAvatar(link);
+  try {
+    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', ...capabilities] });
+    a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
+    assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
+    const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
+    await body({ a, rooms, table, overlay, posted, log, calls, pushed,
+      subscribe: () => { ops.get('cards.onSeat')!([1], page); },
+      setVisible: (v) => { main = { ...main, visibleFrame: v }; },
+      setGame: (g) => { game = g; } });
+  } finally {
+    overlay.stop();
+    a.close();
+    link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Acks the renderer's last `room` with `extra` once it has one more than `seen`. */
+async function ackRoom(a: FakeAvatar, seen: number, extra: Record<string, unknown> = {}) {
+  assert.ok(await until(2, () => a.got.filter((m) => m.type === 'room').length > seen), a.types().join(','));
+  const m = a.last('room')!;
+  a.send({ type: 'ack', req: m.req, ok: true, ...extra });
+  return m;
+}
+
+test('start: C3 room open with the package dir, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
+  await withTable(['room_switch'], async ({ a, rooms, table, overlay, posted, calls, pushed, subscribe }) => {
+    table.feed(event(OPEN));
+    const open = await ackRoom(a, 0, SEAT);
+    assert.equal(posted.length, 0, 'no receipt before the ack');
+    const { req: _req, ...line } = open;
+    assert.deepEqual(line, { v: 1, type: 'room', open: join(rooms, 'cardtable'), station: 'cards', stage: 'band' });
+    assert.ok(await until(2, () => posted.length === 1));
+    assert.deepEqual(posted, [['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: true }]]);
+    assert.equal(overlay.open, true);
+    assert.ok(calls.includes('bounds 0,12.5 720x437.5'), calls.join(' | '));
+    subscribe();
+    assert.deepEqual(pushed, [SEAT_PAGE]);
+
+    // The renderer's camera moved: her seat again.
+    a.send({ type: ROOM_SEAT, head: { ...SEAT.head, x: 420 }, hand: SEAT.hand });
+    assert.ok(await until(2, () => pushed.length === 2));
+    assert.deepEqual(pushed[1], { ...SEAT_PAGE, head: { ...SEAT_PAGE.head, x: 310 } });
+
+    table.feed(event(CLOSE));
+    const close = await ackRoom(a, 1);
+    assert.deepEqual({ ...close, req: 0 }, { v: 1, type: 'room', close: true, req: 0 });
+    assert.ok(await until(2, () => posted.length === 2));
+    assert.deepEqual(posted[1], ['/play/blackjack/receipts', { request_id: RID2, seq: 5, ok: true }]);
+    assert.equal(overlay.open, false);
+    assert.equal(calls.at(-1), 'destroy');
+  });
+});
+
+test('a renderer without room_switch gets nothing; agentd hears unsupported and no overlay opens', async () => {
+  await withTable([], async ({ a, table, overlay, posted }) => {
+    table.feed(event(OPEN));
+    assert.ok(await until(2, () => posted.length === 1));
+    assert.deepEqual(posted, [['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: false, reason: 'unsupported' }]]);
+    await sleep(50);
+    assert.ok(!a.types().includes('room'));
+    assert.equal(overlay.open, false);
+  });
+});
+
+test('a room the app does not ship is refused as unknown_room; a refused open leaves the overlay down', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted }) => {
+    table.feed(event({ ...OPEN, open: 'nowhere' }));
+    assert.ok(await until(2, () => posted.length === 1));
+    assert.deepEqual(posted[0], ['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: false, reason: 'unknown_room' }]);
+    table.feed(event(OPEN));
+    assert.ok(await until(2, () => a.types().includes('room')));
+    a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
+    assert.ok(await until(2, () => posted.length === 2));
+    assert.deepEqual(posted[1], ['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: false, reason: 'busy' }]);
+    assert.equal(overlay.open, false);
+  });
+});
+
+test('a display change while open covers the display again and pushes her seat in the new page', async () => {
+  await withTable(['room_switch'], async ({ a, table, calls, pushed, subscribe, setVisible }) => {
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => pushed.length === 0 && calls.includes('showInactive')));
+    subscribe();
+    // The Dock moved to the left: the visible frame starts 100 units in.
+    setVisible({ x: 100, y: 0, w: 1340, h: 875 });
+    table.screensChanged();
+    assert.equal(calls.at(-1), 'bounds 50,12.5 670x437.5');
+    assert.deepEqual(pushed, [SEAT_PAGE, { head: { ...SEAT_PAGE.head, x: 250 }, hand: { ...SEAT_PAGE.hand, x: 200 } }]);
+    // Her window moved: the seat follows it.
+    a.send({ type: 'window_frame', frame: { ...FRAME, x: 300 }, window_number: 7, scale: 2 });
+    assert.ok(await until(2, () => pushed.length === 3));
+    assert.deepEqual(pushed[2], { head: { ...SEAT_PAGE.head, x: 300 }, hand: { ...SEAT_PAGE.hand, x: 250 } });
+  });
+});
+
+test('agentd back without a game at the open table: C3 room close and the overlay down; with the game still on, nothing', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted, setGame }) => {
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    await table.reload();
+    assert.equal(overlay.open, true);
+    assert.equal(a.got.filter((m) => m.type === 'room').length, 1);
+    setGame(null);
+    await table.reload();
+    assert.equal(overlay.open, false);
+    assert.ok(await until(2, () => a.got.filter((m) => m.type === 'room').length === 2));
+    assert.equal(a.last('room')!.close, true);
+    // That close answers no event of agentd's.
+    await sleep(50);
+    assert.equal(posted.length, 1);
+  });
+});
+
+test('hiding her or losing the renderer takes the overlay down; the next open shows no old seat', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, pushed, subscribe }) => {
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    table.hidden();
+    assert.equal(overlay.open, false);
+
+    table.feed(event({ ...OPEN, seq: 7 }));
+    await ackRoom(a, 1);
+    assert.ok(await until(2, () => overlay.open));
+    subscribe();
+    assert.deepEqual(pushed, [], 'the last table\'s seat is not replayed');
+    a.close();
+    assert.ok(await until(2, () => !overlay.open));
+  });
+});

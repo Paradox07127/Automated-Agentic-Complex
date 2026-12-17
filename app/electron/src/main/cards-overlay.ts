@@ -4,8 +4,9 @@
 // leaves the window up. `seat()` tells the page where she sits. Frames are in the placement space (y up) unless named page.
 import type { Handler } from '../common/bridge.ts';
 import type { Box } from '../common/c3.ts';
+import { placementToCss } from '../common/desktop-layout.ts';
 import type { PageSession } from '../common/page.ts';
-import { type ScreenInfo, screenUnderFoot } from '../common/placement.ts';
+import { type Rect, type ScreenInfo, screenUnderFoot } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions, type Region } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
@@ -29,8 +30,8 @@ export interface CardsOverlayOptions extends Omit<OverlayOptions, 'presses'> {
 }
 
 export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> {
-  /** `cards.onSeat`: the last seat replayed to a new page. */
-  readonly seats = new PushSource('seat');
+  /** `cards.onSeat`: the last seat replayed to a new page; each close drops it. */
+  private seats = new PushSource('seat');
   private shown = false;
 
   get open(): boolean { return this.shown; }
@@ -43,13 +44,33 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
   /** Shows the table over the display under her foot; already open, it stays where it is. */
   start(): void {
     if (this.shown) return;
-    const screens = this.o.screens(), figure = this.o.figure();
-    const screen = figure ? screenUnderFoot(this.o.fromC3(figure), screens) : screens[0];
+    const screen = this.screen();
     if (!screen) return;
     const win = this.window();
     this.shown = true;
     this.visible = screen.visibleFrame;
     this.show(win, screen.visibleFrame);
+  }
+
+  /** While open, covers the visible frame of the display under her foot as the displays are now. */
+  place(): void {
+    const screen = this.shown ? this.screen() : undefined;
+    if (!screen || !this.win) return;
+    this.visible = screen.visibleFrame;
+    this.win.setBounds(this.o.toDip(screen.visibleFrame));
+  }
+
+  /** A placement space rect in the page (CSS px, top-left origin); null while closed. */
+  toPage(r: Rect): Region | null {
+    const v = this.visible;
+    if (!v) return null;
+    const c = placementToCss({ x: r.x - v.x, y: v.y + v.h - (r.y + r.h), w: r.w, h: r.h }, this.scale(v));
+    return { x: c.x, y: c.y, width: c.w, height: c.h };
+  }
+
+  private screen(): ScreenInfo | undefined {
+    const screens = this.o.screens(), figure = this.o.figure();
+    return figure ? screenUnderFoot(this.o.fromC3(figure), screens) : screens[0];
   }
 
   /** Takes the window down; the game stays in agentd. */
@@ -73,6 +94,7 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
   protected end(): void {
     this.shown = false;
     this.visible = null;
+    this.seats = new PushSource('seat');
     this.release();
   }
 }

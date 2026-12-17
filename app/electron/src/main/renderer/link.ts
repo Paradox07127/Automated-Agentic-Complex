@@ -99,9 +99,10 @@ class ModRefusal extends ActionFailure {
   }
 }
 
-/** Timing in seconds. Retry a busy user play every `playRetry` for up to `playBusy`. */
+/** Timing in seconds. Retry a busy user play every `playRetry` for up to `playBusy`. `room`: a `room` acks after its fades,
+ *  the load and the first frame, a close after her leave chain. */
 export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink: 20, reconnect: 0.5, floodLines: 2000, character: 20,
-  appearance: 10, capture: 10, cameraLive: 1 / 30, playBusy: 10, playRetry: 0.25 } as const;
+  appearance: 10, capture: 10, cameraLive: 1 / 30, playBusy: 10, playRetry: 0.25, room: 15 } as const;
 
 /** HostLink's onLeftClick, onDoubleClick and onRightClick: `at` in global points. */
 export type ClickEvent = { kind: 'left'; at: { x: number; y: number }; region: string | null } | { kind: 'double' }
@@ -126,7 +127,8 @@ export interface MotionOverrides { chains: Record<string, boolean>; pools: Recor
   blend_in: Record<string, number> }
 /** The capabilities this shell lists only when its caller says it sends their messages. */
 export type OfferedCapability = 'pass_through' | 'render_live' | 'camera_free' | 'camera_track' | 'capture'
-  | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport' | 'live_pose' | 'stations';
+  | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport' | 'live_pose' | 'stations'
+  | 'room_switch';
 export interface LivePosePayload {
   active: boolean;
   hips_node?: number;
@@ -294,7 +296,8 @@ export class HostLink {
   private listeners = new Set<(e: LinkEvent) => void>();
   private _listening = false;
   private _startFailure: Failure | null = null;
-  private readonly acks = new Map<number, { type: string; timer: ReturnType<typeof setTimeout>; done?: (r: CommandResult) => void }>();
+  private readonly acks = new Map<number, { type: string; timer: ReturnType<typeof setTimeout>;
+    done?: (r: CommandResult, ack: C3Message | null) => void }>();
   /** Open until the reply that follows their `ack`. */
   private readonly captures = new Map<number, { acked: boolean; resolve(r: { file: string; width: number; height: number }): void;
     reject(e: Error): void }>();
@@ -381,7 +384,7 @@ export class HostLink {
       'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'live_pose', 'photo', 'camera_bust', 'camera_lens',
       'surfaces', 'opacity',
       'layering', 'window_play',
-      'right_drag', 'moving', 'stations'];
+      'right_drag', 'moving', 'stations', 'room_switch'];
     return [...COMPANION_CAPABILITIES, ...(o.onTrace ? ['trace'] : []), ...(o.onBehaviorReceipt ? ['behavior_receipt'] : []),
       ...(o.cursor ? ['pointer'] : []), ...(o.onMotionRequest ? ['motion_requests'] : []),
       ...later.filter((x) => given[x] !== undefined || offers.includes(x))];
@@ -1056,7 +1059,7 @@ export class HostLink {
       this.acks.clear();
       for (const a of acks) clearTimeout(a.timer);
       // stop() closes on quit, where a failure would make the caller restart her.
-      if (reason !== 'stop') for (const a of acks) a.done?.({ ok: false, reason: 'disconnected' });
+      if (reason !== 'stop') for (const a of acks) a.done?.({ ok: false, reason: 'disconnected' }, null);
       for (const w of this.captures.values()) w.reject(new ActionFailure('failed', 'disconnected'));
       this.captures.clear();
       for (const w of this.overrideRequests.values()) w.reject(disconnected());
@@ -1133,14 +1136,14 @@ export class HostLink {
     }
   }
 
-  /** A missing ack after 2 s is logged and `done` gets `timeout`. `done` gets the `ack`, or `disconnected` when
-   *  the link drops. */
-  private command(c: Connection, m: C3Message, done?: (r: CommandResult) => void): boolean {
+  /** A missing ack after `wait` s is logged and `done` gets `timeout`. `done` gets the `ack` and its message, or
+   *  `disconnected` when the link drops. */
+  private command(c: Connection, m: C3Message, done?: (r: CommandResult, ack: C3Message | null) => void, wait: number = LINK_TIMING.ack): boolean {
     const req = c.nextReq++;
-    const timer = this.after(LINK_TIMING.ack, () => {
+    const timer = this.after(wait, () => {
       this.acks.delete(req);
       this.options.log(`ack timeout type=${m.type} req=${req}`);
-      done?.({ ok: false, reason: 'timeout' });
+      done?.({ ok: false, reason: 'timeout' }, null);
     });
     this.acks.set(req, { type: m.type, timer, done });
     return this.write(c, { ...m, req });
@@ -1184,7 +1187,7 @@ export class HostLink {
     clearTimeout(pending.timer);
     this.acks.delete(m.req as number);
     if (m.ok !== true) this.options.log(`ack type=${pending.type} req=${m.req} error=${String(m.error)}`);
-    pending.done?.(m.ok === false ? { ok: false, reason: error } : { ok: true });
+    pending.done?.(m.ok === false ? { ok: false, reason: error } : { ok: true }, m);
   }
 
   /** The tier, `paused` while hidden or paused. */
@@ -1746,6 +1749,15 @@ export class HostLink {
     if (s.camera !== undefined) m.camera = s.camera;
     if (s.skip !== undefined) m.skip = s.skip;
     return this.command(c, m, onResult);
+  }
+
+  /** Opens the room package at the absolute directory `open` with her at `station`, or closes the open room. False unless
+   *  both sides list `room_switch`; `onResult` as command's within LINK_TIMING.room, with the ack, whose open carries her
+   *  seat. */
+  sendRoom(r: { open: string; station: string; stage: 'band' } | { close: true },
+    onResult?: (r: CommandResult, ack: C3Message | null) => void): boolean {
+    const c = this.listing('room_switch');
+    return c !== null && this.command(c, { v: 1, type: 'room', ...r }, onResult, LINK_TIMING.room);
   }
 
   /** `set_presentation`: `input` holds `weather`, `expression`, `face_effect`, `facial_animation`,

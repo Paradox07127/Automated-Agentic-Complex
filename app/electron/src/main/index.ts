@@ -53,6 +53,7 @@ import { agentdForwarding } from './agentd/forward.ts';
 import { AgentStore } from './agentd/store.ts';
 import { AgentdSupervisor } from './agentd/supervisor.ts';
 import { annotationFeed, AnnotationOverlayWindow } from './annotation-overlay.ts';
+import { CardsOverlayWindow } from './cards-overlay.ts';
 import { AxWatchMux } from './attention/ax-watch.ts';
 import { BlacklistFile } from './attention/blacklist.ts';
 import { shellAttention } from './attention/shell.ts';
@@ -64,6 +65,7 @@ import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
 import { sceneReporter, stationCommands } from './commands/stations.ts';
+import { CardTable } from './commands/table.ts';
 import { composedConfig, type Composition, prepareComponents } from './components.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
@@ -135,7 +137,7 @@ import { quitOnSignals } from './quit.ts';
 import { rendererLaunch } from './renderer-launch.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { liveSaved } from './renderer/saved.ts';
-import { previewRoom } from './renderer/studio.ts';
+import { bundledRoom, previewRoom } from './renderer/studio.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { activateRoleFromEmpty, blockedStartupRole, verifyStartupRole } from './role-recovery.ts';
@@ -400,7 +402,7 @@ const hostLink = config && new HostLink({
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   remembered: config ? rememberedLooks(config.supportDir, configPath) : undefined,
   ...surfaceOptions,
-  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'stations'],
+  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'stations', 'room_switch'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
@@ -466,6 +468,10 @@ let resizeOverlay: ResizeOverlayWindow | null = null;
 let photoOverlay: PhotoOverlayWindow | null = null;
 /** Her annotations' window, kept to end it at quit and when she hides. */
 let annotationOverlay: AnnotationOverlayWindow | null = null;
+/** 桌面打牌's window, kept to end it at quit. */
+let cardsOverlay: CardsOverlayWindow | null = null;
+/** agentd's card table room, relayed to the renderer with the cards overlay over it. */
+let cardTable: CardTable | null = null;
 /** Her annotations from `/feed` and the windows they point at, taken down when she hides and when agentd stops. */
 const annotations = annotationFeed({ hidden: () => hostLink?.hidden === true, overlay: () => annotationOverlay,
   point: (ids) => watchers?.point(ids), log: (line) => appendLog(config!.supportDir, 'companion', line) });
@@ -1273,7 +1279,7 @@ function surfaceOps(surface: Surface): ReadonlyMap<string, Handler<PageSession>>
 /** Each overlay's `stack` ops, made at its first open, once what they read is up, and kept for the window it makes again at
  *  each open: a registry's feed source stays subscribed to the store. */
 const overlayRegistries = new Map<string, ReadonlyMap<string, Handler<PageSession>>>();
-function overlayOps(overlay: 'camera' | 'resize' | 'photo' | 'annotate' | 'grant'):ReadonlyMap<string, Handler<PageSession>> {
+function overlayOps(overlay: 'camera' | 'resize' | 'photo' | 'annotate' | 'grant' | 'cards'):ReadonlyMap<string, Handler<PageSession>> {
   let ops = overlayRegistries.get(overlay);
   if (ops === undefined) overlayRegistries.set(overlay, ops = surfaceOps('stack'));
   return ops;
@@ -1553,6 +1559,7 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   renderer?.setEnabled(!hidden);
   if (hidden) {
     annotations.clear();
+    cardTable?.hidden();
     frames?.stopMotion();
   }
   syncAttentionDemand();
@@ -1850,6 +1857,7 @@ app.on('will-quit', (e) => {
   resizeOverlay?.stop();
   photoOverlay?.stop();
   annotationOverlay?.stop();
+  cardsOverlay?.stop();
   grantGuide?.stop();
   titleOverlay?.stop();
   placer?.stop();
@@ -2024,11 +2032,31 @@ void app.whenReady().then(async () => {
           (line) => appendLog(config!.supportDir, 'companion', line));
       },
     });
+    cardsOverlay = new CardsOverlayWindow({
+      url: `${ORIGIN}/stack.html#/cards`,
+      makeWindow: () => {
+        const win = new BrowserWindow({ ...overlayOptions(), width: 100, height: 100,
+          webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+        makeOverlay(win, 'cards', macAddon);
+        guardWebContents(win.webContents, 'stack', webGuard);
+        return win;
+      },
+      toDip: (r) => c3Dip(screen)(r), fromC3: (b) => space.rectFromC3(b), screens: () => space.screens(),
+      cursor: () => screen.getCursorScreenPoint(),
+      register: (contents, page, panelOps) => pages.set(contents.id, { surface: 'stack', page, ops: panelOps }),
+      unregister: (id) => pages.delete(id),
+      get baseOps() { return overlayOps('cards'); },
+      figure: () => {
+        const s = p.anchorSample(), r = c3Rect(s.visual ?? s.body ?? null);
+        return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : hostLink.avatarBodyBox;
+      },
+    });
     // The files name the displays by their keys as they are now.
     const screensChanged = () => {
       void screenKeys?.read();
       live?.layoutChanged();
       frames?.stopMotion();
+      cardTable?.screensChanged();
     };
     screen.on('display-added', screensChanged);
     screen.on('display-removed', screensChanged);
@@ -2126,6 +2154,14 @@ void app.whenReady().then(async () => {
     const client = agentdClient;
     store?.subscribe(stationCommands({ link: hostLink, post: (path, body) => client.request('POST', path, body),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) }));
+    // agentd's card table room, opened and closed as the stations are, with the cards overlay over it.
+    const table = cardTable = new CardTable({ link: hostLink, overlay: () => cardsOverlay,
+      room: (id) => bundledRoom(id, CONTENTS === null ? null : RESOURCES),
+      fromC3: (b) => (cursorSpace ??= c3Space(screen)).rectFromC3(b),
+      post: (path, body) => client.request('POST', path, body), get: (path) => client.json('GET', path),
+      log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) });
+    store?.subscribe(table.feed);
+    store?.onReload(() => void table.reload());
   }
   store?.subscribe((e) => recent.receive(e, Date.now()));
   tray = new Tray(trayIcon(iconBitmap('normal')));
