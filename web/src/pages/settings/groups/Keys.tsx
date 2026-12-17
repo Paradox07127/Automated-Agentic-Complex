@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge, type BridgeError, type HotkeyCheck } from '../../../bridge';
-import { hotkeyText, keyText } from '../../../bridge/platformText';
+import { hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, pttDescText } from '../../../bridge/platformText';
 import { useSettings } from '../ctx';
 import { Btn, Kbd } from '../../../ui';
 import { KeyCell } from '../kit';
@@ -12,9 +12,9 @@ import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
 import styles from '../groups.module.css';
 
-/** Rows in schema order; the combos themselves come from settings.read() and the schema defaults. `windows` is the desc there. */
-const HOTKEYS: Array<{ id: string; desc: () => string; windows?: () => string }> = [
-  { id: 'hk_ptt', desc: () => i18next.t('settingsGroups:keys.desc.ptt'), windows: () => i18next.t('settingsGroups:keys.desc.pttWindows') },
+/** Rows in schema order; the combos themselves come from settings.read() and the schema defaults. */
+const HOTKEYS: Array<{ id: string; desc: () => string }> = [
+  { id: 'hk_ptt', desc: () => pttDescText() },
   { id: 'hk_talk', desc: () => i18next.t('settings:rowDesc.hk_talk') },
   { id: 'hk_quick', desc: () => i18next.t('settings:rowDesc.hk_quick') },
   { id: 'hk_look', desc: () => i18next.t('settings:rowDesc.hk_look') },
@@ -68,7 +68,7 @@ export function KeysGroup() {
     } catch (error) {
       const code = (error as BridgeError | null)?.code;
       const message = code === 'invalid_hotkey'
-        ? bridge.platform === 'windows' ? t('keys.invalidWindows', { combo: hotkeyText(combo) }) : t('keys.invalidMac', { combo: hotkeyText(combo) })
+        ? hotkeyInvalidText(combo)
         : t('keys.cantCheck');
       model.notify({ message, severity: 'warning', persistent: true });
       return null;
@@ -108,7 +108,7 @@ export function KeysGroup() {
         {noHotkeys && <p className={styles.note}>{t('keys.noHotkeys')}</p>}
         {HOTKEYS.map((h) => {
           const label = labelOf(h.id);
-          const desc = ((bridge.platform === 'windows' && h.windows) || h.desc)();
+          const desc = h.desc();
           const saved = model.value(h.id);
           const combo = typeof saved === 'string' ? saved : String(native?.rows[h.id]?.default ?? '—');
           const status = native?.statuses[h.id];
@@ -120,7 +120,7 @@ export function KeysGroup() {
               key={h.id}
               id={h.id}
               title={label}
-              desc={status ? hotkeyText(status) : clash ? (bridge.platform === 'windows' ? t('keys.clashWindows') : t('keys.clashMac')) : hotkeyText(desc)}
+              desc={status ? hotkeyText(status) : clash ? inputSwitchClashText() : hotkeyText(desc)}
               descTone={status || clash ? 'bad' : undefined}
               control={
                 <>

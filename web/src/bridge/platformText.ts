@@ -49,6 +49,52 @@ export function micOnlyText(platform: ShellPlatform = shellPlatform()): string |
   return platform === 'windows' ? i18next.t('onboarding:voice.micOnly') : undefined;
 }
 
+/** 工作区's path before one is picked: agentd's default folder under the user's home, as each system writes it. */
+export function defaultWorkspaceText(platform: ShellPlatform = shellPlatform()): string {
+  return platform === 'windows' ? '%USERPROFILE%\\AgenticComplex' : '~/AgenticComplex';
+}
+
+/** Only the Windows shell keeps a desktop shortcut, so only there does 通用 offer the row. */
+export function hasDesktopShortcut(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'windows';
+}
+
+/** 通用's 截图时隐藏 note: capture protection on Windows; on macOS a hide on recording, naming the key that shows her again when one is set. */
+export function capHideText(hideKey: string, platform: ShellPlatform = shellPlatform()): string {
+  if (platform === 'windows') return i18next.t('settingsGroups:general.capHide.windows');
+  return hideKey ? i18next.t('settingsGroups:general.capHide.macKey', { key: hotkeyText(hideKey, platform) }) : i18next.t('settingsGroups:general.capHide.mac');
+}
+
+/** 窗口背景's info, naming the system setting that makes it opaque. */
+export function winBgInfoText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'settingsGroups:general.winBg.infoWindows' : 'settingsGroups:general.winBg.infoMac');
+}
+
+/** 减少动效's info, naming the system setting it follows. */
+export function reduceMotionInfoText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'settingsGroups:general.reduceMotion.infoWindows' : 'settingsGroups:general.reduceMotion.infoMac');
+}
+
+/** 登录时启动's status while on, naming where each system lists login items. */
+export function loginOnText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'settingsGroups:general.login.onWindows' : 'settingsGroups:general.login.onMac');
+}
+
+/** The toast for a combo the system cannot register, with each system's modifier rule. */
+export function hotkeyInvalidText(combo: string, platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'settingsGroups:keys.invalidWindows' : 'settingsGroups:keys.invalidMac', { combo: hotkeyText(combo, platform) });
+}
+
+/** 按住说话's desc: the right-hand key it alone may use by itself, right ⌥ on macOS, right Ctrl or Alt on Windows. */
+export function pttDescText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'settingsGroups:keys.desc.pttWindows' : 'settingsGroups:keys.desc.ptt');
+}
+
+/** A hot key row on ⌃Space: the input switch it collides with, as each system names it. */
+export function inputSwitchClashText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'settingsGroups:keys.clashWindows' : 'settingsGroups:keys.clashMac');
+}
+
 /** 「在 Finder 中显示」 and its toasts name 资源管理器 on Windows. */
 export function revealText(text: string, platform: ShellPlatform = shellPlatform()): string {
   return platform === 'windows' ? text.replace(i18next.t('shell:platform.mac.fileManager'), i18next.t('shell:platform.win.fileManager')) : text;

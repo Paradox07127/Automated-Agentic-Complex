@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import type { PluginId } from '../../../shell/plugins';
-import { hotkeyText } from '../../../bridge/platformText';
+import { capHideText, hasDesktopShortcut, loginOnText, reduceMotionInfoText, winBgInfoText } from '../../../bridge/platformText';
 import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -34,19 +34,20 @@ export function GeneralGroup() {
   const shown = useRowShown();
   const { plugins } = usePluginsOn();
   const bridge = getBridge();
-  const windows = bridge.platform === 'windows';
+  const shortcutRow = hasDesktopShortcut();
   const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);
   const [changingShortcut, setChangingShortcut] = useState(false);
   useEffect(() => {
-    if (!windows) return;
+    if (!shortcutRow) return;
     let active = true;
     void bridge.settings.desktopShortcut().then((enabled) => {
       if (active) setDesktopShortcut(enabled);
-    }).catch(() => {
+    }).catch((error: unknown) => {
+      console.error('settings: desktop shortcut read failed', error);
       if (active) setDesktopShortcut(null);
     });
     return () => { active = false; };
-  }, [bridge, windows]);
+  }, [bridge, shortcutRow]);
   async function changeDesktopShortcut(on: boolean) {
     setChangingShortcut(true);
     try {
@@ -67,9 +68,7 @@ export function GeneralGroup() {
   const opaque = optionsOf(native?.rows.winBg).filter((o) => o.value === 'opaque');
   const glass = model.value('winBg') === 'glass';
   const hkHide = String(model.value('hk_hide') ?? native?.rows.hk_hide?.default ?? '');
-  const capHideDesc = windows
-    ? t('general.capHide.windows')
-    : hkHide ? t('general.capHide.macKey', { key: hotkeyText(hkHide) }) : t('general.capHide.mac');
+  const capHideDesc = capHideText(hkHide);
   return (
     <>
       <SetSection title={t('general.appearance')}>
@@ -78,7 +77,7 @@ export function GeneralGroup() {
           id="winBg"
           title={labelOf('winBg')}
           desc={noGlass ?? t('general.winBg.desc')}
-          info={windows ? t('general.winBg.infoWindows') : t('general.winBg.infoMac')}
+          info={winBgInfoText()}
           disabled={noGlass != null}
           disabledReason={noGlass}
           control={c.seg('winBg', noGlass != null ? opaque : undefined, noGlass != null)}
@@ -96,7 +95,7 @@ export function GeneralGroup() {
           id="reduceMotion"
           title={labelOf('reduceMotion')}
           desc={t('general.reduceMotion.desc')}
-          info={windows ? t('general.reduceMotion.infoWindows') : t('general.reduceMotion.infoMac')}
+          info={reduceMotionInfoText()}
           control={c.seg('reduceMotion')}
         />
         <SetRow id="uiZoom" title={labelOf('uiZoom')} desc={t('general.uiZoom.desc')} info={t('general.uiZoom.info')} control={c.slider('uiZoom')} />
@@ -125,9 +124,7 @@ export function GeneralGroup() {
           desc={
             native?.statuses.login ??
             (model.value('login') === true
-              ? windows
-                ? t('general.login.onWindows')
-                : t('general.login.onMac')
+              ? loginOnText()
               : t('common:status.off'))
           }
           control={c.toggle('login')}

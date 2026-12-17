@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
+import { defaultWorkspaceText } from '../../../bridge/platformText';
 import i18next from '../../../i18n';
 import { Btn, Missing, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { failure } from '../api';
@@ -43,7 +44,7 @@ export function WorkspaceRow({ indent }: { indent?: boolean }) {
       indent={indent}
       control={
         <>
-          <code className={styles.path}>{workspace ? String(workspace) : bridge.platform === 'windows' ? '%USERPROFILE%\\AgenticComplex' : '~/AgenticComplex'}</code>
+          <code className={styles.path}>{workspace ? String(workspace) : defaultWorkspaceText()}</code>
           <Btn disabled={ro || !caps.nativeFilePicker} disabledReason={t('shared.noFilePicker')} onClick={() => void pick()}>
             {t('shared.choose')}
           </Btn>
