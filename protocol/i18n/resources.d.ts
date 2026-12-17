@@ -4159,13 +4159,6 @@ export interface Resources {
     },
     "right": {
       "label": "工具",
-      "groups": {
-        "talk": "交流",
-        "record": "记录",
-        "character": "角色",
-        "settings": "设置",
-        "dev": "开发者"
-      },
       "quickInput": "快速输入",
       "stopSpeech": "停止语音",
       "sched": "定时",

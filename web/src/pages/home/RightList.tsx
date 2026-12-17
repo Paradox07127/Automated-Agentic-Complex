@@ -2,7 +2,7 @@ import { useId, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent 
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { WatchKey } from '../../ui/game';
-import { arcX, C, KEY, KEY_SHIFT, LIST, LIST_LINES, listHead, listKey, listMax, listRows, ROW, type Box } from './geometry';
+import { arcX, C, KEY, KEY_SHIFT, LIST, LIST_LINES, listKey, listMax, ROW, type Box } from './geometry';
 import { Group } from './Tiles';
 import { useListScroll } from './useListScroll';
 import styles from './RightList.module.css';
@@ -19,13 +19,6 @@ export interface ListKey {
   /** A red dot on the key, and on the line over or under the list while the key is out of view. */
   dot?: string | undefined;
   onClick: () => void;
-}
-
-/** A run of keys from a row of its own, under its heading if it has one. */
-export interface ListGroup {
-  id: string;
-  head?: string | undefined;
-  keys: ListKey[];
 }
 
 const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.width, height: b.height });
@@ -76,31 +69,19 @@ function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down
 }
 
 /**
- * The watch's right column: two keys a row, each group from a row of its own under its heading, in a window that scrolls up and down without a bar, five rows in view; a key
+ * The watch's right column: two keys a row in a window that scrolls up and down without a bar, five rows in view; a key
  * whose middle is out of the window is not drawn, and the count of those below shows under the bottom line. Each row
  * moves along the column's arc as it scrolls; keys fade out at the window's ends.
  * Tab or the arrow keys bring a key out of view in. `scale` is the stage's on screen.
  */
-export function RightList({ groups, scale, style }: { groups: ListGroup[]; scale: number; style: CSSProperties }) {
+export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: number; style: CSSProperties }) {
   const { t } = useTranslation(['home', 'common']);
-  const rows = listRows(groups.map((g) => g.keys.length));
-  const max = listMax(rows.keys.at(-1)?.y ?? ROW.y0);
+  const max = listMax(keys.length);
   const scroll = useListScroll(max, VIEW, scale);
   const root = useRef<HTMLDivElement>(null);
-  const placed = groups.flatMap((g) => g.keys).map((key, i) => {
-    const { y: y0, col } = rows.keys[i]!;
-    const { box, y } = listKey(y0, col, scroll.pos);
-    return { key, box, y, y0, col, out: y < IN[0] || y > IN[1] };
-  });
-  // Each heading goes in with its group's first row.
-  const heads = new Map<number, { text: string; box: Box; out: boolean }>();
-  let first = 0;
-  groups.forEach((g, i) => {
-    if (i > 0 && g.head) {
-      const { box, y } = listHead(rows.heads[i - 1]!, scroll.pos);
-      heads.set(placed[first]!.y0, { text: g.head, box, out: y < IN[0] || y > IN[1] });
-    }
-    first += g.keys.length;
+  const placed = keys.map((key, i) => {
+    const { box, y } = listKey(i, scroll.pos);
+    return { key, box, y, out: y < IN[0] || y > IN[1] };
   });
   const dotAbove = placed.some((p) => p.key.dot && p.out && p.y < IN[0]);
   const dotBelow = placed.some((p) => p.key.dot && p.out && p.y > IN[1]);
@@ -114,27 +95,22 @@ export function RightList({ groups, scale, style }: { groups: ListGroup[]; scale
     if (y - KEY.h / 2 < IN[0]) scroll.reveal(scroll.pos - (IN[0] - (y - KEY.h / 2)) - PEEK);
     else if (y + KEY.h / 2 > IN[1]) scroll.reveal(scroll.pos + (y + KEY.h / 2 - IN[1]) + PEEK);
   };
-  // Up and down go a row (to its one key where it has one), left and right across one; disabled keys are passed over.
+  // Up and down go a row, left and right across one; disabled keys are passed over.
   const onKeyDown = (e: KeyboardEvent) => {
+    const step = { ArrowUp: -2, ArrowDown: 2, ArrowLeft: -1, ArrowRight: 1 }[e.key];
     const all = buttons();
     const i = all.indexOf(e.target as HTMLButtonElement);
-    if (i < 0) return;
-    const { y0, col } = placed[i]!;
-    const across = { ArrowLeft: 0, ArrowRight: 1 }[e.key];
-    const down = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    let to: number[] = [];
-    if (across !== undefined) to = placed.flatMap((p, j) => (p.y0 === y0 && p.col === across && j !== i ? [j] : []));
-    else if (down !== undefined) {
-      const ys = [...new Set(placed.map((p) => p.y0))].filter((y) => (y - y0) * down > 0).sort((a, b) => (a - b) * down);
-      to = ys.flatMap((y) => placed.flatMap((p, j) => (p.y0 === y ? [j] : [])).sort((a, b) => Number(placed[b]!.col === col) - Number(placed[a]!.col === col)));
+    if (!step || i < 0) return;
+    if (Math.abs(step) === 1 && Math.floor((i + step) / 2) !== Math.floor(i / 2)) return;
+    for (let j = i + step; j >= 0 && j < all.length; j += step) {
+      if (all[j]!.disabled) continue;
+      e.preventDefault();
+      all[j]!.focus();
+      return;
     }
-    const j = to.find((j) => !all[j]!.disabled);
-    if (j === undefined) return;
-    e.preventDefault();
-    all[j]!.focus();
   };
 
-  const lines = [...new Set(placed.map((p) => p.y0))].map((y0) => ({ head: heads.get(y0), pair: placed.filter((p) => p.y0 === y0) }));
+  const rows = Array.from({ length: Math.ceil(placed.length / 2) }, (_, r) => placed.slice(r * 2, r * 2 + 2));
   return (
     <div
       ref={root}
@@ -149,14 +125,9 @@ export function RightList({ groups, scale, style }: { groups: ListGroup[]; scale
       onKeyDown={onKeyDown}
     >
       <span className={styles.hit} style={{ ...at(HIT.box), clipPath: HIT.clip }} aria-hidden="true" data-guide="home-tools" />
-      {lines.map(({ head, pair }, r) => (
+      {rows.map((pair, r) => (
         // Keyed by row: a key coming or going must not remount a group the entrance clip is playing.
         <Group key={r} g={`group${r + 1}`}>
-          {head && (
-            <span className={styles.head} style={at(head.box)} data-out={head.out || undefined}>
-              {head.text}
-            </span>
-          )}
           {pair.map(({ key, box, out }) => (
             <WatchKey
               key={key.id}

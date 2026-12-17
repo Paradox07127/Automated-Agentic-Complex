@@ -107,7 +107,7 @@ test('home: in a window wider than the pages\' 1600 the watch ground still fills
   expect(box).toMatchObject({ x: 0, width: 2000 });
 });
 
-// 主页右列：搜索在上，其下按组排列，各组有标题；滚轮滚出窗口外的组；开发者模式时最后一组是诊断和管线。
+// 主页右列：一屏五行，滚轮滚出第 6–8 行；开发者模式时第 9 行起是诊断和管线。
 
 async function open(page: Page, dev: boolean) {
   await page.addInitScript((d) => localStorage.setItem('ef.devMode', d), dev ? '1' : '0');
@@ -128,12 +128,11 @@ async function wheel(page: Page, notches: number) {
 
 const DEV_ROWS = ['诊断', '对话轮次', '日志', '管线'];
 
-test('home list: in 开发者模式 the wheel reaches the last group, the developer views under their heading', async ({ page }) => {
+test('home list: in 开发者模式 the wheel reaches rows 9 on, the developer views', async ({ page }) => {
   await open(page, true);
   expect(await shown(page)).not.toContain('诊断');
-  await wheel(page, 30);
+  await wheel(page, 20);
   await expect.poll(() => shown(page)).toEqual(expect.arrayContaining(DEV_ROWS));
-  await expect(page.locator('[aria-label="工具"]').getByText('开发者', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '对话轮次' }).click();
   await expect(page).toHaveURL(/#\/diag\?.*tab=turns/);
 });

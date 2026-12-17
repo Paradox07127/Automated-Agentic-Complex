@@ -35,8 +35,8 @@ import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
 import { BANNER, CARD, CLOSE, COUNTERS, HELP, KEY_SHIFT, leftTiles, QUIT, STAGE, STATUS, TOP_ICON } from './geometry';
-import { RightList, type ListGroup, type ListKey } from './RightList';
-import { RIGHT, RIGHT_GROUPS, type ActId } from './rightKeys';
+import { RightList, type ListKey } from './RightList';
+import { RIGHT, type ActId } from './rightKeys';
 import { Contours, Floor } from './Terrain';
 import { Status, type Conn } from './Top';
 import { Backdrop, Logo, Rings } from './Rings';
@@ -156,22 +156,18 @@ export function HomePage() {
   const left = pages(LEFT);
   // A disabled read still returns what it cached while 档案 was on.
   const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
-  const keys = RIGHT.flatMap((k): Array<ListKey & { group?: string }> => {
+  const keys: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
     const { to } = k;
     if ((k.dev && !dev) || (to && !listed(to.page))) return [];
-    const base = { id: k.id, group: k.group, icon: k.icon, title: k.title, hotkey: k.hotkey };
+    const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
     const cant = k.act && k.act in off ? off[k.act as keyof typeof off] : undefined;
     const closed = k.plugin && pluginBlock(k.plugin, plugins);
     if (closed && !cant) return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
     if (k.act) return [{ ...base, off: cant, onClick: acts[k.act] }];
     return [{ ...base, dot: k.id === 'facts' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined, onClick: () => to && go(to) }];
   });
-  // The keys of switched-off plug-ins go to their group's end, under what can be used now.
-  const right: ListGroup[] = [undefined, ...RIGHT_GROUPS].flatMap((id): ListGroup[] => {
-    const mine = keys.filter((k) => k.group === id);
-    if (!mine.length) return [];
-    return [{ id: id ?? 'top', head: id && t(`right.groups.${id}`), keys: [...mine.filter((k) => !k.dormant), ...mine.filter((k) => k.dormant)] }];
-  });
+  // The keys of switched-off plug-ins go to the list's end, under what can be used now.
+  const right = [...keys.filter((k) => !k.dormant), ...keys.filter((k) => k.dormant)];
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
   const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
@@ -243,7 +239,7 @@ export function HomePage() {
                 return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
               })}
             </div>
-            <RightList groups={right} scale={k} style={z(40)} />
+            <RightList keys={right} scale={k} style={z(40)} />
             {((today && todayOn) || news.length > 0) && (
               <div className={styles.layer} style={z(40)}>
                 <NewsBanner box={BANNER} items={news} still={still} />

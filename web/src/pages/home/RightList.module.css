@@ -29,22 +29,6 @@
   pointer-events: none;
 }
 
-/* A group's heading over its first row, marked as the status row's items are. */
-.head {
-  position: absolute;
-  box-sizing: border-box;
-  padding-left: var(--ef-sp-6);
-  border-left: 2px solid var(--ef-g-watch-ink);
-  color: var(--ef-g-watch-ink);
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 14px var(--ef-font-ui);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.head[data-out] {
-  visibility: hidden;
-}
-
 /* Takes the wheel and the drag between the keys. */
 .hit {
   position: absolute;
