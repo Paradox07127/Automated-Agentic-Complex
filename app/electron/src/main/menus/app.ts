@@ -1,5 +1,5 @@
 // The app's main menu: an accessory app never shows it, but its key equivalents work
-// while a window of the app is key. ⌘0–⌘4 and ⌘, open pages; the close, minimize and edit items act on the focused window.
+// while a window of the app is key. ⌘0–⌘6 and ⌘, open pages; the close, minimize and edit items act on the focused window.
 import type { Input } from 'electron';
 import type { ShellPlatform } from '../../common/config.ts';
 import { i18n } from '../../common/i18n.ts';
@@ -12,7 +12,8 @@ import type { TrayPorts } from './tray.ts';
 /** 设置 and 前往's pages by each page's route.ts `hotkey` (角色's ⌘4 is the menu's own): id, its `menus:app` label, the key after
  *  Command+, route. */
 const PAGES = [['settings', 'settings', ',', '/settings'], ['go.home', 'home', '0', '/home'], ['go.overview', 'overview', '1', '/overview'],
-  ['go.chat', 'chat', '2', '/chat'], ['go.memory', 'memory', '3', '/memory'], ['go.character', 'character', '4', '/character']] as const;
+  ['go.chat', 'chat', '2', '/chat'], ['go.memory', 'memory', '3', '/memory'], ['go.character', 'character', '4', '/character'],
+  ['go.tasks', 'tasks', '5', '/tasks'], ['go.features', 'features', '6', '/features']] as const;
 
 /** PAGES without the pages of the plug-ins that are off in `plugins`. */
 function pages(plugins: Plugins) {

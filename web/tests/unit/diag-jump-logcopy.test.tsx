@@ -64,17 +64,17 @@ describe('诊断 jumps to where a problem is fixed', () => {
     ]);
   });
 
-  it('a failed service row on 总览 and on 进程 opens its card in 设置 › 功能', async () => {
+  it('a failed service row on 总览 and on 进程 opens its card on 功能', async () => {
     const sup = { agentd: { state: 'running' as const, pid: 1 }, avatar: { state: 'running' as const, pid: 2 }, tts: { state: 'failed(exit 1)' as const, pid: null } };
     install({ sup });
     mount('');
     fireEvent.click(within(await row('tts')).getByRole('button', { name: '前往设置' }));
-    expect(window.location.hash).toBe('#/settings?group=perm&item=svc_tts&focus=set-svc_tts');
+    expect(window.location.hash).toBe('#/features?item=svc_tts&focus=set-svc_tts');
     cleanup();
     window.location.hash = '';
     mount('&tab=proc');
     fireEvent.click(within(await row('tts')).getByRole('button', { name: '前往设置' }));
-    expect(window.location.hash).toBe('#/settings?group=perm&item=svc_tts&focus=set-svc_tts');
+    expect(window.location.hash).toBe('#/features?item=svc_tts&focus=set-svc_tts');
     // A running process has nothing to fix there.
     expect(within(await row('agentd')).queryByRole('button', { name: '前往设置' })).toBeNull();
   });
@@ -84,12 +84,12 @@ describe('诊断 jumps to where a problem is fixed', () => {
     mount('');
     await waitFor(async () => expect((await row('gate')).textContent).toContain('主动发言已关'));
     fireEvent.click(within(await row('gate')).getByRole('button', { name: '前往设置' }));
-    expect(window.location.hash).toBe('#/settings?group=perm&item=speakWhen&focus=set-speakWhen');
+    expect(window.location.hash).toBe('#/features?item=speakWhen&focus=set-speakWhen');
     cleanup();
     window.location.hash = '';
     render(<GatePanel waiting={[]} gate={{ ...DIAG_STATE.gate, enabled: false }} />);
     fireEvent.click(screen.getByRole('button', { name: '前往设置' }));
-    expect(window.location.hash).toBe('#/settings?group=perm&item=speakWhen&focus=set-speakWhen');
+    expect(window.location.hash).toBe('#/features?item=speakWhen&focus=set-speakWhen');
   });
 
   it('a gone backend offers its log next to the restart', async () => {
@@ -102,10 +102,10 @@ describe('诊断 jumps to where a problem is fixed', () => {
     expect(window.location.hash).toBe('#/diag?tab=logs&src=agentd');
   });
 
-  it('the last speech failure opens 设置 › 功能; the host’s last error opens the 角色 log', async () => {
+  it('the last speech failure opens 功能; the host’s last error opens the 角色 log', async () => {
     render(<NowPanel d={{ ...DIAG_STATE, mouth_voice: { ...DIAG_STATE.mouth_voice, speech_failed: { speech_id: 's1', at: isoWithOffset(AT), reason: 'unreachable' } } }} />);
     fireEvent.click(screen.getByRole('button', { name: '前往设置' }));
-    expect(window.location.hash).toBe('#/settings?group=perm&item=tts&focus=set-tts');
+    expect(window.location.hash).toBe('#/features?item=tts&focus=set-tts');
     cleanup();
     let logs = 0;
     const base = await createFakeBridge({ surface: 'main', still: true }).avatar.details();

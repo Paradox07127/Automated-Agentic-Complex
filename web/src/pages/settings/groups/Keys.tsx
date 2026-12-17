@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge, type BridgeError, type HotkeyCheck } from '../../../bridge';
 import { hotkeyText, keyText } from '../../../bridge/platformText';
-import { useDevMode } from '../../../shell/devMode';
 import { useSettings } from '../ctx';
 import { Btn, Kbd } from '../../../ui';
 import { KeyCell } from '../kit';
@@ -39,6 +38,8 @@ const PAGE_KEYS = [
   ['chat', 'chat', '⌘2'],
   ['memory', 'memory', '⌘3'],
   ['character', 'operator', '⌘4'],
+  ['tasks', 'tasks', '⌘5'],
+  ['features', 'features', '⌘6'],
   ['settings', 'settings', '⌘,'],
 ] as const;
 
@@ -58,7 +59,6 @@ export function KeysGroup() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, caps, native } = useSettings();
   const shown = useRowShown();
-  const dev = useDevMode();
   const bridge = getBridge();
   const [recording, setRecording] = useState<string | null>(null);
 
@@ -96,8 +96,8 @@ export function KeysGroup() {
   const fixed: Array<[id: string, title: string, key: string]> = [
     ...pageKeys().map(([id, title, key]): [string, string, string] => [`hk_page_${id}`, title, key]),
     ['hk_cmdk', labelOf('hk_cmdk'), '⌘K'],
-    // ⌘N opens the tasks page's editor, a developer tool.
-    ...(dev ? [['hk_new', t('common:actions.assignTask'), '⌘N'] as [string, string, string]] : []),
+    // ⌘N opens the tasks page's editor; the row shows while personal_agent is on.
+    ['hk_new', t('common:actions.assignTask'), '⌘N'],
     ['hk_find', t('keys.findSettings'), '⌘F'],
     ['hk_esc', t('keys.backHome'), 'Esc'],
   ];

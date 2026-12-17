@@ -55,7 +55,7 @@ describe('视频动捕', () => {
     pluginsReset();
     const read = mocapService('url');
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    const why = '已关闭：请在设置中开启「视频动捕」';
+    const why = '已关闭：请在「功能」开启「视频动捕」';
     expect((await screen.findByRole('radiogroup', { name: '视频来源' })).getAttribute('aria-disabled')).toBe('true');
     expect(document.querySelector('[data-mocap="plugin-off"]')!.textContent).toContain(why);
     const start = screen.getByRole('button', { name: /开始实时跟跳/ });
@@ -64,7 +64,7 @@ describe('视频动捕', () => {
     expect(screen.getByRole('switch', { name: '3D 手指' }).getAttribute('aria-disabled')).toBe('true');
     expect(read).not.toHaveBeenCalled();
     await click(screen.getByRole('button', { name: /去开启/ }));
-    expect(window.location.hash).toContain('/settings?group=perm&item=plugins.motion_capture');
+    expect(window.location.hash).toContain('/features?item=plugins.motion_capture');
   });
 
   it('says the service state could not be read, with 重试, instead of showing the controls as connected', async () => {
@@ -107,11 +107,11 @@ describe('视频动捕', () => {
     expect(alert.textContent).not.toContain('Permission denied');
   });
 
-  it('when mocap service is off, directs user to svc_mocap settings', async () => {
+  it('when mocap service is off, directs user to the svc_mocap row on 功能', async () => {
     mocapService('off');
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await click(await screen.findByRole('button', { name: /去连接/ }));
-    expect(window.location.hash).toContain('/settings?group=perm&item=svc_mocap');
+    expect(window.location.hash).toContain('/features?item=svc_mocap');
   });
 
   it('picks a video, runs mocap.captureVideo without the face the preview cannot play, displays quality summary, and plays the clip', async () => {

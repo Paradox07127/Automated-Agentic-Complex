@@ -100,7 +100,7 @@ describe('diag page', () => {
   it('puts a degraded voice on its row with the way to its setting, leaving sharing turned off out', async () => {
     await mount();
     const row = await procRow('voice');
-    expect(within(row).getByRole('button', { name: '设置 › 功能 › 语音' })).toBeTruthy();
+    expect(within(row).getByRole('button', { name: '功能 › 语音' })).toBeTruthy();
     expect(screen.queryByText(/共享截图/)).toBeNull();
   });
 

@@ -2,7 +2,7 @@
   "listSep": "、",
   "page": {
     "tabLibrary": "舞蹈库",
-    "tabMocap": "视频复刻",
+    "tabMocap": "视频动捕",
     "noRenderer": "未接入角色渲染进程",
     "noOperators": "当前无可用角色",
     "loadingOperator": "正在加载角色",
@@ -164,7 +164,7 @@
       "invalid_handle": "请重新选择视频文件",
       "capture_unavailable": "未能获取屏幕或窗口画面",
       "retarget_failed": "提取的动作未能套用至当前角色",
-      "plugin_off": "请先在设置中开启视频动捕",
+      "plugin_off": "请先在「功能」开启视频动捕",
       "other": "动捕服务出错，请稍后重试",
       "timeout": "动捕服务响应超时，请稍后重试",
       "unreachable": "无法连通动捕服务",

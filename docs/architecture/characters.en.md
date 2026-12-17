@@ -57,7 +57,7 @@ On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python
 
 ## Video motion capture service (optional add-on)
 
-`mocap/` is an external video motion capture HTTP service that is not bundled inside `Agentic Complex.app`. Both the `motion_capture` plugin and `services.mocap` default to `off`, and are enabled and connected under Settings › Features › Video Motion Capture using the same direct URL / SSH / local-command interface as `tts` and `motion`. The Character Motion tab exposes live screen/window share imitation and local video capture under this add-on.
+`mocap/` is an external video motion capture HTTP service that is not bundled inside `Agentic Complex.app`. Both the `motion_capture` plugin and `services.mocap` default to `off`, and are enabled and connected under Features › Video Motion Capture using the same direct URL / SSH / local-command interface as `tts` and `motion`. The Character Motion tab exposes live screen/window share imitation and local video capture under this add-on.
 
 | File | Contents |
 |---|---|

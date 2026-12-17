@@ -20,7 +20,7 @@ import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
 import { AboutGroup } from './groups/About';
-import { ActGroup } from './groups/Act';
+import { FeaturesGroup } from './groups/Act';
 import { BehaviorGroup, RenderGroup } from './groups/Character';
 import { GeneralGroup } from './groups/General';
 import { KernelGroup } from './groups/Kernel';
@@ -45,7 +45,7 @@ const GROUPS: Record<GroupId, ComponentType> = {
   general: GeneralGroup,
   behavior: BehaviorGroup,
   render: RenderGroup,
-  perm: ActGroup,
+  perm: FeaturesGroup,
   kernel: KernelGroup,
   privacy: SeeGroup,
   keys: KeysGroup,
@@ -69,16 +69,18 @@ const DEMO_NATIVE: Record<'loading' | 'error', RegionSource<Native>> = {
   },
 };
 
-function useSearchParams() {
+function useSearchParams(features: boolean) {
   const search = useRouterState({ select: (s) => s.location.searchStr });
   return useMemo(() => {
     const p = new URLSearchParams(search);
     const g = p.get('group');
     const linked = p.get('item');
     const item = linked ? rowOf(linked) : null;
-    const group = isGroup(g) ? g : DEFAULT_GROUP;
-    return { group, item, q: p.get('q') ?? '' };
-  }, [search]);
+    // 功能 shows the plug-in rows; a 设置 link to them (`group=perm`, or a row of theirs alone) is sent there.
+    const away = !features && (g === 'perm' || (!g && item != null && groupOf(item) === 'perm'));
+    const group = features ? 'perm' : isGroup(g) && g !== 'perm' ? g : DEFAULT_GROUP;
+    return { group, item, away, q: features ? '' : (p.get('q') ?? '') };
+  }, [search, features]);
 }
 
 // Navigating keeps the view flags so a light-theme or still session stays in that mode.
@@ -89,16 +91,17 @@ function carry(prev: Record<string, unknown>, next: Record<string, string>): Rec
   return out;
 }
 
-/** 设置: eight group tabs and the search in the top bar, one list column, the bottom bar, white confirm cards. */
+/** 设置: seven group tabs and the search in the top bar, one list column, the bottom bar, white confirm cards. */
 export function SettingsPage() {
   const { demo } = useDemo();
   return <SettingsBody key={demo ?? 'none'} />;
 }
 
-function SettingsBody() {
+/** 设置, or with `features` the 功能 page: the plug-in cards of the 'perm' group under the same reads, bottom bar and confirm cards. */
+export function SettingsBody({ features = false }: { features?: boolean }) {
   const { t } = useTranslation(['settings', 'common']);
   const { state, demo, still } = useDemo();
-  const { group, item, q: urlQ } = useSearchParams();
+  const { group, item, away, q: urlQ } = useSearchParams(features);
   const navigate = useNavigate();
   const bridge = getBridge();
   const qc = useQueryClient();
@@ -167,18 +170,23 @@ function SettingsBody() {
   }, [demo, item, model, data.native.data]);
 
   const go = useCallback(
-    (next: Record<string, string>) => void navigate({ to: '/settings', search: (prev: Record<string, unknown>) => carry(prev, next), replace: true }),
-    [navigate],
+    (next: Record<string, string>) => void navigate({ to: features ? '/features' : '/settings', search: (prev: Record<string, unknown>) => carry(prev, next), replace: true }),
+    [navigate, features],
   );
+  useEffect(() => {
+    if (away) void navigate({ to: '/features', search: (prev: Record<string, unknown>) => carry(prev, item ? { item, focus: `set-${item}` } : {}), replace: true });
+  }, [away, item, navigate]);
   const goRow = useCallback(
     (key: string, g?: GroupId) => {
       const row = rowOf(key);
       const target = g ?? groupOf(row) ?? group;
+      // The plug-in rows are on 功能, the rest in 设置: a row on the other page is a jump there.
+      if ((target === 'perm') !== features) return navTo(target === 'perm' ? { page: 'features', item: row } : { page: 'settings', group: target, item: row });
       setQ('');
       setHl(row);
-      go({ group: target, item: row });
+      go(features ? { item: row } : { group: target, item: row });
     },
-    [go, group],
+    [go, group, features],
   );
   const goGroup = useCallback(
     (g: GroupId) => {
@@ -240,7 +248,7 @@ function SettingsBody() {
     setPageReset,
   };
   const pi = model.value('kernel') === 'pi';
-  const results = q.trim()
+  const results = !features && q.trim()
     ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
       && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id && p.state !== 'loading')))
     : null;
@@ -263,10 +271,11 @@ function SettingsBody() {
 
   // Only the groups holding config.json rows wait for it; a failed read leaves them read-only under the error bar.
   let body;
-  if (results) body = <SearchResults q={q} results={results} onPick={pickResult} />;
+  if (away) body = null;
+  else if (results) body = <SearchResults q={q} results={results} onPick={pickResult} />;
   else if (NATIVE_GROUPS.includes(group) && nativeQ.status === 'pending')
     body = (
-      <Region q={nativeQ} what={t('common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void data.native.refetch()}>
+      <Region q={nativeQ} what={t(features ? 'common:nav.features' : 'common:nav.settings')} reserve={{ rows: 8 }} onRetry={() => void data.native.refetch()}>
         {() => null}
       </Region>
     );
@@ -286,12 +295,14 @@ function SettingsBody() {
 
   return (
     <SettingsCtx.Provider value={ctx}>
-      <div ref={page} className={styles.page} data-group={group} data-demo={demo ?? undefined}>
+      <div ref={page} className={styles.page} data-group={group} data-view={features ? 'features' : undefined} data-demo={demo ?? undefined}>
         <div className={styles.wall} data-theme="dark" aria-hidden="true" />
-        <PageHeaderSlot
-          tabs={<SetNav group={group} searching={!!results} marks={marks} drafts={drafts} onGroup={goGroup} />}
-          right={<SetSearch q={q} onQ={setQ} onEnter={() => results?.[0] && pickResult(results[0])} />}
-        />
+        {!features && (
+          <PageHeaderSlot
+            tabs={<SetNav group={group} searching={!!results} marks={marks} drafts={drafts} onGroup={goGroup} />}
+            right={<SetSearch q={q} onQ={setQ} onEnter={() => results?.[0] && pickResult(results[0])} />}
+          />
+        )}
         <div className={styles.main} ref={main}>
           <div className={styles.inner} data-g="content">
             {nativeRo && (

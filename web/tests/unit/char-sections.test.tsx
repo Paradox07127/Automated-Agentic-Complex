@@ -174,7 +174,7 @@ describe('SettingRows', () => {
     expect(physics.compareDocumentPosition(enhanced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(enhanced.compareDocumentPosition(lightness) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(enhanced).getByText('舞蹈与动作复刻的增强物理')).toBeTruthy();
-    expect(within(enhanced).getByText('播放 MMD 舞蹈、生成动作和动作复刻时，衣服和头发不穿进身体、自然下垂，并随动作晃动')).toBeTruthy();
+    expect(within(enhanced).getByText('播放 MMD 舞蹈、生成动作和视频动捕时，衣服和头发不穿进身体、自然下垂，并随动作晃动')).toBeTruthy();
     expect(enhanced.textContent).toContain('只影响导入的舞蹈和动作，角色自带动作不变；会多用少量 CPU');
     expect(within(lightness).getByText('越高，衣服和飘带越容易被动作带起、飘得越久')).toBeTruthy();
     const slider = within(lightness).getByRole('slider', { name: '衣物轻盈度' }) as HTMLInputElement;

@@ -37,7 +37,7 @@
       "stopped": "Stopped",
       "closed": "Computer Control is off",
       "intervened": "You used the keyboard or mouse, so the current action stopped",
-      "disabled": "Turn on Read My Screen or Computer Control in Settings › Features to let the character view or operate windows."
+      "disabled": "Turn on Read My Screen or Computer Control in Features to let the character view or operate windows."
     },
     "defaultAction": "With Read My Screen or Computer Control on, the character views or operates the window you name."
   },
@@ -68,7 +68,7 @@
     "errorLines": "Error lines: companion.log {{companion}}, agentd.log {{agentd}}"
   },
   "handover": {
-    "textOff": "Reading window text is off; turn it on in Settings › Features › Screen Awareness",
+    "textOff": "Reading window text is off; turn it on in Features › Screen Awareness",
     "noWindow": "No readable window here"
   },
   "mmdSync": {

@@ -44,7 +44,7 @@ export const RIGHT: readonly RightSpec[] = [
   named(() => i18next.t('home:right.her'), { id: 'her', icon: 'user', plugin: 'daily_brief', to: { page: 'overview', tab: 'char' } }),
   // 每日简报 has its 时间 tab only while 屏幕感知 is on (agentd's brief focus.enabled); the home page marks it off without it.
   named(() => i18next.t('home:right.time'), { id: 'time', icon: 'g-trace', plugin: 'daily_brief', to: { page: 'overview', tab: 'tm' } }),
-  named(() => i18next.t('home:right.perm'), { id: 'perm', icon: 'hand', to: { page: 'settings', group: 'perm' } }),
+  named(() => i18next.t('common:nav.features'), { id: 'perm', icon: 'hand', hotkey: '⌘6', to: { page: 'features' } }),
   named(() => i18next.t('home:right.privacy'), { id: 'privacy', icon: 'privacy', to: { page: 'settings', group: 'privacy' } }),
   named(() => i18next.t('common:nav.diagnostics'), { id: 'diag', icon: 'd-overview', dev: true, to: { page: 'diag', tab: 'overview' } }),
   named(() => i18next.t('common:nav.chatTurns'), { id: 'turns', icon: 'g-chat', dev: true, to: { page: 'diag', tab: 'turns' } }),

@@ -206,7 +206,7 @@ describe('home right list keys', () => {
       ['舞蹈', 'character', { pane: 'mmd' }],
       ['当日动态', 'overview', { tab: 'char' }],
       ['时间', 'overview', { tab: 'tm' }],
-      ['功能', 'settings', { group: 'perm' }],
+      ['功能', 'features', {}],
       ['隐私', 'settings', { group: 'privacy' }],
       ['诊断', 'diag', { tab: 'overview' }],
       ['对话轮次', 'diag', { tab: 'turns' }],
@@ -239,7 +239,7 @@ describe('home right list keys', () => {
       expect(key(list, name).querySelector('[data-icon="lock"]'), name).toBeNull();
     }
     fireEvent.click(key(list, '回顾'));
-    expect(query().get('group')).toBe('perm');
+    expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(query().get('item')).toBe('plugins.screen_awareness');
   });
 
@@ -251,7 +251,7 @@ describe('home right list keys', () => {
     expect(b.hasAttribute('data-dormant')).toBe(true);
     expect(key(list, '当日动态').hasAttribute('data-dormant')).toBe(false);
     fireEvent.click(b);
-    expect(query().get('group')).toBe('perm');
+    expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(query().get('item')).toBe('plugins.screen_awareness');
   });
 });

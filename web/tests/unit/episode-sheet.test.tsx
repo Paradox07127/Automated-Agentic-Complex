@@ -75,6 +75,6 @@ describe('the episode sheet with 屏幕感知 off and 每日简报 on', () => {
     mount();
     const exclude = await screen.findByRole('button', { name: '排除 Xcode' });
     expect(exclude.getAttribute('aria-disabled')).toBe('true');
-    expect(exclude.getAttribute('title')).toBe('已关闭：请在设置中开启「屏幕感知」');
+    expect(exclude.getAttribute('title')).toBe('已关闭：请在「功能」开启「屏幕感知」');
   });
 });

@@ -4,7 +4,7 @@ import i18next from '../../../i18n';
 import { GameSeg } from '../../../ui/game';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
 import { Band } from '../Band';
-import { FeatureServices } from '../featureState';
+import { FeatureCards, FeatureServices } from '../featureState';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import type { Vals } from '../fields';
@@ -23,16 +23,21 @@ import { LIGHT, OTHERS } from './Kernel';
 import { ServiceCards, useServices } from './ServicesData';
 import { ProactiveRows, VoiceBand } from './Speak';
 import styles from '../groups.module.css';
-import { WebAccessSection } from './WebAccess';
+
+/** The 功能 page: ActGroup's bands as cards in each section's grid. */
+export function FeaturesGroup() {
+  return (
+    <FeatureCards.Provider value>
+      <ActGroup />
+    </FeatureCards.Provider>
+  );
+}
 
 /** 功能: a feature card per plug-in in four sections. 对话与语音: 「AI 对话」 with when she speaks up, and her voice; 她能看到的: each
- *  sensing capability over the readings it takes; 她能做的: whether she may ask you, web access and what she takes on; 创作: each with
- *  the service it runs on. */
+ *  sensing capability over the readings it takes; 她能做的: what she takes on; 创作: each with the service it runs on. */
 export function ActGroup() {
-  const { t } = useTranslation('settingsGroups');
   const { model, runtime } = useSettings();
   const shown = useRowShown();
-  const c = useControls();
   const services = useServices();
   const components = useComponents();
   const pi = String(model.value('kernel') ?? runtime?.selected ?? 'pi') === 'pi';
@@ -50,16 +55,6 @@ export function ActGroup() {
       </SetSection>
 
       <SetSection title={i18next.t('settings:sections.act')}>
-        <RowSource of="agentd">
-          <SetRow
-            id="k_ask"
-            title={labelOf('k_ask')}
-            desc={model.value('k_ask') === false ? t('act.ask.descOff') : t('act.ask.descOn')}
-            info={t('act.ask.info')}
-            control={c.toggle('k_ask', labelOf('k_ask'))}
-          />
-          <WebAccessSection />
-        </RowSource>
         <Band plugin="personal_agent" fold={labelOf('scope')}>
           <RowSource of="agentd">
             <ScopeList />

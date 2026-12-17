@@ -816,7 +816,7 @@ describe('tasks: a coding session made from the editor', () => {
     expect(await screen.findByRole('heading', { name: '补测试' })).toBeTruthy();
   });
 
-  it('with 智能体会话 off the editor keeps 智能体会话 greyed, saying to turn it on in settings', async () => {
+  it('with 智能体会话 off the editor keeps 智能体会话 greyed, saying to turn it on in 功能', async () => {
     pluginsOn('personal_agent');
     const { bridge } = install();
     mountPage(bridge, '&create=role');
@@ -824,13 +824,13 @@ describe('tasks: a coding session made from the editor', () => {
     expect(within(form).getByRole('radio', { name: /角色任务/ })).toBeTruthy();
     const code = within(form).getByRole('radio', { name: '智能体会话' }) as HTMLButtonElement;
     expect(code.disabled).toBe(true);
-    expect(code.title).toBe('已关闭：请在设置中开启「智能体会话」');
+    expect(code.title).toBe('已关闭：请在「功能」开启「智能体会话」');
   });
 
   it('a plugin_off refusal says the switch is off', async () => {
     const { bridge } = install((m, p) => (m === 'POST' && p === '/sessions' ? { status: 409, body: { error: 'plugin_off', plugin: 'coding_sessions' }, error: { code: 'plugin_off' } } : null));
     await send(bridge);
-    expect(await screen.findByText('派发失败：「智能体会话」还没开启。在设置中开启后即可创建。')).toBeTruthy();
+    expect(await screen.findByText('派发失败：「智能体会话」还没开启。在「功能」开启后即可创建。')).toBeTruthy();
   });
 });
 

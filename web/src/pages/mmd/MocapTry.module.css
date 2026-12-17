@@ -1,4 +1,4 @@
-/* 视频复刻: two sections of setting rows, then the run's key, its result row and the live preview. */
+/* 视频动捕: two sections of setting rows, then the run's key, its result row and the live preview. */
 .pane,
 .done {
   display: flex;

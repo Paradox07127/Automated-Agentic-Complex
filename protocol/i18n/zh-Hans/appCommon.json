@@ -36,7 +36,7 @@
       "stopped": "已停止",
       "closed": "电脑操作已关闭",
       "intervened": "你动了键盘或鼠标，当前操作已停下",
-      "disabled": "在「设置 › 功能」中打开「屏幕识读」或「电脑操作」后，角色才会查看或操作窗口。"
+      "disabled": "在「功能」中打开「屏幕识读」或「电脑操作」后，角色才会查看或操作窗口。"
     },
     "defaultAction": "打开「屏幕识读」或「电脑操作」后，角色会查看或操作你指定的窗口。"
   },
@@ -67,7 +67,7 @@
     "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}"
   },
   "handover": {
-    "textOff": "未开启窗口文本读取，可在「设置 › 功能 › 屏幕感知」中启用",
+    "textOff": "未开启窗口文本读取，可在「功能 › 屏幕感知」中启用",
     "noWindow": "当前位置没有可读取的窗口"
   },
   "mmdSync": {

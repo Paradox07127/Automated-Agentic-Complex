@@ -152,6 +152,6 @@ describe('快速输入', () => {
     const m = mount({ plugins: ['light_ai'] });
     const chip = await screen.findByRole('button', { name: '附上当前窗口（已关闭，点击前往设置开启屏幕识读）' });
     fireEvent.click(chip);
-    expect(m.openMain.mock.calls[0]![0]).toMatch(/^\/settings\?.*group=perm.*item=plugins\.screen_reading/);
+    expect(m.openMain.mock.calls[0]![0]).toMatch(/^\/features\?.*item=plugins\.screen_reading/);
   });
 });

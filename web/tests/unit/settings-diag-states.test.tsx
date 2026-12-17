@@ -12,7 +12,7 @@ import { flowOf } from '../../src/pages/diag/flow';
 import { Processes } from '../../src/pages/diag/Processes';
 import { processesOf } from '../../src/pages/diag/status';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
-import { SettingsPage } from '../../src/pages/settings/Page';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { useSettingsData } from '../../src/pages/settings/useSettingsData';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -62,7 +62,7 @@ describe("the settings page's diag stream", () => {
 
 describe('settings error state', () => {
   it('names the cause once above the group; rows keep their text and the segmented control its labels', async () => {
-    mount(SettingsPage, '&state=error&group=perm');
+    mount(FeaturesPage, '&state=error&item=wintext');
     const grain = await screen.findByRole('radiogroup', { name: '读取窗口文本' });
     const radios = await within(grain).findAllByRole('radio');
     // A disabled switch keeps the cause as its hidden description for screen readers.

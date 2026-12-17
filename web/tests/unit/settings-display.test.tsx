@@ -5,6 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
@@ -19,9 +20,9 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-async function mount(search: string) {
+async function mount(search: string, page = SettingsPage) {
   await pluginsSaved();
-  const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: createRootRoute({ component: page }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -39,7 +40,7 @@ describe('设置 › 通用', () => {
 
 describe('settings ⓘ', () => {
   it('gives each capability band one plain sentence under its name and an ⓘ that says more', async () => {
-    await mount('&group=perm');
+    await mount('', FeaturesPage);
     await screen.findByRole('region', { name: '角色能做的' });
     // 「AI 对话」 is a row, not a band.
     const bands = [...document.querySelectorAll('[role="group"][data-row^="plugins."]:not([data-row="plugins.light_ai"])')];

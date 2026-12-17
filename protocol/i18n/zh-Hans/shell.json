@@ -3,7 +3,7 @@
   "agentdOffline": "后台服务未运行",
   "switches": {
     "harnessBridgeOff": "已关闭：请在「设置 › AI 引擎」选用 Codex、Claude Code 或 ACP",
-    "offReason": "已关闭：请在设置中开启「{{name}}」"
+    "offReason": "已关闭：请在「功能」开启「{{name}}」"
   },
   "desktop": {
     "unsupported": "当前平台或版本暂不支持此功能",
@@ -38,7 +38,7 @@
       "pages": "跳页",
       "actions": "动作"
     },
-    "mmdWords": "MMD 舞蹈 视频复刻",
+    "mmdWords": "MMD 舞蹈 视频动捕",
     "quickInput": {
       "label": "快速输入",
       "hint": "打开桌面快速输入框",
@@ -76,6 +76,18 @@
       "label": "停止语音输出",
       "hint": "中止当前语音输出",
       "words": "stop speech mute 停止语音 停止播报"
+    },
+    "plugin": {
+      "open": "打开 {{name}}",
+      "on": "开启 {{name}}",
+      "off": "关闭 {{name}}",
+      "words": "plugin feature 功能 开关 开启 关闭",
+      "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
+      "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
+      "fail": "「{{name}}」未能保存：{{reason}}"
+    },
+    "assign": {
+      "words": "task new assign 新建 派发 任务"
     },
     "delivery_other": "交付 │ {{count}} 个产物",
     "placeholder": "搜索任务、记忆、交付，或输入动作…",

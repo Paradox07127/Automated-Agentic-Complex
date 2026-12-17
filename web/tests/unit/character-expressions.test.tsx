@@ -142,7 +142,7 @@ describe('生成', () => {
     motionOn();
     render(<Try character="si" />);
     await click(await screen.findByRole('button', { name: /去开启/ }));
-    expect(window.location.hash).toContain('/settings?group=perm&item=plugins.motion_generation');
+    expect(window.location.hash).toContain('/features?item=plugins.motion_generation');
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
@@ -187,7 +187,7 @@ describe('生成', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(screen.queryByRole('textbox')).toBeNull();
     await click(connect);
-    expect(window.location.hash).toContain('/settings?group=perm&item=svc_motion');
+    expect(window.location.hash).toContain('/features?item=svc_motion');
     cleanup();
 
     motionOn();

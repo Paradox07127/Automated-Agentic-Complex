@@ -269,7 +269,7 @@
     "decideNext": {
       "seeLatest": "See Latest",
       "viewLatest": "View Latest",
-      "permSettings": "Go to Settings › Features"
+      "permSettings": "Go to Features"
     },
     "needs": {
       "accept": "Accept Version"

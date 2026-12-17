@@ -1,4 +1,4 @@
-// 任务页：一路读取失败不拖垮另一路的下拉选项；带 sel 打开时数据晚到不先说「未找到」；新任务在对话里交代，新建入口只在开发者模式。
+// 任务页：一路读取失败不拖垮另一路的下拉选项；带 sel 打开时数据晚到不先说「未找到」；新任务在对话里交代，⌘N 与 create= 人人可用，页内新建键只在开发者模式。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -132,18 +132,24 @@ describe('tasks page: new tasks are told in the chat', () => {
   const bar = () => document.body.appendChild(document.createElement('div'));
   const rows = () => waitFor(() => expect(document.querySelector('[data-row]')).not.toBeNull());
 
-  it('outside 开发者模式 has no 派发任务 or 新建定时任务, and neither create=role nor ⌘N opens the editor', async () => {
+  it('outside 开发者模式 has no 派发任务 or 新建定时任务 key, yet create=role and ⌘N open the editor', async () => {
     setDevMode(false);
     install(() => undefined);
     const bottom = bar();
     mountTasks('&create=role', bottom);
     await rows();
-    expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
+    expect(await screen.findByRole('form', { name: '派发任务' })).toBeTruthy();
     expect(within(acts()).queryByRole('button', { name: /派发任务/ })).toBeNull();
-    fireEvent.keyDown(document, { key: 'n', metaKey: true });
-    expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
     cleanup();
     bottom.remove();
+    const plain = bar();
+    mountTasks('', plain);
+    await rows();
+    expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'n', metaKey: true });
+    expect(await screen.findByRole('form', { name: '派发任务' })).toBeTruthy();
+    cleanup();
+    plain.remove();
     const sched = bar();
     mountTasks('&tab=sched', sched);
     await within(await list()).findByText('日报');
@@ -172,16 +178,16 @@ describe('tasks page: new tasks are told in the chat', () => {
     install(() => undefined);
     setPlugins({ [pluginKey('personal_agent')]: true, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
     mountTasks('&state=empty');
-    expect(await screen.findByText(/^先在设置里开启「AI 对话」，再在对话里告诉.+要做什么$/)).toBeTruthy();
+    expect(await screen.findByText(/^先在「功能」开启「AI 对话」，再在对话里告诉.+要做什么$/)).toBeTruthy();
     const talk = screen.getByRole('button', { name: '打开对话' });
     expect(talk.hasAttribute('data-dormant')).toBe(true);
     expect(talk.getAttribute('data-icon')).toBe('lock');
-    expect(talk.getAttribute('title')).toBe('已关闭：请在设置中开启「AI 对话」');
+    expect(talk.getAttribute('title')).toBe('已关闭：请在「功能」开启「AI 对话」');
     fireEvent.click(talk);
-    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.light_ai/);
+    expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.light_ai/);
     cleanup();
     mountTasks('&tab=sched&state=empty');
-    expect(await screen.findByText(/^先在设置里开启「AI 对话」，再在对话里跟.+说「每周五下午整理周报」这样的话$/)).toBeTruthy();
+    expect(await screen.findByText(/^先在「功能」开启「AI 对话」，再在对话里跟.+说「每周五下午整理周报」这样的话$/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '打开对话' }).hasAttribute('data-dormant')).toBe(true);
   });
 
@@ -209,21 +215,18 @@ describe('tasks page: new tasks are told in the chat', () => {
     bottom.remove();
   });
 
-  it('turning 开发者模式 off closes a new draft and ⌘Enter sends nothing; an open schedule edit stays', async () => {
+  it('turning 开发者模式 off keeps a new draft and an open schedule edit', async () => {
     setDevMode(true);
     install(() => undefined);
-    const posts = vi.spyOn(window.agenticComplex!.agentd, 'request');
     const bottom = bar();
     mountTasks('', bottom);
     await rows();
     fireEvent.keyDown(document, { key: 'n', metaKey: true });
     const form = await screen.findByRole('form', { name: '派发任务' });
     fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '迁移桌面层' } });
-    fireEvent.change(within(form).getByLabelText('任务要求'), { target: { value: '把浮窗栈迁过去' } });
     act(() => setDevMode(false));
-    await act(async () => fireEvent.keyDown(document, { key: 'Enter', metaKey: true }));
-    expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
-    expect(posts.mock.calls.filter(([m]) => m === 'POST')).toEqual([]);
+    expect(screen.getByRole('form', { name: '派发任务' })).toBeTruthy();
+    expect((within(form).getByLabelText('标题') as HTMLInputElement).value).toBe('迁移桌面层');
     cleanup();
     bottom.remove();
     setDevMode(true);

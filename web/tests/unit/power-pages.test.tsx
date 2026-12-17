@@ -7,6 +7,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { Capabilities } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
@@ -40,6 +41,10 @@ const settings = async (search: string) => {
   await pluginsSaved();
   await mount('settings', SettingsPage, search);
 };
+const features = async (search: string) => {
+  await pluginsSaved();
+  await mount('features', FeaturesPage, search);
+};
 const row = (id: string) => document.querySelector(`[data-row="${id}"]`);
 const power = (el: Element | null) => el?.closest('[data-stub="PowerState"]') as HTMLElement | null;
 const click = (el: Element) => act(async () => void fireEvent.click(el));
@@ -47,7 +52,7 @@ const click = (el: Element) => act(async () => void fireEvent.click(el));
 describe('设置 · 未接入', () => {
   it('says on 语音状态 that the service is unreachable, with no 未接入 strip, and its card is right under it', async () => {
     install();
-    await settings('&group=perm');
+    await features('&item=tts');
     await waitFor(() => expect(row('tts')?.textContent).toContain('无法连接：连接断开'));
     expect(power(row('tts'))).toBeNull();
     await waitFor(() => expect(row('svc_tts')).not.toBeNull());
@@ -70,13 +75,13 @@ describe('设置 · 未接入', () => {
 
   it('keeps a row whose helper ops are missing, under 未接入 that leads to 系统权限', async () => {
     install({ helperWindowText: false, helperPushToTalk: false });
-    await settings('&group=perm');
+    await features('&item=wintext');
     await waitFor(() => expect(row('wintext')).not.toBeNull());
     const block = power(row('wintext'));
     expect(block?.dataset.state).toBe('unlinked');
     expect(power(row('web'))).toBeNull();
     await click(within(block!).getByRole('button', { name: '查看系统权限' }));
-    await waitFor(() => expect(row('perms')).not.toBeNull());
+    expect(window.location.hash).toMatch(/^#\/settings\?group=privacy&item=perms&focus=set-perms/);
   });
 });
 

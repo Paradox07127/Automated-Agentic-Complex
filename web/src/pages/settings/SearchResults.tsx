@@ -27,6 +27,8 @@ function Hit({ text, q }: { text: string; q: string }) {
 function Result({ r, q, onPick }: { r: RegEntry; q: string; onPick: (r: RegEntry) => void }) {
   const { t } = useTranslation('settings');
   const away = r.group.startsWith('@');
+  // The plug-in rows are on 功能, a page of its own.
+  const crumb = away ? r.section : r.group === 'perm' ? t('search.crumbFeatures', { section: r.section }) : t('search.crumb', { group: GROUP_LABEL[r.group] ?? r.group, section: r.section });
   return (
     <li>
       <button type="button" className={styles.row} onClick={() => onPick(r)}>
@@ -37,7 +39,7 @@ function Result({ r, q, onPick }: { r: RegEntry; q: string; onPick: (r: RegEntry
             </span>
             {r.deletesData && <span className={styles.danger}>{t('search.deletes')}</span>}
           </span>
-          <span className={styles.crumb}>{away ? r.section : t('search.crumb', { group: GROUP_LABEL[r.group] ?? r.group, section: r.section })}</span>
+          <span className={styles.crumb}>{crumb}</span>
         </span>
         <span className={styles.go} aria-hidden="true">
           {away ? '↗' : '›'}
@@ -47,7 +49,7 @@ function Result({ r, q, onPick }: { r: RegEntry; q: string; onPick: (r: RegEntry
   );
 }
 
-/** Settings search: the rows here (label with the hit, 「设置 › 组 › 分区」), then the ones on other pages; a click or Enter deep-links to the first. */
+/** Settings search: the rows here (label with the hit, 「设置 › 组 › 分区」 or 「功能 › 分区」), then the ones on other pages; a click or Enter deep-links to the first. */
 export function SearchResults({ q, results, onPick }: SearchResultsProps) {
   const { t } = useTranslation('settings');
   if (results.length === 0) {

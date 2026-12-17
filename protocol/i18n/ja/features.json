@@ -268,7 +268,7 @@
     "decideNext": {
       "seeLatest": "最新版へ",
       "viewLatest": "最新版を確認",
-      "permSettings": "設定 › 機能へ"
+      "permSettings": "機能へ"
     },
     "needs": {
       "accept": "この版を受け入れ"

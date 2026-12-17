@@ -360,7 +360,7 @@ describe('settings › AI tab and old links', () => {
   it('has one AI 引擎 tab, and group=kernel lands on it', async () => {
     await mount('&group=kernel');
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
-    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '角色与桌面', '画面', '功能', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '角色与桌面', '画面', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
     expect(within(nav).getByRole('tab', { name: /AI 引擎/ }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('list', { name: 'AI 引擎设置步骤' })).toBeTruthy();
   });

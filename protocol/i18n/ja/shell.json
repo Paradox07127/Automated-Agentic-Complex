@@ -3,7 +3,7 @@
   "agentdOffline": "バックグラウンドサービスが停止しています",
   "switches": {
     "harnessBridgeOff": "OFF：「設定 › AIエンジン」で Codex、Claude Code または ACP を選んでください",
-    "offReason": "OFF：設定で「{{name}}」をONにしてください"
+    "offReason": "OFF：「機能」で「{{name}}」をONにしてください"
   },
   "desktop": {
     "unsupported": "このプラットフォームまたはバージョンでは使用できません",
@@ -76,6 +76,18 @@
       "label": "音声出力を停止",
       "hint": "再生中の音声を止める",
       "words": "stop speech mute 音声 停止"
+    },
+    "plugin": {
+      "open": "{{name}}を開く",
+      "on": "{{name}}をONにする",
+      "off": "{{name}}をOFFにする",
+      "words": "plugin feature プラグイン 機能 スイッチ オン オフ",
+      "turnedOn": "「{{name}}」をONにしました。バックグラウンドサービスの再起動後に有効になります",
+      "turnedOff": "「{{name}}」をOFFにしました。バックグラウンドサービスの再起動後に有効になります",
+      "fail": "「{{name}}」を保存できませんでした：{{reason}}"
+    },
+    "assign": {
+      "words": "task new assign タスク 新規 依頼"
     },
     "delivery_other": "納品 │ ファイル {{count}} 件",
     "placeholder": "タスク・記憶・納品を検索、またはアクションを入力…",

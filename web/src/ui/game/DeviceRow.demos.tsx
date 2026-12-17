@@ -23,7 +23,7 @@ export const DeviceRowDemos: Array<{ name: string; props: DeviceRowProps }> = [
     props: {
       icon: 'voice', name: '语音', sub: '127.0.0.1:9880', state: 'broken', stateLabel: '连不上', why: '最后一次 14:20 超时',
       actions: <Btn size="sm" variant="secondary" onClick={noop}>重新连接</Btn>, micro: 'VOICE LINK', child: 'last',
-      go: { label: '设置 › 功能 › 语音', external: true, onClick: noop },
+      go: { label: '功能 › 语音', external: true, onClick: noop },
     },
   },
   { name: 'dim', props: { icon: 'kernel', name: '角色内核', sub: 'pi', state: 'idle', stateLabel: '读不到', why: '后台服务未运行', reads: <ReadTick value="—" label="可用能力" />, child: 'mid', dim: true } },

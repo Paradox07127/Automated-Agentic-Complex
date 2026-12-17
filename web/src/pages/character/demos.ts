@@ -7,7 +7,7 @@ export const demos: Demo[] = [
   { name: 'scene', params: { scene: 'inn' } }, // 客栈场景：舞台画迎客站位
   { name: 'manage', params: { pane: 'manage' } }, // 角色管理：全部角色一行一个，导出、卸载、多选
   { name: 'mmd', params: { pane: 'mmd' } }, // MMD 舞蹈库
-  { name: 'mmd-mocap', params: { pane: 'mmd', view: 'mocap' } }, // MMD 视频复刻
+  { name: 'mmd-mocap', params: { pane: 'mmd', view: 'mocap' } }, // MMD 视频动捕
   { name: 'loading', params: { state: 'loading' } }, // 加载
   { name: 'error', params: { state: 'error' } }, // 读取失败
   { name: 'playing', params: { demo: 'playing' } }, // 桌面预览播放中

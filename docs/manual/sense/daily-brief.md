@@ -4,11 +4,11 @@ group: sense
 title: 每日简报
 order: 4
 plugin: daily_brief
-target: {"page":"settings","group":"perm","item":"plugins.daily_brief"}
+target: {"page":"features","item":"plugins.daily_brief"}
 related: screen-awareness, coding-sessions
 ---
 
-**做什么**：每天根据前一天的屏幕感知记录，自动写好日报和周报。开关在「设置 › 功能」的「每日简报功能」，默认关着。
+**做什么**：每天根据前一天的屏幕感知记录，自动写好日报和周报。开关在「功能」的「每日简报功能」，默认关着。
 
 **怎么设**：打开「每日简报功能」就会每天写日报；要周报，再打开它下面的「启用每周简报」。在「简报生成时间」选一个钟点，按系统时区算。挑一个你通常开着电脑的时间；那时电脑没开，就在之后开机时补写。
 

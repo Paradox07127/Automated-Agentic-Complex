@@ -7,27 +7,25 @@ import type { PageRoute } from './types';
 export const offReason = (id: PluginId) =>
   id === 'harness_bridge' ? i18next.t('shell:switches.harnessBridgeOff') : i18next.t('shell:switches.offReason', { name: i18next.t(`plugins:${id}`) });
 
-/** The 设置 group holding each plug-in's switch. */
-const SWITCH_GROUP: Record<PluginId, 'perm' | 'kernel'> = {
-  light_ai: 'perm',
-  voice: 'perm',
-  harness_bridge: 'kernel',
-  screen_awareness: 'perm',
-  screen_reading: 'perm',
-  daily_brief: 'perm',
-  coding_sessions: 'perm',
-  personal_agent: 'perm',
-  computer_use: 'perm',
-  external_access: 'perm',
-  motion_generation: 'perm',
-  motion_capture: 'perm',
-  scene_studio: 'perm',
-  card_game: 'perm',
-  screen_live: 'perm',
+/** A plug-in's card on 功能; for harness_bridge the kernel table in 设置, where picking another kernel than Pi turns it on. */
+export const switchRoute = (id: PluginId): NavTarget =>
+  id === 'harness_bridge' ? { page: 'settings', group: 'kernel', item: 'kernel' } : { page: 'features', item: pluginKey(id) };
+
+/** Where 「打开」 on a plug-in's card and ⌘K's 「打开 X」 go: the place its feature is used. Plug-ins that work in the background have none. */
+export const PLUGIN_OPEN: Partial<Record<PluginId, NavTarget>> = {
+  light_ai: { page: 'chat' },
+  voice: { page: 'character', pane: 'voice' },
+  daily_brief: { page: 'overview' },
+  personal_agent: { page: 'tasks' },
+  coding_sessions: { page: 'tasks' },
+  motion_generation: { page: 'character', pane: 'motion', view: 'generate' },
+  motion_capture: { page: 'character', pane: 'mmd', view: 'mocap' },
+  scene_studio: { page: 'character', pane: 'look' },
+  card_game: { page: 'play' },
 };
 
-/** The row of a plug-in's switch in 设置; for harness_bridge the kernel table, where picking another kernel than Pi turns it on. */
-export const switchRoute = (id: PluginId): NavTarget => ({ page: 'settings', group: SWITCH_GROUP[id], item: id === 'harness_bridge' ? 'kernel' : pluginKey(id) });
+/** Whether a plug-in's place can be used: 对话 runs on light_ai or, for another kernel, harness_bridge. */
+export const openable = (id: PluginId, plugins: PluginState): boolean => plugins[id] || (id === 'light_ai' && plugins.harness_bridge);
 
 /** The reason a page's menu entry carries while its plug-in is off. */
 export function routeOff(r: Pick<PageRoute, 'plugin' | 'pluginsAny'>, plugins: PluginState): string | undefined {

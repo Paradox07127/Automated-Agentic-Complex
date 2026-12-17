@@ -1,4 +1,5 @@
-// Her wheel's action table: 8 slots a level. 免打扰, 展示, 动作 and 位置与大小 open their level in place, 动作's 舞蹈 and 姿态 theirs; the rest run at once.
+// Her wheel's action table: 8 slots a level. 动作, 免打扰, 展示, 位置与大小 and 玩法 open their level in place, 动作's 舞蹈 and 姿态 theirs,
+// 玩法's 共享 its own; the rest run at once.
 import type { AvatarAction, DesktopState } from '../../../bridge';
 import { formatClock, formatElapsed, nextMorning } from '../../../domain';
 import i18next from '../../../i18n';
@@ -7,13 +8,13 @@ import { offReason, switchRoute } from '../../../shell/switches';
 import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
-  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop' | 'goCharacter'
-  | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'poses' | 'gift' | 'pose' | 'framing' | 'adjustCamera'
-  | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve'
+  | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
+  | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'goPlay' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
+  | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve'
   | 'collaborate' | 'windowShare' | 'desktopShare' | 'setupShare' | 'stopShare';
 
 /** The levels under the first, named as the slot that opens each. */
-export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'place' | 'actions' | 'dances' | 'poses' | 'collaborate'>;
+export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'place' | 'actions' | 'dances' | 'poses' | 'play' | 'collaborate'>;
 
 export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
@@ -50,29 +51,53 @@ export function quietHeld(s: DesktopState | null, now: number): { quiet: boolean
   };
 }
 
-/** The wheel's 8 slots clockwise from the top, the four on the axes the ones used most: 免打扰 (opens quietItems; 结束免打扰
- *  while quiet, 开会 or the pause holds), 展示, 动作 (停止 while she plays, named from her `actions`), 位置与大小, 隐藏, 角色设置,
- *  打开对话, and sharing (in developer mode or while active). */
-export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = [], developer = false): (CmdItem | null)[] {
+/** 更多功能: the 功能 page, where every plug-in is turned on and opened. */
+const moreItem = (): CmdItem => ({ id: 'goFeatures', label: i18next.t('surfaces:ring.moreFeatures'), icon: 'hand', desc: i18next.t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } });
+
+/** 玩法's entries from the plug-ins that are on, in order: 动作生成, 视频动捕, 打牌, and sharing in developer mode. */
+function playEntries(s: DesktopState | null, developer: boolean): CmdItem[] {
+  const plugins = s?.plugins ?? [];
+  const t = i18next.t;
+  return [
+    ...(plugins.includes('motion_generation') ? [{ id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } } satisfies CmdItem] : []),
+    ...(plugins.includes('motion_capture') ? [{ id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } } satisfies CmdItem] : []),
+    ...(plugins.includes('card_game') ? [{ id: 'goPlay', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc'), to: { page: 'play' } } satisfies CmdItem] : []),
+    ...(developer ? [{ id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), deeper: true } satisfies CmdItem] : []),
+  ];
+}
+
+/** The wheel's 8 fixed slots clockwise from the top, the four on the axes the ones used most: 动作 (停止 while she plays, named from her
+ *  `actions`), 免打扰 (opens quietItems; 结束免打扰 while quiet, 开会 or the pause holds), 展示, 隐藏, 位置与大小 (回到屏幕底 in bust), 打开对话,
+ *  送礼物 (off with `gift`, why it cannot play) and 玩法 (playItems; 更多功能 itself while no plug-in of it is on, 停止共享 while sharing). */
+export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = [], developer = false, gift: string | null = null): CmdItem[] {
   const held = quietHeld(s, now);
   const t = i18next.t;
   return [
+    s?.playing != null
+      ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
+      : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },
     held.quiet || held.meeting || held.paused
       ? { id: 'quietEnd', label: t('surfaces:ring.quietEnd'), icon: 'moon', desc: t(held.quiet || held.meeting ? 'surfaces:ring.quietEndDesc' : 'surfaces:ring.observeResumeDesc'), on: true }
       : { id: 'quiet', label: t('surfaces:ring.quiet'), icon: 'moon', deeper: true },
     { id: 'view', label: t('surfaces:ring.view'), icon: 'g-image', deeper: true },
-    s?.playing != null
-      ? { id: 'stop', label: t('surfaces:ring.stop'), icon: 'stop', desc: actions.find((a) => a.id === s.playing)?.label ?? s.playing, on: true }
-      : { id: 'actions', label: t('common:nav.motions'), icon: 'play', deeper: true },
+    { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
     // 半身 has one thing to place: back to the bottom of her screen. Her size is in 调整半身.
     s?.framing === 'bust' ? { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') }
       : { id: 'place', label: t('surfaces:ring.place'), icon: 'tune', deeper: true },
-    { id: 'hide', label: t('surfaces:ring.hide'), icon: 'privacy', desc: t('surfaces:ring.hideDesc') },
-    { id: 'goCharacter', label: t('surfaces:ring.goCharacter'), icon: 'user', desc: t('surfaces:ring.goCharacterDesc'), to: { page: 'character' } },
     { id: 'goChat', label: t('surfaces:ring.goChat'), icon: 'g-chat', desc: t('surfaces:ring.goChatDesc'), to: { page: 'chat' } },
+    { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
     s?.live?.on || s?.live?.phase === 'starting'
       ? { id: 'stopShare', label: t('surfaces:ring.stopShare'), icon: 'stop', desc: liveLabel(s.live), on: true }
-      : developer ? { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), deeper: true } : null,
+      : playEntries(s, developer).length > 0 ? { id: 'play', label: t('surfaces:ring.play'), icon: 'star', deeper: true } : moreItem(),
+  ];
+}
+
+/** 玩法's level: 舞蹈, then the entries of its plug-ins that are on (playEntries), then 更多功能. */
+export function playItems(s: DesktopState | null, developer = false): CmdItem[] {
+  return [
+    { id: 'goMmd', label: i18next.t('common:nav.dance'), icon: 'radio', desc: i18next.t('surfaces:ring.goMmdDesc'), to: { page: 'character', pane: 'mmd' } },
+    ...playEntries(s, developer),
+    moreItem(),
   ];
 }
 
@@ -138,22 +163,13 @@ export function placeItems(s: DesktopState | null): CmdItem[] {
   ];
 }
 
-/** 动作's level, with no holes: 舞蹈, 播放歌单 (off while her setlist holds no dance she has), 姿态 (off while her renderer has
- *  no poses), 送礼物 (off with `gift`, why it cannot play), then 生成动作 and 视频复刻 only while their plug-in is on. */
-export function actionItems(s: DesktopState | null, setlist: readonly string[], actions: readonly AvatarAction[], gift: string | null = null): CmdItem[] {
-  const plugins = s?.plugins ?? [];
+/** 动作's level, with no holes: 舞蹈, 播放歌单 (off while her setlist holds no dance she has) and 姿态 (off while her renderer has no poses). */
+export function actionItems(s: DesktopState | null, setlist: readonly string[], actions: readonly AvatarAction[]): CmdItem[] {
   return [
     { id: 'dances', label: i18next.t('surfaces:ring.dances'), icon: 'play', deeper: true },
     { id: 'playlist', label: i18next.t('surfaces:ring.playlist'), icon: 'radio', desc: i18next.t('surfaces:ring.playlistDesc'), start: 0, ...(setlistDances(setlist, actions).length === 0 && { off: i18next.t('surfaces:ring.emptySetlist') }) },
     // The shell's reason for a renderer that lists no `poses` (app/electron camera/pose.ts `FAILURES.unsupported`).
     s?.poses ? { id: 'poses', label: i18next.t('surfaces:ring.poses'), icon: 'pin', deeper: true } : { id: 'poses', label: i18next.t('surfaces:ring.poses'), icon: 'pin', off: i18next.t('surfaces:ring.noPoses') },
-    { id: 'gift', label: i18next.t('surfaces:ring.gift'), icon: 'redeem', desc: i18next.t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
-    ...(plugins.includes('motion_generation')
-      ? [{ id: 'goGenerate', label: i18next.t('surfaces:ring.goGenerate'), icon: 'bolt', desc: i18next.t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } } satisfies CmdItem]
-      : []),
-    ...(plugins.includes('motion_capture')
-      ? [{ id: 'goMocap', label: i18next.t('surfaces:ring.goMocap'), icon: 'eye', desc: i18next.t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } } satisfies CmdItem]
-      : []),
   ];
 }
 

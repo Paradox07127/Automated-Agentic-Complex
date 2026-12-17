@@ -8,6 +8,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
 import { offText } from '../../src/pages/tasks/create';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { labelOf, REGISTRY } from '../../src/pages/settings/registry';
 import { setRunningPlugins } from '../../src/shell/plugins';
@@ -28,7 +29,9 @@ afterEach(() => {
 async function mount(search: string, ...off: string[]) {
   await pluginsSaved();
   setRunningPlugins(Object.fromEntries(PLUGINS.map((p) => [p.id, !off.includes(p.id)])));
-  const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  // 隐私与数据 is a 设置 group; the plug-in cards are on 功能.
+  const page = search.includes('group=') ? SettingsPage : FeaturesPage;
+  const router = createRouter({ routeTree: createRootRoute({ component: page }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -40,7 +43,7 @@ const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTML
 
 describe('功能 band saved on, backend not yet running it', () => {
   it('opens its rows, marks the band as waiting for a restart and restarts the backend from there', async () => {
-    await mount('&group=perm', 'coding_sessions');
+    await mount('&item=hooks', 'coding_sessions');
     await waitFor(() => expect(row('hooks')).not.toBeNull());
     const band = row('plugins.coding_sessions')!;
     expect(band.textContent).toContain('重启后生效');
@@ -50,14 +53,14 @@ describe('功能 band saved on, backend not yet running it', () => {
   });
 
   it('keeps a band running and saved on without the mark', async () => {
-    await mount('&group=perm');
+    await mount('&item=hooks');
     await waitFor(() => expect(row('hooks')).not.toBeNull());
     expect(row('plugins.coding_sessions')!.textContent).not.toContain('重启后生效');
     expect(within(row('plugins.coding_sessions')!).queryByRole('button', { name: '重启后台服务' })).toBeNull();
   });
 
   it('lets screen readers read the one-line description', async () => {
-    await mount('&group=perm');
+    await mount('');
     await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
     const band = row('plugins.coding_sessions')!;
     const hidden = [...band.querySelectorAll('[aria-hidden="true"]')].map((el) => el.textContent).join(' ');
@@ -75,41 +78,47 @@ describe('功能 card state and tags', () => {
   const status = (id: string) => row(`plugins.${id}`)!.querySelector('[data-stub="StatusTag"]')!.textContent;
 
   it('says a card is usable, and a missing account with the way to AI 引擎', async () => {
-    await mount('&group=perm');
+    await mount('');
     await waitFor(() => expect(status('screen_reading')).toBe('可用'));
     cleanup();
     on('feature=account');
-    await mount('&group=perm');
+    await mount('');
     await waitFor(() => expect(status('light_ai')).toBe('账号未就绪'));
     const ai = row('plugins.light_ai')!;
     expect(ai.textContent).toContain('尚未配置模型连接');
     await act(async () => void fireEvent.click(within(ai).getByRole('button', { name: '去 AI 引擎' })));
-    await waitFor(() => expect(row('kcur')).not.toBeNull());
+    expect(window.location.hash).toBe('#/settings?group=kernel&item=kcur&focus=set-kcur');
   });
 
   it('counts the permissions a card lacks and leads each to its row', async () => {
     on('perms=denied:accessibility');
-    await mount('&group=perm');
+    await mount('');
     await waitFor(() => expect(status('computer_use')).toBe('缺 1 项权限'));
     const card = row('plugins.computer_use')!;
     expect(within(card).getByText('屏幕录制 ✓')).toBeTruthy();
     await act(async () => void fireEvent.click(within(card).getByRole('button', { name: '辅助功能 去授权 ›' })));
-    await waitFor(() => expect(row('accessibility')).not.toBeNull());
+    expect(window.location.hash).toBe('#/settings?group=privacy&item=accessibility&focus=set-accessibility');
   });
 
-  it('names a prerequisite that is off and leads to its switch', async () => {
+  it('names a prerequisite that is off, holds 打开 with that reason, and its chip lights the prerequisite card', async () => {
     pluginsOn('daily_brief');
-    await mount('&group=perm', 'screen_awareness');
+    await mount('', 'screen_awareness');
     await waitFor(() => expect(status('daily_brief')).toBe('缺前置功能'));
     const card = row('plugins.daily_brief')!;
     expect(card.textContent).toContain('需要先开启：屏幕感知');
     expect(within(card).getByRole('button', { name: '需要：屏幕感知 未开启 ›' })).toBeTruthy();
     expect(within(row('plugins.personal_agent')!).getByText('需要：AI 对话 或 外部内核接入 ✓')).toBeTruthy();
+    const open = within(card).getByRole('button', { name: '打开' });
+    expect(open.getAttribute('aria-disabled')).toBe('true');
+    expect(open.getAttribute('title')).toBe('需要先开启：屏幕感知');
+    expect(within(row('plugins.personal_agent')!).getByRole('button', { name: '打开' }).hasAttribute('aria-disabled')).toBe(false);
+    await act(async () => void fireEvent.click(within(card).getByRole('button', { name: '需要：屏幕感知 未开启 ›' })));
+    await waitFor(() => expect(row('plugins.screen_awareness')!.className).toMatch(/hl/));
   });
 
   it('says a service is not connected and leads to its card', async () => {
     on('feature=service');
-    await mount('&group=perm');
+    await mount('');
     await waitFor(() => expect(status('motion_generation')).toBe('服务未连接'));
     const card = row('plugins.motion_generation')!;
     expect(card.textContent).toContain('动作生成服务未连接');
@@ -118,14 +127,14 @@ describe('功能 card state and tags', () => {
 
   it('is unknown while the backend does not answer, never usable', async () => {
     on('demo=agentdoff');
-    await mount('&group=perm');
+    await mount('');
     await waitFor(() => expect(status('screen_reading')).toBe('未知'));
     expect(row('plugins.screen_reading')!.textContent).toContain('后台服务未连接');
   });
 
   it('tags what a card sends without a reading switched off, its cost and its hot keys', async () => {
     await window.agenticComplex!.settings.save({ web: false });
-    await mount('&group=perm');
+    await mount('');
     await waitFor(() => expect(row('plugins.screen_awareness')).not.toBeNull());
     const sense = row('plugins.screen_awareness')!;
     expect(within(sense).getByText(/^送出：/).textContent).not.toContain('网页正文');
@@ -135,7 +144,7 @@ describe('功能 card state and tags', () => {
     const keys = within(row('plugins.screen_reading')!).getAllByRole('button', { name: /^快捷键 .+ ›$/ });
     expect(keys.map((k) => k.title)).toEqual([labelOf('hk_look'), labelOf('hk_sel')]);
     await act(async () => void fireEvent.click(keys[0]!));
-    await waitFor(() => expect(row('hk_look')).not.toBeNull());
+    expect(window.location.hash).toBe('#/settings?group=keys&item=hk_look&focus=set-hk_look');
   });
 });
 
@@ -152,7 +161,7 @@ describe('names shared between pages and the settings search', () => {
   });
 
   it('never sends read sessions to 任务 › 智能体会话', async () => {
-    await mount('&group=perm');
+    await mount('');
     await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
     expect(row('plugins.coding_sessions')!.textContent).not.toContain('任务 › 智能体会话');
   });

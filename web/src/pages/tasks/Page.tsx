@@ -154,8 +154,7 @@ export function TasksPage() {
     if (h && draft) setDraft({ ...draft, cwd: h });
   };
   const submit = async () => {
-    // A new task or schedule is made only in 开发者模式; editing a saved schedule is not.
-    if (!draft || problem || busy || (!dev && draft.scheduleId == null)) return;
+    if (!draft || problem || busy) return;
     setBusy(true);
     try {
       if (draft.when === 'now') {
@@ -180,27 +179,21 @@ export function TasksPage() {
     }
   };
 
-  // `create=` opens the editor once in 开发者模式, then leaves the address.
+  // `create=` (⌘N 派发任务, ⌘K) opens the editor once, then leaves the address.
   useEffect(() => {
     if (!params.create) return;
-    if (dev) open(newDraft(params.create));
+    open(newDraft(params.create));
     put({ create: undefined });
   }, [params.create]);
 
-  // 开发者模式 turned off closes a new draft.
-  useEffect(() => {
-    if (!dev && draft && draft.scheduleId == null) close();
-  }, [dev]);
-
-  const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, openNew, dev });
-  latest.current = { draft, dirty, note, ids, sel, tab, submit, openNew, dev };
+  const latest = useRef({ draft, dirty, note, ids, sel, tab, submit, openNew });
+  latest.current = { draft, dirty, note, ids, sel, tab, submit, openNew };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
       if (e.defaultPrevented || overlayOpen()) return;
       const typing = isTyping(e.target);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') {
-        if (!l.dev) return;
         e.preventDefault();
         l.openNew(l.tab === 'sched' ? 'sched' : 'role');
       } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && l.draft && !e.isComposing) {

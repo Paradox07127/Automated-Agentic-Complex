@@ -224,8 +224,8 @@ describe('startTour', () => {
     );
     const { rerender } = render(view('chat'));
     act(() => startTour('teach-model'));
-    expect(window.location.hash).toContain('#/settings?group=perm');
-    rerender(view('settings'));
+    expect(window.location.hash).toContain('#/features?');
+    rerender(view('features'));
     const row = anchor('unused', { left: 200, top: 200, width: 600, height: 48 });
     delete row.dataset.guide;
     row.dataset.navTarget = 'set-plugins.light_ai';

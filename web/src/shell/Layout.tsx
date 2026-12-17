@@ -13,10 +13,10 @@ import { getBridge } from '../bridge';
 import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { HelpPanel } from '../features/help';
 import { GuideLayer } from '../guide/GuideLayer';
-import { isDevMode } from './devMode';
 import { getPlugins, setRunningPlugins } from './plugins';
 import { findRoute, useVisibleRoutes } from './registry';
 import { SceneBackdrop, useRoomScene } from './SceneBackdrop';
+import { switchRoute } from './switches';
 import { pickStation, SceneContext } from './scene';
 import { ToastHost } from './toast';
 import { useSystemTheme } from './useSystemTheme';
@@ -145,13 +145,14 @@ export function Layout() {
         setPalette((p) => !p);
         return;
       }
-      // ⌘N 派发任务 from any page, in 开发者模式 only; the tasks page handles it first, and an open dialog or sheet keeps it.
+      // ⌘N 派发任务 from any page; with personal_agent off it lands on that plug-in's card on 功能. The tasks page handles it
+      // first, and an open dialog or sheet keeps it.
       if (e.key.toLowerCase() === 'n') {
-        if (e.defaultPrevented || !getPlugins().personal_agent || !isDevMode()) return;
+        if (e.defaultPrevented) return;
         e.preventDefault();
         if (overlayOpen()) return;
         setPalette(false);
-        navigate({ page: 'tasks', create: 'role', focus: 'task-create' });
+        navigate(getPlugins().personal_agent ? { page: 'tasks', create: 'role', focus: 'task-create' } : switchRoute('personal_agent'));
         return;
       }
       // ⌘1–7 and ⌘, from each route's `hotkey`; a shell that reports `hotkeys` owns them in its menu.

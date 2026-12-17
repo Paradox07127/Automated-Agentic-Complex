@@ -6,7 +6,7 @@ import { resolveWorkRoute } from '../../src/shell/resolveWorkRoute';
 const only = (...on: Array<keyof PluginState>): PluginState =>
   Object.fromEntries(Object.keys(DEFAULT_PLUGINS).map((id) => [id, on.includes(id as keyof PluginState)])) as PluginState;
 
-const BRIEF_SWITCH = { page: 'settings', group: 'perm', item: 'plugins.daily_brief' };
+const BRIEF_SWITCH = { page: 'features', item: 'plugins.daily_brief' };
 
 describe('resolveWorkRoute', () => {
   it('with 每日简报 on keeps the briefing targets', () => {
@@ -21,7 +21,7 @@ describe('resolveWorkRoute', () => {
     const p = only('light_ai');
     expect(resolveWorkRoute(p, { kind: 'item', id: 'a1' })).toEqual(BRIEF_SWITCH);
     expect(resolveWorkRoute(p, { kind: 'pending' })).toEqual(BRIEF_SWITCH);
-    expect(resolveWorkRoute(p, { kind: 'jobs' })).toEqual({ page: 'settings', group: 'perm', item: 'plugins.personal_agent' });
+    expect(resolveWorkRoute(p, { kind: 'jobs' })).toEqual({ page: 'features', item: 'plugins.personal_agent' });
     expect(resolveWorkRoute(p, { kind: 'reminders' })).toEqual(BRIEF_SWITCH);
   });
 

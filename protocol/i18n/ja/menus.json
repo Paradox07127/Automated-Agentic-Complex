@@ -22,6 +22,8 @@
     "chat": "会話",
     "memory": "記憶",
     "character": "オペレーター",
+    "tasks": "タスク",
+    "features": "機能",
     "checkUpdates": "アップデートを確認",
     "quit": "Agentic Complexを終了",
     "file": "ファイル",

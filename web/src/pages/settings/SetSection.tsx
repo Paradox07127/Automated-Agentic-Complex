@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { SecHead } from '../../ui';
+import { FeatureCards } from './featureState';
+import card from './card.module.css';
 import styles from './section.module.css';
 
 export interface SetSectionProps {
@@ -11,12 +13,13 @@ export interface SetSectionProps {
   children: ReactNode;
 }
 
-/** A section: the shared group title (SecHead) with its ⓘ after the title and its right end after the rule, then the rows. */
+/** A section: the shared group title (SecHead) with its ⓘ after the title and its right end after the rule, then the rows; on 功能 its cards in a grid. */
 export function SetSection({ title, info, right, children }: SetSectionProps) {
+  const cards = useContext(FeatureCards);
   return (
-    <section className={styles.sec} aria-label={title}>
+    <section className={cards ? `${styles.sec} ${card.sec}` : styles.sec} aria-label={title}>
       <SecHead title={title} info={info || undefined} right={right} />
-      {children}
+      {cards ? <div className={card.grid}>{children}</div> : children}
     </section>
   );
 }

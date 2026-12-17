@@ -262,7 +262,7 @@ test('screen reading alone: observe and verify go through, an act is refused as 
     assert.deepEqual((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: 'hello' })).result,
       { effect: 'confirmed', verified: true, value: 'hello', title: 'To' });
     const act = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
-    assert.deepEqual(act.error, { code: 'disabled', message: '电脑操作没有打开，不能替你操作：请在「设置 › 功能」中打开「电脑操作」', retryable: false });
+    assert.deepEqual(act.error, { code: 'disabled', message: '电脑操作没有打开，不能替你操作：请在「功能」中打开「电脑操作」', retryable: false });
     assert.deepEqual([h.sent('control.act'), h.sent('input.watch')], [[], []]);
     assert.deepEqual(h.states.at(-1), { granted: ['observation', 'text', 'image'], active: false });
   } finally { h.cleanup(); }
@@ -272,7 +272,7 @@ test('both off: nothing is read or done, the refusal names where to turn either 
   const h = await setup({ plugins: { read: false, act: false } });
   try {
     const r = await h.ask('desktop_observe', TARGET);
-    assert.deepEqual(r.error, { code: 'disabled', message: '屏幕识读和电脑操作都没有打开：请在「设置 › 功能」中打开其中一项', retryable: false });
+    assert.deepEqual(r.error, { code: 'disabled', message: '屏幕识读和电脑操作都没有打开：请在「功能」中打开其中一项', retryable: false });
     assert.equal((await h.ask('desktop_act', { snapshot_id: 'o-t-1', ...PRESS })).error?.code, 'disabled');
     assert.equal((await h.ask('desktop_verify', { snapshot_id: 'o-t-1', element_id: 'e1' })).error?.code, 'disabled');
     assert.deepEqual([h.sent('apps.running'), h.sent('control.observe'), h.sent('permissions.request')], [[], [], []]);
@@ -281,10 +281,10 @@ test('both off: nothing is read or done, the refusal names where to turn either 
 });
 
 for (const [lng, read, act] of [
-  ['en', 'Read My Screen and Computer Control are both off. Turn on either one in Settings › Features',
-    'Computer Control is off, so nothing can be done for you. Turn on Computer Control in Settings › Features'],
-  ['ja', '画面読み取りとPC操作がどちらもオフです。「設定 › 機能」でどちらかをオンにしてください',
-    'PC操作がオフのため代わりに操作できません。「設定 › 機能」で「PC操作」をオンにしてください'],
+  ['en', 'Read My Screen and Computer Control are both off. Turn on either one in Features',
+    'Computer Control is off, so nothing can be done for you. Turn on Computer Control in Features'],
+  ['ja', '画面読み取りとPC操作がどちらもオフです。「機能」でどちらかをオンにしてください',
+    'PC操作がオフのため代わりに操作できません。「機能」で「PC操作」をオンにしてください'],
 ] as const) {
   test(`the refusals of a feature that is off in ${lng}`, async () => {
     await i18n.changeLanguage(lng);

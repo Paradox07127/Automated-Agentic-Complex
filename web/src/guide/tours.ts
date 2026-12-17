@@ -81,7 +81,6 @@ export const TOURS: readonly GuideTour[] = [
     kind: 'weak',
     steps: [
       { target: 'page-tabs', speaker: 'her' },
-      { target: 'set-perm', speaker: 'tip', gesture: 'click' },
       { target: 'set-search', speaker: 'tip' },
     ],
   }),
@@ -96,9 +95,10 @@ export const TOURS: readonly GuideTour[] = [
   }),
   tour({
     id: 'teach-voice',
-    page: 'settings',
+    page: 'features',
     kind: 'strong',
-    start: { page: 'settings', group: 'perm' },
+    // 语音服务 is a row under the voice card's 细项, which a link to it opens.
+    start: { page: 'features', item: 'tts' },
     steps: [
       { target: 'set-plugins.voice', speaker: 'tip', next: true },
       { target: 'set-tts', speaker: 'tip', next: true },
@@ -107,9 +107,9 @@ export const TOURS: readonly GuideTour[] = [
   }),
   tour({
     id: 'teach-reading',
-    page: 'settings',
+    page: 'features',
     kind: 'strong',
-    start: { page: 'settings', group: 'perm' },
+    start: { page: 'features' },
     steps: [
       { target: 'set-plugins.screen_reading', speaker: 'tip', next: true },
       { speaker: 'her' },
@@ -129,9 +129,9 @@ export const TOURS: readonly GuideTour[] = [
   }),
   tour({
     id: 'teach-model',
-    page: 'settings',
+    page: 'features',
     kind: 'strong',
-    start: { page: 'settings', group: 'perm' },
+    start: { page: 'features' },
     // 当前内核 shows only while AI 对话 is on.
     steps: [
       { target: 'set-plugins.light_ai', speaker: 'tip', next: true },

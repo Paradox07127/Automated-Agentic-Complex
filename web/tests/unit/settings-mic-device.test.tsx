@@ -1,11 +1,11 @@
-// 设置 › 功能 › 语音 › 麦克风: the input 按住说话 records, 跟随系统 first; a saved input that is gone says so; no grant, no pick.
+// 功能 › 语音 › 麦克风: the input 按住说话 records, 跟随系统 first; a saved input that is gone says so; no grant, no pick.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { SettingsPage } from '../../src/pages/settings/Page';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
@@ -24,7 +24,7 @@ afterEach(() => {
 
 async function mount() {
   await pluginsSaved();
-  const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&group=perm'] }) });
+  const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&item=micDevice'] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -38,7 +38,7 @@ async function mount() {
   return { row, trigger: within(row).getByRole('button', { name: '麦克风' }) };
 }
 
-describe('设置 › 功能 › 语音 › 麦克风', () => {
+describe('功能 › 语音 › 麦克风', () => {
   it('follows the system by default, naming its microphone, with every input listed after it', async () => {
     const { row, trigger } = await mount();
     await waitFor(() => expect(trigger.textContent).toBe('跟随系统（MacBook Pro 麦克风）'));
@@ -79,7 +79,7 @@ describe('设置 › 功能 › 语音 › 麦克风', () => {
     await waitFor(() => expect((trigger as HTMLButtonElement).disabled).toBe(true));
     const go = within(row).getByRole('button', { name: '没有麦克风权限，先去开启' });
     await act(async () => fireEvent.click(go));
-    await waitFor(() => expect(document.querySelector('[data-row="microphone"]')).not.toBeNull());
+    expect(window.location.hash).toBe('#/settings?group=privacy&item=microphone&focus=set-microphone');
   });
 
   it('is found by search', () => {

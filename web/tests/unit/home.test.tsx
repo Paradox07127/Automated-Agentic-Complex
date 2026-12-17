@@ -413,10 +413,10 @@ describe('home with the plug-ins at their defaults', () => {
       expect(b.hasAttribute('disabled'), name).toBe(false);
       expect(b.hasAttribute('data-dormant'), name).toBe(true);
       expect(b.querySelector('[data-icon="lock"]'), name).toBeTruthy();
-      expect(b.getAttribute('aria-description'), name).toMatch(/^已关闭：请在设置中开启/);
+      expect(b.getAttribute('aria-description'), name).toMatch(/^已关闭：请在「功能」开启/);
     }
     fireEvent.click(screen.getByRole('button', { name: '定时' }));
-    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.personal_agent/);
+    expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.personal_agent/);
     window.location.hash = '';
     expect(screen.getByRole('button', { name: title('settings') })).toBeTruthy();
     for (const gone of [/^待处理/, /^提醒：/, /^交付：/, '没有新消息', /^今日任务/]) expect(screen.queryByRole('button', { name: gone })).toBeNull();
@@ -432,9 +432,9 @@ describe('home with the plug-ins at their defaults', () => {
     const talk = within(bar).getByRole('button', { name: '打开对话' });
     expect(talk.hasAttribute('data-dormant')).toBe(true);
     expect(talk.querySelector('[data-icon="lock"]')).toBeTruthy();
-    expect(talk.getAttribute('aria-description')).toBe('已关闭：请在设置中开启「AI 对话」');
+    expect(talk.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「AI 对话」');
     fireEvent.click(talk);
-    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.light_ai/);
+    expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.light_ai/);
   });
 
   it('with 每日简报 off opens on no 已关闭 block or mark: the disc shows her state alone, and the bar keeps 每日简报 locked by 打开对话', async () => {
@@ -449,11 +449,11 @@ describe('home with the plug-ins at their defaults', () => {
     expect(talk!.hasAttribute('data-dormant')).toBe(false);
     expect(brief!.hasAttribute('data-dormant')).toBe(true);
     expect(brief!.querySelector('[data-icon="lock"]')).toBeTruthy();
-    expect(brief!.getAttribute('aria-description')).toMatch(/^已关闭：请在设置中开启/);
+    expect(brief!.getAttribute('aria-description')).toMatch(/^已关闭：请在「功能」开启/);
     fireEvent.click(talk!);
     expect(window.location.hash).toMatch(/^#\/chat\?/);
     fireEvent.click(brief!);
-    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.daily_brief/);
+    expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.daily_brief/);
     const disc = screen.getByRole('region', { name: '现在' });
     await vi.waitFor(() => expect(disc.textContent).toBe('坐姿待机 │ 心情低落'));
     expect(disc.querySelector('time')).toBeNull();
@@ -497,7 +497,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect(tasks.hasAttribute('data-dormant')).toBe(true);
     expect(tasks.querySelector('[data-icon="lock"]')).toBeTruthy();
     fireEvent.click(tasks);
-    expect(window.location.hash).toMatch(/^#\/settings\?group=perm&item=plugins\.personal_agent/);
+    expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.personal_agent/);
     window.location.hash = '';
     cleanup();
     pluginsOn('daily_brief');
@@ -564,7 +564,7 @@ describe('home with the plug-ins at their defaults', () => {
     expect(window.location.hash).toMatch(/^#\/tasks\??$/);
     window.location.hash = '';
     fireEvent.click(screen.getByRole('button', { name: /^提醒：.+ \S+$/ }));
-    expect(window.location.hash).toBe('#/settings?group=perm&item=plugins.daily_brief&focus=set-plugins.daily_brief');
+    expect(window.location.hash).toBe('#/features?item=plugins.daily_brief&focus=set-plugins.daily_brief');
     expect(screen.queryByRole('button', { name: '提醒' })).toBeNull();
   });
 

@@ -525,7 +525,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     await pickVoice('地址');
     type(`${SYNC} 地址`, 'http://10.0.0.5:9880');
     await apply();
-    expect(toast()).toBe('口型同步接口地址已更改，原有令牌已清除，请在「设置 › 功能 › 语音」中重新保存令牌');
+    expect(toast()).toBe('口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌');
   });
 
   it('start, stop and restart call their op; a failure says why with the script\'s line; logs open the services source', async () => {

@@ -205,6 +205,7 @@
     "placeholder": "Search settings",
     "deletes": "Deletes Data",
     "crumb": "Settings › {{group}} › {{section}}",
+    "crumbFeatures": "Features › {{section}}",
     "empty": "Nothing found for “{{q}}”. Try “screenshot”, “shortcut” or “outbound”.",
     "found_one": "Found <num>{{count}}</num> setting │ Enter opens the first",
     "found_other": "Found <num>{{count}}</num> settings │ Enter opens the first",
@@ -289,7 +290,7 @@
       "token_not_cleared": "Couldn’t clear the old voice token, so the service URL wasn’t changed",
       "unknown_service": "The app doesn’t recognize this service"
     },
-    "tokenCleared": "The Lip Sync API URL changed and its old token was cleared. Save the token again in Settings › Features › Voice.",
+    "tokenCleared": "The Lip Sync API URL changed and its old token was cleared. Save the token again in Features › Voice.",
     "notSaved": "Couldn’t save {{name}}: {{why}}",
     "noReply": "The app isn’t responding"
   },
@@ -884,7 +885,7 @@
     },
     "voice": {
       "desc": "Lets the Operator read replies aloud, and lets you talk to the Operator by holding a shortcut.",
-      "tip": "The Operator's voice is made by the provider chosen in Settings › Features › Voice, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown. Takes effect after the background service restarts."
+      "tip": "The Operator's voice is made by the provider chosen in Features › Voice, shared by all Operators; Hold to Talk needs microphone permission. When off, only text is shown. Takes effect after the background service restarts."
     },
     "screen_awareness": {
       "desc": "Lets the Operator see your current window and task, for chats and the Daily Report.",
@@ -916,7 +917,7 @@
     },
     "motion_generation": {
       "desc": "Generates new motions for the Operator from a one-line description.",
-      "tip": "Makes Operator animations from a text description, calling only the external motion generation service you host (usually on a machine with a GPU). Set the service URL and token in Settings › Features › Motion Generation. Takes effect after the background service restarts."
+      "tip": "Makes Operator animations from a text description, calling only the external motion generation service you host (usually on a machine with a GPU). Set the service URL and token in Features › Motion Generation. Takes effect after the background service restarts."
     },
     "scene_studio": {
       "desc": "Choose an interactive 3D room in Graphics.",
@@ -932,7 +933,7 @@
     },
     "motion_capture": {
       "desc": "Pulls body, finger and facial motion from a video and applies it to the current Operator.",
-      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video; in Settings › Features › Video Motion Capture, connect a fast local (CoreML) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
+      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video; in Features › Video Motion Capture, connect a fast local (CoreML) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
     },
     "harness_bridge": {
       "desc": "Runs chats and tasks with the Claude Code, Codex or ACP agent installed on this computer instead.",
@@ -1029,5 +1030,8 @@
       "tts": "Voice status",
       "voiceProvider": "Voice interface"
     }
+  },
+  "card": {
+    "details": "Details"
   }
 }

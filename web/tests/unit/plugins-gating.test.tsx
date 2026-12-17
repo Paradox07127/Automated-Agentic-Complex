@@ -10,6 +10,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { readRunningTasks } from '../../src/pages/character/api';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { MemoryPage } from '../../src/pages/memory/Page';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pageKeys } from '../../src/pages/settings/groups/Keys';
 import { GROUP_IDS, groupOf, REGISTRY, rowShown } from '../../src/pages/settings/registry';
@@ -32,8 +33,9 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** `group=perm`, the plug-in cards, is the 功能 page. */
 async function mount(search: string) {
-  const root = createRootRoute({ component: SettingsPage });
+  const root = createRootRoute({ component: search.includes('group=perm') ? FeaturesPage : SettingsPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -108,8 +110,8 @@ describe('settings rows of a plug-in', () => {
   });
 
   it('are not found by the settings search while the plug-in is off; its band switch is', async () => {
-    // A result's name is its label, then its 「设置 › 组 › 分区」 path.
-    const hits = (label: string) => screen.queryAllByRole('button', { name: new RegExp(`^${label}设置 › `) });
+    // A result's name is its label, then its 「设置 › 组 › 分区」 or 「功能 › 分区」 path.
+    const hits = (label: string) => screen.queryAllByRole('button', { name: new RegExp(`^${label}(设置|功能) › `) });
     await mount('');
     fireEvent.change(await screen.findByRole('textbox', { name: '搜索设置' }), { target: { value: '简报' } });
     // The band and the brief's own row share the name; only the band is offered while the plug-in is off.
@@ -138,7 +140,7 @@ describe('settings rows of a plug-in', () => {
     const rows = [...document.querySelectorAll('[data-row]:not([data-row^="plugins."])')].filter((r) => r.querySelector('[role="switch"]'));
     expect(rows.map((r) => r.getAttribute('data-row'))).toEqual(['keys', 'mask']);
     const nav = screen.getByRole('tablist', { name: '设置分组' });
-    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '角色与桌面', '画面', '功能', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '角色与桌面', '画面', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
     cleanup();
     await mount('&group=perm');
     expect(await screen.findByText(/^开启后可设置：窗口文本/)).toBeTruthy();

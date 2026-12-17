@@ -22,7 +22,7 @@ const LOG_OF: Record<ProcessKey, string> = { agentd: 'agentd', avatar: 'avatar',
 /** 查看日志 opens that process's log on the 日志 tab. */
 export const viewLogs = (key: ProcessKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });
 
-/** A service's card in 设置 › 功能, the compatible API's in 设置 › AI 引擎; the voice interfaces' services share the voice card. */
+/** A service's card in 功能, the compatible API's in 设置 › AI 引擎; the voice interfaces' services share the voice card. */
 export const serviceSettings = (key: ServiceId) => navigate({ page: 'settings', group: key === 'llm' ? 'kernel' : 'perm', item: `svc_${key.startsWith('tts') ? 'tts' : key}` });
 
 /** The restart dialog of a target. */

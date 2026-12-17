@@ -102,8 +102,8 @@ const RAW: Raw[] = [
   ['n_brief', 'general', 'notifications', 'settingsItems:items.notify_brief'],
   ['n_remind', 'general', 'notifications', 'settingsItems:items.notify_reminder'],
   ['sysnotify', 'general', 'notifications', 'settingsItems:items.system_notifications'],
-  ['k_ask', 'perm', 'act'],
-  ['webAccess', 'perm', 'act'],
+  ['k_ask', 'kernel', 'act'],
+  ['webAccess', 'kernel', 'act'],
   ['plugins.computer_use', 'perm', 'act', 'plugins:computer_use'],
   ['plugins.screen_live', 'perm', 'act', 'plugins:screen_live'],
   ['liveAppearance', 'perm', 'act', 'settingsItems:items.live_appearance'],
@@ -374,6 +374,28 @@ const WRITTEN_BY: Readonly<Record<string, string>> = {
 
 /** The row on screen that holds this setting. */
 export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
+
+/** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
+const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
+  light_ai: ['speakWhen', 'quiet_hours'],
+  voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'svc_tts_api', 'svc_tts_openai'],
+  screen_awareness: ['wintext', 'web', 'typing', 'actions'],
+  screen_reading: ['shot'],
+  coding_sessions: ['hooks'],
+  daily_brief: ['brief_weekly', 'briefHour'],
+  personal_agent: ['scope'],
+  screen_live: ['liveAppearance', 'liveModel'],
+  motion_generation: ['svc_motion', 'motionBackend', 'motionAmbient', 'motionToken'],
+  motion_capture: ['svc_mocap', 'mocapToken'],
+};
+
+/** The plug-in whose card on 功能 holds a row or is that switch; null for a row of 设置. */
+export function cardOf(id: string): PluginId | null {
+  const row = rowOf(id);
+  const own = PLUGINS.find((p) => pluginKey(p.id) === row);
+  if (own) return own.id;
+  return (Object.entries(CARD_ROWS) as [PluginId, readonly string[]][]).find(([, rows]) => rows.includes(row))?.[0] ?? null;
+}
 
 export function groupOf(id: string): GroupId | null {
   const g = REGISTRY.find((r) => r.id === rowOf(id))?.group;

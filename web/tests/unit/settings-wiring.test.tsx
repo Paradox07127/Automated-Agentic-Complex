@@ -24,7 +24,7 @@ import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { ProactiveRows, VoiceBand } from '../../src/pages/settings/groups/Speak';
 import { TtsSecretRows } from '../../src/pages/settings/groups/SpeakService';
-import { WebAccessSection } from '../../src/pages/settings/groups/WebAccess';
+import { AgentActSection, WebAccessSection } from '../../src/pages/settings/groups/WebAccess';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireDiagSlice, WireModelSettings, WireScope } from '../../src/pages/settings/wire';
 import { setPlugins } from '../../src/shell/plugins';
@@ -642,7 +642,7 @@ describe('联网 › 搜索服务', () => {
       p === '/agent/web-search'
         ? Promise.resolve({ status: 200, body: { provider: 'brave', url: null, key_set: method === 'GET' } } as never)
         : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
-    render(<Harness d={searching()}><ActGroup /></Harness>);
+    render(<Harness d={searching()}><AgentActSection /></Harness>);
     await act(async () => {});
     const row = document.querySelector('[data-row="webSearchKey"]') as HTMLElement;
     await click(within(row).getByRole('button', { name: '移除' }));
@@ -652,10 +652,10 @@ describe('联网 › 搜索服务', () => {
   });
 
   it('reads the search service again once the backend is back', async () => {
-    const view = render(<Harness d={searching()} agentdOff><ActGroup /></Harness>);
+    const view = render(<Harness d={searching()} agentdOff><AgentActSection /></Harness>);
     await act(async () => {});
     const before = reads();
-    view.rerender(<Harness d={searching()}><ActGroup /></Harness>);
+    view.rerender(<Harness d={searching()}><AgentActSection /></Harness>);
     await act(async () => {});
     expect(reads()).toBe(before + 1);
     expect(screen.getByRole('button', { name: '搜索服务' })).toBeTruthy();

@@ -1,21 +1,23 @@
 import { Fragment, useState, type KeyboardEvent } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { post, put, seg } from '../bridge/agentd';
+import { getBridge, type SettingValue } from '../bridge';
+import { get, post, put, seg } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
-import { refreshRuntime } from '../data/runtime';
+import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
 import i18next from '../i18n';
-import { fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task } from '../domain';
+import { fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../domain/runtimeError';
-import { useHotkeyLabels } from './hotkeys';
+import { useHotkeyLabels, useSavedSettings } from './hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, Spinner } from '../ui';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
+import { useDevMode } from './devMode';
 import { navigate } from './nav';
-import { usePlugins } from './plugins';
+import { pluginKey, pluginState, usePlugins, type PluginId } from './plugins';
 import { toast } from './toast';
 import type { PageRoute } from './types';
 import styles from './CmdPalette.module.css';
@@ -44,6 +46,44 @@ async function recheck(qc: QueryClient) {
     toast(i18next.t('shell:palette.recheck.fail', { reason: errText(e) }), { severity: 'danger' });
   }
   navigate({ page: 'settings', group: 'kernel', item: 'kcur' });
+}
+
+/** The values 功能's card switch saves for a plug-in: 「AI 对话」 turns harness_bridge on with light_ai for another kernel than Pi
+ *  and off with it, and 编码会话 its one reading on with it (turning that reading off deletes what it recorded, so only the card,
+ *  which asks first, does). */
+async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean): Promise<Record<string, SettingValue>> {
+  const changes: Record<string, SettingValue> = { [pluginKey(id)]: on };
+  if (id === 'light_ai') {
+    const kernel = await qc.fetchQuery({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 }).then((r) => r.backend, () => 'pi');
+    if (!on || kernel !== 'pi') changes[pluginKey('harness_bridge')] = on;
+  }
+  if (id === 'coding_sessions' && on) changes.agent_sessions = true;
+  return changes;
+}
+
+/** 开启 / 关闭 a plug-in: saved to config.json as its card on 功能 saves it; agentd runs it after its restart, offered in the notice. */
+async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean) {
+  const bridge = getBridge();
+  const name = i18next.t(`plugins:${id}`);
+  try {
+    const r = await bridge.settings.save(await pluginChanges(qc, id, on));
+    if (r.error) throw new Error(r.error);
+    toast(i18next.t(on ? 'shell:palette.plugin.turnedOn' : 'shell:palette.plugin.turnedOff', { name }), {
+      action: { label: i18next.t('common:actions.restartBackgroundService'), onClick: () => void bridge.supervisor.restart('agentd').catch(() => toast(i18next.t('settings:model.restartFailed'), { severity: 'danger' })) },
+    });
+  } catch (e) {
+    toast(i18next.t('shell:palette.plugin.fail', { name, reason: errText(e) }), { severity: 'danger' });
+  }
+}
+
+/** 重新首次设置 from 设置 › 关于, without its confirm: ⌘K's pick is the ask. */
+async function onboarding() {
+  try {
+    await getBridge().app.action('open_onboarding');
+    toast(i18next.t('settingsGroups:about.onboarding.done'));
+  } catch {
+    toast(i18next.t('settingsGroups:about.onboarding.unsupported'), { severity: 'warning' });
+  }
 }
 
 /** By id prefix: a role job cancels its job, a character ledger row its task, any other row its run. External sessions are never offered. */
@@ -85,8 +125,11 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   const off = useDesktopOff();
   const keys = useHotkeyLabels();
   const plugins = usePlugins();
+  const saved = useSavedSettings();
+  const dev = useDevMode();
+  const kernel = useRuntimePublic({ select: (r) => r.backend }).data;
   const qc = useQueryClient();
-  const hits = paletteItems(query, routes, data.data, off, keys, plugins);
+  const hits = paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: pluginState(saved as Record<string, SettingValue | undefined>), pi: (kernel ?? 'pi') === 'pi' });
   const sel = Math.min(index, Math.max(0, hits.length - 1));
   const searching = query.trim() !== '';
 
@@ -101,6 +144,8 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     if (r.kind === 'nav') navigate(r.target);
     else if (r.kind === 'desktop') void (r.op === 'look' ? look() : r.op === 'stopSpeech' ? stopSpeech() : openQuickInput());
     else if (r.kind === 'quiet') void quiet();
+    else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on);
+    else if (r.kind === 'onboarding') void onboarding();
     else void recheck(qc);
   };
 

@@ -1,0 +1,22 @@
+import type { Demo } from '../../shell/types';
+
+// Every state below must open by URL and look right.
+export const demos: Demo[] = [
+  { name: 'default', params: { plugins: 'all', perms: 'granted:all' } }, // 每张功能卡都开着、可用
+  { name: 'light', params: { plugins: 'all', perms: 'granted:all', theme: 'light' } }, // 亮色主题
+  { name: 'prereq', params: { plugins: 'daily_brief,computer_use' } }, // 每日简报缺前置：屏幕感知未开启，点它落到那张卡
+  { name: 'perm', params: { plugins: 'all', perms: 'denied:screenRecording,accessibility' } }, // 缺权限：去授权
+  { name: 'service', params: { plugins: 'all', perms: 'granted:all', feature: 'service', item: 'plugins.motion_generation' } }, // 服务未连接
+  { name: 'details', params: { plugins: 'all', perms: 'granted:all', item: 'tts' } }, // 链接落到语音卡的细项：展开占满一行
+  { name: 'voice-builtin', params: { demo: 'voice-builtin', item: 'svc_tts' } }, // 语音合成卡片：GPT-SoVITS 接口，应用内置就绪
+  { name: 'voice-builtin-light', params: { demo: 'voice-builtin', item: 'svc_tts', theme: 'light' } },
+  { name: 'voice-builtin-base', params: { demo: 'voice-builtin-base', item: 'svc_tts' } }, // 应用内置：底模下载 42%
+  { name: 'voice-builtin-nomodel', params: { demo: 'voice-builtin-nomodel', item: 'svc_tts' } }, // 应用内置：当前角色没带声音模型
+  { name: 'voice-api', params: { demo: 'voice-api', item: 'svc_tts' } }, // GPT-SoVITS 接口，地址 http://127.0.0.1:9880 已连接
+  { name: 'voice-api-light', params: { demo: 'voice-api', item: 'svc_tts', theme: 'light' } },
+  { name: 'voice-openai', params: { demo: 'voice-openai', item: 'svc_tts' } }, // OpenAI 兼容接口，地址 http://127.0.0.1:8880 已连接
+  { name: 'voice-openai-light', params: { demo: 'voice-openai', item: 'svc_tts', theme: 'light' } },
+  { name: 'voice-sync', params: { demo: 'voice-sync', item: 'svc_tts' } }, // 口型同步接口已连接
+  { name: 'voice-sync-light', params: { demo: 'voice-sync', item: 'svc_tts', theme: 'light' } },
+  { name: 'off', params: {} }, // 默认功能：关着的卡只显示可设置项
+];

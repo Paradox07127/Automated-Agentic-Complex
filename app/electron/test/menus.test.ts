@@ -173,12 +173,12 @@ test('menus: the app menu has ⌘, ⌘0–⌘4, ⌘W, ⌘M, ⌘Q and the edit it
     ['关闭窗口 Command+W'],
     ['撤销 Command+Z undo', '重做 Shift+Command+Z redo', '-', '剪切 Command+X cut', '复制 Command+C copy', '粘贴 Command+V paste',
       '全选 Command+A selectAll'],
-    ['主页 Command+0', '每日简报 Command+1', '对话 Command+2', '记忆 Command+3', '角色 Command+4'],
+    ['主页 Command+0', '每日简报 Command+1', '对话 Command+2', '记忆 Command+3', '角色 Command+4', '任务 Command+5', '功能 Command+6'],
     ['最小化 Command+M minimize'],
   ]);
   for (const m of [menu[0]!, menu[3]!]) for (const i of m.submenu as MenuItem[]) if (i.click) click(i);
   assert.deepEqual(h.calls, ['openMain "/settings"', 'quit', 'openMain "/home"', 'openMain "/overview"', 'openMain "/chat"', 'openMain "/memory"',
-    'openMain "/character"']);
+    'openMain "/character"', 'openMain "/tasks"', 'openMain "/features"']);
 });
 
 test('menus: 检查更新 in the app menu and the tray menu calls its port; without one (a dev run) it is greyed', () => {
@@ -213,7 +213,8 @@ test('menus: ⌘W closes the focused window, never a desktop overlay', () => {
 test('menus: 前往 leaves out the page of a plug-in that is off; 今天 is nowhere', () => {
   const on = Object.fromEntries(PLUGIN_IDS.map((id) => [id, true])) as Plugins;
   const go = (plugins: Plugins) => (appMenu(ports().ports, plugins)[3]!.submenu as MenuItem[]).map((i) => i.label);
-  assert.deepEqual(go({ ...on, daily_brief: false }), ['主页', '对话', '记忆', '角色']);
+  assert.deepEqual(go({ ...on, daily_brief: false }), ['主页', '对话', '记忆', '角色', '任务', '功能']);
+  assert.deepEqual(go({ ...on, personal_agent: false }), ['主页', '每日简报', '对话', '记忆', '角色', '功能']);
   assert.ok(!deepTitles(appMenu(ports().ports, on)).includes('今天'));
 });
 
@@ -221,8 +222,8 @@ test('menus: on Windows Ctrl+0–4 and Ctrl+, open the app menu\'s pages, gated 
   const on = Object.fromEntries(PLUGIN_IDS.map((id) => [id, true])) as Plugins;
   const key = (k: string, mods: Partial<Record<'control' | 'alt' | 'shift' | 'meta', boolean>> = { control: true }, type = 'keyDown') =>
     ({ type, key: k, control: false, alt: false, shift: false, meta: false, ...mods });
-  const routes = ['0', '1', '2', '3', '4', ',', '5', '7'].map((k) => pageShortcut('windows', key(k), on));
-  assert.deepEqual(routes, ['/home', '/overview', '/chat', '/memory', '/character', '/settings', null, null]);
+  const routes = ['0', '1', '2', '3', '4', ',', '5', '6', '7'].map((k) => pageShortcut('windows', key(k), on));
+  assert.deepEqual(routes, ['/home', '/overview', '/chat', '/memory', '/character', '/settings', '/tasks', '/features', null]);
   const h = ports();
   for (const m of [appMenu(h.ports, on)[0]!, appMenu(h.ports, on)[3]!]) for (const i of m.submenu as MenuItem[]) if (i.id !== 'quit' && i.click) click(i);
   assert.deepEqual(h.calls.map((c) => JSON.parse(c.slice('openMain '.length)) as string).sort(), routes.filter((r) => r !== null).sort(),

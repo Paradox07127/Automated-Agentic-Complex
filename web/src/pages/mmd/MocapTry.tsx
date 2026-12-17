@@ -1,4 +1,4 @@
-// MMD ›「视频复刻」: follow a shared screen live or pick a local video, run the external mocap service + anime retarget, and preview on stage.
+// MMD ›「视频动捕」: follow a shared screen live or pick a local video, run the external mocap service + anime retarget, and preview on stage.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {

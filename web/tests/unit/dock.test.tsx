@@ -290,8 +290,7 @@ describe('her hover buttons', () => {
     expect(d.openMain).not.toHaveBeenCalled();
     await flush(async () => fireEvent.click(row(/^屏幕识读$/)));
     expect(d.action).not.toHaveBeenCalled();
-    expect(d.openMain).toHaveBeenCalledWith(expect.stringContaining('/settings?'));
-    expect(d.openMain.mock.calls[0]![0]).toContain('group=perm');
+    expect(d.openMain).toHaveBeenCalledWith(expect.stringContaining('/features?'));
     expect(d.openMain.mock.calls[0]![0]).toContain('item=plugins.screen_reading');
   });
 

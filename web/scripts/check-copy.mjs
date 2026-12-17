@@ -54,6 +54,7 @@ const UNMIGRATED = [
   'src/surfaces/desktop/comm/commDemo.ts',
   'src/pages/character/route.ts',
   'src/pages/settings/route.ts',
+  'src/pages/features/route.ts',
   'src/pages/diag/route.ts',
   'src/pages/overview/route.ts',
   'src/pages/settings/demos.ts',

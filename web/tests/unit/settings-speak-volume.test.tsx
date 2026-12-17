@@ -1,11 +1,11 @@
-// 设置 › 说话 › 语音: 语音音量 right under 静音, a percent slider whose save writes voice_volume.
+// 功能 › 语音 › 细项: 语音音量 right under 静音, a percent slider whose save writes voice_volume.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { SettingsPage } from '../../src/pages/settings/Page';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
@@ -22,7 +22,7 @@ afterEach(() => {
 
 async function mount() {
   await pluginsSaved();
-  const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&group=perm'] }) });
+  const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&item=voice_volume'] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -32,7 +32,7 @@ async function mount() {
 
 const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTMLElement;
 
-describe('设置 › 说话 › 语音音量', () => {
+describe('功能 › 语音 › 语音音量', () => {
   it('sits right under 静音 with its one line, a 0–100% slider at 100%', async () => {
     await mount();
     const slider = (await screen.findByRole('slider', { name: '语音音量' })) as HTMLInputElement;

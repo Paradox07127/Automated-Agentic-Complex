@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pageKeys } from '../../src/pages/settings/groups/Keys';
 import { pageRoutes } from '../../src/shell/registry';
@@ -16,9 +17,9 @@ afterEach(() => pluginsReset());
 
 const client = () => createQueryClient();
 
-async function mount(search: string) {
+async function mount(search: string, page = SettingsPage) {
   await pluginsSaved();
-  const root = createRootRoute({ component: SettingsPage });
+  const root = createRootRoute({ component: page });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={client()}>
@@ -50,12 +51,13 @@ describe(' 观察: 外发总览 plate', () => {
     expect(window.location.hash).toBe('#/overview?tab=tm');
   });
 
-  it('a type in the plate opens its setting row', async () => {
+  it('a type in the plate opens its setting row, on 功能 where the readings are', async () => {
     await mount('&group=privacy');
     const plate = await screen.findByRole('region', { name: '外发总览' });
     const chip = within(plate).getAllByRole('button', { name: /截图|窗口文字|网页|输入|操作/ })[0]!;
+    window.location.hash = '';
     await act(async () => fireEvent.click(chip));
-    await waitFor(() => expect(document.querySelector('[data-row][class*="hl"]')).not.toBeNull());
+    expect(window.location.hash).toMatch(/^#\/features\?item=\w+&focus=set-\w+/);
   });
 });
 
@@ -75,7 +77,7 @@ describe(' 说话: a row under 主动 while 主动 is not chosen', () => {
       seen.push(this);
     };
     try {
-      await mount('&group=perm&item=quiet_hours');
+      await mount('&item=quiet_hours', FeaturesPage);
       const when = (await screen.findByRole('radiogroup', { name: '主动交互' })).closest('[data-row="speakWhen"]') as HTMLElement;
       expect(document.querySelector('[data-row="quiet_hours"]')).toBeNull();
       await waitFor(() => expect(when.className).toMatch(/hl/));
@@ -101,9 +103,9 @@ describe(' a setting with no row of its own', () => {
       seen.push(this);
     };
     try {
-      for (const [item, group, row] of [['agent_sessions', 'perm', 'plugins.coding_sessions'], ['grain', 'perm', 'wintext'],
+      for (const [item, group, row] of [['agent_sessions', null, 'plugins.coding_sessions'], ['grain', null, 'wintext'],
         ['beh.pat', 'behavior', 'beh.touch']] as const) {
-        await mount(`&group=${group}&item=${item}`);
+        await (group ? mount(`&group=${group}&item=${item}`) : mount(`&item=${item}`, FeaturesPage));
         await waitFor(() => expect(lit(row)).toMatch(/hl/));
         await waitFor(() => expect(seen).toContain(document.getElementById(`set-${row}`)));
         cleanup();
@@ -113,14 +115,13 @@ describe(' a setting with no row of its own', () => {
     }
   });
 
-  it('a waiting restart\'s name in the bottom bar opens that row in its group', async () => {
+  it('a waiting restart\'s name in the bottom bar opens that row, on 功能 for a plug-in', async () => {
     localStorage.setItem('ef.settings.pendingRestart', JSON.stringify({ 'plugins.harness_bridge': { at: Date.now() + 3_600_000, old: false } }));
     try {
       await mount('&group=general');
+      window.location.hash = '';
       await act(async () => fireEvent.click(await screen.findByRole('button', { name: '外部内核接入' })));
-      const nav = await screen.findByRole('tablist', { name: '设置分组' });
-      await waitFor(() => expect(within(nav).getByRole('tab', { name: /功能/ }).getAttribute('aria-selected')).toBe('true'));
-      await waitFor(() => expect(lit('plugins.light_ai')).toMatch(/hl/));
+      expect(window.location.hash).toBe('#/features?item=plugins.light_ai&focus=set-plugins.light_ai');
     } finally {
       localStorage.clear();
     }
@@ -154,18 +155,16 @@ describe(' states and navigation', () => {
     const nav = await screen.findByRole('tablist', { name: '设置分组' });
     expect(screen.queryByRole('radiogroup', { name: '设置范围' })).toBeNull();
     expect(within(nav).getByRole('tab', { name: /通用/ }).getAttribute('aria-selected')).toBe('true');
-    expect(within(nav).getAllByRole('tab').map((t) => t.textContent?.replace(/[^一-龥A-Z]/g, '').slice(0, 3))).toEqual(['通用', '角色与', '画面', '功能', 'AI引', '隐私与', '快捷键', '关于']);
+    expect(within(nav).getAllByRole('tab').map((t) => t.textContent?.replace(/[^一-龥A-Z]/g, '').slice(0, 3))).toEqual(['通用', '角色与', '画面', 'AI引', '隐私与', '快捷键', '关于']);
     for (const name of ['外观', '语言', '桌面显示', '启动']) expect(await screen.findByRole('region', { name })).toBeTruthy();
     await act(async () => fireEvent.click(within(nav).getByRole('tab', { name: /隐私/ })));
     expect(await screen.findByRole('region', { name: '外发总览' })).toBeTruthy();
   });
 
-  it('says a tab\'s orange mark is for settings that need attention, and marks the row that set it', async () => {
-    await mount('&group=perm');
-    const nav = await screen.findByRole('tablist', { name: '设置分组' });
-    const speak = within(nav).getByRole('tab', { name: /功能/ });
-    expect(within(speak).getByRole('img').getAttribute('aria-label')).toBe('有需要注意的设置（语音合成未连接）');
+  it('marks a row on 功能 that needs attention, while no 设置 tab is left for the plug-in rows', async () => {
+    await mount('&item=tts', FeaturesPage);
     await waitFor(() => expect(document.querySelector('[data-row="tts"] [data-k="attn"]')?.textContent).toBe('需要注意'));
+    expect(screen.queryByRole('tablist', { name: '设置分组' })).toBeNull();
   });
 
   it('opens an unknown group, an object key or the old 模型 group alike, on the default group', async () => {

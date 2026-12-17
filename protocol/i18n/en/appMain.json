@@ -400,15 +400,15 @@
     "onlySupports": "Only {{actions}} are supported",
     "actionStopped": "The action was stopped",
     "verifyNeedsElement": "Checking the result needs a control ID from the latest look",
-    "readOff": "Read My Screen and Computer Control are both off. Turn on either one in Settings › Features",
-    "actOff": "Computer Control is off, so nothing can be done for you. Turn on Computer Control in Settings › Features"
+    "readOff": "Read My Screen and Computer Control are both off. Turn on either one in Features",
+    "actOff": "Computer Control is off, so nothing can be done for you. Turn on Computer Control in Features"
   },
   "liveEntry": {
     "window": "Share the foreground window?",
     "desktop": "Share all displays?",
     "cost": "Allowed screen images go to your selected real-time model as the view changes. Foreground mode follows window switches. Images and requests are billed separately to your API account. Stop anytime in the wheel or sharing panel.",
     "start": "Start sharing",
-    "disabled": "Enable live collaboration in Settings under Features.",
+    "disabled": "Enable live collaboration in Features.",
     "paused": "Screen access is paused. Show the character and end meeting mode or resume reading.",
     "grants": "Allow screen recording and accessibility in system settings so private fields can be checked.",
     "key": "Check the separate API key for live collaboration in Settings.",

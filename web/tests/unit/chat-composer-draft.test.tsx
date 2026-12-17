@@ -251,7 +251,7 @@ describe('a finished pick, drop or paste goes to the draft that asked for it', (
     fireEvent.click(screen.getByRole('button', { name: '附加' }));
     const item = screen.getByRole('menuitem', { name: /添加文件或图片/ });
     expect(item.getAttribute('aria-disabled')).toBe('true');
-    expect(item.textContent).toMatch(/已关闭：请在设置中开启「派发任务与定时任务」/);
+    expect(item.textContent).toMatch(/已关闭：请在「功能」开启「派发任务与定时任务」/);
     fireEvent.keyDown(document, { key: 'Escape' });
     pluginsOn();
     rerender(<Composer {...props({ topicId: 'plugin' })} />);

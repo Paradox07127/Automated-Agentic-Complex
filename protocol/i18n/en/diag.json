@@ -342,7 +342,7 @@
       "go": "View Frames & Load"
     },
     "voice": {
-      "go": "Settings › Features › Voice",
+      "go": "Features › Voice",
       "gone": "Background service not running; can’t read the voice state",
       "retryIn_one": "Retrying on its own in {{count}} second; text replies only until then",
       "retryIn_other": "Retrying on its own in {{count}} seconds; text replies only until then",

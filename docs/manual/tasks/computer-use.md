@@ -4,11 +4,11 @@ group: tasks
 title: 电脑操作
 order: 2
 plugin: computer_use
-target: {"page":"settings","group":"perm","item":"plugins.computer_use"}
+target: {"page":"features","item":"plugins.computer_use"}
 related: dispatch-tasks
 ---
 
-**做什么**：让角色在你授权的窗口里替你点击和输入。开关在「设置 › 功能」的「电脑操作」，默认关着，需要辅助功能和屏幕录制权限。
+**做什么**：让角色在你授权的窗口里替你点击和输入。开关在「功能」的「电脑操作」，默认关着，需要辅助功能和屏幕录制权限。
 
 **怎么授权**：她只能动你明确允许的那个窗口，每次会问你允许她看、读文字、截图还是动手操作，并限定次数和时长。你随时可以接管。
 

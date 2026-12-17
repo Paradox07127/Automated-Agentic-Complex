@@ -227,7 +227,7 @@ describe('the status column page', () => {
     await c.push(presenceOf({ voice: { state: 'idle', muted: true } }), { quietUntil: NOW + 60 * 60_000 });
     expect(items()).toEqual(['mood', 'quiet', 'muted']);
     expect(screen.getByRole('button', { name: '已静音' }).querySelector('svg')?.getAttribute('data-shape')).toBe('muted');
-    expect(tip('muted')).toBe('已静音：点一下前往「设置 › 功能」打开「角色语音输出」');
+    expect(tip('muted')).toBe('已静音：点一下前往「功能」打开「角色语音输出」');
     press('muted');
     expect(c.openMain).toHaveBeenLastCalledWith(navRoute({ page: 'settings', group: 'perm', item: 'mute' }));
   });

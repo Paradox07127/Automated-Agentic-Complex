@@ -724,10 +724,10 @@ describe('MMD page · detail and playhead', () => {
   });
 });
 
-describe('MMD page · 视频复刻', () => {
+describe('MMD page · 视频动捕', () => {
   afterEach(() => pluginsReset());
 
-  it('keeps a capture that ends while 舞蹈库 is shown: back on 视频复刻 its clip is there', async () => {
+  it('keeps a capture that ends while 舞蹈库 is shown: back on 视频动捕 its clip is there', async () => {
     pluginsOn('motion_capture');
     const up = { mode: 'url' as const, url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' };
     vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: up, tts_api: up, tts_openai: up, motion: up, mocap: up, llm: up });
@@ -742,7 +742,7 @@ describe('MMD page · 视频复刻', () => {
     await click(screen.getByRole('button', { name: /开始提取/ }));
     await click(tab('舞蹈库'));
     await act(async () => done({ ok: true, id: 'mc-1', seconds: 2, frames: 60, engine: 'instant', hasHands: true, hasFace: false, faceFrames: 0, quality: {}, timingMs: {} }));
-    await click(tab('视频复刻'));
+    await click(tab('视频动捕'));
     expect(await screen.findByRole('group', { name: '提取的动作' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /开始提取/ })).toBeNull();
   });

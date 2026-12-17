@@ -7,7 +7,9 @@ import { failure } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
+import { RowSource } from '../RowSource';
 import { SetRow } from '../SetRow';
+import { SetSection } from '../SetSection';
 
 /** capabilities.features.web_access (capabilities.py describe). */
 interface WebFeature { mode: string; search_via: 'kernel' | 'agentd' | null; fetch_via: 'kernel' | 'agentd' | null; backend_required: boolean }
@@ -129,5 +131,26 @@ export function WebAccessSection() {
         </>
       )}
     </>
+  );
+}
+
+/** 角色能做的 in 设置 › AI 引擎: whether she may ask you, and how far she may go online; no plug-in holds them. */
+export function AgentActSection() {
+  const { t } = useTranslation('settingsGroups');
+  const { model } = useSettings();
+  const c = useControls();
+  return (
+    <SetSection title={i18next.t('settings:sections.act')}>
+      <RowSource of="agentd">
+        <SetRow
+          id="k_ask"
+          title={labelOf('k_ask')}
+          desc={model.value('k_ask') === false ? t('act.ask.descOff') : t('act.ask.descOn')}
+          info={t('act.ask.info')}
+          control={c.toggle('k_ask', labelOf('k_ask'))}
+        />
+        <WebAccessSection />
+      </RowSource>
+    </SetSection>
   );
 }

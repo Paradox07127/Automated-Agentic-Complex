@@ -24,8 +24,8 @@ const ACTIONS: GameWheelItem[] = [
   { id: 'playlist', label: '播放歌单', icon: 'radio', desc: '从头播放歌单' },
   { id: 'poses', label: '姿态', icon: 'pin', deeper: true },
   { id: 'gift', label: '送礼物', icon: 'redeem', desc: '看角色收礼的动作' },
-  { id: 'goGenerate', label: '生成动作', icon: 'bolt', desc: '在角色页用一句话生成新动作' },
-  { id: 'goMocap', label: '视频复刻', icon: 'eye', desc: '在 MMD 页从视频提取动作' },
+  { id: 'goGenerate', label: '动作生成', icon: 'bolt', desc: '在角色页用一句话生成新动作' },
+  { id: 'goMocap', label: '视频动捕', icon: 'eye', desc: '在 MMD 页从视频提取动作' },
 ];
 const DANCES: (GameWheelItem | null)[] = [
   { id: 'd1', label: '极乐净土', icon: 'play', desc: '03:58' },

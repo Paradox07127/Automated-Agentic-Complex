@@ -38,7 +38,7 @@ export interface Resources {
         "stopped": "已停止",
         "closed": "电脑操作已关闭",
         "intervened": "你动了键盘或鼠标，当前操作已停下",
-        "disabled": "在「设置 › 功能」中打开「屏幕识读」或「电脑操作」后，角色才会查看或操作窗口。"
+        "disabled": "在「功能」中打开「屏幕识读」或「电脑操作」后，角色才会查看或操作窗口。"
       },
       "defaultAction": "打开「屏幕识读」或「电脑操作」后，角色会查看或操作你指定的窗口。"
     },
@@ -69,7 +69,7 @@ export interface Resources {
       "errorLines": "错误行数：companion.log {{companion}}，agentd.log {{agentd}}"
     },
     "handover": {
-      "textOff": "未开启窗口文本读取，可在「设置 › 功能 › 屏幕感知」中启用",
+      "textOff": "未开启窗口文本读取，可在「功能 › 屏幕感知」中启用",
       "noWindow": "当前位置没有可读取的窗口"
     },
     "mmdSync": {
@@ -644,15 +644,15 @@ export interface Resources {
       "onlySupports": "仅支持 {{actions}}",
       "actionStopped": "操作已停止",
       "verifyNeedsElement": "结果核验需要最新观察中的目标控件标识",
-      "readOff": "屏幕识读和电脑操作都没有打开：请在「设置 › 功能」中打开其中一项",
-      "actOff": "电脑操作没有打开，不能替你操作：请在「设置 › 功能」中打开「电脑操作」"
+      "readOff": "屏幕识读和电脑操作都没有打开：请在「功能」中打开其中一项",
+      "actOff": "电脑操作没有打开，不能替你操作：请在「功能」中打开「电脑操作」"
     },
     "liveEntry": {
       "window": "共享当前前台窗口？",
       "desktop": "共享所有屏幕？",
       "cost": "共享范围内允许读取的画面会持续发给你选择的实时模型。前台窗口模式会跟随切换。画面和协作请求按 API 用量单独计费。可随时在角色轮盘或协作栏结束。",
       "start": "开始共享",
-      "disabled": "请先在设置的功能页开启实时桌面协作。",
+      "disabled": "请先在「功能」页开启实时桌面协作。",
       "paused": "已暂停屏幕读取。请先显示角色并结束开会或暂停。",
       "grants": "请在系统设置中允许录屏和辅助功能，才能核对隐私区域。",
       "key": "请在设置的实时桌面协作中检查独立的 API 密钥。",
@@ -782,7 +782,7 @@ export interface Resources {
         "lean": "靠近窗口边缘时扶住窗口",
         "mouse": "视线跟随光标",
         "inertia": "松开后惯性滑行一段距离",
-        "importedPhysics": "播放 MMD 舞蹈、生成动作和动作复刻时，衣服和头发不穿进身体、自然下垂，并随动作晃动",
+        "importedPhysics": "播放 MMD 舞蹈、生成动作和视频动捕时，衣服和头发不穿进身体、自然下垂，并随动作晃动",
         "clothLightness": "越高，衣服和飘带越容易被动作带起、飘得越久",
         "mood": "精力较低时移动速度降低"
       },
@@ -892,7 +892,7 @@ export interface Resources {
       "reason": {
         "invalid": "动作生成服务不接受这段描述，换个说法再试",
         "offline": "后台服务未运行",
-        "setup": "动作生成服务没有设置好或连不上，去「设置 › 功能 › 动作生成」检查",
+        "setup": "动作生成服务没有设置好或连不上，去「功能 › 动作生成」检查",
         "busy": "动作生成服务正在启动或正忙，稍后再试",
         "generate_failed": "动作生成服务出错了，换个描述或稍后再试",
         "retarget_failed": "生成的动作套不到这个角色身上"
@@ -902,7 +902,7 @@ export interface Resources {
       "connect": "去连接",
       "prompt": "动作描述",
       "placeholder": "开心地挥手，再转一圈",
-      "busy": "生成动作",
+      "busy": "正在生成动作",
       "result": "生成的动作",
       "seconds": "{{seconds}} 秒",
       "again": "再生成",
@@ -1503,7 +1503,7 @@ export interface Resources {
       "thisChat": "当前对话"
     },
     "gate": {
-      "off": "AI 对话还没开启。在「设置 › 功能」中开启后，角色会回复消息并记录对话。"
+      "off": "AI 对话还没开启。在「功能」中开启后，角色会回复消息并记录对话。"
     },
     "charTabs": {
       "label": "角色",
@@ -1530,7 +1530,7 @@ export interface Resources {
       "offline": "{{what}}：后台服务未运行",
       "withReason": "{{what}}：{{reason}}",
       "noResponse": "后台服务没有响应",
-      "lookOff": "请在「设置 › 功能 › 屏幕识读」中开启「屏幕识读附带截图」"
+      "lookOff": "请在「功能 › 屏幕识读」中开启「屏幕识读附带截图」"
     },
     "composer": {
       "noAttach": "{{reason}}，不能带文件",
@@ -1845,6 +1845,7 @@ export interface Resources {
       "operator": "角色",
       "diagnostics": "诊断",
       "settings": "设置",
+      "features": "功能",
       "cardGame": "和角色打牌",
       "firstTimeSetup": "首次设置",
       "quickSearch": "搜索",
@@ -2276,7 +2277,7 @@ export interface Resources {
         "go": "查看帧与负载"
       },
       "voice": {
-        "go": "设置 › 功能 › 语音",
+        "go": "功能 › 语音",
         "gone": "后台服务未运行，无法读取语音状态",
         "retryIn_other": "{{count}} 秒后自动重试，期间仅展示文字回复",
         "textOnly": "当前仅展示文字回复",
@@ -3193,7 +3194,7 @@ export interface Resources {
     },
     "tts_token_missing": {
       "reason": "语音服务填了地址，但还没有填令牌",
-      "next": "在设置的「功能」页填好语音服务的令牌"
+      "next": "在「功能」页填好语音服务的令牌"
     },
     "blacklist_pattern_invalid": {
       "reason": "排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口",
@@ -3297,7 +3298,7 @@ export interface Resources {
     },
     "tool_unavailable": {
       "reason": "角色想用的工具现在用不了",
-      "next": "在设置的「功能」页确认相关开关已打开后重试"
+      "next": "在「功能」页确认相关开关已打开后重试"
     },
     "unknown_tool": {
       "reason": "角色想用一个不存在的工具",
@@ -3590,7 +3591,7 @@ export interface Resources {
       "decideNext": {
         "seeLatest": "看最新版",
         "viewLatest": "查看最新版",
-        "permSettings": "前往设置 › 功能"
+        "permSettings": "前往「功能」"
       },
       "needs": {
         "accept": "接受这一版"
@@ -4072,8 +4073,7 @@ export interface Resources {
       },
       "settings": {
         "1": "设置按想做的事分成几组，用上面的页签切换。",
-        "2": "「功能」里每项功能一条开关，写着它能做什么；ⓘ 里是需要的权限和花费。",
-        "3": "记不清在哪一组，就在这里搜，任何设置都能找到。"
+        "2": "记不清在哪一组，就在这里搜，任何设置都能找到。"
       },
       "memory": {
         "1": "这里是我记下的你的事。哪条不对，点开就能改，也可以删掉。",
@@ -4162,7 +4162,6 @@ export interface Resources {
       "sched": "定时",
       "her": "当日动态",
       "time": "时间",
-      "perm": "功能",
       "privacy": "隐私",
       "pipeline": "管线",
       "more_other": "另有 {{count}} 项"
@@ -4191,10 +4190,10 @@ export interface Resources {
       "neverRun": "尚未整理",
       "storeBusy": "记忆库正在被另一个进程写入",
       "off": {
-        "projects": "{{names}}还没开启。在「设置 › 功能」中把{{all}}都开启后，这里整理出你的工作项目。",
+        "projects": "{{names}}还没开启。在「功能」中把{{all}}都开启后，这里整理出你的工作项目。",
         "recording": "记录已暂停，不再整理新的工作项目。打开本页右上角的「记录」开关后恢复。",
-        "screen_awareness": "屏幕感知还没开启。在「设置 › 功能 › 屏幕感知」中开启后，读取屏幕内容并整理成工作片段。",
-        "light_ai": "AI 对话还没开启。在「设置 › 功能」中开启后，记录并整理个人记忆。"
+        "screen_awareness": "屏幕感知还没开启。在「功能 › 屏幕感知」中开启后，读取屏幕内容并整理成工作片段。",
+        "light_ai": "AI 对话还没开启。在「功能」中开启后，记录并整理个人记忆。"
       },
       "unlinkedTitle": "后台服务",
       "unlinked": "后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。"
@@ -4533,6 +4532,8 @@ export interface Resources {
       "chat": "对话",
       "memory": "记忆",
       "character": "角色",
+      "tasks": "任务",
+      "features": "功能",
       "checkUpdates": "检查更新",
       "quit": "退出 Agentic Complex",
       "file": "文件",
@@ -4568,7 +4569,7 @@ export interface Resources {
     "listSep": "、",
     "page": {
       "tabLibrary": "舞蹈库",
-      "tabMocap": "视频复刻",
+      "tabMocap": "视频动捕",
       "noRenderer": "未接入角色渲染进程",
       "noOperators": "当前无可用角色",
       "loadingOperator": "正在加载角色",
@@ -4730,7 +4731,7 @@ export interface Resources {
         "invalid_handle": "请重新选择视频文件",
         "capture_unavailable": "未能获取屏幕或窗口画面",
         "retarget_failed": "提取的动作未能套用至当前角色",
-        "plugin_off": "请先在设置中开启视频动捕",
+        "plugin_off": "请先在「功能」开启视频动捕",
         "other": "动捕服务出错，请稍后重试",
         "timeout": "动捕服务响应超时，请稍后重试",
         "unreachable": "无法连通动捕服务",
@@ -6284,7 +6285,7 @@ export interface Resources {
   };
   "play": {
     "gate": {
-      "reason": "和角色打牌还没开启。在「设置 › 功能」中开启后，就能在这里和角色玩 21 点。"
+      "reason": "和角色打牌还没开启。在「功能」中开启后，就能在这里和角色玩 21 点。"
     },
     "side": {
       "user": "你",
@@ -6566,6 +6567,7 @@ export interface Resources {
       "placeholder": "搜索设置",
       "deletes": "删数据",
       "crumb": "设置 › {{group}} › {{section}}",
+      "crumbFeatures": "功能 › {{section}}",
       "empty": "未找到「{{q}}」，可尝试搜索「截图」「快捷键」「外发」",
       "found_other": "找到 <num>{{count}}</num> 项 │ Enter 打开第一项",
       "results_other": "搜索结果 {{count}} 项",
@@ -6645,7 +6647,7 @@ export interface Resources {
         "token_not_cleared": "未能清除旧的语音令牌，服务地址未更改",
         "unknown_service": "应用未识别该服务"
       },
-      "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「设置 › 功能 › 语音」中重新保存令牌",
+      "tokenCleared": "口型同步接口地址已更改，原有令牌已清除，请在「功能 › 语音」中重新保存令牌",
       "notSaved": "未能保存{{name}}：{{why}}",
       "noReply": "客户端无响应"
     },
@@ -7105,7 +7107,7 @@ export interface Resources {
         "bubbleOpacity": "气泡 透明 透明度 不透明 浮层",
         "hint": "悬浮 提示 快捷键",
         "physics": "物理 头发 衣物 裙摆 摆动",
-        "importedPhysics": "增强物理 舞蹈 MMD 动作复刻 生成动作 头发 衣物 碰撞 惯性 下垂 晃动",
+        "importedPhysics": "增强物理 舞蹈 MMD 视频动捕 生成动作 头发 衣物 碰撞 惯性 下垂 晃动",
         "clothLightness": "衣物 轻盈 轻盈度 飘带 裙摆 飘动 物理"
       },
       "avatar_click": "角色互动 摸头 问候 打开快速输入 打字",
@@ -7234,7 +7236,7 @@ export interface Resources {
       },
       "voice": {
         "desc": "让角色用语音说出回复，按住快捷键对角色说话。",
-        "tip": "角色的语音由「设置 › 功能 › 语音」选的提供方合成，所有角色共用；按住语音输入需要麦克风权限。关闭后只显示文字。修改后需重启后台服务生效。"
+        "tip": "角色的语音由「功能 › 语音」选的提供方合成，所有角色共用；按住语音输入需要麦克风权限。关闭后只显示文字。修改后需重启后台服务生效。"
       },
       "screen_awareness": {
         "desc": "让角色了解你正在用哪个窗口、在做什么，用来主动搭话和生成每日简报。",
@@ -7266,7 +7268,7 @@ export interface Resources {
       },
       "motion_generation": {
         "desc": "用一句文字描述，为角色生成新的动作。",
-        "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「设置 › 功能 › 动作生成」中配置。修改后需重启后台服务生效。"
+        "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「功能 › 动作生成」中配置。修改后需重启后台服务生效。"
       },
       "scene_studio": {
         "desc": "在「画面」里选择完整建模的交互场景。",
@@ -7282,7 +7284,7 @@ export interface Resources {
       },
       "motion_capture": {
         "desc": "从视频里提取身体、手指和表情动作，套用到当前角色上。",
-        "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频时调用动捕服务，可在「设置 › 功能 › 视频动捕」连接本机极速（CoreML）或远程高精度 GPU 动捕服务。修改后需重启后台服务生效。"
+        "tip": "解析视频中的身体姿态、3D 手指与面部眼神，经二次元风格重定向后直接驱动当前角色。仅在你主动提取视频时调用动捕服务，可在「功能 › 视频动捕」连接本机极速（CoreML）或远程高精度 GPU 动捕服务。修改后需重启后台服务生效。"
       },
       "harness_bridge": {
         "desc": "改用本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
@@ -7379,6 +7381,9 @@ export interface Resources {
         "tts": "语音状态",
         "voiceProvider": "语音接口"
       }
+    },
+    "card": {
+      "details": "细项"
     }
   };
   "settingsGroups": {
@@ -8285,7 +8290,7 @@ export interface Resources {
       "withSaveFailed": "未能保存「{{names}}」；{{message}}",
       "descActive": "检测到可辅助的场景或关联思考时主动提示",
       "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
-      "info": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。两档都需开启「设置 › 功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
+      "info": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。两档都需开启「功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
       "readOnly": "后台服务当前不可写"
     },
     "webAccess": {
@@ -8609,7 +8614,7 @@ export interface Resources {
     "agentdOffline": "后台服务未运行",
     "switches": {
       "harnessBridgeOff": "已关闭：请在「设置 › AI 引擎」选用 Codex、Claude Code 或 ACP",
-      "offReason": "已关闭：请在设置中开启「{{name}}」"
+      "offReason": "已关闭：请在「功能」开启「{{name}}」"
     },
     "desktop": {
       "unsupported": "当前平台或版本暂不支持此功能",
@@ -8644,7 +8649,7 @@ export interface Resources {
         "pages": "跳页",
         "actions": "动作"
       },
-      "mmdWords": "MMD 舞蹈 视频复刻",
+      "mmdWords": "MMD 舞蹈 视频动捕",
       "quickInput": {
         "label": "快速输入",
         "hint": "打开桌面快速输入框",
@@ -8682,6 +8687,18 @@ export interface Resources {
         "label": "停止语音输出",
         "hint": "中止当前语音输出",
         "words": "stop speech mute 停止语音 停止播报"
+      },
+      "plugin": {
+        "open": "打开 {{name}}",
+        "on": "开启 {{name}}",
+        "off": "关闭 {{name}}",
+        "words": "plugin feature 功能 开关 开启 关闭",
+        "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
+        "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
+        "fail": "「{{name}}」未能保存：{{reason}}"
+      },
+      "assign": {
+        "words": "task new assign 新建 派发 任务"
       },
       "delivery_other": "交付 │ {{count}} 个产物",
       "placeholder": "搜索任务、记忆、交付，或输入动作…",
@@ -8824,7 +8841,7 @@ export interface Resources {
       "quiet": "免打扰中",
       "quietTip": "点一下结束免打扰",
       "muted": "已静音",
-      "mutedTip": "已静音：点一下前往「设置 › 功能」打开「角色语音输出」",
+      "mutedTip": "已静音：点一下前往「功能」打开「角色语音输出」",
       "loadBackground": "其他程序正在大量使用显卡，画面可能卡顿",
       "loadSettings": "画质超出显卡负担，可在设置 › 画面调低",
       "moodDoing": "{{mood}}：{{doing}}"
@@ -8834,7 +8851,7 @@ export interface Resources {
       "talkTap": "录音中…再次点击发送",
       "micDenied": "未接入：缺少麦克风权限，点击前往「设置 › 隐私与数据 › 系统权限」开启",
       "voiceOff": "未启用：当前设备不支持按住语音输入",
-      "lookOff": "已关闭：请在「设置 › 功能」中开启「屏幕识读」",
+      "lookOff": "已关闭：请在「功能」中开启「屏幕识读」",
       "quietUntil": "免打扰到 {{time}}",
       "label": "角色的按钮",
       "chatVoice": "说给聊天",
@@ -8928,6 +8945,7 @@ export interface Resources {
       "noGift": "当前角色尚未导入原作赠礼动作",
       "goChat": "打开对话",
       "goChatDesc": "在主窗口打开对话页",
+      "play": "玩法",
       "resize": "调整大小",
       "resizeDesc": "拖动或输入比例，调整大小和地面高度",
       "quietEnd": "结束免打扰",
@@ -8955,8 +8973,6 @@ export interface Resources {
       "hide": "隐藏",
       "hideDesc": "到 Agentic Complex 菜单里再显示",
       "stop": "停止动作",
-      "goCharacter": "角色设置",
-      "goCharacterDesc": "切换角色、外观、姿态与镜头",
       "framing": "半身",
       "adjustCamera": "调整镜头",
       "adjustBust": "调整半身",
@@ -8988,10 +9004,14 @@ export interface Resources {
       "playlist": "播放演出列表",
       "playlistDesc": "从头播放演出列表",
       "emptySetlist": "演出列表是空的，先在舞蹈页加入舞蹈",
-      "goGenerate": "生成动作",
+      "goGenerate": "动作生成",
       "goGenerateDesc": "在角色页用一句话生成新动作",
-      "goMocap": "视频复刻",
+      "goMocap": "视频动捕",
       "goMocapDesc": "在舞蹈页从视频提取动作",
+      "goPlay": "打牌",
+      "goPlayDesc": "和角色玩一局 21 点",
+      "moreFeatures": "更多功能",
+      "moreFeaturesDesc": "在功能页开启或打开每项功能",
       "goMmd": "打开舞蹈页",
       "goMmdDesc": "管理舞蹈与演出列表",
       "collaborate": "桌面协作",
@@ -9074,7 +9094,7 @@ export interface Resources {
       "lookWindow": "看看这个窗口",
       "lookThese": "看看这些",
       "tooLong": "最多 {{max}} 字，长文请在对话页发送",
-      "pluginOff": "所需功能已关闭，请在设置中开启后重试",
+      "pluginOff": "所需功能已关闭，请在「功能」开启后重试",
       "placeholder": "陪我聊会儿天",
       "fieldLabel": "对 {{name}} 说的话",
       "title": "对 {{name}} 说",
@@ -9190,11 +9210,11 @@ export interface Resources {
         "done": "尚无历史任务记录"
       },
       "emptyChatOff": {
-        "run": "先在设置里开启「{{name}}」，再在对话里告诉{{who}}要做什么",
-        "sched": "先在设置里开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
+        "run": "先在「功能」开启「{{name}}」，再在对话里告诉{{who}}要做什么",
+        "sched": "先在「功能」开启「{{name}}」，再在对话里跟{{who}}说「每周五下午整理周报」这样的话"
       },
       "openChat": "打开对话",
-      "codeOff": "智能体会话还没开启。在「设置 › 功能 › 智能体会话」中开启后，这里显示 Claude Code 与 Codex 会话。",
+      "codeOff": "智能体会话还没开启。在「功能 › 智能体会话」中开启后，这里显示 Claude Code 与 Codex 会话。",
       "readFailed": {
         "sched": "未能读取定时任务",
         "list": "未能读取任务列表"
@@ -9226,7 +9246,7 @@ export interface Resources {
       }
     },
     "gate": {
-      "reason": "派发任务与定时任务还没开启。在「设置 › 功能」中开启后，角色会接收新任务并运行定时任务。"
+      "reason": "派发任务与定时任务还没开启。在「功能」中开启后，角色会接收新任务并运行定时任务。"
     },
     "actions": {
       "nativeOff": {
@@ -9373,7 +9393,7 @@ export interface Resources {
       "noTitle": "请填写任务标题",
       "badArtifact": "预期产物须为相对路径，支持 .md、.txt、.csv 或 .json",
       "noArtifact": "请先填写预期产物路径",
-      "off": "「{{feature}}」还没开启。在设置中开启后即可创建。"
+      "off": "「{{feature}}」还没开启。在「功能」开启后即可创建。"
     },
     "draft": {
       "noTitle": "请填写标题",

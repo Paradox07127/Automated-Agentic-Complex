@@ -58,9 +58,9 @@ export interface SetNavProps {
   onGroup: (g: GroupId) => void;
 }
 
-/** The groups as the shared icon tabs. */
+/** The groups as the shared icon tabs; the plug-in group ('perm') is its own page, 功能. */
 export function SetNav({ group, searching, marks, drafts, onGroup }: SetNavProps) {
   const { t } = useTranslation('settings');
-  const tabs = SETTING_GROUPS.map((g) => ({ id: g.id, label: g.label, icon: GROUP_ICON[g.id], mark: marks[g.id], draft: drafts.includes(g.id), guide: g.id === 'perm' ? 'set-perm' : undefined }));
+  const tabs = SETTING_GROUPS.filter((g) => g.id !== 'perm').map((g) => ({ id: g.id, label: g.label, icon: GROUP_ICON[g.id], mark: marks[g.id], draft: drafts.includes(g.id) }));
   return <Tabs label={t('nav.label')} keys={false} value={searching ? '' : group} tabs={tabs} onChange={(id) => onGroup(id as GroupId)} />;
 }

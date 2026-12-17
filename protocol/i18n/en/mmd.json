@@ -2,7 +2,7 @@
   "listSep": ", ",
   "page": {
     "tabLibrary": "Dance Library",
-    "tabMocap": "From Video",
+    "tabMocap": "Video Motion Capture",
     "noRenderer": "The Operator renderer is not connected",
     "noOperators": "No Operators available",
     "loadingOperator": "Loading the Operator",
@@ -165,7 +165,7 @@
       "invalid_handle": "Choose the video file again",
       "capture_unavailable": "Couldn’t capture the screen or window",
       "retarget_failed": "The extracted motion couldn’t be applied to the current Operator",
-      "plugin_off": "Turn on Video Motion Capture in Settings first",
+      "plugin_off": "Turn on Video Motion Capture in Features first",
       "other": "The mocap service ran into an error. Try again later",
       "timeout": "The mocap service timed out. Try again later",
       "unreachable": "Can’t reach the mocap service",

@@ -46,7 +46,7 @@ export type NavTarget =
     }
   | { page: 'home'; focus?: string }
   | { page: 'play'; focus?: string }
-  /** `pane: 'mmd'`: `sel` the dance (an `mmd_` id) to select, `view: 'mocap'` opens 视频复刻. */
+  /** `pane: 'mmd'`: `sel` the dance (an `mmd_` id) to select, `view: 'mocap'` opens 视频动捕. */
   | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'manage' | 'mmd' | 'persona'; row?: string; sel?: string; view?: 'mocap' | 'generate'; focus?: string }
   | {
       page: 'diag';
@@ -62,7 +62,10 @@ export type NavTarget =
       src?: string;
       focus?: string;
     }
+  /** `group: 'perm'` (the plug-in rows) lands on 功能 instead. */
   | { page: 'settings'; group?: string; item?: string; focus?: string }
+  /** `item`: a plug-in switch (`plugins.<id>`) or a row its card holds; that card opens to it. */
+  | { page: 'features'; item?: string; focus?: string }
   | {
       page: 'tasks';
       tab?: 'run' | 'sched' | 'done';
@@ -86,6 +89,7 @@ const PAGE_NAME = {
   character: 'operator',
   diag: 'diagnostics',
   settings: 'settings',
+  features: 'features',
   play: 'cardGame',
   onboarding: 'firstTimeSetup',
 } as const;
@@ -106,8 +110,15 @@ export function setNavRouter(r: AnyRouter): void {
   router = r;
 }
 
+/** The plug-in rows left 设置 for 功能: a link to them lands there. */
+function moved(t: NavTarget): NavTarget {
+  if (t.page !== 'settings' || t.group !== 'perm') return t;
+  return { page: 'features', ...(t.item ? { item: t.item } : {}), ...(t.focus ? { focus: t.focus } : {}) };
+}
+
 function landing(t: NavTarget): string | null {
   if (t.focus) return t.focus;
+  if (t.page === 'features' && t.item) return `set-${t.item}`;
   if ((t.page === 'overview' || t.page === 'tasks') && t.sel) return `task-${t.sel}`;
   if (t.page === 'settings' && t.item) return `set-${t.item}`;
   if (t.page === 'diag' && t.item === 'usage') return 'diag-usage';
@@ -122,7 +133,8 @@ function currentQuery(): URLSearchParams {
 }
 
 /** Hash route of a target, e.g. `/overview?sel=t1&focus=task-t1`, carrying `theme`/`still`; the desktop stack hands it to `openMain`. */
-export function navRoute(t: NavTarget): string {
+export function navRoute(target: NavTarget): string {
+  const t = moved(target);
   const { page, focus: _focus, ...rest } = t;
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(rest)) if (v != null) q.set(k, String(v));

@@ -138,7 +138,7 @@
     "noVoice": "{{name}} has no voice; text only",
     "aloud": "Speak",
     "textOnly": "Text Only",
-    "providerInfo": "All Operators share one provider, chosen in Settings › Features › Voice.",
+    "providerInfo": "All Operators share one provider, chosen in Features › Voice.",
     "noKey": "No new key was recorded; “{{label}}” is unchanged",
     "keyTaken": "{{key}} is already used by “{{other}}”; “{{label}}” is unchanged",
     "recordFailed": "Couldn’t record the shortcut for “{{label}}”. Please try again.",

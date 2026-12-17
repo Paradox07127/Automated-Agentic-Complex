@@ -9,6 +9,7 @@ export const route: PageRoute = {
   en: 'Tasks',
   order: 40,
   group: 'secondary',
+  hotkey: '⌘5',
   plugin: 'personal_agent',
   component: lazyRouteComponent(() => import('./Gate'), 'TasksGate'),
 };

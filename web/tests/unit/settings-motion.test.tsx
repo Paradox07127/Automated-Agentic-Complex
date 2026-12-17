@@ -54,11 +54,11 @@ describe('toggle clips', () => {
 describe('settings tab clips', () => {
   it('plays tab_select_out on the cell left and tab_select_in on the cell picked', () => {
     const props = { searching: false, marks: {}, drafts: [], onGroup: () => undefined };
-    const { container, rerender } = render(<SetNav group="perm" {...props} />);
+    const { container, rerender } = render(<SetNav group="privacy" {...props} />);
     expect(runs).toEqual([]);
     rerender(<SetNav group="keys" {...props} />);
     const on = (id: string) => [...new Set(runs.filter((r) => r.el.closest(`[data-tab="${id}"]`)).map((r) => r.el.getAttribute('data-g')))].sort();
-    expect(on('perm')).toEqual(['flash', 'icon']);
+    expect(on('privacy')).toEqual(['flash', 'icon']);
     expect(on('keys')).toEqual(['slc', 'slcIcon']);
     expect(container.querySelector('[data-tab="keys"]')?.getAttribute('aria-selected')).toBe('true');
   });

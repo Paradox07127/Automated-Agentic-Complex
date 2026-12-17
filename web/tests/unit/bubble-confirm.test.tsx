@@ -63,7 +63,7 @@ describe('the bubble approval card', () => {
 
   it('详情 with AI 对话 alone opens the 每日简报 switch, not its 已关闭 page', async () => {
     const route = await details('');
-    expect(route.startsWith('/settings?')).toBe(true);
+    expect(route.startsWith('/features?')).toBe(true);
     const q = new URLSearchParams(route.slice(route.indexOf('?') + 1));
     expect(q.get('item')).toBe('plugins.daily_brief');
     expect(q.get('focus')).toBe('set-plugins.daily_brief');

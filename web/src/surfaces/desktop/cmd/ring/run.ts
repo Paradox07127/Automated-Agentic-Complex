@@ -10,7 +10,7 @@ import { quietHeld, type CmdActionId, type CmdLevel } from '../actions';
 
 export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string; tone: Severity };
 
-/** A wheel item that runs (免打扰, 展示, 动作, 位置与大小, 舞蹈 and 姿态 open a level instead, 自定义时长 its card). */
+/** A wheel item that runs (动作, 免打扰, 展示, 位置与大小, 玩法, 舞蹈, 姿态 and 共享 open a level instead, 自定义时长 its card). */
 export interface RunItem {
   id: Exclude<CmdActionId, CmdLevel | 'quietCustom'>;
   label: string;
@@ -49,10 +49,11 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
         return CLOSE;
       case 'setupShare':
       case 'goChat':
-      case 'goCharacter':
       case 'goMmd':
       case 'goGenerate':
       case 'goMocap':
+      case 'goPlay':
+      case 'goFeatures':
         if (item.to) bridge.window.openMain(navRoute(item.to));
         return CLOSE;
       case 'hide':

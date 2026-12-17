@@ -21,12 +21,12 @@ Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory
 
 - **Enabled by default**:
   - **Light AI (Chat & Memory)** (`Settings › AI Engine`): character conversations, memory, and proactive interaction.
-  - **Voice** (`Settings › Features`): spoken replies and push-to-talk voice input.
+  - **Voice** (`Features`): spoken replies and push-to-talk voice input.
 - **Opt-in (off by default)**:
-  - **Screen Awareness** (`Settings › Features`): local foreground window and activity summaries for proactive companionship and briefings.
-  - **Screen Reading** (`Settings › Features`): reads the screen, selected text, or clipboard only when triggered by hotkey.
-  - **Agent Sessions** (`Settings › Features`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
-  - **Daily Brief** (`Settings › Features`): generates scheduled daily and weekly briefings from screen awareness records.
+  - **Screen Awareness** (`Features`): local foreground window and activity summaries for proactive companionship and briefings.
+  - **Screen Reading** (`Features`): reads the screen, selected text, or clipboard only when triggered by hotkey.
+  - **Agent Sessions** (`Features`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
+  - **Daily Brief** (`Features`): generates scheduled daily and weekly briefings from screen awareness records.
   - **External AI Engines** (`Settings › AI Engine`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
   - **Tasks & Schedules** (`Settings › 功能`): background tasks and recurring schedules scoped to user-authorized folders.
   - **Computer Use** (`Settings › 功能`): per-window authorized inspection, reading, screenshots, and UI actions on native windows.
@@ -73,7 +73,7 @@ Persona and performance come from the character package; history, tasks, memory,
 
 ### Web Access
 
-Configure online access under **Settings › 功能 › 联网**:
+Configure online access under **Settings › AI 引擎 › 联网**:
 
 - **Off**: no web search or page fetching.
 - **Search only (default)**: enables web search. Uses the active AI Engine's native search when available; otherwise connects to **Brave**, **Tavily**, **Exa**, or self-hosted **SearXNG**.
@@ -95,11 +95,11 @@ Background observation, daily/weekly briefings, proactive speech, background tas
 
 ## Companionship & Awareness
 
-- **Screen awareness** (off by default): once enabled in **Settings › Features › Screen Awareness**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations without sending data externally.
+- **Screen awareness** (off by default): once enabled in **Features › Screen Awareness**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations without sending data externally.
 - **Filter modes**: **Settings › Privacy & Data › 遮蔽与排除** supports **allow-list mode** (default: filter by app name, bundle ID, or domain) and **exclude mode** (plus window-title regex). Incognito/private browser windows and secure/password inputs are never read.
 - **Daily & weekly briefs** (off by default): when **Daily Brief** is on, summarizes the previous day or completed week at your configured time (to the minute) on the **Briefing** page.
-- **Proactive interaction & Do Not Disturb**: under **Settings › Features › 主动交互**, pick **Only When Asked** or one proactive level (Balanced, Frequent) for her to speak up on her own; with a level picked, set minute-precision quiet-hour ranges. Built-in break/water reminders can be muted per category from the bubble menu. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM or a custom length pauses observation and shows reminders silently, persisting across backend restarts until the end time; **In a Meeting** keeps reminders active for screen sharing until you end it; **Pause Observing** pauses observation only, for an hour. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › 通用 › 通知送达**.
-- **Agent sessions** (off by default): turning on **Agent Sessions** in **Settings › Features** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex); that one switch covers both reading sessions and desktop approval. Turning it off first asks you to confirm deleting the stored session content. Sessions dispatched by the app surface approval cards and completion notices.
+- **Proactive interaction & Do Not Disturb**: under **Features › 主动交互**, pick **Only When Asked** or one proactive level (Balanced, Frequent) for her to speak up on her own; with a level picked, set minute-precision quiet-hour ranges. Built-in break/water reminders can be muted per category from the bubble menu. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM or a custom length pauses observation and shows reminders silently, persisting across backend restarts until the end time; **In a Meeting** keeps reminders active for screen sharing until you end it; **Pause Observing** pauses observation only, for an hour. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › 通用 › 通知送达**.
+- **Agent sessions** (off by default): turning on **Agent Sessions** in **Features** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex); that one switch covers both reading sessions and desktop approval. Turning it off first asks you to confirm deleting the stored session content. Sessions dispatched by the app surface approval cards and completion notices.
 - **On-demand screen reading** (off by default): `⌃⌥S` / `Ctrl+Alt+S` pulls selected text (or clipboard) into quick input; `⌃⌥L` / `Ctrl+Alt+L` reads the current screen (screenshot attachments obey a daily quota).
 - **Browser extension**: optional Chrome MV3 extension reporting regular tab status; page text and selection require a separate opt-in toggle. See [Browser extension guide](guides/browser-extension.en.md).
 
@@ -128,7 +128,7 @@ The **Character** page (`角色`, `⌘4` / `Ctrl+4`) shows a top head strip for 
 - **Voice (`声线`)**: check voice binding status, import or replace standalone voice packs, and adjust per-character loudness compensation.
 - **Dance (`舞蹈`)** (shown when a renderer is available):
   - **Dance Library (`舞蹈库`)**: shared across all characters; supports multi-file MMD project import (body, facial/lip-sync, camera VMD, and audio with `[fN]` offset alignment), audio swapping, renaming, deletion, per-character setlists, and in-place or centered fullscreen playback.
-  - **Video Motion Capture (`视频复刻`)** (requires **Motion Capture** plug-in): extract body, 3D finger, facial, and gaze motion from video via a local or remote mocap service.
+  - **Video Motion Capture (`视频动捕`)** (requires **Motion Capture** plug-in): extract body, 3D finger, facial, and gaze motion from video via a local or remote mocap service.
 
 Renderable packages supply 3D models and motion assets; text-only packages still work for conversations.
 
@@ -144,12 +144,12 @@ Renderable packages supply 3D models and motion assets; text-only packages still
 
 ### Speech Synthesis (Voice Output)
 
-Replies are spoken by the provider chosen under **Settings › Features › Voice**, shared across all characters and automatically switching to each character's voice:
+Replies are spoken by the provider chosen under **Features › Voice**, shared across all characters and automatically switching to each character's voice:
 
 - **Built-in GPT-SoVITS engine (`gsv.cpp`)**: synthesizes locally from the voice model inside a character package (`v5turbo` fast / `v5dev` detailed modes). Asks before downloading the ~2.6 GB shared base model on first use, or imports the files offline from a local folder.
 - **External / self-hosted TTS services**: connects to standard GPT-SoVITS `/tts` APIs, OpenAI-compatible `/v1/audio/speech` endpoints, or the self-hosted NVIDIA GPU lip-sync TTS service ([Deploying the voice service](guides/tts-deploy.en.md)) via direct URL, SSH tunnel (with optional on-demand start script), or local command.
-- **Volume & downloadable components**: adjust global speech volume and text-only mode in **Settings › Features › Voice**, per-character loudness compensation in **Character › 声线**, and optional downloadable engine/runtime/weight components in **Settings › About › 组件**.
-- **No silent fallback**: when speech cannot play, replies appear as text only with the exact reason stated under **Settings › Features › Voice**—never falling back silently to OS text-to-speech.
+- **Volume & downloadable components**: adjust global speech volume and text-only mode in **Features › Voice**, per-character loudness compensation in **Character › 声线**, and optional downloadable engine/runtime/weight components in **Settings › About › 组件**.
+- **No silent fallback**: when speech cannot play, replies appear as text only with the exact reason stated under **Features › Voice**—never falling back silently to OS text-to-speech.
 
 ---
 

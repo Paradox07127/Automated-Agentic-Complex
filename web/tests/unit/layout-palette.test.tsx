@@ -1,4 +1,5 @@
-// Shell: ⌘K opens and closes the palette, whose code loads apart from the shell's; ⌘N opens the task editor only in 开发者模式.
+// Shell: ⌘K opens and closes the palette, whose code loads apart from the shell's; ⌘N opens the task editor, or with 派发任务与定时任务
+// off that plug-in's card on 功能.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -38,8 +39,8 @@ it('opens the palette on ⌘K and closes it on the next', async () => {
   expect(screen.queryByRole('listbox')).toBeNull();
 });
 
-it('⌘N in 开发者模式 navigates to /tasks create even when 每日简报 is off', async () => {
-  setDevMode(true);
+it('⌘N navigates to /tasks create outside 开发者模式, even when 每日简报 is off', async () => {
+  setDevMode(false);
   stubMatchMedia();
   const root = createRootRoute({ component: Layout });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
@@ -55,7 +56,7 @@ it('⌘N in 开发者模式 navigates to /tasks create even when 每日简报 is
   expect(window.location.hash).toContain('create=role');
 });
 
-it('⌘N outside 开发者模式 goes nowhere: new tasks are told in the chat', async () => {
+it('⌘N with 派发任务与定时任务 off lands on its card on 功能 and opens no editor', async () => {
   setDevMode(false);
   window.location.hash = '';
   stubMatchMedia();
@@ -67,7 +68,8 @@ it('⌘N outside 开发者模式 goes nowhere: new tasks are told in the chat', 
     </QueryClientProvider>,
   );
   await screen.findByRole('navigation', { name: '主导航' });
-  setPlugins({ 'plugins.personal_agent': true });
+  setPlugins({ 'plugins.personal_agent': false });
   act(() => void fireEvent.keyDown(window, { key: 'n', metaKey: true }));
+  expect(window.location.hash).toBe('#/features?item=plugins.personal_agent&focus=set-plugins.personal_agent');
   expect(window.location.hash).not.toContain('create=');
 });

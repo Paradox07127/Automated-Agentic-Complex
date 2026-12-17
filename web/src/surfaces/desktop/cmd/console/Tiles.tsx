@@ -11,7 +11,7 @@ import styles from './ConsoleSlot.module.css';
  *  not import: the page registry reaches every page's agentd calls (npm run check:routes). */
 export const PAGES: readonly (Pick<PageRoute, 'hotkey' | 'plugin' | 'pluginsAny'> & { id: Extract<PageId, 'chat' | 'tasks' | 'memory'>; icon: NonNullable<PageRoute['icon']> })[] = [
   { id: 'chat', icon: 'send', hotkey: '⌘2', pluginsAny: ['light_ai', 'harness_bridge'] },
-  { id: 'tasks', icon: 'clock', plugin: 'personal_agent' },
+  { id: 'tasks', icon: 'clock', hotkey: '⌘5', plugin: 'personal_agent' },
   { id: 'memory', icon: 'data', hotkey: '⌘3', pluginsAny: ['light_ai', 'daily_brief', 'screen_awareness'] },
 ];
 

@@ -60,7 +60,7 @@ export interface MmdShell {
   onScene?: (s: SceneReport) => void;
 }
 
-/** 角色 › MMD：左边舞台（页内预览）和时间线，右边「舞蹈库 · 视频复刻」两个页签，底下一条桌面播放栏。舞蹈库由所有角色共用；选中的舞蹈在行下展开检查器，她的演出列表在库下面。 */
+/** 角色 › MMD：左边舞台（页内预览）和时间线，右边「舞蹈库 · 视频动捕」两个页签，底下一条桌面播放栏。舞蹈库由所有角色共用；选中的舞蹈在行下展开检查器，她的演出列表在库下面。 */
 export function MmdPage({ shell }: { shell?: MmdShell }) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const qc = useQueryClient();

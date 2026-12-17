@@ -1,17 +1,20 @@
-import { useContext, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { hotkeyText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain';
 import i18next from '../../i18n';
-import { Btn, InfoTip, Pill, StatusTag } from '../../ui';
+import { Btn, Fold, InfoTip, Pill, StatusTag } from '../../ui';
+import { navigate } from '../../shell/nav';
 import type { PluginId } from '../../shell/plugins';
 import { pluginKey, usePlugins } from '../../shell/plugins';
+import { offReason, openable, PLUGIN_OPEN } from '../../shell/switches';
 import { useControls } from './controls';
 import { useSettings } from './ctx';
-import { eitherText, FeatureServices, useFeature, type Feature, type FeatureStateId } from './featureState';
-import { labelOf, REGISTRY } from './registry';
+import { eitherText, FeatureCards, FeatureServices, useFeature, type Feature, type FeatureStateId } from './featureState';
+import { cardOf, labelOf, REGISTRY } from './registry';
 import band from './band.module.css';
+import card from './card.module.css';
 import styles from './rows.module.css';
 
 const bandText = (id: PluginId) => ({
@@ -229,6 +232,7 @@ export function Band({ plugin, fold, open, restartable = true, also, onFlip, con
   const { t } = useTranslation('settings');
   const c = useControls();
   const page = useContext(FeatureServices) !== null;
+  const cards = useContext(FeatureCards);
   const id = pluginKey(plugin);
   // Rows open once the switch is saved on, before the backend restarts into it; a switch saved off keeps them while it still runs.
   const running = usePlugins()[plugin];
@@ -238,6 +242,13 @@ export function Band({ plugin, fold, open, restartable = true, also, onFlip, con
     model.set(id, next, also ? { [also]: next } : undefined);
     onFlip?.(next);
   };
+  const ctl = control ?? c.toggle(id, labelOf(id), !native, t('bandRow.unread'), flip);
+  if (cards)
+    return (
+      <Card plugin={plugin} stateOf={stateOf} on={on} fold={fold} control={ctl} head={<Head plugin={plugin} stateOf={stateOf} on={on} restartable={restartable} page={page} />}>
+        {children}
+      </Card>
+    );
   return (
     <>
       <div
@@ -251,7 +262,7 @@ export function Band({ plugin, fold, open, restartable = true, also, onFlip, con
         <div>
           <Head plugin={plugin} stateOf={stateOf} on={on} restartable={restartable} page={page} />
         </div>
-        <div className={band.bctl}>{control ?? c.toggle(id, labelOf(id), !native, t('bandRow.unread'), flip)}</div>
+        <div className={band.bctl}>{ctl}</div>
       </div>
       {on
         ? children
@@ -259,5 +270,58 @@ export function Band({ plugin, fold, open, restartable = true, also, onFlip, con
             <div className={band.fold}>{t('bandRow.fold', { rows: fold })}</div>
           )}
     </>
+  );
+}
+
+/** A plug-in's card on 功能: the band, then 「打开」 for a plug-in with a place of its own, and its rows folded under 细项 while it is
+ *  on (open when a link leads to one of them), the folded line while it is off. An open 细项 takes the grid's full width. 「打开」 waits
+ *  for the switch and for a prerequisite that is off. */
+function Card({ plugin, stateOf, on, fold, control, head, children }: { plugin: PluginId; stateOf: PluginId; on: boolean; fold?: string; control: ReactNode; head: ReactNode; children?: ReactNode }) {
+  const { t } = useTranslation(['settings', 'common']);
+  const { hl, item } = useSettings();
+  const running = usePlugins();
+  const f = useFeature(stateOf);
+  const id = pluginKey(plugin);
+  const linked = [hl, item].some((x) => x != null && x !== id && cardOf(x) === plugin);
+  const [open, setOpen] = useState(linked);
+  useEffect(() => {
+    if (linked) setOpen(true);
+  }, [linked]);
+  const to = PLUGIN_OPEN[plugin];
+  const off = !openable(plugin, running) ? offReason(plugin) : f.state === 'missing_prerequisite' ? f.why : null;
+  const go = to && (
+    <Btn size="sm" go disabled={off != null} disabledReason={off ?? undefined} onClick={() => navigate(to)}>
+      {t('common:actions.open')}
+    </Btn>
+  );
+  const rows = on && children != null && children !== false;
+  const folded = !on && fold ? t('bandRow.fold', { rows: fold }) : null;
+  return (
+    <div
+      id={`set-${id}`}
+      role="group"
+      aria-labelledby={`set-${id}-title`}
+      className={[card.card, hl === id && styles.hl].filter(Boolean).join(' ')}
+      data-row={id}
+      data-nav-target={`set-${id}`}
+      data-open={(rows && open) || undefined}
+    >
+      <div className={[styles.band, band.band, card.head].join(' ')}>
+        <div>{head}</div>
+        <div className={band.bctl}>{control}</div>
+      </div>
+      {rows ? (
+        <Fold label={t('card.details')} open={open} onToggle={setOpen} right={go}>
+          <FeatureCards.Provider value={false}>{children}</FeatureCards.Provider>
+        </Fold>
+      ) : (
+        (folded || go) && (
+          <div className={card.foot}>
+            {folded && <span className={card.fold}>{folded}</span>}
+            {go}
+          </div>
+        )
+      )}
+    </div>
   );
 }

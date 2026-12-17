@@ -245,7 +245,7 @@
   },
   "tts_token_missing": {
     "reason": "The voice service has an address but no token yet",
-    "next": "Enter the voice service token in Settings › Features"
+    "next": "Enter the voice service token in Features"
   },
   "blacklist_pattern_invalid": {
     "reason": "A window-title rule in the exclude list is written wrongly; until it is fixed, she sees no window that has a title",
@@ -349,7 +349,7 @@
   },
   "tool_unavailable": {
     "reason": "A tool the Operator wants to use isn’t available right now",
-    "next": "In Settings › Features, make sure the related switch is on, then try again"
+    "next": "In Features, make sure the related switch is on, then try again"
   },
   "unknown_tool": {
     "reason": "The Operator tried to use a tool that doesn’t exist",

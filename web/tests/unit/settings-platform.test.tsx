@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
@@ -29,9 +30,9 @@ function installWindows() {
   };
 }
 
-async function mount(search: string) {
+async function mount(search: string, page = SettingsPage) {
   await pluginsSaved();
-  const root = createRootRoute({ component: SettingsPage });
+  const root = createRootRoute({ component: page });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -101,7 +102,7 @@ describe('settings on the Windows shell', () => {
     window.agenticComplex = { ...window.agenticComplex!, capabilities: { ...window.agenticComplex!.capabilities, helperWindowText: false,
       helperPushToTalk: false } };
     const unlinked = (id: string) => row(id)?.closest('[data-stub="PowerState"]')?.getAttribute('data-state') ?? null;
-    await mount('&group=perm');
+    await mount('&item=web', FeaturesPage);
     await waitFor(() => expect(row('web')).not.toBeNull());
     expect([unlinked('wintext'), unlinked('typing')]).toEqual(['unlinked', null]);
     cleanup();

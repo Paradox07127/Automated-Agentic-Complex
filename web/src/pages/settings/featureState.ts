@@ -103,6 +103,9 @@ export function featureState(plugin: PluginId, { saved, running, agentd, perms, 
 /** 功能's read of the services' runtime for its service cards; null outside that page, where a band shows no card state. */
 export const FeatureServices = createContext<FeatureInput['runtimeServices'] | null>(null);
 
+/** On the 功能 page: each band is a card in its section's grid, its rows folded under 细项. */
+export const FeatureCards = createContext(false);
+
 /** `GET /plugins/state`, read again when a switch is saved, the backend restarts into new switches, and the window regains focus. */
 export function usePluginsState() {
   const { model } = useSettings();

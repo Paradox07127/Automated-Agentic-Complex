@@ -1,9 +1,11 @@
 // ⌘K by keyboard: the combobox names the selected option for screen readers, and ↑ ↓ keep it in view.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createFakeBridge } from '../../src/bridge/fake';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CmdPalette } from '../../src/shell/CmdPalette';
+import { ToastHost } from '../../src/shell/toast';
 import { visibleRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -23,6 +25,7 @@ const mount = () =>
   render(
     <QueryClientProvider client={createQueryClient()}>
       <CmdPalette routes={visibleRoutes(true)} onClose={() => {}} />
+      <ToastHost />
     </QueryClientProvider>,
   );
 
@@ -51,5 +54,23 @@ describe('⌘K keyboard selection', () => {
     expect(scroll.mock.contexts.at(-1)).toBe(options[2]);
     fireEvent.keyDown(input, { key: 'ArrowUp' });
     expect(scroll.mock.contexts.at(-1)).toBe(options[1]);
+  });
+});
+
+describe('⌘K plug-in switches', () => {
+  it('开启 a plug-in saves its switch as its card on 功能 does, and offers the restart', async () => {
+    pluginsReset();
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    const save = vi.spyOn(window.agenticComplex.settings, 'save');
+    try {
+      mount();
+      fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: '每日简报' } });
+      const flip = await screen.findByRole('option', { name: /^开启 每日简报/ });
+      await act(async () => void fireEvent.click(flip));
+      await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.daily_brief': true }));
+      expect(await screen.findByText(/^已开启「每日简报.*」，重启后台服务后生效$/)).toBeTruthy();
+    } finally {
+      delete window.agenticComplex;
+    }
   });
 });

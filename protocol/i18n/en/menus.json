@@ -22,6 +22,8 @@
     "chat": "Chat",
     "memory": "Memory",
     "character": "Operator",
+    "tasks": "Tasks",
+    "features": "Features",
     "checkUpdates": "Check for Updates",
     "quit": "Quit Agentic Complex",
     "file": "File",

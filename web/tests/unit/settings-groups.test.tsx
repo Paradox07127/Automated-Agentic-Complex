@@ -20,7 +20,7 @@ import { openSteps, SettingsHost } from './settingsHarness';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { createQueryClient } from '../../src/data/queryClient';
-import { SettingsPage } from '../../src/pages/settings/Page';
+import { FeaturesPage } from '../../src/pages/features/Page';
 import { searchSettings } from '../../src/pages/settings/registry';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
@@ -687,7 +687,7 @@ describe('rows for 简报时间 and 代理', () => {
 
   async function mount(search: string) {
     await pluginsSaved();
-    const router = createRouter({ routeTree: createRootRoute({ component: SettingsPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+    const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>
         <RouterProvider router={router} />
@@ -702,7 +702,7 @@ describe('rows for 简报时间 and 代理', () => {
   describe('功能 › 每日简报 › 简报时间', () => {
     it('picks the time agentd writes the briefs after, to the minute, through POST /observation/briefs/settings', async () => {
       const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-      await mount('&group=perm');
+      await mount('&item=briefHour');
       const hour = await screen.findByRole('group', { name: '简报生成时间' });
       const selectHour = await within(hour).findByRole('button', { name: '选择简报生成时间' });
       expect(hour.textContent).toContain('09:00');
@@ -716,7 +716,7 @@ describe('rows for 简报时间 and 代理', () => {
     });
 
     it('has an ⓘ that says more than its line and is found by search', async () => {
-      await mount('&group=perm');
+      await mount('&item=briefHour');
       await screen.findByRole('group', { name: '简报生成时间' });
       expect(tip('briefHour').length).toBeGreaterThan(20);
       expect(tip('briefHour')).not.toContain(row('briefHour').querySelector('[id$="-desc"]')?.textContent ?? '');
@@ -831,19 +831,15 @@ describe('groups follow live state and the agentd-off lock', () => {
       render(<SettingsHost native={native}>{children}</SettingsHost>);
     }
 
-    it('lists ⌘N 派发任务 only in 开发者模式 while personal_agent is on', async () => {
-      setDevMode(true);
-      await host(<KeysGroup />);
-      expect(document.querySelector('[data-row="hk_new"]')).toBeNull();
-      cleanup();
-      pluginsOn('personal_agent');
-      await host(<KeysGroup />);
-      expect(document.querySelector('[data-row="hk_new"]')).not.toBeNull();
-      cleanup();
+    it('lists ⌘N 派发任务 while personal_agent is on, in 开发者模式 or not', async () => {
       setDevMode(false);
       await host(<KeysGroup />);
       expect(document.querySelector('[data-row="hk_new"]')).toBeNull();
       expect(document.querySelector('[data-row="hk_cmdk"]')).not.toBeNull();
+      cleanup();
+      pluginsOn('personal_agent');
+      await host(<KeysGroup />);
+      expect(document.querySelector('[data-row="hk_new"]')).not.toBeNull();
     });
 
     it("About shows the restarted agentd's PID", async () => {

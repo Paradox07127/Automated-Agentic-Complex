@@ -7,9 +7,11 @@ import i18next from '../i18n';
 import { settingPath } from '../domain/pageTabs';
 import { stoppable as canStop } from '../domain';
 import type { DesktopOp } from './desktopOps';
+import { RIGHT } from '../pages/home/rightKeys';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pageTitle, type NavTarget, type PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
-import { offReason, routeOff } from './switches';
+import { offReason, openable, PLUGIN_OPEN, routeOff } from './switches';
 import type { IconName } from '../ui/Icon';
 import type { PageRoute } from './types';
 
@@ -62,7 +64,11 @@ export type PaletteRun =
   /** Needs a native op this shell does not have, or a plug-in that is off: shown disabled with the reason, sends nothing. */
   | { kind: 'off'; reason: string }
   | { kind: 'quiet' }
-  | { kind: 'recheck' };
+  | { kind: 'recheck' }
+  /** Saves a plug-in's switch as its card on 功能 does. */
+  | { kind: 'plugin'; id: PluginId; on: boolean }
+  /** 重新首次设置, as 设置 › 关于 opens it. */
+  | { kind: 'onboarding' };
 
 export interface PaletteItem {
   key: string;
@@ -92,10 +98,40 @@ const desktop = (op: DesktopOp, hint: string, off: Partial<Record<DesktopOp, str
 /** An action whose plug-in is off: listed, disabled with its 已关闭 reason. */
 const closed = (id: PluginId) => ({ hint: offReason(id), run: { kind: 'off' as const, reason: offReason(id) } });
 
-/** 舞蹈 is a pane of 角色, listed after it. */
-const mmdPage = (group: string): PaletteItem => ({ key: 'page-mmd', group, label: i18next.t('common:nav.dance'), icon: 'radio', hint: '', run: { kind: 'nav', target: { page: 'character', pane: 'mmd' } } });
+/** A place inside a page that ⌘K opens: 主页's right-hand keys that open a page, then the 角色 panes they leave out. */
+interface Place {
+  id: string;
+  title: string;
+  icon: IconName;
+  to: NavTarget;
+  plugin?: PluginId;
+  dev?: true;
+}
 
-/** Items in display order: pages, then search hits (only with a query), then actions; `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭. */
+const pane = (id: string, title: () => string, icon: IconName, to: NavTarget, plugin?: PluginId): Place => ({
+  id,
+  icon,
+  to,
+  ...(plugin ? { plugin } : {}),
+  get title() {
+    return title();
+  },
+});
+
+/** 主页's RIGHT keys with a page (功能 is a page of its own here), then 声线, 视频动捕 and 动作生成. */
+const places = (): Place[] => [
+  ...RIGHT.flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, ...(k.plugin ? { plugin: k.plugin } : {}), ...(k.dev ? { dev: true as const } : {}) }] : [])),
+  pane('voice', () => i18next.t('common:nav.voiceStyle'), 'voice', { page: 'character', pane: 'voice' }, 'voice'),
+  pane('mocap', () => i18next.t('surfaces:ring.goMocap'), 'eye', { page: 'character', pane: 'mmd', view: 'mocap' }, 'motion_capture'),
+  pane('generate', () => i18next.t('surfaces:ring.goGenerate'), 'bolt', { page: 'character', pane: 'motion', view: 'generate' }, 'motion_generation'),
+];
+
+/** Plug-ins with a switch of their own: harness_bridge turns on with 「AI 对话」, and the live screen session is a developer one. */
+const switchable = (id: PluginId, dev: boolean) => id !== 'harness_bridge' && (id !== 'screen_live' || dev);
+
+/** Items in display order: pages (and, with a query, the places inside them), then search hits (only with a query), then actions;
+ *  `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭, `saved`
+ *  the switches config.json holds (what 开启 / 关闭 flips), `pi` whether the kernel is Pi (which needs light_ai alone). */
 export function paletteItems(
   query: string,
   routes: PageRoute[],
@@ -103,6 +139,7 @@ export function paletteItems(
   off: Partial<Record<DesktopOp, string>> = {},
   keys: HotkeyLabels = {},
   plugins: PluginState = DEFAULT_PLUGINS,
+  { dev = false, saved = plugins, pi = true }: { dev?: boolean; saved?: PluginState; pi?: boolean } = {},
 ): PaletteItem[] {
   const q = query.trim().toLowerCase();
   const has = (text: string) => !q || text.toLowerCase().includes(q);
@@ -110,19 +147,49 @@ export function paletteItems(
   const pageGroup = t('shell:palette.groups.pages');
   const actionGroup = t('shell:palette.groups.actions');
   const searchGroup = t('common:actions.search');
+  const shown = (page: string) => routes.some((r) => r.id === page && r.nav !== false);
+  // Without a query only 舞蹈 of the places is listed, after 角色.
+  const inside = places()
+    .filter((p) => (!p.dev || dev) && shown(p.to.page))
+    .filter((p) => (q ? has(`${p.title} ${pageTitle({ id: p.to.page, title: p.to.page })} ${p.id} ${p.id === 'mmd' ? t('shell:palette.mmdWords') : ''}`) : p.id === 'mmd'))
+    .map((p): PaletteItem => ({
+      key: `page-${p.id}`,
+      group: pageGroup,
+      label: p.title,
+      icon: p.icon,
+      ...(p.plugin && !plugins[p.plugin] ? closed(p.plugin) : { hint: pageTitle({ id: p.to.page, title: p.to.page }), run: { kind: 'nav' as const, target: p.to } }),
+    }));
   const pages: PaletteItem[] = routes
     .filter((r) => r.nav !== false)
     .flatMap((r): PaletteItem[] => [
       ...(has(`${pageTitle(r)} ${r.en} ${r.id}`)
         ? [{ key: `page-${r.id}`, group: pageGroup, label: pageTitle(r), ...(r.icon ? { icon: r.icon } : {}), hint: routeOff(r, plugins) ? t('common:status.off') : '', shortcut: r.hotkey, run: { kind: 'nav' as const, target: { page: r.id as PageId } } }]
         : []),
-      ...(r.id === 'character' && has(t('shell:palette.mmdWords')) ? [mmdPage(pageGroup)] : []),
+      ...(r.id === 'character' ? inside.filter((p) => p.key === 'page-mmd') : []),
     ]);
+  pages.push(...inside.filter((p) => p.key !== 'page-mmd'));
+  const name = (id: PluginId) => t(`plugins:${id}`);
+  // Each plug-in's place and switch, found by a query: its place greyed while it is off; its switch works either way.
+  const features = q
+    ? PLUGINS.flatMap((p): Array<PaletteItem & { words: string }> => {
+        const to = PLUGIN_OPEN[p.id];
+        return [
+          ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...(openable(p.id, plugins) ? { hint: pageTitle({ id: to.page, title: to.page }), run: { kind: 'nav' as const, target: to } } : closed(p.id)) }] : []),
+          ...(switchable(p.id, dev)
+            ? [{ key: `flip-${p.id}`, group: actionGroup, label: t(saved[p.id] ? 'shell:palette.plugin.off' : 'shell:palette.plugin.on', { name: name(p.id) }), words: `${p.id} ${t('shell:palette.plugin.words')}`, hint: t('common:nav.features'), run: { kind: 'plugin' as const, id: p.id, on: !saved[p.id] } }]
+            : []),
+        ];
+      })
+    : [];
+  // The kernel recheck needs light_ai, and harness_bridge too for another kernel than Pi.
+  const engineOff: PluginId | null = !plugins.light_ai ? 'light_ai' : !pi && !plugins.harness_bridge ? 'harness_bridge' : null;
   const actions: PaletteItem[] = [
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint'), off) },
     { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...(plugins.screen_reading ? desktop('look', t('shell:palette.look.hint'), off) : closed('screen_reading')) },
     { key: 'quiet', group: actionGroup, label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), words: t('shell:palette.quiet.words'), run: { kind: 'quiet' as const } },
-    { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(plugins.light_ai || plugins.harness_bridge ? { hint: settingPath('kernel'), run: { kind: 'recheck' as const } } : closed('light_ai')) },
+    { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(engineOff ? closed(engineOff) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
+    { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...(plugins.personal_agent ? { hint: t('common:nav.tasks'), run: { kind: 'nav' as const, target: { page: 'tasks', create: 'role', focus: 'task-create' } as NavTarget } } : closed('personal_agent')) },
+    { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: t('common:nav.firstTimeSetup'), run: { kind: 'onboarding' as const } },
     ...(index?.tasks ?? []).filter(stoppable).map((task) => ({
       key: `stop-${task.id}`,
       group: actionGroup,
@@ -133,6 +200,7 @@ export function paletteItems(
     })),
     // After the task stops, so 「停止」 still lands on a task first.
     { key: 'stop-speech', group: actionGroup, label: t('shell:palette.stopSpeech.label'), words: t('shell:palette.stopSpeech.words'), ...desktop('stopSpeech', t('shell:palette.stopSpeech.hint'), off) },
+    ...features,
   ]
     .filter((a) => has(`${a.label} ${a.words}`))
     .map(({ words: _words, ...a }) => a);

@@ -26,6 +26,7 @@ import { engineStop, KernelSteps, providerName, signInWord, stepDrafted, StepFol
 import { PiSections } from './Model';
 import { ServiceCards, useServices } from './ServicesData';
 import { RowSource } from '../RowSource';
+import { AgentActSection } from './WebAccess';
 import band from '../band.module.css';
 import styles from '../groups.module.css';
 
@@ -34,8 +35,8 @@ export const OTHERS = 'plugins.harness_bridge';
 
 /**
  * AI 引擎: the steps bar (① who answers, ② account, ③ model, today's spending), then a section per step holding only what the picked
- * kernel uses, folded but for the step that stops, then 花费上限 and 运行. Rows of agentd's runtime settings are drafts applied with the
- * bottom bar. With the backend down the compatible API's service card, config.json's, leaves the steps for a section of its own.
+ * kernel uses, folded but for the step that stops, then 花费上限 and 运行, and last 角色能做的 (提问卡, 联网). Rows of agentd's runtime settings are
+ * drafts applied with the bottom bar. With the backend down the compatible API's service card, config.json's, leaves the steps for a section of its own.
  */
 export function KernelGroup() {
   const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
@@ -79,15 +80,23 @@ export function KernelGroup() {
           <p className={styles.note}>{t('engineSteps.agentdOff')}</p>
           <LlmCard />
         </SetSection>
+        <AgentActSection />
       </>
     );
-  if (sections) return sections;
+  if (sections)
+    return (
+      <>
+        {sections}
+        <AgentActSection />
+      </>
+    );
   return (
     <>
       {on && <Skel rows={6} label={t('kernel.readingState')} />}
       <SetSection title={t('engineSteps.account')}>
         <LlmCard />
       </SetSection>
+      <AgentActSection />
     </>
   );
 }
