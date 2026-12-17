@@ -1,7 +1,7 @@
 """Her seat at the card table: starting a game opens the table room in the renderer, leaving it, the game's end or her
 hiding closes it. Each opening and closing reaches the shell as one /feed `room` event whose receipt
-(POST /play/blackjack/receipts) says whether the renderer did it. Kept in memory only, and only while card_game is on and
-she is shown; it does not need scene_studio."""
+(POST /play/blackjack/receipts) says whether the renderer did it. From the opening until the close the table holds her
+body. Kept in memory only, and only while card_game is on and she is shown; it does not need scene_studio."""
 import secrets
 import threading
 from collections import OrderedDict
@@ -14,9 +14,10 @@ KEPT = 32  # requests a late receipt can still answer
 
 
 class Seat:
-    def __init__(self, publish, trace, visible, enabled=lambda: plugins.on(PLUGIN)):
-        """publish(data): one /feed `room` event. trace(attrs): one scene.room trace event. visible(): she is shown."""
-        self.publish, self.trace, self.visible, self.enabled = publish, trace, visible, enabled
+    def __init__(self, publish, trace, visible, enabled=lambda: plugins.on(PLUGIN), hold=lambda held: None):
+        """publish(data): one /feed `room` event. trace(attrs): one scene.room trace event. visible(): she is shown.
+        hold(held): the table holds her body from now on (True) or no longer (False)."""
+        self.publish, self.trace, self.visible, self.enabled, self.hold = publish, trace, visible, enabled, hold
         self._lock = threading.Lock()
         self._sent = OrderedDict()  # request_ids a receipt can still answer
         self._opened = None  # request_id of the open the table is under; None while it is closed
@@ -28,6 +29,7 @@ class Seat:
             if self._opened is not None or not self.enabled() or not self.visible():
                 return
             self._opened, self._confirmed = self._send({"open": ROOM, "station": STATION, "stage": STAGE}, "start"), False
+            self.hold(True)
 
     def close_table(self, reason):
         """reason: leave, game_end or hidden; nothing while the table is closed."""
@@ -35,6 +37,7 @@ class Seat:
             if self._opened is None:
                 return
             self._opened, self._confirmed = None, False
+            self.hold(False)
             self._send({"close": True}, reason)
 
     def seated(self):
@@ -52,6 +55,7 @@ class Seat:
                     self._confirmed = True
                 else:
                     self._opened = None
+                    self.hold(False)
             return True
 
     def _send(self, change, reason):

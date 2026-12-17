@@ -259,6 +259,8 @@ class Spatial:
         self._held = False  # whether the current chooser has had a base loop sent
         self._user_play = False  # the user's own play or pose scene holds the base layer: no base clip goes out
         self._user_clip = None  # the clip the user's play last started, which her body's posture follows; None for none
+        # the action ids of the card table's own performs while its seat holds her body (table); None while it does not
+        self._table = None
         self._local_busy = False  # the renderer's local reaction chain holds her body: no chosen perform goes out
         self._local_at = 0.0  # clock time of her local reaction's last busy motion_state
         self._giving_way = False  # the last poll saw a give-way hold (_gives_way)
@@ -742,7 +744,8 @@ class Spatial:
         """Whether a proposal may run now: (True, None), or (False, the first check that fails): stale (its
         turn_generation is not the current one; a character switch moves it too), unsupported, switch_off, user_play
         (one that holds her body while the user's own
-        play is asked for or plays), local (a chosen perform while the renderer's local reaction holds her body),
+        play is asked for or plays), table (any but the card table's own performs while its seat holds her body), local
+        (a chosen perform while the renderer's local reaction holds her body),
         give_way (a chosen base perform but the rest loop while she gives way, _gives_way), stage, typing,
         speech, posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
         chosen perform takes no channel another owner holds; an expired sit owns its channels and its within until the
@@ -763,6 +766,8 @@ class Spatial:
                 return False, "switch_off"
             if self._user_play and _holds_body(spec):
                 return False, "user_play"
+            if self._table is not None and not self._table_own(spec):
+                return False, "table"
             if spec.get("chosen") and self._taken_from_chooser():
                 return False, "local"
             if spec.get("chosen") and spec["layer"] == "base" and not spec.get("rest") and "within" not in spec \
@@ -1355,6 +1360,28 @@ class Spatial:
                 if _holds_body(record["behavior"]):
                     self.cancel(record, "replaced", "user_play")
 
+    def table(self, actions):
+        """The card table's seat holds her body from its opening until it closes (play/seat.py): actions, the action ids
+        of the table's own performs, or None once it closes. As it opens each behavior that runs but the table's own gets
+        `behavior_cancel` / replaced; until it closes admit refuses all others (table), the chooser draws nothing of her
+        own and its picks are undone. Once it closes the chooser goes on from what the base layer plays, its loop goes out
+        at the next step and a row kept from her is sent again."""
+        with self._lock:
+            held, self._table = self._table is not None, None if actions is None else frozenset(actions)
+            if self._table is not None and not held:
+                for record in list(self.active.values()):
+                    if not record.get("exiting") and not self._table_own(record["spec"]):
+                        self.cancel(record, "replaced", "table")
+            elif self._table is None and held:
+                self.director.forget()
+                self._hold_at = 0.0
+                if self.chooser is not None:
+                    self.chooser.interrupt(*self._played())
+
+    def _table_own(self, spec):
+        """Under the lock: spec is a perform of one of the card table's own action rows."""
+        return spec["type"] == "perform" and (spec.get("action") or {}).get("id") in self._table
+
     def _local_over(self):
         """Under the lock: once nothing keeps the chooser's performs off her body, the base choices refused meanwhile go
         out from their chain's start, else the chooser's loop goes out now."""
@@ -1459,8 +1486,8 @@ class Spatial:
         gate = self._gate()
         s = self._seen
         attending = bool(s and (_speech(s) or s["speaking"] or _needs_user(s)))
-        if (self._user_play or self._taken_from_chooser() or self._seated or self._return is not None
-                or any(r["behavior"]["type"] in HELD for r in self.active.values())):
+        if (self._user_play or self._table is not None or self._taken_from_chooser() or self._seated
+                or self._return is not None or any(r["behavior"]["type"] in HELD for r in self.active.values())):
             attending = None
         for _ in range(int((now - self._motion_at) / FRAME + 1e-6)):
             self._motion_at += FRAME
@@ -1477,10 +1504,11 @@ class Spatial:
         return self._intents[0][1]["kind"] != "quiet" or not self.returning()
 
     def _gate(self):
-        """The chooser's tick gate (GATED): stage offstage, where admit lets only her rest loop run; speech while her
-        reply is generated or her voice plays before the chooser hears of it, where admit holds her own picks back."""
+        """The chooser's tick gate (GATED): stage offstage, where admit lets only her rest loop run, and while the card
+        table holds her body, where it lets none; speech while her reply is generated or her voice plays before the
+        chooser hears of it, where admit holds her own picks back."""
         s = self._seen
-        if self.stage() == "offstage":
+        if self.stage() == "offstage" or self._table is not None:
             return "stage"
         if s is not None and (s["speaking"] or s["voicing"]) and not self.chooser.speaking:
             return "speech"
@@ -1521,6 +1549,10 @@ class Spatial:
         played, and undoes it when admit refuses it (but for her local reaction and the give-way)."""
         clip, why = choice["clip"], choice["why"]
         chosen = {"clip": clip, "why": why, "t_s": choice["t_s"], "cause": cause, "plan": choice["plan"]}
+        if self._table is not None:  # the card table holds her body: the pick is undone, as a GATED one is
+            self._trace_chosen(chosen, None, None)
+            self.chooser.refused(choice["plan"], "table", *self._played())
+            return
         if self._seated:
             self._choose_within(choice, source, blend, s, now, chosen)
             return
@@ -1684,10 +1716,11 @@ class Spatial:
     def _hold(self, s, now):
         """Renews the chosen base loop, or the chain perform that holds a loop, before its ttl_s runs out, and proposes
         the chooser's loop when the base layer does not play it (at the start, after another owner or the stage took the
-        body), with the playhead's blend. Nothing while her local reaction or the renderer's exit from a sit holds the
-        body, and no proposal while a chain perform the chooser plays or released holds the base layer or, but for a
-        rest loop, while she gives way."""
-        if self._user_play or self._taken_from_chooser() or any(r.get("exiting") for r in self.active.values()):
+        body), with the playhead's blend. Nothing while her local reaction, the card table or the renderer's exit from a
+        sit holds the body, and no proposal while a chain perform the chooser plays or released holds the base layer or,
+        but for a rest loop, while she gives way."""
+        if self._user_play or self._table is not None or self._taken_from_chooser() \
+                or any(r.get("exiting") for r in self.active.values()):
             return
         base = self.active.get(self._base_id)
         steps = self._steps(base)
@@ -1981,12 +2014,13 @@ class Spatial:
         return self.window_scene.state(window_id)
 
     def body_taken(self):
-        """The user's drag, own play or locked pose or her local reaction holds her body: with a body_state its holder,
-        or the user's play asked for; else the user's play or her local reaction as receipts and motion states tell."""
+        """The user's drag, own play or locked pose, her local reaction or the card table holds her body: with a
+        body_state its holder, the user's play asked for or the table; else the user's play, the table or her local
+        reaction as receipts and motion states tell."""
         state = self.body_state.read()[0]
         if state is not None:
-            return state["holder"] in TAKEN or self._user_play
-        return self._user_play or self._local_busy
+            return state["holder"] in TAKEN or self._user_play or self._table is not None
+        return self._user_play or self._table is not None or self._local_busy
 
     def release_stale_hold(self, held_s):
         """Ends the user's play asked for once it has held her body held_s >= LOCAL_BUSY_MAX with nothing of the

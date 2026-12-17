@@ -6,7 +6,7 @@ import threading
 
 from character.stations import valid_receipt
 from play.blackjack import ADVANCE, HIT, STAND, IllegalAction
-from play.director import Director
+from play.director import ACTIONS, Director
 from play.seat import Seat
 from play.table import NoGame
 from traces.trace_store import new_trace_id
@@ -58,11 +58,13 @@ def director(server, timer=threading.Timer):
 
 
 def seat(server):
-    """The server's seat at the card table, made at its first use."""
+    """The server's seat at the card table, made at its first use; while it holds her body her Spatial lets only the
+    table's own actions on it."""
     if getattr(server, "card_seat", None) is None:
         server.card_seat = Seat(lambda data: server.feed.publish("room", data),
                                 lambda attrs: server._trace("scene.room", new_trace_id(), attrs=attrs),
-                                lambda: server.avatar["visible"])
+                                lambda: server.avatar["visible"],
+                                hold=lambda held: server.spatial.table(ACTIONS if held else None))
     return server.card_seat
 
 

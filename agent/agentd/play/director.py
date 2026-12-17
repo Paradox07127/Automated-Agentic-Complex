@@ -18,6 +18,7 @@ ASIDE = [0.8, 1.2, 0.6]
 USER_LOOK, OWN_HAND = {"kind": "user"}, {"kind": "own_hand"}
 RAISE_HAND = "playcard_raise_hand"  # her package's action row of the seated raise of a hand
 DEAL = {USER: "playcard_deal_out", CHARACTER: "playcard_deal_self"}  # her package's rows of a deal to each side
+ACTIONS = (RAISE_HAND, *DEAL.values())  # every action row the table plays, the only body clips while she sits at it
 PLACE = {USER: "user", CHARACTER: "her"}  # a `cards` place of each side's hand
 FLIGHTS = 4  # flight cards u0..u3 carry the user's cards off the table, reused in turn
 CARD_EVENTS = ("round_start", "deal", "round_end")  # the events whose first beat sends the table

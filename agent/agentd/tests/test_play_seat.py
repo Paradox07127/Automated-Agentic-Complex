@@ -14,11 +14,19 @@ import c1
 from api import play as play_api
 from daemon.agentd_server import AgentdServer
 from infra import plugins
+from infra.secrets import MemorySecrets
 from infra.store import open_store
+from motion.chooser import MotionChooser
+from motion.performer import Performer
+from motion.settings import MotionSettings
+from observation import spatial
+from play.director import RAISE_HAND
 from play.seat import Seat
 from play.table import Table
 from test_play_director import Timers
+from test_play_raise_hand import CLIP, package
 from test_plugin_routes import request
+from test_spatial import PACK, SpatialCase
 from traces.trace_store import TraceStore
 
 OPEN = {"open": "cardtable", "station": "cards", "stage": "band"}
@@ -54,6 +62,18 @@ class SeatTest(unittest.TestCase):
                                            "reason": "no_capability"}))
         self.seat.close_table("leave")
         self.assertEqual(len(self.sent), 3)
+
+    def test_the_table_holds_her_body_from_its_opening_until_it_closes_or_fails(self):
+        held = []
+        seat = Seat(self.sent.append, self.traced.append, lambda: True, enabled=lambda: True, hold=held.append)
+        seat.open_table()
+        seat.open_table()
+        seat.receipt({"request_id": self.sent[-1]["request_id"], "seq": 1, "ok": True})
+        seat.close_table("game_end")
+        seat.close_table("leave")
+        seat.open_table()
+        seat.receipt({"request_id": self.sent[-1]["request_id"], "seq": 3, "ok": False, "reason": "busy"})
+        self.assertEqual(held, [True, False, True, False])
 
     def test_hiding_her_closes_at_once(self):
         self.seat.open_table()
@@ -202,6 +222,94 @@ class SeatRouteTest(unittest.TestCase):
         self.server.set_avatar(False, "user")
         self.assertEqual([{k: v for k, v in data.items() if k not in ("seq", "request_id")} for data in self.rooms()],
                          [OPEN, {"close": True}])
+
+
+class Handler:
+    """The route's view of one request."""
+    def __init__(self, server, body=None):
+        self.server, self.body, self.answer = server, body, None
+
+    def _json(self, status, body):
+        self.answer = (status, body)
+
+    def body_or_none(self):
+        return self.body
+
+
+class SeatedBodyTest(SpatialCase):
+    """A game at the open table: her body plays the table's own actions and nothing of the desktop's motion chooser, whose
+    loop the renderer's station replaces as it seats her; once the table closes the chooser has her body again."""
+
+    def setUp(self):
+        super().setUp()
+        support.enable_plugins(self, "card_game")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        state = Path(tmp.name)
+        pkg = package(state / "pkg", [{"id": row, "section": "react", "clips": [CLIP], "default_enabled": False}
+                                      for row in (*DEALS, RAISE_HAND)])
+        self.rooms, self.timers, self.opened = [], Timers(), None
+        self.server = SimpleNamespace(
+            card_table=Table(random.Random(7)), spatial=self.spatial, avatar={"visible": True}, registry=self.registry,
+            feed=SimpleNamespace(publish=lambda event, data: self.rooms.append(data)), turn_generation=self.generation,
+            _trace=lambda kind, trace_id, attrs=None, **_: None,
+            stations=SimpleNamespace(view=lambda: {"current": None, "stations": []}),
+            motion=Performer(MotionSettings(state, MemorySecrets()), self.registry.publish_event, lambda: pkg, state / "cache",
+                             offer=self.spatial.offer, trace=lambda kind, trace_id, **fields: None))
+        play_api.director(self.server, timer=self.timers)
+        self.spatial.use_motion(MotionChooser(PACK))
+
+    def flush(self):
+        SpatialCase.flush(self)
+        if self.opened is None:
+            return
+        # the renderer's station plays her seat over any clip of agentd's, as it did over her standing dialog loop
+        for behavior_id in [i for i, m in self.unity.items() if "clip" in m]:
+            if behavior_id in self.unity:  # a receipt's own flush may have ended it
+                self.receipt(behavior_id, "cancelled", "replaced")
+
+    def run_clock(self, seconds):
+        for _ in range(round(seconds / spatial.MOTION_WAKE)):
+            self.now += spatial.MOTION_WAKE
+            self.spatial.motion_step()
+            self.flush()
+
+    def post(self, path, body=None):
+        h = Handler(self.server, body)
+        play_api.route(h, "POST", path)
+        self.assertEqual(h.answer[0], 200, h.answer)
+        self.flush()
+        for timer in sorted(self.timers.made, key=lambda t: t.interval):  # each later beat a second apart
+            self.run_clock(1)
+            if timer.started and not timer.cancelled:
+                timer.fn(*timer.args)
+            self.flush()
+        self.timers.made.clear()
+        return h.answer[1]
+
+    def test_a_game_in_progress_plays_only_the_table_s_own_actions(self):
+        self.run_clock(5)
+        self.assertTrue([m for m in self.sent if "clip" in m], "her desktop loop plays before the game")
+        game = self.post("/play/blackjack/start")["game"]
+        self.opened = len(self.sent)
+        [room] = self.rooms
+        self.post("/play/blackjack/receipts", {"request_id": room["request_id"], "seq": 1, "ok": True})
+        while game["phase"] != "game_over":
+            self.run_clock(4)
+            action = "stand" if "stand" in game["legal_actions"] and game["sides"]["user"]["points"] >= 15 \
+                else game["legal_actions"][0]
+            game = self.post("/play/blackjack/act", {"action": action})["game"]
+        seated, closed, self.opened = self.sent[self.opened:], len(self.sent), None
+        self.assertEqual(self.rooms[-1]["close"], True)
+        table =[m for m in seated if m["type"] == "perform" and "action" in m]
+        self.assertEqual([m for m in seated if m not in table], [], "nothing of the desktop's goes out at the table")
+        self.assertTrue({m["action"]["id"] for m in table} >= {"playcard_deal_out"})
+        self.assertLessEqual({m["action"]["id"] for m in table}, {*DEALS, RAISE_HAND})
+        for behavior_id in [i for i, m in self.unity.items() if "action" in m]:  # the renderer plays the last deal out
+            self.receipt(behavior_id, "completed")
+        self.run_clock(5)
+        self.assertTrue([m for m in self.sent[closed:] if "clip" in m], "the chooser's loop plays again after the table")
+        self.assertValid()
 
 
 if __name__ == "__main__":
