@@ -15,9 +15,10 @@ const PAGES = [['settings', 'settings', ',', '/settings'], ['go.home', 'home', '
   ['go.chat', 'chat', '2', '/chat'], ['go.memory', 'memory', '3', '/memory'], ['go.character', 'character', '4', '/character'],
   ['go.tasks', 'tasks', '5', '/tasks'], ['go.features', 'features', '6', '/features']] as const;
 
-/** PAGES without the pages of the plug-ins that are off in `plugins`. */
+/** PAGES without those whose plug-ins are all off in `plugins`. */
 function pages(plugins: Plugins) {
-  const off = new Set<string>(PLUGINS.filter((p) => !plugins[p.id]).flatMap((p) => p.web.pages));
+  const on = new Set<string>(PLUGINS.filter((p) => plugins[p.id]).flatMap((p) => p.web.pages));
+  const off = new Set<string>(PLUGINS.flatMap((p) => p.web.pages).filter((page) => !on.has(page)));
   return PAGES.filter(([id]) => !off.has(id.slice('go.'.length)));
 }
 

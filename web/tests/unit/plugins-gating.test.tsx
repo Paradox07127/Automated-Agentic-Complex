@@ -68,7 +68,8 @@ describe('pages a user is offered', () => {
 
   it('match web.pages of protocol/plugins/plugins.json', () => {
     const gates = (r: (typeof pageRoutes)[number]) => (r.plugin ? [r.plugin] : (r.pluginsAny ?? []));
-    for (const p of PLUGINS) for (const id of p.web.pages as readonly string[]) expect(gates(pageRoutes.find((r) => r.id === id)!), id).toContain(p.id);
+    const owners = (id: string) => PLUGINS.filter((p) => (p.web.pages as readonly string[]).includes(id)).map((p) => p.id).sort();
+    for (const p of PLUGINS) for (const id of p.web.pages as readonly string[]) expect(owners(id), id).toEqual([...gates(pageRoutes.find((r) => r.id === id)!)].sort());
     for (const r of pageRoutes) if (r.plugin) expect(PLUGINS.find((p) => p.id === r.plugin)!.web.pages, r.id).toContain(r.id);
   });
 

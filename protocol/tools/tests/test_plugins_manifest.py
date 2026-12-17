@@ -76,10 +76,9 @@ class PluginManifestTest(unittest.TestCase):
 
     def test_two_plug_ins_owning_one_resource_are_named(self):
         bad = copy.deepcopy(MANIFEST)
-        entry(bad, "personal_agent")["web"]["pages"].append("overview")
+        entry(bad, "personal_agent")["web"]["settings"].append("perm.briefHour")
         entry(bad, "motion_capture")["required_services"].append("motion")
-        self.refused(bad, "personal_agent: web.pages", "daily_brief", "motion_capture: required_services", "motion_generation")
-
+        self.refused(bad, "personal_agent: web.settings", "daily_brief", "motion_capture: required_services", "motion_generation")
     def test_an_unknown_requirement_is_named(self):
         bad = copy.deepcopy(MANIFEST)
         entry(bad, "daily_brief")["requires"] = ["screen_awareness|nope"]

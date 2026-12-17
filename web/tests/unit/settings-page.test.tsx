@@ -1,4 +1,6 @@
 // Settings page (prototype-v3/pages/settings.*): outbound plate, gate plate, page keys, wording, sparse and error demos.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -8,7 +10,9 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pageKeys } from '../../src/pages/settings/groups/Keys';
+import { RIGHT } from '../../src/pages/home/rightKeys';
 import { pageRoutes } from '../../src/shell/registry';
+import { PAGES } from '../../src/surfaces/desktop/cmd/console/Tiles';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -201,6 +205,18 @@ describe(' 快捷键', () => {
     // The table runs in key order; the menus run in route order.
     const byId = <T extends readonly [string, ...unknown[]]>(rows: T[]) => [...rows].sort((a, b) => a[0].localeCompare(b[0]));
     expect(byId(pageKeys().map(([id, title, key]) => [id, title, key] as const))).toEqual(byId(keyed.map((r) => [r.id, r.title, r.hotkey] as const)));
+  });
+
+  it('has the same page keys in the console, the home page and the shell menu as in route.ts', () => {
+    const key = (id: string) => pageRoutes.find((r) => r.id === id)?.hotkey;
+    for (const p of PAGES) expect(p.hotkey, `Tiles.tsx ${p.id}`).toBe(key(p.id));
+    for (const s of RIGHT) if (s.hotkey && s.to) expect(s.hotkey, `rightKeys.ts ${s.id}`).toBe(key(s.to.page));
+    // The shell must not import the page registry, so its table is read as text: [id, label, key after Command+, route].
+    const menu = readFileSync(resolve(__dirname, '../../../app/electron/src/main/menus/app.ts'), 'utf8');
+    const rows = [...menu.matchAll(/\['(?:go\.)?(\w+)', '\w+', '(.)', '(\/\w+)'\]/g)].map(([, id, k, path]) => [id!, `⌘${k}`, path!] as const);
+    const keyed = pageRoutes.filter((r) => /^⌘(\d|,)$/.test(r.hotkey ?? ''));
+    expect(rows.toSorted((a, b) => a[0].localeCompare(b[0])), 'app.ts PAGES').toEqual(
+      keyed.map((r) => [r.id, r.hotkey, r.path] as const).toSorted((a, b) => a[0].localeCompare(b[0])));
   });
 
   it('uses the current action names', async () => {

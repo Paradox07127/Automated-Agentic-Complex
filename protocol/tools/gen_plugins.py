@@ -13,8 +13,8 @@ MANIFEST = "protocol/plugins/plugins.json"
 SCHEMA = {"id": str, "default": bool, "permissions": list, "asks_permissions": list, "required_services": list,
           "requires": list, "cost": str, "outbound": list,
           "agentd": {"routes": list}, "shell": {"subsystems": list}, "web": {"pages": list, "settings": list}}
-# What only one plug-in may own; routes and shell subsystems may be shared, on while any of their owners is.
-OWNED = ("web.pages", "web.settings", "required_services")
+# What only one plug-in may own; routes, shell subsystems and pages may be shared, on while any of their owners is.
+OWNED = ("web.settings", "required_services")
 COSTS = ("none", "model", "model_high", "own_account", "local", "service")
 OUTBOUND = ("collaboration", "kernel", "wintext", "web", "typing", "shot", "agent_sessions", "tts", "motion", "mocap")
 

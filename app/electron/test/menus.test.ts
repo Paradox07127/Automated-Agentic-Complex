@@ -209,7 +209,8 @@ test('menus: 前往 leaves out the page of a plug-in that is off; 今天 is nowh
   const on = Object.fromEntries(PLUGIN_IDS.map((id) => [id, true])) as Plugins;
   const go = (plugins: Plugins) => (appMenu(ports().ports, plugins)[3]!.submenu as MenuItem[]).map((i) => i.label);
   assert.deepEqual(go({ ...on, daily_brief: false }), ['主页', '对话', '记忆', '角色', '任务', '功能']);
-  assert.deepEqual(go({ ...on, personal_agent: false }), ['主页', '每日简报', '对话', '记忆', '角色', '功能']);
+  assert.deepEqual(go({ ...on, personal_agent: false }), ['主页', '每日简报', '对话', '记忆', '角色', '任务', '功能'], 'coding_sessions still opens 任务');
+  assert.deepEqual(go({ ...on, personal_agent: false, coding_sessions: false }), ['主页', '每日简报', '对话', '记忆', '角色', '功能']);
   assert.ok(!deepTitles(appMenu(ports().ports, on)).includes('今天'));
 });
 

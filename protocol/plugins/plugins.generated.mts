@@ -237,7 +237,9 @@ export const PLUGINS = [
       ]
     },
     "web": {
-      "pages": [],
+      "pages": [
+        "tasks"
+      ],
       "settings": [
         "perm.hooks",
         "perm.agent_sessions"
