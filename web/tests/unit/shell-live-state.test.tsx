@@ -15,6 +15,7 @@ import { Layout } from '../../src/shell/Layout';
 import { visibleRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
+import { pluginsOn, pluginsReset } from './plugins';
 import { WithQuery } from './withQuery';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -127,6 +128,8 @@ describe('main window shell', () => {
     vi.spyOn(bridge.computerUse, 'state').mockResolvedValue({ granted: ['observation'], active: false });
     const stop = vi.spyOn(bridge.computerUse, 'stop').mockResolvedValue();
     await mountLayout();
+    // After the layout's /capabilities read, which sets the running switches.
+    act(() => pluginsOn('computer_use'));
     expect(screen.queryByText('电脑操作进行中')).toBeNull();
     act(() => push({ granted: ['observation', 'control'], active: true }));
     const banner = (await screen.findByText('电脑操作进行中')).closest('[role="status"]') as HTMLElement;
@@ -135,5 +138,6 @@ describe('main window shell', () => {
     expect(stop).toHaveBeenCalledTimes(1);
     act(() => push({ granted: ['observation', 'control'], active: false }));
     expect(screen.queryByText('电脑操作进行中')).toBeNull();
+    pluginsReset();
   });
 });
