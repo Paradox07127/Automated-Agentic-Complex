@@ -41,7 +41,7 @@ function approval(now: number, dangerous = false): Card {
 
 /**
  * The cards the bubble reads instead of the fake stack's: a due reminder, a result, a failed task, a 屏幕识读 receipt, an
- * approval, a listening voice hint, a denied microphone or a failed avatar, one per demo; none otherwise.
+ * approval, a dropped text, a listening voice hint, a denied microphone or a failed avatar, one per demo; none otherwise.
  */
 export function bubbleCards(demo: string | null): StackPayload | null {
   if (window.agenticComplex) return null;
@@ -59,6 +59,7 @@ export function bubbleCards(demo: string | null): StackPayload | null {
     usage: { id: 'usage-d1', kind: 'notice', variant: 'usage', at: now, title: '今日费用 $4.12 / $5.00，已到上限的 82%' },
     confirm: approval(now),
     'confirm-danger': approval(now, true),
+    drop: { id: 'drop-d1', kind: 'notice', variant: 'drop', at: now, title: '拖给角色', truncated: false, items: [{ kind: 'text', text: '据点之间的物流线路在高峰时段会出现拥堵，建议错峰调度。' }] },
   };
   // `queue`: a due reminder and a result at once, while her reply streams (`bubbleLine`).
   if (demo === 'queue') return { now, cards: [cards.reminder!, cards.done!], history: [] };

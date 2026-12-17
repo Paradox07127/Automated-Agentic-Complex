@@ -512,7 +512,7 @@ export function BubbleRoot() {
     const { offer, act: dropAct, close: closeDrop } = cards.drop;
     body = (
       <DropCard key={offer.card.id} kind={offer.kind} items={offer.card.items} truncated={offer.card.truncated} acts={offer.acts} tail={tail === 'top' ? null : tail}
-        busy={offer.busy} note={offer.note} onAct={dropAct} onClose={closeDrop} />
+        busy={offer.busy} waiting={offer.waiting} note={offer.note} onAct={dropAct} onClose={closeDrop} />
     );
   } else if (confirm) {
     mode = 'confirm';

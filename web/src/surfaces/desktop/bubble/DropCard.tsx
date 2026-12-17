@@ -3,6 +3,7 @@ import type { DropItem } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
 import { CloseKey } from '../../../ui/game';
+import { Paper } from '../../../ui/Paper';
 import { MAX_SAY, selectionSay } from '../cmd/input/selection';
 import type { DropAct, DropKind } from './drop';
 import paper from './ConfirmCard.module.css';
@@ -18,6 +19,8 @@ export interface DropCardProps {
   tail?: 'left' | 'right' | 'bottom' | null;
   /** The choice on its way out; the others wait. */
   busy: DropAct | 'ask' | null;
+  /** agentd is still scoping the drop: every choice waits, the primary one spinning. */
+  waiting?: boolean;
   /** Why the last choice did not go out; the card stays. */
   note: string | null;
   onAct: (a: DropAct | 'ask') => void;
@@ -68,14 +71,15 @@ function Item({ item, kind }: { item: DropItem; kind: DropKind }) {
  * 拖给角色: what a drop on her offers, on the approval card's paper and tape: what was dropped (each name whole, a link as its
  * host over its path, the full path or address on hover), 问角色… and the choices for that kind, ✕ to put it away.
  */
-export function DropCard({ kind, items, truncated, acts, tail = null, busy, note, onAct, onClose }: DropCardProps) {
+export function DropCard({ kind, items, truncated, acts, tail = null, busy, waiting = false, note, onAct, onClose }: DropCardProps) {
   const { t } = useTranslation(['surfaces', 'common']);
   const label = (a: DropAct) => t(kind === 'folder' && (a === 'read' || a === 'analyze') ? FOLDER_LABEL[a] : LABEL[a]);
   const text = items[0]?.kind === 'text' ? items[0].text : null;
   // The overflow line speaks of a cut text; a drop that left files out says nothing of it.
   const cut = text != null && (truncated || acts.some((a) => (a === 'explain' || a === 'translate') && [...selectionSay(a, text).text].length > MAX_SAY));
   return (
-    <div className={paper.paper} data-theme="light" data-region="" data-drop="" data-tail={tail ?? undefined} role="dialog" aria-label={t('bubble.drop.tag')}>
+    <div className={paper.card} data-theme="light" data-region="" data-drop="" data-tail={tail ?? undefined} role="dialog" aria-label={t('bubble.drop.tag')}>
+      <Paper priority={1}>
       <p className={`${paper.tag} ${styles.tag}`}>
         <span aria-hidden="true">◆</span> {t('bubble.drop.tag')}
         <CloseKey box={{ width: 22, height: 22 }} label={t('common:actions.close')} onClick={onClose} />
@@ -95,16 +99,18 @@ export function DropCard({ kind, items, truncated, acts, tail = null, busy, note
       {note && <p className={paper.err} role="alert">{note}</p>}
       <div className={styles.row}>
         <span className={styles.ask}>
-          <Btn variant="text" size="sm" loading={busy === 'ask'} disabled={busy != null && busy !== 'ask'} onClick={() => onAct('ask')}>
+          <Btn variant="text" size="sm" loading={busy === 'ask'} disabled={waiting || (busy != null && busy !== 'ask')} onClick={() => onAct('ask')}>
             {t('bubble.drop.ask')}
           </Btn>
         </span>
         {acts.map((a, n) => (
-          <Btn key={a} variant={n === acts.length - 1 ? 'primary' : 'secondary'} size="sm" loading={busy === a} disabled={busy != null && busy !== a} onClick={() => onAct(a)}>
+          <Btn key={a} variant={n === acts.length - 1 ? 'primary' : 'secondary'} size="sm" loading={busy === a || (waiting && n === acts.length - 1)}
+            disabled={waiting || (busy != null && busy !== a)} onClick={() => onAct(a)}>
             {label(a)}
           </Btn>
         ))}
       </div>
+      </Paper>
       {tail && (
         <svg className={paper.tail} viewBox="0 0 12 10" aria-hidden="true">
           <path d="M0 0h12L2 10z" />

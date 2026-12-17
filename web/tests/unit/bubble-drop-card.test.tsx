@@ -100,6 +100,21 @@ const buttons = () => within(card()).getAllByRole('button').map((b) => b.getAttr
 const press = (name: string) => flush(async () => fireEvent.click(within(card()).getByRole('button', { name })));
 
 describe('the drop card', () => {
+  it('shows on the decision paper at once, its choices waiting until agentd has scoped the drop', async () => {
+    const b = mount();
+    let answer: (r: AgentdResponse<unknown>) => void = () => {};
+    const scoped = scope(1, 0);
+    b.request.mockImplementation((method, path) => `${method} ${path}` === 'POST /agent/scopes'
+      ? new Promise((resolve) => { answer = resolve; })
+      : Promise.resolve({ status: 404, body: null }));
+    await b.drop(REPORT);
+    expect(card().querySelector('[data-stub="Paper"]')).not.toBeNull();
+    within(card()).getByText('季度报告.pdf');
+    expect(within(card()).getByRole('button', { name: '读文件' }).getAttribute('aria-disabled')).toBe('true');
+    await flush(async () => answer({ status: 201, body: scoped }));
+    expect(within(card()).getByRole('button', { name: '读文件' }).getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('a file shows its name and offers 问角色… 分析文件 读文件, without opening 快速输入', async () => {
     const b = mount();
     await b.drop(REPORT);

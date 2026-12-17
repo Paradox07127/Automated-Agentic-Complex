@@ -72,6 +72,15 @@ interface DropOffer {
   acts: DropAct[];
   busy: DropAct | 'ask' | null;
   note: string | null;
+  /** Shown before agentd has scoped the drop: the choices it most likely gets, all waiting. */
+  waiting?: boolean;
+}
+
+/** The card a file drop shows at once, while agentd scopes it: the choices as for one readable file. */
+function waitingOffer(card: DropCard, agent: boolean): DropOffer | null {
+  if (!agent || !card.items.some((i) => i.kind === 'file')) return null;
+  const likely = dropChoices(card.items, { scope_id: '', files: [{ path: '' }], roots: [], unsupported: [] }, agent, true);
+  return likely && { card, scope: null, ...likely, busy: null, note: null, waiting: true };
 }
 
 /**
@@ -103,15 +112,18 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
     if (!drop || latestDrop.current === drop.id || asked.current.has(drop.id)) return;
     latestDrop.current = drop.id;
     setDropError(null);
-    setOffer(null);
+    setOffer(waitingOffer(drop, agentOn.current));
     void offerOf(drop, agentOn.current)
       .then(({ scope, choices }) => {
         if (latestDrop.current !== drop.id) return;
         if (choices) return setOffer({ card: drop, scope, ...choices, busy: null, note: null });
+        setOffer(null);
         return askAbout(drop, scope).then(() => putDrop(drop.id));
       })
       .catch((e: unknown) => {
-        if (latestDrop.current === drop.id) setDropError(i18next.t('surfaces:bubble.dropFailed', { reason: why(e) }));
+        if (latestDrop.current !== drop.id) return;
+        setOffer(null);
+        setDropError(i18next.t('surfaces:bubble.dropFailed', { reason: why(e) }));
       });
   }, [drop]);
 
@@ -124,7 +136,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
   const noteDrop = (id: string, note: string | null) => setOffer((o) => (o?.card.id === id ? { ...o, busy: null, note } : o));
   const dropAct = async (a: DropAct | 'ask') => {
     const o = offer;
-    if (!o || o.busy) return;
+    if (!o || o.busy || o.waiting) return;
     const id = o.card.id;
     setOffer({ ...o, busy: a, note: null });
     if (a === 'ask') {
