@@ -846,43 +846,40 @@ class FaceGazeTest(unittest.TestCase):
             self.assertTrue(self.broken(change, LOOK))
 
 
-TABLE = {"event": "cards", "seq": 11, "cards": [{"id": "h7", "face": "up", "place": "her", "order": 0},
-                                               {"id": "s1", "face": "down", "place": "deck", "order": 0},
-                                               {"id": "u0", "face": "down", "place": "user", "order": 0}],
-         "deal": {"id": "h7", "action": "playcard_deal_self", "to": "her"}, "turn_generation": 3, "trace_id": "t-9"}
+TABLE = {"event": "cards", "seq": 11, "cards": [{"id": "h7", "face": "up", "place": "hand_her", "order": 0},
+                                               {"id": "u0", "face": "down", "place": "deck_her", "order": 0},
+                                               {"id": "u10", "face": "down", "place": "deck_user", "order": 0},
+                                               {"id": "u19", "face": "down", "place": "hand_user", "order": 0}],
+         "deal": None, "turn_generation": 3, "trace_id": "t-9"}
 
 
 class CardsTest(unittest.TestCase):
-    """`cards` is the whole table after a step: her deck's cards and the flight cards, and the card this step dealt."""
+    """`cards` is the whole table after a step: faces and back cards at each seat's deck and hand; nobody deals."""
     def broken(self, change):
         bad = copy.deepcopy(TABLE)
         change(bad)
         return c1.check_message(bad)
 
-    def test_a_table_lists_each_card_once_and_names_the_deal(self):
+    def test_a_table_lists_each_card_once_in_its_seat_s_places_and_never_a_deal(self):
         self.assertEqual(c1.check_message(TABLE), [])
-        self.assertEqual(c1.check_message({**TABLE, "deal": None}), [])
-        self.assertEqual(c1.check_message({**TABLE, "cards": [], "deal": None}), [])
-        self.assertEqual(c1.check_message({**TABLE, "deal": {"id": "u0", "action": "playcard_deal_out", "to": "user"}}), [])
-        many = [{"id": s + str(r), "face": "down", "place": "deck", "order": n}
-                for n, (s, r) in enumerate((s, r) for s in "shdc" for r in range(1, 14))]
-        self.assertEqual(c1.check_message({**TABLE, "deal": None, "cards": many}), [])
-        flights = [{"id": f"u{j}", "face": "down", "place": "deck", "order": 52 + j} for j in range(4)]
-        self.assertEqual(c1.check_message({**TABLE, "deal": None, "cards": many + flights}), [])
+        self.assertEqual(c1.check_message({**TABLE, "cards": []}), [])
+        faces = [{"id": s + str(r), "face": "down", "place": "deck_her" if n < 26 else "gone", "order": n}
+                 for n, (s, r) in enumerate((s, r) for s in "shdc" for r in range(1, 14))]
+        backs = [{"id": f"u{j}", "face": "down", "place": "deck_her" if j < 10 else "deck_user", "order": j % 10} for j in range(12)]
+        self.assertEqual(c1.check_message({**TABLE, "cards": faces + backs}), [])
         for change in (lambda m: m["cards"][0].update(id="h14"), lambda m: m["cards"][0].update(id="x7"),
-                       lambda m: m["cards"][2].update(id="u4"), lambda m: m["cards"][0].update(face="side"),
-                       lambda m: m["cards"][0].update(place="table"), lambda m: m["cards"][0].update(order=64),
+                       lambda m: m["cards"][1].update(id="u20"), lambda m: m["cards"][0].update(face="side"),
+                       lambda m: m["cards"][0].update(place="table"), lambda m: m["cards"][0].update(place="her"),
+                       lambda m: m["cards"][1].update(place="deck"), lambda m: m["cards"][0].update(order=64),
                        lambda m: m["cards"][0].update(order=-1), lambda m: m["cards"][0].update(order=True),
                        lambda m: m["cards"][0].update(extra=1), lambda m: m["cards"][0].pop("face"),
                        lambda m: m["cards"].append(dict(m["cards"][1])),
-                       lambda m: m["cards"][0].update(place="user"), lambda m: m["cards"][2].update(place="her"),
+                       lambda m: m["cards"][0].update(place="hand_user"), lambda m: m["cards"][0].update(place="deck_user"),
+                       lambda m: m["cards"][3].update(place="hand_her"),
                        lambda m: m.update(cards=None), lambda m: m.update(cards=["h7"]),
-                       lambda m: m.update(cards=[dict(m["cards"][1], id=f"u{n % 4}" if n < 4 else "s1", order=n % 64)
+                       lambda m: m.update(cards=[dict(m["cards"][1], id=f"u{n % 20}" if n < 20 else "s1", order=n % 64)
                                                  for n in range(65)]),
-                       lambda m: m.pop("deal"), lambda m: m["deal"].update(to="user"),
-                       lambda m: m["deal"].update(action="playcard_deal_out"), lambda m: m["deal"].update(id="s1"),
-                       lambda m: m["deal"].update(id="d9"), lambda m: m["deal"].update(id=["h7"]),
-                       lambda m: m["deal"].update(to=["her"]), lambda m: m["deal"].pop("action"),
+                       lambda m: m.pop("deal"), lambda m: m.update(deal={"id": "h7", "action": "playcard_deal_self", "to": "her"}),
                        lambda m: m.pop("trace_id"), lambda m: m.pop("turn_generation"), lambda m: m.pop("seq")):
             self.assertTrue(self.broken(change))
 

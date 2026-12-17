@@ -137,7 +137,7 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual({k: v for k, v in self.rooms()[0].items() if k not in ("seq", "request_id")}, OPEN)
         start = self.cards()
         self.assertEqual(len(start), 3)  # the round's start and each side's forced card
-        self.assertEqual(({row["place"] for row in start[0]["cards"]}, start[0]["deal"]), ({"deck"}, None))
+        self.assertEqual(({row["place"] for row in start[0]["cards"]}, start[0]["deal"]), ({"deck_her", "deck_user"}, None))
         drawn = [(e["side"], e["card"]) for e in game["events"] if e["type"] == "draw"]  # every draw of the game, in order
         while game["phase"] != "game_over":
             action = "stand" if "stand" in game["legal_actions"] and game["sides"]["user"]["points"] >= 15 \
@@ -150,15 +150,15 @@ class SeatRouteTest(unittest.TestCase):
             self.assertLessEqual(len(item["cards"]), 64)
             self.assertIsNone(item["deal"])
         self.assertEqual(len(sent), len(drawn) + 2 * game["round"])  # each draw, and each round's start and end
-        tables = iter(item for item in sent if {r["place"] for r in item["cards"]} != {"deck"})
+        tables = iter(item for item in sent if {r["place"] for r in item["cards"]} != {"deck_her", "deck_user"})
         for side, card in drawn:  # each draw's table has the card at its side's place
             places = {row["id"]: row["place"] for row in next(tables)["cards"]}
             if side == "character":
-                self.assertEqual(places[card["suit"][0] + str(card["rank"])], "her")
+                self.assertEqual(places[card["suit"][0] + str(card["rank"])], "hand_her")
             else:
-                self.assertIn("user", places.values())
+                self.assertIn("hand_user", places.values())
         for item in sent:  # her cards on the table are her hand in order, face up
-            her = sorted((row for row in item["cards"] if row["place"] == "her"), key=lambda row: row["order"])
+            her = sorted((row for row in item["cards"] if row["place"] == "hand_her"), key=lambda row: row["order"])
             self.assertEqual([row["order"] for row in her], list(range(len(her))))
             self.assertTrue(all(row["face"] == "up" for row in her))
         rooms = self.rooms()

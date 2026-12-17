@@ -101,15 +101,16 @@ EXPRESSION_FADE_S = (0.05, 2)  # absent: 0.2
 GAZE_KINDS = ("user", "own_hand", "room_point")
 GAZE_DURATION_S = (0.2, 30)
 GAZE_POINT_MAX = 10  # metres on each axis
-# `cards`: the whole card table after a step. A card of her deck is its suit initial and rank; a card dealt to the user
-# is one of the flight cards (the user's own card faces are not on the table)
+# `cards`: the whole card table after a step; nobody deals, so its deal is always null. A face is its suit initial and
+# rank; a back card stands for a card whose face is not shown (the decks' cards, the user's drawn cards: the user's own
+# card faces are not on the table)
 CARD_ID = re.compile(r"[shdc](?:[1-9]|1[0-3])")
-FLIGHT_ID = re.compile(r"u[0-3]")
+BACK_ID = re.compile(r"u(?:[0-9]|1[0-9])")
 CARD_FACES = ("up", "down")
-CARD_PLACES = ("deck", "her", "user", "gone")
+CARD_PLACES = ("deck_her", "deck_user", "hand_her", "hand_user", "gone")
+BACK_PLACES = ("deck_user", "hand_user")  # places only back cards take; hand_her takes only faces
 CARDS_MAX = 64
 CARD_ORDER = (0, 63)
-DEALS = {"her": "playcard_deal_self", "user": "playcard_deal_out"}  # where a deal goes -> her action that deals it
 
 
 def _int(value):
@@ -446,27 +447,24 @@ def _cards(m):
     cards, deal = m.get("cards"), m.get("deal", "missing")
     if not isinstance(cards, list) or len(cards) > CARDS_MAX or not all(isinstance(c, dict) for c in cards):
         return [f"cards is a list of at most {CARDS_MAX} card objects"]
-    problems, places = [], {}
+    problems, listed = [], set()
     for n, card in enumerate(cards):
         ident = card.get("id")
-        flight = isinstance(ident, str) and FLIGHT_ID.fullmatch(ident) is not None
-        if set(card) != {"id", "face", "place", "order"} or not (flight or isinstance(ident, str) and CARD_ID.fullmatch(ident)) \
+        back = isinstance(ident, str) and BACK_ID.fullmatch(ident) is not None
+        if set(card) != {"id", "face", "place", "order"} or not (back or isinstance(ident, str) and CARD_ID.fullmatch(ident)) \
                 or card["face"] not in CARD_FACES or card["place"] not in CARD_PLACES \
                 or not (_int(card["order"]) and CARD_ORDER[0] <= card["order"] <= CARD_ORDER[1]):
-            problems.append(f"cards[{n}] is {{id, face, place, order}}: id a card of her deck (s, h, d or c and a rank 1-13)"
-                            f" or a flight card u0-u3, face one of {CARD_FACES}, place one of {CARD_PLACES}, order an int"
+            problems.append(f"cards[{n}] is {{id, face, place, order}}: id a face (s, h, d or c and a rank 1-13) or a back"
+                            f" card u0-u19, face one of {CARD_FACES}, place one of {CARD_PLACES}, order an int"
                             f" in {CARD_ORDER[0]}-{CARD_ORDER[1]}")
             continue
-        if card["place"] == ("her" if flight else "user"):
-            problems.append(f"cards[{n}]: only her deck's cards go to her, only flight cards to the user")
-        if ident in places:
+        if card["place"] in BACK_PLACES and not back or card["place"] == "hand_her" and back:
+            problems.append(f"cards[{n}]: only faces go to hand_her, only back cards to {' and '.join(BACK_PLACES)}")
+        if ident in listed:
             problems.append(f"cards[{n}]: {ident} is listed twice")
-        places[ident] = card["place"]
-    if deal is not None and (not isinstance(deal, dict) or set(deal) != {"id", "action", "to"}
-                             or not isinstance(deal["id"], str) or deal["to"] not in tuple(DEALS)
-                             or deal["action"] != DEALS[deal["to"]] or places.get(deal["id"]) != deal["to"]):
-        problems.append(f"deal is null or {{id, action, to}}: to one of {tuple(DEALS)}, action its deal {DEALS}, and id a"
-                        " listed card at that place")
+        listed.add(ident)
+    if deal is not None:
+        problems.append("deal is null: nobody deals")
     if not isinstance(m.get("trace_id"), str):
         problems.append("trace_id is a string")
     return problems

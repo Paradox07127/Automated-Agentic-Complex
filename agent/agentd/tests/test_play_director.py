@@ -133,7 +133,7 @@ class DirectorTest(unittest.TestCase):
                 self.assertTrue(ok(attrs[key]), (kind, key, attrs))
         self.assertEqual(self.traced[-1][1]["event"], "round_start")
 
-    def test_each_draw_sends_the_whole_table_with_a_null_deal(self):
+    def test_each_draw_flies_a_card_from_the_drawer_s_own_deck_with_a_null_deal(self):
         her = [card(7, "hearts"), card(12, "spades")]
         step = game([draw(CHARACTER, her[1]), draw(USER, card(3, "clubs"))], her=her, user=[card(2, "diamonds")] * 5)
         self.director.step(step, lambda: True)
@@ -141,21 +141,26 @@ class DirectorTest(unittest.TestCase):
         first, second = self.cards()
         self.assertEqual([data["deal"] for data in (first, second)], [None, None])
         rows = {row["id"]: row for row in first["cards"]}
-        self.assertEqual((rows["h7"], rows["s12"]), ({"id": "h7", "face": "up", "place": "her", "order": 0},
-                                                     {"id": "s12", "face": "up", "place": "her", "order": 1}))
-        self.assertEqual([rows[f"u{j}"]["place"] for j in range(4)], ["user"] * 4)  # the user held four cards before
-        self.assertEqual(len(rows), 6)
-        flights = {row["id"]: (row["place"], row["order"]) for row in second["cards"] if row["id"].startswith("u")}
-        self.assertEqual(flights, {"u0": ("user", 4), "u1": ("user", 1), "u2": ("user", 2), "u3": ("user", 3)})
+        self.assertEqual((rows["h7"], rows["s12"]), ({"id": "h7", "face": "up", "place": "hand_her", "order": 0},
+                                                     {"id": "s12", "face": "up", "place": "hand_her", "order": 1}))
+        # Back cards u0-u9 stand for her deck, u10-u19 for the user's; each of the user's draws takes its deck's top.
+        self.assertEqual([(row["id"], row["order"]) for row in first["cards"] if row["place"] == "deck_her"],
+                         [(f"u{k}", k) for k in range(8)])
+        self.assertEqual([(row["id"], row["order"]) for row in first["cards"] if row["place"] == "hand_user"],
+                         [("u19", 0), ("u18", 1), ("u17", 2), ("u16", 3)])  # the user held four cards before
+        self.assertEqual([row["id"] for row in first["cards"] if row["place"] == "deck_user"], [f"u{k}" for k in range(10, 16)])
+        self.assertEqual(len(rows), 20)
+        user = {row["id"]: (row["place"], row["order"]) for row in second["cards"] if row["id"] in ("u14", "u15")}
+        self.assertEqual(user, {"u14": ("deck_user", 4), "u15": ("hand_user", 4)})
         self.assertEqual(self.performed, [RAISE_HAND])
         for data in (first, second):
             self.assertEqual(c1.check_message({"event": "cards", "seq": 1, **data}), [], data)
             self.assertEqual((data["turn_generation"], data["trace_id"]), (4, "t-1"))
         traced = [attrs for kind, attrs in self.traced if kind == "table.cards"]
         self.assertEqual([(a["event"], a["deal"], a["her"], a["user"], a["deck"], a["gone"]) for a in traced],
-                         [("draw:character", None, ["h7", "s12"], 4, 0, 0), ("draw:user", None, ["h7", "s12"], 4, 0, 0)])
+                         [("draw:character", None, ["h7", "s12"], 4, 14, 0), ("draw:user", None, ["h7", "s12"], 5, 13, 0)])
 
-    def test_a_round_starts_with_every_card_in_the_deck_and_its_end_puts_hers_back(self):
+    def test_a_round_starts_with_both_decks_full_and_its_end_puts_each_hand_back_on_its_own_deck(self):
         self.director.step(game([{"type": "game_start"}, {"type": "round_start"}]), lambda: True)
         self.timers.run()
         her, user = [card(10, "diamonds"), card(9, "clubs")], [card(10, "hearts")]
@@ -164,11 +169,21 @@ class DirectorTest(unittest.TestCase):
                                  {"type": "round_end", "winner": CHARACTER}], her=her, user=user), lambda: True)
         self.timers.run()
         start, end = self.cards()
-        self.assertEqual((start["deal"], {row["place"] for row in start["cards"]}), (None, {"deck"}))
-        self.assertEqual([row["order"] for row in start["cards"]], list(range(4)))
-        self.assertEqual(([(row["id"], row["order"]) for row in end["cards"]], end["deal"]),
-                         ([("d10", 0), ("c9", 1), ("u0", 2), ("u1", 3), ("u2", 4), ("u3", 5)], None))
-        self.assertEqual({row["place"] for row in end["cards"]}, {"deck"})
+        deck = lambda data, place: [(row["id"], row["order"], row["face"]) for row in data["cards"] if row["place"] == place]
+        self.assertEqual((start["deal"], {row["place"] for row in start["cards"]}), (None, {"deck_her", "deck_user"}))
+        self.assertEqual((deck(start, "deck_her"), deck(start, "deck_user")),
+                         ([(f"u{k}", k, "down") for k in range(10)], [(f"u{10 + k}", k, "down") for k in range(10)]))
+        self.assertEqual(end["deal"], None)
+        self.assertEqual(deck(end, "deck_her"), [(f"u{k}", k, "down") for k in range(8)] + [("d10", 8, "down"), ("c9", 9, "down")])
+        self.assertEqual(deck(end, "deck_user"), [(f"u{10 + k}", k, "down") for k in range(10)])
+        self.assertEqual({row["place"] for row in end["cards"]}, {"deck_her", "deck_user"})
+
+    def test_the_deck_looks_aim_at_each_seat_s_deck(self):
+        # Her seated root: room (0, 0, 1.97), facing -z, so her right is room -x; the decks' tops (cards.json deck_her and
+        # deck_user) at about y 0.97.
+        room = lambda p: (-p[0], p[1], 1.97 - p[2])
+        for point, deck in ((DECK, (-0.69, 0.97, 0.77)), (USER_CARD, (0.702, 0.97, -0.88))):
+            self.assertLess(max(abs(a - b) for a, b in zip(room(point), deck)), 0.02, (point, deck))
 
     def test_a_newer_step_drops_the_older_beats_and_body_off_keeps_the_actions(self):
         self.director.step(game([draw(USER, card(2, "clubs")), draw(CHARACTER, card(3, "clubs"))],

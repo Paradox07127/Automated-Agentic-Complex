@@ -3,24 +3,27 @@
 A step's events play one after another, BEAT apart; each beat is an `expression` tag, a `gaze` target and an action row
 of her package, any of them absent. Nobody deals: each side draws from its own deck, and she raises a hand at each of her
 draws and stands. The first beat of a round's start, a draw and a round's end also sends the whole table as a `cards`
-event, whose deal is always null, so the renderer eases each card from the deck to its place itself. A newer step drops
+event, whose deal is always null: the renderer flies a drawn card from the top of its seat's own deck to that seat's hand
+itself, and a round's end puts each hand back on its own deck. A newer step drops
 the beats an older one has still to play. Every C1 command sent is traced as face.expression, gaze.target or
 table.cards."""
 import threading
 
-from play.blackjack import CHARACTER, USER
+from play.blackjack import CHARACTER, DECK_SIZE, USER
 
 BEAT = 1.0  # seconds between the beats of one step
 HOLD_S, FADE_S = 2.0, 0.2  # an expression's hold and fades
 GAZE_S = {"user": 2.0, "own_hand": 1.5, "room_point": 1.2}  # how long each kind of look lasts
-# Points of the table in her frame, metres from her root along her right, up and ahead.
-DECK = [0.3, 0.76, 0.35]
-USER_CARD = [0.0, 0.76, 0.55]  # where the user's drawn card lands
+# Points of the table in her frame, metres from her root along her right, up and ahead. Seated, her root is at room
+# (0, 0, 1.97) facing -z, so her right is room -x; the points are the tops of the decks (the room package's cards.json
+# regions deck_her at room (-0.69, 0.77), deck_user at (0.702, -0.88), each 10 cards high on the felt).
+DECK = [0.69, 0.97, 1.2]
+USER_CARD = [-0.702, 0.97, 2.85]  # the user's deck, which the user's drawn card leaves
 ASIDE = [0.8, 1.2, 0.6]
 USER_LOOK, OWN_HAND = {"kind": "user"}, {"kind": "own_hand"}
 RAISE_HAND = "playcard_raise_hand"  # her package's action row of the seated raise of a hand
 ACTIONS = (RAISE_HAND,)  # every action row the table plays, the only body clips while she sits at it
-FLIGHTS = 4  # flight cards u0..u3 carry the user's cards off the table, reused in turn
+HER_BACKS, USER_BACKS = 0, DECK_SIZE  # back cards u0..u9 stand for her deck's cards, u10..u19 for the user's
 CARD_EVENTS = ("round_start", "draw", "round_end")  # the events whose first beat sends the table
 
 
@@ -33,26 +36,29 @@ def _card_id(card):
 
 
 def table(game, n):
-    """The `cards` event's {"cards", "deal"} once events[n] of the step `game` (its snapshot) has played. Her hand's cards
-    and the flight cards each have one row: in her hand or with the user, order is a card's index in that hand; once the
-    round has ended her cards and the flights the user held are back in the deck. In the deck, order is a row's index
-    among the deck's rows: her returned cards, then the flight cards."""
+    """The `cards` event's {"cards", "deal"} once events[n] of the step `game` (its snapshot) has played. Each seat's deck
+    holds the back cards of the cards it has not drawn, order 0 its bottom; her hand is her drawn cards face up, the
+    user's hand the back cards drawn off the top of the user's deck. Once the round has ended each hand lies face down on
+    top of its own deck again, the user's back cards back at their own orders."""
     events, later = game["events"][:n + 1], game["events"][n + 1:]
     hands = {}
     for side in (CHARACTER, USER):
         hand = game["sides"][side]["hand"]
         hands[side] = hand[:len(hand) - sum(e["type"] == "draw" and e["side"] == side for e in later)]
     back = any(e["type"] == "round_end" for e in events)
-    flown = {k % FLIGHTS: k for k in range(len(hands[USER]))}  # flight -> the user's latest card it carried
-    rows, deck = [], []
+    her_deck = [f"u{HER_BACKS + k}" for k in range(DECK_SIZE - len(hands[CHARACTER]))]
+    user_deck = [f"u{USER_BACKS + k}" for k in range(DECK_SIZE - len(hands[USER]))]
+    user_hand = [f"u{USER_BACKS + DECK_SIZE - 1 - k}" for k in range(len(hands[USER]))]
+    rows = []
     if back:
-        deck = [_card_id(card) for card in hands[CHARACTER]] + [f"u{j}" for j in range(FLIGHTS)]
+        her_deck += [_card_id(card) for card in hands[CHARACTER]]
+        user_deck += user_hand[::-1]
     else:
-        rows += [{"id": _card_id(card), "face": "up" if card["face_up"] else "down", "place": "her", "order": k}
+        rows += [{"id": _card_id(card), "face": "up" if card["face_up"] else "down", "place": "hand_her", "order": k}
                  for k, card in enumerate(hands[CHARACTER])]
-        rows += [{"id": f"u{j}", "face": "down", "place": "user", "order": k} for j, k in sorted(flown.items())]
-        deck = [f"u{j}" for j in range(FLIGHTS) if j not in flown]
-    rows += [{"id": ident, "face": "down", "place": "deck", "order": k} for k, ident in enumerate(deck)]
+        rows += [{"id": ident, "face": "down", "place": "hand_user", "order": k} for k, ident in enumerate(user_hand)]
+    rows += [{"id": ident, "face": "down", "place": "deck_her", "order": k} for k, ident in enumerate(her_deck)]
+    rows += [{"id": ident, "face": "down", "place": "deck_user", "order": k} for k, ident in enumerate(user_deck)]
     return {"cards": rows, "deal": None}
 
 
@@ -148,5 +154,6 @@ class Director:
             self._publish("cards", {**cards, "turn_generation": generation, "trace_id": trace_id})
             places = [row["place"] for row in cards["cards"]]
             self._trace("table.cards", trace_id, attrs={
-                "event": label, "deal": cards["deal"], "her": [row["id"] for row in cards["cards"] if row["place"] == "her"],
-                "user": places.count("user"), "deck": places.count("deck"), "gone": places.count("gone")})
+                "event": label, "deal": cards["deal"], "her": [row["id"] for row in cards["cards"] if row["place"] == "hand_her"],
+                "user": places.count("hand_user"), "deck": places.count("deck_her") + places.count("deck_user"),
+                "gone": places.count("gone")})
