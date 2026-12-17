@@ -236,6 +236,29 @@ describe('startTour', () => {
     expect(mark).not.toHaveBeenCalled();
     window.location.hash = '';
   });
+
+  it('keeps running on the page a step’s `at` goes to', async () => {
+    window.location.hash = '#/chat';
+    vi.spyOn(getBridge().guide, 'state').mockResolvedValue({ seen: ['home', 'chat', 'settings'] });
+    const view = (page: string) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <GuideLayer page={page} still={false} demo={null} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view('chat'));
+    act(() => startTour('teach-model'));
+    rerender(view('features'));
+    const row = anchor('unused', { left: 200, top: 200, width: 600, height: 48 });
+    delete row.dataset.guide;
+    row.dataset.navTarget = 'set-plugins.light_ai';
+    await waitFor(() => expect(card()).not.toBeNull(), { timeout: 3000 });
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    expect(window.location.hash).toContain('#/settings?group=kernel&item=kcur');
+    row.dataset.navTarget = 'set-kcur';
+    rerender(view('settings'));
+    await waitFor(() => expect(card()?.textContent).toContain('2/3'));
+    window.location.hash = '';
+  });
 });
 
 describe('Esc', () => {

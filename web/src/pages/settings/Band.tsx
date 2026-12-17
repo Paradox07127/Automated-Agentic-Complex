@@ -306,7 +306,8 @@ function Card({ plugin, stateOf, on, fold, control, head, children }: { plugin: 
       data-nav-target={`set-${id}`}
       data-open={(rows && open) || undefined}
     >
-      <div className={[styles.band, band.band, card.head].join(' ')}>
+      {/* A tour's step on the switch frames the head, not the open 细项 below it. */}
+      <div className={[styles.band, band.band, card.head].join(' ')} data-guide={`set-${id}`}>
         <div>{head}</div>
         <div className={band.bctl}>{control}</div>
       </div>

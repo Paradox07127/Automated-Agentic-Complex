@@ -11,14 +11,14 @@ async function open(page: Page, params: Record<string, string>, path = '/cmd') {
 /** 快速输入 in the bubble, opened by the fake bridge's `open input` command. */
 const openInput = (page: Page, params: Record<string, string> = {}) => open(page, { ...params, mode: 'input' }, '/bubble');
 
-test('wheel: 7 opens the chat page; Esc closes it', async ({ page }) => {
+test('wheel: 6 opens the chat page; Esc closes it', async ({ page }) => {
   const errors = collectErrors(page);
   await open(page, { mode: 'ring' });
   await page.getByRole('menu', { name: '角色的轮盘' }).press('Escape');
   await expect(page.getByRole('menu', { name: '角色的轮盘' })).toHaveCount(0);
 
   await open(page, { mode: 'ring' });
-  await page.getByRole('menu', { name: '角色的轮盘' }).press('7');
+  await page.getByRole('menu', { name: '角色的轮盘' }).press('6');
   await expect(page).toHaveURL(/main\.html#\/chat/);
   expect(errors).toEqual([]);
 });

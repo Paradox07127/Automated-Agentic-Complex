@@ -21,11 +21,11 @@ test('overview: a role task row under 进行中 opens that task on the tasks pag
   expect(errors).toEqual([]);
 });
 
-test('diag voice row ↗ lands on the voice source row in settings', async ({ page }) => {
+test('diag voice row ↗ lands on the voice source row in its card on 功能', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/diag?plugins=all&still=1');
   await page.locator('[data-row="voice"]').getByRole('button', { name: '功能 › 语音' }).click();
-  await expectLanding(page, /#\/settings\?.*group=perm.*item=tts/, 'set-tts');
+  await expectLanding(page, /#\/features\?.*item=tts/, 'set-tts');
   expect(errors).toEqual([]);
 });
 

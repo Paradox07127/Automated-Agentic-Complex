@@ -67,8 +67,9 @@ const STRONG = TOURS.filter((t) => t.kind === 'strong');
 /** Steps (from 0) whose switch the walk turns on instead of 下一步: the fake bridge starts with AI 对话 off, and its next row needs it on. */
 const TURN_ON: Record<string, number> = { 'teach-model': 0 };
 
-/** A step's target: its `data-guide`, or for `set-<row id>` the settings row. */
-const targetOf = (page: Page, id: string) => page.locator(`[data-guide="${id}"], [data-nav-target="${id}"]`).filter({ visible: true }).first();
+/** A step's target, as the tour finds it: its `data-guide` (a feature card's head), else for `set-<row id>` the settings row. */
+const targetOf = (page: Page, id: string) =>
+  page.locator(`[data-guide="${id}"]`).filter({ visible: true }).or(page.locator(`[data-nav-target="${id}"]:not(:has([data-guide="${id}"]))`).filter({ visible: true })).first();
 
 /** From 对话, the entry's 教我用 in the 「?」 panel. */
 async function teach(page: Page, tour: string) {
@@ -133,7 +134,7 @@ test('Esc ends a strong tour midway and leaves the page as it is', async ({ page
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
   await expect(page.locator('[data-guide-layer]')).toHaveCount(0);
-  await expect(page.locator('main[data-route-id="settings"]')).toBeVisible();
+  await expect(page.locator(`main[data-route-id="${tour.page}"]`)).toBeVisible();
 });
 
 for (const [w, h] of [[1280, 800], [900, 600]] as const) {

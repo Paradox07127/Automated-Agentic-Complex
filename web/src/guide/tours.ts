@@ -132,10 +132,10 @@ export const TOURS: readonly GuideTour[] = [
     page: 'features',
     kind: 'strong',
     start: { page: 'features' },
-    // 当前内核 shows only while AI 对话 is on.
+    // 当前内核 shows only while AI 对话 is on; a link to it opens its folded step.
     steps: [
       { target: 'set-plugins.light_ai', speaker: 'tip', next: true },
-      { target: 'set-kcur', speaker: 'tip', next: true, at: { page: 'settings', group: 'kernel' } },
+      { target: 'set-kcur', speaker: 'tip', next: true, at: { page: 'settings', group: 'kernel', item: 'kcur' } },
       { speaker: 'her' },
     ],
   }),

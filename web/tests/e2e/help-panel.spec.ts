@@ -54,8 +54,20 @@ test('an entry’s 带我去 lands on its setting', async ({ page }) => {
   await expect(panel(page).getByRole('heading', { name: 'AI 对话' })).toBeVisible();
   await panel(page).getByRole('button', { name: '带我去' }).click();
   await expect(panel(page)).toHaveCount(0);
-  await expect(page.locator('main[data-route-id="settings"]')).toBeVisible();
+  await expect(page.locator('main[data-route-id="features"]')).toBeVisible();
   await expect(page.locator('[data-nav-hl]')).toHaveAttribute('data-nav-target', 'set-plugins.light_ai');
+});
+
+test('an entry’s 带我去 to a row in a feature card opens the card’s 细项 at that row', async ({ page }) => {
+  await open(page, 'chat');
+  await help(page);
+  await panel(page).getByRole('tab', { name: '手册' }).click();
+  await panel(page).locator('[data-entry="no-voice"]').click();
+  await panel(page).getByRole('button', { name: '带我去' }).click();
+  await expect(page.locator('main[data-route-id="features"]')).toBeVisible();
+  await expect(page.locator('[data-row="plugins.voice"]')).toHaveAttribute('data-open', 'true');
+  await expect(page.locator('[data-nav-hl]')).toHaveAttribute('data-nav-target', 'set-tts');
+  await expect(page.locator('[data-nav-hl]')).toBeInViewport();
 });
 
 test('主页 has its own 「?」 that opens the panel', async ({ page }) => {

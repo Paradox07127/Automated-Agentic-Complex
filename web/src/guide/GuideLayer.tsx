@@ -23,6 +23,9 @@ const SETTLE_MS = 600;
 /** How often a waiting tour looks again for its targets and for a closed dialog. */
 const RETRY_MS = 500;
 
+/** The tour's page, or one a step's `at` goes to. */
+const onTourPage = (t: GuideTour, page: string | undefined): boolean => t.page === page || t.steps.some((s) => s.at?.page === page);
+
 export interface GuideLayerProps {
   /** The open route's id. */
   page: string | undefined;
@@ -113,7 +116,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
 
   // Leaving the page ends its tour as a skip, and drops a strong tour that has not opened yet.
   useEffect(() => {
-    if (run && run.tour.page !== page) end('skip');
+    if (run && !onTourPage(run.tour, page)) end('skip');
     if (asked && asked.page !== page) setAsked(null);
   }, [page]);
 
@@ -170,6 +173,6 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     return () => window.removeEventListener(REPLAY_GUIDE, onReplay);
   }, [tour, run, start]);
 
-  if (!run || run.tour.page !== page) return null;
+  if (!run || !onTourPage(run.tour, page)) return null;
   return <GuideRun key={run.tour.id} tour={run.tour} saved={run.saved} her={{ name: me?.name ?? '', head: me?.head }} voice={voice} onEnd={end} />;
 }
