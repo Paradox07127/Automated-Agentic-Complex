@@ -82,7 +82,8 @@ class LiveSessions:
     def __init__(self, guide, publish, enabled, paused, provider, language, voice, clock=time.monotonic,
                  api_key=lambda: "", character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
                  appearance=lambda: "game", trace=None, allow_text=lambda: False,
-                 allow_browser=lambda: False, allow_page=lambda: False):
+                 allow_browser=lambda: False, allow_page=lambda: False, user_turn=lambda active: None):
+        self._user_turn = user_turn
         self.allow_browser, self.allow_page = allow_browser, allow_page
         self.allow_text = allow_text
         self.trace = trace
@@ -253,8 +254,13 @@ class LiveSessions:
                 failure = error.code
                 LOG.info("live session not opened: %s", error.code)
                 return (409 if error.code in ("no_model", "missing_api_key") else 502), {"error": error.code}
+            def measure(window_id, x, y):
+                if live.capture_id:
+                    self._publish("live.layout", dict(session_id=live.session_id, capture_id=live.capture_id,
+                                                       window_id=window_id, x=x, y=y))
+
             live = _Live(session, Reactor(self._voice, self._guide, self._publish, language, self._clock,
-                                          lambda key: self._dismissed(live, key), page_text=page_text),
+                                          lambda key: self._dismissed(live, key), page_text=page_text, measure=measure),
                          self._clock(), scope, fps, video, timings, name)
             with self._lock:
                 if self._opening is not ticket or self._paused() or not self.enabled():
@@ -478,6 +484,22 @@ class LiveSessions:
                 self._notice(live, "ready")
 
     def input(self, data, egress):
+        if data.get("phase") not in ("text", "commit", "confirm"):
+            return self._input(data, egress)
+        with self._lock:
+            live = self._live
+            before = live and (live.waiting or live.turn)
+            result = self._input(data, egress)
+            active = live and live is self._live and (live.waiting or live.turn)
+            if result[0] != 200 or not active or active is before:
+                return result
+            journal = live.waiting or live.turn.journal
+        # Voice and assistive input need not reset the OS idle timer. Like normal chat, only a
+        # submitted request signals presence. Subscribers run outside the collaboration lock.
+        self._user_turn(lambda: not journal.ended)
+        return result
+
+    def _input(self, data, egress):
         """Only the dedicated panel holds this session. No ordinary /say, observation or partial can act."""
         with self._lock:
             live = self._live
@@ -559,7 +581,7 @@ class LiveSessions:
                     if phase == "decline":
                         return 200, {"ok": True}
                     # Re-enter the panel's normal text path, including intent, permissions and fresh target checks.
-                    return self.input({"session_id": live.session_id, "phase": "text", "mode": "auto", "text": text}, egress)
+                    return self._input({"session_id": live.session_id, "phase": "text", "mode": "auto", "text": text}, egress)
                 turn = live.turn
                 if not turn or not turn.review_id or data.get("token") != turn.review_id:
                     return 409, {"error": "stale_review"}

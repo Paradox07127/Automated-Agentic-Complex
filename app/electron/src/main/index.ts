@@ -76,7 +76,7 @@ import { cursorScreen, displays, ScreenReader } from './stream/media.ts';
 import { collaborationEntry } from './stream/entry.ts';
 import { CollaborationPanel } from './stream/panel.ts';
 import { LiveStream } from './stream/live.ts';
-import { matchPage } from './stream/page-surface.ts';
+import { matchPage, measurePage } from './stream/page-surface.ts';
 import { shellControl } from './control/shell.ts';
 import { syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
@@ -1010,6 +1010,8 @@ const live = config && helper && agentdClient !== null && sharedBlacklist && att
     const size = image.getSize();
     return size.width === picture.width && size.height === picture.height ? image.toBitmap() : null;
   },
+  measurePage: (at, surface) => measurePage(at, surface,
+    () => nativeImage.createFromBuffer(Buffer.from(surface.picture.data, 'base64'))),
   allowText: () => allowsOCR(contextPolicy(readObject(configPath))),
   panel: (id, desktop, standby) => {
     collaborating = id !== null;
@@ -2020,7 +2022,7 @@ void app.whenReady().then(async () => {
     // A press outside the close buttons belongs to the app under them; one inside a box is also told to agentd.
     annotationOverlay = new AnnotationOverlayWindow({
       mayPlace: w => live?.mayPlace(w.id, w.pid, { x: w.bounds.x, y: w.bounds.y, width: w.bounds.w, height: w.bounds.h }) ?? true,
-      matchPage: (list, previous) => matchPage(list, previous, live?.pageSurface() ?? null, nativeImage),
+      matchPage: (list, previous) => matchPage(list, previous, live?.pageSurface() ?? null, nativeImage, at => live?.takeLayout(at)),
       url: `${ORIGIN}/stack.html#/annotate`,
       makeWindow: () => {
         const win = new BrowserWindow({ ...overlayOptions(), width: 100, height: 100,

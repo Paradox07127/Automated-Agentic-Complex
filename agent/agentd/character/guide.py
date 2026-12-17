@@ -181,7 +181,12 @@ class Guide:
                     "points": points, "angles": angles, "duration": duration, "breaks": breaks, "typography": typography}
             self._marks = (kept + [mark])[-MARKS:]
             self._send()
-            if target is not None and not self._places:
+            # A caption can appear with speech well after the character has set out.
+            # Keep an explicit pointer on its subject instead of dispatching her unit to the caption.
+            accompanying = kind in ("note", "label", "hand", "sketch") and any(
+                m["n"] == self._pointed_mark and m["owner"] is owner and m["kind"] == "pointer"
+                for m in self._marks)
+            if target is not None and not self._places and not accompanying:
                 self._change({"window_id": window_id, "rect": dict(rect), "target": target,
                               **({"gesture": gesture} if gesture else {}), **({"act": True} if pressed else {})}, mark["n"])
             else:

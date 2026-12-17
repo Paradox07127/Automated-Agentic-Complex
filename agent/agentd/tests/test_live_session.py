@@ -307,6 +307,30 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(receipt[:2], (end[0], "failed"))
         self.assertGreaterEqual(receipt[2]["elapsed_ms"], end[2]["elapsed_ms"])
 
+    def test_page_layout_is_measured_before_capture_ends_but_the_note_waits_for_speech(self):
+        from live.commands import Command
+        self.live.stop()
+        self.live._appearance = lambda: "page"
+        sid = self.live.start()[1]["session_id"]
+        self.session = self.opened[-1]
+        self.ask("在这个页面上留一行文字标注", "auto")
+        capture = self.live.state()["capture_id"]
+        self.frame(1)
+        self.assertTrue(support.wait_for(lambda: bool(self.session.texts)))
+        places = []
+        self.guide.on_change(places.append)
+        self.session.emit(Command("unit", (340, 90), 1, 1))
+        self.session.emit(Command("inline", ("memo", 110, 40, "复核", "sans", 17, 500, "#222222", "#FFFFFF"), 1, 1))
+        self.session.emit(Command("say", ("请先复核数据。",), 1, 1))
+        self.session.emit(Say("", True, 1, 1))
+        self.assertTrue(support.wait_for(lambda: "capture_id" not in self.live.state()))
+        self.assertEqual([d for e,d in self.events if e == "live.layout"],
+                         [dict(session_id=sid, capture_id=capture, window_id=7, x=220, y=80)])
+        self.assertEqual([m["kind"] for m in self.shown()], ["pointer"])
+        self.live.reached("s2")
+        self.assertEqual(self.shown()[-1]["text"], "复核")
+        self.assertEqual([p["gesture"] for p in places if p], ["unit"])
+
     def test_note_and_multistroke_sketch_follow_speech_and_expire_with_the_view(self):
         from live.commands import Lines
         self.frame(1)

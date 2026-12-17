@@ -96,6 +96,13 @@ class ClickSteps:
     def missing(self):
         return (self.matched or bool(self.point_first) or len(self.requested) > 1) and self.completed < len(self.requested)
 
+    def another_button_follows(self, button):
+        """For presentation only. A field preceding a named sequence is not its final press."""
+        remaining = self.requested[self.completed:]
+        if button is None:
+            return bool(remaining)
+        return len(remaining) > 1 and remaining[0] == canonical(button)
+
     def check(self, action, view, prior):
         label = canonical(action.title)
         expected = self.requested[self.completed] if self.completed < len(self.requested) else None

@@ -233,7 +233,10 @@ class SwitchesMixin:
         elif event["name"] == "user.typing":
             self.spatial.user_typing()
         elif event["name"] == "user.return":
-            self.returning.returned(event, self._greeted)
+            # A welcome takes the body before the first spoken request can point at its target.
+            # Leave her available throughout explicit collaboration, including cold capture.
+            if self.live is None or not self.live.active():
+                self.returning.returned(event, self._greeted)
             if self.proactive is not None:
                 self.proactive.back(event["data"]["away_s"])
             if self.signals is not None:

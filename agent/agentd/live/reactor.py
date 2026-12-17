@@ -19,8 +19,9 @@ class Reactor:
     marks go up on, owned by this reactor. publish(event, data): the feed's. language: she speaks it, as the splitter
     cuts clauses. dismissed(mark_id): the user closed one of her marks."""
 
-    def __init__(self, voice, guide, publish, language, clock, dismissed, *, page_text=False):
+    def __init__(self, voice, guide, publish, language, clock, dismissed, *, page_text=False, measure=None):
         self.page_text = page_text
+        self._measure = measure
         self._voice, self._guide, self._publish, self._clock = voice, guide, publish, clock
         self._dismissed = dismissed
         self._language = language if language in MIN_CLAUSE else "zh"
@@ -140,7 +141,7 @@ class Reactor:
         self._guide.mark(self, ("action", "confirmed"), "ink", frame["window_id"], badge,
                          points=[dict(x=0, y=.5), dict(x=.35, y=1), dict(x=1, y=0)], duration=160)
 
-    def pressed(self, frame, rect, params):
+    def pressed(self, frame, rect, params, *, dispatch):
         bounds = frame.get("focus") or frame["bounds"]
         target = {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": bounds}
         kind = params["action"]
@@ -154,8 +155,8 @@ class Reactor:
         elif kind in ("set_value", "insert_text"):
             # The typing cue stays on the field edge and never repeats private text.
             rect = dict(rect, width=min(14, rect["width"]), height=min(20, rect["height"]))
-        self._guide.mark(self, ("action", "press"), "ring", frame["window_id"], rect, duration=480, target=target,
-                         pressed=True, gesture="live")
+        self._guide.mark(self, ("action", "press"), "ring", frame["window_id"], rect, duration=480,
+                         target=target if dispatch else None, pressed=dispatch, gesture="live")
 
     def draw(self, command, frame, *, with_speech=False):
         op, a = command.op, command.args
@@ -193,6 +194,10 @@ class Reactor:
             mark = Mark(a[0], op, box(*a[1:5]), seq, a[5] if len(a) == 6 else None)
         self._discard_mark(mark.id)
         if with_speech and mark.shape in SHAPES and self._voice() is not None:
+            # Playback can be much later than the end of capture. Measure the blank area now
+            # and reveal the mark only when its clause is heard. No pixels need to survive.
+            if self.page_text and self._measure and mark.typography and mark.typography[-1] == "inline":
+                self.mark(mark, frame, measure=True)
             self._pending[mark.id] = (mark, frame)
             return True
         return self.mark(mark, frame, gesture=op if op in ("look", "walk", "unit") else None)
@@ -214,7 +219,7 @@ class Reactor:
         for marks in self._cued.values():
             marks.pop(key, None)
 
-    def mark(self, mark, frame, gesture=None):
+    def mark(self, mark, frame, gesture=None, *, measure=False):
         """A provider Mark made on frame {"window_id", "width", "height"} (its pixels) of a window of "bounds" (points):
         up through the guide in window points, clipped to the window; False when it is malformed or falls outside."""
         if mark.shape == "arrow" and not _numbers(mark.start, ("x", "y")):
@@ -249,6 +254,9 @@ class Reactor:
             return False
         dx, dy = (bounds["x"], bounds["y"]) if window_id else (0, 0)
         left, top, right, bottom = left - dx, top - dy, right - dx, bottom - dy
+        if measure:
+            self._measure(window_id, left, top)
+            return True
         start = {"x": ox - dx + mark.start["x"] * sx, "y": oy - dy + mark.start["y"] * sy} \
             if mark.shape == "arrow" else None
         target = {"window_id": window_id, "pid": frame["pid"], "bounds": bounds} \

@@ -1,6 +1,6 @@
 import { textColumn } from './page-type.ts';
 import type { NativeImage, nativeImage } from 'electron';
-import type { Annotation } from '../../common/annotations.ts';
+import type { Annotation, InlineSpace, PageTypography } from '../../common/annotations.ts';
 import type { Rect } from '../../common/attention.ts';
 import { contains, withinView, type Picture } from '../../common/capture.ts';
 
@@ -10,8 +10,11 @@ export interface PageSurface {
   target: { windowId: number; bounds: Rect } | null;
 }
 
+export interface PageAnchor { window_id?: number; rect: { x: number; y: number } }
+export interface PageFit { style: Partial<PageTypography>; space?: InlineSpace }
+
 /** Map a window-relative or absolute anchor back into the permitted composite. */
-function anchor(a: Annotation, { picture, screens, target }: PageSurface) {
+function anchor(a: PageAnchor, { picture, screens, target }: PageSurface) {
   if (a.window_id !== undefined && a.window_id !== target?.windowId) return null;
   const origin = a.window_id === undefined ? null : target!.bounds;
   const point = { x: a.rect.x + (origin?.x ?? 0), y: a.rect.y + (origin?.y ?? 0), width: 1, height: 1 };
@@ -51,9 +54,29 @@ function uniformPaper(image: NativeImage, patch: Rect): string | undefined {
   return '#' + channels.map(c => c[40].toString(16).padStart(2, '0')).join('');
 }
 
+/** Only measurements can survive until speech. No text, native image or crop is retained. */
+export function measurePage(a: PageAnchor, surface: PageSurface, decode: () => NativeImage): PageFit | undefined {
+  const sample = anchor(a, surface);
+  if (!sample) return;
+  const { region, patch, x, y, sx, sy } = sample;
+  const image = decode();
+  const { width, height } = image.getSize();
+  if (width !== surface.picture.width || height !== surface.picture.height) return;
+  const paper = uniformPaper(image, patch);
+  if (!paper) return;
+  const column = region.width >= 96 && region.height >= 64
+    ? textColumn(image.crop(region).toBitmap(), region.width, region.height, x, y, paper) : null;
+  if (!column) return { style: { paper } };
+  const { style, space } = column;
+  return { style: { paper, ...style }, space: {
+    x: (space.x - x) * sx, y: (space.y - y) * sy, width: space.width * sx, height: space.height * sy,
+    above: space.above * sy, size: space.size * sy, lineHeight: space.lineHeight * sy,
+  } };
+}
+
 /** Decode only when a new inline annotation arrives. Never send the bitmap to the annotation page. */
 export function matchPage(list: Annotation[], previous: Annotation[], surface: PageSurface | null,
-  decoder: Pick<typeof nativeImage, 'createFromBuffer'>): Annotation[] {
+  decoder: Pick<typeof nativeImage, 'createFromBuffer'>, prepared?: (a: PageAnchor) => PageFit | undefined): Annotation[] {
   let image: NativeImage | undefined;
   return list.map(a => {
     if (a.typography?.layout !== 'inline') return a;
@@ -61,23 +84,8 @@ export function matchPage(list: Annotation[], previous: Annotation[], surface: P
     if (prior?.typography && prior.rect.x === a.rect.x && prior.rect.y === a.rect.y) {
       return { ...a, typography: prior.typography, ...(prior.space && { space: prior.space }) };
     }
-    if (!surface) return a;
-    const sample = anchor(a, surface);
-    if (!sample) return a;
-    const { region, patch, x, y, sx, sy } = sample;
-    image ??= decoder.createFromBuffer(Buffer.from(surface.picture.data, 'base64'));
-    const { width, height } = image.getSize();
-    if (width !== surface.picture.width || height !== surface.picture.height) return a;
-    const paper = uniformPaper(image, patch);
-    if (!paper) return a;
-    const typography = { ...a.typography, paper };
-    if (region.width < 96 || region.height < 64) return { ...a, typography };
-    const column = textColumn(image.crop(region).toBitmap(), region.width, region.height, x, y, paper);
-    if (!column) return { ...a, typography };
-    const { style, space } = column;
-    return { ...a, typography: { ...typography, ...style }, space: {
-      x: (space.x - x) * sx, y: (space.y - y) * sy, width: space.width * sx, height: space.height * sy,
-      above: space.above * sy, size: space.size * sy, lineHeight: space.lineHeight * sy,
-    } };
+    const fit = prepared?.(a) ?? (surface ? measurePage(a, surface,
+      () => image ??= decoder.createFromBuffer(Buffer.from(surface.picture.data, 'base64'))) : undefined);
+    return fit ? { ...a, typography: { ...a.typography, ...fit.style }, ...(fit.space && { space: fit.space }) } : a;
   });
 }

@@ -6,7 +6,7 @@ import { collaborationState, type CollaborationState } from './summary.ts';
 import { FrameReader } from './frame-reader.ts';
 import { sameBounds, WindowNotes, type WindowImage } from './window-notes.ts';
 import { FrameChanges, type DecodePixels } from './changes.ts';
-import type { PageSurface } from './page-surface.ts';
+import type { PageAnchor, PageFit, PageSurface } from './page-surface.ts';
 import { focusClear, type FrameHub, type DesktopFrame } from './frames.ts';
 import { type AttentionSample, type BlacklistRules, browserState, decodeRect, mayBePrivate, type Rect } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
@@ -18,6 +18,7 @@ import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 export interface LiveStreamPorts {
   changed?(state: CollaborationState): void;
   pixels?: DecodePixels;
+  measurePage?(at: PageAnchor, surface: PageSurface): PageFit | undefined;
   windowScreen?(bounds: Rect): string | null;
   frames?: Pick<FrameHub, 'share' | 'windowVideo'>;
   panel?(id: string | null, desktop: boolean, standby?: boolean): void;
@@ -83,6 +84,7 @@ export class LiveStream {
   private desktop = false;
   private pageText = false;
   private surface: PageSurface | null = null;
+  private readonly layouts = new Map<string, PageFit>();
   private fps = 30;
   private video = false;
   private decoder: ReturnType<FrameHub['windowVideo']> | null = null;
@@ -125,6 +127,18 @@ export class LiveStream {
   /** Only a previously filtered frame, available locally while the same sharing grant is active. */
   pageSurface(): PageSurface | null {
     return this.active && this.on && this.pageText && this.allowed() ? this.surface : null;
+  }
+
+  private layoutKey(at: PageAnchor) {
+    return JSON.stringify([at.window_id, at.rect.x, at.rect.y]);
+  }
+
+  /** Used by the first paint of a note. Later paints reuse the annotation's own typography. */
+  takeLayout(at: PageAnchor): PageFit | undefined {
+    const key = this.layoutKey(at);
+    const fit = this.layouts.get(key);
+    this.layouts.delete(key);
+    return fit && this.policy() && !this.ports.paused() ? fit : undefined;
   }
 
   /** BlacklistFile replaces its immutable rules on a user edit. A new sharing session requires fresh consent. */
@@ -218,6 +232,7 @@ export class LiveStream {
     this.watch(false);
     this.ports.panel?.(null, false);
     this.stopDesktop();
+    this.layouts.clear();
     this.captureSource = this.captureId = this.sessionId = this.inputToken = this.practiceToken = this.panelPhase = null;
     this.report({});
     this.sample = null;
@@ -329,6 +344,19 @@ export class LiveStream {
           ['note', 'label', 'sketch', 'hand'].includes(a.kind));
         if (!this.target?.moving) this.notes.seen(shown && this.allowed() ? this.windowImage : null);
       } catch { this.notes.seen(null); }
+      return;
+    }
+    if (e.event === 'live.layout') {
+      try {
+        const { session_id, capture_id, window_id, x, y } = JSON.parse(e.data);
+        if (!capture_id || session_id !== this.sessionId || capture_id !== this.captureId ||
+            !Number.isFinite(x) || !Number.isFinite(y) || !(window_id === null || Number.isSafeInteger(window_id))) return;
+        const surface = this.pageSurface();
+        if (!surface) return;
+        const at: PageAnchor = { rect: { x, y }, ...(window_id !== null && { window_id }) };
+        const fit = this.ports.measurePage?.(at, surface);
+        if (fit) this.layouts.set(this.layoutKey(at), fit);
+      } catch { /* An unusable patch cannot change the requested layout. */ }
       return;
     }
     if (e.event === 'live.read') {
@@ -485,11 +513,13 @@ export class LiveStream {
       this.captureId = null;
       if (this.target) this.stopStream();
       this.stopDesktop();
+      if (capture) this.layouts.clear();
       this.captureId = capture;
       this.captureSource = capture && typeof s.capture_source === 'string' ? s.capture_source : null;
     }
     // A reviewed lookup is always one isolated window, even under an all-display grant.
     this.desktop = s.scope === 'desktop' && this.captureSource === null;
+    if (replaced || !s.wanted) this.layouts.clear();
     if (replaced) {
       this.watch(false);
       this.needsMonitor = !!id && s.watch_input === true;
@@ -528,6 +558,7 @@ export class LiveStream {
   }
 
   private invalidateDesktop(error?: string) {
+    if (this.captureId) this.layouts.clear();
     this.reader.reset();
     this.changes.reset();
     this.surface = null;
@@ -687,6 +718,7 @@ export class LiveStream {
     this.latest = null;
     this.sending = false;
     if (this.target && this.active && this.sessionId && this.captureId) {
+      this.layouts.clear();
       // Overtake an outstanding frame POST. agentd rejects frames below this sequence.
       void this.call('POST', '/live/invalidate', { session_id: this.sessionId, capture_id: this.captureId, seq: ++this.seq, ...(error && { error }),
         ...(moving && { moving: true }) });

@@ -35,7 +35,7 @@ function sample(windowId: number | null, o: Partial<AttentionSample> = {}): Atte
 const frame = (windowId: number, seq = 1) => ({ seq, window_id: windowId, width: 4, height: 3, bounds: BOUNDS, captured_at: 1.5,
   change_ratio: 0.4, jpeg: `JPEG${seq}`, downscaled: false });
 
-function harness(o: { frames?: LiveStreamPorts['frames']; panel?: LiveStreamPorts['panel']; changed?: LiveStreamPorts['changed']; enabled?: boolean; state?: Record<string, unknown>;
+function harness(o: { measurePage?: LiveStreamPorts['measurePage']; frames?: LiveStreamPorts['frames']; panel?: LiveStreamPorts['panel']; changed?: LiveStreamPorts['changed']; enabled?: boolean; state?: Record<string, unknown>;
   review?: Promise<Record<string, unknown>>; notice?: (code: string, request?: { token: string; label: string }) => void } = {}) {
   const calls: [string, Record<string, unknown>][] = [];
   const frames: Record<string, unknown>[] = [];
@@ -57,7 +57,7 @@ function harness(o: { frames?: LiveStreamPorts['frames']; panel?: LiveStreamPort
     live: (state: Record<string, unknown>) => h.feed?.({ event: 'live', data: JSON.stringify(state) }),
   };
   const stream = new LiveStream({
-    frames: o.frames, panel: o.panel, changed: o.changed, panelFocused: () => h.panel,
+    measurePage: o.measurePage, frames: o.frames, panel: o.panel, changed: o.changed, panelFocused: () => h.panel,
     notice: o.notice,
     allowText: () => h.text,
     windowScreen: () => h.display,
@@ -188,6 +188,30 @@ test('table recognition requires text consent and the exact shared frame, never 
   await settle(5);
   assert.equal(h.ops().filter(op => op === 'ocr.recognize').length, 2);
   assert.equal(JSON.stringify(h.logs).includes('Amount'), false);
+  stream.stop();
+});
+
+test('only measured styles reach a speech-delayed inline note after capture stops', async () => {
+  const readings: string[] = [];
+  const state = { ...ON, page_text: true };
+  const { h, stream } = await streaming({ state, measurePage: (_, surface) => {
+    readings.push(surface.picture.data);
+    return { style: { paper: '#fafafa' } };
+  } });
+  stream.event('stream.frame', frame(640));
+  await settle(5);
+  const prepare = (capture_id: string) => h.feed!({ event: 'live.layout', data: JSON.stringify({
+    session_id: 'session', capture_id, window_id: 640, x: 42, y: 18 }) });
+  prepare('old');
+  prepare('view');
+  h.live({ ...state, capture_id: undefined });
+  prepare('view');
+  assert.equal(stream.pageSurface(), null);
+  assert.deepEqual(readings, ['JPEG1']);
+  const at = { window_id: 640, rect: { x: 42, y: 18 } };
+  assert.equal(stream.takeLayout({ ...at, window_id: 641 }), undefined);
+  assert.deepEqual(stream.takeLayout(at), { style: { paper: '#fafafa' } });
+  assert.equal(stream.takeLayout(at), undefined);
   stream.stop();
 });
 

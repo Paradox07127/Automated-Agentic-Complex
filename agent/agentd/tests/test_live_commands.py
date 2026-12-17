@@ -217,6 +217,8 @@ class DesktopStream(unittest.TestCase):
         self.assertFalse(self.dispatches)
 
     def test_single_lease_points_before_dispatch_and_truthful_readback_beats_forecast(self):
+        presses = []
+        self.guide.on_change(lambda place: presses.append(place["rect"]) if place and place.get("act") else None)
         def effect(args):
             if args["element_id"] == "3":
                 self.state = "已审核"
@@ -231,6 +233,9 @@ class DesktopStream(unittest.TestCase):
         self.assertIn("已审核", self.done())
         self.assertEqual(self.dispatches, ["1", "3"])
         self.assertLess(self.order.index("point"), self.order.index("act"))
+        rings = [m["rect"] for e, d in self.events if e == "annotations" for m in d["annotations"] if m["kind"] == "ring"]
+        self.assertEqual(len({(r["x"], r["y"]) for r in rings}), 2)
+        self.assertEqual(presses, [rings[-1]])
         self.assertEqual(self.calls[0][1]["target"], {"pid": 88, "window_id": 123})
         self.assertEqual([e["verified"] for e in self.provider.receipts], [False, True])
         self.assertNotIn("没有完成", str(self.events))

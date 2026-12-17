@@ -572,7 +572,10 @@ class Turn:
             raise Refused("user_paused")
         # A native dispatch can be acknowledged well before the effect is readable.
         if action.rect:
-            self._show(lambda r: r.pressed(frame, action.rect, action.params))
+            # Consecutive requested controls can settle faster than one flight. Retain her gaze
+            # and the press strokes at each step, and send the unit for the last named button.
+            more = (button or op in ("fill", "insert")) and self.clicks.another_button_follows(action.title if button else None)
+            self._show(lambda r: r.pressed(frame, action.rect, action.params, dispatch=not more))
         if after.get("readback_pending"):
             self._record(receipt, sent=True, actor="assistant", verified=after.get("verified") is True, reason="readback_pending")
             self.result = self._reported_action(command)

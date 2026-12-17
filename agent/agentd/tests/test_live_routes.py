@@ -116,6 +116,28 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(post("interrupt", token=progress["token"])[0], 409)
         self.assertEqual(self.opened[0].texts, ["二加二是多少"])
 
+    def test_only_a_submitted_collaboration_request_ends_hardware_idle_absence(self):
+        support.enable_plugins(self, "screen_live")
+        self.server.avatar["visible"] = True
+        self.provide("scripted")
+        user = self.server.user_now
+        user.coarse(dict(ts=self.server.clock(), idle_s=600))
+        sid = self.request("POST", "/live/start")[1]["session_id"]
+        def send(phase, **extra):
+            return self.request("POST", "/live/input", dict(session_id=sid, mode="auto", phase=phase, **extra))[0]
+        self.assertEqual(send("draft_begin", draft_id="voice", unbound=True), 200)
+        self.assertEqual(send("draft_ready", draft_id="voice"), 200)
+        self.assertEqual(user.snapshot()["presence"], "away")
+        request = dict(draft_id="voice", text="帮我看看这个页面", request_id="one")
+        self.assertEqual(send("text", **request), 200)
+        self.assertEqual(user.snapshot()["presence"], "present")
+        self.assertNotEqual(user.snapshot()["stage"], "offstage")
+        self.assertIsNone(self.server.spatial.last_return)
+        user.coarse(dict(ts=self.server.clock(), idle_s=601, edge="lock"))
+        self.assertEqual(send("text", **request), 200)
+        self.assertEqual(user.snapshot()["stage"], "offstage")
+        self.assertEqual(sum(e["name"] == "user.return" for e in user.events()), 1)
+
     def test_live_frames_and_receipts_do_not_trigger_character_runtime_discovery(self):
         support.enable_plugins(self, "screen_live")
         self.server.avatar["visible"] = True
