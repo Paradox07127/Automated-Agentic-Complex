@@ -4,6 +4,7 @@ import type { FileAdopt } from './adopt';
 import type { AppInfo } from './appInfo';
 import type { AvatarOps } from './avatar';
 import type { CameraOps } from './camera';
+import type { CardsOps } from './cards';
 import type { CharacterOps, MocapOps, MotionOps, VoiceOps } from './character';
 import type { ComponentsOps } from './components';
 import type { ComputerUseOps } from './computerUse';
@@ -25,6 +26,7 @@ export type { AppInfo };
 export type * from './avatar';
 export type * from './avatarDetails';
 export type * from './camera';
+export type * from './cards';
 export type * from './character';
 export type * from './components';
 export type * from './computerUse';
@@ -285,6 +287,8 @@ export interface AgenticComplexBridge {
   /** Her annotations' overlay page. */
   annotate: AnnotateOps;
   grant: GrantOps;
+  /** 桌面打牌's page. */
+  cards: CardsOps;
   window: DesktopWindowOps & {
     /** `glass`: the page's card rects for native glass; a report without it removes the glass. */
     setInteractiveRegions(r: Region[], glass?: GlassRect[]): void;

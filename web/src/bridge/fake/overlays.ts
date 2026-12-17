@@ -1,8 +1,9 @@
-// What the fake bridge shows on the 调整镜头, 调整大小, 拍照, annotation and 拖进系统设置 pages, which native fills with its own state.
+// What the fake bridge shows on the 调整镜头, 调整大小, 拍照, annotation, 拖进系统设置 and 桌面打牌 pages, which native fills with its own state.
 // `demo=edge` stands her against the right edge of the page; `demo=bust` opens 调整镜头 in 半身. On 拖进系统设置 `demo=play` flies the
 // card in, grants after 3 s and flies it back, again and again; `demo=granted` holds the success mark. On the annotation page
 // `demo=ink` draws a character's ink style on small, mid and wide controls, `demo=ink-plain` the same ones without a style.
 import type { CameraOps, CameraOverlayState, CameraValue } from '../camera';
+import type { CardsOps, CardsSeat } from '../cards';
 import type { GrantGuideState, GrantOps } from '../grant';
 import type { PhotoOverlayState } from '../photo';
 import type { AnnotateOps, AnnotateOverlayState, Region } from '../desktop';
@@ -92,6 +93,22 @@ export function fakeGrant(query: () => URLSearchParams): GrantOps {
     close: done,
   };
 }
+/** Her head and her cards on the table where the desktop mock of 桌面打牌 draws them on a 1600×900 screen. */
+const SEAT_DEMO: CardsSeat = { head: { x: 1040, y: 415, width: 110, height: 140 }, hand: { x: 932, y: 760, width: 313, height: 66 } };
+
+/** 桌面打牌: her seat from the mock, scaled to the page; `seat=none` never places her. */
+export function fakeCards(query: () => URLSearchParams): CardsOps {
+  return {
+    onSeat: (cb) => {
+      if (query().get('seat') === 'none') return () => {};
+      const sx = (window.innerWidth || 1600) / 1600, sy = (window.innerHeight || 900) / 900;
+      const scale = (r: CardsSeat['head']) => ({ x: r.x * sx, y: r.y * sy, width: r.width * sx, height: r.height * sy });
+      cb({ head: scale(SEAT_DEMO.head), hand: scale(SEAT_DEMO.hand) });
+      return () => {};
+    },
+  };
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Her frame at `scale`, feet on `ground`: centred on x, against the right edge with `edge`. */

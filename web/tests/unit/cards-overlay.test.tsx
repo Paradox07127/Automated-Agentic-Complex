@@ -1,0 +1,137 @@
+// `stack.html#/cards`: 桌面打牌. The user's hand as a fan, both sides' HP and points, the keys of each phase, and the keys as the
+// only interactive regions; steps go to agentd's /play/blackjack straight from the stack page.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
+import type { CardsSeat } from '../../src/bridge';
+import type { WireCard, WireGame } from '../../src/pages/play/api';
+import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
+
+const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true });
+
+function game(o: Partial<WireGame> & { user?: Partial<WireGame['sides']['user']>; character?: Partial<WireGame['sides']['character']> } = {}): WireGame {
+  const side = { hand: [card(9), card(4, 'hearts')], points: 13, busted: false, stood: false, hp: 10, deck_count: 50 };
+  const { user, character, ...rest } = o;
+  return {
+    round: 2, turn: 3, phase: 'play', dealer: 'user', to_move: 'user', legal_actions: ['hit', 'stand'], score_cap: 21, max_hp: 10, hp_at_stake: 2,
+    sides: { user: { ...side, ...user }, character: { ...side, ...character } }, round_winner: null, winner: null, events: [],
+    ...rest,
+  };
+}
+
+const ROUND = game({
+  phase: 'round_over', to_move: null, legal_actions: ['advance'], round_winner: 'user',
+  user: { stood: true, points: 20 }, character: { busted: true, points: 24, hp: 8 },
+  events: [{ type: 'round_end', winner: 'user', hp_loss: 2 }],
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  delete window.agenticComplex;
+});
+
+const SEAT: CardsSeat = { head: { x: 1040, y: 415, width: 110, height: 140 }, hand: { x: 932, y: 760, width: 313, height: 66 } };
+
+/** The stack bridge with agentd answering GET with `table` and each POST with `reply` (or `table`); native places her at `seat`,
+ *  or never with null. */
+function mount(table: WireGame | null, reply?: { status: number; body: unknown }, seat: CardsSeat | null = SEAT) {
+  const bridge = createFakeBridge({ surface: 'stack', still: true });
+  vi.spyOn(bridge.cards, 'onSeat').mockImplementation((cb) => {
+    if (seat) cb(seat);
+    return () => {};
+  });
+  const paths: string[] = [];
+  vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path) => {
+    paths.push(`${method} ${path}`);
+    const res = method === 'GET' || !reply ? { status: 200, body: { game: table } } : reply;
+    const code = (res.body as { error?: string } | null)?.error;
+    return { ...res, ...(code ? { error: { code } } : {}) } as never;
+  });
+  const regions = vi.spyOn(bridge.window, 'setInteractiveRegions');
+  window.agenticComplex = bridge;
+  const { container } = render(<CardsRoot />);
+  return { container, paths, regions };
+}
+
+const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
+const keyNames = () => screen.queryAllByRole('button').map((b) => b.textContent);
+
+describe('CardsRoot', () => {
+  it('holds the user hand as a fan with both sides HP and points, and offers 要牌 and 停牌 on their turn', async () => {
+    const six = [card(1, 'clubs'), card(2), card(3), card(2, 'diamonds'), card(4), card(5, 'hearts')];
+    const { container, paths } = mount(game({ user: { hand: six, points: 17, hp: 6 } }));
+    await settle();
+    expect(paths).toEqual(['GET /play/blackjack']);
+    const hand = screen.getByRole('list', { name: '你的手牌' });
+    const slots = [...hand.querySelectorAll('li')];
+    expect(slots).toHaveLength(6);
+    // Turned about one point: the outer cards lean outwards alike, the middle stays upright.
+    const angle = (li: Element) => Number.parseFloat((li as HTMLElement).style.getPropertyValue('--a'));
+    expect(angle(slots[0]!)).toBeCloseTo(-angle(slots[5]!));
+    expect(angle(slots[0]!)).toBeLessThan(0);
+    expect(screen.getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['血量 6/10', '血量 10/10']);
+    expect(container.querySelector('[data-who="user"] [aria-hidden]')?.textContent).toBe('17');
+    expect(keyNames()).toEqual(['要牌', '停牌', '结束这一局']);
+    expect(screen.getByRole('status').textContent).toContain('这一轮输了扣 2 点血');
+  });
+
+  it('stands her HP over her head and her points under her cards on the table, with her name', async () => {
+    mount(game({ character: { points: 20, hp: 8 } }));
+    await settle();
+    const her = screen.getByRole('group', { name: '示例乙，20 点' });
+    const [overHead, underHand] = [...her.children] as HTMLElement[];
+    expect(overHead!.style.getPropertyValue('--x')).toBe('1095px');
+    expect(overHead!.style.getPropertyValue('--y')).toBe('415px');
+    expect(overHead!.textContent).toContain('示例乙');
+    expect(overHead!.querySelector('[role="meter"]')?.getAttribute('aria-label')).toBe('血量 8/10');
+    expect(underHand!.style.getPropertyValue('--x')).toBe('1088.5px');
+    expect(underHand!.style.getPropertyValue('--y')).toBe('826px');
+    expect(underHand!.textContent).toBe('20');
+  });
+
+  it('keeps her HP and points in a plate by the keys, under her name, until native places her', async () => {
+    const { container } = mount(game({ character: { points: 20 } }), undefined, null);
+    await settle();
+    const plate = screen.getByRole('group', { name: '示例乙，20 点' });
+    expect(plate.closest('section')?.getAttribute('aria-label')).toBe('牌桌');
+    expect(plate.textContent).toContain('示例乙');
+    expect(container.querySelector('[data-who="character"] [aria-hidden]')?.textContent).toBe('20');
+  });
+
+  it('reports only the keys as interactive regions', async () => {
+    const { container, regions } = mount(game());
+    await settle();
+    expect(container.querySelectorAll('[data-region]')).toHaveLength(3);
+    expect(container.querySelector('ol [data-region]')).toBeNull();
+    expect(regions).toHaveBeenCalled();
+    expect(regions.mock.calls.at(-1)![0]).toHaveLength(3);
+  });
+
+  it('sends a key press to agentd and shows the settled round with 下一轮', async () => {
+    const { paths } = mount(game(), { status: 200, body: { game: ROUND } });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '停牌' }));
+    await settle();
+    expect(paths).toEqual(['GET /play/blackjack', 'POST /play/blackjack/act']);
+    expect(screen.getByRole('status').textContent).toContain('这一轮你赢了，角色扣 2 点血。');
+    expect(screen.getByRole('status').hasAttribute('data-settled')).toBe(true);
+    expect(keyNames()).toEqual(['下一轮', '结束这一局']);
+  });
+
+  it('without a game offers 开始 and no hand', async () => {
+    mount(null);
+    await settle();
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(keyNames()).toEqual(['开始']);
+  });
+
+  it('says why a refused step failed and reads the table again', async () => {
+    const { paths } = mount(game(), { status: 409, body: { error: 'illegal_action' } });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '要牌' }));
+    await settle();
+    expect(screen.getByRole('status').textContent).toBe('现在不能这样做，牌桌已重新读取。');
+    expect(paths).toEqual(['GET /play/blackjack', 'POST /play/blackjack/act', 'GET /play/blackjack']);
+  });
+});

@@ -435,11 +435,11 @@ export function insertPageChrome(contents: WebContents, platform: ShellPlatform 
   if (platform === 'mac') contents.on('dom-ready', () => void contents.insertCSS(':root { --ef-chrome-left: 84px; }'));
 }
 
-/** Each overlay window: the desktop panels, 调整大小, 调整镜头, 雷霆大字 and her annotations. */
-export type Overlay = PanelKind | 'resize' | 'camera' | 'title' | 'annotate';
+/** Each overlay window: the desktop panels, 调整大小, 调整镜头, 雷霆大字, her annotations and 桌面打牌. */
+export type Overlay = PanelKind | 'resize' | 'camera' | 'title' | 'annotate' | 'cards';
 
 /**
- * The overlays' stacking, lowest first, as levels over the avatar window's status level (25): bubble, chip and 雷霆大字, her
+ * The overlays' stacking, lowest first, as levels over the avatar window's status level (25): bubble, chip, 雷霆大字 and 桌面打牌, her
  * hover buttons, her annotations over other apps' windows, the full-screen 调整大小 and 调整镜头 frames over those while they
  * edit, and the command layer and the console
  * at NSPopUpMenuWindowLevel (101) over all of them. macOS keeps a higher level in
@@ -447,7 +447,7 @@ export type Overlay = PanelKind | 'resize' | 'camera' | 'title' | 'annotate';
  * `makeOverlay` raises the shown overlays by these levels; the avatar window goes topmost behind them.
  */
 export const OVERLAY_LEVELS: Readonly<Record<Overlay, number>> = {
-  bubble: 1, chip: 1, title: 1, dock: 2, annotate: 3, resize: 4, camera: 4, cmd: 76, console: 76,
+  bubble: 1, chip: 1, title: 1, cards: 1, dock: 2, annotate: 3, resize: 4, camera: 4, cmd: 76, console: 76,
 };
 
 /** The windows `makeOverlay` made. Only their owner closes them: one closed otherwise is gone until the app starts again. */

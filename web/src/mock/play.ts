@@ -1,5 +1,5 @@
 // GET /play/blackjack and POST /play/blackjack/start|act|leave as agentd answers them (play/blackjack.py, play/table.py).
-// `demo=none|turn|wait|round|over` in the page address answers GET with that state; any step then plays on from it.
+// `demo=none|turn|wait|round|over|fan` (fan: six cards in the user's hand) in the page address answers GET with that state; any step then plays on from it.
 import type { Action, WireCard, WireEvent, WireGame, Who } from '../pages/play/api';
 import { hashParam } from './fixtures/pick';
 import type { MockRoute } from './types';
@@ -157,6 +157,7 @@ const DEMOS: Record<string, () => Game | null> = {
   turn: () => staged({ round: 2, user: [card(9, 'hearts'), card(4, 'spades')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], dealt: ['user', 'character'] }),
   wait: () => staged({ round: 3, user: [card(10, 'diamonds'), card(7, 'clubs')], character: [card(5, 'spades'), card(6, 'hearts')], hp: [8, 7], stood: ['user'] }),
   round: () => staged({ round: 2, user: [card(1, 'spades'), card(12, 'hearts'), card(10, 'clubs')], character: [card(8, 'diamonds'), card(6, 'clubs'), card(11, 'spades')], hp: [8, 10], dealt: ['user', 'character'], settle: true }),
+  fan: () => staged({ round: 3, user: [card(1, 'clubs'), card(2, 'hearts'), card(3, 'spades'), card(2, 'diamonds'), card(4, 'clubs'), card(5, 'hearts')], character: [card(10, 'spades'), card(7, 'hearts')], hp: [6, 5], dealt: ['user'] }),
   over: () => staged({ round: 4, user: [card(10, 'spades'), card(9, 'diamonds')], character: [card(7, 'hearts'), card(5, 'clubs'), card(13, 'diamonds')], hp: [3, 2], stood: ['user'], dealt: ['character'], settle: true }),
 };
 

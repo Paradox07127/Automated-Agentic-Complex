@@ -16,7 +16,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
 // Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/cmd`, `#/console`,
-// `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`, `#/grant`. Each panel loads only its own Root's chunk.
+// `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`. Each panel loads only its own Root's chunk.
 const path = window.location.hash.replace(/^#/, '').split('?')[0];
 type RootModule = Promise<{ default: ComponentType }>;
 const ROOTS: Record<string, () => RootModule> = {
@@ -31,6 +31,7 @@ const ROOTS: Record<string, () => RootModule> = {
   '/annotate': () => import('./surfaces/desktop/AnnotateRoot').then((m) => ({ default: m.AnnotateRoot })),
   '/title': () => import('./surfaces/desktop/TitleRoot').then((m) => ({ default: m.TitleRoot })),
   '/grant': () => import('./surfaces/desktop/GrantRoot').then((m) => ({ default: m.GrantRoot })),
+  '/cards': () => import('./surfaces/desktop/CardsRoot').then((m) => ({ default: m.CardsRoot })),
 };
 const loader = ROOTS[path ?? ''];
 const Root = loader ? lazy(loader) : null;

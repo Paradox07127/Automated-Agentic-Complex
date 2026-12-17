@@ -4,7 +4,7 @@
 // panel, `plugins=light_ai` leaves 屏幕识读 off, `demo=logged-out` leaves no model, `gpu=background|settings` sends high GPU load in the stats, and `mute=1` mutes her voice.
 // Pure data so an e2e spec can import the list.
 
-export type DesktopPath = '/cmd' | '/console' | '/bubble' | '/chip' | '/dock';
+export type DesktopPath = '/cmd' | '/console' | '/bubble' | '/chip' | '/dock' | '/cards';
 
 export interface DesktopDemo {
   name: string;
@@ -41,4 +41,13 @@ export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'dock-split-compact', path: '/dock', params: { dock: 'split-compact' } },
   { name: 'dock-offline', path: '/dock', params: { dock: 'right', demo: 'chip-offline' } },
   { name: 'dock-look-off', path: '/dock', params: { dock: 'right', plugins: 'light_ai' } },
+  // 桌面打牌 over src/mock/play.ts's tables: the page plays on from each. Her seat is the desktop mock's (bridge/fake/overlays.ts
+  // fakeCards); `seat=none` leaves her unplaced, her HP and points in the plate by the keys.
+  { name: 'cards-none', path: '/cards', params: { demo: 'none' } },
+  { name: 'cards-turn', path: '/cards', params: { demo: 'turn' } },
+  { name: 'cards-fan', path: '/cards', params: { demo: 'fan' } },
+  { name: 'cards-wait', path: '/cards', params: { demo: 'wait' } },
+  { name: 'cards-round', path: '/cards', params: { demo: 'round' } },
+  { name: 'cards-over', path: '/cards', params: { demo: 'over' } },
+  { name: 'cards-unseated', path: '/cards', params: { demo: 'turn', seat: 'none' } },
 ];

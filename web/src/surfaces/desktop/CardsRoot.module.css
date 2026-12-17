@@ -1,0 +1,442 @@
+/* 桌面打牌：页面盖住整块可见区域。左下是你拿在手里的扇形手牌，上面是你的血量格和点数，再上面是这一步发生了什么；她的血量在她头顶、
+   点数在她桌上的牌下面（原生告诉页面她坐在哪之前放在按键上方的牌子里）；右下是按键。只有按键接指针（data-region），其余地方点击
+   穿透到桌面。中间留给渲染器画的她和半张牌桌。按键、血量格和点数跟着屏幕高度缩放，和渲染器画的牌桌一起变大变小。 */
+.root {
+  --card-w: clamp(104px, 15.5vh, 200px);
+  --card-h: calc(var(--card-w) * 1.4);
+  --key-h: max(var(--ef-h-md), 5.6vh);
+  --cell-w: max(6px, 1.1vh);
+  --cell-h: max(9px, 1.45vh);
+  --cell-gap: max(var(--ef-sp-2), 0.35vh);
+  --pill-h: max(var(--ef-h-md), 4.6vh);
+  --plate: color-mix(in srgb, var(--ef-hud-card) 78%, transparent);
+  --plate-edge: color-mix(in srgb, var(--ef-hud-ink) 16%, transparent);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--ef-hud-ink);
+}
+
+/* A see-through dark plate that keeps text readable over any desktop. */
+.stats,
+.status,
+.hers,
+.leave {
+  background: var(--plate);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--plate-edge), 0 6px 18px color-mix(in srgb, var(--ef-hud-shade) 35%, transparent);
+}
+
+/* ---- The user's side ---- */
+
+.left {
+  position: absolute;
+  left: max(5vw, var(--ef-sp-24));
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  width: calc(var(--card-w) * 3.9);
+}
+
+.mine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  width: 100%;
+}
+
+.fan {
+  position: relative;
+  width: 100%;
+  height: calc(var(--card-h) * 0.74);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Every card turns about one point well under the screen's edge, as cards held in one hand do. */
+.slot {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--card-w) / 2);
+  width: var(--card-w);
+  transform-origin: 50% 330%;
+  transform: rotate(var(--a));
+  perspective: 900px;
+}
+
+.flip {
+  position: relative;
+  display: block;
+  transform-style: preserve-3d;
+}
+
+.front,
+.rear {
+  position: relative;
+  display: block;
+  backface-visibility: hidden;
+  /* The card's edge under its face, then its shadow on the next card: a card, not a sheet of paper. */
+  filter:
+    drop-shadow(0.5px 1px 0 color-mix(in srgb, var(--ef-paper) 70%, var(--ef-ink-s2)))
+    drop-shadow(0.5px 1px 0 color-mix(in srgb, var(--ef-paper) 40%, var(--ef-ink-s2)))
+    drop-shadow(-3px 6px 7px color-mix(in srgb, var(--ef-hud-shade) 38%, transparent));
+}
+
+/* The coated face catches the light from the upper left. */
+.front::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 7% / 5%;
+  background: linear-gradient(118deg, color-mix(in srgb, var(--ef-hud-ink) 28%, transparent), transparent 38%, transparent 70%, color-mix(in srgb, var(--ef-hud-shade) 8%, transparent));
+  pointer-events: none;
+}
+
+.rear {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+}
+
+/* A card the last step dealt comes down from the table face down and turns over in the hand, one after another. */
+.slot[data-fresh] .flip {
+  animation: deal var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+  animation-delay: calc(var(--n) * 160ms);
+}
+
+@keyframes deal {
+  from {
+    transform: translate(calc(var(--card-w) * 2.2), calc(var(--card-h) * -1.6)) rotate(-24deg) rotateY(180deg) scale(0.7);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* ---- HP and points ---- */
+
+.stats {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  padding: var(--ef-sp-4) var(--ef-sp-4) var(--ef-sp-4) var(--ef-sp-12);
+  border-radius: calc(var(--pill-h) / 2 + var(--ef-sp-4));
+}
+
+.hp {
+  display: flex;
+  gap: var(--cell-gap);
+}
+
+.hp i {
+  width: var(--cell-w);
+  height: var(--cell-h);
+  border-radius: calc(var(--cell-w) / 4);
+  background: color-mix(in srgb, var(--ef-hud-ink) 18%, transparent);
+}
+
+.hp i[data-cell='on'] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-danger-vivid) 70%, var(--ef-hud-ink)), var(--ef-danger-vivid) 45%);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ef-danger-vivid) 45%, transparent);
+}
+
+.hp i[data-cell='stake'] {
+  background: repeating-linear-gradient(-45deg, var(--ef-danger-vivid) 0 2px, color-mix(in srgb, var(--ef-danger-vivid) 30%, transparent) 2px 4px);
+  animation: stake var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
+}
+
+@keyframes stake {
+  to {
+    opacity: 0.55;
+  }
+}
+
+.hp i[data-cell='lost'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-danger-vivid);
+  animation: lose var(--ef-dur-g-complete) var(--ef-ease-g-exit) both;
+}
+
+@keyframes lose {
+  from {
+    background: var(--ef-hud-ink);
+    transform: scale(1.5);
+  }
+}
+
+.tally {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-4);
+}
+
+.points {
+  display: inline-grid;
+  place-items: center;
+  min-width: calc(var(--pill-h) * 1.45);
+  height: var(--pill-h);
+  padding: 0 var(--ef-sp-8);
+  border-radius: calc(var(--pill-h) / 2);
+  background: var(--ef-hud-shade);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-semibold) max(var(--ef-fs-title-1), calc(var(--pill-h) * 0.7)) / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.points[data-over] {
+  color: var(--ef-danger-vivid);
+}
+
+.mark {
+  padding: 0 var(--ef-sp-8);
+  border: var(--ef-lw-hair) solid var(--ef-hud-ink-2);
+  border-radius: calc(var(--ef-h-sm) / 2);
+  background: var(--plate);
+  color: var(--ef-hud-ink-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+  animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+}
+
+.mark[data-mark='bust'] {
+  border-color: var(--ef-danger-vivid);
+  color: var(--ef-danger-vivid);
+}
+
+.mark[data-mark='twentyOne'] {
+  border-color: var(--ef-accent);
+  color: var(--ef-accent);
+}
+
+@keyframes stamp {
+  from {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+.name {
+  color: var(--ef-hud-ink-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+/* ---- Her side where the renderer draws her: HP over her head, points under her cards on the table ---- */
+
+.seated {
+  position: absolute;
+  inset: 0;
+}
+
+.overHead {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  display: flex;
+  transform: translate(-50%, calc(-100% - max(var(--ef-sp-6), 0.9vh)));
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--ef-hud-shade) 60%, transparent));
+}
+
+/* Her name left of the cells, so the cells stay centred over her head. */
+.overHead > .name {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  margin-right: var(--ef-sp-8);
+  padding: 0 var(--ef-sp-8);
+  border-radius: calc(var(--ef-h-sm) / 2);
+  background: var(--plate);
+  transform: translateY(-50%);
+}
+
+.underHand {
+  position: absolute;
+  left: var(--x);
+  top: min(calc(var(--y) + max(var(--ef-sp-6), 0.8vh)), calc(100% - var(--pill-h) - var(--ef-sp-8)));
+  display: flex;
+  transform: translateX(-50%);
+}
+
+.marks {
+  display: inline-flex;
+  gap: var(--ef-sp-4);
+}
+
+/* Her bust or 21 right of the points, so the points stay centred under her cards. */
+.underHand .marks {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  margin-left: var(--ef-sp-6);
+  transform: translateY(-50%);
+}
+
+/* ---- Her plate until she is placed, and the keys ---- */
+
+.dock {
+  position: absolute;
+  right: max(5.6vw, var(--ef-sp-24));
+  bottom: max(2.5vh, var(--ef-sp-12));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: max(var(--ef-sp-8), 1.2vh);
+  max-width: 40vw;
+}
+
+.hers {
+  order: -2;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  padding-left: var(--ef-sp-12);
+  border-radius: calc(var(--pill-h) / 2 + var(--ef-sp-4));
+}
+
+.hers > .stats {
+  padding-left: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.status {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  max-width: 100%;
+  margin: 0;
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  font: var(--ef-t-text);
+  overflow-wrap: anywhere;
+  text-shadow: var(--ef-hud-text-shadow);
+}
+
+/* Corner ticks, as the main window's table frame has. */
+.status::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border-top: var(--ef-lw-focus) solid var(--ef-hud-ink);
+  border-left: var(--ef-lw-focus) solid var(--ef-hud-ink);
+  pointer-events: none;
+}
+
+.round {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--ef-sp-12);
+  color: var(--ef-hud-ink-2);
+  font: var(--ef-t-meta);
+}
+
+.stake {
+  color: var(--ef-badge-dot);
+}
+
+/* A settled round or game: the sentence large, with a bar in the colour of who won. */
+.status[data-settled] {
+  padding-left: var(--ef-sp-16);
+  animation: settle var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+.status[data-settled] .says {
+  font: var(--ef-t-h2);
+}
+
+.status[data-settled]::after {
+  content: '';
+  position: absolute;
+  top: var(--ef-sp-8);
+  bottom: var(--ef-sp-8);
+  left: var(--ef-sp-6);
+  width: 3px;
+  background: var(--ef-hud-ink-2);
+}
+
+.status:is([data-status='roundWon'], [data-status='gameWon'])::after {
+  background: var(--ef-accent);
+  box-shadow: 0 0 8px var(--ef-accent);
+}
+
+.status:is([data-status='roundLost'], [data-status='gameLost'])::after {
+  background: var(--ef-danger-vivid);
+  box-shadow: 0 0 8px var(--ef-danger-vivid);
+}
+
+.status:is([data-status='gameWon'], [data-status='gameLost']) .says {
+  font: var(--ef-fw-semibold) var(--ef-fs-display) / 1.25 var(--ef-font-sans);
+}
+
+.status[data-tone='warn'] {
+  color: var(--ef-badge-dot);
+}
+
+@keyframes settle {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: max(var(--ef-sp-8), 1.3vh);
+}
+
+.keys > span {
+  display: inline-flex;
+}
+
+/* The mock's plain yellow and white capsules: the smallest button, drawn at the height of the table's keys. */
+.keys button {
+  min-width: calc(var(--key-h) * 2.3);
+  height: var(--key-h);
+  padding: 0 calc(var(--key-h) * 0.55);
+  font-size: calc(var(--key-h) * 0.5);
+}
+
+/* Over the keys, so they stand at the screen's edge; after them in the tab order. */
+.leave {
+  order: -1;
+  display: inline-flex;
+  border-radius: calc(var(--ef-h-sm) / 2);
+}
+
+.leave button {
+  color: var(--ef-hud-ink-2);
+}
+
+/* A tall screen gets larger text, as the cards grow with it. */
+@media (min-height: 1000px) {
+  .status,
+  .hers,
+  .leave {
+    zoom: 1.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot[data-fresh] .flip,
+  .mark,
+  .status[data-settled],
+  .hp i {
+    animation: none;
+  }
+}
