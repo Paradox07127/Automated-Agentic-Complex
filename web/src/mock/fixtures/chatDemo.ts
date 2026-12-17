@@ -85,7 +85,7 @@ function protoEvents(o: Proto): TraceEvent[] {
       dur = Math.max(4, t0 + dur - o.ttft);
     }
     const lineT0 = fam === 'line' && o.ttft != null ? o.ttft : t0;
-    if (startKind) out.push({ kind: startKind, status: 'ok', t_wall: iso(lineT0), attrs: fam === 'motion' && o.motion ? { clip: o.motion.name, duration_ms: o.motion.ms } : {} });
+    if (startKind) out.push({ kind: startKind, status: 'ok', t_wall: iso(lineT0), attrs: fam === 'motion' && o.motion ? { clip: o.motion.name, duration_ms: o.motion.ms } : fam === 'model' ? { model: model.name, call: 'character_agent', kernel: 'claude' } : {} });
     const end = lineT0 + dur;
     const attrs: Record<string, unknown> =
       fam === 'input'

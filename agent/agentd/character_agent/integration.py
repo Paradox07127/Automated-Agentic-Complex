@@ -399,7 +399,7 @@ class CharacterAgentController:
             run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=s.egress)
         with self._lock: self._background_runtimes[job['run_id']] = (job['job_id'], runtime)
         span, started = new_span_id(), time.monotonic()
-        s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent"})
+        s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
         try:
             resume_id = job['previous_run_id']
             if not resume_id or not self.store.load_checkpoint(run_id=resume_id):
@@ -2015,7 +2015,7 @@ class CharacterAgentController:
             server.character, {"system_prompt": system, "history": history, "context": context},
             allowed=source in ("text", "voice") and trace.get("remember", True)) if self.memory_journal and main_session else None
         span, started = new_span_id(), time.monotonic()
-        server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent"})
+        server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
         # Only the user's own remembered turn gets the harness's own file and shell tools; no other turn reuses its session.
         self._turn.native_tools = native
         try:

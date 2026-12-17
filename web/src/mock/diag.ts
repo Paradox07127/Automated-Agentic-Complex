@@ -226,7 +226,7 @@ function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
   const out: Array<[string, number, Record<string, unknown>?, string?, number?]> = [['input.received', t0, { source: r.source, ...text }]];
   if (r.result === 'blocked') out.push(['gate.decided', at(1), { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked']);
   else {
-    out.push(['context.assembled', at(0.05), { items: [] }], ['model.started', at(0.12), { model: 'claude-sonnet-4-5', call: 'character_agent' }]);
+    out.push(['context.assembled', at(0.05), { items: [] }], ['model.started', at(0.12), { model: 'claude-sonnet-4-5', call: 'character_agent', kernel: 'claude' }]);
     if (r.result === 'failed') out.push(['model.finished', at(1), { model: 'claude-sonnet-4-5', input_tokens: 0, output_tokens: 0, stop_reason: 'timeout' }, 'failed', d - Math.round(d * 0.12)]);
     else if (r.result !== 'open') {
       out.push(

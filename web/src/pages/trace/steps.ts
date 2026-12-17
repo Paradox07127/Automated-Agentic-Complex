@@ -4,6 +4,7 @@ import { formatMs, isoToMs, secToMs } from '../../domain';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
 import type { TiMem } from '../chat/turnTrace';
+import { KERNEL_LABEL } from '../settings/fields';
 import { SRC_WORD, type TextEvent } from './data';
 import { isIn } from './lanes';
 
@@ -245,7 +246,8 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const cost = num(fin?.e.attrs.cost_usd);
     const n = (v: number) => v.toLocaleString(intlLocale());
     const kv: Step['kv'] = [];
-    if (name) kv.push([i18next.t('trace:steps.kv.model'), [{ t: name }]]);
+    const kernel = str(first('model.started')?.e.attrs.kernel);
+    if (name) kv.push([i18next.t('trace:steps.kv.model'), [{ t: name }, ...(kernel ? [d(` │ ${KERNEL_LABEL[kernel] ?? kernel}`)] : [])]]);
     if (tin != null) kv.push(['token', [{ t: i18next.t('trace:steps.model.tokens', { in: n(tin), out: n(tout ?? 0) }) }, ...(cache != null ? [d(` │ ${i18next.t('trace:steps.model.cache', { n: n(cache) })}`)] : [])]]);
     if (stop) kv.push([i18next.t('trace:steps.kv.stop'), [m(stop)]]);
     if (firstTok) kv.push([i18next.t('trace:steps.kv.firstToken'), [{ t: formatMs(firstTok.at) }]]);

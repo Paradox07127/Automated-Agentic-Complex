@@ -108,4 +108,13 @@ describe('经过 approval steps', () => {
     const [step] = stepOf('ok', [ask('d', 1000)]);
     expect(step!.dur).toBe(4000);
   });
+
+  it('names the kernel that ran the model next to the model', () => {
+    const model = (kernel?: string) => buildTurn({ row: row('ok'), events: [
+      { kind: 'model.started', status: 'ok', t_wall: at(1000), attrs: { model: 'gpt-5.5', call: 'character_agent', ...(kernel ? { kernel } : {}) } },
+      { kind: 'model.finished', status: 'ok', t_wall: at(2000), attrs: { model: 'gpt-5.5', input_tokens: 1, output_tokens: 1, stop_reason: 'end_turn' } },
+    ].map((e, i) => ({ ...t1(i + 1), ...e })) }).steps.find((s) => s.id === 'model')!.kv[0]!;
+    expect(model('claude')).toEqual(['模型', [{ t: 'gpt-5.5' }, { t: ' │ Claude Code', k: 'd' }]]);
+    expect(model()).toEqual(['模型', [{ t: 'gpt-5.5' }]]);
+  });
 });

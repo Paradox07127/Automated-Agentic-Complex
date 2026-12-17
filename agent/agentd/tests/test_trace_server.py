@@ -475,6 +475,7 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         self.assertEqual([e["kind"] for e in marks], chain)
         self.assertEqual(len({e["span_id"] for e in marks[1:]}), 1)
         self.assertEqual(marks[1]["attrs"]["call"], "character_agent")
+        self.assertEqual(marks[1]["attrs"]["kernel"], self.controller.runtime_snapshot()["backend"])
         self.assertEqual([e["t_mono_ms"] for e in events], sorted(e["t_mono_ms"] for e in events))
         self.assertEqual(self.server.trace_errors, 0)
         finished = marks[-1]["attrs"]
