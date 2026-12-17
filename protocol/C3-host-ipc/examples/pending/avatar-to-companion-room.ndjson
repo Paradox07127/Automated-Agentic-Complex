@@ -1,0 +1,7 @@
+{"v":1,"type":"hello","role":"avatar","pid":4242,"protocol":1,"character":"aster","capabilities":["heartbeat","ack","room_switch"],"build":{"git":"51d7141e","renderer":"metal"}}
+{"v":1,"type":"ack","req":1,"ok":true,"head":{"x":768.0,"y":452.5,"width":61.5,"height":66.0},"hand":{"x":702.0,"y":610.0,"width":214.5,"height":58.0}}
+{"v":1,"type":"room_seat","head":{"x":770.5,"y":451.0,"width":61.5,"height":66.0},"hand":{"x":703.5,"y":609.0,"width":214.5,"height":58.0}}
+{"v":1,"type":"ack","req":2,"ok":true}
+{"v":1,"type":"ack","req":3,"ok":false,"error":"busy"}
+{"v":1,"type":"ack","req":4,"ok":false,"error":"unknown_station"}
+{"v":1,"type":"ack","req":5,"ok":false,"error":"failed"}

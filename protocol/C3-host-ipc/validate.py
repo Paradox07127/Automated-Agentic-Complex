@@ -22,7 +22,7 @@ MAX_DETAIL = ERRORS["detail_max"]
 # A failure's detail is bounded by MAX_DETAIL characters, not MAX_STRING.
 DETAIL_PATHS = {"character_change_failed.detail", "hello.fallback.detail"}
 APPEARANCE_CHANGE_FAILED_REASONS = {"superseded", "switching", "unknown_appearance", "load_failed"}
-# unknown_station answers only a station.
+# unknown_station answers only a station or a room.
 ACK_ERRORS = {"invalid", "busy", "unsupported", "failed", "unknown_station"}
 PLACEMENT_REASONS = {"start", "drag", "behavior", "set_placement"}
 PLAYBACK_STATES = {"started", "buffering", "resumed", "ended", "interrupted", "failed", "degraded"}
@@ -117,6 +117,10 @@ MOD_ADJUSTED_REASONS = {"defaulted", "unsupported"}
 REACTION_TRIGGERS = ("pat", "pinch", "greet")
 # A room's station and camera ids, as a display stage id.
 STATION_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+# A room package's directory as host-common reads it: POSIX (/...), a drive (X:\ or X:/) or a \\ share.
+ROOM_DIR_RE = re.compile(r"/|[A-Za-z]:[\\/]|\\\\(?!\\)")
+ROOM_STAGES = ("band",)
+ROOM_RECT_FIELDS = ("head", "hand")
 
 
 def is_num(x):
@@ -378,7 +382,53 @@ def check_ack(m, _):
         errors.append(f"ack.error must be one of {sorted(ACK_ERRORS)} when ok is false")
     if m["ok"] and "error" in m:
         errors.append("ack.error must be absent when ok is true")
+    if any(k in m for k in ROOM_RECT_FIELDS):
+        if not m["ok"]:
+            errors.append("ack.head and ack.hand come only with ok true")
+        errors += check_room_rects(m)
     return errors
+
+
+def check_room_rects(m):
+    """A room's regions for the shell's cards overlay, in the host window's points from its top left: `head` her head and
+    `hand` the row her laid cards take, both or neither."""
+    t = m.get("type")
+    if not all(k in m for k in ROOM_RECT_FIELDS):
+        return [f"{t}.head and {t}.hand come together"]
+    errors = []
+    for k in ROOM_RECT_FIELDS:
+        r = m[k]
+        if not (isinstance(r, dict) and set(r) == {"x", "y", "width", "height"} and all(is_coord(r[f]) for f in r)
+                and r["width"] > 0 and r["height"] > 0):
+            errors.append(f"{t}.{k} must be {{x, y, width, height}} within the coordinate limit, width and height > 0")
+    return errors
+
+
+def check_room(m, _):
+    """room_switch: the Companion opens the room package at `open` (an absolute directory) at `station` on `stage` ("band",
+    a transparent band at the screen's bottom), or closes the open one (`close` true). The ack answers it once the whole-frame
+    fade around the switch is done: ok (an open's with `head` and `hand`), busy while another open or close runs, unsupported
+    from a host that does not list `room_switch` or cannot open a room now, failed when the package does not open,
+    unknown_station for a station the package lacks. An open while a room is open closes that one first."""
+    errors = check_req(m, required=True)
+    if ("open" in m) == ("close" in m):
+        return errors + ["room needs exactly one of open and close"]
+    if "close" in m:
+        if m["close"] is not True or "station" in m or "stage" in m:
+            errors.append("room.close must be true, without station or stage")
+        return errors
+    if not (isinstance(m["open"], str) and ROOM_DIR_RE.match(m["open"]) and "\0" not in m["open"]):
+        errors.append("room.open must be an absolute directory")
+    if not (isinstance(m.get("station"), str) and STATION_ID_RE.fullmatch(m["station"])):
+        errors.append(f"room.station must match {STATION_ID_RE.pattern}")
+    if m.get("stage") not in ROOM_STAGES:
+        errors.append(f"room.stage must be one of {ROOM_STAGES}")
+    return errors
+
+
+def check_room_seat(m, _):
+    """room_switch: an open room's `head` and `hand` again, as its open's ack has them, after the camera or the window moved them."""
+    return check_room_rects(m)
 
 
 def check_scale(m):
@@ -1338,7 +1388,8 @@ CAPABILITY_OF = {("c2a", "window_play"): "window_play", ("a2c", "attach"): "laye
                  ("c2a", "play_chain"): "play_chain", ("c2a", "set_mod_settings"): "mod_settings",
                  ("a2c", "mod_settings"): "mod_settings", ("a2c", "right_drag"): "right_drag", ("a2c", "moving"): "moving",
                  ("c2a", "control_action"): "action_transport", ("a2c", "action_progress"): "action_transport",
-                 ("c2a", "live_pose"): "live_pose", ("a2c", "unit_state"): "dispatch_unit", ("c2a", "station"): "stations"}
+                 ("c2a", "live_pose"): "live_pose", ("a2c", "unit_state"): "dispatch_unit", ("c2a", "station"): "stations",
+                 ("c2a", "room"): "room_switch", ("a2c", "room_seat"): "room_switch"}
 
 
 def check_capability(m, direction, caps):
@@ -1379,6 +1430,8 @@ def check_capability(m, direction, caps):
         needs.append("photo")
     if t == "set_render" and "stations" in m:
         needs.append("stations")
+    if t == "ack" and any(k in m for k in ROOM_RECT_FIELDS):
+        needs.append("room_switch")
     return [f"{t} needs {n!r} in this side's hello.capabilities" for n in needs if n not in caps]
 
 
@@ -1531,7 +1584,7 @@ CHECKS = {
             "pose_state": check_pose_state, "captured": check_captured, "camera_gesture": check_camera_gesture,
             "motion_overrides": check_motion_overrides, "mod_settings": check_mod_settings, "reaction": check_reaction,
             "right_drag": check_right_drag, "moving": check_moving, "action_progress": check_action_progress,
-            "unit_state": check_unit_state},
+            "unit_state": check_unit_state, "room_seat": check_room_seat},
     "c2a": {"hello": check_hello, "cursor": check_cursor, "fps_tier": check_fps_tier, "quit": check_quit,
             "stop_speech": check_stop_speech, "point_at": check_point_at,
             "set_visible": check_set_visible,
@@ -1546,7 +1599,7 @@ CHECKS = {
             "touch_settings": check_touch_settings, "stop_action": check_stop_action, "set_layers": check_set_layers,
             "set_pose": check_set_pose, "capture": check_capture, "set_motion_overrides": check_set_motion_overrides,
             "play_chain": check_play_chain, "set_mod_settings": check_set_mod_settings, "control_action": check_control_action,
-            "station": check_station},
+            "station": check_station, "room": check_room},
 }
 
 
