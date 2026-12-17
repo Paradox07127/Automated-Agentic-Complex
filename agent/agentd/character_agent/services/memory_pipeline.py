@@ -3,6 +3,7 @@
 Keep task meaning instead of repeated app-name captions. Source quotes and
 ownership are checked in code; inference never becomes user confirmation.
 """
+import datetime as dt
 import json
 import math
 import re
@@ -44,6 +45,26 @@ When a new memory means the same as a fact in existing, return that fact_id in i
 When brief activity has no lasting value, return no_new_knowledge=true, projects=[], memories=[].
 Otherwise title, summary and projects all need content, and each project gives at least one of goal, constraints, decisions, unresolved or next_steps, or the whole extraction is void; when there are only preferences or agreements, write the conversation they came up in as one matter in projects.'''
 
+
+DAY_DUE_S = 4 * 3600  # the previous local day is read from 04:00, once a late night's last batches have settled
+DAY_CHARS = 60000  # source text one daily pass reads, about 20k tokens
+
+DAY_INSTRUCTIONS = '''Read one whole day of the user's activity and conversation with the character, and write down what the character should remember about the user from now on. The reader is the character in later conversations: memories tell her who the user is, what they are working on, what they like and dislike, how they want things done, and what they agreed on with her.
+sources are that day's episodes (summaries of what the user did on screen, often with the user's own typed words) and conversation turns; existing are the memories she already has.
+Keep what a good assistant would note after a day beside the user, even when it was said or seen only once:
+- who the user is and what they work on: role, projects and their purpose, tools and languages they use, people they mention;
+- preferences, dislikes and taste, including design and wording judgments such as "the home screen must not be a pile of buttons";
+- how they want things done, decisions they stated with their reasons, plans with dates;
+- agreements with the character, and how they ask to be called.
+Keep a memory only when it would still help in an unrelated conversation a month from now. Do not keep: task progress, counts of items done, commits and test results (episodes hold those already); an instruction or judgment that applies to one task, such as "push this build without asking", unless it shows a general taste, which you then write in general terms; a window title, a one-off command or temporary path; credentials, other people's private matters, or guesses about personality, health or mood.
+Write each memory as one plain statement about the user, specific enough to use without the source, such as "prefers capsule-shaped buttons in the app's UI", not "worked on buttons".
+When a memory means the same as one in existing, return its fact_id in same_as; when the user changed their mind, write the new version and put the old fact_id in supersedes. Do not repeat existing memories otherwise.
+Set scope=shared for facts about the user; scope=character only for things between this character and the user, and cite her conversation for those. How the user asks to be called is kind=name with scope=shared, text only the bare title, quoting the user's own sentence.
+Trust goes in authority: asserted_by_user when the quote is the user's own words in a conversation turn, observed_context when it comes from an episode, inferred_hypothesis for a conclusion drawn across sources.
+Each memory cites evidence: a source_id from sources and a quote copied as one continuous span of that source's text, without translating or rewording; a memory whose quote does not match is dropped.
+Return JSON: {"memories":[{"scope":"shared|character","kind":"fact|preference|experience|agreement|name","text":"memory","confidence":0.0,
+"authority":"asserted_by_user|observed_context|inferred_hypothesis","evidence":[{"source_id":"source id","quote":"verbatim text"}]}],"no_new_knowledge":false}.
+When the day holds nothing worth remembering, return {"memories":[],"no_new_knowledge":true}.'''
 
 # 不是<称呼>的偏好: the card's user_title is any short word.
 HEDGE = re.compile(r'不是[^，。；、\s]{1,8}?的?(偏好|授权|决定|证据)|不(能|足以)?(代表|证明)|仅为推断|未经(验证|证实)|证据(不足|有限)|not (?:evidence|a preference|a decision|verified|confirmed)', re.I)
@@ -275,9 +296,11 @@ class MemoryPipeline:
             if self.running or now-self.last < 120: return
             self.running, self.last = True, now
         def work():
-            try: self.run_once()
-            except ValueError:
-                pass  # The semantic journal records the failed run; retry on the next due beat.
+            try:
+                for step in (self.run_once, self.run_day):
+                    try: step()
+                    except ValueError:
+                        pass  # The semantic journal records the failed run; retry on the next due beat.
             finally:
                 with self.lock: self.running = False
         threading.Thread(target=work, name='role-memory', daemon=True).start()
@@ -331,6 +354,83 @@ class MemoryPipeline:
             run['journal'].finish('failed')
             raise
 
+    def run_day(self):
+        """Once a day: what to remember about the user, read from the whole previous local day with every memory she
+        has; one clear mention is enough, and what it keeps is active at once."""
+        if not self.extract_lock.acquire(blocking=False): return None
+        try:
+            return self._run_day()
+        finally: self.extract_lock.release()
+
+    def day_sources(self, day):
+        """The sanitized episodes and text/voice turns with the current character that start on the local date day,
+        oldest first, up to DAY_CHARS."""
+        s, c = self.server, self.controller
+        result = []
+        for row in s.episodes.day(day) if s.episodes else []:
+            if not c._permitted('episodes', row): continue
+            threads = [{k:t[k] for k in ('subject','goal','constraints','decisions','outcome','unresolved','next_steps') if t.get(k)} for t in row['threads']]
+            result.append({'source_id':f'episode:{row["id"]}', 'id':row['id'], 'kind':'episode', 'at':row['start'], 'user':'',
+                           'content':{'title':row['title'], 'summary':row['description'], 'threads':threads}})
+        if s.history:
+            from personal.history import SELECT, COLUMNS
+            lo = dt.datetime.combine(day, dt.time()).timestamp()
+            hi = dt.datetime.combine(day + dt.timedelta(days=1), dt.time()).timestamp()
+            with s.history.lock:
+                rows = s.history.db.execute(SELECT + " WHERE started_at>=? AND started_at<? AND character_id=? AND source IN ('text','voice')"
+                                            " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, s.character)).fetchall()
+            for raw in rows:
+                row = dict(zip(COLUMNS, raw))
+                if not row['user_text'] or DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.match(row['user_text']): continue
+                result.append({'source_id':'history:'+str(row['turn_id'] or row['id']), 'kind':'conversation', 'at':row['started_at'],
+                               'user':row['user_text'], 'assistant':row['reply']})
+        knowledge, selected, size = c.knowledge(), [], 0
+        for item in sorted(result, key=lambda item: item['at']):
+            item = knowledge.sanitize({**item, 'character_id':s.character}, part='memory_source')
+            size += len(json.dumps(item, ensure_ascii=False))
+            if size > DAY_CHARS: break
+            selected.append({**item, 'version':source_version(item)})
+        return selected
+
+    def _run_day(self):
+        s, c, memory = self.server, self.controller, self.server.memory
+        if self.stopped.is_set() or memory.paused() or s.resetting or s.closing: return None
+        day = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
+        mark_id = 'day:' + day.isoformat()
+        with memory.lock:
+            if memory.db.execute('SELECT 1 FROM agent_memory_processed WHERE source_id=?', (mark_id,)).fetchone(): return None
+        sources = self.day_sources(day)
+        if not sources or not s.characters.available(s.character): return None
+        mark = (mark_id, digest([(r['source_id'], r['version']) for r in sources]))
+        epoch, history = memory.content_epoch, s.history_generation
+        valid = lambda: memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set()
+        findings = None
+        def validate_output(value):
+            nonlocal findings
+            try: findings = self.validate_day(value, sources)
+            except ValueError as exc: findings = exc
+        existing = [{'fact_id':f['fact_id'], 'kind':f['kind'], 'text':f['text']} for f in (memory.visible(s.character) + memory.candidates())[-300:]]
+        shown = [{k:v for k,v in source.items() if k not in ('version','id')} for source in sources]
+        run = c.semantic.run('memory_extract', DAY_INSTRUCTIONS, {'day':day.isoformat(), 'sources':shown, 'existing':existing},
+                             valid=valid, validate_output=validate_output, character_id=s.character)
+        try:
+            if isinstance(findings, ValueError): raise findings
+            if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(day)]) != mark[1]:
+                raise ValueError('memory_sources_changed')
+            return self.commit(run, sources, findings, valid, day=mark)
+        except ValueError as exc:
+            run['journal'].record('validation', {'outcome':'rejected','code':str(exc)})
+            run['journal'].outcome('rejected')
+            # A day the model answered wrongly is not asked again: the next beat would repeat the same day.
+            if str(exc) not in ('memory_sources_changed', 'memory_sources_already_processed'):
+                with memory.lock:
+                    memory.db.execute('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', (mark_id, 'quarantined:'+mark[1]))
+                    memory.db.commit()
+            return {'run_id':run['run_id'],'state':'rejected','reason':str(exc)}
+        except Exception:
+            run['journal'].finish('failed')
+            raise
+
     def _quarantine(self, sources, reason):
         if not sources or reason in ('memory_sources_changed', 'memory_sources_already_processed'): return
         memory = self.server.memory
@@ -367,6 +467,21 @@ class MemoryPipeline:
                 raise ValueError('invalid_project_shape')
             if not any(p.get(k) for k in ('goal','constraints','decisions','unresolved','next_steps')):
                 raise ValueError('insufficient_memory_information')
+        accepted, rejected = self._memories(proposed, by_id)
+        return {'projects':projects,'accepted':accepted,'rejected':rejected,'noop':False}
+
+    def validate_day(self, value, sources):
+        """A daily pass's findings: its memories checked as validate() checks them, every accepted one active."""
+        proposed = value.get('memories')
+        if type(value.get('no_new_knowledge')) is not bool or not isinstance(proposed, list) or len(proposed) > 24:
+            raise ValueError('invalid_memory_shape')
+        if value['no_new_knowledge'] and proposed: raise ValueError('conflicting_memory_noop')
+        accepted, rejected = self._memories(proposed, {s['source_id']:s for s in sources})
+        return {'projects':[], 'accepted':[{**item, 'state':'active'} for item in accepted], 'rejected':rejected,
+                'noop':value['no_new_knowledge']}
+
+    def _memories(self, proposed, by_id):
+        """(accepted, rejected) of the proposed memories: each needs verbatim evidence from by_id's sources."""
         accepted, rejected = [], []
         for item in proposed:
             reason, supports = None, []
@@ -401,7 +516,7 @@ class MemoryPipeline:
             # interpretation of its result or a user preference inferred from it.
             named = item['kind'] == 'name'  # the user's own request, checked above
             user_assertion = named or any(asserted_user_quote(src,item['text'],quote) for src,quote in supports)
-            observed = any(src.get('kind') == 'authorized_observation' for src,quote in supports)
+            observed = any(src.get('kind') in ('authorized_observation', 'episode') for src,quote in supports)
             source = 'confirmed_by_user' if named else 'asserted_by_user' if user_assertion else 'observed_context' if observed else 'inferred_hypothesis'
             state = 'active' if user_assertion else 'candidate'
             confidence = item.get('confidence')
@@ -414,22 +529,24 @@ class MemoryPipeline:
             for item in names:
                 if item['text'].strip() != newest['text'].strip():
                     accepted.remove(item); rejected.append({'proposal':item,'reason':'superseded_name'})
-        return {'projects':projects,'accepted':accepted,'rejected':rejected,'noop':False}
+        return accepted, rejected
 
-    def commit(self, run, sources, findings, valid):
+    def commit(self, run, sources, findings, valid, day=None):
+        """day: a daily pass's ('day:<date>', version) mark; it writes no episode and marks only the day processed."""
         s, memory = self.server, self.server.memory
         with memory.lock:
             db = memory.db
             db.execute('BEGIN IMMEDIATE')
             try:
                 if not valid(): raise ValueError('memory_sources_changed')
-                if any(db.execute('SELECT version FROM agent_memory_processed WHERE source_id=?',(r['source_id'],)).fetchone() == (r['version'],) for r in sources):
+                marks = [day] if day else [(r['source_id'], r['version']) for r in sources]
+                if any(db.execute('SELECT version FROM agent_memory_processed WHERE source_id=?',(ident,)).fetchone() == (version,) for ident, version in marks):
                     raise ValueError('memory_sources_already_processed')
                 episode = None
                 requirements = sorted({r for item in sources for r in item.get('requires',[])})
                 # With no project the summary carries no thread, so a revoked permission could never find it: an observed
                 # batch then keeps only its facts.
-                if not findings['noop'] and (findings['projects'] or findings['accepted'] and not requirements):
+                if day is None and not findings['noop'] and (findings['projects'] or findings['accepted'] and not requirements):
                     projects = findings['projects']
                     scopes = sorted({item['scope_id'] for item in sources if item.get('scope_id')})
                     apps = list({item['content']['app'] for item in sources if item['kind']=='authorized_observation' and item['content'].get('app')})
@@ -474,8 +591,10 @@ class MemoryPipeline:
                             old = renamed = replaced[:2]
                     if old and memory._locked(old[0]):
                         findings['rejected'].append({'proposal':item,'reason':'memory_locked'}); continue
-                    evidence = ([f'episode:{episode}@{time.strftime("%Y-%m-%d",time.localtime(self.clock()))}'] if episode else []) + ['agent_run:'+run['run_id']]
                     supported = {ref['source_id'] for ref in item['evidence']}
+                    # A daily memory cites the episodes it quotes, so forgetting one of them forgets it too.
+                    cited = [f'episode:{src["id"]}@{day[0][4:]}' for src in sources if day and src['kind'] == 'episode' and src['source_id'] in supported]
+                    evidence = cited + ([f'episode:{episode}@{time.strftime("%Y-%m-%d",time.localtime(self.clock()))}'] if episode else []) + ['agent_run:'+run['run_id']]
                     sightings = [src for src in sources if src['source_id'] in supported]
                     if renamed:
                         ident, version = renamed[0], renamed[1]+1
@@ -493,14 +612,15 @@ class MemoryPipeline:
                         if trust in TRUSTED: evidence = [ref for ref in evidence if not ref.startswith('episode:')]
                         db.execute("UPDATE facts SET evidence=?,reinforcement=reinforcement+1,reinforced_at=? WHERE fact_id=? AND state IN ('active','candidate')",
                                    (json.dumps(list(dict.fromkeys(json.loads(prior)+evidence))), self.clock(), ident))
+                        if item['state'] == 'active':
+                            db.execute("UPDATE facts SET state='active' WHERE fact_id=? AND state='candidate'", (ident,))
                     else:
                         ident, version = str(uuid.uuid4()), 1
                         memory._insert(ident,version,item['kind'],text,item['source'],json.dumps(evidence),None,state=item['state'],owner=owner,by='pipeline')
                         memory._sight(ident, sightings, item['confidence'])
                     source, state = db.execute("SELECT source,state FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()
                     commits.append({'fact_id':ident,'version':version,'text':text,'source':source,'state':state,'evidence':item['evidence']})
-                for item in sources:
-                    db.execute('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)',(item['source_id'],item['version']))
+                db.executemany('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)', marks)
                 history_ids = [item['_history_id'] for item in sources if '_history_id' in item]
                 if history_ids:
                     db.execute("INSERT OR REPLACE INTO memory_settings VALUES('agent_memory_history_cursor',?)", (str(max(history_ids)),))

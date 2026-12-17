@@ -1,4 +1,5 @@
 """Candidate decisions, independent sightings and actual prompt-use receipts."""
+import datetime
 import json
 from pathlib import Path
 import sys
@@ -12,6 +13,8 @@ from api.memory import MemoryMixin
 from character_agent.services.knowledge import KnowledgeService
 from character_agent.services.memory_pipeline import MemoryPipeline
 from infra.store import open_store
+from personal.episodes import Episodes
+from personal.history import History
 from personal.memory import Memory
 from route_registry import REGISTRY
 import test_character_agent_runtime as runtime_fixture
@@ -144,6 +147,82 @@ class PromptUseTests(unittest.TestCase):
             else: self.assertIsNotNone(answer.error)
             self.assertEqual(self.db.execute('SELECT fact_id,version,line_id,mode FROM fact_uses WHERE line_id=?', (run,)).fetchall(),
                              [(ident, 2, run, 'injected')])
+
+
+class DailyPassTests(unittest.TestCase):
+    """The once-a-day pass reads the previous day's episodes and conversation and keeps a single clear mention."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = open_store(Path(self.tmp.name) / 'memory.sqlite')
+        self.addCleanup(self.db.close)
+        self.now = datetime.datetime(2026, 12, 17, 3, 0).timestamp()
+        self.memory = Memory(self.db, clock=lambda: self.now)
+        self.server = SimpleNamespace(memory=self.memory, feed=Mock(), character='c1', resetting=False, closing=False, history_generation=0,
+                                      episodes=Episodes(self.db, self.memory.lock),
+                                      history=History(self.db, self.memory.lock, character_id='c1'),
+                                      characters=SimpleNamespace(ids=lambda: ['c1'], available=lambda cid: True))
+        self.calls, self.reply = [], None
+        def run(purpose, instructions, evidence, *, valid, validate_output, character_id):
+            self.calls.append(evidence)
+            validate_output(self.reply)
+            return {'run_id': f'day-run-{len(self.calls)}', 'value': self.reply,
+                    'journal': SimpleNamespace(commit_extraction=lambda *_: 'committed', record=Mock(), outcome=Mock(), finish=Mock())}
+        controller = SimpleNamespace(server=self.server, semantic=SimpleNamespace(run=run), _permitted=lambda source, row=None: True,
+                                     knowledge=lambda **_: SimpleNamespace(sanitize=lambda item, part: item))
+        self.pipeline = MemoryPipeline(controller, clock=lambda: self.now)
+
+    def episode(self, at, title, description):
+        values = (at, at + 600, title, description, '[]', '[]', '[]', '[]', at, '[]', 0, 'unknown', '[]', '[]', 3, None, 0, 'c1')
+        return self.db.execute('INSERT INTO episodes(start,end,title,description,threads,open_questions,apps,hosts,created_at,titles,typed,'
+                               'presence,user_actions,agent_actions,version,run_id,edited,owner) VALUES(' + ','.join('?' * 18) + ')', values).lastrowid
+
+    def test_previous_day_is_read_whole_and_a_single_mention_is_active_at_once(self):
+        day = datetime.datetime(2026, 12, 16, 10, 0).timestamp()
+        known = self.memory.add('用户叫小林', 'asserted_by_user', manual=True)
+        first = self.episode(day, '主页设计反馈', '用户说主页不能把一堆按钮丢在桌面上，功能环不做。')
+        second = self.episode(day + 3600, '表情映射', '统计本机舞蹈用到的表情。')
+        self.episode(datetime.datetime(2026, 12, 17, 1, 0).timestamp(), '次日', '不属于前一天。')
+        self.server.history.record(turn_id='t1', source='text', character_id='c1', persona_revision=1,
+                                   user_text='我平时用 Blender 做渲染检查', reply='好的', state='completed', started_at=day + 7200)
+        self.db.commit()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'preference', 'text': '不喜欢主页上堆按钮', 'confidence': .9,
+             'evidence': [{'source_id': f'episode:{first}', 'quote': '主页不能把一堆按钮丢在桌面上'}]},
+            {'scope': 'shared', 'kind': 'fact', 'text': '平时用 Blender 做渲染检查', 'confidence': .9,
+             'evidence': [{'source_id': 'history:t1', 'quote': '平时用 Blender 做渲染检查'}]}]}
+
+        # Before 04:00 the previous day is not due yet, and the day before it has nothing.
+        self.assertIsNone(self.pipeline.run_day())
+        self.assertFalse(self.calls)
+
+        self.now = datetime.datetime(2026, 12, 17, 5, 0).timestamp()
+        self.pipeline.run_day()
+        [evidence] = self.calls
+        self.assertEqual({s['source_id'] for s in evidence['sources']}, {f'episode:{first}', f'episode:{second}', 'history:t1'})
+        self.assertIn(known, [f['fact_id'] for f in evidence['existing']])
+        stored = {f['text']: f for f in self.memory.active()}
+        self.assertEqual(stored['不喜欢主页上堆按钮']['source'], 'observed_context')
+        self.assertEqual(stored['平时用 Blender 做渲染检查']['source'], 'asserted_by_user')
+        self.assertFalse(self.memory.candidates())
+
+        self.pipeline.run_day()
+        self.assertEqual(len(self.calls), 1, 'a day is read once')
+
+        # Forgetting the episode takes what was learned from it.
+        self.memory.delete_derived([first])
+        self.assertNotIn('不喜欢主页上堆按钮', [f['text'] for f in self.memory.active()])
+
+    def test_a_candidate_the_day_confirms_becomes_active(self):
+        candidate = self.memory.add('深夜还在写代码', 'observed_context', kind='fact', state='candidate')
+        first = self.episode(datetime.datetime(2026, 12, 16, 23, 30).timestamp(), '深夜开发', '23 点后仍在提交代码。')
+        self.db.commit()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'fact', 'text': '深夜还在写代码', 'confidence': .9, 'same_as': candidate,
+             'evidence': [{'source_id': f'episode:{first}', 'quote': '23 点后仍在提交代码'}]}]}
+        self.now = datetime.datetime(2026, 12, 17, 5, 0).timestamp()
+        self.pipeline.run_day()
+        self.assertEqual([f['fact_id'] for f in self.memory.active()], [candidate])
 
 
 if __name__ == '__main__': unittest.main()

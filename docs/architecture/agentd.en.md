@@ -304,7 +304,8 @@ These are per-module throttles, not one token or cost cap.
 ### Memory and generation log
 
 - The main conversation uses `memory_propose`; the product verifies explicit requests, verbatim evidence, and the current version. Automatic extraction, live interpretation, image understanding, and proactive judgements all run on the selected AI Engine through `SemanticService`, with no fallback to a separate model API.
-- A whole user utterance, or the text of an explicit memory request, can become a user assertion; other automatically extracted facts are candidates that take effect only after confirmation.
+- A whole user utterance, or the text of an explicit memory request, can become a user assertion; other facts extracted batch by batch are candidates that take effect after confirmation or after being seen again on three different dates.
+- After 04:00 each day, `MemoryPipeline.run_day` gives the model every episode of the previous calendar day and the day's text and voice turns with the current character, together with the existing memories, and extracts what is worth remembering about the user in one pass: a single mention or sighting is enough, and what it keeps takes effect at once. Each memory cites the episodes it rests on and is deleted when one of them is forgotten. A day is read once, and only the latest day is caught up.
 - `MemoryTurn.commit_extraction` commits items, facts, source cursors, and log receipts in the same transaction while the caller holds the memory lock; if the record was cleared or invalidated, everything rolls back.
 - The generation log records the full request, visible output, capabilities, tool arguments and results, candidates, and commit or rejection reasons; hidden chains of thought are not stored. Details are kept 48 hours and metadata 30 days; forgetting, revocation, or reset clears them earlier.
 
