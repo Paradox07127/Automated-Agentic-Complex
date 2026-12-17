@@ -155,6 +155,11 @@ class LiveSessionTest(unittest.TestCase):
     def test_only_questions_about_visible_content_take_a_view_and_drawing_keeps_its_commands(self):
         for question in ("请帮我看看 27 加 35 是多少", "请翻译这句话「请点击屏幕上的按钮」", "这个词怎么翻译：hello",
                          "请不要读屏幕，告诉我怎么打开窗口", "当前时间如何用英文表达", "什么是桌面协作",
+                         "不要获取我的屏幕，解释一下窗口的含义", "不要读取当前页面，帮我解释图表怎么设计",
+                         "不读取任何屏幕内容，现在屏幕共享快捷键是什么", "帮我写一段带按钮的 HTML 代码",
+                         "窗口是什么意思", "Write a short email about clicking a button.",
+                         "Do not take a screenshot. How do I resize a window?", "Don't look at anything on my screen.",
+                         "スクリーンショットを撮らずに、このボタンについて教えて", "テキストだけでウィンドウの意味を教えて",
                          "What is a window?", "Write a poem about my cat", "Translate this word: test",
                          "Don't read my screen. What is a chart?", "この言葉を翻訳してください「画面」"):
             self.assertEqual(self.ask(question, "auto")[0], 200, question)
@@ -163,6 +168,9 @@ class LiveSessionTest(unittest.TestCase):
         for index, (question, mode) in enumerate((
                 ("用一句话告诉我当前画面是什么", "describe"), ("圈出这个页面的总计，再概括", "ask"),
                 ("Describe the visible chart", "describe"), ("この画面を要約して", "describe"),
+                ("识别屏幕上的文字", "ask"), ("请识别图片上的文字", "ask"),
+                ("不要点击屏幕上的按钮，只描述当前画面", "describe"),
+                ("Do not click anything on screen, describe the button", "describe"),
                 ("What is this?", "ask"), ("怎么加粗？", "guide"), ("这个页面怎么导出", "guide")), 1):
             self.assertEqual(self.ask(question, "auto")[0], 200)
             self.assertIn("capture_id", self.live.state(), question)
