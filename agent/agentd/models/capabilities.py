@@ -69,4 +69,4 @@ def collect(server, list_devices=False):
     speed = server.voice_speed
     voice_slow = None if speed is None else speed.slow(list_now=list_devices)
     at = wall()
-    return {"items": items, "plugins": plugins.resolved.copy(), "voice_slow": voice_slow, "at": at}
+    return {"items": items, "plugins": plugins.switches.copy(), "voice_slow": voice_slow, "at": at}

@@ -1,7 +1,10 @@
 """Shared stdio JSON-RPC 2.0 framing loop for MCP servers."""
 import json
+import logging
 
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, LATEST_HANDSHAKE_VERSION
+
+LOG = logging.getLogger(__name__)
 
 
 class RpcError(Exception):
@@ -32,11 +35,18 @@ def serve_stdio(source, output, handle, max_request):
             params = message.get("params") or {}
             if request_id is None:
                 continue  # notifications get no reply
-            result = handle(method, params)
-        except RpcError as exc:
-            error = {"code": exc.code, "message": exc.message}
-        except (ValueError, TypeError, AttributeError):
+            if not isinstance(params, dict):
+                raise ValueError("params is not an object")
+        except ValueError:
             error = {"code": -32600, "message": "Invalid request"}
+        else:
+            try:
+                result = handle(method, params)
+            except RpcError as exc:
+                error = {"code": exc.code, "message": exc.message}
+            except Exception:
+                LOG.exception("mcp request %s failed", method)
+                error = {"code": -32603, "message": "Internal error"}
         response = {"jsonrpc": "2.0", "id": request_id, **({"error": error} if error else {"result": result})}
         output.write(json.dumps(response, ensure_ascii=False) + "\n")
         output.flush()

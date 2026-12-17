@@ -12,6 +12,8 @@ AGENTD = Path(__file__).resolve().parents[1]
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
        "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture", "scene_studio",
        "card_game", "screen_live")
+PREREQUISITES = {"daily_brief": ("screen_awareness",), "personal_agent": ("harness_bridge",),
+                 "computer_use": ("harness_bridge",), "external_access": ("harness_bridge",)}
 WORKERS = {"continuous-observation", "worklog", "personal-memory-maintenance", "personal-job-0",
            "personal-job-1", "personal-job-leases", "runtime-discovery-refresh"}
 
@@ -135,13 +137,21 @@ class PluginStartupTest(unittest.TestCase):
                   "observations": "screen_awareness", "observation_briefs": "daily_brief", "worklog": "daily_brief",
                   "memory_pipeline": "light_ai"}
         with ThreadPoolExecutor(len(IDS)) as pool:
-            states = {plugin: pool.submit(self.snapshot, "--plugin-on", plugin,
+            states = {plugin: pool.submit(self.snapshot, *(arg for on in (plugin, *PREREQUISITES.get(plugin, ()))
+                                                           for arg in ("--plugin-on", on)),
                                           *([] if plugin == "light_ai" else ["--plugin-off", "light_ai"])) for plugin in IDS}
         for plugin in IDS:
             with self.subTest(plugin=plugin):
                 state = states[plugin].result()
-                self.assertEqual(state["services"], {name: owner == plugin for name, owner in owners.items()})
+                running = (plugin, *PREREQUISITES.get(plugin, ()))
+                self.assertEqual(state["services"], {name: owner in running for name, owner in owners.items()})
                 self.assertEqual(state["degraded"], [])
+
+    def test_a_plug_in_without_its_prerequisite_starts_no_work(self):
+        state = self.snapshot("--plugin-on", "daily_brief", "--plugin-off", "screen_awareness", "--plugin-off", "light_ai")
+        self.assertTrue(state["caps"]["plugins"]["daily_brief"])
+        self.assertEqual((state["services"]["observation_briefs"], state["services"]["worklog"]), (False, False))
+        self.assertNotIn("worklog", state["workers"])
 
     def test_reset_clears_data_from_disabled_plugins(self):
         state = self.snapshot("--plugin-off", "light_ai", TEST_PLUGIN_RESET="1")
@@ -161,7 +171,7 @@ class PluginStartupTest(unittest.TestCase):
         self.assertFalse(state["services"]["observations"])
 
     def test_brief_with_no_sources_is_empty(self):
-        state = self.snapshot("--plugin-on", "daily_brief", TEST_PLUGIN_BRIEF="1")
+        state = self.snapshot("--plugin-on", "daily_brief", "--plugin-on", "screen_awareness", TEST_PLUGIN_BRIEF="1")
         self.assertEqual(state["brief"], "empty")
 
     def test_motion_services_follow_their_plugins(self):

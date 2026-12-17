@@ -172,6 +172,7 @@ class TurnsMixin:
                 try:
                     trace["conversation_id"] = self.history.conversations.active if self.history is not None else None
                 except sqlite3.Error:
+                    LOG.exception("active_conversation_read_failed")
                     trace["conversation_id"] = None  # a store error must not refuse the input
                 self._live_lines.add(cancel)
                 self.feed.publish("turn_accepted", {"line_id": line_id, "conversation_id": trace["conversation_id"],
@@ -272,6 +273,7 @@ class TurnsMixin:
                 try:
                     trace["conversation_id"] = self.history.conversations.active if self.history is not None else None
                 except sqlite3.Error:
+                    LOG.exception("active_conversation_read_failed")
                     trace["conversation_id"] = None  # a store error must not refuse the line
             if resume_run_id is not None:
                 trace["resume_run_id"] = resume_run_id
@@ -876,6 +878,7 @@ class TurnsMixin:
                     try:
                         trace["conversation_id"] = self.history.conversations.active if self.history is not None else None
                     except sqlite3.Error:
+                        LOG.exception("active_conversation_read_failed")
                         trace["conversation_id"] = None  # a store error must not end the line
                 run_id = trace.get("run_id")
                 self.feed.publish("line", {"line_id": trace["turn_id"], "text_delta": text, "intents": intents,

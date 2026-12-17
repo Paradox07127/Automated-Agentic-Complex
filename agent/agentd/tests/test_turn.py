@@ -3,6 +3,7 @@ import base64
 import http.client
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import threading
 import time
@@ -960,6 +961,21 @@ class TurnTest(test_server.FeedServerCase):
                    if i["event"] == "line" and i["data"]["line_id"] == body["line_id"] and i["data"]["final"]]
         self.assertFalse(final["cancelled"])
         self.assertEqual(rows[-1]["state"], "completed")
+
+    def test_a_store_error_reading_the_conversation_is_logged_and_the_line_goes_on(self):
+        class Conversations:
+            @property
+            def active(self):
+                raise sqlite3.OperationalError("disk I/O error")
+        rows = []
+        self.server.history = SimpleNamespace(record=lambda **row: rows.append(row), conversations=Conversations())
+        with self.assertLogs("daemon.turns", "ERROR") as logs:
+            self.assertEqual(self.server.say("你好")[0], 202)
+            self.assertTrue(wait_for(lambda: not self.server._live_lines))
+            self.server.start_line("p1", "（主动搭话）")
+            self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(sum("disk I/O error" in line for line in logs.output), 2)
+        self.assertEqual([(row["conversation_id"], row["state"]) for row in rows], [(None, "completed")] * 2)
 
 
 class ClauseEmotionTest(test_server.FeedServerCase):

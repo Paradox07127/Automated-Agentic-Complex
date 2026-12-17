@@ -1,6 +1,7 @@
 """agentd's shared SQLite file (0600, WAL): one table per feature; the caller names the file."""
 from contextlib import closing
 import json
+import logging
 import os
 from pathlib import Path
 import sqlite3
@@ -9,6 +10,8 @@ import time
 import traceback
 
 from fsutil import atomic_write_text
+
+LOG = logging.getLogger(__name__)
 
 # The DDL of the character_agent tables; each owner module reads it here.
 DELIVERY_SCHEMA = (
@@ -469,10 +472,11 @@ def rewrite_jsonl(path, keep):
     path = Path(path)
     kept = []
     with path.open(encoding="utf-8") as source:
-        for line in source:
+        for number, line in enumerate(source, 1):
             try:
                 record = json.loads(line)
             except ValueError:
+                LOG.warning("dropping unreadable line %s:%d", path, number)
                 continue
             if keep(record):
                 kept.append(line if line.endswith("\n") else line + "\n")

@@ -1,4 +1,5 @@
 """GET /plugins/state: each plug-in's switch and whether it can be used now, from agentd's existing state alone."""
+from contextlib import contextmanager
 from pathlib import Path
 import socket
 import sys
@@ -33,8 +34,12 @@ def server(**overrides):
     return NS(**fields)
 
 
+@contextmanager
 def running(*ids):
-    return patch.dict(plugins.resolved, {key: key in ids for key in plugins.resolved})
+    """Switches ids on and the rest off, then resolves them as agentd's startup does."""
+    with patch.dict(plugins.switches), patch.dict(plugins.resolved):
+        plugins.resolve(ids, set(plugins.DEFAULTS) - set(ids))
+        yield
 
 
 class PluginStateTest(unittest.TestCase):

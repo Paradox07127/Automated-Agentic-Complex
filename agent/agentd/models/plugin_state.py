@@ -68,7 +68,7 @@ def service(server, name):
 
 
 def plugin(server, entry):
-    running = plugins.on(entry["id"])
+    running = plugins.switched(entry["id"])
     unmet = [item for item in entry["requires"] if not any(plugins.on(part) for part in item.split("|"))]
     if entry["id"] == "screen_live":
         kernel = _live_account(server) if running else None
