@@ -231,5 +231,20 @@ class Threads(unittest.TestCase):
             self.assertEqual(sorted(e.state for e in record.steps("task")), ["dispatching"] + ["refused"] * 7)
 
 
+class Occurrence(unittest.TestCase):
+    def test_only_a_verified_press_may_come_again_as_the_next_occurrence(self):
+        for kind, again in (("press", 2), ("click", 2), ("insert_text", 1), ("key", 1), ("set_value", 1), ("drag", 1)):
+            with self.subTest(kind=kind):
+                record = ExecutionRecord()
+                step = Step(kind, (88, 123), "下一步", payload="文字")
+                self.assertEqual(record.occurrence("t", step), 1)
+                key = record.plan("t", step)
+                record.begin(key)
+                self.assertEqual(record.occurrence("t", step), 1)  # still out: the same step, so begin refuses it
+                record.verify(key, {})
+                self.assertEqual(record.occurrence("t", step), again)
+                self.assertEqual(record.occurrence("other", step), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

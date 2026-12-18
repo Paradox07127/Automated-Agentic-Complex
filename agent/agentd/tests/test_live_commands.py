@@ -12,8 +12,10 @@ from character.guide import Guide
 from infra import plugins
 from live import provider
 from live.commands import Command, Lines
-from live.desktop import Refused, insertion_verified, literal, resolve
+from live.desktop import Desktop, Refused, insertion_verified, literal, resolve
+from live.journal import Journal
 from live.session import LiveSessions
+from live.turn import message
 from test_live_session import ScriptedSession, arm
 from tool_gateway.gateway import ToolGateway
 
@@ -1172,3 +1174,163 @@ class DesktopStream(unittest.TestCase):
         self.done()
         self.assertFalse(self.dispatches)
         self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
+
+
+class SessionRecord(unittest.TestCase):
+    """The session's record of desktop writes across the replies of one request and across requests."""
+
+    def setUp(self):
+        self.s = DesktopStream()
+        self.addCleanup(self.s.doCleanups)
+        self.s.setUp()
+
+    def again(self, text):
+        # A regenerated reply inside the same request: a new turn, no new user request.
+        self.s.events.clear()
+        with self.s.live._lock:
+            self.s.live._route(self.s.live._live, text, "act", False, Journal(None))
+
+    def states(self):
+        live = self.s.live._live
+        return [e.state for e in live.record.steps(live.task)]
+
+    def test_an_unknown_write_is_not_sent_again_by_a_second_reply(self):
+        s = self.s
+        for failure in ({"error": {"code": "bridge_timeout"}}, {"action_id": None}):
+            with self.subTest(failure=failure):
+                s.dispatches.clear()
+                s.events.clear()
+                s.after = lambda _: dict(failure)
+                s.request("点击审核")
+                s.emit("click", "审核")
+                s.done()
+                s.after = lambda _: {"verified": True}
+                self.again("点击审核")
+                s.emit("click", "审核")
+                reply = s.done()
+                self.assertEqual(s.dispatches, ["3"])
+                self.assertIn(message("unknown_result", "zh-Hans"), reply)
+                self.assertEqual(self.states(), ["unknown", "refused"])
+
+    def test_a_write_the_native_side_accepted_is_not_sent_again_and_holds_no_other_write(self):
+        s = self.s
+        s.request("先点击审核，再点击保存草稿")
+        s.emit("click", "审核")
+        s.done()
+        self.assertEqual(self.states(), ["accepted"])
+        self.again("点击审核")
+        s.emit("click", "审核")
+        self.assertNotIn(message("unknown_result", "zh-Hans"), s.done())
+        self.again("点击保存草稿")
+        s.emit("click", "保存草稿")
+        s.done()
+        self.assertEqual(s.dispatches, ["3", "1"])
+
+    def test_a_later_write_of_the_request_waits_for_the_unknown_one_but_a_look_does_not(self):
+        s = self.s
+        s.after = lambda _: {"error": {"code": "bridge_timeout"}}
+        s.request("先点击保存草稿，再点击审核")
+        s.emit("click", "保存草稿")
+        s.done()
+        s.after = lambda _: {"verified": True}
+        self.again("点击审核")
+        s.emit("point", 100, 70, 40, 80)
+        s.emit("click", "审核")
+        reply = s.done()
+        self.assertEqual(s.dispatches, ["1"])
+        self.assertIn(message("unknown_result", "zh-Hans"), reply)
+        self.assertTrue(any(a["kind"] == "box" for e, d in s.events if e == "annotations" for a in d["annotations"]))
+        self.assertEqual(self.states(), ["unknown", "refused"])
+
+    def test_a_new_user_request_clears_the_unknown_write(self):
+        s = self.s
+        s.after = lambda _: {"error": {"code": "bridge_timeout"}}
+        s.request("点击审核")
+        s.emit("click", "审核")
+        s.done()
+        first = s.live._live.task
+        s.after = lambda _: {"verified": True}
+        s.events.clear()
+        s.request("点击审核")
+        s.emit("click", "审核")
+        s.done()
+        self.assertEqual(s.dispatches, ["3", "3"])
+        live = s.live._live
+        [old] = live.record.steps(first)
+        self.assertEqual((old.state, old.evidence[-1]), ("refused", {"by": "user_request"}))
+        self.assertEqual(self.states(), ["verified"])
+
+    def test_a_verified_press_is_pressed_again_on_the_next_page_by_the_next_reply(self):
+        s = self.s
+        s.actions = {"3": "下一步"}
+        s.state = "第1步"
+        def update(_):
+            s.state = f"第{len(s.dispatches) + 1}步"
+            return {}
+        s.after = update
+        s.request("请点击「下一步」")
+        s.emit("click", "下一步")
+        s.done()
+        self.again("请点击「下一步」")
+        s.emit("click", "下一步")
+        s.done()
+        self.assertEqual((s.dispatches, s.state), (["3", "3"], "第3步"))
+        live = s.live._live
+        self.assertEqual([(e.state, e.step.occurrence) for e in live.record.steps(live.task)],
+                         [("verified", 1), ("verified", 2)])
+
+    def test_a_second_reply_cannot_press_a_button_whose_press_is_still_out(self):
+        s = self.s
+        entered, release = threading.Event(), threading.Event()
+        def slow(_):
+            entered.set()
+            release.wait(5)
+            return {"verified": True}
+        s.after = slow
+        s.request("点击审核")
+        s.emit("click", "审核")
+        self.assertTrue(entered.wait(5))
+        self.again("点击审核")
+        s.emit("click", "审核")
+        reply = s.done()
+        release.set()
+        self.assertIn(message("duplicate", "zh-Hans"), reply)
+        self.assertTrue(support.wait_for(lambda: self.states() == ["unknown", "refused"]))
+        self.assertEqual(s.dispatches, ["3"])
+
+    def test_a_cancel_during_dispatch_leaves_the_write_unknown_until_its_late_result(self):
+        s = self.s
+        s.after = lambda _: {"verified": True}
+        perform, seen = Desktop.perform, []
+        def cancelled(desktop, action):
+            result = perform(desktop, action)
+            with s.live._lock:
+                s.live._interrupt(s.live._live)
+            seen.extend(self.states())
+            return result
+        with patch.object(Desktop, "perform", cancelled):
+            s.request("点击审核")
+            s.emit("click", "审核")
+            self.assertTrue(support.wait_for(lambda: self.states() == ["verified"]))
+        self.assertEqual(seen, ["unknown"])
+        self.assertEqual(s.live._live.record.steps(s.live._live.task)[0].reason, "late")
+        self.assertEqual(s.dispatches, ["3"])
+
+    def test_a_pointer_moved_refusal_is_final_and_the_retry_is_a_new_step_sent_once(self):
+        s = self.s
+        s.after = lambda _: {"verified": True}
+        requested = []
+        def read(method, params, **kw):
+            if method == "desktop_act":
+                requested.append(params["snapshot_id"])
+                if len(requested) == 1:
+                    return {"error": {"code": "pointer_moved"}}
+            return s.call(method, params, **kw)
+        s.client.call = read
+        s.request("点击审核")
+        s.emit("click", "审核")
+        s.done()
+        self.assertEqual((len(requested), s.dispatches), (2, ["3"]))
+        live = s.live._live
+        self.assertEqual([(e.state, e.reason) for e in live.record.steps(live.task)],
+                         [("refused", "pointer_moved"), ("verified", "")])

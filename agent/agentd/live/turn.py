@@ -1,4 +1,5 @@
 """Dispatch one foreground reply in order, off the WebSocket reader. A new user turn revokes this lease."""
+import dataclasses
 import json
 import logging
 import queue
@@ -22,6 +23,7 @@ from live.guidance import Practice, progress
 from live.journal import Journal
 from live.intent import app_names, proposed_homepage, search_for
 from live.language import forbids_save, outside
+from live.record import DISPATCHING, PLANNED, UNKNOWN, Step
 from live.steps import ClickSteps, page_advanced
 from live.provider import Say
 
@@ -100,6 +102,9 @@ _MESSAGES = {
     "declined": ("这一步没有执行。", "I skipped this step.", "この操作は行いませんでした。"),
     "duplicate": ("上一步可能已经执行，我没有重复操作。请核对当前结果。", "I skipped a possible repeat. Please check the last step.",
                   "重複の可能性があるため操作を止めました。前の結果を確認してください。"),
+    "unknown_result": ("上一步有没有生效我确认不了，先不重复操作。你看一眼后再告诉我。",
+                       "I can't confirm whether the last step took effect, so I won't repeat it. Take a look and tell me.",
+                       "前の操作が反映されたか確認できないので、繰り返しません。確認してから教えてください。"),
     "missing_steps": ("还有步骤没有完成，请核对当前内容。", "Some requested steps are still missing. Please check the current content.", "未完了の手順があります。内容を確認してください。"),
     "not_saved": ("已核对编辑结果，还没有保存。", "I verified the edit. It has not been saved.", "編集を確認しました。まだ保存していません。"),
     "read_only": ("我没动手。请再说清楚要我做什么。", "I didn't act. What would you like me to do?", "操作していません。もう一度お願いします。"),
@@ -174,6 +179,8 @@ class Turn:
         self.desktop = None
         self.receipts = []
         self.sent = set()
+        self.task = live.task
+        self._steps = {}  # id(receipt) -> key of its write in live.record
         self.clicks = ClickSteps(goal) if goal and mode == "act" else None
         self.delivered = set()
         self.expected = ""
@@ -197,7 +204,9 @@ class Turn:
     def cancel(self, reason="revoked"):
         self.journal.step("end", "cancelled", reason=reason, dispatched=sum(r.get("sent") is True for r in self.receipts),
                           verified=sum(r.get("verified") is True for r in self.receipts))
-        self.cancelled.set()
+        with self.owner._lock:
+            self._release()
+            self.cancelled.set()
         self.monitored.set()
         self.read_done.set()
         self.transcribed.set()
@@ -534,6 +543,7 @@ class Turn:
         first = not self.sent
         if first and self.bar_guard and (not self._can_read() or not self._same_picture(self.frame, self.bar_guard)):
             raise Refused("chart_uncertain")
+        key = self._steps[id(receipt)] = self._begin(action)
         self.sent.add(identity)
         start = time.monotonic()
         if first:
@@ -542,7 +552,7 @@ class Turn:
         self._before_dispatch = old
         self._last_rect = action.rect
         try:
-            after = self._dispatch(action)
+            after = self._send(action, key)
         except Refused as exc:
             if exc.code != "pointer_moved":
                 raise
@@ -561,11 +571,19 @@ class Turn:
                 raise Refused("chart_uncertain")
             self.live.timings.note(self.revision, "retries")
             self._before_dispatch = old = latest
+            key = self._steps[id(receipt)] = self._begin(action)
             self._record(receipt, sent=None, reason="pending")
-            after = self._dispatch(action)
+            after = self._send(action, key)
+        if self.cancelled.is_set():
+            # The helper answered after the cancel: its answer may only confirm this write.
+            if key and after.get("action_id") and after.get("verified") is True:
+                self.live.record.settle_late(key, {"action_id": after["action_id"]})
+            raise Refused("interrupted")
         self.live.timings.elapsed("action_to_readback", start, seq=command.seq, turn=self.revision)
         if not after.get("action_id"):
+            self._settle(key, "lose")
             raise Refused("unverified")
+        self._settle(key, "accept", {"action_id": after["action_id"]})
         # Preserve a native acceptance even if the target disappears during a second read.
         receipt.update(sent=True, actor="assistant", reason="dispatched")
         if after.get("user_acted"):
@@ -578,6 +596,8 @@ class Turn:
             more = (button or op in ("fill", "insert")) and self.clicks.another_button_follows(action.title if button else None)
             self._show(lambda r: r.pressed(frame, action.rect, action.params, dispatch=not more))
         if after.get("readback_pending"):
+            if after.get("verified") is True:
+                self._settle(key, "verify", {"reason": "readback_pending"})
             self._record(receipt, sent=True, actor="assistant", verified=after.get("verified") is True, reason="readback_pending")
             self.result = self._reported_action(command)
             raise Refused("readback_pending")
@@ -605,6 +625,8 @@ class Turn:
             verified = self._read_effect(matches, .45)
         if button:
             self.clicks.applied(action, verified, bool(navigation and verified))
+        if verified:
+            self._settle(key, "verify", {"reason": "readback"})
         self._record(receipt, sent=True, actor="assistant", verified=verified,
                      reason="readback" if verified else "dispatched")
         if verified and action.rect:
@@ -623,6 +645,51 @@ class Turn:
         if required and not verified:
             # Never retry a write or continue past text whose insertion was not confirmed.
             raise Refused("unverified")
+
+    def _begin(self, action):
+        """Plan and begin this write in the session's record. Returns its key; None for a scroll, which writes nothing."""
+        if action.params["action"] == "scroll":
+            return None
+        target = self.desktop.target
+        step = Step.of(action, (target["pid"], target["window_id"]))
+        with self.owner._lock:
+            if not self.current():
+                raise Refused("interrupted")
+            record = self.live.record
+            key = record.plan(self.task, dataclasses.replace(step, occurrence=record.occurrence(self.task, step)))
+            reason = record.begin(key)
+        if reason:
+            raise Refused("unknown_result" if reason in (UNKNOWN, "blocked") else "duplicate")
+        return key
+
+    def _settle(self, key, event, *args):
+        # Once the turn is cancelled, the cancel has settled its writes.
+        if key is None:
+            return
+        with self.owner._lock:
+            if not self.cancelled.is_set():
+                getattr(self.live.record, event)(key, *args)
+
+    def _release(self):
+        """Under the owner's lock: a write of this turn still being sent ends unknown; one not begun is cancelled. One the
+        native side accepted stays accepted: it was sent, so it is not sent again and holds nothing else back."""
+        keys = set(self._steps.values())
+        for entry in self.live.record.steps(self.task):
+            if entry.key in keys and entry.state == PLANNED:
+                self.live.record.cancel(entry.key)
+            elif entry.key in keys and entry.state == DISPATCHING:
+                self.live.record.lose(entry.key)
+
+    def _send(self, action, key):
+        try:
+            return self._dispatch(action)
+        except Refused as exc:
+            # Only the host's pointer_moved proves that no native call began.
+            if exc.code == "pointer_moved":
+                self._settle(key, "fail_before_dispatch", exc.code)
+            else:
+                self._settle(key, "lose")
+            raise
 
     def _dispatch(self, action):
         with self.owner._lock:
@@ -674,6 +741,8 @@ class Turn:
                 raise Refused("unverified")
         if visible(self._initial, expected) or visible(self._before_dispatch, expected):
             raise Refused("unverified")
+        if not self.receipts[-1]["verified"]:
+            self._settle(self._steps.get(id(self.receipts[-1])), "verify", {"reason": "target_readback"})
         self._record(self.receipts[-1], verified=True, reason="target_readback")
         self.result = "verified"
         self.expected = expected
@@ -1300,6 +1369,8 @@ class Turn:
         finally:
             if self.desktop:
                 self.desktop.close()
+            with self.owner._lock:
+                self._release()
         with self.owner._lock:
             if not self.current():
                 return

@@ -120,6 +120,15 @@ class ExecutionRecord:
             self._entries[key] = _Entry(key, task, step)
             return key
 
+    def occurrence(self, task, step):
+        """Which occurrence a new write like `step` is in `task`. Only a press verified before comes again as the next
+        one, as Next does on each page; text, keys and drags already verified stay the same step, which begin refuses."""
+        if _KINDS.get(step.kind, step.kind) != "click":
+            return 1
+        with self._lock:
+            return 1 + sum(e.task == task and e.state == VERIFIED and e.step.identity[:-1] == step.identity[:-1]
+                           for e in self._entries.values())
+
     def begin(self, key):
         """Return None when the step may be dispatched now, else why not. A refused step is final."""
         with self._lock:

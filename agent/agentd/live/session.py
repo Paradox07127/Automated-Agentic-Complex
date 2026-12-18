@@ -18,6 +18,7 @@ from live.intent import classify, description_only, destination, needs_view, no_
 from live.journal import Journal
 from live.language import forbids_live
 from live.metrics import Timings
+from live.record import UNKNOWN, ExecutionRecord
 from live.turn import Turn, message
 from live.provider import CLOUD, Config, Ended, Interrupted, ProviderError, Say, Transcript, Unmark, open_session
 from live.reactor import Reactor
@@ -69,6 +70,16 @@ class _Live:
         self.done = threading.Event()
         self.revision = 0
         self.turn = None
+        self.record = ExecutionRecord()
+        self.task = 0  # the user request every write of the current turn belongs to
+
+    def new_request(self):
+        """The user asks anew after seeing the outcome: a write of unknown result no longer holds the next one."""
+        for task in self.record.tasks():
+            for entry in self.record.steps(task):
+                if entry.state == UNKNOWN:
+                    self.record.resolve_unknown(entry.key, False, evidence={"by": "user_request"})
+        self.task += 1
 
     def cancel_turn(self, reason="revoked"):
         turn, self.turn = self.turn, None
@@ -644,6 +655,7 @@ class LiveSessions:
                 if not stop:
                     was_acting = live.turn and live.turn.mode == "act"
                     anchor = live.voice_anchor if draft else None
+                    live.new_request()
                     self._interrupt(live)
                     live.request_id = request
                     if takes_over(text):
@@ -659,6 +671,7 @@ class LiveSessions:
                     if live.audio_mode:
                         return 409, {"error": "recording"}
                     was_acting = live.turn and live.turn.mode == "act"
+                    live.new_request()
                     self._interrupt(live)
                     if was_acting:
                         live.takeover = live.receipts
