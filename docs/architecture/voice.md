@@ -4,7 +4,7 @@
 
 ## 概述
 
-`voice/tts-service/` 是基于 GPT-SoVITS 的 HTTP 语音合成服务，跑在带 NVIDIA GPU 的 TTS 主机上。agentd 通过 `POST /speech_stream` 发送待合成文本。部署和连接见[部署语音服务](../guides/tts-deploy.md)。
+`voice/tts-service/` 是基于 GPT-SoVITS 的 HTTP 语音合成服务，跑在带 NVIDIA GPU 的 TTS 主机上。agentd 通过 `POST /speech_stream` 发送待合成文本。部署和连接见[部署语音服务](../guides/tts-deploy.md)。本机默认的 Breeze 引擎不经这个服务，见[本机 Breeze 引擎](#本机-breeze-引擎)。
 
 ## 文件
 
@@ -139,6 +139,65 @@ cd voice/mlx && python -I gsv_mlx_server.py --models <gsv 底模目录> [--port 
 ```
 
 `--models` 是 gsv 底模目录：里面是底模 GGUF（`gsv-bert-f16.gguf` 等），旁边 `voices/<名字>/manifest.json` 是各声线。`--sidecar` 指向已在运行的 gsv.cpp 文本 sidecar（`tools/text_sidecar.py`），本服务不启动它。`--token` 非空时除 `/health` 外都要带 `Authorization: Bearer <令牌>`；给了 `--allow-path` 时 `ref_audio_path` 必须在其中某个目录下。agentd 以语音来源 `gsv_api` 连它：`--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`。
+
+## 本机 Breeze 引擎
+
+设置 `voice_provider` 默认是 `breeze_cpp`，其余取值是 `gsv_cpp`（本机 gsv.cpp）、`gsv_api`（标准 GPT-SoVITS 接口）、`openai_speech`（OpenAI 兼容接口）、`gsv_remote`（上文的服务）。Breeze 不经上文的服务：agentd 在本机起 `breeze-server` 合成。它是 Breeze-TTS-2.cpp 打上 `voice/breeze/patches/` 里的补丁后编出的程序，由组件 `voice.breeze` 带（见[组件与安装](../components.md)），不带模型。代码在 `agent/agentd/voice/`：`providers/breeze_cpp_proc.py`（进程）、`providers/breeze_cpp.py`（合成）、`breeze_models.py`（模型库）、`references.py`（参考音）、`tuning.py`（角色参数）、`clauses.py`、`spoken.py`（分句和改写）。
+
+### 进程
+
+- 所有角色共用一个 `breeze-server`：在两个都用 Breeze 的角色之间切换时，provider 和它的进程都保留。没有当前模型、没有 `--breeze-server`，或角色没有可用参考音时，不起进程，这个角色只出文字。
+- 每次启动选一个空闲的回环端口和一个新的随机令牌，所有路由（含 `/health`）都要带 `Authorization: Bearer <令牌>`。进程带 agentd 的 `--parent-pid`，agentd 退出时它跟着退出。`--parallel 1` 让它一次只做一个请求，`--split-chars 0` 让它把一个分句整句合成，不再自己切。输出追加到状态目录的 `breeze_cpp/logs/server.out`，超过 1 MiB 时下次启动清空。
+- `breeze-server` 自己载入模型并预热，`/health` 回 `loaded: true` 才算就绪，最多等 300 秒。进程退出后按 1 秒起、每次翻倍、最长 30 秒的间隔重启；连续崩 5 次（就绪满 60 秒后的崩溃不算连续）、300 秒内没就绪或程序起不来时停在失败，直到下次 `start()`。失败原因是 `crash_loop`、`server_not_ready` 或 `server_unavailable`，合成时以 `engine_failed:<原因>` 报出。
+- 静音时停进程，取消静音再起。角色被隐藏时：没有句子在合成就立即停，有就等它结束 30 秒后停；显示她不会起进程，隐藏后第一句要出声的话（包括一轮还在写回复时）才再起。其余时候闲置 600 秒后停。
+- 换当前模型时先停进程，原来在跑的再用新模型起（显卡装不下两个模型）。没有当前模型时，这个角色的语音重建为只出文字（`not_configured:breeze_cpp`），有了当前模型再重建。
+
+### 模型库
+
+模型是 `breeze_models.json` 列出的三个 GGUF（`q8_0` 默认、`q4_k`、`f16`），每个带字节数、sha256 和在本机的估计内存（macOS 是内存，Windows 是显存；`q8_0` 约 3.8 GiB / 4.7 GiB）。文件放在本机支持目录的 `voice-models/breeze/<id>/model.gguf`，同目录的 `models.json` 记着已装的模型和当前模型。
+
+- 下载：只在路由 `POST /voice/models/download` 要求时开始，不会自动下载；一次只下一个，`409 download_running`。来源由设置 `voice_model_source` 选：`huggingface`、`hf_mirror`（hf-mirror.com），`auto`（默认）在 5 秒内 Hugging Face 答了 HEAD 就用它，否则用镜像。地址钉在目录里的提交上。先查磁盘空间；断点续传，`POST /voice/models/cancel` 停下时保留未完成的部分。下完后算一次 sha256，不符就删掉文件，失败原因 `sha_mismatch`；其余原因是 `disk_space`、`download`、`error:<异常类型>`。
+- 导入：`POST /voice/models/import` 复制一个 `.gguf` 文件，原文件不动，id 是 `imported-<8 位十六进制>`；不校验 sha256，估计内存是文件大小加余量（macOS 0.5 GiB，Windows 1.3 GiB）。
+- 选用和删除：第一个装好的模型自动成为当前模型；`POST /voice/models/activate` 换当前模型，`DELETE /voice/models/<id>` 删除（删当前模型时先让进程放开文件）。每次当前模型变化，agentd（`daemon/main.py` 的 `follow_breeze_model`）让在跑的 Breeze 换用新模型，或在没有模型时重建为只出文字。
+- `GET /voice/models` 回目录里的和导入的模型、下载进度和当前模型。
+
+### 参考音
+
+Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声音，每个进程运行期内每段只向 `breeze-server` 登记一次（`POST /v1/voices`，按路径、修改时间和原文记）。
+
+- 包里的：角色包 `components.voice.model.languages.<语言>.references`，只读。可选 `default_for` 列出把这段当默认的 provider（见[角色包合同](../../protocol/character-library/README.md)）。
+- 用户的：`<角色库>/user/<角色>/imports/voice-refs/<user-xxxxxxxx>/`，里面是转成 24 kHz 16 bit 单声道的 `audio.wav`、原样的 `original.<扩展名>` 和 `ref.json`（原话、语言、时长）。`imports/` 在包更新后保留，导出角色包时不带。上传要求 2 到 30 秒、原话非空，失败原因 `unsupported_format`、`too_short`、`too_long`、`no_text`。
+- 当前参考音：只看这个声线语言下的参考音，包里的在前、用户的在后。默认是第一段 `default_for` 含 `breeze_cpp` 的包内参考音，没有就是第一段；角色的 Breeze 参数里有 `reference_id` 且这段还在时用它，否则用默认。删掉被选中的用户参考音会清掉这个选择。
+- 一段也没有时，`unsupported:no_reference`，这个角色在 Breeze 下只出文字。角色是当前角色时，加上第一段或删去最后一段，她的语音随之重建。
+- 路由：`GET /characters/<id>/voice/references?language=`、`POST` 同路径、`DELETE /characters/<id>/voice/references/<ref id>`；`language` 取 `zh` 或 `en`。
+
+### 情绪、参数和种子
+
+每个分句一次 `POST /v1/audio/speech`，表单带 `text`、`instruction`、`cfg_scale`、`seed`、`voice_id`，可选 `temperature`、`top_k`。
+
+- 分句没有情绪或是 `calm` 时是纯克隆：`instruction` 为空，`cfg_scale` 为 1。其他情绪取指令：文本语言以 `zh` 开头的用中文表，否则用英文表；先取角色自己改过的那一条（每条最多 200 字），没有则取内置的 `breeze_instructions.json`。`cfg_scale` 是角色的情绪强度，没设置时 1.5，范围 1 到 3、步长 0.1。
+- `seed` 用角色设的，没设则每句随机取一个，免得 `breeze-server` 默认的固定种子让每句都说得一样。
+- 角色的 Breeze 参数存在状态目录的 `voice-tuning.json` 的 `breeze` 下，路由是 `GET`/`PUT /characters/<id>/voice/breeze`：`reference_id`、`emotion_strength`、`temperature`（0.1 到 2）、`top_k`（1 到 100）、`seed`（0 到 2^31−1）、`instructions`；`GET` 同时回引擎的默认值。
+
+### 分句和行内声音
+
+分句由 `clauses.py` 的 `ClauseSplitter` 按 `ENGINE_INFO` 的 `clauses` 策略切，改写由 `shaper` 做：Breeze 的策略是 `breeze`，改写是 `spoken_breeze`。
+
+- `breeze` 策略下一个分句结束于：句末标点；情绪标记变化的位置（变化前的话单独成句，不受最短长度限制，落在行内声音中间时提前到它之前）；长过 60 个字符时在 60 之前的最后一个逗号。句末标点处和那个逗号处，字数不到下限（中文 5、日文 4、英文 12，不含标点和空格）的短句并入下一句。
+- `spoken_breeze` 不把英文词改成中文，也不拼读字母，大写词和单个字母照原样；只有带数字的词把数字和分隔符读出来。时间、小数、货币、单位和文件名的改写与 `spoken_zh` 相同。
+- 行内声音是白名单 `brain/markers.py` 的 `SOUNDS`：`[笑]`、`[叹气]`、`[咳嗽]`、`[清嗓子]`、`(laugh)`、`(sigh)`、`(cough)`、`(clears throat)`，别的方括号和圆括号内容都当普通文字。只有 provider 是 `breeze_cpp` 且设置 `voice_inline_sounds`（默认开，每句读取）开着时，它们留在送去合成的分句里，persona 提示里也多一句（简体中文和英文回复语言各有一句，日语没有）告诉模型可以偶尔写；否则从分句里去掉。用户看到的文字里永远没有它们。
+
+### 语言
+
+Breeze 只说 `zh` 和 `en`。声线语言是别的（如 `ja`）时，`unsupported:language_unsupported`，这个角色只出文字；用户可在服务页换 GPT-SoVITS。
+
+### 与本机动作生成的显存交接
+
+Windows 上，同时满足以下条件时 `daemon/main.py` 建一个 `VramHandoff`：`motion_generation` 插件开着，`--motion-url` 在回环地址且没有 `--motion-ssh-host`，provider 是 `breeze_cpp`，且有 `--breeze-server`。动作生成每次 `generate` 前先 `hold`：`breeze-server --list-devices` 读一次，它用的卡（第一块独显，没有就第一块集显）总显存不超过 8.5 GiB 时卸载 Breeze 模型（进程停下，原因 `unloaded`，这时来的句子等到装回，或等到过期，以 `engine_not_ready` 失败），`generate` 结束或超时后装回，多个 `hold` 重叠时最后一个放开才装回；装回时若已静音或被隐藏，进程随即又停。macOS 不交接。`/diag/state` 的 `connections.tts.unloaded` 告诉是否卸着。
+
+### 请求冲突
+
+`breeze-server` 一次只做一个请求：句子被中途打断后，它可能还在做上一句，这时新请求得到 409。agentd 每 0.1 秒重发一次，最多 1.5 秒，仍是 409 才以 `http_409` 失败；其他非 200 状态直接以 `http_<状态>` 失败，响应体的前 200 个字符记进日志。流没有以结束块收尾（`breeze-server` 合成失败时直接断开）算 `bad_stream`；120 秒收不到一个字节算 `unreachable`，并把进程标为无响应，直到 `/health` 再答 `loaded`。
 
 ## 测试
 

@@ -23,7 +23,7 @@
 - [工具网关与授权路径](architecture/tool-gateway.md)：工具授权方法、电脑操作的执行规则、租约时长与撤销机制。
 - [角色包、动作生成与视频动捕](architecture/characters.md)：角色包构建工具、原生包格式、文本动作生成服务与视频动捕服务说明。
 - [外接动作生成接口](architecture/motion-provider.md)：SOMA-30 HTTP 动作生成服务契约、约束格式与角色动作校准。
-- [语音合成服务](architecture/voice.md)：GPT-SoVITS 外部语音服务的接口、声线包结构、口型对齐与取消机制。
+- [语音合成服务](architecture/voice.md)：GPT-SoVITS 外部语音服务的接口、声线包结构、口型对齐与取消机制，以及本机默认的 Breeze 引擎。
 
 ## 源码开发
 

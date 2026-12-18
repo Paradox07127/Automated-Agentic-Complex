@@ -4,7 +4,7 @@
 
 ## Overview
 
-`voice/tts-service/` is an HTTP speech synthesis service based on GPT-SoVITS. It runs on a TTS host with an NVIDIA GPU. agentd sends text to `POST /speech_stream`. For deployment and connection, see [Deploying the voice service](../guides/tts-deploy.en.md).
+`voice/tts-service/` is an HTTP speech synthesis service based on GPT-SoVITS. It runs on a TTS host with an NVIDIA GPU. agentd sends text to `POST /speech_stream`. For deployment and connection, see [Deploying the voice service](../guides/tts-deploy.en.md). The default local engine, Breeze, does not use this service; see [The local Breeze engine](#the-local-breeze-engine).
 
 ## Files
 
@@ -139,6 +139,65 @@ cd voice/mlx && python -I gsv_mlx_server.py --models <gsv base directory> [--por
 ```
 
 `--models` is the gsv base directory: the base GGUFs (`gsv-bert-f16.gguf` and the rest) in it, each voice in `voices/<name>/manifest.json` beside them. `--sidecar` points at an already running gsv.cpp text sidecar (`tools/text_sidecar.py`); this service does not start it. With a non-empty `--token`, every request but `/health` must carry `Authorization: Bearer <token>`; with `--allow-path`, `ref_audio_path` must lie under one of those directories. agentd connects to it as the voice provider `gsv_api`: `--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`.
+
+## The local Breeze engine
+
+The setting `voice_provider` defaults to `breeze_cpp`; its other values are `gsv_cpp` (the local gsv.cpp), `gsv_api` (a standard GPT-SoVITS API), `openai_speech` (an OpenAI-compatible API) and `gsv_remote` (the service above). Breeze does not use the service above: agentd starts `breeze-server` on this machine. It is Breeze-TTS-2.cpp with the patches in `voice/breeze/patches/` applied, ships in the component `voice.breeze` (see [Components and installation](../components.en.md)), and carries no model. The code is in `agent/agentd/voice/`: `providers/breeze_cpp_proc.py` (the process), `providers/breeze_cpp.py` (synthesis), `breeze_models.py` (model library), `references.py` (reference clips), `tuning.py` (per-character parameters), `clauses.py` and `spoken.py` (clause cutting and rewriting).
+
+### Process
+
+- One `breeze-server` serves every character: switching between two characters that both use Breeze keeps the provider and its process. With no current model, no `--breeze-server`, or a character with no usable reference clip, no process is started and that character gives text only.
+- Each start picks a free loopback port and a new random token; every route, `/health` included, takes `Authorization: Bearer <token>`. The process gets agentd's `--parent-pid` and exits when agentd does. `--parallel 1` makes it run one request at a time, and `--split-chars 0` makes it synthesize a clause whole instead of cutting it again. Its output is appended to `breeze_cpp/logs/server.out` in the state directory, and emptied at the next start once larger than 1 MiB.
+- `breeze-server` loads its model and warms up by itself; it is ready when `/health` answers `loaded: true`, within 300 seconds at most. After an exit it restarts following a wait that starts at 1 second, doubles each time and tops out at 30 seconds. It stays failed until the next `start()` after 5 crashes in a row (a crash after 60 seconds ready does not count as in a row), after 300 seconds without becoming ready, or when the program cannot start. The failure reason is `crash_loop`, `server_not_ready` or `server_unavailable`, reported by a line as `engine_failed:<reason>`.
+- Muting stops the process and unmuting starts it again. When she is hidden the process stops at once if no line is being synthesized, else 30 seconds after the line ends; showing her does not start it, and her first line to be voiced after (also while a turn is still writing its reply) does. Otherwise it stops after 600 seconds without speech.
+- A change of the current model stops the process and, if it was running, starts it on the new model (a graphics card may not hold two models). With no current model her voice is rebuilt as text only (`not_configured:breeze_cpp`) and rebuilt again once a model is current.
+
+### Model library
+
+The models are the three GGUF files `breeze_models.json` lists (`q8_0`, the default, `q4_k` and `f16`), each with its byte count, its sha256 and its estimated memory on this machine (RAM on macOS, graphics memory on Windows; about 3.8 GiB and 4.7 GiB for `q8_0`). The files are `voice-models/breeze/<id>/model.gguf` in the local support directory; `models.json` beside them records the installed models and the current one.
+
+- Download: it starts only when `POST /voice/models/download` asks, never by itself; one runs at a time (`409 download_running`). The setting `voice_model_source` picks the source: `huggingface`, `hf_mirror` (hf-mirror.com), or `auto` (the default), which takes Hugging Face when it answers a HEAD within 5 seconds and the mirror otherwise. The address is pinned to the catalog's commit. Free disk space is checked first, and the download resumes from what is on disk; `POST /voice/models/cancel` stops it and keeps the partial file. Once downloaded the file's sha256 is computed once; on a mismatch the file is deleted and the failure reason is `sha_mismatch`. The other reasons are `disk_space`, `download` and `error:<exception type>`.
+- Import: `POST /voice/models/import` copies a `.gguf` file and leaves the original; the id is `imported-<8 hex digits>`. Its sha256 is not checked, and its estimated memory is the file size plus a margin (0.5 GiB on macOS, 1.3 GiB on Windows).
+- Choose and delete: the first installed model becomes current by itself; `POST /voice/models/activate` changes the current model and `DELETE /voice/models/<id>` deletes one (deleting the current model makes the process let go of the file first). Whenever the current model changes, agentd (`follow_breeze_model` in `daemon/main.py`) makes a running Breeze voice use the new one, or, with none left, rebuilds it as text only.
+- `GET /voice/models` answers the catalog's and the imported models, the download's progress and the current model.
+
+### Reference clips
+
+Breeze clones a voice from a reference clip (24 kHz mono WAV plus the exact words it says). Each clip is registered with `breeze-server` once per process run (`POST /v1/voices`, keyed by path, modification time and text).
+
+- The package's: `components.voice.model.languages.<language>.references` of the character package, read only. A clip may carry `default_for`, the providers that take it as their default (see the [character package contract](../../protocol/character-library/README.md)).
+- The user's: `<library>/user/<character>/imports/voice-refs/<user-xxxxxxxx>/` holds `audio.wav` (converted to 24 kHz 16-bit mono), `original.<extension>` as given and `ref.json` (words, language, duration). `imports/` outlives a package update, and an exported package leaves it out. An upload must be 2 to 30 seconds long and have non-empty words; its failure reasons are `unsupported_format`, `too_short`, `too_long` and `no_text`.
+- The current clip: only the clips in the voice's language count, the package's first, the user's after. The default is the first package clip whose `default_for` has `breeze_cpp`, else the first clip. The character's Breeze parameters may hold a `reference_id`; the clip it names is the current one while it exists, else the default is. Deleting the chosen user clip clears the choice.
+- With no clip at all the reason is `unsupported:no_reference` and the character gives text only under Breeze. For the on-screen character, adding her first clip or deleting her last makes her voice rebuild.
+- Routes: `GET /characters/<id>/voice/references?language=`, `POST` on the same path, and `DELETE /characters/<id>/voice/references/<ref id>`; `language` is `zh` or `en`.
+
+### Emotion, parameters and seed
+
+Each clause is one `POST /v1/audio/speech` whose form carries `text`, `instruction`, `cfg_scale`, `seed` and `voice_id`, and `temperature` and `top_k` when set.
+
+- A clause with no emotion, or `calm`, is a plain clone: an empty `instruction` and `cfg_scale` 1. Any other emotion takes an instruction: the Chinese table when the clause's text language starts with `zh`, else the English one; the character's own entry for it comes first (at most 200 characters each), else the built-in one in `breeze_instructions.json`. `cfg_scale` is the character's emotion strength, 1.5 when unset, from 1 to 3 in steps of 0.1.
+- `seed` is the character's when set, else a new random one for each clause, so that `breeze-server`'s own fixed seed does not make every line sound alike.
+- A character's Breeze parameters are saved under `breeze` in `voice-tuning.json` in the state directory, by `GET`/`PUT /characters/<id>/voice/breeze`: `reference_id`, `emotion_strength`, `temperature` (0.1 to 2), `top_k` (1 to 100), `seed` (0 to 2^31−1) and `instructions`; `GET` also answers the engine's defaults.
+
+### Clauses and inline sounds
+
+`ClauseSplitter` in `clauses.py` cuts a reply by the `clauses` policy of the provider's `ENGINE_INFO` entry, and its `shaper` rewrites each clause; Breeze's are `breeze` and `spoken_breeze`.
+
+- Under `breeze` a clause ends at a sentence end; where the emotion marker changes (what comes before the change is a clause of its own, with no minimum length, and a change that falls inside an inline sound moves to before it); and, once the clause is longer than 60 characters, at its last comma before 60. At a sentence end or that comma, a clause shorter than the minimum (5 for Chinese, 4 for Japanese, 12 for English, not counting punctuation and spaces) joins the next one.
+- `spoken_breeze` does not turn English words into Chinese or spell letters out: all-caps words and single letters stay as written, and only a word that holds a digit has its digits and separators read out. Times, decimals, currencies, units and file names are rewritten as in `spoken_zh`.
+- Inline sounds are the allow-list `SOUNDS` in `brain/markers.py`: `[笑]`, `[叹气]`, `[咳嗽]`, `[清嗓子]`, `(laugh)`, `(sigh)`, `(cough)` and `(clears throat)`; any other bracketed text is plain text. Only when the provider is `breeze_cpp` and the setting `voice_inline_sounds` (on by default, read for each line) is on do they stay in the clauses sent to synthesis, and the persona prompt gains one sentence (one for Simplified Chinese and one for English as the reply language, none for Japanese) telling the model it may write them now and then; otherwise they are removed from the clauses. The text the user reads never holds them.
+
+### Languages
+
+Breeze speaks `zh` and `en` only. When the voice's language is another (such as `ja`), the reason is `unsupported:language_unsupported` and the character gives text only; the user can switch to GPT-SoVITS on the Services page.
+
+### Graphics memory hand-off to local motion generation
+
+On Windows `daemon/main.py` builds a `VramHandoff` when all of these hold: the `motion_generation` plug-in is on, `--motion-url` is a loopback address with no `--motion-ssh-host`, the provider is `breeze_cpp`, and `--breeze-server` is set. Each `generate` of motion generation first takes a `hold`: `breeze-server --list-devices` is read once, and when the card it runs on (the first discrete GPU, else the first integrated one) has at most 8.5 GiB in total, the Breeze model is unloaded (the process stops with reason `unloaded`; a line that comes meanwhile waits for the load, or expires and fails as `engine_not_ready`). When `generate` ends or times out the model is loaded again; with overlapping holds the last release loads it, and if she is muted or hidden by then the process stops again at once. macOS has no hand-off. `connections.tts.unloaded` in `/diag/state` says whether the model is unloaded.
+
+### Conflicting requests
+
+`breeze-server` runs one request at a time: after a clause is cut short it may still be finishing the previous one, and a new request then gets 409. agentd sends it again every 0.1 seconds for up to 1.5 seconds and fails with `http_409` only if it is still 409; any other non-200 status fails at once as `http_<status>`, with the first 200 characters of the body logged. A stream that does not end with its last chunk (`breeze-server` drops the connection when generation fails) is `bad_stream`; 120 seconds without a byte is `unreachable` and marks the process unresponsive until its `/health` answers `loaded` again.
 
 ## Tests
 

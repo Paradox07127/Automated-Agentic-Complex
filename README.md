@@ -43,7 +43,7 @@
 
 - **桌面陪伴与 3D 表现**：无边框透明悬浮（全身/半身构图）、摸头/捏脸/送礼/目光跟随与闲时自主活动；支持窗口遮挡探身、爬坐窗口顶部、靠边扶窗、遮挡让位、全屏/录屏自动避让、透明背景「拍照」模式，以及实时画质/抗锯齿/光照/景深/镜头/天气调节。
 - **角色、外观、动作与 MMD**：独立角色包自由导入、导出与批量管理；支持 EFMI 外观模组（实时开关部件与配色）；支持导入 **VMD、BVH、glTF、GLB、VRMA、FBX** 与 **MMD 整包工程**（身体/表情/镜头/音频与 `[fN]` 偏移对齐），共享跨角色舞蹈库；可选接入动作生成（按文字描述）与视频动捕。
-- **本机优先的自然语音**：支持本机按住说话（macOS 系统语音识别 / Windows 本机 SenseVoice）与打断；语音合成优先使用内置 **GPT-SoVITS（`gsv.cpp`）引擎**读取角色包声音模型（首次使用经确认下载共用底模或从本地文件夹导入），也支持标准 GPT-SoVITS、OpenAI TTS 与自部署口型同步服务；不可用时仅显示文字并写明原因，不静默回退系统朗读。
+- **本机优先的自然语音**：支持本机按住说话（macOS 系统语音识别 / Windows 本机 SenseVoice）与打断；语音合成默认使用内置 **Breeze 引擎**，用角色的参考音频在本机克隆声音（首次使用在服务页下载语音模型或从本地导入），也可改用内置 **GPT-SoVITS（`gsv.cpp`）引擎**读取角色包声音模型（首次使用经确认下载共用底模或从本地文件夹导入），还支持标准 GPT-SoVITS、OpenAI TTS 与自部署口型同步服务；不可用时仅显示文字并写明原因，不静默回退系统朗读。
 - **可切换内核的个人智能体**：手表盘风格主页与完整控制台；默认内置 **Pi** 内核（支持 Anthropic、OpenAI、DeepSeek、Grok/xAI、ChatGPT 订阅、兼容/本机回环 API），可选桥接本机 **Claude Code / Codex / ACP** 及按用途路由；内置联网搜索/抓取、候选确认记忆、提醒、授权目录内后台任务与定时任务，以及单次与每日用量上限。
 - **按需感知、协作与隐私**：可选屏幕感知与每日/每周简报、按需识读屏幕/选区、Chrome 扩展、Claude Code/Codex 智能体会话进度跟踪与桌面审批、逐窗口授权的电脑操作，以及 MCP/CLI 外部智能体接入；默认采用仅允许名单，无痕窗口与安全输入永不读取，凭据存入系统钥匙串/DPAPI。
 
@@ -77,7 +77,7 @@
 | 外壳、网页 UI、`agentd`、双平台 Helper、协议与工具链 | 包含源码 | 包含预构建组件 | 核心框架全部开源 |
 | 3D 角色渲染器（macOS Metal / Windows Vulkan） | 不含源码 | 包含预编译程序 | 闭源组件；公开源码构建为纯文字模式 |
 | 游戏素材、角色包、人设与声线权重 | 不包含 | 不包含 | 零内置角色，用户在应用内导入兼容角色包 |
-| 语音底模（`gsv.cpp` ~2.6 GB）与 Windows 语音识别模型 | 不包含 | 按需下载 | 首次使用时确认后下载，底模支持本地文件夹导入 |
+| Breeze 语音模型（约 2.5–6.3 GB）、语音底模（`gsv.cpp` ~2.6 GB）与 Windows 语音识别模型 | 不包含 | 按需下载 | 首次使用时下载或确认后下载，Breeze 模型和底模都支持本地导入 |
 | 外部可选服务（自建 TTS / 动作生成 / 视频动捕 / Chrome 扩展） | 包含源码 | 不随安装包捆绑 | 按需自部署或单独安装，在「设置 › 服务」接入 |
 
 ---
@@ -133,6 +133,7 @@ flowchart LR
 ### 语音合成与语音识别
 
 - **[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)**：角色语音合成与可选自部署口型同步语音服务的核心基础（不随仓库携带模型权重）。
+- **[Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp)**：内置本机 Breeze 语音引擎（Metal / Vulkan）的基础。
 - **[gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)** & **[llama.cpp / ggml](https://github.com/ggml-org/llama.cpp)**：内置本机 GPT-SoVITS 语音引擎（Metal / Vulkan）与共用底模推理基础。
 - **[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)** & **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)**：Windows 端本机按住说话语音识别模型（首次使用确认后下载）与 ONNX 推理运行时。
 - **[Montreal Forced Aligner (MFA)](https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner)**：外部语音服务音素强制对齐与口型时间点（cue）生成方案。

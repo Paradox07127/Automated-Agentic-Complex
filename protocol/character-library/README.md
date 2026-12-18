@@ -41,6 +41,7 @@
 - `engine` 取 `VOICE_ENGINES`。`variant` 取 `VOICE_VARIANTS`，记 AR 训练时配的底模。两档底模提出的语义 token 相同，AR 两档通用：内置引擎按设置「合成档位」选底模，不读这个字段。
 - `languages` 的键取 `VOICE_LANGUAGES`，非空，且包含 `language`。每种语言一个 AR（GGUF）和至少一段参考音（约 5 秒）；`text` 是那段参考音的文字，不能为空。第一段是默认；用户在声线页选的那段（声线调参的 `reference_id`，即文件名去掉 `.wav`）提示每句话，包里没有那段时用默认段。
 - 参考音可选 `emotions`：字符串列表，取情绪标记 `[emotion:x]` 的名字（`brain/markers.py` 的 `EMOTIONS`）。一句话带情绪时，内置引擎用第一段 `emotions` 含这个情绪的参考音；没有这样的参考音，或这句不带情绪时，按上一条选。
+- 参考音可选 `default_for`：字符串列表，写把这段当默认参考音的语音引擎（provider）名；目前只有 `breeze_cpp` 被读：Breeze 用第一段 `default_for` 含它的参考音做默认，没有就用第一段，用户选了别的一段（角色的 Breeze 参数里的 `reference_id`）则用那一段。gsv.cpp 不读 `default_for`，Breeze 不读 `emotions`。用户自己上传的参考音不在包里，放在角色库的 `imports/` 下，见[语音合成服务](../../docs/architecture/voice.md#参考音)。
 - `ar` 和 `references` 里的 `file` 是普通的文件引用。加载包时不读它们；gsv.cpp 载入声线时读。
 - 共用底模（BERT、HuBERT、cond、DiT、refcode、vocoder、前端数据）不进包，第一次用声线时下载一次；v5dev 的 cond、DiT、refcode 第一次选细腻档时再下载。gsv.cpp 自己的 `models/voices/<id>-<language>/manifest.json` 用到声线时生成，不放在包里。声线名是 `<id>-<language>-<档位>-<version>`：同一版本重装后，运行中的 gsv_server 沿用已载入的模型。
 
