@@ -140,7 +140,8 @@ def main():
                     os.killpg(child.pid, 0)
                     time.sleep(0.05)
                 os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            # macOS answers EPERM for a group whose only members left are zombies.
+            except (ProcessLookupError, PermissionError):
                 pass
         os._exit(0)
 
