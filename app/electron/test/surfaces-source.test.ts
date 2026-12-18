@@ -653,6 +653,17 @@ async function coveredBy(s: ReturnType<typeof setup>, list: W[], front: () => vo
   for (let i = 0; i < 25; i += 1) await s.step(20);
 }
 
+test('A front window over all of her is a share of exactly 1, whatever fractions her box has', async () => {
+  const s = setup({ capabilities: ['surfaces', 'window_play'] });
+  s.setWindows([{ id: 6, pid: 702, x: 0, y: 0, w: 1400, h: 880 }]);
+  s.changed({ reason: 'front_app', front_pid: 702 });
+  playing(s);
+  s.message({ type: 'hit_capsules', space: 'global', stand: [600.5962424829429, 283.4469518947186, 162.35247162207423, 431.23996664492233],
+    capsules: [{ a: [680, 400], b: [680, 600], r: 50 }] });
+  for (let i = 0; i < 25; i += 1) await s.step(20);
+  assert.equal(s.scenes.at(-1)?.scene?.front?.fraction, 1);
+});
+
 test('A pause ends the cover at once with `covered` null', async () => {
   const s = setup();
   await coveredBy(s, [{ id: 6, pid: 702, x: 0, y: 0, w: 600, h: 600 }]);

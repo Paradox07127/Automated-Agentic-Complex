@@ -465,7 +465,7 @@ export class SurfaceSource {
     const at = id === undefined ? null : c.coverSurfaces.presence(id);
     if (at?.kind !== 'listed') return null;
     const overlap = boxIntersection(at.window.frame, body);
-    return { window_id: at.window.window_id, generation: at.window.generation, fraction: overlap ? overlap.w * overlap.h / (body.w * body.h) : 0 };
+    return { window_id: at.window.window_id, generation: at.window.generation, fraction: overlap ? Math.min(1, overlap.w * overlap.h / (body.w * body.h)) : 0 };
   }
 
   private queueScene(c: Connection | null, scene: WindowScene | null, now: number): void {
