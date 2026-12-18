@@ -1,11 +1,13 @@
 """The local gsv.cpp engine: the gsv_server GsvCppProcesses runs from the base model, asked by POST /tts with
-stream: true for each clause, in the voice of the package whose voice component carries a model.
+stream: true for each clause, in the voice of the package whose voice component carries a model. Each text segment it
+streams gets the TTS service's `fix` (voice.postprocess) before its audio goes on.
 
 A package voice is registered as <base>/voices/<character>-<language>-<key>/manifest.json: the package's AR by
 absolute path, the other models the base model's files. gsv_server keeps every voice it scanned under its name and looks
 under voices/ again only for a name it does not know (gsv_server.cpp:993-995, svc_core.h:681), so the name carries the
 package version and the key, a digest of the AR's path: a library elsewhere registers its own voice, and a server that
 scanned a since-deleted library's manifest is never asked for that name again."""
+from collections import deque
 from dataclasses import dataclass
 import hashlib
 import http.client
@@ -18,9 +20,12 @@ import time
 from urllib.parse import quote, urlsplit
 import wave
 
+import numpy as np
+
 from character_library import PackageError
 from fsutil import atomic_write_json
 from infra.platform import interrupt_socket, plain_path
+from voice import postprocess
 from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError
 from voice.providers.gsv_cpp_proc import FAILED, READY, STOPPED
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE
@@ -265,7 +270,10 @@ class _Stream(ClauseStream):
         self._conn = None
         self._sock = None  # the connected socket close() shuts down; None while starting or connecting
         self._response = None  # the /tts response past its WAV header; None when closed before it
-        self._odd = b""  # the first byte of a sample a read split
+        self._ended = False  # the response's end was read
+        self._part = bytearray()  # the HTTP chunk being read
+        self._held = None  # the last text segment read whole, until the next chunk or the end tells whether it is last
+        self._out = deque()  # post-processed PCM not yet returned, at most CHUNK bytes each
         self._url = None  # the ready gsv_server's URL once known
         self._token = None  # its token
         self._errors = None  # its count of failed syntheses before this stream's /tts
@@ -282,26 +290,34 @@ class _Stream(ClauseStream):
                 self._response = self._open()
                 self._opened = True
             while self._response is not None:
-                data = self._response.read1(CHUNK)
-                if not data:
-                    if self._odd and not self._closed:
-                        raise EngineError(BAD_STREAM)
-                    counted = None
-                    if not self._closed:
-                        errors = self._server_errors(urlsplit(self._url), self._token)
-                        if errors is not None and errors != self._errors:
-                            raise EngineError("synthesis_failed")
-                        if errors is not None:
-                            counted = (errors, time.monotonic())
-                    self._response = None
-                    self._unserialize(counted)
-                    self._exit_activity()
-                    break
-                pcm = self._odd + data
-                cut = len(pcm) - len(pcm) % 2
-                pcm, self._odd = pcm[:cut], pcm[cut:]
-                if pcm:
-                    return AudioChunk(pcm, SAMPLE_RATE)
+                if self._out:
+                    return AudioChunk(self._out.popleft(), SAMPLE_RATE)
+                data = b"" if self._ended else self._response.read1(CHUNK)
+                if data:
+                    self._part += data
+                    # http.client's bytes left in the current HTTP chunk; gsv_server writes each text segment and
+                    # each gap after one as one chunk (svc_core.h:1526-1536).
+                    if self._response.chunk_left == 0:
+                        self._received(bytes(self._part))
+                        self._part.clear()
+                    continue
+                if not self._ended:
+                    self._ended = True
+                    if self._part:  # only a response that is not chunked
+                        self._received(bytes(self._part))
+                    self._post(last=True)
+                    continue
+                counted = None
+                if not self._closed:
+                    errors = self._server_errors(urlsplit(self._url), self._token)
+                    if errors is not None and errors != self._errors:
+                        raise EngineError("synthesis_failed")
+                    if errors is not None:
+                        counted = (errors, time.monotonic())
+                self._response = None
+                self._unserialize(counted)
+                self._exit_activity()
+                break
             self._exit_activity()
             raise StopIteration
         except OSError as e:
@@ -328,6 +344,26 @@ class _Stream(ClauseStream):
                 closed = self._closed
             if closed:
                 self._release()
+
+    def _received(self, pcm):
+        """Takes one whole HTTP chunk: a gap of zeros passes as it is, a text segment is held. Either way the segment
+        held before it was not the clause's last."""
+        if len(pcm) % 2:
+            raise EngineError(BAD_STREAM)
+        self._post(last=False)
+        if pcm.strip(b"\0"):
+            self._held = pcm
+        else:
+            self._queue(pcm)
+
+    def _post(self, last):
+        """Queues the held segment after the TTS service's `fix`: its tail trimmed too when last."""
+        held, self._held = self._held, None
+        if held is not None:
+            self._queue(postprocess.segment(np.frombuffer(held, "<i2"), SAMPLE_RATE, last).astype("<i2").tobytes())
+
+    def _queue(self, pcm):
+        self._out.extend(pcm[i:i + CHUNK] for i in range(0, len(pcm), CHUNK))
 
     def _exit_activity(self):
         with self._lock:

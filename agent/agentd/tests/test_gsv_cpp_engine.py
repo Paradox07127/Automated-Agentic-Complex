@@ -23,6 +23,8 @@ from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 import wave
 
+import numpy as np
+
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parents[2]
 sys.path.insert(0, str(TESTS.parent))
@@ -41,7 +43,7 @@ from infra.platform import plain_path  # noqa: E402
 from test_c2_writer import c2, collect  # noqa: E402
 import test_server as helpers  # noqa: E402
 from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, FakeProcesses  # noqa: E402
-from voice import voice_provider  # noqa: E402
+from voice import postprocess, voice_provider  # noqa: E402
 from voice.base_model import BaseModel, State  # noqa: E402
 from voice.providers import gsv_cpp  # noqa: E402
 from voice.providers.base import ClauseRequest, EngineError  # noqa: E402
@@ -106,6 +108,12 @@ class Case(unittest.TestCase):
         change(definition, copy)
         (copy / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
         self.library.install(support.pack(copy), replace=replace)
+
+
+def fixed(segments):
+    """The s16le text segments' PCM after the TTS service's fix, the last one's tail trimmed."""
+    return b"".join(postprocess.segment(np.frombuffer(pcm, "<i2"), 48000, i + 1 == len(segments)).astype("<i2").tobytes()
+                    for i, pcm in enumerate(segments))
 
 
 def wav_header(fmt_size=16, fmt=1, channels=1, rate=48000, chunk=b"data"):
@@ -309,8 +317,8 @@ class EngineTest(Case):
         self.assertEqual([line["event"] for line in lines if line["event"] != "audio"],
                          ["speech.begin", "segment", "complete"], "no timing marks, so no cues")
         pcm = b"".join(base64.b64decode(line["pcm_base64"]) for line in lines if line["event"] == "audio")
-        self.assertEqual(pcm, b"".join(map(fake_gsv_server.segment_pcm, range(fake_gsv_server.SEGMENTS))),
-                         "the WAV header is skipped and 48 kHz audio passes unchanged")
+        self.assertEqual(pcm, fixed([fake_gsv_server.segment_pcm(i) for i in range(fake_gsv_server.SEGMENTS)]),
+                         "the WAV header is skipped and 48 kHz audio passes with the fix")
         package, entry = self.model_entry()
         [tts] = self.records("tts")
         self.assertEqual(tts["body"], {"text": "你好。", "text_lang": "zh", "voice": self.voice_name(),
@@ -656,7 +664,7 @@ class StreamTest(Case):
 
     def test_a_valid_header_passes_its_pcm(self):
         server, processes, engine = self.engine(wav_header() + bytes(range(256)) * 20)
-        self.assertEqual(b"".join(chunk.pcm for chunk in self.stream(engine)), bytes(range(256)) * 20)
+        self.assertEqual(b"".join(chunk.pcm for chunk in self.stream(engine)), fixed([bytes(range(256)) * 20]))
 
     def test_a_header_other_than_48_khz_mono_s16_pcm_with_its_data_chunk_is_a_bad_stream(self):
         bodies = {"json error": json.dumps({"message": "text sidecar unreachable, " * 3, "code": "sidecar"}).encode(),
