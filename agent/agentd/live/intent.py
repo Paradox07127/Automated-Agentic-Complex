@@ -167,7 +167,7 @@ _DESCRIPTION = re.compile(
 # Only for a live session: in ordinary chat "算了" or "等等" are things people say, so brain.parser stays narrower.
 _STOP_PHRASES = ("等等", "等一下", "等下", "先等等", "先别动", "别动", "先停", "算了", "不用了", "别弄了", "别做了", "不要了", "够了",
                  "先这样", "wait", "hold on", "hang on", "stop it", "never mind", "nevermind", "cancel that", "that's enough",
-                 "leave it", "待って", "ちょっと待って", "止めて", "もういい", "いいです")
+                 "leave it", "待って", "ちょっと待って", "止めて", "もういい")
 _STOP_FILLER = r"(?:[\s。！!？?，,、.…~～]|啊|吧|了|呀|ね|よ)*"
 _STOP = re.compile(
     r"(?:[^\s。！!？?，,、.]{1,4}[，,、]\s*)?" + _STOP_FILLER
