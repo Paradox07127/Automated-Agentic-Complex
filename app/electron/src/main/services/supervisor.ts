@@ -123,6 +123,8 @@ export class ServiceSupervisor {
   private readonly listenScale: number;
   private readonly platform: ShellPlatform;
   private current: Config;
+  /** The latest restart's config, set before its halt ends; a settings save compares against it. */
+  private requested: Config;
   private readonly backoff = new Backoff(seconds);
   private slot: SlotState = { kind: 'stopped' };
   private lastFailure: string | null = null;
@@ -149,6 +151,7 @@ export class ServiceSupervisor {
     this.listenScale = options.listenTimeScale ?? 1;
     this.platform = options.platform ?? shellPlatform();
     this.current = options.config;
+    this.requested = options.config;
   }
 
   get record(): ServiceRecord {
@@ -199,6 +202,7 @@ export class ServiceSupervisor {
   restart(config: Config): Promise<void> {
     // Restarts share one halt; only the latest one's config starts.
     const request = ++this.restarts;
+    this.requested = config;
     return this.halt('restart').then(() => {
       if (request !== this.restarts) return;
       if (JSON.stringify(config.services[this.id]) !== JSON.stringify(this.record)) this.lastFailure = null;
@@ -213,9 +217,10 @@ export class ServiceSupervisor {
    *  voice_provider uses it; otherwise the service keeps running untouched. */
   restartIfChanged(config: Config): Promise<void> {
     const owner = OWNER.get(this.id);
-    const changed = JSON.stringify(config.services[this.id]) !== JSON.stringify(this.record)
-      || (owner !== undefined && config.plugins[owner] !== this.current.plugins[owner])
-      || serviceInUse(this.id, config.voiceProvider) !== this.inUse;
+    const wanted = this.requested;
+    const changed = JSON.stringify(config.services[this.id]) !== JSON.stringify(wanted.services[this.id])
+      || (owner !== undefined && config.plugins[owner] !== wanted.plugins[owner])
+      || serviceInUse(this.id, config.voiceProvider) !== serviceInUse(this.id, wanted.voiceProvider);
     return changed ? this.restart(config) : Promise.resolve();
   }
 

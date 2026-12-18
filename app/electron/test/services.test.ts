@@ -524,6 +524,44 @@ test('a settings save restarts a service only when its record or its plug-in\'s 
   }
 });
 
+test('a second save made while the first save\'s restart still halts wins: A, then B, then A again runs A', async () => {
+  const s = setup();
+  const port = await freePort();
+  const a = s.write({ url: `http://127.0.0.1:${port}` }), b = s.write({ url: `http://127.0.0.1:${port}`, ssh_host: 'other-box' });
+  const tunnel = supervisor({ config: a, watcherScript: s.watcher, onStatus: s.onStatus });
+  try {
+    tunnel.start();
+    assert.ok(await until(10, () => tunnel.state.kind === 'running' && s.launches().length === 1), s.seen.join('\n'));
+    await Promise.all([tunnel.restartIfChanged(b), tunnel.restartIfChanged(a)]);
+    assert.ok(await until(10, () => tunnel.state.kind === 'running' && s.launches().length === 2), s.seen.join('\n'));
+    assert.deepEqual([s.launches().at(-1)!.at(-1), tunnel.record.ssh_host], ['gpu-box', 'gpu-box']);
+  } finally {
+    await tunnel.stop();
+    await s.cleanup();
+  }
+});
+
+test('a save that changes only voice_provider starts the voice service it now speaks through and stops the one it left', async () => {
+  const s = setup();
+  const port = await freePort();
+  const c = s.write({ mode: 'off' }, { tts_api: { mode: 'ssh', url: `http://127.0.0.1:${port}`, ssh_host: 'api-box' } });
+  const using = (voiceProvider: Config['voiceProvider']): Config => ({ ...c, voiceProvider });
+  const api = supervisor({ id: 'tts_api', config: using('gsv_remote'), watcherScript: s.watcher, onStatus: s.onStatus });
+  try {
+    api.start();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual([api.state.kind, s.launches()], ['stopped', []]);
+    await api.restartIfChanged(using('gsv_api'));
+    assert.ok(await until(10, () => api.state.kind === 'running' && s.launches().length === 1), s.seen.join('\n'));
+    await api.restartIfChanged(using('openai_speech'));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual([api.state.kind, api.view.state, s.launches().length], ['stopped', null, 1]);
+  } finally {
+    await api.stop();
+    await s.cleanup();
+  }
+});
+
 test('coalescedRestart: a settings save\'s restartSoon runs as not full, a restart as full, and a restart drops a pending restartSoon', async () => {
   const runs: boolean[] = [];
   const r = coalescedRestart((full) => { runs.push(full); }, 20);
