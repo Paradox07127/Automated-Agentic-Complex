@@ -16,6 +16,7 @@ from voice.providers.gsv_cpp import package_profile, voice_model
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import voices
 from voice.reasons_generated import UNREACHABLE
+from voice.references import USER_ID, References
 from voice.speech import EXPIRES_MS, REASONS, SpeechRelay, endpoint, port
 from api.views import _is_dir
 from character_agent.turn_context import SURFACE_NAMES
@@ -540,7 +541,13 @@ class SpeechMixin:
             return self._json(404, {"error": "unknown_character"})
         if voice is None:
             return self._json(409, {"error": "no_voice"})
-        if provider == "gsv_cpp":  # the package's reference clip in her language whose id the id names
+        if USER_ID.fullmatch(query["id"]) or provider == "breeze_cpp":  # a clip the user added, or one Breeze speaks from
+            found = References(bindings.repository, self.server.voice_tuning).clip(
+                query["character"], bindings.package(query["character"]), voice[1], query["id"])
+            if found is None:
+                return self._json(404, {"error": "no_reference"})
+            error, reply = wav_reply(found[0].read_bytes())
+        elif provider == "gsv_cpp":  # the package's reference clip in her language whose id the id names
             model = voice_model(bindings.repository, bindings.package(query["character"]), voice[1],
                                 self.server.gsv_variant, query["id"])
             if model is None or model.reference.stem != query["id"]:

@@ -26,6 +26,8 @@ CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_VOICE_BREEZE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/breeze$")
 VOICE_MODEL_PATH = re.compile(r"^/voice/models/([a-z0-9_-]{1,64})$")
+CHARACTER_VOICE_REFERENCES_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/references$")
+CHARACTER_VOICE_REFERENCE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$")
 CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-graph$")
 CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-groups$")
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
@@ -144,6 +146,9 @@ REGISTRY = (
     Route("GET", CHARACTER_VOICE_BREEZE_PATH, UI, "read", ("main",), templates=("/characters/:character_id/voice/breeze",),
           owner=SERVER, action="_character_voice_breeze_get",
           summary="One character's saved Breeze parameters and the engine's defaults"),
+    Route("GET", CHARACTER_VOICE_REFERENCES_PATH, UI, "read", ("main",),
+          templates=("/characters/:character_id/voice/references",), owner=SERVER, action="_voice_references",
+          summary="One character's Breeze reference clips in a language: her package's, then the user's, and the current one"),
     Route("GET", "/voice/reference", UI, "read", ("main",),
           owner=SERVER, action="_voice_reference", summary="One TTS reference clip of a character's voice as s16le PCM"),
     Route("GET", "/voice/base", UI, "read", ("main", "stack", "onboarding"),
@@ -459,6 +464,9 @@ REGISTRY = (
     Route("POST", "/voice/packs", UI, "write", ("main",),
           owner=SERVER, action="_voice_packs",
           summary="Upload a voice pack to the TTS service and bind a character to its voice; NDJSON progress and result"),
+    Route("POST", CHARACTER_VOICE_REFERENCES_PATH, UI, "write", ("main",),
+          templates=("/characters/:character_id/voice/references",), owner=SERVER, action="_voice_references_add",
+          summary="Add a WAV file the user picked, with what it says, as one of a character's Breeze reference clips"),
     Route("POST", "/voice/token", UI, "write", ("main", "onboarding"),
           owner=SERVER, action="_voice_token", summary="Save the TTS service token"),
     Route("POST", "/turn/cancel", UI, "write", ("main", "stack"),
@@ -721,6 +729,9 @@ REGISTRY = (
           owner=MOTION, summary="Delete a library motion from disk and memory"),
     Route("DELETE", VOICE_MODEL_PATH, UI, "write", ("main", "stack", "onboarding"), templates=("/voice/models/:model_id",),
           owner=SERVER, action="_voice_models_delete", summary="Delete an installed Breeze model's file"),
+    Route("DELETE", CHARACTER_VOICE_REFERENCE_PATH, UI, "write", ("main",),
+          templates=("/characters/:character_id/voice/references/:clip_id",), owner=SERVER,
+          action="_voice_references_delete", summary="Delete a Breeze reference clip the user added to a character"),
 )
 
 

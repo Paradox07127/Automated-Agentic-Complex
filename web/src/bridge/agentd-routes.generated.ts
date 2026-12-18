@@ -32,6 +32,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/binding$', templates: ['/characters/:character_id/binding'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice$', templates: ['/characters/:character_id/voice'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice/breeze$', templates: ['/characters/:character_id/voice/breeze'], class: 'read', surfaces: ['main'] },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice/references$', templates: ['/characters/:character_id/voice/references'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '/voice/reference', templates: ['/voice/reference'], class: 'read', surfaces: ['main'], plugin: 'voice' },
   { method: 'GET', path: '/voice/base', templates: ['/voice/base'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
   { method: 'GET', path: '/voice/models', templates: ['/voice/models'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
@@ -166,6 +167,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice' },
   { method: 'POST', path: '/voice/preview', templates: ['/voice/preview'], class: 'write', surfaces: ['main'], plugin: 'voice' },
   { method: 'POST', path: '/voice/packs', templates: ['/voice/packs'], class: 'write', surfaces: ['main'], plugin: 'voice' },
+  { method: 'POST', path: '^/characters/([a-z0-9_-]{1,64})/voice/references$', templates: ['/characters/:character_id/voice/references'], class: 'write', surfaces: ['main'] },
   { method: 'POST', path: '/voice/token', templates: ['/voice/token'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice' },
   { method: 'POST', path: '/turn/cancel', templates: ['/turn/cancel'], class: 'write', surfaces: ['main', 'stack'], plugins: ['light_ai', 'harness_bridge'] },
   { method: 'POST', path: '/character', templates: ['/character'], class: 'host_only', surfaces: [] },
@@ -290,6 +292,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'DELETE', path: '^/sessions/(own:[a-f0-9]{12})$', templates: ['/sessions/:session_id'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
   { method: 'DELETE', path: '^/motions/library/(gm-[0-9a-f]{16})$', templates: ['/motions/library/:motion_id'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
   { method: 'DELETE', path: '^/voice/models/([a-z0-9_-]{1,64})$', templates: ['/voice/models/:model_id'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
+  { method: 'DELETE', path: '^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$', templates: ['/characters/:character_id/voice/references/:clip_id'], class: 'write', surfaces: ['main'] },
 ];
 
 /** protocol/C6-agentd-api/fixtures/health.json */

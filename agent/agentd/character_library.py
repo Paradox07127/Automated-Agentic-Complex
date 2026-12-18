@@ -429,10 +429,11 @@ class Package:
         for code, entry in languages.items():
             # references: the clips the voice can be prompted with, the first its default
             # emotions: the emotion markers a reference prompts, optional
+            # default_for: the voice providers that take the reference as their default, optional
             need(isinstance(entry, dict) and isinstance(entry.get("ar"), dict) and isinstance(entry.get("references"), list)
                  and entry["references"] and all(isinstance(r, dict) and "file" in r for r in entry["references"])
-                 and all(isinstance(r.get("emotions", []), list) and all(isinstance(e, str) for e in r.get("emotions", []))
-                         for r in entry["references"]),
+                 and all(isinstance(r.get(key, []), list) and all(isinstance(e, str) for e in r.get(key, []))
+                         for r in entry["references"] for key in ("emotions", "default_for")),
                  "invalid_voice_model: " + code)
             files.add(relative(entry["ar"]["file"]))
             for reference in entry["references"]:
