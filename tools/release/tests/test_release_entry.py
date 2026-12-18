@@ -341,8 +341,8 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_profile_game_ui_is_passed_to_the_packager_and_absent_without_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
-            command=self.profile_release(root,'.local/art',game_ui='private/ui-assets/game-ui')
-            self.assertEqual(command[command.index('--game-ui')+1],str(root/'private/ui-assets/game-ui'))
+            command=self.profile_release(root,'.local/art',game_ui='art/game-ui')
+            self.assertEqual(command[command.index('--game-ui')+1],str(root/'art/game-ui'))
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
             self.assertNotIn('--game-ui',self.profile_release(root,'.local/art'))
