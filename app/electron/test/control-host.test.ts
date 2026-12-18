@@ -715,6 +715,95 @@ test('act: within USER_QUIET_MS of the user\'s last key, click or scroll nothing
   } finally { h.cleanup(); }
 });
 
+/** A setup whose helper records the fake clock at each control.observe and control.act; the keyboard focus is in `focus`. */
+async function timed(focus: HelperAnswer = ok({ focus: null, app_pid: TARGET.pid })) {
+  const h = await setup({ helper: { 'ax.focused': focus } });
+  const observeAt: number[] = [], actAt: number[] = [];
+  const read = h.helper['control.observe'] as (p: Record<string, unknown>) => HelperAnswer;
+  h.helper['control.observe'] = (p) => { observeAt.push(h.clock); return read(p); };
+  h.helper['control.act'] = () => { actAt.push(h.clock); return ok({ effect: 'unverifiable' }); };
+  return { h, observeAt, actAt };
+}
+
+test('typing in this app\'s own windows neither stops nor delays an accessibility press, in flight or next', async () => {
+  const { h, actAt } = await timed();
+  try {
+    const id = await h.observe();
+    const typed = h.clock;
+    h.host.event('input.activity', { kind: 'key', own: true });
+    h.hooks.onSleep = () => h.host.event('input.activity', { kind: 'key', own: true });
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.equal(r.result?.effect, 'unverifiable', JSON.stringify(r));
+    assert.equal(r.result?.user_acted, undefined);
+    assert.deepEqual([actAt, h.sent('control.act')[0][1].snapshot_id], [[typed], id]);
+    assert.equal(h.sent('ax.focused').length, 0);
+    assert.ok(!h.logs.some((l) => l.includes('user input')), h.logs.join('\n'));
+  } finally { h.cleanup(); }
+});
+
+test('a key press after the user typed in this app waits USER_QUIET_MS.key without own keys, reads the window again and goes on that read', async () => {
+  const { h, observeAt, actAt } = await timed();
+  try {
+    const id = await h.observe();
+    const typed = h.clock;
+    h.host.event('input.activity', { kind: 'key', own: true });
+    const reads = h.sent('control.observe').length;
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 's', modifiers: ['cmd'], element_id: 'e1' });
+    assert.equal(r.result?.effect, 'unverifiable', JSON.stringify(r));
+    assert.ok(actAt[0] >= typed + 600, `${actAt[0] - typed}`);
+    assert.ok(observeAt[reads] >= typed + 600 && observeAt[reads] <= actAt[0], 'the read again comes after the quiet, before the act');
+    const fresh = `o-t-${reads + 1}`;
+    assert.deepEqual(h.sent('control.act')[0][1], { snapshot_id: fresh, action: 'key', key: 's', modifiers: ['cmd'], element_id: 'e1' });
+    assert.ok(h.sent('ax.focused').length > 0);
+  } finally { h.cleanup(); }
+});
+
+test('own clicks, scrolls and moves delay no act; input outside this app still pauses it', async () => {
+  const { h, actAt } = await timed();
+  try {
+    const id = await h.observe();
+    const at = h.clock;
+    for (const kind of ['mouse_down', 'mouse_up', 'scroll', 'move']) h.host.event('input.activity', { kind, own: true });
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'insert_text', text: 'bread' });
+    assert.ok(r.result, JSON.stringify(r));
+    assert.deepEqual([actAt, h.sent('control.act')[0][1].snapshot_id], [[at], id]);
+    h.host.event('input.activity', { kind: 'key', own: false });
+    await h.advance(500);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'key', key: 'return' })).error?.code, 'user_paused');
+    assert.equal(h.sent('control.act').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('a typed act that waited for the user\'s typing finds the keyboard focus still in this app: foreground_required, nothing sent', async () => {
+  for (const focus of [ok({ focus: null, app_pid: OWN }), ok({ focus: { pid: OWN, role: 'AXTextArea', frame: { x: 0, y: 0, width: 9, height: 9 }, editable: true } })]) {
+    const { h } = await timed(focus);
+    try {
+      for (const ask of [{ action: 'key', key: 'return' }, { action: 'insert_text', text: 'bread' }]) {
+        h.host.event('input.activity', { kind: 'key', own: true });
+        const r = await h.ask('desktop_act', { snapshot_id: await h.observe(), ...ask });
+        assert.equal(r.error?.code, 'foreground_required', JSON.stringify(r));
+      }
+      assert.equal(h.sent('control.act').length, 0);
+    } finally { h.cleanup(); }
+  }
+});
+
+test('a typed act that waited for the user\'s typing finds another control focused than the one it was read with: stale_snapshot, nothing sent', async () => {
+  const { h } = await timed();
+  try {
+    const id = await h.observe();
+    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => HelperAnswer;
+    h.helper['control.observe'] = (p) => {
+      const r = read(p) as { ok: true; result: Record<string, unknown> };
+      return ok({ ...r.result, focused: 'e2' });
+    };
+    h.host.event('input.activity', { kind: 'key', own: true });
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'insert_text', text: 'bread' });
+    assert.equal(r.error?.code, 'stale_snapshot', JSON.stringify(r));
+    assert.equal(h.sent('control.act').length, 0);
+  } finally { h.cleanup(); }
+});
+
 test('act: bad points and elements are refused before the helper', async () => {
   const h = await setup();
   try {

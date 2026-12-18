@@ -764,6 +764,7 @@ let workspaceWatch: WorkspaceWatch | null = null;
 /** The C12 platform helper; the ops reach it through `OpsContext.helper`. */
 const helper = config && new HelperSupervisor({
   executable: helperExecutable(APP_DIR, undefined, CONTENTS), supportDir: config.supportDir, clientVersion: app.getVersion(),
+  ownPids: () => [process.pid, renderer?.pid].filter((pid): pid is number => pid !== undefined),
   onStatus: (state) => {
     helperState = state;
     if (state.kind === 'running') void screenKeys?.read();

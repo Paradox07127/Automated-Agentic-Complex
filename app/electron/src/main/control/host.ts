@@ -39,6 +39,8 @@ export interface ControlPorts {
 
 /** Concurrent executions: ordinary requests at once; cancel and release always get through. */
 const EXECUTIONS = 4;
+/** The acts both helpers send as keys to the keyboard focus, which they move to the controlled window first. */
+const TYPED_ACTIONS: readonly string[] = ['key', 'insert_text'];
 
 /** An interrupted request ends with its interruption's refusal. */
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -55,7 +57,7 @@ export class ControlHost {
   /** The live observations, one per session and window: by the helper's snapshot id, its session, its target, its element
    *  ids, whether it was read with text and the `inputRevision` its read began at, null when no input was watched since. */
   private readonly observed = new Map<string, { session: string; target: ControlTarget; elements: Set<string>; text: boolean;
-    input: number | null; takeover: number; streaming: boolean }>();
+    input: number | null; takeover: number; streaming: boolean; focused: unknown }>();
   /** Per session, aborted by its cancel or release and by a Stop: every request it sent before stops at its next step. */
   private readonly cancels = new Map<string, AbortController>();
   /** Sessions that observed, acted or verified since agentd last released them. */
@@ -74,6 +76,8 @@ export class ControlHost {
   private takeoverRevision = 0;
   /** Unix milliseconds until new snapshots may be acted on. */
   private quietUntil = -Infinity;
+  /** Unix milliseconds until a typed act may go after the user's keys in this app's own windows. */
+  private ownKeyQuietUntil = -Infinity;
   private inputMonitorAvailable = false;
   private inputAsk = 0;
   /** Sessions whose read asked for the input watch on this helper. */
@@ -121,11 +125,16 @@ export class ControlHost {
     void this.enqueue(() => this.dropObservations());
   }
 
-  /** A helper event: `control.request` is answered, `input.activity` is the user taking over. */
+  /** A helper event: `control.request` is answered, `input.activity` is the user taking over unless it went to this app's
+   *  own windows (`own`), where only a key counts: it holds the typed acts (`afterOwnTyping`). */
   event(name: string, data: Record<string, unknown>): void {
     if (this.closed) return;
     if (name === 'input.activity') {
       if (data.kind === 'mouse_up') return;
+      if (data.own === true) {
+        if (data.kind === 'key') this.ownKeyQuietUntil = Math.max(this.ownKeyQuietUntil, this.ports.now() + USER_QUIET_MS.key);
+        return;
+      }
       const nudge = data.kind === 'move' && data.motion === 'nudge';
       void this.userIntervened(data.kind === 'key' || data.kind === 'move' ? data.kind : 'click', nudge);
     } else if (name === 'control.request' && Number.isInteger(data.conn)) void this.serve(data.conn as number, data.request);
@@ -416,8 +425,8 @@ export class ControlHost {
     this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
     this.snapshots.add(session, target, this.now(), snapshotId);
     const elements = observedElements(r.elements);
-    this.observed.set(snapshotId, { session, target, elements: new Set(elements.map((e) => e.element_id as string)), text, input, takeover, streaming });
     const { tree, mode, lines, truncated, focused, selected_text, pointer } = observedTree(r, text);
+    this.observed.set(snapshotId, { session, target, elements: new Set(elements.map((e) => e.element_id as string)), text, input, takeover, streaming, focused });
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
     if (streaming) {
@@ -464,7 +473,7 @@ export class ControlHost {
   private async act(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
     if (this.writer && this.writer !== session) throw new ControlError('desktop_busy', 'desktopBusy');
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
-    const { id, target, elements, text, input, takeover, freshTarget, streaming } = await this.valid(session, params, 'act', signal);
+    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused } = await this.valid(session, params, 'act', signal);
     const action = params.action;
     if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
     if (!ACTIONS.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: ACTIONS.join(' / ') });
@@ -477,6 +486,10 @@ export class ControlHost {
     if (this.stopped.has(session)) throw new ControlError('stopped', 'userStopped');
     // Input while nobody watched was never counted: such a look cannot show that the user did nothing since.
     if (input === null) throw new ControlError('stale_snapshot', 'observationInvalid');
+    let before = id;
+    if (TYPED_ACTIONS.includes(action) && this.ports.now() < this.ownKeyQuietUntil) {
+      before = helperParams.snapshot_id = await this.afterOwnTyping(session, target, text, streaming, helperParams.element_id, focused, signal);
+    }
     if (streaming) {
       // Held keys can turn a plain click or Save into another operation. Inspect them only at
       // the native input boundary. No key state is retained or attached to the shared picture.
@@ -530,7 +543,7 @@ export class ControlHost {
         // Live input consumes a new whole snapshot immediately. The engine waits for another frame
         // only if a requested effect is still pending, outside the native input queue.
         const settled = streaming ? await this.read(session, target, text, false, undefined, stop, true)
-          : await this.settle(session, target, text, id, stop);
+          : await this.settle(session, target, text, before, stop);
         const effect = sent;
         this.publish(effect === 'confirmed' ? 'completed' : 'ready', said(effect));
         return { ...done, effect, verified: effect === 'confirmed', ...settled,
@@ -549,6 +562,27 @@ export class ControlHost {
     } finally {
       this.acting = null;
     }
+  }
+
+  /** A typed act after the user's keys in this app's own windows: `USER_QUIET_MS.key` without such a key, then the window
+   *  read again, and the act goes on that read only while it still has `element`, the control focused when the act was
+   *  read (`focused`) is still the focused one, and the keyboard focus is in the controlled app. The fresh snapshot id. */
+  private async afterOwnTyping(session: string, target: ControlTarget, text: boolean, streaming: boolean, element: unknown,
+    focused: unknown, signal: AbortSignal): Promise<string> {
+    while (this.ports.now() < this.ownKeyQuietUntil) {
+      await this.ports.sleep(Math.max(0, this.ownKeyQuietUntil - this.ports.now()), signal);
+      throwIfAborted(signal);
+    }
+    const fresh = await this.read(session, target, text, false, undefined, signal, streaming);
+    if (typeof element === 'string' && !(fresh.elements as Record<string, unknown>[]).some((e) => e.element_id === element)) {
+      throw new ControlError('element_required', 'elementGone');
+    }
+    if (fresh.focused !== focused) throw new ControlError('stale_snapshot', 'windowStale');
+    const focus = await this.call('ax.focused', {}, signal);
+    // Without app_pid (Windows) the focus's own pid tells the app.
+    const pid = 'app_pid' in focus ? focus.app_pid : asObject(focus.focus)?.pid;
+    if (pid !== target.pid) throw new ControlError('foreground_required', 'foregroundRequired');
+    return fresh.snapshot_id as string;
   }
 
   /** The window acted on, read against the snapshot acted on (`before`) until it settles (`SETTLE_STEP_MS` and the limits

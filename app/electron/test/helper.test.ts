@@ -61,14 +61,14 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => { if (mode !== 'stubborn') process.exit(0); });
 `;
 
-function setup(mode = '', timeScale = 0.1, requestTimeScale = 1) {
+function setup(mode = '', timeScale = 0.1, requestTimeScale = 1, ownPids?: () => readonly number[]) {
   const dir = mkdtempSync(join(tmpdir(), 'h-')), support = join(dir, 's');
   const script = join(dir, 'fake.cjs'), launches = join(dir, 'launches'), received = join(dir, 'received');
   writeFileSync(script, FAKE);
   const states: string[] = [];
   // The helper is this Node running the script, on every platform.
   const helper = new HelperSupervisor({ executable: process.execPath, prefix: [script, launches, received, mode], supportDir: support,
-    clientVersion: 'test', timeScale, requestTimeScale, onStatus: (s: ChildState) => states.push(stateText(s)) });
+    clientVersion: 'test', timeScale, requestTimeScale, onStatus: (s: ChildState) => states.push(stateText(s)), ...(ownPids && { ownPids }) });
   const lines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
   return {
     dir, support, helper, states, launches: () => lines(launches).length,
@@ -269,6 +269,35 @@ test('input.watch is on while any watcher wants it: one stopping leaves it on, a
     assert.deepEqual(watches(), [true, true, true]);
     await s.helper.request('input.watch', { enabled: false }, undefined, 'control');
     assert.deepEqual(watches(), [true, true, true, false]);
+  } finally {
+    await s.done();
+  }
+});
+
+test('each input.watch enable names this app\'s processes and the helper as own_pids: when asked, again when they change, after a restart', async () => {
+  let pids = [11, 12];
+  const s = setup('', 0.1, 1, () => pids);
+  const sent = () => s.received().filter((r) => r.op === 'input.watch').map((r) => r.params);
+  try {
+    s.helper.start();
+    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
+    const first = s.helper.pid!;
+    await s.helper.request('input.watch', { enabled: true }, undefined, 'control');
+    await s.helper.request('screens.list');
+    assert.deepEqual(sent(), [{ enabled: true, own_pids: [11, 12, first] }]);
+    pids = [11, 13];
+    await s.helper.request('screens.list');
+    assert.deepEqual(sent(), [{ enabled: true, own_pids: [11, 12, first] }, { enabled: true, own_pids: [11, 13, first] }]);
+    await s.helper.request('apps.running');
+    assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
+    await until(2, () => sent().length === 3);
+    const second = s.helper.pid!;
+    assert.notEqual(second, first);
+    assert.deepEqual(sent()[2], { enabled: true, own_pids: [11, 13, second] });
+    await s.helper.request('input.watch', { enabled: false }, undefined, 'control');
+    pids = [14];
+    await s.helper.request('screens.list');
+    assert.deepEqual(sent().slice(3), [{ enabled: false }], 'no watch in effect, nothing sent again');
   } finally {
     await s.done();
   }

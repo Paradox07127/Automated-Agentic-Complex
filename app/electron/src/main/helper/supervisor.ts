@@ -46,6 +46,8 @@ export interface HelperOptions {
   /** Multiplies the request timeouts but hello's (see ConnectionOptions), for the test that waits one out: a helper
    *  answering slowly under load must not outlast a timeout the backoff tests shortened. */
   requestTimeScale?: number;
+  /** This app's processes but the helper, now; with the helper's own they are each `input.watch` enable's `own_pids`. */
+  ownPids?: () => readonly number[];
 }
 
 export class HelperSupervisor {
@@ -66,6 +68,8 @@ export class HelperSupervisor {
   private readonly watchSeq = new Map<string, number>();
   /** Who wants `input.watch` on: the helper has one input watch for all of them. */
   private readonly inputWatchers = new Set<string>();
+  /** The `own_pids` the last `input.watch` enable sent. */
+  private sentOwnPids = '';
 
   constructor(options: HelperOptions) {
     this.options = options;
@@ -91,13 +95,14 @@ export class HelperSupervisor {
   }
 
   /** A request to the running helper; `helper_exited` while none runs. `signal`'s abort cancels it (HelperConnection.request).
-   *  `input.watch` is on while any `watcher` wants it: a stop is sent only for the last one. */
+   *  `input.watch` is on while any `watcher` wants it: a stop is sent only for the last one; each enable carries `own_pids`. */
   request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal, watcher = ''): Promise<HelperReply> {
     if (op === 'input.watch') {
       if (params.enabled === true) this.inputWatchers.add(watcher);
       else this.inputWatchers.delete(watcher);
       if (params.enabled !== true && this.inputWatchers.size > 0) return Promise.resolve({ ok: true, result: { watching: true } });
-    }
+      if (params.enabled === true) params = this.withOwnPids(params);
+    } else this.resendOwnPids();
     const watch = watchOf(op, params);
     const seq = watch === null ? 0 : (this.watchSeq.get(watch.key) ?? 0) + 1;
     if (watch !== null) this.watchSeq.set(watch.key, seq);
@@ -203,9 +208,35 @@ export class HelperSupervisor {
     this.setState({ kind: 'running' });
   }
 
+  /** This app's processes now, the helper's included. */
+  private ownPids(): number[] {
+    return [...(this.options.ownPids?.() ?? []), ...(this.child?.pid === undefined ? [] : [this.child.pid])];
+  }
+
+  /** `input.watch` enable params with `ownPids` as `own_pids`. */
+  private withOwnPids(params: Record<string, unknown>): Record<string, unknown> {
+    const pids = this.ownPids();
+    this.sentOwnPids = pids.join(',');
+    return { ...params, own_pids: pids };
+  }
+
+  /** The input watch in effect is asked for again when this app's processes changed since it was sent; looked at on each
+   *  request. */
+  private resendOwnPids(): void {
+    const watch = this.watches.get('input.watch'), connection = this.connection;
+    if (watch === undefined || connection === null || this.current.kind !== 'running') return;
+    if (this.ownPids().join(',') === this.sentOwnPids) return;
+    const params = this.withOwnPids(watch.params);
+    this.watches.set('input.watch', { op: 'input.watch', params });
+    void connection.request('input.watch', params).then((r) => {
+      if (!r.ok) this.log(`helper input.watch own_pids failed code=${r.error.code}`);
+    });
+  }
+
   /** A new helper has no watches; each one in effect is asked for again before anyone else asks. */
   private replayWatches(connection: HelperConnection): void {
-    for (const [key, { op, params }] of this.watches) {
+    for (const [key, entry] of this.watches) {
+      const op = entry.op, params = op === 'input.watch' ? this.withOwnPids(entry.params) : entry.params;
       const seq = this.watchSeq.get(key);
       void connection.request(op, params).then((r) => {
         if (r.ok) return;
