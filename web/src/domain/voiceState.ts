@@ -24,8 +24,9 @@ const TEXT = {
 const stateText = (state: VoiceState): string => i18next.t(TEXT[state]);
 
 type ResultKey = 'connectionLost' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
-  | 'secretStoreUnavailable' | 'baseFailed' | 'noModel' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'pluginOff' | 'syncNoAddress'
-  | 'gsvEngineMissing' | 'gsvNoAddress' | 'openaiNoAddress';
+  | 'secretStoreUnavailable' | 'baseFailed' | 'noModel' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'noReference'
+  | 'languageUnsupported' | 'pluginOff' | 'syncNoAddress' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'gsvNoAddress'
+  | 'openaiNoAddress';
 
 const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${key}`);
 
@@ -35,6 +36,8 @@ const NO_VOICE = {
   'unsupported:no_voice': 'noVoice',
   'unsupported:no_api_voice': 'noApiVoice',
   'unsupported:no_openai_voice': 'noOpenaiVoice',
+  'unsupported:no_reference': 'noReference',
+  'unsupported:language_unsupported': 'languageUnsupported',
 } as const satisfies Record<VoiceNoVoiceCode, ResultKey>;
 
 /** tts last result and provider failure codes (protocol/voice/reasons.json results). */
@@ -60,6 +63,7 @@ const NOT_CONFIGURED = {
   'not_configured:gsv_cpp': 'gsvEngineMissing',
   'not_configured:gsv_api': 'gsvNoAddress',
   'not_configured:openai_speech': 'openaiNoAddress',
+  'not_configured:breeze_cpp': 'breezeEngineMissing',
 } as const satisfies Record<VoiceNotConfiguredCode, ResultKey>;
 
 /** Why agentd runs text only though the voice plug-in is on: said as 不支持：<why>. */
@@ -81,7 +85,7 @@ export const ttsText = (code: string): string => {
   return /^http_\d+$/.test(c) ? i18next.t('domain:voice.result.httpStatus', { status: c.slice(5) }) : i18next.t('domain:voice.result.other');
 };
 
-type SourceKey = 'gsvBuiltIn' | 'gsv' | 'openai' | 'sync';
+type SourceKey = 'gsvBuiltIn' | 'breeze' | 'gsv' | 'openai' | 'sync';
 
 const SOURCE: Partial<Record<WireVoice['provider'], SourceKey>> = {
   'local-gsv': 'gsvBuiltIn',
@@ -101,6 +105,7 @@ export function voiceSource(provider: WireVoice['provider']): string | null {
 /** The `voice_provider` setting's values and their names, read in the display language. */
 export const VOICE_PROVIDERS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
   { value: 'gsv_cpp', get label() { return sourceText('gsvBuiltIn'); } },
+  { value: 'breeze_cpp', get label() { return sourceText('breeze'); } },
   { value: 'gsv_api', get label() { return sourceText('gsv'); } },
   { value: 'openai_speech', get label() { return sourceText('openai'); } },
   { value: 'gsv_remote', get label() { return sourceText('sync'); } },

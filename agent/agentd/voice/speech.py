@@ -539,7 +539,8 @@ class SpeechRelay:
 
     def prepare_local(self, text, current):
         """During push-to-talk only. A remote voice must never be requested to predict a future utterance."""
-        if self.engine.provider != "gsv_cpp" or self.busy() or not current():
+        from voice.voice_provider import ENGINE_INFO  # voice_provider imports this module
+        if not ENGINE_INFO[self.engine.provider].prepare_local or self.busy() or not current():
             return None
         request = self._request(text, None, {}, None)
         chunks = []
@@ -560,9 +561,10 @@ class SpeechRelay:
     def prepared_for(self, prepared, text):
         if prepared is None:
             return False
+        from voice.voice_provider import ENGINE_INFO  # voice_provider imports this module
         before = prepared.request
         now = self._request(text, None, {}, None)
-        return self.engine.provider == "gsv_cpp" and all(getattr(before, key) == getattr(now, key)
+        return ENGINE_INFO[self.engine.provider].prepare_local and all(getattr(before, key) == getattr(now, key)
             for key in ("text", "voice", "language", "tuning", "text_language", "character", "package"))
 
     def _run(self, speech, text):

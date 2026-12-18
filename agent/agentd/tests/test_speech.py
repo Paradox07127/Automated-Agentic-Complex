@@ -168,7 +168,7 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertEqual(audio[0]["utterance_id"], utterance)
         self.assertEqual({l["speech_id"] for l in audio}, {sid})
         self.assertEqual(sum(l.get("samples", 0) for l in audio if l["event"] == "audio"), 4800)
-        engine.provider = "remote"
+        engine.provider = "gsv_remote"
         self.assertIsNone(relay.prepare_local(text, lambda: True))
         self.assertEqual(len(requests), 1)
 

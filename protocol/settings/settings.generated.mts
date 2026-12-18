@@ -622,6 +622,7 @@ export const SETTINGS = [
     "kind": "choice",
     "options": [
       "gsv_cpp",
+      "breeze_cpp",
       "gsv_api",
       "openai_speech",
       "gsv_remote"
@@ -638,6 +639,23 @@ export const SETTINGS = [
     ],
     "default": "v5turbo",
     "restart": "backend"
+  },
+  {
+    "key": "voice_model_source",
+    "kind": "choice",
+    "options": [
+      "auto",
+      "huggingface",
+      "hf_mirror"
+    ],
+    "default": "auto",
+    "restart": "none"
+  },
+  {
+    "key": "voice_inline_sounds",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none"
   },
   {
     "key": "screen_context_level",

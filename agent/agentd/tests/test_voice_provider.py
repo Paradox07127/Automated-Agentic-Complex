@@ -20,7 +20,7 @@ from infra.service_ensure import NEGATIVE, ServiceEnsurer  # noqa: E402
 from voice import voice_provider  # noqa: E402
 from voice.base_model import Manifest, ManifestFile, State  # noqa: E402
 from voice.voice_provider import (IDLE, STATES, NoVoice, EngineVoice, VoiceProvider,  # noqa: E402
-                            VoiceState, make_provider, observe, step)
+                            VoiceState, make_provider, observe, step, unsupported, without_character)
 import support  # noqa: E402
 from support import serve_in_thread
 
@@ -381,6 +381,21 @@ class MakeProviderTest(unittest.TestCase):
         self.assertEqual((voice.relay(), voice.ensurer), (None, None))
         self.assertEqual(voice.state().wire(0.0), {"provider": "none", "state": "off",
                                                    "reason": "unknown_provider:piper", "retry_after_s": None})
+
+    def test_breeze_without_its_engine_is_not_configured(self):
+        voice = make_provider(args(), Repository({"aster": ("voice_a", "zh")}, {"aster": "breeze_cpp"}), "aster", 7, None)
+        self.assertIsInstance(voice, NoVoice)
+        self.assertEqual(voice.state().reason, "not_configured:breeze_cpp")
+        self.assertEqual(without_character(Namespace(voice_provider="breeze_cpp")).state().reason,
+                         "not_configured:breeze_cpp")
+
+    def test_a_voice_language_the_engine_does_not_speak_is_unsupported(self):
+        cases = (("breeze_cpp", "ja", "unsupported:language_unsupported"), ("breeze_cpp", "zh", None),
+                 ("gsv_remote", "en", None))
+        for provider, language, reason in cases:
+            with self.subTest(provider=provider, language=language):
+                self.assertEqual(unsupported(Repository({"aster": ("voice_a", language)}, {"aster": provider}), "aster"),
+                                 reason)
 
     def test_a_character_without_a_voice_is_text_only(self):
         voice = make_provider(args(), Repository({}), "birch", 7, None)

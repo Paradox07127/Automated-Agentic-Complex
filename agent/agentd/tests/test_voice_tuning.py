@@ -21,7 +21,8 @@ from api.speech import PREVIEW  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from voice.speech import SpeechRelay, connect, health as tts_health  # noqa: E402
-from voice.tuning import EMPTY, VoiceTuning, request_fields, valid  # noqa: E402
+from brain.markers import EMOTIONS  # noqa: E402
+from voice.tuning import EMPTY, EMPTY_BREEZE, VoiceTuning, request_fields, valid, valid_breeze  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread, wait_for  # noqa: E402
 import test_gsv_api_engine as api_helpers  # noqa: E402
@@ -35,6 +36,8 @@ from voice.voice_provider import NoVoice, unsupported  # noqa: E402
 
 FULL = {"profile": "turbo", "postprocess": "fix", "reference_id": "ref-2", "temperature": 0.7, "top_k": 30,
         "sample_steps": 16, "cfg_rate": 1.5, "loudness_db": 2.5}
+BREEZE = {"reference_id": "mine-1", "emotion_strength": 2.3, "temperature": 0.7, "top_k": 40, "seed": 2**31 - 1,
+          "instructions": {"zh": {"happy": "用开心的语气说"}, "en": {}}}
 NO_INTERFACE = {"gsv_api": None, "openai_speech": None, "openai_voices": []}
 REGISTRY = {
     "voice_a:zh": {"inference_parameters": {"temperature": 0.8, "top_k": 50}},
@@ -138,7 +141,7 @@ class TuningTest(unittest.TestCase):
             store.put("aster", FULL)
             self.assertEqual(store.get("aster"), FULL)
             self.assertEqual(json.loads((Path(tmp) / "voice-tuning.json").read_text(encoding="utf-8")),
-                             {"characters": {"aster": FULL}})
+                             {"characters": {"aster": FULL}, "breeze": {}})
             self.assertEqual([p.name for p in Path(tmp).iterdir()], ["voice-tuning.json"])
             self.assertEqual(VoiceTuning(tmp).get("aster"), FULL)
             self.assertEqual(VoiceTuning(tmp).get("birch"), EMPTY)
@@ -164,7 +167,7 @@ class TuningTest(unittest.TestCase):
             self.assertEqual(aside.read_bytes(), damaged)
             self.assertFalse(path.exists())
             store.put("aster", FULL)
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"characters": {"aster": FULL}})
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"characters": {"aster": FULL}, "breeze": {}})
             self.assertEqual(aside.read_bytes(), damaged)
 
     def test_an_unreadable_file_that_cannot_be_moved_aside_starts_without_tuning(self):
@@ -186,6 +189,52 @@ class TuningTest(unittest.TestCase):
             self.assertEqual(store.get("aster"), {**EMPTY, "profile": "turbo"})
             self.assertEqual(request_fields(store.get("aster")), {"model_profile": "turbo"})
             self.assertEqual(store.get("birch"), EMPTY)
+
+
+class BreezeTuningTest(unittest.TestCase):
+    def test_valid_breeze_takes_every_key_set_or_null(self):
+        self.assertTrue(valid_breeze(EMPTY_BREEZE))
+        self.assertTrue(valid_breeze(BREEZE))
+        self.assertTrue(valid_breeze({**BREEZE, "emotion_strength": 1, "temperature": 2, "top_k": 1, "seed": 0,
+                                      "instructions": {"en": {"calm": "", "sad": "x" * 200}}}))
+        self.assertTrue(valid_breeze({**BREEZE, "emotion_strength": 3.0, "temperature": 0.1, "top_k": 100}))
+
+    def test_valid_breeze_rejects_each_bad_value(self):
+        bad = [("reference_id", 3), ("emotion_strength", 3.1), ("emotion_strength", 0.9), ("emotion_strength", 1.25),
+               ("emotion_strength", True), ("emotion_strength", float("nan")), ("temperature", 0.05),
+               ("temperature", 2.1), ("temperature", "1"), ("top_k", 0), ("top_k", 101), ("top_k", 5.0), ("top_k", True),
+               ("seed", -1), ("seed", 2**31), ("seed", 1.0), ("seed", True), ("instructions", []),
+               ("instructions", {"ja": {}}), ("instructions", {"zh": []}), ("instructions", {"zh": {"joyful": "x"}}),
+               ("instructions", {"zh": {"happy": "x" * 201}}), ("instructions", {"zh": {"happy": 1}})]
+        for field, value in bad:
+            with self.subTest(field=field, value=value):
+                self.assertFalse(valid_breeze({**EMPTY_BREEZE, field: value}))
+        for tuning in ([], {**EMPTY_BREEZE, "cfg_rate": None}, {k: v for k, v in EMPTY_BREEZE.items() if k != "seed"}):
+            with self.subTest(tuning=tuning):
+                self.assertFalse(valid_breeze(tuning))
+
+    def test_breeze_tuning_is_stored_beside_the_gsv_tuning_and_neither_save_drops_the_other(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = VoiceTuning(tmp)
+            self.assertEqual(store.breeze("aster"), EMPTY_BREEZE)
+            store.put_breeze("aster", BREEZE)
+            store.put("aster", FULL)
+            self.assertEqual(json.loads((Path(tmp) / "voice-tuning.json").read_text(encoding="utf-8")),
+                             {"characters": {"aster": FULL}, "breeze": {"aster": BREEZE}})
+            again = VoiceTuning(tmp)
+            self.assertEqual((again.get("aster"), again.breeze("aster"), again.breeze("birch")), (FULL, BREEZE, EMPTY_BREEZE))
+
+    def test_a_damaged_breeze_field_reads_as_unset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "voice-tuning.json"
+            path.write_text(json.dumps({"characters": {}, "breeze": {
+                "aster": {"top_k": 30, "emotion_strength": 9, "seed": "1", "instructions": {"zh": {"happy": 1}}},
+                "birch": 3}}), encoding="utf-8")
+            store = VoiceTuning(tmp)
+            self.assertEqual((store.breeze("aster"), store.breeze("birch")), ({**EMPTY_BREEZE, "top_k": 30}, EMPTY_BREEZE))
+            path.write_text(json.dumps({"characters": {"aster": FULL}, "breeze": []}), encoding="utf-8")
+            store = VoiceTuning(tmp)
+            self.assertEqual((store.get("aster"), store.breeze("aster")), (FULL, EMPTY_BREEZE))
 
 
 class RouteCase(unittest.TestCase):
@@ -321,6 +370,27 @@ class CharacterVoiceRoutesTest(RouteCase):
                                  (400, {"error": "invalid_payload"}))
         self.assertEqual(self.request("PUT", "/characters/nobody/voice", {"tuning": FULL}),
                          (404, {"error": "unknown_character"}))
+        self.assertFalse((self.state_dir / "voice-tuning.json").exists())
+
+    def test_breeze_put_saves_and_get_reads_it_back_with_the_engine_defaults(self):
+        self.assertEqual(self.request("PUT", "/characters/aster/voice/breeze", {"tuning": BREEZE}), (200, {"tuning": BREEZE}))
+        status, reply = self.request("GET", "/characters/aster/voice/breeze")
+        self.assertEqual((status, reply["tuning"], reply["defaults"]["emotion_strength"]), (200, BREEZE, 1.5))
+        instructions = reply["defaults"]["instructions"]
+        self.assertEqual({language: set(table) for language, table in instructions.items()}, {"zh": EMOTIONS, "en": EMOTIONS})
+        self.assertEqual((instructions["zh"]["calm"], instructions["en"]["calm"]), ("", ""))
+        self.assertEqual(VoiceTuning(self.state_dir).breeze("aster"), BREEZE)
+        self.assertEqual(self.request("GET", "/characters/aster/voice")[1]["tuning"], EMPTY)
+        self.assertEqual(self.request("GET", "/characters/birch/voice/breeze")[1]["tuning"], EMPTY_BREEZE)
+
+    def test_breeze_put_rejects_invalid_tuning_and_unknown_character(self):
+        for body in (None, {}, {"tuning": BREEZE, "extra": 1}, {"tuning": {**BREEZE, "top_k": 0}}, {"tuning": FULL}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request("PUT", "/characters/aster/voice/breeze", body),
+                                 (400, {"error": "invalid_payload"}))
+        self.assertEqual(self.request("PUT", "/characters/nobody/voice/breeze", {"tuning": BREEZE}),
+                         (404, {"error": "unknown_character"}))
+        self.assertEqual(self.request("GET", "/characters/nobody/voice/breeze"), (404, {"error": "unknown_character"}))
         self.assertFalse((self.state_dir / "voice-tuning.json").exists())
 
 

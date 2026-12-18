@@ -1,6 +1,6 @@
 """POST /say, /speech/cancel, /speech/playback, /turn/cancel, /feedback, /voice/reset, /voice/preview, /voice/packs,
 /voice/base/retry, /voice/base/cancel and /voice/base/import, GET /speech, /voice/reference and /voice/base, and GET
-and PUT /characters/<id>/voice."""
+and PUT /characters/<id>/voice and /characters/<id>/voice/breeze."""
 import copy
 import json
 import os
@@ -20,7 +20,8 @@ from voice.speech import EXPIRES_MS, REASONS, SpeechRelay, endpoint, port
 from api.views import _is_dir
 from character_agent.turn_context import SURFACE_NAMES
 from voice import packs
-from voice.tuning import PROFILE, profiles, reference_audio, request_fields, valid, wav_reply
+from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
+                          valid, valid_breeze, wav_reply)
 from voice.voice_provider import SERVICES, EngineVoice, base_wire, unsupported
 from voice.voice_test import check, engine_preview, preview, synthesized
 
@@ -391,6 +392,27 @@ class SpeechMixin:
                          "service": {"profiles": found, "reason": reason}, "gsv_api": bindings.api_voice(cid),
                          "openai_speech": bindings.openai_voice(cid),
                          "openai_voices": self._openai_voices() if provider == "openai_speech" else []})
+
+    def _character_voice_breeze_get(self, cid):
+        """cid's saved Breeze parameters, and the engine's defaults that the unset ones take."""
+        try:
+            self.server.bindings.voice(cid)
+        except ValueError:
+            return self._json(404, {"error": "unknown_character"})
+        self._json(200, {"tuning": self.server.voice_tuning.breeze(cid),
+                         "defaults": {"emotion_strength": EMOTION_STRENGTH, "instructions": BREEZE_INSTRUCTIONS}})
+
+    def _character_voice_breeze_put(self, cid):
+        """Saves cid's Breeze parameters."""
+        body = self.body_or_none()
+        if not isinstance(body, dict) or set(body) != {"tuning"} or not valid_breeze(body["tuning"]):
+            return self._json(400, {"error": "invalid_payload"})
+        try:
+            self.server.bindings.voice(cid)
+        except ValueError:
+            return self._json(404, {"error": "unknown_character"})
+        self.server.voice_tuning.put_breeze(cid, body["tuning"])
+        self._json(200, {"tuning": self.server.voice_tuning.breeze(cid)})
 
     def _openai_voices(self):
         """The OpenAI-compatible service's voices, at the running relay's address with its token, else at

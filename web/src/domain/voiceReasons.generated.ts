@@ -19,11 +19,14 @@ export type VoiceNoVoiceCode =
   | 'unsupported:no_model'
   | 'unsupported:no_voice'
   | 'unsupported:no_api_voice'
-  | 'unsupported:no_openai_voice';
+  | 'unsupported:no_openai_voice'
+  | 'unsupported:no_reference'
+  | 'unsupported:language_unsupported';
 
 /** Why no voice interface is set up. */
 export type VoiceNotConfiguredCode =
   | 'not_configured'
   | 'not_configured:gsv_cpp'
   | 'not_configured:gsv_api'
-  | 'not_configured:openai_speech';
+  | 'not_configured:openai_speech'
+  | 'not_configured:breeze_cpp';

@@ -67,7 +67,7 @@ from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.reasons_generated import PLUGIN_OFF, START_FAILED
 from voice.speech import TEXT_LANGUAGES
 from voice.tuning import VoiceTuning, request_fields, speech_gain
-from voice.voice_provider import SERVICES, NoVoice, EngineVoice, make_provider, without_character
+from voice.voice_provider import ENGINE_INFO, SERVICES, NoVoice, EngineVoice, make_provider, without_character
 
 LOG = logging.getLogger(__name__)
 
@@ -125,12 +125,12 @@ def parse_args(argv=None):
                             help=f"script on that host whose `ensure` starts the {interface} and answers ready or fail")
         parser.add_argument(f"--{service}-token-file", help=f"{interface} credential reference basename; default "
                             f"{service}-token beside the TTS one")
-    parser.add_argument("--voice-provider", choices=("gsv_cpp", "gsv_api", "openai_speech", "gsv_remote"),
+    parser.add_argument("--voice-provider", choices=("gsv_cpp", "breeze_cpp", "gsv_api", "openai_speech", "gsv_remote"),
                         default="gsv_cpp",
                         help="the TTS engine every character speaks through: gsv_cpp (default), the local gsv.cpp "
-                        "engine; gsv_api, the GPT-SoVITS /tts service at --tts_api-url; openai_speech, the "
-                        "OpenAI-compatible speech service at --tts_openai-url; or gsv_remote, the remote service at "
-                        "--tts-url")
+                        "engine; breeze_cpp, the local Breeze engine, text only until it is built in; gsv_api, the "
+                        "GPT-SoVITS /tts service at --tts_api-url; openai_speech, the OpenAI-compatible speech service "
+                        "at --tts_openai-url; or gsv_remote, the remote service at --tts-url")
     parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
                         "--gsv-sidecar-python and --gsv-sidecar-script")
     parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
@@ -646,7 +646,7 @@ def main(secret_store=None):
                               for service in SERVICES.values()}
     # Read by GET /capabilities even with the plug-in off, so a slow machine can say so before voice is turned on.
     server.voice_speed = VoiceSpeed(args.gsv_server, state_dir) \
-        if args.gsv_server and args.voice_provider == "gsv_cpp" else None
+        if args.gsv_server and ENGINE_INFO[args.voice_provider].model == "gsv_base" else None
     if not voice_on:
         server.voice = NoVoice(PLUGIN_OFF)
     else:

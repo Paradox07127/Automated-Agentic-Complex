@@ -25,7 +25,7 @@
     "typeError": "字段 {{path}} 类型错误",
     "notHttp": "字段 {{path}} 不是 http(s) 地址",
     "notHttps": "字段 {{path}} 不是 https 地址，或本机的 http 地址",
-    "voiceProvider": "字段 {{path}} 不是 gsv_cpp、gsv_api、openai_speech 或 gsv_remote",
+    "voiceProvider": "字段 {{path}} 不是 gsv_cpp、breeze_cpp、gsv_api、openai_speech 或 gsv_remote",
     "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
     "missingField": "缺少字段 {{key}}",
     "badJson": "JSON 无效",

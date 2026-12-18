@@ -189,9 +189,12 @@
       "noVoice": "The current Operator has no voice style",
       "noApiVoice": "No voice style chosen for the GPT-SoVITS interface yet",
       "noOpenaiVoice": "No voice chosen for the OpenAI-compatible interface yet",
+      "noReference": "This Operator has no reference audio yet",
+      "languageUnsupported": "Breeze can’t speak this language yet; you can switch to GPT-SoVITS on the Services page",
       "pluginOff": "Voice is off",
       "syncNoAddress": "Lip sync interface has no address",
       "gsvEngineMissing": "GPT-SoVITS engine not installed",
+      "breezeEngineMissing": "Breeze voice engine isn’t set up properly",
       "gsvNoAddress": "GPT-SoVITS interface has no address",
       "openaiNoAddress": "OpenAI-compatible interface has no address",
       "missingBase_one": "{{count}} base model file missing from the folder",
@@ -201,6 +204,7 @@
     },
     "source": {
       "gsvBuiltIn": "GPT-SoVITS Interface │ Built In",
+      "breeze": "Breeze",
       "gsv": "GPT-SoVITS Interface",
       "openai": "OpenAI-Compatible Interface",
       "sync": "Lip Sync Interface"

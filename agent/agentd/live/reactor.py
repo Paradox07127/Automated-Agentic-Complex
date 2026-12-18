@@ -10,6 +10,7 @@ from live.geometry import contains, projection
 from live.provider import Mark
 from voice.clauses import MIN_CLAUSE, ClauseSplitter
 from voice.speech import SpeechRelay
+from voice.voice_provider import ENGINE_INFO
 
 LOG = logging.getLogger(__name__)
 
@@ -42,7 +43,7 @@ class Reactor:
             self._guide.glance(self, {"pid": frame["pid"], "window_id": frame["window_id"],
                                      "bounds": frame.get("focus") or frame["bounds"]})
         relay = self._voice()
-        if not isinstance(relay, SpeechRelay) or relay.engine.provider != "gsv_cpp":
+        if not isinstance(relay, SpeechRelay) or not ENGINE_INFO[relay.engine.provider].prepare_local:
             return
         ticket = self._listening = object()
         text = {"en": "I'm listening. ", "ja": "はい。"}.get(self._language, "嗯，我在。")

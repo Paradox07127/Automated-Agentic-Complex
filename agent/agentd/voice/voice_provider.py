@@ -18,8 +18,9 @@ from voice.providers.gsv_cpp_proc import FAILED, READY, STARTING, STOPPED, GsvCp
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine
 from voice.reasons_generated import (NOT_CONFIGURED, NOT_CONFIGURED_GSV_API, NOT_CONFIGURED_GSV_CPP,
-                                     NOT_CONFIGURED_OPENAI_SPEECH, UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_MODEL,
-                                     UNSUPPORTED_NO_OPENAI_VOICE, UNSUPPORTED_NO_VOICE)
+                                     NOT_CONFIGURED_OPENAI_SPEECH, UNSUPPORTED_LANGUAGE_UNSUPPORTED,
+                                     UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_MODEL, UNSUPPORTED_NO_OPENAI_VOICE,
+                                     UNSUPPORTED_NO_VOICE)
 from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
 
@@ -168,7 +169,7 @@ class VoiceProvider:
 
 class NoVoice(VoiceProvider):
     """No TTS: always off and text only; `reason` is "not_configured", "not_configured:<provider>" (gsv_cpp, gsv_api,
-    openai_speech), "start_failed", "plugin_off", "unknown_provider:<provider>" or an unsupported() reason."""
+    openai_speech, breeze_cpp), "start_failed", "plugin_off", "unknown_provider:<provider>" or an unsupported() reason."""
     name = "none"
 
     def __init__(self, reason=NOT_CONFIGURED, clock=time.monotonic):
@@ -456,9 +457,28 @@ def base_wire(base):
             "bytes_total": total, "reason": state.reason}
 
 
+@dataclass(frozen=True)
+class EngineInfo:
+    """What the code around a provider's engine asks of it."""
+    local: bool  # runs as a process on this machine
+    model: str | None  # the model store it runs from: "gsv_base", "breeze_models" or None
+    references: bool  # the user manages a character's reference clips for it
+    languages: tuple[str, ...] | None  # the voice languages it speaks; None: any
+    prepare_local: bool  # may synthesize push-to-talk's acknowledgement ahead of the reply
+
+
 # A voice binding's provider -> its Engine; GsvCppEngine runs from the base model.
 ENGINES = {"gsv_cpp": GsvCppEngine, "gsv_api": GsvApiEngine, "openai_speech": OpenAiSpeechEngine,
            "gsv_remote": GsvRemoteEngine}
+# Every provider -> its EngineInfo; one ENGINES lacks has no engine built in yet.
+ENGINE_INFO = {
+    "gsv_cpp": EngineInfo(local=True, model="gsv_base", references=False, languages=("ja", "zh"), prepare_local=True),
+    "breeze_cpp": EngineInfo(local=True, model="breeze_models", references=True, languages=("zh", "en"),
+                             prepare_local=False),
+    "gsv_api": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False),
+    "openai_speech": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False),
+    "gsv_remote": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False),
+}
 # (root, manifest) -> the one BaseModel there: a provider rebuilt on a character switch sees the running download.
 _BASES = {}
 _BASES_LOCK = threading.Lock()
@@ -469,13 +489,18 @@ SERVICES = {"gsv_api": "tts_api", "openai_speech": "tts_openai", "gsv_remote": "
 def unsupported(bindings, character):
     """Why the provider cannot speak character: "unsupported:no_voice" when she has no voice, "unsupported:no_model"
     under gsv_cpp when her package's voice component carries no model of a variant gsv.cpp knows,
+    "unsupported:language_unsupported" when the engine does not speak her voice's language,
     "unsupported:no_api_voice" under gsv_api and "unsupported:no_openai_voice" under openai_speech when her voice on
     that interface is incomplete or unset; None when it can."""
-    if bindings.voice(character) is None:
+    voice = bindings.voice(character)
+    if voice is None:
         return UNSUPPORTED_NO_VOICE
     provider = bindings.provider(character)
-    if ENGINES.get(provider) is GsvCppEngine and not bindings.repository.package(character).voice_model_usable:
+    info = ENGINE_INFO[provider]
+    if info.model == "gsv_base" and not bindings.repository.package(character).voice_model_usable:
         return UNSUPPORTED_NO_MODEL
+    if info.languages is not None and voice[1] not in info.languages:
+        return UNSUPPORTED_LANGUAGE_UNSUPPORTED
     if provider == "gsv_api" and not gsv_api.usable(bindings.api_voice(character)):
         return UNSUPPORTED_NO_API_VOICE
     if provider == "openai_speech" and not openai_speech.usable(bindings.openai_voice(character)):
@@ -501,22 +526,26 @@ def _gsv_base(args):
 
 def without_character(args):
     """The provider while the library has no character."""
-    if args.voice_provider == "gsv_cpp" and _gsv_configured(args):
+    if ENGINE_INFO[args.voice_provider].model == "gsv_base" and _gsv_configured(args):
         return BaseOnlyVoice(_gsv_base(args))
+    if args.voice_provider not in ENGINES:
+        return NoVoice(f"not_configured:{args.voice_provider}")
     return NoVoice()
 
 
 def make_provider(args, bindings, character, epoch, token, *, muted=False, local_idle=LOCAL_IDLE):
-    """The provider agentd's arguments and the global --voice-provider ask for: a provider ENGINES lacks means
-    NoVoice("unknown_provider:<provider>"); gsv_cpp without --gsv-server, --gsv-sidecar-python and
-    --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), gsv_remote without --tts-url NoVoice("not_configured"),
+    """The provider agentd's arguments and the global --voice-provider ask for: a provider ENGINE_INFO lacks means
+    NoVoice("unknown_provider:<provider>"), one ENGINES lacks NoVoice("not_configured:<provider>"); gsv_cpp without
+    --gsv-server, --gsv-sidecar-python and --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), gsv_remote without --tts-url NoVoice("not_configured"),
     gsv_api without --tts_api-url and openai_speech without --tts_openai-url NoVoice("not_configured:<provider>"); a
     character it cannot speak NoVoice(unsupported(...)). token: the remote service's. gsv_cpp's processes start here
     when the base model is ready and not muted, else when unmuted, download ends, or with the first voiced line."""
     provider = bindings.provider(character)
-    if provider not in ENGINES:
+    if provider not in ENGINE_INFO:
         return NoVoice(f"unknown_provider:{provider}")
-    local = ENGINES[provider] is GsvCppEngine
+    if provider not in ENGINES:
+        return NoVoice(f"not_configured:{provider}")
+    local = ENGINE_INFO[provider].local
     service = SERVICES.get(provider)
     if local and not _gsv_configured(args):
         return NoVoice(NOT_CONFIGURED_GSV_CPP)

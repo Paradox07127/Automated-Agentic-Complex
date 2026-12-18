@@ -24,6 +24,7 @@ MOTION_LIBRARY_TABLE_PATH = re.compile(r"^/motions/library/(gm-[0-9a-f]{16})/tab
 MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$")
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
+CHARACTER_VOICE_BREEZE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/breeze$")
 CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-graph$")
 CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-groups$")
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
@@ -139,6 +140,9 @@ REGISTRY = (
     Route("GET", CHARACTER_VOICE_PATH, UI, "read", ("main",), templates=("/characters/:character_id/voice",),
           owner=SERVER, action="_character_voice_get",
           summary="One character's saved voice tuning and the TTS profiles and reference clips it can use"),
+    Route("GET", CHARACTER_VOICE_BREEZE_PATH, UI, "read", ("main",), templates=("/characters/:character_id/voice/breeze",),
+          owner=SERVER, action="_character_voice_breeze_get",
+          summary="One character's saved Breeze parameters and the engine's defaults"),
     Route("GET", "/voice/reference", UI, "read", ("main",),
           owner=SERVER, action="_voice_reference", summary="One TTS reference clip of a character's voice as s16le PCM"),
     Route("GET", "/voice/base", UI, "read", ("main", "stack", "onboarding"),
@@ -670,6 +674,8 @@ REGISTRY = (
           owner=AGENT_HTTP, summary="Change the web search backend, its SearXNG address or its key"),
     Route("PUT", CHARACTER_VOICE_PATH, UI, "write", ("main",), templates=("/characters/:character_id/voice",),
           owner=SERVER, action="_character_voice_put", summary="Save one character's voice tuning for its speech"),
+    Route("PUT", CHARACTER_VOICE_BREEZE_PATH, UI, "write", ("main",), templates=("/characters/:character_id/voice/breeze",),
+          owner=SERVER, action="_character_voice_breeze_put", summary="Save one character's Breeze parameters"),
     Route("PUT", CHARACTER_BINDING_PATH, UI, "write", ("main",), templates=("/characters/:character_id/binding",),
           owner=CHARACTER_BINDINGS, summary="Save or clear one character's motion and persona overrides"),
     Route("PATCH", FACT_PATH, UI, "write", ("main",), templates=("/memory/facts/:fact_id",),

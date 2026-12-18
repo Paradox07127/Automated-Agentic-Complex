@@ -1,10 +1,12 @@
-"""Per-character TTS voice tuning (model profile, postprocess, reference clip, inference parameters) and the TTS reads
-the character page's voice tab lists them from."""
+"""Per-character TTS voice tuning (model profile, postprocess, reference clip, inference parameters), Breeze's own
+per-character parameters, and the TTS reads the character page's voice tab lists them from."""
 import base64
+from copy import deepcopy
 import http.client
 import io
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import re
@@ -12,6 +14,7 @@ import threading
 from urllib.parse import urlencode
 import wave
 
+from brain.markers import EMOTIONS
 from fsutil import atomic_write_json
 from voice.reasons_generated import TIMEOUT, UNREACHABLE
 from voice.speech import auth_headers, connect, read_capped
@@ -23,6 +26,14 @@ INFERENCE = {"temperature": (False, 0.1, 2.0), "top_k": (True, 1, 100), "sample_
              "cfg_rate": (False, 0, 3)}  # name: (integer only, lowest, highest)
 LOUDNESS_DB = 12  # 响度补偿 reaches this many dB either way, in 0.5 dB steps
 EMPTY = {"profile": None, "postprocess": None, "reference_id": None, **dict.fromkeys(INFERENCE), "loudness_db": None}
+BREEZE_INFERENCE = {"emotion_strength": (False, 1, 3), "temperature": (False, 0.1, 2), "top_k": (True, 1, 100),
+                    "seed": (True, 0, 2**31 - 1)}  # name: (integer only, lowest, highest); a null seed is random per line
+EMPTY_BREEZE = {"reference_id": None, **dict.fromkeys(BREEZE_INFERENCE), "instructions": None}
+BREEZE_LANGUAGES = ("zh", "en")  # the languages of the emotion instruction tables
+MAX_INSTRUCTION = 200  # characters in one emotion's instruction
+EMOTION_STRENGTH = 1.5  # the emotion strength of a character with none set
+# Each language's instruction per emotion; calm's is empty, so a calm line is cloned without one.
+BREEZE_INSTRUCTIONS = json.loads(Path(__file__).with_name("breeze_instructions.json").read_text(encoding="utf-8"))
 READ_S = 10
 
 
@@ -46,6 +57,29 @@ def valid(tuning):
                                  or not -LOUDNESS_DB <= loudness <= LOUDNESS_DB or loudness * 2 != round(loudness * 2)):
         return False
     return True
+
+
+def valid_breeze(tuning):
+    """True for a Breeze tuning object: every key, no other, each value null or of its type and range, emotion_strength
+    in 0.1 steps; instructions holds only the entries the user changed, by language and emotion."""
+    if not isinstance(tuning, dict) or set(tuning) != set(EMPTY_BREEZE):
+        return False
+    if not (tuning["reference_id"] is None or isinstance(tuning["reference_id"], str)):
+        return False
+    for name, (integer, low, high) in BREEZE_INFERENCE.items():
+        value = tuning[name]
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int if integer else (int, float)) or not low <= value <= high:
+            return False
+    strength = tuning["emotion_strength"]
+    if strength is not None and not math.isclose(strength * 10, round(strength * 10)):
+        return False
+    instructions = tuning["instructions"]
+    return instructions is None or isinstance(instructions, dict) and set(instructions) <= set(BREEZE_LANGUAGES) \
+        and all(isinstance(table, dict) and set(table) <= EMOTIONS
+                and all(isinstance(text, str) and len(text) <= MAX_INSTRUCTION for text in table.values())
+                for table in instructions.values())
 
 
 def speech_gain(volume, loudness_db):
@@ -89,6 +123,10 @@ class VoiceTuning:
         self._characters = {cid: {key: tuning.get(key) if valid({**EMPTY, key: tuning.get(key)}) else None
                                   for key in EMPTY}
                             for cid, tuning in saved["characters"].items() if isinstance(tuning, dict)}
+        breeze = saved.get("breeze")
+        self._breeze = {cid: {key: tuning.get(key) if valid_breeze({**EMPTY_BREEZE, key: tuning.get(key)}) else None
+                              for key in EMPTY_BREEZE}
+                        for cid, tuning in breeze.items() if isinstance(tuning, dict)} if isinstance(breeze, dict) else {}
 
     def get(self, cid):
         return dict(self._characters.get(cid, EMPTY))
@@ -96,8 +134,17 @@ class VoiceTuning:
     def put(self, cid, tuning):
         with self._lock:
             characters = {**self._characters, cid: dict(tuning)}
-            atomic_write_json(self.path, {"characters": characters})
+            atomic_write_json(self.path, {"characters": characters, "breeze": self._breeze})
             self._characters = characters
+
+    def breeze(self, cid):
+        return deepcopy(self._breeze.get(cid, EMPTY_BREEZE))
+
+    def put_breeze(self, cid, tuning):
+        with self._lock:
+            breeze = {**self._breeze, cid: deepcopy(tuning)}
+            atomic_write_json(self.path, {"characters": self._characters, "breeze": breeze})
+            self._breeze = breeze
 
 
 def _get(conn, base, token, path, query=None, capped=True):

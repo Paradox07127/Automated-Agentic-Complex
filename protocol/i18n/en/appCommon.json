@@ -26,7 +26,7 @@
     "typeError": "Field {{path}} has the wrong type",
     "notHttp": "Field {{path}} is not an http(s) address",
     "notHttps": "Field {{path}} is not an https address or an http address on this computer",
-    "voiceProvider": "Field {{path}} is not gsv_cpp, gsv_api, openai_speech or gsv_remote",
+    "voiceProvider": "Field {{path}} is not gsv_cpp, breeze_cpp, gsv_api, openai_speech or gsv_remote",
     "gsvVariant": "Field {{path}} is not v5turbo or v5dev",
     "missingField": "Missing field {{key}}",
     "badJson": "Invalid JSON",
