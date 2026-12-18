@@ -61,6 +61,7 @@ class PlayRaiseHandTest(unittest.TestCase):
         self.state = Path(tmp.name)
         self.offered, self.traced = [], []
         play_api.director(server, timer=Now)  # each later beat of a step plays at once
+        play_api.seat(server).enabled = lambda: False  # no desktop table opens, so a game starts at once; she sits at stations here
 
     def performer(self, rows):
         pkg = package(self.state / "pkg", rows)

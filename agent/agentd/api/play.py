@@ -2,7 +2,8 @@
 the game of twenty-one in server.card_table. Each step, a route's or one the table takes by itself (a choice timed out,
 her lone turn, her shop step, the shop's end), goes out as a /feed `blackjack` event {cause, game} carrying the new
 snapshot, and its events go to the card table's director (play/director.py): her face, her gaze, her table actions and
-the cards; starting a game opens the table room and leaving or ending it closes the room (play/seat.py). When she buys
+the cards; starting a game opens the table room, whose receipt starts its first round, and leaving or ending it closes
+the room (play/seat.py). When she buys
 a relic of the cap family she says one line about it, written as her other lines are."""
 import secrets
 import threading
@@ -24,10 +25,13 @@ def route(h, method, path):
         server = h.server
         table.stepped = lambda body, cause: _stepped(server, body, cause)
         table.bought = lambda relic: _bought(server, relic)
-        body = table.start()
+        body = table.start(begin=False)
         h._json(200, body)
-        seat(server).open_table()
-        _stepped(server, body, "start")
+        game = table.game
+        if seat(server).open_table():
+            seat(server).on_open = lambda ok: _opened(server, game, ok)
+        else:
+            _stepped(server, table.begin(game), "start")
     elif path == "/play/blackjack/leave":
         h._json(200, table.leave())
         h.server.feed.publish("blackjack", {"cause": "leave", "game": None})
@@ -103,6 +107,20 @@ def _stepped(server, body, cause):
     _direct(server, body["game"])
     if body["game"]["phase"] == "game_over":
         seat(server).close_table("game_end")
+
+
+def _opened(server, game, ok):
+    """The open of game's table was answered: she sits, so its first round starts; else, as the desktop table is the only
+    place to play, game is left. Nothing when another game replaced it or it was left."""
+    table = server.card_table
+    if ok:
+        body = table.begin(game)
+        if body is not None:
+            _stepped(server, body, "start")
+    elif table.game is game:
+        table.leave()
+        server.feed.publish("blackjack", {"cause": "leave", "game": None})
+        director(server).step(None, lambda: False)
 
 
 def _bought(server, relic):

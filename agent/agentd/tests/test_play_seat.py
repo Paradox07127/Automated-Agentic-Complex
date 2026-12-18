@@ -21,6 +21,7 @@ from motion.chooser import MotionChooser
 from motion.performer import Performer
 from motion.settings import MotionSettings
 from observation import spatial
+from play.blackjack import CHOICE_S
 from play.director import RAISE_HAND
 from play.seat import Seat
 from play.table import Table
@@ -101,13 +102,33 @@ class SeatTest(unittest.TestCase):
         self.seat.close_table("leave")
         self.assertEqual((self.sent, self.traced), ([], []))
 
+    def test_on_open_hears_the_open_s_receipt_or_a_close_before_it_once(self):
+        heard = []
+        self.seat.on_open = heard.append
+        self.assertTrue(self.seat.open_table())
+        self.assertTrue(self.seat.open_table())  # the open still waits for its receipt
+        self.seat.receipt({"request_id": self.sent[-1]["request_id"], "seq": 1, "ok": True})
+        self.assertFalse(self.seat.open_table())
+        self.seat.close_table("leave")
+        self.seat.on_open = heard.append
+        self.seat.open_table()
+        self.seat.receipt({"request_id": self.sent[-1]["request_id"], "seq": 3, "ok": False, "reason": "timeout"})
+        self.seat.on_open = heard.append
+        self.seat.open_table()
+        self.seat.close_table("hidden")
+        self.seat.receipt({"request_id": self.sent[-2]["request_id"], "seq": 5, "ok": True})
+        self.assertEqual(heard, [True, False, False])
+        self.on = False
+        self.assertFalse(self.seat.open_table())
+
 
 class SeatRouteTest(unittest.TestCase):
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
         server.server_port = 48810
-        server.card_table = Table(random.Random(7), timer=Timers())
+        self.turns = Timers()  # the table's turn timers
+        server.card_table = Table(random.Random(7), timer=self.turns)
         self.server = server
         self.addCleanup(server.server_close)
         db = Path(tempfile.mkdtemp()) / "trace.sqlite3"
@@ -142,11 +163,46 @@ class SeatRouteTest(unittest.TestCase):
         self.timers.made.clear()
         return answer["game"]
 
+    def receipt(self, ok=True):
+        """The shell's receipt of the table's open; the director's beats it starts are run."""
+        opened = self.rooms()[0]
+        answer = self.call("POST", "/play/blackjack/receipts", {"request_id": opened["request_id"], "seq": opened["seq"],
+                                                                 "ok": ok, **({} if ok else {"reason": "timeout"})})
+        self.timers.run()
+        self.timers.made.clear()
+        return answer
+
+    def causes(self):
+        return [item["data"]["cause"] for item in self.server.feed.since(0) if item["event"] == "blackjack"]
+
+    def armed(self):
+        return [t.interval for t in self.turns.made if t.started and not t.cancelled]
+
+    def test_the_first_round_starts_once_the_open_s_receipt_says_she_sits(self):
+        support.enable_plugins(self, "card_game")
+        self.step("/play/blackjack/start")
+        self.assertEqual(len(self.rooms()), 1)
+        self.assertEqual((self.cards(), self.traced("table.cards"), self.causes(), self.armed()), ([], [], [], []))
+        self.assertEqual(self.receipt(), (200, {"applied": True}))
+        self.assertEqual(len(self.cards()), 3)  # the round's start and each side's forced card
+        self.assertEqual(self.causes(), ["start"])
+        self.assertEqual(self.armed(), [CHOICE_S])
+
+    def test_a_failed_open_leaves_the_game(self):
+        support.enable_plugins(self, "card_game")
+        self.step("/play/blackjack/start")
+        self.assertEqual(self.receipt(ok=False), (200, {"applied": True}))
+        self.assertEqual(self.call("GET", "/play/blackjack"), (200, {"game": None}))
+        self.assertEqual((self.causes(), self.cards(), self.armed()), (["leave"], [], []))
+        self.assertEqual(len(self.rooms()), 1)  # the table never opened, nothing to close
+
     def test_a_scripted_game_opens_the_table_sends_each_step_s_cards_and_closes_it(self):
         support.enable_plugins(self, "card_game")
-        game = self.step("/play/blackjack/start")
+        self.step("/play/blackjack/start")
         self.assertEqual(len(self.rooms()), 1)
         self.assertEqual({k: v for k, v in self.rooms()[0].items() if k not in ("seq", "request_id")}, OPEN)
+        self.receipt()
+        game = self.call("GET", "/play/blackjack")[1]["game"]
         start = self.cards()
         self.assertEqual(len(start), 3)  # the round's start and each side's forced card
         self.assertEqual(({row["place"] for row in start[0]["cards"]}, start[0]["deal"]), ({"deck_her", "deck_user"}, None))
@@ -183,16 +239,15 @@ class SeatRouteTest(unittest.TestCase):
         support.enable_plugins(self, "card_game")
         self.motion(*DEALS, RAISE_HAND)
         self.step("/play/blackjack/start")
-        self.step("/play/blackjack/act", {"action": "hit"})
         self.assertEqual(self.played, [])  # the renderer has not confirmed the table yet
-        opened = self.rooms()[0]
-        receipt = {"request_id": opened["request_id"], "seq": opened["seq"], "ok": True}
-        self.assertEqual(self.call("POST", "/play/blackjack/receipts", receipt), (200, {"applied": True}))
-        self.assertEqual(self.call("POST", "/play/blackjack/receipts", receipt), (200, {"applied": False}))
+        self.assertEqual(self.receipt(), (200, {"applied": True}))
+        self.assertEqual(self.receipt(), (200, {"applied": False}))
         self.assertEqual(self.call("POST", "/play/blackjack/receipts", {"request_id": "x"})[0], 400)
-        self.step("/play/blackjack/start")
         self.step("/play/blackjack/act", {"action": "hit"})
         self.assertEqual(self.played, [RAISE_HAND, RAISE_HAND])  # her forced card and her first draw; no deal
+        self.step("/play/blackjack/start")
+        self.step("/play/blackjack/act", {"action": "hit"})
+        self.assertEqual(self.played, [RAISE_HAND] * 4)  # a new game at the open table starts at once
         self.assertEqual(len(self.rooms()), 1)  # a new game at the open table opens nothing
         self.step("/play/blackjack/leave")
         self.assertEqual(self.rooms()[-1]["close"], True)
@@ -202,8 +257,7 @@ class SeatRouteTest(unittest.TestCase):
         support.enable_plugins(self, "card_game")
         self.motion("wave")
         self.step("/play/blackjack/start")
-        opened = self.rooms()[0]
-        self.call("POST", "/play/blackjack/receipts", {"request_id": opened["request_id"], "seq": opened["seq"], "ok": True})
+        self.receipt()
         before = len(self.cards())
         self.step("/play/blackjack/act", {"action": "hit"})
         self.assertEqual(self.played, [])
@@ -232,6 +286,7 @@ class SeatRouteTest(unittest.TestCase):
         self.server.set_avatar(False, "user")
         self.assertEqual([{k: v for k, v in data.items() if k not in ("seq", "request_id")} for data in self.rooms()],
                          [OPEN, {"close": True}])
+        self.assertEqual((self.server.card_table.game, self.causes()), (None, ["leave"]))  # hidden before she sat
 
 
 class Handler:

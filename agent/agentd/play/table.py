@@ -39,9 +39,21 @@ class Table:
         with self._lock:
             return self._body()
 
-    def start(self):
+    def start(self, begin=True):
+        """begin False: the game's time starts only at begin(game)."""
         with self._lock:
+            self.game = None
+            self._arm()  # drops the timers of the game it replaces
             self.game = Game(self._rng)
+            if begin:
+                self._arm()
+            return self._body()
+
+    def begin(self, game):
+        """Starts the time of game, started with begin False; None when it is no longer the current game."""
+        with self._lock:
+            if self.game is not game:
+                return None
             self._arm()
             return self._body()
 

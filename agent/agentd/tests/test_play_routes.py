@@ -12,7 +12,7 @@ from infra import plugins
 from play.blackjack import CHARACTER, CHOICE_S
 from play.shop import SHOP_S, card
 from play.table import LONE_TURN_S, Table
-from test_play_director import Timers
+from test_play_director import Timers, start
 from test_plugin_routes import request
 
 ROUTES = (("GET", "/play/blackjack"), ("POST", "/play/blackjack/start"), ("POST", "/play/blackjack/act"),
@@ -56,7 +56,7 @@ class PlayRoutesTest(unittest.TestCase):
     def test_a_game_runs_from_start_to_game_over(self):
         support.enable_plugins(self, "card_game")
         self.assertEqual(self.call("GET", "/play/blackjack"), (200, {"game": None}))
-        status, body = self.call("POST", "/play/blackjack/start")
+        status, body = start(self.server)
         self.assertEqual(status, 200)
         game = body["game"]
         self.assertEqual((game["round"], game["phase"], game["choice_s"], game["choice_left_s"]), (1, "play", 20, 20.0))
@@ -89,7 +89,7 @@ class PlayRoutesTest(unittest.TestCase):
 
     def test_a_choice_not_made_in_time_stands_and_is_published(self):
         support.enable_plugins(self, "card_game")
-        self.call("POST", "/play/blackjack/start")
+        start(self.server)
         self.assertEqual(self.armed(), [CHOICE_S])
         self.now += 6
         self.assertEqual(self.call("GET", "/play/blackjack")[1]["game"]["choice_left_s"], 14.0)
@@ -102,7 +102,7 @@ class PlayRoutesTest(unittest.TestCase):
 
     def test_her_lone_turns_go_on_by_themselves_and_a_step_by_hand_cancels_the_wait(self):
         support.enable_plugins(self, "card_game")
-        self.call("POST", "/play/blackjack/start")
+        start(self.server)
         her = self.server.card_table.game._seats["character"]
         her.hand, her.deck = [card(2, "clubs")], [card(2, "hearts"), card(3, "hearts"), card(9, "hearts"), card(10, "hearts")]
         _, body = self.call("POST", "/play/blackjack/act", {"action": "stand"})
@@ -125,7 +125,7 @@ class PlayRoutesTest(unittest.TestCase):
 
     def test_the_shop_keeps_its_time_her_steps_come_on_their_own_and_its_end_starts_the_next_round(self):
         support.enable_plugins(self, "card_game")
-        self.call("POST", "/play/blackjack/start")
+        start(self.server)
         table = self.server.card_table
         while table.game.phase == "play":
             self.expire() if self.armed() else self.call("POST", "/play/blackjack/act", {"action": "stand"})
@@ -155,7 +155,7 @@ class PlayRoutesTest(unittest.TestCase):
     def test_a_shop_step_is_checked_and_a_refused_one_changes_nothing(self):
         support.enable_plugins(self, "card_game")
         self.assertEqual(self.call("POST", "/play/blackjack/shop", {"action": "finish"}), (409, {"error": "no_game"}))
-        _, started = self.call("POST", "/play/blackjack/start")
+        _, started = start(self.server)
         for body, answer in (({"action": "finish"}, (409, {"error": "illegal_action"})),
                              ({"action": "pick", "choice": 0}, (409, {"error": "illegal_action"})),
                              ({"action": "buy"}, (400, {"error": "invalid_payload"})),
@@ -174,7 +174,7 @@ class PlayRoutesTest(unittest.TestCase):
         self.server.claim_line = lambda line_id, text, recheck=None, reason=None, **kw: lines.append((text, reason)) or True
         self.server.user_title = lambda: "you"
         self.server.character = "her"
-        self.call("POST", "/play/blackjack/start")
+        start(self.server)
         for relic in ("R35", "R91"):
             self.server.card_table.bought(relic)
         self.assertEqual(len(lines), 1)
@@ -186,7 +186,7 @@ class PlayRoutesTest(unittest.TestCase):
 
     def test_a_timer_of_a_game_left_does_nothing(self):
         support.enable_plugins(self, "card_game")
-        self.call("POST", "/play/blackjack/start")
+        start(self.server)
         [timer] = self.turns.made
         self.assertEqual(self.call("POST", "/play/blackjack/leave"), (200, {"game": None}))
         self.assertTrue(timer.cancelled)
@@ -198,7 +198,7 @@ class PlayRoutesTest(unittest.TestCase):
         support.enable_plugins(self, "card_game")
         self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "hit"}), (409, {"error": "no_game"}))
         self.assertEqual(self.call("GET", "/play/blackjack"), (200, {"game": None}))
-        _, started = self.call("POST", "/play/blackjack/start")
+        _, started = start(self.server)
         for body, answer in (({"action": "advance"}, (409, {"error": "illegal_action"})),
                              ({"action": "fold"}, (400, {"error": "invalid_payload"})),
                              ({}, (400, {"error": "invalid_payload"})),
@@ -210,9 +210,9 @@ class PlayRoutesTest(unittest.TestCase):
 
     def test_start_replaces_the_game_and_leave_clears_it(self):
         support.enable_plugins(self, "card_game")
-        self.call("POST", "/play/blackjack/start")
+        start(self.server)
         self.call("POST", "/play/blackjack/act", {"action": "hit"})
-        status, body = self.call("POST", "/play/blackjack/start")
+        status, body = start(self.server)
         self.assertEqual((status, body["game"]["round"], body["game"]["turn"]), (200, 1, 1))
         self.assertEqual(self.call("POST", "/play/blackjack/leave"), (200, {"game": None}))
         self.assertEqual(self.call("GET", "/play/blackjack"), (200, {"game": None}))

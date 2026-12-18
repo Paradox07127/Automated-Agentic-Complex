@@ -22,23 +22,28 @@ class Seat:
         self._sent = OrderedDict()  # request_ids a receipt can still answer
         self._opened = None  # request_id of the open the table is under; None while it is closed
         self._confirmed = False  # the renderer's receipt said that open took effect
+        self.on_open = None  # on_open(ok), once: the open's receipt, or False for a close before it
 
     def open_table(self):
-        """The table for a started game, once: nothing while it is open, the plug-in is off or she is hidden."""
+        """The table for a started game, once: nothing while it is open, the plug-in is off or she is hidden. True while
+        the open waits for its receipt, sent now or before."""
         with self._lock:
-            if self._opened is not None or not self.enabled() or not self.visible():
-                return
-            self._opened, self._confirmed = self._send({"open": ROOM, "station": STATION, "stage": STAGE}, "start"), False
-            self.hold(True)
+            if self._opened is None and self.enabled() and self.visible():
+                self._opened, self._confirmed = self._send({"open": ROOM, "station": STATION, "stage": STAGE}, "start"), False
+                self.hold(True)
+            return self._opened is not None and not self._confirmed
 
     def close_table(self, reason):
         """reason: leave, game_end or hidden; nothing while the table is closed."""
         with self._lock:
             if self._opened is None:
                 return
+            heard = self._heard()
             self._opened, self._confirmed = None, False
             self.hold(False)
             self._send({"close": True}, reason)
+        if heard is not None:
+            heard(False)
 
     def seated(self):
         """She sits at the open table, as the renderer's receipt confirmed."""
@@ -47,16 +52,27 @@ class Seat:
     def receipt(self, body):
         """The shell's receipt of a `room` event (stations.valid_receipt's shape); True when it answers a request of this
         process not answered yet. A failed open leaves the table closed."""
+        heard = None
         with self._lock:
             if self._sent.pop(body["request_id"], None) is None:
                 return False
             if body["request_id"] == self._opened:
+                heard = self._heard()
                 if body["ok"]:
                     self._confirmed = True
                 else:
                     self._opened = None
                     self.hold(False)
-            return True
+        if heard is not None:
+            heard(body["ok"])
+        return True
+
+    def _heard(self):
+        """on_open while the open waits for its receipt, taken so it is called once; else None."""
+        if self._confirmed:
+            return None
+        heard, self.on_open = self.on_open, None
+        return heard
 
     def _send(self, change, reason):
         request_id = secrets.token_hex(8)

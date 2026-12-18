@@ -16,6 +16,19 @@ from test_plugin_routes import request
 from traces.trace_format import KINDS
 
 
+def start(server):
+    """POST /play/blackjack/start and the shell's ok receipt of the table's open it sent, on which the game begins; the
+    start's status and the game as GET /play/blackjack then has it."""
+    status, body = request(server, "POST", "/play/blackjack/start")
+    if status != 200:
+        return status, body
+    opens = [item["data"] for item in server.feed.since(0) if item["event"] == "room" and "open" in item["data"]]
+    if opens:
+        request(server, "POST", "/play/blackjack/receipts", {"request_id": opens[-1]["request_id"], "seq": opens[-1]["seq"],
+                                                             "ok": True})
+    return status, request(server, "GET", "/play/blackjack")[1]
+
+
 class Timers:
     """threading.Timer's shape: each made timer waits until run()."""
     def __init__(self):
@@ -242,7 +255,7 @@ class DirectorRouteTest(unittest.TestCase):
         return [(i["event"], i) for i in self.server.registry.intents_since(0) if i["event"] in ("expression", "gaze")]
 
     def test_a_started_game_greets_the_user_looks_at_the_deck_and_at_each_forced_card(self):
-        status, body = request(self.server, "POST", "/play/blackjack/start")
+        status, body = start(self.server)
         self.assertEqual(status, 200)
         self.timers.run()
         sent = self.events()
@@ -259,7 +272,7 @@ class DirectorRouteTest(unittest.TestCase):
         request(self.server, "POST", "/play/blackjack/start")
         self.assertEqual(self.events(), [])
         self.server.avatar["visible"] = True
-        request(self.server, "POST", "/play/blackjack/start")
+        start(self.server)
         request(self.server, "POST", "/play/blackjack/leave")
         self.timers.run()
         self.assertEqual([i.get("tag") for e, i in self.events()], ["happy", None])
