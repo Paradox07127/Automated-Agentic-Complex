@@ -242,9 +242,9 @@ class LiveSessions:
             language = self._language()
             name = self._provider()
             key = self._api_key() if name in CLOUD else ""
-            side = DESKTOP_SIDE if scope == "desktop" else FRAME_SIDE
+            side = FRAME_SIDE if scope == "window" else DESKTOP_SIDE
             prompt = PROMPT.format(language=language, scope="the large display under the cursor and smaller read-only previews"
-                                   if scope == "desktop" else "the front window")
+                                   if scope == "desktop" else "the display under the cursor" if scope == "display" else "the front window")
             prompt += f" Use {SHORTCUT_MODIFIER} for primary keyboard shortcuts on this computer."
             character = self._character()
             if character:
@@ -333,7 +333,7 @@ class LiveSessions:
                 if seq <= live.high_water:
                     return False
                 live.high_water = seq
-            if error == "permission_denied" or error == "capture_failed" and live.scope == "desktop":
+            if error == "permission_denied" or error == "capture_failed" and live.scope != "window":
                 # Losing the desktop track is terminal. Only a window stream can recover on a new front window.
                 return self._end(live, error, cut=True)
             if error and error != "blocked":
@@ -379,7 +379,7 @@ class LiveSessions:
             live = self._live
             if live is None or session_id is not None and live.session_id != session_id:
                 return 409, {"error": "no_session"}
-            if (live.scope == "desktop" and not live.capture_source) != bool(screens):
+            if (live.scope != "window" and not live.capture_source) != bool(screens):
                 return 409, {"error": "scope_changed"}
             if live.single_view or live.dormant or live.backlog is not None or \
                     (capture_id is not None and capture_id != live.capture_id):
@@ -979,7 +979,7 @@ class LiveSessions:
                 **({"capture_id": live.capture_id} if live.capture_id and not reason else {}),
                 **({"capture_source": live.capture_source} if live.capture_source and not reason else {}),
                 **({"capture_error": live.capture_error} if live.capture_error else {}),
-                "frame_side": DESKTOP_SIDE if live.scope == "desktop" and not live.capture_source else FRAME_SIDE, "scope": live.scope,
+                "frame_side": DESKTOP_SIDE if live.scope != "window" and not live.capture_source else FRAME_SIDE, "scope": live.scope,
                 "fps": live.fps, "video": live.video, "session_id": live.session_id,
                 **({"watch_input": True} if plugins.on("computer_use") else {}),
                 **({"page_text": True} if live.reactor.page_text else {})}

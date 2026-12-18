@@ -192,6 +192,23 @@ test('the large view follows the cursor and preserving a mask never changes the 
   } finally { stop(); }
 });
 
+test('one display shares only the display under the pointer and follows the pointer through view_changed', async () => {
+  const { hub, h, requests, tracks } = fixture();
+  const second = Promise.withResolvers<void>();
+  const events: unknown[] = [];
+  const stop = hub.share(30, 2560, async frame => {
+    events.push([frame.screens, frame.bounds]);
+    if (h.cursor === left) second.resolve();
+    h.cursor = left;
+  }, reason => events.push(reason), false, true);
+  try {
+    await second.promise;
+    assert.deepEqual(events, [[[right], right], 'view_changed', [[left], left]]);
+    assert.deepEqual(requests.map(r => [r.tiles.map(t => t.id), r.force]), [[['two'], true], [['one'], true]]);
+    assert.deepEqual(tracks, [['two'], ['one']]);
+  } finally { stop(); }
+});
+
 test('motion never samples a closed track during a display rate change', async () => {
   const entering = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   const { hub, requests } = fixture(async fps => {

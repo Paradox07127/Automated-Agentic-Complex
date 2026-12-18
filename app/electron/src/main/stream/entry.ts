@@ -1,11 +1,11 @@
-// The desktop wheel may request a scope. Only the host may present consent and start capture.
+// The desktop wheel may ask for a start. Only the host may present consent and start capture, on the saved scope.
 // A panel can come to the front without deciding an approval or recording a microphone.
 import type { Rectangle } from 'electron';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { CollaborationAction } from '../../common/desktop-action.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 
-type Scope = 'window' | 'desktop';
+export type Scope = 'display' | 'window' | 'desktop';
 export type SharingIssue = 'disabled' | 'paused' | 'grants' | 'key' | 'connection' | 'limit' | 'busy' | 'ended' | 'denied';
 interface Ports {
   client: Pick<AgentdApi, 'json'>;
@@ -13,7 +13,13 @@ interface Ports {
   paused(): boolean;
   focus(): boolean;
   permissions(): Promise<HelperAnswer>;
-  confirm(scope: Scope): Promise<boolean>;
+  /** The saved `live_scope`. */
+  scope(): Scope;
+  /** The user accepted the first-start notice once. */
+  consented(): boolean;
+  /** The first-start notice for `scope`; true when the user accepted it. */
+  notice(scope: Scope): Promise<boolean>;
+  consent(): void;
   inform(problem: SharingIssue): void;
 }
 
@@ -45,7 +51,7 @@ export function collaborationEntry(p: Ports) {
       return;
     }
     if (request) return;
-    const ticket = request = {};
+    const ticket = request = {}, scope = p.scope();
     const check = () => {
       if (ticket !== request || (resume && !resume.current())) return false;
       if (!p.enabled()) { p.inform('disabled'); return false; }
@@ -65,8 +71,13 @@ export function collaborationEntry(p: Ports) {
         p.inform('grants');
         return false;
       };
-      if (!await ready() || !await p.confirm(op) || !check() || !await ready()) return;
-      const result = await p.client.json('POST', '/live/start', { scope: op, fps: resume?.fps ?? 30, video: resume?.video ?? false });
+      if (!await ready()) return;
+      if (!p.consented()) {
+        if (!await p.notice(scope) || !check()) return;
+        p.consent();
+        if (!await ready()) return;
+      }
+      const result = await p.client.json('POST', '/live/start', { scope, fps: resume?.fps ?? 30, video: resume?.video ?? false });
       if (request === ticket && result.status !== 200 && result.body?.error !== 'stopped') p.inform(problem(result.body?.error));
     } catch {
       if (request === ticket) p.inform('connection');

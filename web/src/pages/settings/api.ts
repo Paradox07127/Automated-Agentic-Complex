@@ -20,12 +20,13 @@ export const clock = appNow;
 /** PUT /character/runtime preserves omitted settings (bodies.runtimeSettings). */
 export const saveRuntime = (body: Partial<WireRuntimeSettings>) => put<WireRuntimePublic>('/character/runtime', body);
 
-export type LiveState = { phase?: string; scope?: 'desktop' | 'window'; fps?: number; video?: boolean; on: boolean; receiving: boolean; ended: string | null; capture_error?: string };
+export type LiveScope = 'display' | 'window' | 'desktop';
+export type LiveState = { phase?: string; scope?: LiveScope; fps?: number; video?: boolean; on: boolean; receiving: boolean; ended: string | null; capture_error?: string };
 export const liveKey = () => get<{ has_key: boolean }>('/live/key');
 export const saveLiveKey = (body: { api_key: string } | { clear_key: true }) => post<{ has_key: boolean }>('/live/key', body);
 export const testLiveConnection = () => post<{ ok: boolean }>('/live/test');
 export const liveState = () => get<LiveState>('/live/state');
-export const liveStart = (scope: 'window' | 'desktop', fps: number, video: boolean) => post<LiveState>('/live/start', { scope, fps, video });
+export const liveStart = (scope: LiveScope, fps: number, video: boolean) => post<LiveState>('/live/start', { scope, fps, video });
 export const liveStop = () => post<{ stopped: boolean }>('/live/stop');
 
 export const readModels = () => get<WireModelSettings>('/model/settings');

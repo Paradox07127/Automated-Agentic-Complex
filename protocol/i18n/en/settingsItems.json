@@ -2,6 +2,7 @@
   "items": {
     "live_appearance": "Desktop annotation style",
     "live_provider": "Collaboration model",
+    "live_scope": "Collaboration scope",
     "launch_at_login": "Open at Login",
     "auto_update_check": "Check for Updates Automatically",
     "update_channel": "Update Channel",
@@ -110,6 +111,11 @@
     "live_provider": {
       "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
       "gpt-realtime-2.1": "Realtime 2.1"
+    },
+    "live_scope": {
+      "display": "Display under the pointer",
+      "window": "Current window",
+      "desktop": "All displays"
     },
     "stay_mode": {
       "stay": "Stay in Place",

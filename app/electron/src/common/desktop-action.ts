@@ -8,7 +8,7 @@ import { asObject } from './json.ts';
 
 const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'pauseObservation', 'resumeObservation', 'gift', 'freeRoam', 'resetPosition',
   'resize', 'photo', 'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera', 'openUnread', 'collaborate'] as const;
-export type CollaborationAction = 'window' | 'desktop' | 'stop' | 'focus';
+export type CollaborationAction = 'start' | 'stop' | 'focus';
 export type DesktopActionName = (typeof DESKTOP_ACTIONS)[number];
 
 /** The optional ports below answer not_implemented while the shell gives none. */
@@ -143,8 +143,9 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'resetBoxes': ports.resetBoxes(); break;
       case 'quickInput': ports.quickInput(id === null ? null : scope(id)); break;
       case 'collaborate': {
-        const op = required();
-        if (op !== 'window' && op !== 'desktop' && op !== 'stop' && op !== 'focus') {
+        // No id starts collaboration on the saved scope.
+        const op = id ?? 'start';
+        if (op !== 'start' && op !== 'stop' && op !== 'focus') {
           throw new BridgeFailure('invalid_args', 'collaboration action');
         }
         await given(ports.collaborate)(op);

@@ -11,7 +11,7 @@ import { quietHeld, type CmdActionId, type CmdLevel } from '../actions';
 
 export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string; tone: Severity };
 
-/** A wheel item that runs (动作, 免打扰, 展示, 位置与大小, 玩法, 舞蹈, 姿态 and 共享 open a level instead, 自定义时长 its card). */
+/** A wheel item that runs (动作, 免打扰, 展示, 位置与大小, 玩法, 舞蹈 and 姿态 open a level instead, 自定义时长 its card). */
 export interface RunItem {
   id: Exclude<CmdActionId, CmdLevel | 'quietCustom'>;
   label: string;
@@ -40,10 +40,10 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
   const t = i18next.t;
   try {
     switch (item.id) {
-      case 'windowShare':
-      case 'desktopShare':
+      case 'collaborate':
+        // The shell starts it on the saved scope.
         if (!isDevMode() || state?.live?.on || state?.live?.phase === 'starting') return CLOSE;
-        await bridge.desktop.action('collaborate', item.id === 'windowShare' ? 'window' : 'desktop');
+        await bridge.desktop.action('collaborate');
         return CLOSE;
       case 'stopShare':
         await bridge.desktop.action('collaborate', 'stop');

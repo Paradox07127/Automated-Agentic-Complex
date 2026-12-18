@@ -257,14 +257,10 @@
     "moreFeaturesDesc": "機能ページで各機能をONにしたり開いたりする",
     "goMmd": "ダンスページを開く",
     "goMmdDesc": "ダンスと演目リストを管理",
-    "collaborate": "画面共有",
-    "windowShare": "最前面",
-    "desktopShare": "全画面",
-    "setupShare": "共有設定",
-    "stopShare": "共有終了",
-    "windowHint": "最前面に追従 │ API 課金",
-    "desktopHint": "すべての画面 │ API 課金",
-    "shareHint": "範囲と料金を確認",
+    "collaborate": "協力",
+    "setupShare": "協力の設定",
+    "stopShare": "協力を終了",
+    "shareHint": "設定した範囲で開始 │ API 課金",
     "sharePaused": "一時停止を解除してください"
   },
   "comm": {
@@ -416,8 +412,9 @@
     }
   },
   "live": {
-    "window": "最前面",
-    "desktop": "全画面",
+    "window": "現在のウィンドウ",
+    "desktop": "すべての画面",
+    "display": "ポインターのある画面",
     "waiting": "接続中、必要時に確認",
     "sharing": "共有中",
     "dormant": "待機中",

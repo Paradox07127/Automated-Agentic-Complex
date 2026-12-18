@@ -139,14 +139,15 @@ export type DesktopActionName =
   | 'framing'
   /** 调整镜头: camera mode on her. */
   | 'adjustCamera'
-  /** A visible wheel may choose a sharing scope. Only the dedicated panel can approve an operation. */
+  /** No `arg`: a visible wheel starts 协作 on the saved scope; `stop` ends it, `focus` brings its panel forward. Only the
+   *  dedicated panel can approve an operation. */
   | 'collaborate'
   /** The status chip's 未读: the newest unread line or thought again in the bubble. */
   | 'openUnread';
 
 export interface CollaborationState {
   on: boolean;
-  scope: 'desktop' | 'window';
+  scope: 'display' | 'desktop' | 'window';
   phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
     | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking';
   receiving: boolean;

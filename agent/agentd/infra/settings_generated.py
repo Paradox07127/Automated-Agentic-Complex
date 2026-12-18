@@ -380,4 +380,9 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
   'kind': 'choice',
   'options': ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1'],
   'default': 'gpt-realtime-2.1',
+  'restart': 'none'},
+ {'key': 'live_scope',
+  'kind': 'choice',
+  'options': ['display', 'window', 'desktop'],
+  'default': 'display',
   'restart': 'none'}]

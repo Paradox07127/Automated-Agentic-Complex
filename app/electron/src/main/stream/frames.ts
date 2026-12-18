@@ -171,8 +171,9 @@ export class FrameHub {
     };
   }
 
+  /** `oneDisplay`: only the display under the pointer, at full size; the pointer settling on another one changes the view. */
   share(fps: number, side: number, send: (frame: DesktopFrame) => Promise<void>, failed: (reason: string) => void,
-    video = false): () => void {
+    video = false, oneDisplay = false): () => void {
     const epoch = ++this.epoch;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const current = () => epoch === this.epoch;
@@ -188,10 +189,18 @@ export class FrameHub {
       const tiles = await this.p.displays();
       if (!current()) return;
       if (!tiles.length) throw new Error('capture_failed');
-      const bounds = extent(tiles.map(s => s.bounds));
-      this.desktop = { tiles, fps, epoch };
-      await this.sync();
-      let last = '', covered = '', force = true, gap = false, active = tiles[0];
+      const under = () => {
+        const screen = this.p.cursorScreen();
+        return tiles.find(t => t.bounds.x === screen.x && t.bounds.y === screen.y);
+      };
+      let active = under() ?? tiles[0];
+      // One display opens only its own track.
+      const open = () => {
+        this.desktop = { tiles: oneDisplay ? [active] : tiles, fps, epoch };
+        return this.sync();
+      };
+      await open();
+      let last = '', covered = '', force = true, gap = false;
       let canvas = this.p.drawing?.();
       const desktopSnapshot = async () => {
         const view = await snapshot(this.p, this.focus).catch((e: unknown) => {
@@ -221,9 +230,14 @@ export class FrameHub {
         if (!current()) return;
         const start = performance.now();
         if (this.p.panelFocused()) { retryAfterPanel(); return; }
-        const screen = this.p.cursorScreen();
-        active = tiles.find(t => t.bounds.x === screen.x && t.bounds.y === screen.y) ?? active;
-        const ordered = [active, ...tiles.filter(t => t !== active)];
+        active = under() ?? active;
+        if (oneDisplay && this.desktop?.tiles[0] !== active) {
+          await open();
+          if (!current()) return;
+          force = true;
+        }
+        const ordered = oneDisplay ? [active] : [active, ...tiles.filter(t => t !== active)];
+        const bounds = extent(ordered.map(s => s.bounds));
         const before = await desktopSnapshot();
         if (!current()) return;
         if (!before) { retryAfterPanel(); return; }

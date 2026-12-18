@@ -1,5 +1,5 @@
-// Her wheel's action table: 8 slots a level. 动作, 免打扰, 展示, 位置与大小 and 玩法 open their level in place, 动作's 舞蹈 and 姿态 theirs,
-// 玩法's 共享 its own; the rest run at once.
+// Her wheel's action table: 8 slots a level. 动作, 免打扰, 展示, 位置与大小 and 玩法 open their level in place, 动作's 舞蹈 and 姿态 theirs;
+// the rest run at once.
 import type { AvatarAction, DesktopState } from '../../../bridge';
 import { formatClock, formatElapsed, nextMorning } from '../../../domain';
 import i18next from '../../../i18n';
@@ -11,10 +11,10 @@ export type CmdActionId =
   | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
   | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
   | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve'
-  | 'collaborate' | 'windowShare' | 'desktopShare' | 'setupShare' | 'stopShare';
+  | 'collaborate' | 'setupShare' | 'stopShare';
 
 /** The levels under the first, named as the slot that opens each. */
-export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'place' | 'actions' | 'dances' | 'poses' | 'play' | 'collaborate'>;
+export type CmdLevel = Extract<CmdActionId, 'quiet' | 'view' | 'place' | 'actions' | 'dances' | 'poses' | 'play'>;
 
 export interface CmdItem extends GameWheelItem {
   id: CmdActionId;
@@ -54,15 +54,22 @@ export function quietHeld(s: DesktopState | null, now: number): { quiet: boolean
 /** 更多功能: the 功能 page, where every plug-in is turned on and opened. */
 const moreItem = (): CmdItem => ({ id: 'goFeatures', label: i18next.t('surfaces:ring.moreFeatures'), icon: 'hand', desc: i18next.t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } });
 
-/** 玩法's entries from the plug-ins that are on, in order: 动作生成, 视频动捕, 打牌, and sharing in developer mode. */
-function playEntries(s: DesktopState | null, developer: boolean): CmdItem[] {
+/** 玩法's entries from the plug-ins that are on, in order: 动作生成, 视频动捕, 打牌, and in developer mode 协作 (on the saved scope,
+ *  greyed with why while it cannot start) and 协作设置. */
+function playEntries(s: DesktopState | null, developer: boolean, now: number): CmdItem[] {
   const plugins = s?.plugins ?? [];
   const t = i18next.t;
+  const held = quietHeld(s, now);
+  const off = !plugins.includes('screen_live') ? offReason('screen_live')
+    : s?.hidden || held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
   return [
     ...(plugins.includes('motion_generation') ? [{ id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } } satisfies CmdItem] : []),
     ...(plugins.includes('motion_capture') ? [{ id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } } satisfies CmdItem] : []),
     ...(plugins.includes('card_game') ? [{ id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') } satisfies CmdItem] : []),
-    ...(developer ? [{ id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), deeper: true } satisfies CmdItem] : []),
+    ...(developer ? [
+      { id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) } satisfies CmdItem,
+      { id: 'setupShare', label: t('surfaces:ring.setupShare'), icon: 'tune', to: switchRoute('screen_live') } satisfies CmdItem,
+    ] : []),
   ];
 }
 
@@ -88,15 +95,15 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
     { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
     s?.live?.on || s?.live?.phase === 'starting'
       ? { id: 'stopShare', label: t('surfaces:ring.stopShare'), icon: 'stop', desc: liveLabel(s.live), on: true }
-      : playEntries(s, developer).length > 0 ? { id: 'play', label: t('surfaces:ring.play'), icon: 'star', deeper: true } : moreItem(),
+      : playEntries(s, developer, now).length > 0 ?{ id: 'play', label: t('surfaces:ring.play'), icon: 'star', deeper: true } : moreItem(),
   ];
 }
 
 /** 玩法's level: 舞蹈, then the entries of its plug-ins that are on (playEntries), then 更多功能. */
-export function playItems(s: DesktopState | null, developer = false): CmdItem[] {
+export function playItems(s: DesktopState | null, developer = false, now = Date.now()): CmdItem[] {
   return [
     { id: 'goMmd', label: i18next.t('common:nav.dance'), icon: 'radio', desc: i18next.t('surfaces:ring.goMmdDesc'), to: { page: 'character', pane: 'mmd' } },
-    ...playEntries(s, developer),
+    ...playEntries(s, developer, now),
     moreItem(),
   ];
 }
@@ -106,19 +113,7 @@ export function liveLabel(live: NonNullable<DesktopState['live']>): string {
   const phase = live.phase === 'starting' || live.phase === 'paused' ? live.phase
     : live.phase === 'failed' || live.capture_error ? 'error' : !live.receiving ? 'waiting'
     : live.phase === 'idle' || live.phase === 'stopped' ? 'waiting' : live.phase;
-  return [t(live.scope === 'desktop' ? 'surfaces:live.desktop' : 'surfaces:live.window'), t(`surfaces:live.${phase}`)].join(' │ ');
-}
-
-export function collaborationItems(s: DesktopState | null, now = Date.now()): CmdItem[] {
-  const t = i18next.t;
-  const held = quietHeld(s, now);
-  const off = !s?.plugins.includes('screen_live') ? offReason('screen_live')
-    : s.hidden || held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
-  return [
-    { id: 'windowShare', label: t('surfaces:ring.windowShare'), icon: 'g-image', desc: t('surfaces:ring.windowHint'), ...(off && { off }) },
-    { id: 'desktopShare', label: t('surfaces:ring.desktopShare'), icon: 'grid', desc: t('surfaces:ring.desktopHint'), ...(off && { off }) },
-    { id: 'setupShare', label: t('surfaces:ring.setupShare'), icon: 'tune', to: switchRoute('screen_live') },
-  ];
+  return [t(`surfaces:live.${live.scope}`), t(`surfaces:live.${phase}`)].join(' │ ');
 }
 
 /** 免打扰's level: three lengths, each saying when it ends, 自定义时长 (its card), 开会 until it is ended, and 暂停观察 1 小时,

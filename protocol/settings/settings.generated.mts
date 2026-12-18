@@ -875,6 +875,17 @@ export const SETTINGS = [
     ],
     "default": "gpt-realtime-2.1",
     "restart": "none"
+  },
+  {
+    "key": "live_scope",
+    "kind": "choice",
+    "options": [
+      "display",
+      "window",
+      "desktop"
+    ],
+    "default": "display",
+    "restart": "none"
   }
 ] as const;
 

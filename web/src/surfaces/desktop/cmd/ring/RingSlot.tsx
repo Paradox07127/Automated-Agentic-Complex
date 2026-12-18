@@ -5,7 +5,7 @@ import { useDevMode } from '../../../../shell/devMode';
 import type { WheelPress } from '../../../../ui/game/GameWheel';
 import type { CommandSlotProps } from '../../types';
 import { stackQuery } from '../../../stack/stackQuery';
-import { actionItems, collaborationItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
+import { actionItems, danceItems, giftOff, liveLabel, placeItems, playItems, poseItems, quietHeld, quietItems, viewItems, wheelItems, type CmdItem, type CmdLevel } from '../actions';
 import { CommandRing, WHEEL_BOX } from './CommandRing';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
@@ -102,7 +102,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   };
   const run = (item: CmdItem) => {
     if (out) return;
-    if (item.id === 'collaborate' || item.id === 'quiet' || item.id === 'view' || item.id === 'place' || item.id === 'actions' || item.id === 'dances' || item.id === 'poses' || item.id === 'play') setLevel(item.id);
+    if (item.id === 'quiet' || item.id === 'view' || item.id === 'place' || item.id === 'actions' || item.id === 'dances' || item.id === 'poses' || item.id === 'play') setLevel(item.id);
     else if (item.id === 'quietCustom') setCustom(true);
     else go({ ...item, id: item.id });
   };
@@ -123,13 +123,8 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   }, [on, custom]);
 
   const choosing = developer && !state?.live?.on && state?.live?.phase !== 'starting';
-  useEffect(() => {
-    if (!choosing) setLevel(l => l === 'collaborate' ? null : l);
-  }, [choosing]);
   const names = actions ?? [];
-  const play = playItems(state, choosing);
-  const items = level === 'collaborate' && choosing ? collaborationItems(state)
-    : level === 'play' ? play
+  const items = level === 'play' ? playItems(state, choosing)
     : level === 'quiet'
       ? quietItems(state, Date.now())
       : level === 'view'
@@ -143,14 +138,12 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
             : level === 'actions'
               ? actionItems(state, setlist, names)
               : wheelItems(state, Date.now(), names, choosing, actions ? giftOff(actions) : null);
-  // A level's centre names the slot that opened it on the level above: 动作 is 01, 免打扰 02, 展示 03, 位置与大小 05, 玩法 08, 舞蹈 01,
-  // 姿态 03, and 共享 its place on 玩法's level.
-  const slot = (i: number) => String(i + 1).padStart(2, '0');
+  // A level's centre names the slot that opened it on the level above: 动作 is 01, 免打扰 02, 展示 03, 位置与大小 05, 玩法 08, 舞蹈 01
+  // and 姿态 03.
   const center =
     level === null
       ? { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: state?.live && (state.live.on || state.live.phase === 'starting')
           ? liveLabel(state.live) : t('ring.standby') }
-      : level === 'collaborate' ? { en: slot(play.findIndex((i) => i.id === 'collaborate')), name: t('ring.collaborate'), desc: t('ring.shareHint') }
       : level === 'play' ? { en: '08', name: t('ring.play'), desc: '' }
       : level === 'quiet'
         ? { en: '02', name: t('ring.quiet'), desc: '' }
@@ -176,7 +169,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
           at={at}
           press={press}
           onRun={run}
-          onBack={level === null ? undefined : () => setLevel(level === 'poses' || level === 'dances' ? 'actions' : level === 'collaborate' ? 'play' : null)}
+          onBack={level === null ? undefined : () => setLevel(level === 'poses' || level === 'dances' ? 'actions' : null)}
           onClose={close}
         />
       )}

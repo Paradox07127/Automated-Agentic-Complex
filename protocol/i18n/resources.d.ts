@@ -320,7 +320,7 @@ export interface Resources {
       "editDraft": "请核对文字，编辑后可发送",
       "stale_draft": "目标已变，请撤销听写后重试",
       "notSharing": "未共享",
-      "standbyHint": "共享已自动结束。重新开始前请确认范围和费用。",
+      "standbyHint": "协作已自动结束，可重新开始。",
       "dormant": "待命 │ 输入或说话继续",
       "waking": "正在唤醒…",
       "restart": "重新共享",
@@ -679,11 +679,11 @@ export interface Resources {
       "actOff": "电脑操作没有打开，不能替你操作：请在「功能」中打开「电脑操作」"
     },
     "liveEntry": {
-      "developer": "重新共享前，请在设置里开启开发者模式。",
-      "window": "共享当前前台窗口？",
-      "desktop": "共享所有屏幕？",
-      "cost": "需要查看时，才把授权范围内的画面发给所选实时模型。前台窗口模式会跟随切换。画面和请求按 API 用量单独计费。可随时在角色轮盘或协作栏结束。",
-      "start": "开始共享",
+      "window": "协作时，角色只看得到并操作当前窗口。",
+      "desktop": "协作时，角色看得到所有屏幕。",
+      "display": "协作时，角色只看得到并操作鼠标所在的屏幕。",
+      "cost": "需要查看时，才把这个范围内的画面发给所选实时模型。画面和请求按 API 用量单独计费。可在设置的「实时桌面协作」里更改协作范围，随时可在角色轮盘或协作栏结束。",
+      "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
       "paused": "已暂停屏幕读取。请先显示角色并结束开会或暂停。",
       "grants": "请在系统设置中允许录屏和辅助功能，才能核对隐私区域。",
@@ -7551,13 +7551,11 @@ export interface Resources {
       "limit": "额度不足或请求过快，请检查用量。",
       "denied": "当前密钥无法使用此模型。",
       "failed": "连接失败，请检查网络和密钥后重试。",
-      "scope": "共享范围",
-      "all": "全部屏幕",
-      "front": "前台窗口",
       "rate": "本地采集上限",
       "rateDesc": "屏幕变化时按需取帧。高帧率会增加资源占用。",
       "windowCost": "需要时会将前台窗口画面发给 OpenAI，按用量计费。",
-      "scopeDesc": "仅分享所选范围。切换显示器配置会结束全屏共享。"
+      "displayCost": "需要时会将鼠标所在屏幕的画面发给 OpenAI，按用量计费。",
+      "scopeDesc": "下次开始协作时生效。显示器配置变化会结束协作。"
     },
     "shared": {
       "listSep": "、",
@@ -8450,6 +8448,7 @@ export interface Resources {
     "items": {
       "live_appearance": "桌面说明风格",
       "live_provider": "协作模型",
+      "live_scope": "协作范围",
       "launch_at_login": "登录后自动启动",
       "auto_update_check": "自动检查更新",
       "update_channel": "更新渠道",
@@ -8558,6 +8557,11 @@ export interface Resources {
       "live_provider": {
         "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
         "gpt-realtime-2.1": "Realtime 2.1"
+      },
+      "live_scope": {
+        "display": "鼠标所在的屏幕",
+        "window": "当前窗口",
+        "desktop": "所有屏幕"
       },
       "stay_mode": {
         "stay": "原地停驻",
@@ -9129,14 +9133,10 @@ export interface Resources {
       "moreFeaturesDesc": "在功能页开启或打开每项功能",
       "goMmd": "打开舞蹈页",
       "goMmdDesc": "管理舞蹈与演出列表",
-      "collaborate": "桌面协作",
-      "windowShare": "前台窗口",
-      "desktopShare": "所有屏幕",
+      "collaborate": "协作",
       "setupShare": "协作设置",
-      "stopShare": "结束共享",
-      "windowHint": "跟随前台窗口 │ API 单独计费",
-      "desktopHint": "共享全部屏幕 │ API 单独计费",
-      "shareHint": "选择范围后确认费用",
+      "stopShare": "结束协作",
+      "shareHint": "按设置的范围开始 │ API 单独计费",
       "sharePaused": "请先结束开会或暂停"
     },
     "comm": {
@@ -9288,8 +9288,9 @@ export interface Resources {
       }
     },
     "live": {
-      "window": "前台窗口",
+      "window": "当前窗口",
       "desktop": "所有屏幕",
+      "display": "鼠标所在的屏幕",
       "waiting": "已连接，按需查看",
       "sharing": "正在共享",
       "dormant": "待命",

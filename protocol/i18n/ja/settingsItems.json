@@ -2,6 +2,7 @@
   "items": {
     "live_appearance": "デスクトップの注釈",
     "live_provider": "協力用モデル",
+    "live_scope": "協力の範囲",
     "launch_at_login": "ログイン時に起動",
     "auto_update_check": "アップデートを自動で確認",
     "update_channel": "更新チャンネル",
@@ -110,6 +111,11 @@
     "live_provider": {
       "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
       "gpt-realtime-2.1": "Realtime 2.1"
+    },
+    "live_scope": {
+      "display": "ポインターのある画面",
+      "window": "現在のウィンドウ",
+      "desktop": "すべての画面"
     },
     "stay_mode": {
       "stay": "その場に留まる",

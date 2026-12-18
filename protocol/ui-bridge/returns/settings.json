@@ -88,6 +88,7 @@
         "plugins.screen_live": false,
         "liveAppearance": "game",
         "liveModel": "gpt-realtime-2.1",
+        "liveScope": "display",
         "plugins.daily_brief": false,
         "plugins.coding_sessions": false,
         "plugins.personal_agent": false,

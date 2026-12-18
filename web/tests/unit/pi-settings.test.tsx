@@ -132,11 +132,16 @@ describe('实时桌面协作', () => {
     const match = screen.getByRole('radio', { name: '融入页面' });
     await click(match);
     await waitFor(() => expect(match.getAttribute('aria-checked')).toBe('true'));
+    // 协作范围 is a saved setting: the display under the pointer until another is chosen.
+    expect(screen.getByRole('radio', { name: '鼠标所在的屏幕' }).getAttribute('aria-checked')).toBe('true');
+    const current = screen.getByRole('radio', { name: '当前窗口' });
+    await click(current);
+    await waitFor(() => expect(current.getAttribute('aria-checked')).toBe('true'));
     await click(screen.getByText('视频'));
     await click(button('开始协作'));
     expect(on).toBe(true);
     expect(isDisabled(match)).toBe(true);
-    expect(sent('POST', '/live/start')).toEqual({ scope: 'desktop', fps: 30, video: true });
+    expect(sent('POST', '/live/start')).toEqual({ scope: 'window', fps: 30, video: true });
     expect(isDisabled(button('测试连接'))).toBe(true);
     await click(button('结束协作'));
     expect(on).toBe(false);

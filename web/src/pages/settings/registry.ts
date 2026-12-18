@@ -108,6 +108,7 @@ const RAW: Raw[] = [
   ['plugins.screen_live', 'perm', 'act', 'plugins:screen_live'],
   ['liveAppearance', 'perm', 'act', 'settingsItems:items.live_appearance'],
   ['liveModel', 'perm', 'act', 'settingsItems:items.live_provider'],
+  ['liveScope', 'perm', 'act', 'settingsItems:items.live_scope'],
   ['plugins.personal_agent', 'perm', 'act', 'plugins:personal_agent'],
   ['scope', 'perm', 'act'],
   ['plugins.external_access', 'perm', 'act', 'plugins:external_access'],
@@ -286,7 +287,7 @@ const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
 };
 
 /** Troubleshooting tools, how the AI engine is wired up, and the experimental live screen session. Otherwise a row whose effect the user sees, hears or pays for is not one of them. */
-export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live', 'liveAppearance', 'liveModel']);
+export const DEV_ROWS: ReadonlySet<string> = new Set(['routes', 'piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'provider', 'apiBase', 'unpricedIn', 'unpricedOut', 'logdir', 'plugins.screen_live', 'liveAppearance', 'liveModel', 'liveScope']);
 
 export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `settings:rows.${id}`]) => {
   const plugin = ROW_PLUGIN[id];
@@ -378,7 +379,7 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   coding_sessions: ['hooks'],
   daily_brief: ['brief_weekly', 'briefHour'],
   personal_agent: ['scope'],
-  screen_live: ['liveAppearance', 'liveModel'],
+  screen_live: ['liveAppearance', 'liveModel', 'liveScope'],
   motion_generation: ['svc_motion', 'motionBackend', 'motionAmbient', 'motionToken'],
   motion_capture: ['svc_mocap', 'mocapToken'],
 };

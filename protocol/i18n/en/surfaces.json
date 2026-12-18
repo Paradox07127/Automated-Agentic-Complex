@@ -264,14 +264,10 @@
     "moreFeaturesDesc": "Turn on or open any feature on Features",
     "goMmd": "Open Dance",
     "goMmdDesc": "Manage dances and the setlist",
-    "collaborate": "Share",
-    "windowShare": "Window",
-    "desktopShare": "Displays",
+    "collaborate": "Collaborate",
     "setupShare": "Settings",
-    "stopShare": "End sharing",
-    "windowHint": "Follows focus │ API fees",
-    "desktopHint": "All displays │ API fees",
-    "shareHint": "Choose a scope to review",
+    "stopShare": "Stop collaborating",
+    "shareHint": "Uses the saved scope │ API fees",
     "sharePaused": "Resume screen access first"
   },
   "comm": {
@@ -428,8 +424,9 @@
     }
   },
   "live": {
-    "window": "Window",
+    "window": "Current window",
     "desktop": "All displays",
+    "display": "Display under the pointer",
     "waiting": "Connected, view on demand",
     "sharing": "Sharing",
     "dormant": "Standing by",

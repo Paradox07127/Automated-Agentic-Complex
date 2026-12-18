@@ -11,7 +11,7 @@ import type { WireRuntimePublic } from '../../src/domain';
 import { AGENTD_ROUTES } from '../../src/bridge/agentd-routes.generated';
 import { failureText } from '../../src/domain/errorText';
 import { NOW } from '../../src/mock/fixtures/clock';
-import { actionItems, collaborationItems, danceItems, giftOff, pendingCount, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
+import { actionItems, danceItems, giftOff, pendingCount, placeItems, playItems, poseItems, quietItems, viewItems, wheelItems, type CmdItem } from '../../src/surfaces/desktop/cmd/actions';
 import { CommandRing } from '../../src/surfaces/desktop/cmd/ring/CommandRing';
 import { runCmdAction, type RunItem } from '../../src/surfaces/desktop/cmd/ring/run';
 import { stubMatchMedia } from './mediaStub';
@@ -66,7 +66,7 @@ const STATE: DesktopState = {
 
 /** A slot that runs, as RingSlot hands it on; 免打扰, 展示, 动作, 位置与大小, 玩法, 舞蹈 and 姿态 open a level, 自定义时长 its card. */
 const runs = (i: CmdItem | null | undefined): RunItem => {
-  if (!i || i.id === 'collaborate' || i.id === 'play' || i.id === 'quiet' || i.id === 'view' || i.id === 'place' || i.id === 'actions' || i.id === 'dances' || i.id === 'poses' || i.id === 'quietCustom') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
+  if (!i || i.id === 'play' || i.id === 'quiet' || i.id === 'view' || i.id === 'place' || i.id === 'actions' || i.id === 'dances' || i.id === 'poses' || i.id === 'quietCustom') throw new Error(`${i?.id ?? 'an empty slot'} does not run`);
   return { ...i, id: i.id };
 };
 
@@ -158,9 +158,9 @@ describe('the action table', () => {
     expect(level[1]).toMatchObject({ id: 'playlist', start: 0 });
     expect(level[1]?.off).toBeUndefined();
     expect(level[2]).toMatchObject({ id: 'poses', deeper: true });
-    // 玩法 with none of its plug-ins on holds 舞蹈 and 更多功能; developer mode adds 共享 before 更多功能.
+    // 玩法 with none of its plug-ins on holds 舞蹈 and 更多功能; developer mode adds 协作 and 协作设置 before 更多功能.
     expect(play([])).toEqual(['goMmd', 'goFeatures']);
-    expect(playItems({ ...STATE, plugins: [] }, true).map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'goFeatures']);
+    expect(playItems({ ...STATE, plugins: [] }, true).map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'setupShare', 'goFeatures']);
     const on = playItems({ ...STATE, plugins: ['motion_generation', 'motion_capture', 'card_game'] });
     expect(on[1]?.to).toEqual({ page: 'character', pane: 'motion', view: 'generate' });
     expect(on[2]?.to).toEqual({ page: 'character', pane: 'mmd', view: 'mocap' });
@@ -501,17 +501,21 @@ describe('wheel actions', () => {
     expect(openMain).not.toHaveBeenCalled();
   });
 
-  it('exposes only scoped sharing in developer mode and keeps the stop action after leaving it', async () => {
+  it('starts collaboration in one step with no scope in developer mode and keeps the stop action after leaving it', async () => {
     const bridge = stackBridge();
     const action = vi.spyOn(bridge.desktop, 'action');
     const state: DesktopState = { ...STATE, plugins: ['screen_live'] };
     expect(wheelItems(state, NOW, [], false)[7]?.id).toBe('goFeatures');
     expect(wheelItems(state, NOW, [], true)[7]?.id).toBe('play');
-    expect(playItems(state, true).map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'goFeatures']);
-    expect(collaborationItems(STATE)[0]?.off).toContain('实时桌面协作');
-    expect(collaborationItems({ ...state, meeting: true })[1]?.off).toBeTruthy();
-    await runCmdAction(runs(collaborationItems(state)[0]), ctx(bridge, state));
-    expect(action).toHaveBeenCalledWith('collaborate', 'window');
+    const play = playItems(state, true, NOW);
+    expect(play.map((i) => i.id)).toEqual(['goMmd', 'collaborate', 'setupShare', 'goFeatures']);
+    expect(play[1]).toMatchObject({ label: '协作' });
+    expect(play[1]?.deeper).toBeUndefined();
+    expect(play[2]?.to).toBeTruthy();
+    expect(playItems(STATE, true, NOW)[1]?.off).toContain('实时桌面协作');
+    expect(playItems({ ...state, meeting: true }, true, NOW)[1]?.off).toBeTruthy();
+    await runCmdAction(runs(play[1]), ctx(bridge, state));
+    expect(action.mock.calls).toEqual([['collaborate']]);
     state.live = { on: true, scope: 'window', phase: 'review', receiving: true, pending: 1, fps: 30, video: false, voice: false, ended: null };
     expect(pendingCount({ pending: { approvals: [{}] } }, state.live)).toBe(2);
     await runCmdAction(runs(wheelItems(state, NOW, [], false)[7]), ctx(bridge, state));

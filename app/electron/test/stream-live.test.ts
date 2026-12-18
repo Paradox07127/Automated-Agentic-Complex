@@ -623,6 +623,18 @@ test('a fatal desktop track closes the panel and watcher without reviving on a l
   assert.equal(panels.at(-1), 'next');
 });
 
+test('the display under the pointer shares one display through the desktop track and reports its scope', async () => {
+  for (const scope of ['display', 'desktop']) {
+    const shares: unknown[] = [], panels: boolean[] = [];
+    const { stream } = await streaming({ state: { ...ON, scope }, panel: (_id, desktop) => panels.push(desktop), frames: {
+      share: (...args) => { shares.push(args[5]); return () => {}; },
+      windowVideo: () => { throw new Error('unused'); },
+    } });
+    assert.deepEqual([shares, panels, stream.status().scope], [[scope === 'display'], [true], scope]);
+    stream.stop();
+  }
+});
+
 test('a lost connection keeps only the entry while manual end and permission loss close the panel', async () => {
   for (const reason of ['connection_failed', 'connection_lost', 'permission_denied', 'stopped', 'idle', 'expired']) {
     const standby: boolean[] = [];

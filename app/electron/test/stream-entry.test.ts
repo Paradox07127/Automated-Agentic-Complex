@@ -13,68 +13,78 @@ test('the panel opens clear of the figure and bubble on a display with a negativ
   assert(moved.y + size.height < original.y);
 });
 
-test('explicit scoped consent is the only start path, revoked grants or a concurrent stop win', async () => {
+function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   const calls: unknown[] = [];
-  let grant = true, saved = false, enabled = false, approve = false;
-  let hold = Promise.resolve();
+  const s = { grant: true, saved: true, enabled: true, consented: f.consented ?? true, accept: f.accept ?? true,
+    scope: 'display' as 'display' | 'window' | 'desktop', hold: Promise.resolve() };
   const entry = collaborationEntry({
     client: { json: async (_, path, body) => {
-      if (path === '/live/key') return { status: 200, body: { has_key: saved } };
+      if (path === '/live/key') return { status: 200, body: { has_key: s.saved } };
       calls.push([path, body]);
       return { status: 200, body: {} };
     } },
-    enabled: () => enabled, paused: () => false, focus: () => { calls.push('focus'); return true; },
-    permissions: async () => ({ ok: true, result: { accessibility: 'notApplicable', screenRecording: grant ? 'granted' : 'denied' } }),
-    confirm: async scope => { calls.push(scope); await hold; return approve; },
+    enabled: () => s.enabled, paused: () => false, focus: () => { calls.push('focus'); return true; },
+    permissions: async () => {
+      await s.hold;
+      return { ok: true, result: { accessibility: 'notApplicable', screenRecording: s.grant ? 'granted' : 'denied' } };
+    },
+    scope: () => s.scope,
+    consented: () => s.consented,
+    notice: async scope => { calls.push('notice:' + scope); return s.accept; },
+    consent: () => { calls.push('consent'); s.consented = true; },
     inform: reason => calls.push(reason),
   });
-  await entry('window');
-  enabled = true;
-  await entry('window');
-  saved = true;
-  await entry('desktop');
+  return { entry, calls, s };
+}
+
+test('a start sends the saved scope without a question; revoked grants or a concurrent stop win', async () => {
+  const { entry, calls, s } = setup();
+  s.enabled = false;
+  await entry('start');
+  s.enabled = true;
+  s.saved = false;
+  await entry('start');
+  s.saved = true;
   await entry('focus');
-  assert.deepEqual(calls, ['disabled', 'key', 'desktop', 'focus']);
+  await entry('start');
+  assert.deepEqual(calls, ['disabled', 'key', 'focus', ['/live/start', { scope: 'display', fps: 30, video: false }]]);
   calls.length = 0;
-  approve = true;
+  s.grant = false;
+  await entry('start');
+  assert.deepEqual(calls, ['grants']);
+  s.grant = true;
+  calls.length = 0;
   let finish!: () => void;
-  hold = new Promise<void>(ok => { finish = ok; });
-  const pending = entry('window');
-  await settle(4);
-  grant = false;
-  finish();
-  await pending;
-  assert.deepEqual(calls, ['window', 'grants']);
-  grant = true;
-  calls.length = 0;
-  hold = new Promise<void>(ok => { finish = ok; });
-  const old = entry('desktop');
+  s.hold = new Promise<void>(ok => { finish = ok; });
+  const old = entry('start');
   await settle(4);
   await entry('stop');
   finish();
   await old;
-  await entry('window');
-  assert.deepEqual(calls, ['desktop', ['/live/stop', undefined], 'window', ['/live/start', { scope: 'window', fps: 30, video: false }]]);
+  s.scope = 'window';
+  await entry('start');
+  assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window', fps: 30, video: false }]]);
 });
 
-test('a timed-out panel must renew consent and cannot revive a closed session', async () => {
-  const calls: unknown[] = [];
-  let visible = true;
-  const entry = collaborationEntry({
-    client: { json: async (_, path, data) => {
-      if (path === '/live/key') return { status: 200, body: { has_key: true } };
-      calls.push(data);
-      return { status: 200, body: {} };
-    } },
-    enabled: () => true, paused: () => false, focus: () => true,
-    permissions: async () => ({ ok: true, result: { accessibility: 'granted', screenRecording: 'granted' } }),
-    confirm: async scope => { calls.push(scope); visible = calls.length > 1; return true; },
-    inform: issue => calls.push(issue),
-  });
+test('the first start shows one notice for the saved scope; declining starts nothing and accepting is kept', async () => {
+  const { entry, calls, s } = setup({ consented: false, accept: false });
+  await entry('start');
+  assert.deepEqual(calls, ['notice:display']);
+  s.accept = true;
+  s.scope = 'desktop';
+  await entry('start');
+  await entry('start');
+  assert.deepEqual(calls, ['notice:display', 'notice:desktop', 'consent', ['/live/start', { scope: 'desktop', fps: 30, video: false }],
+    ['/live/start', { scope: 'desktop', fps: 30, video: false }]]);
+});
+
+test('a restart from a timed-out panel keeps its quality and cannot revive a closed session', async () => {
+  const { entry, calls } = setup();
+  let visible = false;
   const resume = { current: () => visible, fps: 60 as const, video: true };
-  await entry('desktop', resume);
-  assert.deepEqual(calls, ['desktop']);
+  await entry('start', resume);
+  assert.deepEqual(calls, []);
   visible = true;
-  await entry('desktop', resume);
-  assert.deepEqual(calls, ['desktop', 'desktop', { scope: 'desktop', fps: 60, video: true }]);
+  await entry('start', resume);
+  assert.deepEqual(calls, [['/live/start', { scope: 'display', fps: 60, video: true }]]);
 });

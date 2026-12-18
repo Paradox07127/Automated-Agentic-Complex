@@ -6,7 +6,7 @@ import { AgentdCallError } from '../../../bridge/agentd';
 import { usePlugins } from '../../../shell/plugins';
 import { GameSeg } from '../../../ui/game';
 import { Btn, SRow } from '../../../ui';
-import { type LiveState, failure, liveKey, liveStart, liveState, liveStop, saveLiveKey, testLiveConnection } from '../api';
+import { type LiveScope, type LiveState, failure, liveKey, liveStart, liveState, liveStop, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { KeyEditor } from './ApiKey';
@@ -18,10 +18,10 @@ export function LiveScreen() {
   const { agentdOff, ro, native, model } = useSettings();
   const appearance = String(model.value('liveAppearance') ?? native?.rows.liveAppearance?.default ?? '');
   const selected = String(model.value('liveModel') ?? native?.rows.liveModel?.default ?? '');
+  const scope = String(model.value('liveScope') ?? native?.rows.liveScope?.default ?? 'display') as LiveScope;
   const client = useQueryClient();
   const running = usePlugins();
   const enabled = !agentdOff && running.screen_live;
-  const [scope, setScope] = useState<'desktop' | 'window'>('desktop');
   const [format, setFormat] = useState('image');
   const [fps, setFps] = useState('30');
   const credential = useQuery({ queryKey: keyQuery, queryFn: liveKey, enabled, retry: false });
@@ -50,7 +50,6 @@ export function LiveScreen() {
       if (!alive) return;
       setPhase(s.phase === 'starting' ? 'starting' : s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
       if (s.on) {
-        if (s.scope) setScope(s.scope);
         if (s.fps) setFps(String(s.fps));
         setFormat(s.video ? 'video' : 'image');
       }
@@ -139,7 +138,8 @@ export function LiveScreen() {
     : error === 'capture_failed' && format === 'video' ? t('liveScreen.videoError')
     : error === 'permission_denied' || error === 'capture_failed' ? t('liveScreen.capture')
     : error === 'secret_store_unavailable' ? t('liveScreen.storageError')
-    : error ? t('liveScreen.failed') : phase === 'idle' && scope === 'window' ? t('liveScreen.windowCost') : t(`liveScreen.${phase}`);
+    : error ? t('liveScreen.failed') : phase === 'idle' && scope === 'window' ? t('liveScreen.windowCost')
+    : phase === 'idle' && scope === 'display' ? t('liveScreen.displayCost') : t(`liveScreen.${phase}`);
   return (
     <>
       <SRow data-keep-description id="live-key" indent wrap title="OpenAI API Key" desc={t('liveScreen.keyDesc')} tip={t('liveScreen.keyTip')}
@@ -166,10 +166,13 @@ export function LiveScreen() {
         descTone={tested && !needsKey ? 'ok' : undefined}
         control={<Btn loading={testing} disabled={ro || needsKey || testing || writing || active}
           disabledReason={active ? t('liveScreen.stopToTest') : offReason} onClick={() => void test()}>{t('shared.testConnection')}</Btn>} />
-      <SRow data-keep-description id="live-scope" indent title={t('liveScreen.scope')} desc={t('liveScreen.scopeDesc')}
-        control={<GameSeg variant="setting" label={t('liveScreen.scope')} value={scope}
-          options={[{ value: 'desktop', label: t('liveScreen.all') }, { value: 'window', label: t('liveScreen.front') }]}
-          disabled={active || ro || !enabled} onChange={v => setScope(v as 'window' | 'desktop')} />} />
+      <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} desc={t('liveScreen.scopeDesc')}
+        control={<GameSeg variant="setting" label={labelOf('liveScope')} value={scope}
+          options={native?.rows.liveScope?.options ?? []} disabled={ro || writing || !enabled || !native}
+          onChange={async value => {
+            setWriting(true);
+            try { await model.set('liveScope', value); } finally { setWriting(false); }
+          }} />} />
       <SRow data-keep-description id="live-transfer" indent title={t('liveScreen.transfer')} desc={t('liveScreen.transferDesc')}
         control={<GameSeg variant="setting" label={t('liveScreen.transfer')} value={format}
           options={[{ value: 'image', label: t('liveScreen.images') }, { value: 'video', label: t('liveScreen.video') }]}

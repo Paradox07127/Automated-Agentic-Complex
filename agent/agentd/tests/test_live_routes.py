@@ -320,6 +320,25 @@ class LiveRoutesTest(unittest.TestCase):
             self.assertEqual(self.request("POST", "/live/input", dict(phase="end", session_id=token, mode="ask"))[0], 200)
             self.assertFalse(self.server.live.state()["on"])
 
+    def test_the_display_under_the_pointer_is_a_scope_of_its_own_and_unknown_scopes_are_refused(self):
+        from infra import plugins
+        with patch.dict(plugins.resolved, screen_live=True, screen_reading=False, screen_awareness=False):
+            self.provide("scripted")
+            self.server.avatar["visible"] = True
+            self.assertEqual(self.request("POST", "/live/start", {"scope": "monitor", "fps": 30, "video": False})[0], 400)
+            self.assertFalse(self.server.live.state()["on"])
+            status, state = self.request("POST", "/live/start", {"scope": "display", "fps": 30, "video": False})
+            self.assertEqual((status, state["scope"], state["frame_side"]), (200, "display", 2560))
+            token = state["session_id"]
+            screen = dict(x=0, y=0, width=1920, height=1080)
+            frame = frame_body(1, session_id=token, capture_id=self.visual_request(token, "这里写了什么"), focus=None, left=None,
+                               pid=0, window_id=0, window=screen, views=[dict(x=0, y=0, width=640, height=360)], screens=[screen],
+                               jpeg_base64=base64.b64encode(jpeg(640, 360)).decode(), height=360)
+            self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=token, capture_id=frame["capture_id"])),
+                             (409, {"error": "scope_changed"}))
+            self.assertTrue(self.request("POST", "/live/frame", frame)[1]["taken"])
+            self.assertEqual(self.server.live.state()["scope"], "display")
+
     def test_local_dictation_sends_only_the_edited_draft_once_and_rejects_a_replaced_window(self):
         support.enable_plugins(self, "screen_live")
         self.provide("scripted")

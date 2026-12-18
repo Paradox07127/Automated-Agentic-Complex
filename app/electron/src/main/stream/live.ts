@@ -82,6 +82,8 @@ export class LiveStream {
   /** agentd's live session is on. */
   private on = false;
   private desktop = false;
+  /** The desktop track holds only the display under the pointer. */
+  private oneDisplay = false;
   private pageText = false;
   private surface: PageSurface | null = null;
   private readonly layouts = new Map<string, PageFit>();
@@ -520,7 +522,8 @@ export class LiveStream {
       this.captureSource = capture && typeof s.capture_source === 'string' ? s.capture_source : null;
     }
     // A reviewed lookup is always one isolated window, even under an all-display grant.
-    this.desktop = s.scope === 'desktop' && this.captureSource === null;
+    this.desktop = (s.scope === 'desktop' || s.scope === 'display') && this.captureSource === null;
+    this.oneDisplay = s.scope === 'display';
     if (replaced || !s.wanted) this.layouts.clear();
     if (replaced) {
       this.watch(false);
@@ -541,7 +544,7 @@ export class LiveStream {
       this.video = s.video === true;
       // Release the grant normally. Only the visible entry survives a lost connection.
       const standby = !id && (s.ended === 'connection_failed' || s.ended === 'connection_lost');
-      this.ports.panel?.(id, s.scope === 'desktop', standby);
+      this.ports.panel?.(id, s.scope === 'desktop' || s.scope === 'display', standby);
     }
     const on = id !== null;
     if (typeof s.frame_side === 'number') this.frameSide = s.frame_side;
@@ -638,7 +641,7 @@ export class LiveStream {
             if (reason === 'view_changed') return this.invalidateDesktop();
             if (reason === 'paused') return this.stopDesktop();
             this.withdraw(reason === 'permission_denied' ? reason : 'capture_failed');
-          }, this.video);
+          }, this.video, this.oneDisplay);
       }
       return;
     }

@@ -2,6 +2,7 @@
   "items": {
     "live_appearance": "桌面说明风格",
     "live_provider": "协作模型",
+    "live_scope": "协作范围",
     "launch_at_login": "登录后自动启动",
     "auto_update_check": "自动检查更新",
     "update_channel": "更新渠道",
@@ -110,6 +111,11 @@
     "live_provider": {
       "gpt-realtime-2.1-mini": "Realtime 2.1 Mini",
       "gpt-realtime-2.1": "Realtime 2.1"
+    },
+    "live_scope": {
+      "display": "鼠标所在的屏幕",
+      "window": "当前窗口",
+      "desktop": "所有屏幕"
     },
     "stay_mode": {
       "stay": "原地停驻",

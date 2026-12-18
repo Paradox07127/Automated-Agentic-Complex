@@ -1,7 +1,7 @@
 // Only these fields reach the desktop panels. No action token, request, audio, image, proposal or cost ledger.
 export interface CollaborationState {
   on: boolean;
-  scope: 'desktop' | 'window';
+  scope: 'display' | 'desktop' | 'window';
   phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
     | 'review' | 'manual' | 'practice' | 'dormant' | 'waking' | 'paused' | 'stopped' | 'failed';
   receiving: boolean;
@@ -24,7 +24,7 @@ export function collaborationState(s: Record<string, unknown>): CollaborationSta
     ? 'responding' : phases.find(key => key === s.phase);
   const ended = !on && typeof s.ended === 'string' ? (reasons.has(s.ended) ? s.ended : 'connection_failed') : null;
   return {
-    on, receiving, ended, scope: s.scope === 'desktop' ? 'desktop' : 'window',
+    on, receiving, ended, scope: s.scope === 'desktop' || s.scope === 'display' ? s.scope : 'window',
     phase: on ? s.wanted !== true ? 'paused' : phase ?? (receiving ? 'sharing' : 'waiting')
       : s.phase === 'starting' ? 'starting' : ended === null ? 'idle' : ended === 'stopped' ? 'stopped' : 'failed',
     pending: on && s.wanted === true && (phase === 'review' || phase === 'manual') && s.pending === 1 ? 1 : 0,

@@ -72,7 +72,7 @@ import {
 import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub, focusClear } from './stream/frames.ts';
 import { cursorScreen, displays, ScreenReader } from './stream/media.ts';
-import { collaborationEntry } from './stream/entry.ts';
+import { collaborationEntry, type Scope } from './stream/entry.ts';
 import { CollaborationPanel } from './stream/panel.ts';
 import { LiveStream } from './stream/live.ts';
 import { matchPage, measurePage } from './stream/page-surface.ts';
@@ -103,6 +103,7 @@ import { characterArt, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools } from
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
+import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { sessionsRoute } from './ops/open.ts';
@@ -934,16 +935,8 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
     device: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.mic_device as string,
     missing: (locale, model) => pushToTalk?.offerModel(locale, model),
   } : undefined,
-  restart: async (scope, options) => {
-    if (!await savedDevMode()) {
-      if (options.current()) {
-        collaboration?.show(null, false);
-        void dialog.showMessageBox({ type: 'info', message: i18n.t('appMain:liveEntry.developer') });
-      }
-      return;
-    }
-    await collaborate?.(scope, options);
-  },
+  // The saved scope, not the ended session's.
+  restart: async (_scope, options) => { await collaborate?.('start', options); },
 });
 
 function collaborationAreas(space: ReturnType<typeof c3Space>): KeepClearRect[] {
@@ -959,12 +952,15 @@ const collaborate = agentdClient && helper && collaboration ? collaborationEntry
   paused: () => !attention?.reading || hostLink?.hidden === true,
   focus: () => collaboration.focus(),
   permissions: () => helper.request('permissions.status', {}),
-  confirm: async scope => {
+  scope: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.live_scope as Scope,
+  consented: () => seenIn(configPath).includes('live_consent'),
+  notice: async scope => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
-    const { response } = await dialog.showMessageBox({ type: 'question', message: copy[scope], detail: copy.cost,
-      buttons: [copy.start, i18n.t('appMain:dialog.cancel')], defaultId: 1, cancelId: 1, noLink: true });
+    const { response } = await dialog.showMessageBox({ type: 'info', message: copy[scope], detail: copy.cost,
+      buttons: [copy.start, i18n.t('appMain:dialog.cancel')], defaultId: 0, cancelId: 1, noLink: true });
     return response === 0;
   },
+  consent: () => { markSeen(configPath, 'live_consent'); },
   inform: issue => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
     void dialog.showMessageBox({ type: 'info', message: copy[issue], buttons: [i18n.t('appMain:dialog.ok')] });

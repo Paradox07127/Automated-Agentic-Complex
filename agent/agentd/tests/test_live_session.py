@@ -225,6 +225,22 @@ class LiveSessionTest(unittest.TestCase):
         self.assertFalse(self.live.invalidate(session, 2, "permission_denied"))
         self.assertTrue(self.live.state()["on"])
 
+    def test_the_display_under_the_pointer_takes_one_screen_at_full_size_and_ends_with_its_track(self):
+        self.live.stop()
+        state = self.live.start("display")[1]
+        session = self.opened[-1]
+        self.assertEqual((state["scope"], state["frame_side"], session.config.frame_side), ("display", 2560, 2560))
+        self.assertIn("display under the cursor", session.config.system_prompt)
+        self.assertNotIn("previews", session.config.system_prompt)
+        screen = dict(x=0, y=0, width=1920, height=1080)
+        self.assertEqual(self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1, 1, pid=20)[0], 409)
+        self.assertEqual(self.live.frame(2, "anBlZw==", 1920, 1080, 7, screen, 2, 1, pid=20, screens=[screen],
+                                         views=[dict(screen)], focus=BOUNDS)[0], 200)
+        self.assertTrue(self.live.state()["receiving"])
+        self.assertEqual(self.live.state()["scope"], "display")
+        self.live.invalidate(state["session_id"], 3, "capture_failed")
+        self.assertEqual((self.live.state()["on"], self.live.state()["ended"]), (False, "capture_failed"))
+
     def test_the_panel_can_end_its_own_paused_grant_but_cannot_revive_or_close_the_next(self):
         request = dict(session_id=self.live.state()["session_id"], phase="end", mode="ask")
         self.paused = True

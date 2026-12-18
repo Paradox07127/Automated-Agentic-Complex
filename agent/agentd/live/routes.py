@@ -84,7 +84,7 @@ def route(h, method, path):
 
 def _start(server, body):
     if not isinstance(body, dict) or set(body) != {"scope", "fps", "video"} or not isinstance(body["video"], bool) \
-            or body["scope"] not in ("desktop", "window") \
+            or body["scope"] not in ("display", "desktop", "window") \
             or not _whole(body["fps"]) or body["fps"] not in (30, 60):
         return 400, {"error": "invalid_payload"}
     if server.screen_paused():
