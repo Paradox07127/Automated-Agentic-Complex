@@ -438,6 +438,68 @@ class OneShotTest(DirectedCase):
         self.assertEqual(self.shown(local_pack(root / "none"), 10).count("react"), 1)
 
 
+class FidgetDetourTest(DirectedCase):
+    """Her routine's fidget over the relax loop she holds: a detour from that loop and back to it."""
+
+    def pack(self, root):
+        """local_pack with a held relax chain lounge_start, lounge_loop, lounge_end and a fidget activity fidget_a."""
+        pack = local_pack(root)
+        clips = {"lounge_start": (1.0, False, {"next": "lounge_loop"}),
+                 "lounge_loop": (2.0, True, {"hold_policy": "while_requested", "exit": "lounge_end"}),
+                 "lounge_end": (1.0, False, {}), "fidget_a": (1.5, False, {})}
+
+        def edit(name, change):
+            path = pack / name
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            change(doc)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        edit("actor/manifest.json", lambda d: d["clips"].extend(
+            {"name": n, "length": r[0], "loop": r[1]} for n, r in clips.items()))
+        edit("animation/palette-contract.json", lambda d: d["clips"].extend(
+            {"name": n, "loop": r[1]} for n, r in clips.items()))
+        edit("animation/intent-motion-map.json", lambda d: (
+            d["clips"].update({n: r[2] for n, r in clips.items()}),
+            d["activities"].update(relax={"*": ["lounge_start"]}, fidget={"*": ["fidget_a"]})))
+        edit("interaction/motion-metadata.json", lambda d: d["clips"].update(
+            {n: {"stance_start": "stand", "stance_end": "stand"} for n in clips}))
+        return pack
+
+    def run_for(self, seconds):
+        """The activity shown at each poll for seconds, a poll each second with the motion clock's wakes between."""
+        shown = []
+        for _ in range(seconds):
+            for _ in range(round(1 / spatial.MOTION_WAKE)):
+                self.now += spatial.MOTION_WAKE
+                self.spatial.motion_step()
+                self.flush()
+            self.step(0)
+            shown.append(self.registry.activity)
+        return shown
+
+    def test_a_fidget_over_her_held_relax_loop_plays_back_to_it_without_its_exit_or_start(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        chooser = MotionChooser(self.pack(root))
+        self.spatial.use_motion(chooser)
+        self.spatial._enter = False
+        self.flush()
+        urges = []
+        self.routine.urge = lambda relaxing: urges.pop(0) if urges and relaxing else None
+        self.directed()
+        self.run_for(10)
+        self.assertEqual(chooser.current, "lounge_loop")
+        start = len(chooser.choices)
+        urges.append("fidget")
+        shown = self.run_for(10)
+        clips = [c["clip"] for c in chooser.choices[start:]]
+        self.assertIn("fidget", shown)
+        self.assertEqual(shown[-1], "relax")
+        self.assertIn("fidget_a", clips)
+        self.assertNotIn("lounge_start", clips)
+        self.assertNotIn("lounge_end", clips)
+        self.assertEqual(clips[clips.index("fidget_a") + 1], "lounge_loop", clips)
+
+
 class OffstageTest(DirectedCase):
     def test_half_an_hour_offstage_proposes_nothing_again(self):
         self.stage = "offstage"
@@ -514,6 +576,9 @@ class Port:
 
     def set_activity(self, name, mood):
         pass
+
+    def fidget(self, mood):
+        return False
 
     def acting(self, name):
         return False

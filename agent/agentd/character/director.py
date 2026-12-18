@@ -280,6 +280,10 @@ class BodyPort(Protocol):
     def set_activity(self, name, mood):
         """Gives the chooser her body activity."""
 
+    def fidget(self, mood):
+        """Asks the chooser for a fidget as a detour from the loop her held activity plays and back to it; whether it
+        takes it so."""
+
     def acting(self, name):
         """Whether the one-shot activity `name` waits to go in to the chooser or plays the chain it drew for it."""
 
@@ -344,7 +348,7 @@ class Director:
         self.ambient = None
         self.activity = None  # the body activity she shows
         self._given = self._shown = None  # (activity, mood) last given to the chooser, last published
-        self._one_shot = None  # {name, mood, cause} while a one-shot shows
+        self._one_shot = None  # {name, mood, cause, detour: BodyPort.fidget took it} while a one-shot shows
         self._fidget_owed = False  # the renderer rejected the library motion of her last fidget: the next trigger is the pack's
         self._spell = None  # {name: think or relax, until} while a session works
         self._asleep = False  # the last poll's hard schedule was sleep
@@ -783,7 +787,8 @@ class Director:
         """Her body activity: the hard schedule's, else her routine's or her default (relax while the user is there,
         else idle), with a one-shot over it once its trigger fires at a level of SHOTS, until the chooser has played the
         chain it drew for it or drew none; a level above them ends it. The chooser gets it each time it changes at a
-        level of MOVES, and her Behavior publishes it with her mood each time it changes."""
+        level of MOVES, but for a fidget it plays as a detour of her held loop (BodyPort.fidget), and her Behavior
+        publishes it with her mood each time it changes."""
         if hard is not None:
             name, cause = hard
         else:
@@ -798,12 +803,15 @@ class Director:
             shot = self._one_shot = None  # her sustained activity shows for a poll before another one-shot
         elif shot is None and self.level in SHOTS:
             shot = self._trigger(s, now, name, hard is None)
+        given = (name, mood)
         if shot is not None:
             name, mood, cause = shot["name"], shot["mood"], shot["cause"]
+            if not shot["detour"]:
+                given = (name, mood)
         label = (name, mood)
-        if label != self._given and self.level in MOVES:
-            self._given = label
-            self.port.set_activity(name, mood)
+        if given != self._given and self.level in MOVES:
+            self._given = given
+            self.port.set_activity(*given)
         if label != self._shown:
             previous, self._shown = self._shown and self._shown[0], label
             reason = "hard_rule" if hard is not None and shot is None else "rules"
@@ -820,9 +828,10 @@ class Director:
         mood = sustained != "sleep" and self.behavior.reaction(now)
         urge = None if mood or not free else "fidget" if owed else self.routine.urge(sustained == "relax")
         if mood:
-            shot = {"name": "react", "mood": mood, "cause": "result"}
+            shot = {"name": "react", "mood": mood, "cause": "result", "detour": False}
         elif urge is not None and not (urge == "fidget" and not owed and self._ambient(s, now)):
-            shot = {"name": urge, "mood": "normal", "cause": "tired" if urge == "yawn" else "restless"}
+            shot = {"name": urge, "mood": "normal", "cause": "tired" if urge == "yawn" else "restless",
+                    "detour": urge == "fidget" and self.port.fidget("normal")}
         if shot is not None:
             self._one_shot = shot
         return self._one_shot

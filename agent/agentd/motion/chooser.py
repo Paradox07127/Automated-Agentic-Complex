@@ -95,7 +95,7 @@ _UNSET = object()
 AUTHORED = frozenset(["auto_return", "exit", "next"])
 OTHER_FAMILY = "other"  # pose_family.OTHER: far from every base, so no place a leg ends at
 CHAINED_STEPS = ("next", "exit", "return")  # a chain choice's steps that play on after the clip it names
-ONE_SHOT_HOLD_S = f32(6)  # speech waits for a one-shot with at most this many seconds left; a longer one is cut
+ONE_SHOT_HOLD_S = f32(6)  # an event waits for a one-shot with at most this many seconds left; a longer one is cut
 
 
 def lcg(x):
@@ -1095,6 +1095,8 @@ class MotionChooser:
         self.held_idle_at = self.exit_boundary = self.activity_mood = None
         self.completing = False
         self.departed_base = self.posture_base = self.posture_event = self.detour_loop = None
+        self.fidget_due = None  # (mood,) of the Director's fidget while it waits for her held loop's cycle end
+        self.fidget_clip = None  # the clip that fidget's detour drew
         self.exact_owned, self.exact_pending_input, self.exact_event, self.exact_event_key = False, None, None, None
         self.since_user = float("inf")
         self.idle_clock = self.speech_clock = self.idle_total = 0.0
@@ -1345,14 +1347,19 @@ class MotionChooser:
     def _body_busy(self):
         return self._seat is not None
 
-    def _one_shot_playing(self):
-        """A one-shot she plays or blends into has not reached its end and has at most ONE_SHOT_HOLD_S left."""
+    def _one_shot_left(self):
+        """Seconds the one-shot she plays or blends into has left to its end; None while none plays."""
         p, a = self.pack, self._play
         clip, time = (a.target, a.target_time) if a.target else (a.active, a.time)
         length = p.lengths.get(clip)
         if not length or p.loop(clip) or (clip == a.active and self._played_out(clip)):
-            return False
-        return f32(length - time) <= ONE_SHOT_HOLD_S
+            return None
+        return f32(length - time)
+
+    def _one_shot_playing(self):
+        """A one-shot she plays or blends into has not reached its end and has at most ONE_SHOT_HOLD_S left."""
+        left = self._one_shot_left()
+        return left is not None and left <= ONE_SHOT_HOLD_S
 
     def _enabled(self, clip):
         return clip not in self.disabled
@@ -1767,7 +1774,7 @@ class MotionChooser:
 
     def _clear_requested(self):
         self.requested = self.pending = self.exit_boundary = self.held_idle_at = None
-        self.posture_event = self.detour_loop = None
+        self.posture_event = self.detour_loop = self.fidget_due = None
 
     def _request(self, value):
         self.pending = value
@@ -1806,7 +1813,7 @@ class MotionChooser:
 
     def _finish_requested(self):
         self.requested = self.exit_boundary = self.activity_start = self.held_idle_at = None
-        self.posture_event = self.detour_loop = None
+        self.posture_event = self.detour_loop = self.fidget_due = None
         pending, self.pending = self.pending, None
         self.completing = True
         try:
@@ -1909,7 +1916,8 @@ class MotionChooser:
         return True
 
     def _advance_held(self, held, clip, e):
-        """A held loop: a posture event's detour, a lifted posture's tier detour, or an idle variant."""
+        """A held loop: a posture event's detour, the Director's fidget, a lifted posture's tier detour, or an idle
+        variant."""
         p = self.pack
         if self.gate == "stage":
             return
@@ -1917,6 +1925,15 @@ class MotionChooser:
             if self._safe_exit(clip):
                 key, self.posture_event, self.exit_boundary = self.posture_event, None, None
                 self._detour(key, clip)
+            return
+        if self.fidget_due is not None and held.owner[0] == "activity" and not held.stopping and not self.gate:
+            if self._safe_exit(clip):
+                (mood,), self.fidget_due, self.exit_boundary = self.fidget_due, None, None
+                self.fidget_clip = self._draw(*self._activity_pool("fidget", mood, self._detours(clip)), "activity")
+                if self.fidget_clip:
+                    self._tag(self.fidget_clip, ("activity", "activity.fidget detour from " + clip, "fidget"))
+                    self.detour_loop, self.held_idle_at = clip, None
+                    self._transition(self.fidget_clip, self._detour_blend(clip, self.fidget_clip), source_duration=True)
             return
         if held.owner[0] == "activity" and not held.stopping and self.lifted_tier is not None \
                 and self._safe_exit(clip):
@@ -1948,6 +1965,11 @@ class MotionChooser:
         p = self.pack
         return lambda c: p.requested_loop(c) is None and c in p.stances and p.stances[c][0] == posture \
             and p.posture(c) == posture
+
+    def _detours(self, loop):
+        """Which clips she may play as a one-shot detour from loop and back to it."""
+        p, fits = self.pack, self._posture_only(self.pack.posture(loop))
+        return lambda c: fits(c) and not p.loop(c) and self.open(c)
 
     def _detour(self, key, loop):
         pick = self._draw_posture(key, loop, loops=True)
@@ -2214,7 +2236,7 @@ class MotionChooser:
         if intent == self.last_feedback and self.current in self.pack.entries:
             return
         # Speech starting or ending moves her base: a one-shot she plays finishes first.
-        self.speech_held = self.moving or self._one_shot_playing()
+        self.speech_held = self.moving or self._one_shot_left() is not None
         if self.speech_held:
             return
         self.last_feedback = intent
@@ -2233,6 +2255,17 @@ class MotionChooser:
             self.reacted.pop("session", None)  # back from it, her working session's clip plays again
         self.directed, self.directed_mood = name, mood
         self.handle_intent(*self.last_input)
+
+    def fidget(self, mood=None):
+        """The Director's fidget while her held activity's loop plays: at the loop's next cycle end a detour to a clip
+        of the fidget activity's pool and back to the loop (_advance_held). Whether she takes it so; else it goes in as
+        the fidget activity (set_activity)."""
+        p, r = self.pack, self.requested
+        loop = r is not None and not r.stopping and r.owner[0] == "activity" and p.requested_loop(r.start)
+        if not loop or not self._activity_pool("fidget", mood, self._detours(loop))[0]:
+            return False
+        self.fidget_due = (mood,)
+        return True
 
     def _aside(self, activity, state):
         """The Director's activity sets the pool of a session in a busy state aside: relax for her idle tiers, a wait
@@ -2259,6 +2292,9 @@ class MotionChooser:
         """Whether the one-shot of activity `name` waits for what holds her body to end before it is drawn, waits staged
         to start or plays its chain, up to the end of its last clip that goes on."""
         start, p, d = self.activity_start, self.pack, self.deferred
+        if name == "fidget" and (self.fidget_due is not None
+                                 or self.detour_loop is not None and self.current == self.fidget_clip):
+            return True
         if self.directed == name and self.pending is not None and self.pending[0] == "semantic":
             return True
         if self.activity != name or start is None:
@@ -2403,23 +2439,29 @@ class MotionChooser:
         current = p.entries.get(self.current)
         if not self.completing and current and current.interruptible is not True:
             return
-        context = "activity." + a
-        variants = p.contexts.get(context) or []
-        if variants:
-            pick = [c for c in variants if self.open(c)]
-            weights = [p.weight(c, context, mood) for c in pick]
-            no_repeat = 3
-        else:
-            listed = lists[mood or ""] if (mood or "") in lists else lists.get("*", [])
-            pick = [c for c in listed if self.open(c)]
-            weights = [1] * len(pick)
-            no_repeat = 2 if p.events or p.tiers is not None else 0
+        pick, weights, no_repeat = self._activity_pool(a, mood, self.open)
         if not pick:
             return
         self.activity_start = self._draw(pick, weights, no_repeat, "activity")
         if self.activity_start:
             self._tag(self.activity_start, ("activity", self._activity_why(a), a))
             self._transition(self.activity_start, p.crossfade, entry=True, ends_first=True)
+
+    def _activity_pool(self, a, mood, allowed):
+        """The clips allowed() passes of one-shot activity a's pool, their weights and no_repeat: its library context's
+        clips, else the pack's list for mood; none when the pack lists no activity a."""
+        p = self.pack
+        lists = (p.activities or {}).get(a)
+        if lists is None:
+            return [], [], 0
+        context = "activity." + a
+        variants = p.contexts.get(context) or []
+        if variants:
+            pick = [c for c in variants if allowed(c)]
+            return pick, [p.weight(c, context, mood) for c in pick], 3
+        listed = lists[mood or ""] if (mood or "") in lists else lists.get("*", [])
+        pick = [c for c in listed if allowed(c)]
+        return pick, [1] * len(pick), 2 if p.events or p.tiers is not None else 0
 
     def clear_intent_presentation(self):
         p = self.pack
@@ -2581,11 +2623,11 @@ class MotionChooser:
         if self._recheck:
             self._recheck = False
             self._leave_disabled()
-        if self._advance_requested():
-            return
-        if self.speech_held and not self.moving and not self._one_shot_playing():
+        if self.speech_held and not self.moving and self._one_shot_left() is None:
             self.speech_held = False
             self._feedback()
+        if self._advance_requested():
+            return
         if self.intent_held and not self._body_busy():
             self.intent_held = False
             if not self._mapped_intent(self.semantic):

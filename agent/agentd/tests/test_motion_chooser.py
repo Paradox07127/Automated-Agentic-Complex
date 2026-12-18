@@ -97,6 +97,22 @@ class ChooserTest(unittest.TestCase):
         self.assertEqual(named(choices)[0], {"t_s": 2.0, "clip": "wave", "why": "user.greet"})
         self.assertGreaterEqual(choices[1]["t_s"], 2.0 + 2.0 - 0.25 - FRAME, choices)
 
+    def test_speech_lets_a_long_one_shot_finish_before_the_base_changes(self):
+        """wave is 16 s from t 2: speech from 4 leaves it to its end, then moves her base."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = Path(root) / "long"
+        shutil.copytree(PACK, pack)
+        path = pack / "actor" / "manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        next(c for c in manifest["clips"] if c["name"] == "wave")["length"] = 16.0
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        choices = replay(MotionChooser(pack), 20, [{"kind": "event", "key": "user.greet", "t_s": 2},
+                                                   {"kind": "text_line", "on": True, "t_s": 4}])
+        self.assertEqual(named(choices)[0], {"t_s": 2.0, "clip": "wave", "why": "user.greet"})
+        self.assertGreater(len(choices), 1, named(choices))
+        self.assertGreaterEqual(choices[1]["t_s"], 2.0 + 16.0 - 0.25 - FRAME, named(choices))
+
     def test_an_event_waits_for_a_playing_one_shot_and_then_plays(self):
         """wave is 2 s from t 2: session.done at 2.3 plays cheer once wave has played out, not over it."""
         choices = replay(MotionChooser(PACK), 7, [{"kind": "event", "key": "user.greet", "t_s": 2},
@@ -1353,6 +1369,23 @@ class RestSpellTest(unittest.TestCase):
                 pools += [c.get("pool") for c in chooser.send(relax)]
             pools += [c.get("pool") for c in chooser.tick(FRAME)]
         self.assertIn("activity.fidget", pools)
+
+    def test_speech_from_a_fidget_detour_of_her_held_relax_leaves_the_loop_once_the_detour_played(self):
+        pack = self.lounge_pack()
+        path = pack / "animation" / "intent-motion-map.json"
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table["activities"]["fidget"] = {"*": ["nod"]}
+        path.write_text(json.dumps(table), encoding="utf-8")
+        chooser = MotionChooser(pack)
+        replay(chooser, 1)
+        chooser.send({"kind": "activity", "activity": "relax", "mood": None})
+        replay(chooser, 4)
+        self.assertTrue(chooser.fidget())
+        while chooser.current != "nod":
+            chooser.tick(FRAME)
+        choices = replay(chooser, 8, [{"kind": "text_line", "on": True, "t_s": 0.1}])
+        self.assertEqual(choices[0]["clip"], "lounge_loop", named(choices))
+        self.assertNotEqual(choices[-1]["clip"], "lounge_loop", named(choices))
 
     def test_think_again_leaves_the_tiers_for_the_session_pool(self):
         chooser = MotionChooser(PACK)

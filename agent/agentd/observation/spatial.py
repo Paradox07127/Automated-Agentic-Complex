@@ -2153,6 +2153,12 @@ class Spatial:
         transition clip that plays has handed over (_motion)."""
         self.motion({"kind": "activity", "activity": name, "mood": mood})
 
+    def fidget(self, mood):
+        """The Director's fidget as a detour from the loop her held activity plays (MotionChooser.fidget); whether the
+        chooser takes it so."""
+        with self._lock:
+            return self.chooser is not None and self.chooser.fidget(mood)
+
     def acting(self, name):
         """Whether the one-shot activity `name` waits to go in to the chooser or plays the chain the chooser drew for
         it."""
