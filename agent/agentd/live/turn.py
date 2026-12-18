@@ -19,7 +19,7 @@ from live.desktop import (Action, Desktop, Refused, FORMATS, background_request,
                           same_document_after_edit, same_edit, same_review, same_selection, switch_verified, toggle_verified, visible, window_title)
 from live.effects import Effects, save_key
 from live.geometry import projection, unchanged
-from live.guidance import Practice, progress
+from live.guidance import Practice, announcement, done, narrated, progress
 from live.journal import Journal
 from live.intent import app_names, proposed_homepage, search_for
 from live.language import forbids_save, outside
@@ -193,6 +193,9 @@ class Turn:
         self._spoken = self._marked = self._missed_mark = False
         self._progress = 0
         self._continued = 0
+        self._done = []  # (kind, title) of each verified step, for the bar
+        self._told = None  # a verified step's line, spoken only once another step follows
+        self._told_at = None
 
     def start(self):
         threading.Thread(target=self._run, name="live-commands", daemon=True).start()
@@ -249,6 +252,33 @@ class Turn:
         self._spoken = True
         self._parts.append(text)
         self._show(lambda r: r.say(Say(text, final, self.live.high_water, self.revision)))
+
+    def _narrate(self, kind, text, step):
+        # A local line, never part of what the model receives.
+        with self.owner._lock:
+            if not self.current():
+                return
+            self.live.reactor.say(Say(text, True, self.live.high_water, self.revision))
+        self.journal.step("narrate", kind=kind, step=step)
+
+    def _tell(self):
+        """Another step follows: say what the last verified step did, at most one such line per 2.5 s."""
+        told, self._told = self._told, None
+        now = self.owner._clock()
+        if told and (self._told_at is None or now - self._told_at >= 2.5):
+            self._told_at = now
+            self._narrate("progress", *told)
+
+    def _named(self, action, view):
+        """The step's kind and its control's own title in the native view, never the text it types."""
+        kind = action.params["action"]
+        if kind == "key":
+            return narrated(kind, action.title)
+        ident = view.get("focused") if kind == "insert_text" else action.params.get("element_id")
+        match = next((c for c in controls(view) if (c.id == ident if ident else action.rect and c.rect == action.rect)), None)
+        title = match.label if match else ""
+        text = action.params.get("text")
+        return narrated(kind, "" if text and text in title else title)
 
     def _record(self, entry, **values):
         if values.get("verified") and not entry.get("verified"):
@@ -529,6 +559,8 @@ class Turn:
         identity = (op, canonical(action.title) if action.title else command.args)
         if not button and identity in self.sent:
             raise Refused("duplicate")
+        self._tell()
+        reviewed = action.review
         if action.review:
             action = self._review(action, command, frame)
             if action.already:
@@ -545,6 +577,9 @@ class Turn:
             raise Refused("chart_uncertain")
         key = self._steps[id(receipt)] = self._begin(action)
         self.sent.add(identity)
+        step = self._named(action, old)
+        if first and not reviewed and step:
+            self._narrate("announce", announcement(step, self.owner._language()), len(self.receipts))
         start = time.monotonic()
         if first:
             self.live.timings.elapsed("submit_to_first_action", self.started, seq=command.seq, turn=self.revision)
@@ -632,11 +667,15 @@ class Turn:
         if verified and action.rect:
             self._show(lambda r: r.confirmed(frame, action.rect))
         self._show(lambda r: r.fade_actions())
-        if verified and action.toggle:
+        if verified and step:
+            self._told = (done(step, self.owner._language()), len(self.receipts))
+            if not action.toggle:
+                self._done.append(step)
+        if verified and (action.toggle or step):
             with self.owner._lock:
                 if self.current():
                     self.owner._notice(self.live, "acting", token=self.input_id,
-                                       hint=progress(self.receipts, self.owner._language()))
+                                       hint=progress(self.receipts, self.owner._language(), self._done))
         self.result = self._reported_action(command)
         if self.corrected and verified:
             self.result = "corrected"
@@ -1315,6 +1354,7 @@ class Turn:
                 if self._continued > 8 or not self.owner._new_picture(self, self._waiting, 2):
                     raise Refused("unverified")
                 self._waiting = None
+                self._tell()
                 if self.desktop:
                     self.desktop.observe()
                 self.live.session.feedback(self.revision, [dict(r) for r in self.receipts], resume=True)
