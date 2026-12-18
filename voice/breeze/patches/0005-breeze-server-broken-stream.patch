@@ -1,0 +1,76 @@
+When a generation throws, POST /v1/audio/speech (form and OpenAI JSON) drops the connection without the chunked
+response's last chunk: run_generation caught the error, logged it and the stream ended as a normal success, so a
+client could not tell a cut-off sentence from a complete one. A client that stops reading still ends it as before.
+
+--- a/apps/server/server.cpp
++++ b/apps/server/server.cpp
+@@ -98,8 +98,9 @@
+     return false;
+ }
+ 
+-// one generation with the console progress bar, emit gets each decoded chunk and false stops it
+-static void run_generation(BreezeModel & model, MimiCodec & codec, GenScheduler & sched, const GenRequest & g, int sr,
++// one generation with the console progress bar, emit gets each decoded chunk and false stops it.
++// false when the generation failed
++static bool run_generation(BreezeModel & model, MimiCodec & codec, GenScheduler & sched, const GenRequest & g, int sr,
+                            bool verbose, const AudioCallback & emit) {
+     GenTimings tm;
+     const auto t0 = std::chrono::steady_clock::now();
+@@ -109,6 +110,7 @@
+     // the model decides when to stop, so the total is only ever an estimate
+     const double est = estimate_seconds(g.text);
+     size_t total = 0;
++    bool failed = false;
+     try {
+         generate(model, codec, g, [&](const float * s, int n) {
+             if (!emit(s, n)) return false;
+@@ -127,6 +129,7 @@
+         }, &tm, &sched);
+     } catch (const std::exception & e) {
+         fprintf(stderr, "\ngeneration error: %s\n", e.what());
++        failed = true;
+     }
+     const double secs = (double) total / sr, wall = elapsed();
+     printf("\r%3.0f%%|%s| %.1f/%.1fs [%s, %.1f fps, %.2fx]        \n",
+@@ -141,6 +144,7 @@
+                tm.depth / tm.frames, tm.vocoder / tm.frames);
+     }
+     fflush(stdout);
++    return !failed;
+ }
+ 
+ // gives whatever manages the gpu a chance to make room first. it only advises: a failing
+@@ -380,10 +384,12 @@
+                 enc->begin(buf);
+                 if (flush()) {
+                     bool alive = true;
+-                    run_generation(model, codec, sched, g, sr, verbose, [&](const float * s, int n) {
+-                        enc->write(s, n, buf);
+-                        return alive = flush();
+-                    });
++                    // false drops the connection without the last chunk, so the cut-off audio does not look complete
++                    if (!run_generation(model, codec, sched, g, sr, verbose, [&](const float * s, int n) {
++                            enc->write(s, n, buf);
++                            return alive = flush();
++                        }))
++                        return false;
+                     if (alive) {
+                         enc->finish(buf);
+                         if (flush() && sse) {
+@@ -480,10 +486,12 @@
+         res.set_chunked_content_provider(
+             "audio/pcm",
+             [&model, &codec, &sched, g, slot, sr, verbose = opts.verbose](size_t, httplib::DataSink & sink) {
+-                run_generation(model, codec, sched, g, sr, verbose, [&](const float * s, int n) {
+-                    const std::vector<uint8_t> pcm = to_pcm16(s, n);
+-                    return sink.write((const char *) pcm.data(), pcm.size());
+-                });
++                // false drops the connection without the last chunk, so the cut-off audio does not look complete
++                if (!run_generation(model, codec, sched, g, sr, verbose, [&](const float * s, int n) {
++                        const std::vector<uint8_t> pcm = to_pcm16(s, n);
++                        return sink.write((const char *) pcm.data(), pcm.size());
++                    }))
++                    return false;
+                 sink.done();
+                 return true;
+             });

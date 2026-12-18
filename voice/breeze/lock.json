@@ -1,0 +1,34 @@
+{
+  "Breeze-TTS-2.cpp": {
+    "url": "https://github.com/HoppouAI/Breeze-TTS-2.cpp",
+    "commit": "155e60818433ea6322367aff8f8436ba790f6fbe"
+  },
+  "ggml": {
+    "url": "https://github.com/ggml-org/ggml",
+    "commit": "36da57138425487184aa1da2eee2cde155909c6f",
+    "path": "third_party/ggml"
+  },
+  "vulkan_sdk": "1.4.363.0",
+  "patches": {
+    "Breeze-TTS-2.cpp": [
+      {"file": "patches/0001-breeze-metal-pad.patch", "sha256": "3cc733e07476d790076d0d34a19098fd52385db8a16198e2da6961a0b21784d4"},
+      {"file": "patches/0002-breeze-pure-clone.patch", "sha256": "3f0990bcee9bcd54b4c2c1d8389532384bd9be3a9bf8aa5e904b58b2b26d4496"},
+      {"file": "patches/0003-breeze-server-parent-pid.patch", "sha256": "7773414d55b432cd2d078aa1641b93e3aed69cda4846026cfd0a0a66ba948a4f"},
+      {"file": "patches/0004-breeze-server-token.patch", "sha256": "65cad6aa6f8f95316416bc39b91bc04beb0d63b5c4484c919e1de88405b66405"},
+      {"file": "patches/0005-breeze-server-broken-stream.patch", "sha256": "378199d7f40987da184a07f2eae21335fba725c789dd37a67f4678217d3fb2b4"},
+      {"file": "patches/0006-breeze-server-tty-progress.patch", "sha256": "a5527daf7419f163928172de4c921c2fa705b4b83b34431ce3b94313c6835c4f"},
+      {"file": "patches/0007-breeze-server-list-devices.patch", "sha256": "0cea6f787996378de1f211e0b25dbd7287f919dcf8dd6a370053437e58b358ff"}
+    ]
+  },
+  "vc_runtime": {
+    "source": "Visual Studio 2022 Build Tools 17.14, VC\\Redist\\MSVC\\<redist>\\x64",
+    "redist": "14.44.35112",
+    "file_version": "14.44.35211.0",
+    "files": {
+      "Microsoft.VC143.CRT/msvcp140.dll": "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9",
+      "Microsoft.VC143.CRT/vcruntime140.dll": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066",
+      "Microsoft.VC143.CRT/vcruntime140_1.dll": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f",
+      "Microsoft.VC143.OpenMP/vcomp140.dll": "55aba23cdcd6484fbb06f4155b8ca75adfce7a881f10afd0c49457165e677164"
+    }
+  }
+}

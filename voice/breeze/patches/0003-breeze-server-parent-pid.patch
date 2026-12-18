@@ -1,0 +1,77 @@
+breeze-server --parent-pid PID: a thread checks every 2 s whether that process is still there (kill(pid, 0); on Windows
+OpenProcess and a zero wait on its handle) and ends the server with exit code 0 once it is gone, as gsv_server's
+watchdog does, so a crash or force kill of the process that started it does not leave the model in GPU memory.
+
+--- a/apps/server/main.cpp
++++ b/apps/server/main.cpp
+@@ -14,6 +14,7 @@
+         printf("                     [--cors [ORIGINS]] [--no-warmup] [--parallel N]\n");
+         printf("                     [--talk] [--llm URL] [--tyger URL]\n");
+         printf("                     [--idle-unload SECONDS] [--lazy] [--before-load CMD]\n");
++        printf("                     [--parent-pid PID]\n");
+         printf("\n");
+         printf("  --chunk-first  fewest frames in the first streamed chunk, lower starts sooner (default 1).\n");
+         printf("                 it goes up by itself when the gpu is too busy to stay ahead with that few\n");
+@@ -45,6 +46,7 @@
+         printf("  --lazy         start with the model off the gpu, the first request loads it\n");
+         printf("  --before-load  shell command run before every load, startup included, so something\n");
+         printf("                 managing the gpu can make room. a failing command does not stop the load\n");
++        printf("  --parent-pid   exit within about 2 s once the process with this id is gone\n");
+         return argc < 2 ? 1 : 0;
+     }
+     ServerOptions opts;
+@@ -70,6 +72,7 @@
+         else if (a == "--talk") opts.talk = true;
+         else if (a == "--llm" && i + 1 < argc) opts.llm = argv[++i];
+         else if (a == "--tyger" && i + 1 < argc) opts.tyger = argv[++i];
++        else if (a == "--parent-pid" && i + 1 < argc) opts.parent_pid = atoi(argv[++i]);
+         else if (a == "--cors") {
+             // origins start with a scheme, so a dash here is the next flag not an origin list
+             opts.cors = "*";
+--- a/apps/server/server.cpp
++++ b/apps/server/server.cpp
+@@ -17,6 +17,7 @@
+ #ifdef _WIN32
+ #include <windows.h> // after httplib, it pulls in winsock2 first
+ #else
++#include <signal.h>
+ #include <sys/wait.h>
+ #endif
+ 
+@@ -160,6 +161,26 @@
+ #ifdef _WIN32
+     SetConsoleOutputCP(CP_UTF8); // otherwise the bar glyphs and any chinese text come out as mojibake
+ #endif
++    // whoever started the server passes its own pid, so a crash or force kill of it does not leave the model on the gpu
++    if (opts.parent_pid > 0) {
++        std::thread([pid = opts.parent_pid] {
++            for (;;) {
++                std::this_thread::sleep_for(std::chrono::seconds(2));
++#ifdef _WIN32
++                HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD) pid);
++                const bool gone = !h || WaitForSingleObject(h, 0) == WAIT_OBJECT_0;
++                if (h) CloseHandle(h);
++#else
++                const bool gone = kill(pid, 0) != 0;
++#endif
++                if (gone) {
++                    printf("parent %d is gone, exiting\n", pid);
++                    fflush(stdout);
++                    std::_Exit(0);
++                }
++            }
++        }).detach();
++    }
+     BreezeModel model;
+     before_load(opts);
+     printf("loading %s ...\n", opts.model.c_str());
+--- a/apps/server/server.h
++++ b/apps/server/server.h
+@@ -26,6 +26,7 @@
+     bool talk = false; // the voice call demo at /talk
+     std::string llm; // openai compatible base url the demo talks to, proxied under /llm/
+     std::string tyger = "ws://127.0.0.1:8765/ws"; // where the demo finds tyger-server
++    int parent_pid = 0; // exit when this process is gone, 0 never
+ };
+ 
+ int run_server(const ServerOptions & opts);

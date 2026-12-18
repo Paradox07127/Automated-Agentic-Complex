@@ -1,0 +1,16 @@
+src/generation.cpp leaves the instruction markers out of the prompt when the instruction is empty, so a request with
+instruction="" is a plain clone of its reference, the prompt the model's unconditioned (CFG) branch already uses; it
+had an empty "<ins_bos><ins_eos>" pair before the text. A request that leaves the field out still gets the server's
+default instruction (apps/server/server.cpp).
+
+--- a/src/generation.cpp
++++ b/src/generation.cpp
+@@ -38,7 +38,7 @@
+         a.eos = true;
+         segs.push_back(a);
+     }
+-    std::string tail = cond ? spk + "<ins_bos>" + r.instruction + "<ins_eos>" + text : spk + text;
++    std::string tail = cond && !r.instruction.empty() ? spk + "<ins_bos>" + r.instruction + "<ins_eos>" + text : spk + text;
+     segs.push_back(text_seg(m, tail));
+     return segs;
+ }

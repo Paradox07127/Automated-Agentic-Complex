@@ -1,0 +1,50 @@
+breeze-server --list-devices prints each device ggml can run on, one per line (type, name, description and free/total
+memory: "GPU    Vulkan0     NVIDIA GeForce RTX 3070  (7.0/8.0 GiB free)") and exits 0 without loading a model, so
+the program that starts it can tell which device it will run on (the first GPU, else the first iGPU, else the CPU).
+
+--- a/apps/server/main.cpp
++++ b/apps/server/main.cpp
+@@ -1,14 +1,32 @@
+ #include "server.h"
+ 
++#include "ggml-backend.h"
++
+ #include <cstdio>
+ #include <cstring>
+ #include <string>
+ 
+ using namespace breeze;
+ 
++// one line per ggml device: type, name, description, then free and total memory
++static int list_devices() {
++    static const char * types[] = { "CPU", "GPU", "iGPU", "ACCEL", "META" };
++    for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
++        ggml_backend_dev_t d = ggml_backend_dev_get(i);
++        const int ty = (int) ggml_backend_dev_type(d);
++        size_t avail = 0, total = 0;
++        ggml_backend_dev_memory(d, &avail, &total);
++        printf("%-5s  %-10s  %s  (%.1f/%.1f GiB free)\n", ty >= 0 && ty < 5 ? types[ty] : "?",
++               ggml_backend_dev_name(d), ggml_backend_dev_description(d), avail / 1073741824.0, total / 1073741824.0);
++    }
++    return 0;
++}
++
+ int main(int argc, char ** argv) {
++    if (argc >= 2 && !strcmp(argv[1], "--list-devices")) return list_devices();
+     if (argc < 2 || !strcmp(argv[1], "-h") || !strcmp(argv[1], "--help")) {
+-        printf("usage: breeze-server <model.gguf> [--host H] [--port P] [--webui] [--cpu] [--te-cpu]\n");
++        printf("usage: breeze-server --list-devices\n");
++        printf("       breeze-server <model.gguf> [--host H] [--port P] [--webui] [--cpu] [--te-cpu]\n");
+         printf("                     [--chunk-first N] [--chunk-max N] [--verbose]\n");
+         printf("                     [--voices-dir PATH] [--ws-port P] [--split-chars N]\n");
+         printf("                     [--cors [ORIGINS]] [--no-warmup] [--parallel N]\n");
+@@ -16,6 +34,9 @@
+         printf("                     [--idle-unload SECONDS] [--lazy] [--before-load CMD]\n");
+         printf("                     [--parent-pid PID] [--token T]\n");
+         printf("\n");
++        printf("  --list-devices print the devices ggml can run on, one per line: type, name, description,\n");
++        printf("                 free/total memory. the server runs on the first GPU, else the first\n");
++        printf("                 iGPU, else the CPU\n");
+         printf("  --chunk-first  fewest frames in the first streamed chunk, lower starts sooner (default 1).\n");
+         printf("                 it goes up by itself when the gpu is too busy to stay ahead with that few\n");
+         printf("  --chunk-max    frames the chunk ramps up to, higher is more efficient (default 25)\n");

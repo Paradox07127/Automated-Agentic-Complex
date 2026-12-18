@@ -1,0 +1,60 @@
+breeze-server --token T: a pre-routing handler answers every HTTP request, /health included, with 401 unless it
+carries "Authorization: Bearer T", so another local program cannot use the server agentd started. Without --token
+nothing is checked, as before. The websocket port (--ws-port) does not check it.
+
+--- a/apps/server/main.cpp
++++ b/apps/server/main.cpp
+@@ -14,7 +14,7 @@
+         printf("                     [--cors [ORIGINS]] [--no-warmup] [--parallel N]\n");
+         printf("                     [--talk] [--llm URL] [--tyger URL]\n");
+         printf("                     [--idle-unload SECONDS] [--lazy] [--before-load CMD]\n");
+-        printf("                     [--parent-pid PID]\n");
++        printf("                     [--parent-pid PID] [--token T]\n");
+         printf("\n");
+         printf("  --chunk-first  fewest frames in the first streamed chunk, lower starts sooner (default 1).\n");
+         printf("                 it goes up by itself when the gpu is too busy to stay ahead with that few\n");
+@@ -47,6 +47,8 @@
+         printf("  --before-load  shell command run before every load, startup included, so something\n");
+         printf("                 managing the gpu can make room. a failing command does not stop the load\n");
+         printf("  --parent-pid   exit within about 2 s once the process with this id is gone\n");
++        printf("  --token        every http request, /health included, needs Authorization: Bearer T,\n");
++        printf("                 the others get 401. the websocket port does not check it\n");
+         return argc < 2 ? 1 : 0;
+     }
+     ServerOptions opts;
+@@ -73,6 +75,7 @@
+         else if (a == "--llm" && i + 1 < argc) opts.llm = argv[++i];
+         else if (a == "--tyger" && i + 1 < argc) opts.tyger = argv[++i];
+         else if (a == "--parent-pid" && i + 1 < argc) opts.parent_pid = atoi(argv[++i]);
++        else if (a == "--token" && i + 1 < argc) opts.token = argv[++i];
+         else if (a == "--cors") {
+             // origins start with a scheme, so a dash here is the next flag not an origin list
+             opts.cors = "*";
+--- a/apps/server/server.cpp
++++ b/apps/server/server.cpp
+@@ -276,6 +276,15 @@
+     };
+ 
+     httplib::Server svr;
++    if (!opts.token.empty()) {
++        svr.set_pre_routing_handler([&](const httplib::Request & req, httplib::Response & res) {
++            if (req.get_header_value("Authorization") == "Bearer " + opts.token)
++                return httplib::Server::HandlerResponse::Unhandled;
++            res.status = 401;
++            res.set_content("{\"error\":\"missing or invalid token\"}", "application/json");
++            return httplib::Server::HandlerResponse::Handled;
++        });
++    }
+     const int sr = model.cfg.sample_rate;
+ 
+     VoiceStore store;
+--- a/apps/server/server.h
++++ b/apps/server/server.h
+@@ -27,6 +27,7 @@
+     std::string llm; // openai compatible base url the demo talks to, proxied under /llm/
+     std::string tyger = "ws://127.0.0.1:8765/ws"; // where the demo finds tyger-server
+     int parent_pid = 0; // exit when this process is gone, 0 never
++    std::string token; // every http route wants "Authorization: Bearer <token>", empty checks nothing
+ };
+ 
+ int run_server(const ServerOptions & opts);

@@ -1,0 +1,40 @@
+breeze-server prints its per-chunk "\r" progress bar only when stdout is a terminal (isatty; _isatty on Windows): with
+stdout in a log file each streamed chunk added a line. The summary line at the end of each request stays.
+
+--- a/apps/server/server.cpp
++++ b/apps/server/server.cpp
+@@ -16,9 +16,11 @@
+ 
+ #ifdef _WIN32
+ #include <windows.h> // after httplib, it pulls in winsock2 first
++#include <io.h>
+ #else
+ #include <signal.h>
+ #include <sys/wait.h>
++#include <unistd.h>
+ #endif
+ 
+ #include <chrono>
+@@ -109,6 +111,11 @@
+     };
+     // the model decides when to stop, so the total is only ever an estimate
+     const double est = estimate_seconds(g.text);
++#ifdef _WIN32
++    static const bool stdout_tty = _isatty(_fileno(stdout)) != 0;
++#else
++    static const bool stdout_tty = isatty(fileno(stdout)) != 0;
++#endif
+     size_t total = 0;
+     bool failed = false;
+     try {
+@@ -119,8 +126,8 @@
+             const double rate = wall > 0 ? secs / wall : 0;
+             const double frac = est > 0 ? secs / est : 0;
+             const double eta = rate > 0 ? (est > secs ? (est - secs) / rate : 0) : 0;
+-            // bars from several streams would just write over each other
+-            if (sched.parallel() > 1) return true;
++            // bars from several streams would just write over each other, and a log file would get one per chunk
++            if (sched.parallel() > 1 || !stdout_tty) return true;
+             printf("\r%3.0f%%|%s| %.1f/%.1fs [%s<%s, %.1f fps, %.2fx]  ",
+                    (frac < 1 ? frac : 1) * 100, bar(frac, 24).c_str(), secs, est,
+                    mmss(wall).c_str(), mmss(eta).c_str(), secs * 12.5 / wall, rate);
