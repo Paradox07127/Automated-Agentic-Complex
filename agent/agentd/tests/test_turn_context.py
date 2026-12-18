@@ -728,6 +728,17 @@ class TurnContextTests(unittest.TestCase):
         self.assertNotIn('Your last lines on an event', call['prompt'])
         self.assertIn('<main_session>', call['system_prompt'])
 
+    def test_the_openings_of_her_event_lines_pass_egress(self):
+        from brain.persona import cue
+        self.server.mouth.history = [[{'role': 'user', 'content': cue('back', '管理员 came back.', 'Welcome them back.')},
+                                      {'role': 'assistant', 'content': 'token=42，测试还开着。'}]]
+        answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), threading.Event(),
+                                self.server.turn_generation, 'proactive', {'remember': True, 'reset': -1})
+        self.assertIsNone(answer.error)
+        tail = self.sessions[-1].calls[-1]['prompt'].split('</observed_context>', 1)[1]
+        self.assertNotIn('token=42', tail)
+        self.assertIn('Your last lines on an event opened with: "token=[已', tail)
+
     def test_her_state_line_ends_every_prompt_even_while_she_is_as_usual(self):
         import datetime
         from character.character_state import CharacterState

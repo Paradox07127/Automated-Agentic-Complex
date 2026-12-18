@@ -4132,9 +4132,11 @@ class HandoverTest(SpatialCase):
         self.assertIn(wave["behavior_id"], self.spatial.active)
         self.assertEqual(self.spatial.offer(perform(self.generation)), (True, None))
         self.flush()
-        action = self.sent[-1]  # the renderer plays the greeting out first
-        self.assertEqual((action["replaces"], action["start"]), (wave["behavior_id"], "after_exit"))
+        self.assertEqual(self.sent[-1]["behavior_id"], wave["behavior_id"])  # it waits for the greeting to play out
         self.assertNotIn(wave["behavior_id"], [c[0] for c in self.cancels()])
+        self.step(self.spatial.chooser.pack.lengths["wave"] + spatial.POLL)
+        action = self.sent[-1]
+        self.assertEqual((action["type"], action["action"]["id"], "start" in action), ("perform", "dialog_single_wave1", False))
         self.assertValid()
 
     def test_a_reply_perform_waits_for_her_walk_and_goes_out_once_it_is_over(self):
@@ -4158,6 +4160,78 @@ class HandoverTest(SpatialCase):
         self.assertEqual((action["type"], action["action"]["id"], action["replaces"]),
                          ("perform", "dialog_single_wave1", None))
         self.assertLessEqual(len([e for e in written if e["kind"] == "behavior.refused"]), 1)
+        self.assertValid()
+
+    def test_a_perform_deferred_behind_her_walk_waits_for_the_walk_whatever_frees_her_body_meanwhile(self):
+        walk = spatial._spec("short_walk", STEP, "user", "focus_change", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (True, None))
+        self.flush()
+        walk, action, offered = self.sent[-1], perform(self.generation), self.now
+        expires = action["expires_at_ms"]
+        self.assertEqual(self.spatial.offer(action), (True, None))
+        self.step(spatial.BUSY_FOR + 1)  # without a body_state, a busy refusal lapses while she still walks
+        self.assertEqual(self.sent[-1]["behavior_id"], walk["behavior_id"])
+        self.receipt(walk["behavior_id"], "completed")
+        self.step(1)
+        sent = self.sent[-1]
+        self.assertEqual(sent["behavior_id"], action["behavior_id"])
+        self.assertEqual(sent["expires_at_ms"], expires + round((self.now - offered) * 1000))  # it waited this long
+        self.assertValid()
+
+    def test_a_deferred_perform_refused_once_it_may_go_out_tells_its_receipt(self):
+        walk = spatial._spec("short_walk", STEP, "user", "focus_change", 0, ("full_body",), ("user_drag",), 0.5, 60.0)
+        self.spatial.offer(walk)
+        self.flush()
+        heard, action = [], perform(self.generation)
+        action["receipt"] = lambda phase, reason: heard.append((phase, reason))
+        self.assertEqual(self.spatial.offer(action), (True, None))
+        self.generation += 1  # the turn moved on while she walked
+        self.receipt(self.sent[-1]["behavior_id"], "completed", generation=self.generation - 1)
+        self.step(1)
+        self.assertEqual(heard, [("rejected", "stale")])
+        self.assertNotIn(action["behavior_id"], [m["behavior_id"] for m in self.sent])
+
+    def test_a_generated_motion_offered_during_her_greeting_goes_out_once_the_greeting_is_over(self):
+        wave = self.greeting()
+        motion = {**perform(self.generation), "behavior_id": "b-gm-0123456789abcdef"}
+        del motion["action"]
+        motion["motion"] = {"id": "gm-0123456789abcdef", "package": "pkg@1.0.0", "length_s": 2.0}
+        offered, expires = self.now, motion["expires_at_ms"]
+        self.assertEqual(self.spatial.offer(motion), (True, None))
+        self.flush()
+        self.assertEqual(self.sent[-1]["behavior_id"], wave["behavior_id"])  # the renderer would cut the greeting
+        self.step(self.spatial.chooser.pack.lengths["wave"] + spatial.POLL)
+        sent = self.sent[-1]
+        self.assertEqual((sent["behavior_id"], "start" in sent), (motion["behavior_id"], False))
+        self.assertEqual(sent["expires_at_ms"], expires + round((self.now - offered) * 1000))
+        self.assertValid()
+
+    def test_a_session_intent_that_comes_while_her_greeting_plays_goes_in_once_it_is_over(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.set_capabilities("think", self.CHAINS)
+        self.spatial.use_motion(MotionChooser(think_pack(root, TIMED_THINK)))
+        wave = self.greeting()
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(0.5)
+        self.assertEqual(self.after(wave), [])
+        self.run_clock(self.spatial.chooser.pack.lengths["wave"] + 0.5)
+        self.assertIn("think1_start", [m["clip"]["id"] for m in self.after(wave)])
+        self.assertValid()
+
+    def test_a_session_intent_that_comes_while_she_gives_way_standing_goes_in_once_the_give_way_is_over(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        self.spatial.set_capabilities("think", self.CHAINS)
+        self.spatial.use_motion(MotionChooser(think_pack(root, TIMED_THINK)))
+        self.run_clock(1)
+        self.step(0, fullscreen=True)
+        count = len(self.performs())
+        self.registry.set_role_focus(role("thinking"), generation=self.generation)
+        self.run_clock(2)
+        self.step(0, fullscreen=False)
+        self.run_clock(2)
+        self.assertIn("think1_start", [m["clip"]["id"] for m in self.performs()[count:]])
         self.assertValid()
 
     def test_her_one_shot_counts_its_length_from_the_renderers_running_receipt(self):

@@ -355,7 +355,9 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     # The card's style note, the reply language and her state come last, right before the user's words.
     mine = server.state_view.summary(prompt_user(card))  # "" with affects_behavior off or no character
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
-    events = [turn[1]["content"] for turn in history if turn[0]["content"].startswith("<event ")]
+    on_event = [turn[0]["content"].startswith("<event ") for turn in history]
+    history = _egressed(history, egress)
+    events = [turn[1]["content"] for turn, event in zip(history, on_event) if event]
     starts = [_OPENING.match(MARKER.sub("", reply).strip()) for reply in events[-OPENING_REPLIES:]]
     openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source in ("proactive", "ritual") else []
     reminded = motion and (motion != "game" or phrases)
@@ -369,7 +371,6 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         (MOTION_LIBRARY_NOTE.format(json.dumps(known)) + "\n" if known else "") + \
         "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
         ("\n" + controller.reply_language.tag(setting) if setting != "harness" else "") + ("\n" + mine if mine else "")
-    history = _egressed(history, egress)
     missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
     unheard_text = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \
         json.dumps(missed, ensure_ascii=False) if missed else None

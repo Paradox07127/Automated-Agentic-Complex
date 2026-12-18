@@ -87,8 +87,9 @@ def _chained(choice, after=None):
 
 
 def _waits(spec):
-    """A proposal that can start after the exit of what it replaces: a perform but a chain perform, which starts now."""
-    return spec["type"] == "perform" and "chain" not in (spec.get("clip") or {}) \
+    """A proposal that can start after the exit of what it replaces: the chooser's own perform of one clip, its successor
+    at the modelled end of a one-shot. Neither renderer honours start on a motion perform; a chain perform starts now."""
+    return spec["type"] == "perform" and bool(spec.get("chosen")) and "clip" in spec and "chain" not in spec["clip"] \
         and spec.get("start", "now") in ("now", "after_exit")
 
 
@@ -271,7 +272,7 @@ class Spatial:
         # to end, first chosen first
         self._waiting = None
         self._refused_local = []  # _choose's arguments but s and now of the base choices her local reaction refused
-        self._deferred = None  # spec of the offered perform that waits for her walk to end (offer)
+        self._deferred = None  # (spec, clock time offered) of the offered perform a committed record holds off (offer)
         # whether the current chooser's entrance waits for a stage she shows on and for her to stand; a return
         # performance that plays meanwhile has greeted the user in its place
         self._enter = False
@@ -397,10 +398,13 @@ class Spatial:
                             self._chain_over(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
-            deferred = self._deferred
-            if deferred is not None and not self.busy_on(deferred["type"], deferred["target"], now, _key(deferred)):
+            if self._deferred is not None and not self._held_off(self._deferred[0]):
+                deferred, since = self._deferred
                 self._deferred = None
-                self._send(deferred, s, now)
+                deferred["expires_at_ms"] += round((now - since) * 1000)  # its lifetime starts now
+                admitted, reason, _ = self._send(deferred, s, now)
+                if not admitted and "receipt" in deferred:  # its offer was answered admitted
+                    deferred["receipt"]("rejected", reason)
             if self._covered():
                 self._covered_at = now
             give_way = self.gives_way(s)
@@ -839,19 +843,25 @@ class Spatial:
     def offer(self, spec):
         """A proposal from outside the poll (the Performer's perform), admitted and sent as Spatial's own; spec's
         behavior_id, turn_generation, expires_at_ms and payload stay; spec's receipt(phase, reason), when it has one, hears
-        each receipt of it under the lock. Returns admit's answer; one refused busy while she walks is taken as one a
-        committed clip has after_exit for: it waits for the walk's end (busy_on) and goes out then, once.
+        each receipt of it under the lock. Returns admit's answer; a perform refused busy while a committed record
+        (_committed) holds it off is taken: it waits for that record (poll) and goes out then, once.
         It takes the Spatial lock and then registry.cv to publish: never call it holding registry.cv."""
         s = self.observe()
         with self._lock:
             self._trace_observed(s, "offer")
             now = self.clock()
-            if self._deferred is None and _waits(spec) and self.admit(spec, s, now)[1] == "busy" \
-                    and any(r["spec"]["type"] == "short_walk" and self._committed(r) for r in self.active.values()):
-                self._latch_busy(spec, now)
-                self._deferred = spec
+            if self._deferred is None and spec["type"] == "perform" and self.admit(spec, s, now)[1] == "busy" \
+                    and self._held_off(spec):
+                self._deferred = (spec, now)
                 return True, None
             return self._send(spec, s, now)[:2]
+
+    def _held_off(self, spec):
+        """Under the lock: whether a committed record (_committed) keeps spec, of priority 1 or less, off its
+        channels."""
+        return spec["priority"] <= 1 and any(self._committed(r) and c1.contends(r["behavior"], spec)
+                                             and set(spec["channels"]) & set(r["behavior"]["channels"])
+                                             for r in self.active.values())
 
     def stage_event(self, name):
         """A user_now stage.* event: entering quiet asks for one walk to the nearest free edge; any other stage ends
@@ -1553,8 +1563,12 @@ class Spatial:
             self._input(self._intents.popleft()[1], None)
 
     def _due(self, at):
-        """Whether the first queued input goes in at clock time at (_advance)."""
-        if not self._intents or self._intents[0][0] > at or self.chooser.moving:
+        """Whether the first queued input goes in at clock time at (_advance): none while a committed perform plays on
+        her base layer (performing) or she gives way standing, as admit would refuse what it draws; the return
+        performance takes one within its start clip and plays its end clip after it (_return_left)."""
+        if not self._intents or self._intents[0][0] > at or self.chooser.moving \
+                or self._return is None and self.performing() \
+                or self._seen is not None and not self._seated and self.gives_way(self._seen):
             return False
         return self._intents[0][1]["kind"] != "quiet" or not self.returning()
 
