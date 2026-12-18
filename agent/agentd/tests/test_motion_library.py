@@ -297,6 +297,13 @@ class ReuseTest(base.MotionCase):
         performer.tried.keep(PACKAGE, nod, True)
         self.assertEqual(performer.library_prompts(), ["nods", "bows", "waves"])
 
+    def test_library_prompts_leave_out_the_recent_markers(self):
+        performer = self.performer()
+        seed(performer.tried, "waves")
+        seed(performer.tried, "bows")
+        performer._recent.append("She waves!")  # the same key as the first
+        self.assertEqual(performer.library_prompts(), ["bows"])
+
     def test_library_prompts_leave_out_a_motion_that_fails_the_checks(self):
         performer = self.performer()
         seed(performer.tried, "waves")

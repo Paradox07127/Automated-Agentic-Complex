@@ -345,7 +345,7 @@ class PerformerTest(MotionCase):
 
 
 class MatchTest(MotionCase):
-    """A [motion:] text that names one of the character's game gestures plays that clip instead of a generated one."""
+    """A [motion:] text that is one of the character's game gesture phrases plays that clip instead of a generated one."""
 
     def setUp(self):
         super().setUp()
@@ -355,7 +355,7 @@ class MatchTest(MotionCase):
 
     def test_a_named_game_gesture_is_published_as_an_action_without_the_service(self):
         before = time.time()
-        self.server.motion.start("waves her right hand happily", 3.0, 4, "trace-1")
+        self.server.motion.start("waves her hand", 3.0, 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.client.calls, [])
         [behavior] = self.behaviors()
@@ -371,10 +371,10 @@ class MatchTest(MotionCase):
         self.assertTrue(before - 0.01 <= expires <= time.time() + 0.01)
         self.assertEqual(self.traced, [("motion.matched", "trace-1", {"action_id": action["id"], "group": "wave",
                                                                       "length_s": action["length_s"], "seconds": 3.0})])
-        self.assertEqual(self.texts, [{"prompt": "waves her right hand happily"}])
+        self.assertEqual(self.texts, [{"prompt": "waves her hand"}])
 
     def test_an_action_runs_in_spatial_and_a_lower_priority_proposal_cannot_cancel_it(self):
-        self.server.motion.start("waves her right hand happily", 3.0, 4, "trace-1")
+        self.server.motion.start("waves her hand", 3.0, 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         [behavior] = self.behaviors()
         self.assertIn(behavior["behavior_id"], self.server.spatial.active)
@@ -386,12 +386,12 @@ class MatchTest(MotionCase):
         self.assertEqual(self.behaviors(), [behavior])
 
     def test_a_turn_not_remembered_leaves_the_prompt_out_of_its_traces(self):
-        self.server.motion.start("waves her right hand happily", 3.0, 4, "trace-1", False)
+        self.server.motion.start("waves her hand", 3.0, 4, "trace-1", False)
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.texts, [{}])
 
     def test_the_member_closest_to_the_marker_seconds_plays(self):
-        self.server.motion.start("thinks it over", 6.0, 4, "trace-1")
+        self.server.motion.start("thinks with her hand on her chin", 6.0, 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         found = motion_catalog.load(self.root); lengths = {aid: row["length_s"] for aid, row in found.items()}
         think = [aid for aid, row in found.items() if "think" in row["gestures"]]
@@ -416,12 +416,18 @@ class MatchTest(MotionCase):
                     self.assertTrue(wait_for(lambda: self.traced))
                     self.assertNotEqual((self.behaviors()[0].get("action") or {}).get("id"), wrong)
 
+    def test_a_description_that_is_not_a_known_phrase_never_plays_a_game_gesture(self):
+        self.server.motion.start("raises both arms in celebration", 3.0, 4, "trace-1")
+        self.assertTrue(wait_for(lambda: self.traced))
+        self.assertEqual(self.traced[0][:2], ("motion.published", "trace-1"))
+        self.assertEqual([prompt for _, _, prompt, _ in self.client.calls], ["raises both arms in celebration"])
+
     def test_the_catalog_follows_the_current_character(self):
-        self.server.motion.start("bows deeply", 2.0, 4, "trace-1")
+        self.server.motion.start("bows slightly", 2.0, 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.traced[0][2]["action_id"], "bow_a")
         self.root = PACKAGES / "birch"  # she has no bow
-        self.server.motion.start("bows deeply", 2.0, 4, "trace-2")
+        self.server.motion.start("bows slightly", 2.0, 4, "trace-2")
         self.assertTrue(wait_for(lambda: len(self.traced) == 2))
         self.assertEqual(self.traced[1][:2], ("motion.published", "trace-2"))
 

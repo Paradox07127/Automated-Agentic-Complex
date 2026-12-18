@@ -58,7 +58,8 @@ class RegistryOfferTests(integration.IntegrationFixture):
         for mode in ('read_only', 'background'):
             self.assertEqual(acting & set(offered[mode]), set(), mode)
         self.assertEqual(set(ORCHESTRATION) & set(offered['remember_off']), set())
-        self.assertEqual(offered['embodied_only'], offered['actions'])  # a gift offers what typing does
+        # a gift offers what typing does that its mode allows
+        self.assertEqual(offered['embodied_only'], [n for n in offered['actions'] if 'embodied_only' in BUILTIN[n].modes])
         self.assertLessEqual(set(DESKTOP) | set(EMBODIED) | set(ORCHESTRATION), set(offered['actions']))
         for mode, names in offered.items():
             with self.subTest(mode):
@@ -121,7 +122,9 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.assertFalse(typed.closed)
         self.assertEqual(len(tap.calls), 1)
         self.assertFalse(tap.closed)
-        self.assertEqual(self.definitions[1], self.definitions[0])  # a tap offers what typing does
+        from tool_gateway.registry import BUILTIN
+        # a tap offers what typing does that its mode allows
+        self.assertEqual(self.definitions[1], [d for d in self.definitions[0] if 'embodied_only' in BUILTIN[d['name']].modes])
 
     def test_unregistered_definition_never_reaches_model(self):
         original = QuestionTurn.tool_definitions
@@ -154,13 +157,13 @@ class RegistryOfferTests(integration.IntegrationFixture):
 
 
 class RegistryModeTests(unittest.TestCase):
-    def test_offer_keeps_every_mode_and_refuses_names_outside_it(self):
+    def test_offer_shows_only_its_modes_tools_and_refuses_names_outside_it(self):
         from tool_gateway.registry import BUILTIN, MODES, REGISTRY
         definitions = [{'name': name} for name in BUILTIN]
         for mode in MODES:
             with self.subTest(mode):
                 offer = REGISTRY.offer(mode, definitions)
-                self.assertEqual(offer.definitions, definitions)
+                self.assertEqual(offer.definitions, [d for d in definitions if mode in BUILTIN[d['name']].modes])
                 self.assertEqual({name for name in BUILTIN if offer.refusal(name)},
                                  {name for name, spec in BUILTIN.items() if mode not in spec.modes})
 

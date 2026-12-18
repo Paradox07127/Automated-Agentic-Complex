@@ -1019,8 +1019,13 @@ class IntegrationTests(IntegrationFixture):
         self.assertFalse(events[-1].get('error'), events)
         names = {d['name'] for d in self.definitions[-1]}
         self.assertIn('knowledge_search', names)
+        self.assertEqual(names & set(results), set())  # she sees only the tools her mode allows
         self.assertEqual({name: result['error']['code'] for name, result in results.items()},
-                         {name: 'tool_not_allowed_in_mode' if name in names else 'tool_not_available' for name in results})
+                         {'artifact_write': 'tool_not_allowed_in_mode', 'desktop_act': 'tool_not_available',
+                          'task_plan': 'tool_not_allowed_in_mode'})
+        system = self.sessions[-1].calls[-1]['system_prompt']
+        self.assertNotIn('<main_session>', system)
+        self.assertNotIn('task_plan', system)
 
     def test_a_proactive_line_may_move_her_body_and_takes_no_other_action(self):
         results = self.calling('avatar_motions_list', 'task_plan', 'avatar_outfit')
@@ -2825,8 +2830,9 @@ class IntegrationLifecycleTests(unittest.TestCase):
         self.assertEqual(f.server.tasks.list(), [])
         self.assertEqual(len(f.server.memory.active()), 3)
         names = {tool['name'] for tool in f.definitions[-1]}
-        self.assertEqual(refused, {name: 'tool_not_allowed_in_mode' if name in names else 'tool_not_available' for name in refused})
-        self.assertEqual(set(refused), {'artifact_write', 'desktop_act', 'task_plan'})
+        self.assertEqual(names & set(refused), set())  # a read-only turn sees none of them
+        self.assertEqual(refused, {'artifact_write': 'tool_not_allowed_in_mode', 'desktop_act': 'tool_not_available',
+                                   'task_plan': 'tool_not_allowed_in_mode'})
         self.assertNotIn('temporary-synthetic-private-text', str(f.controller.store.list()))
 
     def test_temporary_request_rejects_persistent_task_parameters_before_admission(self):

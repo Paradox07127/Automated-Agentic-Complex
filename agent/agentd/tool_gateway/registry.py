@@ -1,5 +1,5 @@
-"""Tool registry: metadata for every tool a model can be offered. Schemas stay in their family modules; offer() drops a
-definition that is unregistered and keeps the rest whatever the mode, so a mode switch leaves the tool list unchanged."""
+"""Tool registry: metadata for every tool a model can be offered. Schemas stay in their family modules; offer() shows the
+model only the registered definitions its mode allows."""
 from dataclasses import dataclass
 
 from tool_gateway.computer_use import ACT_TOOLS, GUIDE_TOOLS, TOOLS as DESKTOP_TOOLS, desktop_task_tool
@@ -78,8 +78,8 @@ BUILTIN = {
 
 @dataclass(frozen=True)
 class Offer:
-    definitions: list
-    families: dict
+    definitions: list  # the ones this mode allows: what the model sees
+    families: dict  # of every registered name offered, so a call to a refused one gets refusal()
     mode: str
     refused: frozenset  # offered names this mode does not allow
 
@@ -98,8 +98,9 @@ class ToolRegistry:
     def offer(self, mode, definitions):
         """Keeps the order of definitions, which feeds the session key."""
         kept = [d for d in definitions if d["name"] in BUILTIN]
-        return Offer(kept, {d["name"]: BUILTIN[d["name"]].family for d in kept}, mode,
-                     frozenset(d["name"] for d in kept if mode not in BUILTIN[d["name"]].modes))
+        refused = frozenset(d["name"] for d in kept if mode not in BUILTIN[d["name"]].modes)
+        return Offer([d for d in kept if d["name"] not in refused], {d["name"]: BUILTIN[d["name"]].family for d in kept},
+                     mode, refused)
 
     def native_definitions(self, *, desktop, act=False, desktop_task=()):
         """The desktop and embodied families in model format; desktop only while a Companion bridge exists (screen

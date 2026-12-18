@@ -1,16 +1,14 @@
-"""The current character's game gestures a [motion:...] text can name: matched ones play the original clip, the rest
-are generated. phrases.json maps each group to its English phrase and its regex; a group's members are the package's
-actions.json rows whose gestures name it."""
+"""The current character's game gestures a [motion:...] text can name: a text that is one of their phrases plays the
+original clip, the rest are generated. phrases.json maps each group to its English phrase; a group's members are the
+package's actions.json rows whose gestures name it."""
 import json
 from pathlib import Path
-import re
 
 import c1
 
 SECTIONS = ("talk", "react", "touch", "idle")
 MIN_LENGTH, MAX_LENGTH = c1.MOTION_LENGTH  # s: C1 bounds play.length to [0.2, 10.0]
-GROUPS = [dict(g, pattern=re.compile(g["regex"], re.I))
-          for g in json.loads((Path(__file__).with_name("phrases.json")).read_text(encoding="utf-8"))]
+GROUPS = json.loads((Path(__file__).with_name("phrases.json")).read_text(encoding="utf-8"))
 
 
 def load(package_root):
@@ -47,25 +45,9 @@ def members(group, catalog):
     return [aid for aid, row in catalog.items() if group["group"] in row["gestures"]]
 
 
-def match(prompt, seconds, catalog):
-    """(action_id, group, length_s) of the group whose regex hits the longest span, its member closest to seconds;
-    None when no group with a member in catalog hits."""
-    best = None
-    for group in GROUPS:
-        ids = members(group, catalog)
-        if not ids:
-            continue
-        for hit in group["pattern"].finditer(prompt):
-            if best is None or hit.end() - hit.start() > best[0]:
-                best = (hit.end() - hit.start(), group["group"], ids)
-    if best is None:
-        return None
-    action_id = min(best[2], key=lambda aid: abs(catalog[aid]["length_s"] - seconds))
-    return action_id, best[1], catalog[action_id]["length_s"]
-
-
 def named(prompt, seconds, catalog):
-    """match() for a prompt that is one of phrases(catalog) itself, case, spacing and end punctuation aside; else None."""
+    """(action_id, group, length_s) of the group whose phrase the prompt is, case, spacing and end punctuation aside, its
+    member closest to seconds; None when the prompt is none of phrases(catalog)."""
     key = " ".join(prompt.casefold().split()).strip(" .!")
     for group in GROUPS:
         ids = members(group, catalog)

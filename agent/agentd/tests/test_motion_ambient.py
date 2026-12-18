@@ -358,7 +358,7 @@ class SettingTest(base.MotionCase):
 
 
 class OpeningTest(IntegrationFixture):
-    """A turn she starts asks for a motion marker in its tail when her motions are generated."""
+    """A turn she starts gets the same motion reminder as any other turn."""
 
     def tail(self, driver):
         from character.binding import Bindings
@@ -374,27 +374,11 @@ class OpeningTest(IntegrationFixture):
         call = self.sessions[-1].calls[-1]
         return call['prompt'].split('\n<reply_style>', 1)[0], call['system_prompt']
 
-    def test_the_opening_note_goes_only_with_the_generated_driver(self):
-        from character_agent.turn_context import MOTION_OPENING, MOTION_REMINDER
-        tail, system = self.tail('generated')
-        self.assertIn(MOTION_OPENING, tail)
-        self.assertNotIn(MOTION_REMINDER, tail)
-        self.assertNotIn(MOTION_OPENING, system)
-        tail, _ = self.tail('game')
-        self.assertNotIn(MOTION_OPENING, tail)
-
-    def test_a_users_turn_keeps_the_plain_reminder(self):
-        from character.binding import Bindings
-        from character_agent.turn_context import MOTION_OPENING, MOTION_REMINDER
-        (self.root / 'character-bindings.json').write_text(json.dumps({
-            'revision': 1, 'characters': {self.server.character: {'motion': {'driver': 'generated'}}}}), encoding='utf-8')
-        self.server.bindings = Bindings(self.root, self.server.characters, lambda: 'game')
-        self.server.motion = SimpleNamespace(service_url='http://127.0.0.1:48830', library_prompts=lambda: [], recent_prompts=lambda: [],
-                                             warm=lambda driver: None)
-        self.line()
-        tail = self.sessions[-1].calls[-1]['prompt'].split('\n<reply_style>', 1)[0]
+    def test_a_turn_she_starts_is_not_told_to_write_a_motion(self):
+        from character_agent.turn_context import MOTION_REMINDER
+        tail, _ = self.tail('generated')
         self.assertIn(MOTION_REMINDER, tail)
-        self.assertNotIn(MOTION_OPENING, tail)
+        self.assertNotIn('put a [motion:', tail)
 
 
 if __name__ == "__main__":

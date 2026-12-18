@@ -7,6 +7,7 @@ from brain.language import SYSTEM_RULE
 from brain.persona import catchphrases_in, prompt_user, render_guide_examples, render_persona
 from character_agent.services import worklog_digest
 from character_agent.services.personal import PERSONAL_INSTRUCTIONS
+from character_agent.services.semantic import MARKER
 from infra.platform import USER_MACHINE
 from live.language import forbids_live, outside, read_only
 
@@ -31,17 +32,18 @@ STEER_NOTE = ("The user said this while you were working. A separate reply has a
 # Leads the turn's last instructions while the system prompt carries a motion rule.
 MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker when this line carries a clear feeling or "
                    "gesture: a greeting, good news, comfort, embarrassment or a goodbye.")
-# Stands for MOTION_REMINDER in a turn she starts herself (proactive, ritual) under the generated driver.
-MOTION_OPENING = ("You are starting this conversation yourself: put a [motion:...|seconds] marker after the intent "
-                  "marker, a greeting or a small gesture that fits how you open.")
-# Follows MOTION_REMINDER for the generated driver: her library's prompts, which play at once when written again.
 # Follows the motion reminder: her last replies' [motion:] prompts, so one gesture does not repeat in every reply.
 MOTION_RECENT_NOTE = "Motions in your last replies: {}. Pick a different motion this time, or none."
+# Follows MOTION_RECENT_NOTE: her library's prompts but those, which play at once when written again.
 MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
 
 # Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
 CATCHPHRASE_REPLIES = 3
 CATCHPHRASE_NOTE = "Catchphrases in your last {} replies: {}. Leave them out of this reply."
+# The openings of her last lines on an <event>, named in the tail of a line she starts herself (proactive, ritual).
+OPENING_REPLIES = 3
+OPENING_NOTE = "Your last lines on an event opened with: {}. Open this one another way."
+_OPENING = re.compile(r"[^，。！？、；：…,.!?;:~\s]{1,8}")  # up to the first punctuation or space
 
 CONTROLS_NOTE = "\nThe user's window, just read as its controls (the number that starts a line is that line's number):\n"
 GUIDE_NOTE = ("\nHow you explain a window and point at it, from your examples (your voice and length only: their windows and "
@@ -113,12 +115,11 @@ def foreground_instructions(offered):
         "<main_session>\n"
         "Main session: you answer the user directly; where these rules are silent, reason from them.\n"
         "- Sort each message; when unsure, take the cheaper reading (a short reply or one question).\n"
-        "  - Chat: reply at line length; no task, job or write tool.\n"
+        "  - Chat: no task, job or write tool.\n"
         "  - Question: answer, after one search or read if needed.\n"
         "  - Venting: acknowledge the feeling briefly in your own way; no advice or task until asked, and never judge their personality or state from it.\n"
         "  - A task missing a key fact (which file, when, for whom): " + ("ask_user for" if "ask_user" in offered else "ask") +
         " the most important one; default the rest and say so on delivery.\n"
-        "  - A tap, gift or other event: react with the moment's feeling.\n"
         "- Tasks. Answerable from context, memory or quick reads: answer here. Quick or direct work within your tools and scope: plan, do and check it "
         "yourself" + (" (call task_plan before producing deliverable files)" if "task_plan" in offered else "") + "." +
         (" Use background_start only when long-running or multi-step background work is warranted, giving it goal, material, deliverable and "
@@ -336,12 +337,13 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
 
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
                        source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,
-                       history, lore, unheard, egress, offered):
+                       history, lore, unheard, egress, offered, mode):
     """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives.
-    offered: the tool names this turn's run offers the model."""
+    offered: the tool names this turn's run offers the model; mode: the run's tool mode (tool_gateway.registry.MODES),
+    whose embodied_only turns get neither session's rules."""
     phrases = getattr(mouth, "motion_phrases", None)
-    system = render_persona(card, motion, phrases, embodied=embodied) + "\n\n" + \
-        PERSONAL_INSTRUCTIONS + "\n" + (SIDE_INSTRUCTIONS if side else foreground_instructions(offered))
+    system = render_persona(card, motion, phrases, embodied=embodied) + "\n\n" + PERSONAL_INSTRUCTIONS + \
+        ("\n" + SIDE_INSTRUCTIONS if side else "" if mode == "embodied_only" else "\n" + foreground_instructions(offered))
     if not trace.get("remember", True):
         system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "
                    "take no desktop actions and start no background work; only answer and read existing knowledge. If the user wants "
@@ -351,11 +353,14 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     # The card's style note, the reply language and her state come last, right before the user's words.
     mine = server.state_view.summary(prompt_user(card))  # "" with affects_behavior off or no character
     used = catchphrases_in(card, [turn[1]["content"] for turn in history[-CATCHPHRASE_REPLIES:]])
+    events = [turn[1]["content"] for turn in history if turn[0]["content"].startswith("<event ")]
+    starts = [_OPENING.match(MARKER.sub("", reply).strip()) for reply in events[-OPENING_REPLIES:]]
+    openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source in ("proactive", "ritual") else []
     recent = server.motion.recent_prompts() if motion is True else []
     known = server.motion.library_prompts() if motion is True else []  # in the tail: the system prompt stays cached
-    reminder = MOTION_OPENING if motion is True and source in ("proactive", "ritual") else MOTION_REMINDER
     before_input = (CATCHPHRASE_NOTE.format(CATCHPHRASE_REPLIES, ", ".join(f'"{p}"' for p in used)) + "\n" if used else "") + \
-        (reminder + "\n" if motion and (motion != "game" or phrases) else "") + \
+        (OPENING_NOTE.format(", ".join(f'"{o}"' for o in openings)) + "\n" if openings else "") + \
+        (MOTION_REMINDER + "\n" if motion and (motion != "game" or phrases) else "") + \
         (MOTION_RECENT_NOTE.format(json.dumps(recent)) + "\n" if recent else "") + \
         (MOTION_LIBRARY_NOTE.format(json.dumps(known)) + "\n" if known else "") + \
         "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \

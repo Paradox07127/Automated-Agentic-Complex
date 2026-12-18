@@ -71,7 +71,13 @@ class MotionPromptTest(unittest.TestCase):
         text = persona.render_persona(self.card, motion=True)
         markers = text.split("<markers>\n", 1)[1].split("\n</markers>", 1)[0]
         self.assertTrue(markers.startswith(persona.INTENT_RULE))
-        self.assertIn("[motion:raises her right hand beside her face and waves|3]", markers[len(persona.INTENT_RULE):])
+        self.assertIn("[motion:thinks with her hand on her chin|3]", markers[len(persona.INTENT_RULE):])
+
+    def test_the_rules_example_is_a_known_phrase_and_head_acts_stay_allowed(self):
+        from motion import catalog
+        example = persona.MOTION_RULE.split("e.g. [motion:", 1)[1].split("|", 1)[0]
+        self.assertIn(example, [group["en"] for group in catalog.GROUPS])
+        self.assertNotIn("nodding", persona.MOTION_RULE)
 
     def markers(self, phrases=None):
         text = persona.render_persona(self.card, motion=True, motion_phrases=phrases)

@@ -122,13 +122,13 @@ class Performer:
         return HttpMotionProvider()
 
     def start(self, prompt, seconds, generation, trace_id, remember=True):
-        """Publishes the character's game gesture the prompt names at once, else her library's motion of the prompt's
-        key; any other motion runs on the worker thread, one at a time, a newer one replacing one still waiting.
+        """Publishes the character's game gesture whose phrase the prompt is at once, else her library's motion of the
+        prompt's key; any other motion runs on the worker thread, one at a time, a newer one replacing one still waiting.
         remember False (「这一轮不记」): its traces leave the prompt out and the library keeps nothing of it."""
         texts = {"prompt": prompt} if remember else {}
         if remember:
             self._recent.append(prompt)
-        hit = catalog.match(prompt, seconds, self._gestures())
+        hit = catalog.named(prompt, seconds, self._gestures())
         if hit is not None:
             self._play(*hit, seconds, generation, trace_id, texts)
             return
@@ -399,10 +399,10 @@ class Performer:
 
     def library_prompts(self):
         """The prompts a generated turn names: of her library's rows that pass the checks, kept first, then the most
-        played, one per key."""
+        played, one per key, leaving out the keys of recent_prompts."""
         found = self._library()
         rows = [] if found is None else self.tried.rows(found[1])
-        seen, prompts = set(), []
+        seen, prompts = {prompt_key(prompt) for prompt in self._recent}, []
         for row in sorted(rows, key=lambda row: (not row["kept"], -row["plays"])):
             if row["prompt"] and row["checks"] == [] and row["key"] not in seen:
                 seen.add(row["key"])

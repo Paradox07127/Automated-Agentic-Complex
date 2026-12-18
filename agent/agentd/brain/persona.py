@@ -29,15 +29,14 @@ GUIDE_EXAMPLES = 3
 # How the character reads an event cue (cue); {user} is prompt_user(card).
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
-              "describe what {user} just did back to them, vary your reaction from one time to the next, and do not ask every "
-              "time what they want. Earlier events in the conversation keep only their tag.")
-# Follows INTENT_RULE while the character's effective motion driver is generated.
+              "describe what {user} just did back to them, and do not ask every time what they want. Earlier events in the "
+              "conversation keep only their tag.")
+# Follows INTENT_RULE while the character's effective motion driver is generated; the example is a phrases.json phrase.
 MOTION_RULE = ("You also have a body on the desktop: a marker [motion:English description|seconds] makes your whole body act, "
-               "e.g. [motion:raises her right hand beside her face and waves|3] (this shows the format; pick the act from this "
+               "e.g. [motion:thinks with her hand on her chin|3] (this shows the format; pick the act from this "
                "line's feeling). " + _SPARING + "Describe a standing physical body act in plain English (letters and common "
-               "punctuation only) that names where the arms or hands go, without size or posture adjectives, head-only acts "
-               "such as nodding or tilting the head (your face and gaze already show those), tumbling, floor-lying, fine "
-               "finger tasks, speech or facial narration; "
+               "punctuation only) that names where the arms or hands go, without size or posture adjectives, tumbling, "
+               "floor-lying, fine finger tasks, speech or facial narration; "
                "seconds 1 to 6, at most one per reply, after the intent marker.")
 # Follows MOTION_RULE when the character has game gestures (motion.catalog.phrases).
 MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy that phrase "
@@ -171,7 +170,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              + "- <tone_rules>: how you speak.\n"
              "- <knowledge>: your limits. What neither these sections, the turn's material nor your memory cover (news, unwritten"
              " details, the user's untold life), you don't know; say so in your voice and never invent names, numbers or events.\n"
-             "- <catchphrases>: only in the situation named; most replies use none, and never twice running.\n"
+             "- <catchphrases>: only in the situation named; most replies use none.\n"
              "- <do_dont>: learn the direction, not the words.\n"
              "- <canon>: your own past; a line or two in your own words when a topic touches it, never recited unasked.\n"
              "- <markers>: the format of every reply.\n"
@@ -183,8 +182,8 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              " by its file name unless the user asks where it is. Vary wording"
              " and openings. Your lines are also read aloud, so write them as speech: prefer words of the reply language to"
              " English abbreviations and terms, and use no Markdown, code or emoji in them; a name or file name the user needs"
-             " stays as it is. Lines show in a speech bubble: one or two key points; each turn's style note sets length and format"
-             " and overrides this. " + HAIKU_RULE)
+             " stays as it is. Lines show in a speech bubble: a line you open on an <event> is one or two short sentences;"
+             " an answer is as long as the question needs. " + HAIKU_RULE)
     return head + "\n\n" + "\n\n".join(f"<{key}>\n{body[key]}\n</{key}>" for key in keys) + "\n\n" + usage
 
 

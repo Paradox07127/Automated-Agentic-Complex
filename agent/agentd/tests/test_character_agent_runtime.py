@@ -563,7 +563,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(reply.error, 'effect_unknown')
         self.assertEqual(len(self.sessions), before)
 
-    def test_every_mode_offers_the_same_tools_and_refuses_calls_outside_its_mode(self):
+    def test_every_mode_offers_only_its_tools_and_refuses_calls_outside_its_mode(self):
         self.runtime.native_tools = [{'name': n, 'input_schema': {'type': 'object'}} for n in ('desktop_act', 'avatar_face')]
         effects = []
         self.runtime.native_handler = lambda name, args, **kw: effects.append(name) or {'accepted': True}
@@ -578,13 +578,12 @@ class RuntimeTests(unittest.TestCase):
         current['script'] = script
         for run, mode in (('run-r', 'read_only'), ('run-e', 'embodied_only')):
             self.run_agent(run=run, allow_actions=False, mode=mode)
-        # One session for every mode: the call, not the session, enforces the mode.
-        self.assertEqual(len(self.definitions), 1)
-        self.assertLessEqual({'knowledge_search', 'avatar_face', 'desktop_act', 'artifact_write', 'task_plan'},
-                             {t['name'] for t in self.definitions[0]})
-        responses = self.sessions[0].responses
-        for calls, mode, allowed in ((responses[:5], 'read_only', {'knowledge_search'}),
-                                     (responses[5:], 'embodied_only', {'knowledge_search', 'avatar_face'})):
+        # Each mode's session sees only the tools it allows; a call outside them is still refused.
+        named = {'knowledge_search', 'avatar_face', 'desktop_act', 'artifact_write', 'task_plan'}
+        self.assertEqual([named & {t['name'] for t in d} for d in self.definitions],
+                         [named, {'knowledge_search'}, {'knowledge_search', 'avatar_face'}])
+        for calls, mode, allowed in ((self.sessions[1].responses, 'read_only', {'knowledge_search'}),
+                                     (self.sessions[2].responses, 'embodied_only', {'knowledge_search', 'avatar_face'})):
             for name, _args, result in calls:
                 with self.subTest(mode=mode, tool=name):
                     if name in allowed:

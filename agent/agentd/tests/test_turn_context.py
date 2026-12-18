@@ -695,6 +695,24 @@ class TurnContextTests(unittest.TestCase):
         self.prepare('又一次')
         self.assertNotIn('Catchphrases in your last', self.sessions[-1].calls[-1]['prompt'])
 
+    def test_a_line_she_starts_names_the_openings_of_her_last_event_lines_and_carries_no_task_rules(self):
+        from brain.persona import cue
+        events = [[{'role': 'user', 'content': cue('back', '管理员 came back.', 'Welcome them back.')},
+                   {'role': 'assistant', 'content': '[intent:greet][emotion:happy]' + reply}]
+                  for reply in ('回来了？测试还开着。', '回来了？喝口水吧。', 'Welcome back, the build passed.')]
+        self.server.mouth.history = events + [[{'role': 'user', 'content': '你好'}, {'role': 'assistant', 'content': '在呢。'}]]
+        answer = self.c.prepare('opening-1', cue('back', '管理员 came back.', 'Welcome them back.'), threading.Event(),
+                                self.server.turn_generation, 'proactive', {'remember': True, 'reset': -1})
+        self.assertIsNone(answer.error)
+        call = self.sessions[-1].calls[-1]
+        self.assertIn('Your last lines on an event opened with: "回来了", "Welcome". Open this one another way.',
+                      call['prompt'].split('</observed_context>', 1)[1])
+        self.assertNotIn('<main_session>', call['system_prompt'])
+        self.prepare('再说一次')
+        call = self.sessions[-1].calls[-1]
+        self.assertNotIn('Your last lines on an event', call['prompt'])
+        self.assertIn('<main_session>', call['system_prompt'])
+
     def test_her_state_line_ends_every_prompt_even_while_she_is_as_usual(self):
         import datetime
         from character.character_state import CharacterState

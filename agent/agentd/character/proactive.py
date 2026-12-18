@@ -280,14 +280,14 @@ class Proactive:
         head = f"{user} was away for {round(away_s / 60)} minutes and just came back to the computer."
         if not news and was:
             text = cue("back", f"{head} {was}.",
-                       "Welcome them back in one or two short sentences; you may pick up what they were doing before "
+                       "Welcome them back; you may pick up what they were doing before "
                        "leaving in passing, like \"you were just…\", to help them get their train of thought back; do not "
                        "ask where they went or say how long they were away.")
         elif not news:
             work = self.work([s["cwd"] for s in snapshot["sessions"] if s["cwd"]]) if self.work is not None else ""
             material = f"Work memory:\n{work}" if work else None
             text = cue("back", head,
-                       "Welcome them back in one or two short sentences in your own voice"
+                       "Welcome them back in your own voice"
                        + ("; you may bring up in passing the work memory in the live material, such as a next step "
                           "waiting" if work else "")
                        + "; do not guess what they were doing before leaving, ask where they went or say how long they "
@@ -296,11 +296,11 @@ class Proactive:
             report = "; ".join(f"{json.dumps(names.get(session, session)[:SESSION_NAME_MAX], ensure_ascii=False)} {state}"
                                for session, state in news.items())
             text = (cue("back", f"{head} While away: {report}. {was}.",
-                        "Welcome them back in one or two short sentences: first the names and states of these sessions, "
+                        "Welcome them back: first the names and states of these sessions, "
                         "then a few words on what they were doing before leaving; like a message handed over in passing, "
                         "not a list read out.") if was else
                     cue("back", f"{head} While away: {report}.",
-                        "Welcome them back in one or two short sentences, giving only the names and states of these "
+                        "Welcome them back, giving only the names and states of these "
                         "sessions, like a message handed over in passing."))
         line_reason = {"code": "back", "kind": "back", "text": self._reason("back", minutes=round(away_s / 60)),
                        "away_min": round(away_s / 60), "before": before is not None}
@@ -346,8 +346,8 @@ class Proactive:
             return
         user = self.user()
         text = cue("break", f"{user} has been at the computer for {minutes} minutes straight.",
-                   "Tell them this length of time in one caring sentence, like someone nearby mentioning it in "
-                   "passing, not announcing the time; do not push, do not lecture.")
+                   "Tell them this length of time with care, like someone nearby mentioning it in passing, not "
+                   "announcing the time; do not push, do not lecture.")
         line_reason = {"code": "break", "kind": "break", "text": self._reason("break", minutes=minutes),
                        "minutes": minutes}
         if self._offer_rest(text, line_reason, subject):
@@ -419,7 +419,7 @@ class Proactive:
         user = self.user()
         text = cue("water", f"{user} has been sitting for quite a while, and you remember it is time they had some "
                             "water.",
-                   "Gently remind them to drink water in one or two short sentences, like a passing word of care; do "
+                   "Gently remind them to drink water, like a passing word of care; do "
                    "not give the time, do not ask questions.")
         if self._offer_rest(text, {"code": "water", "kind": "water", "text": self._reason("water")}, subject):
             self._water_s = 0.0
@@ -461,7 +461,7 @@ class Proactive:
         # thread and blocker reach the model through the scene in the line's live context, as consent allows.
         user = self.user()
         text = cue("stuck", f"{user} seems to have been stuck on a problem for a while; where is in the live material.",
-                   "In one or two short sentences, gently ask whether they want you to help take a look; you may name "
+                   "Gently ask whether they want you to help take a look; you may name "
                    "the sticking point from the material in a few words so they know what you are looking at; do not "
                    "guess the cause, do not lecture, do not push.")
         material = work and f"What continuous observation saw them stuck on: {work['title']} — {work['summary']}"
@@ -570,7 +570,7 @@ class Proactive:
 
         user = self.user()
         text = cue("result", f"Something {user} was waiting for just got a result; what it is is in the live material.",
-                   "In one or two short sentences be glad for them, or mention in passing what they could do next; "
+                   "Be glad for them, or mention in passing what they could do next; "
                    "name only that thing from the material, do not retell it, do not take credit.")
         material = f"Result continuous observation saw: {event['title']} — {event['summary']}"
         line_reason = {"code": "result", "kind": "comment", "text": self._reason("result")}
@@ -728,8 +728,7 @@ class Proactive:
         text = cue("long_dwell", f"{user} has stayed in the same window for {state['dwell_min']} minutes, activity: "
                                  f"{CATEGORY_NAMES[state['category']]}.",
                    "You want to speak up on your own: pick one concrete thing from the live material tied to what they "
-                   "are doing right now and say it; one or two short sentences are enough; do not say how long they "
-                   "have stayed.")
+                   "are doing right now and say it; do not say how long they have stayed.")
         line_reason = {"code": "long_dwell", "kind": "comment",
                        "text": self._reason("long_dwell", minutes=state["dwell_min"]),
                        "activity": state["activity"], "dwell_min": state["dwell_min"]}

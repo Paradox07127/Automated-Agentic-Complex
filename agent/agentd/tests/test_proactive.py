@@ -833,7 +833,7 @@ class ProactiveTest(unittest.TestCase):
                 self.assertEqual(got, material)
                 self.assertNotIn(MODE_NAMES["other"], text)
                 self.assertNotIn("Before leaving", text)
-                self.assertIn("one or two short sentences", text)
+                self.assertIn("Welcome them back in your own voice", text)
                 self.assertTrue(reason["before"])
         self.assertEqual(asked, [["/w/agentd"]])
 

@@ -61,10 +61,10 @@ class GesturesTest(unittest.TestCase):
             {"id": "greet_long", "section": "talk", "clips": ["b"], "gestures": ["wave", "bow"]},
             {"id": "dialog_single_wave", "section": "talk", "clips": ["a"]},
         ])
-        self.assertEqual(catalog.match("she waves at you", 3, found), ("greet_long", "wave", 3.0))
-        self.assertEqual(catalog.match("she waves at you", 1, found), ("greet_short", "wave", 1.0))
+        self.assertEqual(catalog.named("waves her hand", 3, found), ("greet_long", "wave", 3.0))
+        self.assertEqual(catalog.named("waves her hand", 1, found), ("greet_short", "wave", 1.0))
         self.assertEqual(catalog.named("Bows slightly.", 1, found), ("greet_long", "bow", 3.0))
-        self.assertIsNone(catalog.match("nods her head", 1, found))
+        self.assertIsNone(catalog.named("nods her head", 1, found))
         self.assertEqual(catalog.phrases(found), ["waves her hand", "bows slightly"])
 
     def test_a_package_with_gestures_ignores_the_phrase_table_ids(self):
@@ -72,7 +72,7 @@ class GesturesTest(unittest.TestCase):
             {"id": "dialog_single_wave", "section": "talk", "clips": ["a"]},
             {"id": "greet", "section": "talk", "clips": ["b"], "gestures": ["bow"]},
         ])
-        self.assertIsNone(catalog.match("she waves at you", 1, found))
+        self.assertIsNone(catalog.named("waves her hand", 1, found))
         self.assertEqual(catalog.phrases(found), ["bows slightly"])
 
     def test_a_package_without_gestures_matches_nothing(self):
@@ -80,7 +80,6 @@ class GesturesTest(unittest.TestCase):
             {"id": "dialog_single_wave", "section": "talk", "clips": ["a"]},
             {"id": "greet", "section": "talk", "clips": ["b"]},
         ])
-        self.assertIsNone(catalog.match("she waves at you", 3, found))
         self.assertIsNone(catalog.named("waves her hand", 3, found))
         self.assertEqual(catalog.phrases(found), [])
 
@@ -89,7 +88,16 @@ class GesturesTest(unittest.TestCase):
             {"id": "row_one", "section": "talk", "clips": ["a"], "gestures": ["wave"]},
             {"id": "row_two", "section": "talk", "clips": ["a"], "gestures": ["wave"]},
         ])
-        self.assertEqual(catalog.match("she waves at you", 1, found), ("row_one", "wave", 1.0))
+        self.assertEqual(catalog.named("waves her hand", 1, found), ("row_one", "wave", 1.0))
+
+    def test_only_the_phrase_itself_names_a_gesture(self):
+        found = self.load([
+            {"id": "hands_up", "section": "talk", "clips": ["a"], "gestures": ["surrender"]},
+            {"id": "clasp", "section": "talk", "clips": ["a"], "gestures": ["clasp_hands"]},
+        ])
+        self.assertIsNone(catalog.named("raises both arms in celebration", 1, found))
+        self.assertIsNone(catalog.named("claps both hands together", 1, found))
+        self.assertEqual(catalog.named("Raises both hands  in surrender!", 1, found), ("hands_up", "surrender", 1.0))
 
 
 if __name__ == "__main__":

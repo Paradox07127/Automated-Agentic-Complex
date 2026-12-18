@@ -2028,12 +2028,15 @@ class CharacterAgentController:
             utterance=text, live_offer=live_offer) if main_session and trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) else None
-        offered = {d['name'] for d in [*runtime.native_tools, *runtime.task_tool_definitions(),
-            *(orchestration.tool_definitions() if orchestration else []), *(question.tool_definitions() if question else [])]}
+        mode = 'embodied_only' if main_session and trace.get('remember', True) and source in ('gift', 'ritual', 'tap', 'proactive') \
+            else 'actions' if native else 'read_only'
+        offered = {d['name'] for d in self.tools.registry.offer(mode, [*runtime.native_tools, *runtime.task_tool_definitions(),
+            *(orchestration.tool_definitions() if orchestration else []),
+            *(question.tool_definitions() if question else [])]).definitions}
         system, before_input, history, unheard, context, knowledge, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,
-            history, lore, unheard, egress, offered)
+            history, lore, unheard, egress, offered, mode)
         route_config = RuntimeSettings.route(snapshot, "chat")
         memory_session = self.memory_journal.turn(line_id, egress.user_text(text), runtime.backend, runtime.model,
             server.character, {"system_prompt": system, "history": history, "context": context},
@@ -2049,8 +2052,7 @@ class CharacterAgentController:
                 answer = runtime.run(run_id=line_id, text=egress.user_text(text), system_prompt=system, history=history,
                     character_id=server.character, generation=generation, scope_id=scope_id, context=context, directives=directives, unheard=unheard, before_input=before_input, language=self.semantic.reply(),
                     cancelled=cancel, is_current=current, expected_outputs=expected_outputs, resume_run_id=resume_run_id,
-                    allow_actions=main_session and source in ("text", "voice") and trace.get("remember", True),
-                    mode='embodied_only' if not side and trace.get('remember', True) and source in ('gift', 'ritual', 'tap', 'proactive') else None,
+                    allow_actions=native, mode=mode,
                     remember=trace.get("remember", True),
                     knowledge_service=knowledge, memory_session=memory_session, harness_tools=native,
                     orchestration_session=orchestration, question_session=question,
