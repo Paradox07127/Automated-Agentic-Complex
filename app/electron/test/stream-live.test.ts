@@ -236,6 +236,18 @@ test('page color sampling only has the accepted view until the user changes wind
   stream.stop();
 });
 
+test('keys and clicks in this app\'s own windows neither nudge nor revoke the active turn; input elsewhere still does', async () => {
+  const { h, stream } = await streaming();
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token: 'one', label: 'confirm' }) });
+  for (const data of [{ kind: 'key' }, { kind: 'mouse_down' }, { kind: 'scroll' }, { kind: 'move', motion: 'nudge' }, { kind: 'move', motion: 'continuous' }]) {
+    stream.event('input.activity', { ...data, own: true });
+  }
+  assert.deepEqual(h.inputs, []);
+  stream.event('input.activity', { kind: 'key', own: false });
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'interrupt', mode: 'act', token: 'one' }]);
+  stream.stop();
+});
+
 test('only sustained motion revokes the active turn, never a panel review or another session', async () => {
   const { h, stream } = await streaming();
   const notice = (code: string, token: string, id = 'session') =>

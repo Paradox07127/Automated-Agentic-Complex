@@ -310,6 +310,8 @@ export class LiveStream {
 
   /** A helper event; `stream.frame` and `stream.ended` are read. */
   event(name: string, data: Record<string, unknown>): void {
+    // Input in this app's own windows (the helper's `own`) is not the user working in the shared app.
+    if (name === 'input.activity' && data.own === true) return;
     if (name === 'input.activity' && this.practiceToken && this.active && this.sessionId &&
         (data.kind === 'mouse_up' || data.kind === 'key') && !this.ports.panelFocused?.()) {
       const token = this.practiceToken;
