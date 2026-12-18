@@ -21,7 +21,7 @@ from character.binding import Bindings, effective
 from observation.blacklist import Blacklist
 from brain import characters
 from observation.capture import CaptureManager
-from observation.privacy import saved_settings
+from observation.privacy import saved_settings, saved_value
 from character.character_state import CharacterState
 from character.desk_log import DeskLog
 from personal.commitments import Commitments
@@ -64,6 +64,7 @@ from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from tools import agentic_complex, install_hooks
 from voice.providers.gsv_cpp_proc import VoiceSpeed
+from voice.breeze_models import BreezeModels
 from voice.reasons_generated import PLUGIN_OFF, START_FAILED
 from voice.speech import TEXT_LANGUAGES
 from voice.tuning import VoiceTuning, request_fields, speech_gain
@@ -647,6 +648,8 @@ def main(secret_store=None):
     # Read by GET /capabilities even with the plug-in off, so a slow machine can say so before voice is turned on.
     server.voice_speed = VoiceSpeed(args.gsv_server, state_dir) \
         if args.gsv_server and ENGINE_INFO[args.voice_provider].model == "gsv_base" else None
+    server.breeze_models = BreezeModels(paths.local_support_dir(state_dir),
+                                        lambda: saved_value(args.privacy_config, "voice_model_source"))
     if not voice_on:
         server.voice = NoVoice(PLUGIN_OFF)
     else:

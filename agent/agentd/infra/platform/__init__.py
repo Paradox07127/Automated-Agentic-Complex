@@ -73,6 +73,8 @@ MUSIC_TOOL                         the file name of the program the motion impor
 LZFSE_LIB                          the file name of the LZFSE decoder library keys_v2 reads codec 1 action keys with,
                                    shipped beside fbx-motion: lzfse-decode.dll on Windows, liblzfse-decode.dylib on macOS.
 COMPONENT_PLATFORM                 the C11 platform of components this machine runs: macos-arm64, windows-x64, or None.
+MODEL_MEMORY                       the key of a speech model's estimated memory cost on this machine: win_vram_gib, graphics
+                                   memory, on Windows; mac_ram_gib, memory, on macOS.
 NODE_EXE                           where an official Node.js distribution keeps its executable, relative to its root:
                                    node.exe on Windows, whose zip keeps it at the root; bin/node elsewhere.
 PROGRAM_DIR_VARS                   the environment variables naming where programs are installed: ProgramFiles and
@@ -114,6 +116,7 @@ LZFSE_LIB = "lzfse-decode.dll" if sys.platform == "win32" else "liblzfse-decode.
 AC_POWER_TTL = 60.0  # seconds
 COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
                       ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
+MODEL_MEMORY = "win_vram_gib" if sys.platform == "win32" else "mac_ram_gib"
 NODE_EXE = "node.exe" if sys.platform == "win32" else "bin/node"
 PROGRAM_DIR_VARS = ("ProgramFiles", "ProgramFiles(x86)") if sys.platform == "win32" else ()
 HOOK_SHELL = "powershell" if sys.platform == "win32" else "sh"

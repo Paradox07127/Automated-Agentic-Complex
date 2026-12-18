@@ -43,6 +43,7 @@ SAMPLES = {  # one value per template parameter that every pattern using that na
     "motion_id": "gm-0123456789abcdef",
     "clip_id": "mc-0123456789abcdef",
     "character_id": "aster",
+    "model_id": "q8_0",
 }
 
 

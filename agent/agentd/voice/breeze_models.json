@@ -1,0 +1,16 @@
+{
+  "repo": "HoppouAI/Breeze-TTS-2.cpp",
+  "commit": "e4fae6493ffb8bbeacc402d1b36f18dfa18fc8d5",
+  "import_margin_gib": {"mac_ram_gib": 0.5, "win_vram_gib": 1.3},
+  "models": [
+    {"id": "q8_0", "name": "Q8_0", "file": "breeze-tts-2-q8_0.gguf", "bytes": 3568844480,
+     "sha256": "a02bcc4b69b0601032727f8040c4942149b1b73aa0f69022fe5aaa6a8f0ef879",
+     "estimate": {"mac_ram_gib": 3.8, "win_vram_gib": 4.7}, "default": true},
+    {"id": "q4_k", "name": "Q4_K", "file": "breeze-tts-2-q4_k.gguf", "bytes": 2538909376,
+     "sha256": "483418fbbb438f5f1c08dbe2b017e42db0f1d126765cd3f772d8622a30a4915c",
+     "estimate": {"mac_ram_gib": 2.9, "win_vram_gib": 3.5}},
+    {"id": "f16", "name": "F16", "file": "breeze-tts-2-f16.gguf", "bytes": 6279630784,
+     "sha256": "db740cd464d75f2635a891586f083c5b466fd63542bebd957fe7890324b04c35",
+     "estimate": {"mac_ram_gib": 6.6, "win_vram_gib": 7.2}}
+  ]
+}

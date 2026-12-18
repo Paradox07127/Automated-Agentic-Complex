@@ -22,6 +22,7 @@ from api.observation import ObservationMixin
 from api.sessions import SessionsMixin
 from api.settings import SettingsMixin
 from api.speech import SpeechMixin
+from api.voice_models import VoiceModelsMixin
 from brain import look
 from brain.language import localized
 from models import capabilities, plugin_state
@@ -134,7 +135,7 @@ def _answers_500(method):
     return handle
 
 
-class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, EpisodesMixin, ObservationMixin, ContextInputMixin, SpeechMixin, DiagMixin, CharacterMixin, SettingsMixin):
+class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, EpisodesMixin, ObservationMixin, ContextInputMixin, SpeechMixin, VoiceModelsMixin, DiagMixin, CharacterMixin, SettingsMixin):
     protocol_version = "HTTP/1.1"
     # True while the request carries a body that no handler has read yet; set per request in parse_request.
     _unread_body = False

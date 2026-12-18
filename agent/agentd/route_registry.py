@@ -25,6 +25,7 @@ MOCAP_CLIP_PATH = re.compile(r"^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$
 CHARACTER_BINDING_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/binding$")
 CHARACTER_VOICE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice$")
 CHARACTER_VOICE_BREEZE_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/voice/breeze$")
+VOICE_MODEL_PATH = re.compile(r"^/voice/models/([a-z0-9_-]{1,64})$")
 CHARACTER_MOTION_GRAPH_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-graph$")
 CHARACTER_MOTION_GROUPS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/motion-groups$")
 CHARACTER_MOD_SETTINGS_PATH = re.compile(r"^/characters/([a-z0-9_-]{1,64})/mod-settings$")
@@ -147,6 +148,9 @@ REGISTRY = (
           owner=SERVER, action="_voice_reference", summary="One TTS reference clip of a character's voice as s16le PCM"),
     Route("GET", "/voice/base", UI, "read", ("main", "stack", "onboarding"),
           owner=SERVER, action="_voice_base", summary="The shared TTS base model's download state, share and bytes on disk"),
+    Route("GET", "/voice/models", UI, "read", ("main", "stack", "onboarding"),
+          owner=SERVER, action="_voice_models",
+          summary="The Breeze speech models: catalog and imported ones, estimated memory, the download and the current one"),
     Route("GET", "/components", UI, "read", ("main",),
           owner=COMPONENTS, summary="Installed components, the signed component index and install jobs"),
     Route("GET", "/play/blackjack", UI, "read", ("main", "stack"),
@@ -423,6 +427,15 @@ REGISTRY = (
     Route("POST", "/voice/base/import", UI, "write", ("main", "stack"),
           owner=SERVER, action="_voice_base_import",
           summary="Copy an absent or failed TTS base model's files from a folder, checked like a download"),
+    Route("POST", "/voice/models/download", UI, "write", ("main", "stack", "onboarding"),
+          owner=SERVER, action="_voice_models_download", summary="Download one Breeze speech model of the catalog"),
+    Route("POST", "/voice/models/cancel", UI, "write", ("main", "stack", "onboarding"),
+          owner=SERVER, action="_voice_models_cancel", summary="Stop the Breeze model download; its partial stays",
+          no_body=("/voice/models/cancel",)),
+    Route("POST", "/voice/models/import", UI, "write", ("main", "stack", "onboarding"),
+          owner=SERVER, action="_voice_models_import", summary="Copy a .gguf file the user picked in as a Breeze model"),
+    Route("POST", "/voice/models/activate", UI, "write", ("main", "stack", "onboarding"),
+          owner=SERVER, action="_voice_models_activate", summary="Make an installed Breeze model the current one"),
     Route("POST", "/components/refresh", UI, "write", ("main",),
           owner=COMPONENTS, summary="Fetch the component index again and check its signature",
           no_body=("/components/refresh",)),
@@ -706,6 +719,8 @@ REGISTRY = (
           owner=CONTROL_PANEL, summary="Delete an own session"),
     Route("DELETE", MOTION_LIBRARY_PATH, UI, "write", ("main",), templates=("/motions/library/:motion_id",),
           owner=MOTION, summary="Delete a library motion from disk and memory"),
+    Route("DELETE", VOICE_MODEL_PATH, UI, "write", ("main", "stack", "onboarding"), templates=("/voice/models/:model_id",),
+          owner=SERVER, action="_voice_models_delete", summary="Delete an installed Breeze model's file"),
 )
 
 

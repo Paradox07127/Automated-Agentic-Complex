@@ -34,6 +34,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice/breeze$', templates: ['/characters/:character_id/voice/breeze'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '/voice/reference', templates: ['/voice/reference'], class: 'read', surfaces: ['main'], plugin: 'voice' },
   { method: 'GET', path: '/voice/base', templates: ['/voice/base'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
+  { method: 'GET', path: '/voice/models', templates: ['/voice/models'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
   { method: 'GET', path: '/components', templates: ['/components'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '/play/blackjack', templates: ['/play/blackjack'], class: 'read', surfaces: ['main', 'stack'], plugin: 'card_game' },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
@@ -151,6 +152,10 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/voice/base/retry', templates: ['/voice/base/retry'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', noBody: ['/voice/base/retry'] },
   { method: 'POST', path: '/voice/base/cancel', templates: ['/voice/base/cancel'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', noBody: ['/voice/base/cancel'] },
   { method: 'POST', path: '/voice/base/import', templates: ['/voice/base/import'], class: 'write', surfaces: ['main', 'stack'], plugin: 'voice' },
+  { method: 'POST', path: '/voice/models/download', templates: ['/voice/models/download'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
+  { method: 'POST', path: '/voice/models/cancel', templates: ['/voice/models/cancel'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', noBody: ['/voice/models/cancel'] },
+  { method: 'POST', path: '/voice/models/import', templates: ['/voice/models/import'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
+  { method: 'POST', path: '/voice/models/activate', templates: ['/voice/models/activate'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
   { method: 'POST', path: '/components/refresh', templates: ['/components/refresh'], class: 'write', surfaces: ['main'], noBody: ['/components/refresh'] },
   { method: 'POST', path: '/components/install', templates: ['/components/install'], class: 'write', surfaces: ['main'] },
   { method: 'POST', path: '/components/remove', templates: ['/components/remove'], class: 'write', surfaces: ['main'] },
@@ -284,6 +289,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'DELETE', path: '^/conversations/([a-f0-9]{32})$', templates: ['/conversations/:conversation_id'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'] },
   { method: 'DELETE', path: '^/sessions/(own:[a-f0-9]{12})$', templates: ['/sessions/:session_id'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
   { method: 'DELETE', path: '^/motions/library/(gm-[0-9a-f]{16})$', templates: ['/motions/library/:motion_id'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
+  { method: 'DELETE', path: '^/voice/models/([a-z0-9_-]{1,64})$', templates: ['/voice/models/:model_id'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
 ];
 
 /** protocol/C6-agentd-api/fixtures/health.json */

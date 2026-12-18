@@ -3,8 +3,7 @@ from a folder the user picked), resumed from <name>.partial, checked by sha256, 
 <support dir>/voice-base/<manifest version>/ and, for a tar.gz with "unpack", extracted beside it."""
 from dataclasses import dataclass
 import errno
-import hashlib
-import http.client
+import functools
 import json
 import os
 from pathlib import Path
@@ -13,23 +12,18 @@ import shutil
 import stat
 import tarfile
 import threading
-import urllib.error
 import urllib.request
 
 from fsutil import atomic_write_json
 from infra.platform import lock_file, open_private_file
+from voice import transfer
+from voice.transfer import BACKOFF_S, CHUNK, PARTIAL, SPACE_MARGIN, sha256 as _sha256  # noqa: F401
 
 # {"files": [{"name", "bytes", "sha256", "unpacked"?}, ...]} of the files whose sha256 was checked; "unpacked" names
 # the directory the file's archive was extracted to.
 MARKER = ".verified.json"
 LOCK = ".lock"  # held for a whole download: agentd processes of one user share the root
-PARTIAL = ".partial"
 UNPACKING = ".unpacking"
-SPACE_MARGIN = 256 << 20
-RETRIES = 5  # failed attempts per file before the download fails
-BACKOFF_S = 1.0  # the wait after the first failed attempt, doubled after each further one
-TIMEOUT_S = 30
-CHUNK = 1 << 20
 IMPORT_DEPTH = 4  # directory levels below an import's folder that it searches
 
 _NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")  # one path component; the leading character rules out "." and ".."
@@ -104,34 +98,12 @@ def root_for(support_dir, manifest):
     return Path(support_dir) / "voice-base" / manifest.version
 
 
-def _sha256(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        while block := stream.read(CHUNK):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def _size(path):
-    """The size of the regular file at path, 0 when there is none; a symlink or reparse point is not followed."""
-    try:
-        info = path.lstat()
-    except FileNotFoundError:
-        return 0
-    return info.st_size if stat.S_ISREG(info.st_mode) and not _linked(info) else 0
-
-
-def _linked(info):
-    """An lstat result is a symlink or, on Windows, another reparse point such as a junction."""
-    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
-
-
 def _real_dir(path):
     try:
         info = path.lstat()
     except FileNotFoundError:
         return False
-    return stat.S_ISDIR(info.st_mode) and not _linked(info)
+    return stat.S_ISDIR(info.st_mode) and not transfer.linked(info)
 
 
 def _make_parents(root, name):
@@ -150,7 +122,7 @@ def _remove_tree(path):
         info = path.lstat()
     except FileNotFoundError:
         return
-    if _linked(info) or not stat.S_ISDIR(info.st_mode):
+    if transfer.linked(info) or not stat.S_ISDIR(info.st_mode):
         path.unlink()
     else:
         shutil.rmtree(path, ignore_errors=True)
@@ -166,19 +138,9 @@ def _candidates(folder, files):
         dirs[:] = sorted(d for d in dirs if depth < IMPORT_DEPTH and _real_dir(Path(top) / d))
         for name in sorted(names):
             f = by_name.get(name)
-            if f is not None and _size(Path(top) / name) == f.bytes:
+            if f is not None and transfer.size(Path(top) / name) == f.bytes:
                 found.setdefault(f, []).append(Path(top) / name)
     return found
-
-
-def _range_start(content_range):
-    """The first byte of a Content-Range "bytes <first>-<last>/<total>"; None when it is not one."""
-    match = re.fullmatch(r"bytes (\d+)-\d+/(\d+|\*)", content_range or "")
-    return int(match[1]) if match else None
-
-
-class _Cancelled(Exception):
-    """cancel() was asked while a download or copy ran."""
 
 
 def _plain_member(member):
@@ -231,7 +193,7 @@ class BaseModel:
     def _run(self, source):
         try:
             phase = self._download_all(source)
-        except _Cancelled:
+        except transfer.Cancelled:
             phase = None
         except Exception as e:
             phase = State("failed", reason=f"error:{type(e).__name__}")
@@ -260,11 +222,11 @@ class BaseModel:
         for f in fetch:
             _make_parents(self.root, f.name)
             # Renamed into place but not recorded: back to a full partial, which is only checked.
-            if _size(self.root / f.name) == f.bytes and not os.path.lexists(self._partial(f)):
+            if transfer.size(self.root / f.name) == f.bytes and not os.path.lexists(self._partial(f)):
                 os.replace(self.root / f.name, self._partial(f))
         found = None if source is None else _candidates(Path(source), fetch)
-        short = sum(f.bytes - min(_size(self._partial(f)), f.bytes) for f in fetch if found is None or f in found)
-        if self._free_space(self.root) < short + SPACE_MARGIN:
+        short = sum(f.bytes - min(transfer.size(self._partial(f)), f.bytes) for f in fetch if found is None or f in found)
+        if not transfer.enough_space(self._free_space, self.root, short):
             return State("failed", reason="disk_space")
         lost = 0
         for f in missing:
@@ -272,7 +234,8 @@ class BaseModel:
                 _make_parents(self.root, f.name)
                 partial = self._partial(f)
                 if found is None:
-                    if not self._fetch(f):
+                    if not transfer.fetch(self._opener, f.url, partial, f.bytes, self._stop,
+                                          functools.partial(self._progress, f), backoff_s=BACKOFF_S, chunk=CHUNK):
                         return State("failed", reason=f"download:{f.name}")
                     self._set(State("verifying"))
                     if _sha256(partial) != f.sha256:
@@ -322,48 +285,6 @@ class BaseModel:
         finally:
             _remove_tree(temp)
 
-    def _fetch(self, f):
-        """Brings f's partial to f.bytes; False after RETRIES failed attempts."""
-        partial = self._partial(f)
-        failures = 0
-        while (have := _size(partial)) != f.bytes:
-            if have > f.bytes:
-                partial.unlink()
-                continue
-            if failures == RETRIES:
-                return False
-            if failures and self._stop.wait(BACKOFF_S * 2 ** (failures - 1)):
-                raise _Cancelled
-            request = urllib.request.Request(f.url, headers={"Range": f"bytes={have}-"} if have else {})
-            try:
-                with self._opener.open(request, timeout=TIMEOUT_S) as response:
-                    # A server that ignores Range answers 200 with the whole file; a 206 that does not start at the
-                    # partial's end cannot be appended, so the partial starts over.
-                    resumed = response.status == 206
-                    if resumed and _range_start(response.headers.get("Content-Range")) != have:
-                        partial.unlink(missing_ok=True)
-                    else:
-                        if not resumed:
-                            partial.unlink(missing_ok=True)
-                        flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if resumed else os.O_EXCL)
-                        with os.fdopen(open_private_file(partial, flags), "ab" if resumed else "wb") as out:
-                            done = have if resumed else 0
-                            while done < f.bytes and (block := self._read(response, min(CHUNK, f.bytes - done))):
-                                out.write(block)
-                                done += len(block)
-                                self._progress(f, done)
-            except urllib.error.HTTPError as e:
-                e.close()
-                if e.code == 416:
-                    partial.unlink(missing_ok=True)
-                failures += 1
-            except (OSError, http.client.HTTPException):
-                failures += 1
-            else:
-                if _size(partial) != f.bytes:
-                    failures += 1
-        return True
-
     def _copy(self, f, paths):
         """Copies the first of paths whose sha256 is f's into f's partial; False when none is."""
         partial = self._partial(f)
@@ -372,7 +293,7 @@ class BaseModel:
             with open(path, "rb") as source, \
                     os.fdopen(open_private_file(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL), "wb") as out:
                 done = 0
-                while done < f.bytes and (block := self._read(source, min(CHUNK, f.bytes - done))):
+                while done < f.bytes and (block := transfer.read(source, min(CHUNK, f.bytes - done), self._stop)):
                     out.write(block)
                     done += len(block)
                     self._progress(f, done)
@@ -381,11 +302,6 @@ class BaseModel:
                 return True
             partial.unlink()
         return False
-
-    def _read(self, stream, size):
-        if self._stop.is_set():
-            raise _Cancelled
-        return stream.read(size)
 
     def _progress(self, current, current_bytes):
         done = current_bytes + sum(f.bytes for f in self.manifest.files if f is not current and self._done(f))
@@ -400,7 +316,7 @@ class BaseModel:
     def _fetched(self, f):
         with self._lock:
             verified = self._verified.get(f.name, ())[:2] == (f.bytes, f.sha256)
-        return verified and _size(self.root / f.name) == f.bytes
+        return verified and transfer.size(self.root / f.name) == f.bytes
 
     def _done(self, f):
         if not self._fetched(f):
