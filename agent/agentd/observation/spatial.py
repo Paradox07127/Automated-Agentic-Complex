@@ -84,6 +84,12 @@ def _chained(choice, after=None):
     return choice["kind"] == "chain" and choice["step"] in CHAINED_STEPS and after in (None, choice["after"])
 
 
+def _waits(spec):
+    """A proposal that can start after the exit of what it replaces: a perform but a chain perform, which starts now."""
+    return spec["type"] == "perform" and "chain" not in (spec.get("clip") or {}) \
+        and spec.get("start", "now") in ("now", "after_exit")
+
+
 def _autonomous(spec):
     """Her own schedule: a routine activity, a blocked one's retarget or a focus walk."""
     return spec["trigger"]["source"] in ("tick", "receipt") or spec["trigger"]["event"] == "focus_change"
@@ -792,15 +798,33 @@ class Spatial:
 
     def _contended(self, spec, lapsed=()):
         """Under the lock: whether a running behavior keeps spec off its channels (admit's busy). A higher priority owns
-        one of its channels; a lapsed record owns none; a chosen perform takes no channel another owner holds; an
+        one of its channels; a lapsed record owns none; a chosen perform takes no channel another owner holds; a
+        committed one (_committed) keeps off all of priority 1 or less but a perform that can start after its exit; an
         expired sit owns its channels and its within until the renderer has stood her up."""
         channels = set(spec["channels"])
         if (self.active.get(spec.get("within")) or {}).get("exiting"):
             return True
         return any(c1.contends(r["behavior"], spec) and channels & set(r["behavior"]["channels"])
                    and (r.get("exiting") or r not in lapsed and (r["behavior"]["priority"] > spec["priority"]
-                                                                 or spec.get("chosen") and not r["spec"].get("chosen")))
+                                                                 or spec.get("chosen") and not r["spec"].get("chosen")
+                                                                 or spec["priority"] <= 1 and not _waits(spec)
+                                                                 and self._committed(r)))
                    for r in self.active.values())
+
+    def _committed(self, record):
+        """Under the lock: whether record now plays what no proposal of priority 1 or less cuts: a chosen one-shot clip,
+        or a chain perform before its first loop (the guide above, a drag, the user's play, her local reaction, the card
+        table and the give-way end it as before)."""
+        spec = record["spec"]
+        if not spec.get("chosen") or spec.get("loop") or self.chooser is None:
+            return False
+        steps = self._steps(record)
+        if steps is None:
+            return True
+        # the step the renderer reported, else the chooser's
+        on = record["step"][0] if "step" in record else self.chooser.playhead()[0]
+        on = steps.index(on) if on in steps else 0
+        return not any(self.chooser.pack.loop(c) for c in steps[:on + 1])
 
     def offer(self, spec):
         """A proposal from outside the poll (the Performer's perform), admitted and sent as Spatial's own; spec's
@@ -1484,10 +1508,11 @@ class Spatial:
             self._motion_at = now
         self._motion_at = max(self._motion_at, now - CATCH_UP)
         gate = self._gate()
+        if gate == "stage":  # admit would let none of its frames' choices out: its clocks wait, as while hidden
+            self._motion_at = now
         s = self._seen
         attending = bool(s and (_speech(s) or s["speaking"] or _needs_user(s)))
-        if (self._user_play or self._table is not None or self._taken_from_chooser() or self._seated
-                or self._return is not None or any(r["behavior"]["type"] in HELD for r in self.active.values())):
+        if self._seated or self._return is not None or any(r["behavior"]["type"] in HELD for r in self.active.values()):
             attending = None
         for _ in range(int((now - self._motion_at) / FRAME + 1e-6)):
             self._motion_at += FRAME
@@ -1504,11 +1529,13 @@ class Spatial:
         return self._intents[0][1]["kind"] != "quiet" or not self.returning()
 
     def _gate(self):
-        """The chooser's tick gate (GATED): stage offstage, where admit lets only her rest loop run, and while the card
-        table holds her body, where it lets none; speech while her reply is generated or her voice plays before the
-        chooser hears of it, where admit holds her own picks back."""
+        """The chooser's tick gate (GATED): stage while admit would refuse whatever it chooses, so it runs no frame:
+        offstage, where admit lets only her rest loop run, the card table, the user's play, her local reaction or turn,
+        and the give-way while she stands (within her sit it lets her seated clips run); speech while her reply is
+        generated or her voice plays before the chooser hears of it, where admit holds her own picks back."""
         s = self._seen
-        if self.stage() == "offstage" or self._table is not None:
+        if self.stage() == "offstage" or self._table is not None or self._user_play or self._taken_from_chooser() \
+                or s is not None and not self._seated and self._gives_way(s):
             return "stage"
         if s is not None and (s["speaking"] or s["voicing"]) and not self.chooser.speaking:
             return "speech"
@@ -1546,7 +1573,7 @@ class Spatial:
         what the base layer plays. A chain the chooser starts on the base layer goes out as one chain perform when the
         renderer plays them (_chains): its steps go out with it, and a choice past its end waits for the renderer's.
         cause: (trace_id, causation_id) of its motion.chosen. The chooser commits the choice's plan once it is sent or
-        played, and undoes it when admit refuses it (but for her local reaction and the give-way)."""
+        played, and undoes it when admit refuses it (but for her local reaction)."""
         clip, why = choice["clip"], choice["why"]
         chosen = {"clip": clip, "why": why, "t_s": choice["t_s"], "cause": cause, "plan": choice["plan"]}
         if self._table is not None:  # the card table holds her body: the pick is undone, as a GATED one is
@@ -1558,6 +1585,7 @@ class Spatial:
             return
         if choice["kind"] == "seat":  # chosen before the chooser heard she stood: only a sit plays these
             self._trace_chosen(chosen, None, None)
+            self.chooser.refused(choice["plan"], "stand")
             return
         ret = self._return
         if ret is not None and ret["clip"] is not None and clip not in self.chooser.pack.chain(ret["clip"]):
@@ -1643,12 +1671,12 @@ class Spatial:
             self.last_return["why"] = refused
             self._return_over()
         if not admitted:
-            # her local reaction plays on top, the give-way plays the rest loop: the chooser goes on as if it played
+            # her local reaction plays on top: its base choice goes out from its chain's start once it is over
             if refused == "local" and not overlay:
                 self._refused_local.append((choice, source, kind, blend, cause))
             elif refused in LASTING:
                 self.chooser.interrupt(*self._played())
-            elif refused not in ("local", "give_way"):
+            elif refused != "local":
                 self.chooser.refused(choice["plan"], refused, *self._played())
         elif overlay:
             self._overlay, self._staged = clip, None
@@ -2049,10 +2077,9 @@ class Spatial:
         return self._return is not None or self._return_wait is not None
 
     def performing(self):
-        """A one-shot perform of the chooser (her entrance, a greeting) plays on her base layer; a chain perform that
-        holds a loop counts as the loop it holds."""
-        return any(r["spec"].get("chosen") and r["spec"]["layer"] == "base" and not r["spec"].get("loop")
-                   and "hold" not in r["spec"]["clip"] for r in self.active.values())
+        """A committed perform of the chooser (_committed: her entrance, a greeting, a chain before its loop) plays on
+        her base layer, which no proposal of priority 1 or less cuts."""
+        return any(self._committed(r) and r["spec"]["layer"] == "base" for r in self.active.values())
 
     def _came_free(self):
         """A sign that her body came free: what was refused busy may be proposed again, but while the body_state's
@@ -2157,6 +2184,8 @@ class Spatial:
         kept = [r for r in gone if (renewal or renews is not None) and named is not None
                 and r["spec"].get("within") == named["behavior"]["behavior_id"]]
         gone = [r for r in gone if r not in kept]
+        if spec["priority"] <= 1 and _waits(spec) and any(self._committed(r) for r in gone):
+            spec["start"] = "after_exit"  # the renderer plays the committed clip out first
         # her state counts what Spatial does, not each clip the chooser plays
         state_id = None if spec.get("chosen") else named["state_id"] if renewal else behavior_id
         if renewal:

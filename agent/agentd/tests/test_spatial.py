@@ -2091,7 +2091,7 @@ class ChooserTest(SpatialCase):
         first, *rest = self.performs()
         self.assertEqual((first["clip"], first.get("start")), ({"id": "base_loop"}, "sync"))
         self.assertIn({"id": "base_loop"}, [m["clip"] for m in rest])
-        self.assertEqual([m for m in rest if "start" in m], [])
+        self.assertEqual([m for m in rest if m.get("start", "after_exit") != "after_exit"], [])
         self.spatial.use_motion(MotionChooser(PACK))
         self.sent.clear()
         self.run_clock(spatial.MOTION_WAKE)
@@ -3073,6 +3073,35 @@ class LocalMotionsTest(SpatialCase):
             sit["behavior_id"], True, {"source": "session", "event": "session.thinking@sit seat posturePick"}))
         self.assertIn((think["behavior_id"], "expired", None), self.cancels())  # back to the sit's own loop
         self.assertIn(sit["behavior_id"], self.spatial.active)
+        self.assertValid()
+
+    def test_offstage_while_a_seated_clip_plays_proposes_its_way_back_a_few_times_at_most(self):
+        self.pack = local_pack(Path(self.root) / "move")
+        for name, change in (
+                ("actor/manifest.json", lambda d: d["clips"].append({"name": "hand_sit", "length": 1.0, "loop": False})),
+                ("animation/palette-contract.json", lambda d: d["clips"].append({"name": "hand_sit", "loop": False})),
+                ("animation/intent-motion-map.json", lambda d: d["clips"].update(hand_sit={"next": "sit_loop"})),
+                ("interaction/motion-metadata.json", lambda d: d["clips"].update(hand_sit={
+                    "stance_start": "sit", "stance_end": "sit", "transition_from": "sit_think"}))):
+            path = self.pack / name
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            change(doc)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        self.start(enter=False)
+        self.sit()
+        self.run_clock(2)
+        self.spatial.motion_intent({"intent": "think", "state": "thinking", "activity": None, "mood": None,
+                                    "display_session": "claude:A"}, False)
+        for _ in range(200):
+            if any(m["behavior_id"] in self.spatial.active for m in self.within()):
+                break
+            self.run_clock(spatial.MOTION_WAKE)
+        self.assertTrue(any(m["behavior_id"] in self.spatial.active for m in self.within()))
+        written = traced(self.spatial)
+        self.stage = "offstage"
+        self.run_expiring(60)
+        chosen = [e["attrs"]["clip"] for e in written if e["kind"] == "motion.chosen"]
+        self.assertLessEqual(max([chosen.count(c) for c in set(chosen)] or [0]), 3, chosen[:20])
         self.assertValid()
 
     def test_a_sit_sent_while_she_sits_on_the_same_seat_replaces_her_sit_and_not_what_plays_within_it(self):
@@ -4168,17 +4197,53 @@ class HandoverTest(SpatialCase):
         self.assertIn(chooser.playhead()[0], ("think1_start", "think1_loop"))
         self.assertValid()
 
-    def test_a_fullscreen_refusal_leaves_the_chooser_on_the_clip_it_chose(self):
+    def test_a_fullscreen_refusal_leaves_the_chooser_on_what_her_base_layer_plays(self):
         self.run_clock(1)
         self.step(0, fullscreen=True)
         chooser, count = self.spatial.chooser, len(self.performs())
         self.spatial.motion({"kind": "event", "key": "user.greet"})
         self.flush()
         self.assertEqual(self.spatial.diag()["refused"], {"give_way": 1})
-        self.assertEqual(chooser.playhead()[0], "wave")
+        self.assertEqual(chooser.playhead()[0], "base_loop")
         self.run_clock(5)
         self.assertEqual(self.spatial.diag()["refused"], {"give_way": 1})
         self.assertEqual({m["clip"]["id"] for m in self.performs()[count:]} - {"base_loop"}, set())
+        self.assertValid()
+
+    def greeting(self):
+        """Her greeting, a chosen one-shot on her base layer, as it starts to play; its perform."""
+        self.run_clock(1)
+        self.spatial.motion({"kind": "event", "key": "user.greet"})
+        self.flush()
+        wave = self.performs()[-1]
+        self.assertEqual(wave["clip"], {"id": "wave"})
+        self.assertTrue(self.spatial.performing())
+        return wave
+
+    def test_no_proposal_of_priority_1_cuts_her_chosen_one_shot(self):
+        wave = self.greeting()
+        walk = spatial._spec("short_walk", STEP, "user", "focus_change", 1, ("full_body",), ("user_drag",), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (False, "busy"))  # it waits for the greeting to play out
+        self.assertIn(wave["behavior_id"], self.spatial.active)
+        self.assertEqual(self.spatial.offer(perform(self.generation)), (True, None))
+        self.flush()
+        action = self.sent[-1]  # the renderer plays the greeting out first
+        self.assertEqual((action["replaces"], action["start"]), (wave["behavior_id"], "after_exit"))
+        self.assertNotIn(wave["behavior_id"], [c[0] for c in self.cancels()])
+        self.assertValid()
+
+    def test_the_guide_above_priority_1_and_the_give_way_end_her_chosen_one_shot_at_once(self):
+        wave = self.greeting()
+        walk = spatial._spec("short_walk", STEP, "user", "guide", 2, ("full_body",), ("user_drag",), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (True, None))
+        self.flush()
+        self.assertEqual((self.sent[-1]["type"], self.sent[-1]["replaces"]), ("short_walk", wave["behavior_id"]))
+        self.assertNotIn(wave["behavior_id"], self.spatial.active)
+        self.setUp()
+        wave = self.greeting()
+        self.step(0, fullscreen=True)
+        self.assertIn((wave["behavior_id"], "fullscreen", None), self.cancels())
+        self.assertNotIn(wave["behavior_id"], self.spatial.active)
         self.assertValid()
 
     def test_a_rejected_one_shot_over_a_chain_puts_the_chooser_on_the_step_the_renderer_plays(self):
@@ -4214,8 +4279,8 @@ class HandoverTest(SpatialCase):
             self.run_clock(1)
         during = [m for m in self.performs()[count:] if m["layer"] == "base"]
         self.assertEqual({m["clip"]["id"] for m in during} - {"base_loop"}, set())
-        self.assertEqual(set(self.spatial.diag()["refused"]), {"give_way"})
-        self.assertEqual(self.spatial.chooser.requested.start, "think1_start")  # her session still thinks
+        self.assertEqual(self.spatial.diag()["refused"], {})  # the chooser chose nothing to refuse meanwhile
+        self.assertEqual(self.spatial.chooser.pending[:2], ("held", "think1_start"))  # her session still thinks
         self.step(0, fullscreen=False)
         self.run_clock(2)
         again = self.performs()[-1]  # from its start, not into its loop
@@ -4263,7 +4328,8 @@ class HandoverTest(SpatialCase):
             self.run_clock(10)
             self.local("started", True)  # the next step of her chain
         self.assertEqual(self.performs(), [])
-        self.assertIn("idle.t1", [c["why"] for c in chooser.choices])  # chosen meanwhile, not sent
+        self.assertNotIn("idle.t1", [c["why"] for c in chooser.choices])  # nothing chosen meanwhile
+        self.assertLess(chooser.t_s, 2)  # its clocks wait with her reaction
         self.assertEqual(reported, [])  # and the playhead not put back each time
         for _ in range(100):
             if chooser.pack.loop(chooser.playhead()[0]):
@@ -4308,7 +4374,7 @@ class HandoverTest(SpatialCase):
         self.run_clock(spatial.MOTION_WAKE)  # think1_start is chosen and refused: her reaction holds her
         self.run_clock(1.5)
         chooser = self.spatial.chooser
-        self.assertEqual(chooser.playhead()[0], "think1_loop")  # the chooser played it on meanwhile
+        self.assertEqual(chooser.playhead()[0], "think1_start")  # the chooser waits on it meanwhile
         self.assertEqual(self.performs(), [])
         self.local("ended", False)
         self.flush()
@@ -4560,8 +4626,9 @@ class HandoverTest(SpatialCase):
             self.spatial.motion_step()
             self.flush()
         self.assertEqual(self.spatial.diag()["refused"], refused)
-        self.assertEqual(self.performs()[count:], [])
-        self.assertEqual(chooser.requested.start, "think1_start")
+        self.assertEqual({m["clip"]["id"] for m in self.performs()[count:]}, {"base_loop"})  # her rest loop only
+        self.assertEqual(chooser.pending[:2], ("held", "think1_start"))
+        count = len(self.performs())
         self.step(0, fullscreen=False)
         self.run_clock(0.5)
         start = self.performs()[count]  # its loop goes on from its start, not cut in
@@ -4752,8 +4819,9 @@ class WhyTest(SpatialCase):
         self.spatial.motion({"kind": "clause", "intent": "explain"})
         self.spatial.motion({"kind": "voice", "on": False})
         self.run_clock(5)
-        self.spatial.offer(spatial._spec("sit", None, "tick", "routine:test", 0, director.POSTURE, ("user_drag",), 0.3,
-                                         600.0))
+        while not self.spatial.offer(spatial._spec("sit", None, "tick", "routine:test", 0, director.POSTURE,
+                                                   ("user_drag",), 0.3, 600.0))[0]:
+            self.run_clock(spatial.MOTION_WAKE)  # a one-shot of hers plays out first
         self.flush()
         self.run_clock(90)
         self.receipt(next(m for m in self.sent if m["type"] == "sit")["behavior_id"], "completed")

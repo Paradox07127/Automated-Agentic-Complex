@@ -274,7 +274,8 @@ class BodyPort(Protocol):
         """Whether her return greeting plays or waits to."""
 
     def performing(self):
-        """Whether a one-shot perform of the chooser, such as her entrance, plays on her base layer."""
+        """Whether a one-shot perform of the chooser, such as her entrance, or a chain perform before its loop plays on
+        her base layer: no walk, sit or other proposal of priority 1 or less replaces it."""
 
     def posture(self):
         """Her body's posture: sit while a seated behavior runs, else the chooser's."""
@@ -558,7 +559,7 @@ class Director:
         its place, of its type when it can be. give_way: Spatial gives way now."""
         self._latch(record["spec"], reason)
         if self.level in ("routine", "idle") and self._level(s, give_way) == "routine" \
-                and record.get("ended") is None:
+                and record.get("ended") is None and not self.port.performing():
             spec = self._pick(s, now, "receipt", f"blocked:{reason}", record["behavior"]["type"])
             if spec is not None:
                 self._offer(spec, s, now)
@@ -615,9 +616,10 @@ class Director:
             if level == "quiet":
                 self._edge_walk(s, now)
             edge = self._edge
-            # on the quiet stage she rests once the walk to the edge is over
-            if rest is not None and (level != "quiet" or edge is None
-                                     or not edge["pending"] and edge["walk"] not in self.port.active):
+            # on the quiet stage she rests once the walk to the edge is over, and once a one-shot of hers played out
+            if rest is not None and not self.port.performing() \
+                    and (level != "quiet" or edge is None
+                         or not edge["pending"] and edge["walk"] not in self.port.active):
                 self._offer(rest, s, now, "rest")
             if not seated:  # her routine starts nothing, but what it plays ends at its time
                 self._follow_routine(s, now, True, facts, seated)
@@ -895,6 +897,8 @@ class Director:
             edge.update(pending=False, parked=True)
             self.parked(True)
             self._untaken(edge, spec, parked)
+            return
+        if self.port.performing():  # it waits for a one-shot of hers to play out
             return
         held = self._held(spec, s, now)
         if held is not None:  # admit traces its own refusals, but not what holds the walk back before it
@@ -1179,7 +1183,7 @@ class Director:
         run = self._activity_run
         answers = USER_REACTIONS.get(run["activity"], ())
         if self.port.capabilities is None or not answers or now - run["since"] < USER_SETTLE \
-                or run["tries"] >= len(answers) \
+                or run["tries"] >= len(answers) or self.port.performing() \
                 or event is not None and (event["type"], event["trigger"]["source"]) != ("accompany", "session"):
             return
         if run["sent"] is not None and (self.port.records.get(run["sent"]) or {}).get("outcome") != "rejected":
@@ -1453,7 +1457,7 @@ class Director:
             self._settled = window_id
         target = {"kind": "window", "window_id": window_id, "side": None}
         if not run["moved"] or s["fullscreen"] or self._meeting or s.get("activity") in STILL \
-                or not self._free(s, now, "short_walk", target):
+                or not self._free(s, now, "short_walk", target) or self.port.performing():
             return
         run["moved"] = False
         if self.rng.random() < self.interaction.focus_walk_probability:

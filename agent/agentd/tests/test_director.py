@@ -1371,6 +1371,25 @@ class FocusWalkPlanTest(DirectedCase):
         self.assertEqual(self.sent, [walk], "her routine plays the walk as its own")
 
 
+    def test_a_focus_walk_waits_for_a_one_shot_of_hers_to_play_out_without_a_refusal(self):
+        self.use(Prefer("idle", fraction=0.0))  # every focus-walk draw wins
+        for _ in range(15):
+            self.step(1, window_id=101)
+        for _ in range(10):
+            self.step(1, window_id=202)
+        self.routine.wanted = "quiet_sit"
+        self.spatial.director._waiting = None
+        self.spatial.performing = lambda: True  # her greeting plays
+        for _ in range(3):
+            self.step(1)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.spatial.diag()["refused"], {})
+        del self.spatial.performing
+        self.step(1)
+        [walk] = self.sent
+        self.assertEqual((walk["type"], walk["trigger"]["event"]), ("short_walk", "focus_change"))
+
+
 class UnplacedTargetTest(DirectedCase):
     """A target on no window that the renderer blocked waits for where she can go to change."""
 
