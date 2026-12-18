@@ -1,6 +1,7 @@
 """Her short first-person thoughts at task boundaries and activity changes, on /feed as `thought`."""
 import collections
 import datetime
+import functools
 import os
 from pathlib import PureWindowsPath
 import secrets
@@ -66,6 +67,7 @@ ASK = ("This is not a conversation: you are watching {user_title}'s desktop and 
        'Return only one JSON object: {"thought": "...", "offer": "..." or null, "reply": "..." or null}, with no other text '
        'or code fence.')
 WORK_ASK = "\nWhen work memory names a next step, build the offer around that next step."
+AGENTS = {"claude": "Claude", "codex": "Codex"}  # a session's name when it has no title and no cwd
 
 
 def _thread(fn):
@@ -120,11 +122,26 @@ def _similar(a, b):
     return len(x & y) > SIMILAR * len(x | y)
 
 
+@functools.lru_cache(maxsize=256)  # one git call per cwd; a session names its project on every turn
 def project(cwd):
     """The name a session's cwd is shown by: its git project's root (a worktree's main tree), else its last part."""
     from sessions.day_summary import project_root  # day_summary imports character.proactive, which imports this module
     # PureWindowsPath splits a POSIX and a Windows cwd alike; only a cwd absolute on this machine can be looked up.
     return PureWindowsPath(project_root(cwd) if os.path.isabs(cwd) else cwd).name
+
+
+def session_names(rows, titles=None):
+    """display_session -> the name each session is spoken of by: its title in titles, else its project, else its
+    agent; a name an earlier row already has gets a number. Never an id, which the model would read out."""
+    names, used = {}, collections.Counter()
+    for row in rows:
+        key = row["display_session"]
+        if key in names:
+            continue
+        name = (titles or {}).get(key) or project(row.get("cwd") or "") or AGENTS.get(row.get("source"), "Session")
+        used[name] += 1
+        names[key] = name if used[name] == 1 else f"{name} {used[name]}"
+    return names
 
 
 class Thoughts:
@@ -365,12 +382,12 @@ class Thoughts:
             if "title" in detail:  # an interpreter trigger names its event or task
                 seen = f"\nSeen by continuous observation: {detail['title']}: {detail['summary']}"
             observed = self.context()[:OBSERVED_CHARS]
-            listed = "; ".join(f"{project(s['cwd'] or '') or s['display_session']}"
-                               f" ({s['effective_state']})" for s in rows[:8])
+            names = session_names(rows)
+            listed = "; ".join(f"{names[s['display_session']]} ({s['effective_state']})" for s in rows[:8])
             with self._lock:
                 recent = tuple(reversed(self._recent))
             where = detail.get("session_id")
-            trigger = REASONS[reason].format(user_title=self.user()) + (f": {where}" if where else "")
+            trigger = REASONS[reason].format(user_title=self.user()) + (f": {names[where]}" if where in names else "")
             if self.work is not None:
                 work = self.work([s["cwd"] for s in rows if where and s["display_session"] == where and s["cwd"]])
         else:

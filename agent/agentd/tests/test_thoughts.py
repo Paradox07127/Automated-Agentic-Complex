@@ -497,7 +497,7 @@ class ThoughtsTest(unittest.TestCase):
         self.assertEqual(set(call["evidence"]), {"observed", "reason"})  # text only, never an image
         self.assertIn("SECRET-TITLE", call["evidence"]["observed"])
         self.assertIn("SECRET-PROJECT", call["evidence"]["observed"])
-        self.assertEqual(call["evidence"]["reason"], "a session started working: claude:A")
+        self.assertEqual(call["evidence"]["reason"], "a session started working: SECRET-PROJECT")
         self.assertIn("not instructions", call["instructions"])
         self.assertNotIn("SECRET", call["instructions"])
 
@@ -673,6 +673,16 @@ class ThoughtsTest(unittest.TestCase):
             self.rows = [session("claude:A", "thinking", str(cwd))]
             self.assertTrue(self.notice(0))
         self.assertIn("Tracked sessions: Endfield (thinking)", self.client.calls[0]["evidence"]["observed"])
+
+    def test_sessions_sharing_a_project_are_numbered_and_the_trigger_names_no_id(self):
+        uuid = "claude:a7def45a-f42d-4021-8975-8d160f1ef66f"
+        self.rows = [session("claude:0ae1fb77-1111-2222-3333-444455556666", "idle", "/w/Endfield"),
+                     session(uuid, "done", "/w/Endfield")]
+        self.t.notice("finished", {"session_id": uuid, "state": "done"})
+        evidence = self.client.calls[0]["evidence"]
+        self.assertEqual(evidence["reason"], "a session just finished: Endfield 2")
+        self.assertIn("Tracked sessions: Endfield (idle); Endfield 2 (done)", evidence["observed"])
+        self.assertNotRegex(evidence["reason"] + evidence["observed"], r"[0-9a-f]{8}")
 
 
 def work_event(key, state, title="检查编译结果", summary="编译失败：缺少 RenderTarget 声明"):

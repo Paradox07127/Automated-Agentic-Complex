@@ -1,6 +1,8 @@
 import datetime
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 from types import SimpleNamespace as NS
@@ -417,6 +419,28 @@ class SignalsTest(unittest.TestCase):
         self.now += 600
         self.hook('Stop', last_assistant_message='sk-test-1234567890abcdefghij 好了。')
         self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：sk-test-1234567890abcdefghij 好了。')
+
+    def test_a_done_line_names_a_worktree_by_its_repository(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == 'win32') as tmp:
+            root = Path(tmp) / 'Endfield'
+            root.mkdir()
+            subprocess.run(['git', 'init', '-q', str(root)], check=True, capture_output=True)
+            cwd = str(root / '.claude' / 'worktrees' / 'agent-a068717fba8ded8b9')
+            self.hook('UserPromptSubmit', cwd=cwd)
+            self.now += 600
+            self.hook('Stop', cwd=cwd, last_assistant_message='修好了。')
+        self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：修好了。')
+
+    def test_a_done_line_drops_markdown_markers_and_structured_output(self):
+        for message, text in (('**降面数之后**模型轻了 `30%`。后面还有。', 'Claude Code 在 Endfield 已完成：降面数之后模型轻了 30%。'),
+                              ('{"findings":[{"severity":"high"}]}', 'Claude Code 在 Endfield 已完成'),
+                              ('[{"file": "a.py"}]', 'Claude Code 在 Endfield 已完成')):
+            with self.subTest(message=message):
+                self.setUp()
+                self.hook('UserPromptSubmit')
+                self.now += 600
+                self.hook('Stop', last_assistant_message=message)
+                self.assertEqual(self.posts[0]['text'], text)
 
     def test_failed_long_turn_has_no_done_message_and_signals_keep_their_daily_cap(self):
         for i in range(13):

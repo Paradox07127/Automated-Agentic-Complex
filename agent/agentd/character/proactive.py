@@ -11,7 +11,7 @@ import time
 from brain.language import localized
 from brain.persona import PROMPT_USER, cue
 from character.behavior import CATEGORY_NAMES, category
-from character.thoughts import _thread, project
+from character.thoughts import _thread, session_names
 from observation.activity import INTERPRETED_FRESH
 from observation.blacklist import HIDDEN
 from sessions.registry import own_app_wait
@@ -256,7 +256,6 @@ class Proactive:
         gate event comes within BACK_HELD seconds of the return, before a reset or another return."""
         since = now - away_s
         snapshot = self.sessions()
-        names = {s["display_session"]: project(s["cwd"] or "") or s["display_session"] for s in snapshot["sessions"]}
         news = {o["display_session"]: ENDED[o["kind"]] for o in snapshot["outcomes"]
                 if o["kind"] in ENDED and o["ts"] >= since}
         news.update({s["display_session"]: own_app_wait(s) or WAITING[s["effective_state"]] for s in snapshot["sessions"]
@@ -293,7 +292,9 @@ class Proactive:
                        + "; do not guess what they were doing before leaving, ask where they went or say how long they "
                        "were away.")
         else:
-            report = "; ".join(f"{json.dumps(names.get(session, session)[:SESSION_NAME_MAX], ensure_ascii=False)} {state}"
+            # An ended session is no longer in the snapshot; its outcome still names its agent.
+            names = session_names(snapshot["sessions"] + [o for o in snapshot["outcomes"] if o["display_session"] in news])
+            report = "; ".join(f"{json.dumps(names[session][:SESSION_NAME_MAX], ensure_ascii=False)} {state}"
                                for session, state in news.items())
             text = (cue("back", f"{head} While away: {report}. {was}.",
                         "Welcome them back: first the names and states of these sessions, "

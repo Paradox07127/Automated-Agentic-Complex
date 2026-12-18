@@ -6,6 +6,7 @@ import time
 
 from observation import activity
 from character.behavior import category
+from character.thoughts import session_names
 from infra.localtime import local_time, midnight
 from daemon.constants import VIEW_FRESH, RAW_KINDS
 from observation import user_state
@@ -104,10 +105,12 @@ class ContextMixin:
         now = now or datetime.datetime.now().astimezone()
         snapshot = self.registry.snapshot()
         shared = self.external_session_activity_allowed()
-        sessions = "; ".join(f"{s['display_session']} ({os.path.basename(s['cwd'] or '') or '?'}) "
-                            f"{s['effective_state']}" for s in snapshot["sessions"][:8]) or "none" \
+        names = session_names(snapshot["sessions"], self.registry.titles()
+                              if self.consent.snapshot()[0]["typed_text"] else None) if shared else {}
+        sessions = "; ".join(f"{names[s['display_session']]} {s['effective_state']}"
+                             for s in snapshot["sessions"][:8]) or "none" \
             if shared else str(len(snapshot["sessions"]))
-        focus = f"{snapshot['focus']['display_session'] or 'none'} " if shared else ""
+        focus = f"{names.get(snapshot['focus']['display_session'], 'none')} " if shared else ""
         interrupted = self._interrupted()
         if directives is not None and interrupted:
             directives.append(interrupted)

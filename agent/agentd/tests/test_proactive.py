@@ -850,6 +850,18 @@ class ProactiveTest(unittest.TestCase):
         [(text, _, _)] = self.claims
         self.assertIn('"Endfield" finished', text)
 
+    def test_back_names_an_ended_session_without_its_id(self):
+        registry, left = self.returning(None)
+        for sid in ("a7def45a-f42d-4021-8975-8d160f1ef66f", "0ae1fb77-1111-2222-3333-444455556666"):
+            registry.ingest(claude("UserPromptSubmit", left + 10, session=sid))
+            registry.ingest(claude("Stop", left + 100, session=sid))
+            registry.ingest(claude("SessionEnd", left + 110, session=sid))
+        self.p.back(1200.0)
+        [(text, _, _)] = self.claims
+        self.assertIn('While away: "Claude" finished; "Claude 2" finished.', text)
+        self.assertNotIn("claude:", text)
+        self.assertNotRegex(text, r"[0-9a-f]{8}")
+
     def breaking(self, **kwargs):
         """A proactive without a judge whose claims are kept in self.claims as (line_id, text, reason)."""
         self.claims = []

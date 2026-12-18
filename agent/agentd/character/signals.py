@@ -1,7 +1,6 @@
 """Session and work signals rendered as quiet thoughts with their own delivery budget."""
 import collections
 import datetime
-from pathlib import PurePath
 import re
 import secrets
 import threading
@@ -11,7 +10,7 @@ from brain.egress import EgressPolicy
 from brain.language import mismatch
 from character.reminder_offer import offer as reminder_offer
 from character.repeat_finder import find as find_repeat
-from character.thoughts import _thread, _typing
+from character.thoughts import _thread, _typing, session_names
 from character_agent.services.semantic import room
 from personal.rituals import REPORT_TIME
 from sessions.check_result import parse
@@ -93,6 +92,12 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
 # The repeat line by reply language code; "harness" (None) takes the Chinese one.
 REPEAT = {'zh-Hans': '这周你有 {days} 天都在{what}', 'en': 'This week, on {days} days, you were {what}',
           'ja': '今週は {days} 日、「{what}」をしていたね'}
+MARKDOWN = re.compile(r'^#+\s*|\*+|`+|__')  # heading, emphasis and code markers of an assistant message
+STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')  # a JSON object or array; a masked secret's "[…:…]" is text
+
+
+def _name(row):
+    return session_names([row])[row['display_session']]
 
 
 class Signals:
@@ -190,7 +195,6 @@ class Signals:
             elif state != 'stale':
                 turn['work'] = None
             agent = APPS.get(row['source'], row['source'])
-            project = PurePath(row.get('cwd') or '').name or row['session_id']
             handled = False
             check = turn['check']
             language = self._language()
@@ -207,19 +211,23 @@ class Signals:
                     text = lines['check_n'].format(agent=agent, label=label, n=n)
                 handled = self._emit('check_failed', row, text, lines['check_offer'],
                                      lines['check_reply_n' if n is not None else 'check_reply_exit'].format(
-                                         project=project, label=label, n=n),
+                                         project=_name(row), label=label, n=n),
                                      subject=(row['display_session'], label, tuple(sorted(check['names']))))
             if not handled and state == 'error' and was != 'error':
                 target = row.get('last_tool_target') or event.tool_target or event.tool_name or lines['tool']
                 detail = localized(ERRORS, language).get(turn['error'], lines['error_default']) \
                     if event.kind == 'stop_failure' else lines['error_tools'].format(target=target)
+                project = _name(row)
                 handled = self._emit('session_error', row, lines['error'].format(agent=agent, project=project, detail=detail),
                                      lines['error_offer'], lines['error_reply'].format(project=project))
             if event.kind == 'stop' and not handled and not turn['sent'].intersection(('check_failed', 'session_error')) \
                     and event.ts - turn['start'] >= 600 and turn['message']:
-                sentence = re.split(r'(?<=[。！？.!?])\s*|\n', turn['message'].strip(), maxsplit=1)[0]
-                handled = self._emit('turn_done', row,
-                                     lines['done'].format(agent=agent, project=project, sentence=_clip(sentence, 40)))
+                message = turn['message'].strip()
+                # Structured output reads as code: the line says only that the turn finished.
+                sentence = '' if STRUCTURED.match(message) else \
+                    re.split(r'(?<=[。！？.!?])\s*|\n', MARKDOWN.sub('', message).strip(), maxsplit=1)[0]
+                done = lines['done'].format(agent=agent, project=_name(row), sentence=_clip(sentence, 40))
+                handled = self._emit('turn_done', row, done if sentence else done.rstrip(':： '))
             if event.kind in ('stop', 'stop_failure', 'interrupt', 'session_end'):
                 turn['ended'] = True
             return handled
@@ -251,7 +259,6 @@ class Signals:
                 if turn is None or turn['ended']:
                     continue
                 agent = APPS.get(row['source'], row['source'])
-                project = PurePath(row.get('cwd') or '').name or row['session_id']
                 target = row.get('tool_target') or row.get('last_tool_target') or lines['task']
                 if row['effective_state'] == 'awaiting_approval' and now - row['since'] >= 90 \
                         and (own_app_wait(row) or not pending.intersection(row['pending_approvals'])):
@@ -260,7 +267,7 @@ class Signals:
                         and now - row['observed_at'] >= 900:
                     minutes = int((now - row['observed_at']) / 60)
                     self._emit('run_quiet', row, lines['quiet'].format(agent=agent, target=target, minutes=minutes),
-                               lines['quiet_offer'], lines['quiet_reply'].format(project=project), now=now)
+                               lines['quiet_offer'], lines['quiet_reply'].format(project=_name(row)), now=now)
             if self.worklog is not None:
                 if self._task_at is None or now - self._task_at >= TASK_EVERY:
                     self._task_at = now

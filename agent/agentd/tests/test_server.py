@@ -1712,6 +1712,17 @@ class SayTest(FeedServerCase):
         self.assertIn("secretproj", context)
         self.assertIn("id_rsa", context)
 
+    def test_context_names_sessions_of_one_project_apart_without_their_ids(self):
+        from test_registry import claude  # noqa: E402
+        self.server.share_agent_sessions = True
+        for sid in ("a7def45a-f42d-4021-8975-8d160f1ef66f", "0ae1fb77-1111-2222-3333-444455556666",
+                    "b6fbb847-1111-2222-3333-444455556666"):
+            self.server.registry.ingest(claude("SessionStart", time.time(), session=sid, cwd="/x/Endfield"))
+        context = self.server.context("hi")
+        [line] = [line for line in context.splitlines() if line.startswith("Sessions: ")]
+        self.assertEqual(line, "Sessions: Endfield idle; Endfield 2 idle; Endfield 3 idle")
+        self.assertNotRegex(context, r"[0-9a-f]{8}")
+
     def test_context_names_the_pending_card_and_says_when_there_is_none(self):
         """What the card asks for is in the context; without a card nothing is there to make up."""
         self.server.share_agent_sessions = True
