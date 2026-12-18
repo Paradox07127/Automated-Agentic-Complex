@@ -497,8 +497,9 @@ const services = config && new Map(SERVICE_IDS.map((id) => [id, new ServiceSuper
   id, config, watcherScript: WATCHER, pythonFlags: PYTHON_FLAGS,
   onStatus: () => runtimeChanged(),
 })]));
-/** 重启后台, 重启子进程 and a saved record start the services (all, or `only`) again with config.json read again. */
-function restartServices(what: string, only?: ServiceId): void {
+/** 重启后台, 重启子进程 and a saved record start the services (all, or `only`) again with config.json read again; a
+ *  settings save (`changed`) only those config.json changed. */
+function restartServices(what: string, only?: ServiceId | 'changed'): void {
   if (!services) return;
   let fresh: Config;
   try {
@@ -507,7 +508,10 @@ function restartServices(what: string, only?: ServiceId): void {
     appendLog(supportDir, 'companion', `restart ${what}: config.json unreadable: ${e instanceof Error ? e.message : String(e)}`);
     return;
   }
-  for (const [id, service] of services) if (only === undefined || id === only) void service.restart(fresh);
+  for (const [id, service] of services) {
+    if (only === 'changed') void service.restartIfChanged(fresh);
+    else if (only === undefined || id === only) void service.restart(fresh);
+  }
 }
 /** This app run asked agentd for the first launch's 语音. */
 let voiceAsked = false;
@@ -546,7 +550,7 @@ const supervisor = config && new AgentdSupervisor({
           if (on === null) return;
           log(`first launch voice ${on ? 'on' : 'off: her voice would be slow on this machine'}`);
           settingsChanges.changed(['plugins.voice']);
-          if (on !== supervisor!.plugins.voice) agentdRestart!.restart();
+          if (on !== supervisor!.plugins.voice) agentdRestart!.restart(false);
         }, (e) => log(`first launch voice not set: ${e instanceof Error ? e.message : String(e)}`));
       }
     }
@@ -565,7 +569,7 @@ const supervisor = config && new AgentdSupervisor({
   },
   onHealth: (stage, degraded) => runtime.send({ kind: 'agentdHealth', stage, degraded }),
 });
-const agentdRestart = supervisor && coalescedRestart(() => { void supervisor.restart(); restartServices('backend'); });
+const agentdRestart = supervisor && coalescedRestart((full) => { void supervisor.restart(); restartServices('backend', full ? undefined : 'changed'); });
 /** shellPlan of the plug-ins agentd runs with: a 重启后台 after a plug-in changed applies it to what starts with agentd. */
 const plan = (): ReadonlySet<Subsystem> => shellPlan(supervisor?.plugins ?? DEFAULT_PLUGINS);
 /** The platform addon: on macOS the preview's Mach rendezvous with the renderer and the desktop panels' `setPreventsActivation`,

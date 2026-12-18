@@ -209,6 +209,16 @@ export class ServiceSupervisor {
     });
   }
 
+  /** A settings save's restart: `restart` only when `config` changes the record, its plug-in's switch or whether
+   *  voice_provider uses it; otherwise the service keeps running untouched. */
+  restartIfChanged(config: Config): Promise<void> {
+    const owner = OWNER.get(this.id);
+    const changed = JSON.stringify(config.services[this.id]) !== JSON.stringify(this.record)
+      || (owner !== undefined && config.plugins[owner] !== this.current.plugins[owner])
+      || serviceInUse(this.id, config.voiceProvider) !== this.inUse;
+    return changed ? this.restart(config) : Promise.resolve();
+  }
+
   /** The shell's quit: SIGTERM, then SIGKILL after 4 s; resolves once the service is stopped. No start or restart launches
    *  it again. */
   stop(): Promise<void> {

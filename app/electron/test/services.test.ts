@@ -10,6 +10,7 @@ import { type Config, servicePort } from '../src/common/config.ts';
 import { initialRuntime, reduced, runtimeJson, runtimePhase, type ServiceView, type SlotState } from '../src/common/runtime.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
+import { coalescedRestart } from '../src/main/ops/supervisor.ts';
 import { until } from './wait.ts';
 import { lsofListeners, ownSshListeners, tasklistImage } from '../src/main/platform/index.ts';
 import { remoteArguments, SERVICE_TIMING, type ServiceOptions, ServiceSupervisor, tunnelArguments, watcherArguments } from '../src/main/services/supervisor.ts';
@@ -488,6 +489,56 @@ test('a service a plug-in owns runs only while that plug-in is on; a service no 
     await other.stop();
     await s.cleanup();
   }
+});
+
+test('a settings save restarts a service only when its record or its plug-in\'s switch changed; another plug-in\'s switch leaves it running', async () => {
+  const s = setup();
+  const port = await freePort();
+  const motion = { mode: 'ssh', url: `http://127.0.0.1:${port}`, ssh_host: 'motion-box' };
+  const saved = (record: Record_, on: Record<string, boolean>): Config => {
+    const c = s.write({ mode: 'off' }, { motion: record });
+    return { ...c, plugins: { ...c.plugins, ...on } };
+  };
+  const tunnel = supervisor({ id: 'motion', config: saved(motion, { motion_generation: true, card_game: false }), watcherScript: s.watcher, onStatus: s.onStatus });
+  const motionLaunches = () => s.launches().filter((a) => a.includes('motion-box') || a.includes('other-box')).length;
+  try {
+    tunnel.start();
+    assert.ok(await until(10, () => tunnel.state.kind === 'running' && motionLaunches() === 1), s.seen.join('\n'));
+    await tunnel.restartIfChanged(saved(motion, { motion_generation: true, card_game: true }));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual([tunnel.state.kind, motionLaunches(), s.seen], ['running', 1, ['starting', 'running']]);
+    await tunnel.restartIfChanged(saved(motion, { motion_generation: false, card_game: true }));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual([tunnel.state.kind, motionLaunches()], ['stopped', 1]);
+    await tunnel.restartIfChanged(saved(motion, { motion_generation: true, card_game: true }));
+    assert.ok(await until(10, () => tunnel.state.kind === 'running' && motionLaunches() === 2), s.seen.join('\n'));
+    await tunnel.restartIfChanged(saved({ ...motion, ssh_host: 'other-box' }, { motion_generation: true, card_game: true }));
+    assert.ok(await until(10, () => tunnel.state.kind === 'running' && motionLaunches() === 3), s.seen.join('\n'));
+    assert.equal(s.launches().at(-1)!.at(-1), 'other-box');
+    // The explicit restart starts it again unchanged.
+    await tunnel.restart(saved({ ...motion, ssh_host: 'other-box' }, { motion_generation: true, card_game: true }));
+    assert.ok(await until(10, () => tunnel.state.kind === 'running' && motionLaunches() === 4), s.seen.join('\n'));
+  } finally {
+    await tunnel.stop();
+    await s.cleanup();
+  }
+});
+
+test('coalescedRestart: a settings save\'s restartSoon runs as not full, a restart as full, and a restart drops a pending restartSoon', async () => {
+  const runs: boolean[] = [];
+  const r = coalescedRestart((full) => { runs.push(full); }, 20);
+  r.restartSoon();
+  r.restartSoon();
+  await new Promise((done) => setTimeout(done, 60));
+  assert.deepEqual(runs, [false]);
+  r.restartSoon();
+  r.restart();
+  await new Promise((done) => setTimeout(done, 60));
+  assert.deepEqual(runs, [false, true]);
+  r.restartSoon();
+  r.restart(false);
+  await new Promise((done) => setTimeout(done, 60));
+  assert.deepEqual(runs, [false, true, false]);
 });
 
 test('with its plug-in off, begin runs no remote ensure and again no remote stop; both answer plugin_off', async () => {
