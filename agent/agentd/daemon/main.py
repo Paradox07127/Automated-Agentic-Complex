@@ -55,12 +55,14 @@ from character.thoughts import Thoughts
 from personal.rituals import Rituals
 from sessions.logs import SessionLogs
 from sessions.own import SessionManager
+from sessions import approval_hooks
 from infra.platform import COMPONENT_PLATFORM, make_private_tree, watch_parent as watch_parent_process
 from infra.secrets import ModelError
 from infra.store import NewerStoreError, checkpoint, open_store
 from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
+from tools import install_hooks
 from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.reasons_generated import PLUGIN_OFF, START_FAILED
 from voice.speech import TEXT_LANGUAGES
@@ -673,6 +675,18 @@ def main(secret_store=None):
                 server.presence_feed.poke()
         server.session_logs = SessionLogs(logged, hides=server.title_hidden)
         server.sync_session_logs()  # runs only while sharing coding sessions is on and nothing pauses observation
+    else:
+        # With the plug-in off its settings row is disabled, so nothing else can disconnect this hook.
+        settings, url = Path(paths.CLAUDE_SETTINGS).expanduser(), f"http://127.0.0.1:{server.server_port}"
+        try:
+            with server._hook_edit_lock:
+                had = approval_hooks.approval_installed(install_hooks.load(settings), url)
+                install_hooks.disconnect(settings, url)
+        except (install_hooks.Refused, OSError) as e:
+            LOG.info("left the approval hook in %s: %s", settings, e)
+        else:
+            if had:
+                LOG.info("removed the approval hook from %s because coding sessions is off", settings)
     server.rituals = Rituals(store_db, memory=memory, lock=store_lock,
                              summary=server.day_session_summary if plugins.on("daily_brief") else None,
                              arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,

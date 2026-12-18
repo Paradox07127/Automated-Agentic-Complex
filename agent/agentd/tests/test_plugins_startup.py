@@ -112,7 +112,9 @@ class PluginStartupTest(unittest.TestCase):
             return subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()),
                                    "--port", "48810", "--state-dir", str(Path(directory) / "state"),
                                    "--no-exit-with-parent", "--privacy-config", str(config), *flags],
-                                  env={**os.environ, "HOME": directory, **env}, capture_output=True, text=True,
+                                  env={**os.environ, "HOME": directory,
+                                       "CLAUDE_CONFIG_DIR": str(Path(directory) / "claude"), **env},
+                                  capture_output=True, text=True,
                                   encoding="utf-8", timeout=25)
 
     def snapshot(self, *flags, **env):
@@ -182,6 +184,34 @@ class PluginStartupTest(unittest.TestCase):
         on = self.snapshot(*services, "--plugin-on", "motion_generation", "--plugin-on", "motion_capture", TEST_MOTION="1")
         self.assertEqual(on["motion"], {"service_url": "http://127.0.0.1:9", "prewarmed": ["game"],
                                         "mocap": "http://127.0.0.1:10"})
+
+    def claude_settings(self, text):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "settings.json"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_coding_sessions_off_removes_only_our_approval_hook(self):
+        user = {"hooks": [{"type": "command", "command": "my-unrelated-hook"}]}
+        ours = {"hooks": [{"type": "command", "timeout": 65, "command": "python3 /opt/Endfield/codex_hook_forward.py "
+                           "--endpoint /hook/claude --timeout 62 --url http://127.0.0.1:48810"}]}
+        original = {"model": "keep-me", "hooks": {"Stop": [user], "PermissionRequest": [user, ours]}}
+        for flag, expected in (("--plugin-on", original),
+                               ("--plugin-off", {"model": "keep-me", "hooks": {"Stop": [user], "PermissionRequest": [user]}})):
+            with self.subTest(flag=flag):
+                path = self.claude_settings(json.dumps(original))
+                state = self.snapshot(flag, "coding_sessions", "--plugin-off", "light_ai",
+                                      CLAUDE_CONFIG_DIR=str(path.parent))
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8")), expected)
+                self.assertEqual(state["degraded"], [])
+
+    def test_coding_sessions_off_leaves_invalid_settings_alone(self):
+        path = self.claude_settings("{bad json")
+        state = self.snapshot("--plugin-off", "coding_sessions", "--plugin-off", "light_ai",
+                              CLAUDE_CONFIG_DIR=str(path.parent))
+        self.assertEqual(path.read_text(encoding="utf-8"), "{bad json")
+        self.assertEqual(state["degraded"], [])
 
     def test_unknown_plugin_is_a_start_error(self):
         result = self.run_main("--plugin-on", "not_a_plugin")
