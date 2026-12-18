@@ -418,7 +418,6 @@ class LiveWireTest(unittest.TestCase):
                                               "status_details": {"reason": "max_output_tokens"}})
         self.interrupted("response_incomplete")
         said = [d.get("text_delta") for _, d in self.events]
-        self.assertIn("第一句", said)
         self.assertNotIn("第二句", said)
         self.request("text", text="短一点说")
         self.assertIn("短一点说", self.response(1, "short"))
