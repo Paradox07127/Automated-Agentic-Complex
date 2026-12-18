@@ -2176,11 +2176,6 @@ void app.whenReady().then(async () => {
     const table = cardTable = new CardTable({ link: hostLink, overlay: () => cardsOverlay,
       character: () => (blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null),
       package: (id) => (config?.characterCatalog ? characterPackage(config.characterCatalog, id) : null),
-      art: (path) => {
-        const r = serve?.(`${ORIGIN}/game-ui/cardtable/${path}`);
-        return r?.status === 200 ? r.body : null;
-      },
-      artUrl: (path) => `${ORIGIN}/game-ui/cardtable/${path}`,
       fromC3: (b) => (cursorSpace ??= c3Space(screen)).rectFromC3(b),
       post: (path, body) => client.request('POST', path, body), get: (path) => client.json('GET', path),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) });

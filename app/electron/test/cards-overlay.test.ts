@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
-import { type CardFaces, CardsOverlayWindow } from '../src/main/cards-overlay.ts';
+import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
 import { makeOverlay, OVERLAY_LEVELS } from '../src/main/platform/index.ts';
 
 type Handler = (...args: never[]) => void;
@@ -110,24 +110,6 @@ test('cards.onSeat pushes her head and table cards in the page, and replays the 
   o.overlay.seat(moved);
   o.overlay.seat(moved);
   assert.deepEqual(o.pushed, [first, moved]);
-  o.overlay.close();
-});
-
-test('cards.onFaces pushes the room\'s card art to the page and replays it to a later one; a close drops it', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith(null);
-  o.overlay.start();
-  const url = (name: string) => `agentic-complex-ui://app/game-ui/cardtable/cards/2d/${name}.png`;
-  const faces = { size: [206, 288] as [number, number], face: url('face'), back: url('back'), rank: { 1: url('rank_01') },
-    suit: { spades: { 1: url('suit_spades') }, hearts: {}, diamonds: {}, clubs: {} },
-    rankColor: { spades: [0.08, 0.08, 0.1, 1], hearts: [1, 0, 0, 1], diamonds: [1, 0, 0, 1], clubs: [0, 0, 0, 1] } as CardFaces['rankColor'] };
-  o.overlay.faces(faces);
-  o.call('cards.onFaces', 1);
-  assert.deepEqual(o.pushed, [faces]);
-  o.overlay.close();
-  o.overlay.start();
-  o.call('cards.onFaces', 2);
-  assert.deepEqual(o.pushed, [faces]);
   o.overlay.close();
 });
 

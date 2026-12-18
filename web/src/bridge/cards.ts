@@ -11,8 +11,8 @@ export interface CardsSeat {
 
 export type CardSuit = 'spades' | 'hearts' | 'diamonds' | 'clubs';
 
-/** The game's 2D cards from the table room's package, each image a URL. A face is `face`, then the card's `suit` image, then its
- *  `rank` image's alpha in `rankColor`; a back is `back`. */
+/** The game's 2D cards from the app's game UI art (cards/gameUi.ts), each image a URL. A face is `face`, then the card's `suit`
+ *  image, then its `rank` image's alpha in `rankColor`; a back is `back`. */
 export interface CardFaces {
   /** The game's card in px: cards are drawn in this proportion. */
   size: [number, number];
@@ -24,9 +24,9 @@ export interface CardFaces {
   suit: Record<CardSuit, Record<string, string>>;
   /** By suit: RGBA, 0 to 1. */
   rankColor: Record<CardSuit, [number, number, number, number]>;
-  /** An enhanced card's look, by enhance, for the enhances the package has. */
+  /** An enhanced card's look, by enhance, for the enhances the art has. */
   enh?: Partial<Record<CardEnh, CardStyle>>;
-  /** The package's shop catalogue (shop/catalogue.json); none without one. */
+  /** The shop's catalogue (shop/catalogue.json); none without one. */
   shop?: ShopArt;
 }
 
@@ -61,6 +61,4 @@ export interface ShopArt {
 export interface CardsOps {
   /** Her seat, again whenever it moves; nothing comes before the renderer places her. */
   onSeat(cb: (s: CardsSeat) => void): Unsubscribe;
-  /** The game's card art once the table room is open; nothing for a package without it. */
-  onFaces(cb: (f: CardFaces) => void): Unsubscribe;
 }

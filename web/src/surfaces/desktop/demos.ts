@@ -51,7 +51,7 @@ export const DESKTOP_DEMOS: DesktopDemo[] = [
   { name: 'cards-over', path: '/cards', params: { demo: 'over' } },
   { name: 'cards-unseated', path: '/cards', params: { demo: 'turn', seat: 'none' } },
   // The shop layer (src/mock/play.ts): the round summary, the shop, a shelf with no relic slot left, waiting for her, each
-  // pending choice and a relic report. Without `faces=` the goods show their kind, as before the package has a catalogue.
+  // pending choice and a relic report. Without the game UI art the goods show their kind.
   { name: 'cards-settle', path: '/cards', params: { demo: 'settle' } },
   { name: 'cards-shop', path: '/cards', params: { demo: 'shop' } },
   { name: 'cards-shop-full', path: '/cards', params: { demo: 'shopfull' } },
