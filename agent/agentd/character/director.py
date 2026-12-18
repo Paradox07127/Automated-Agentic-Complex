@@ -82,6 +82,7 @@ GUIDE_SCENE = 1.0
 # body_state's walk ends): none to a place nearer than NEAR, nor to one FAR or farther, nor, within one pointing, to a
 # place nearer than STAY to where she stands; none either to where she would stand when that is within NEAR of her.
 NEAR = 1.0
+REACH = 0.5  # body heights above the top of her body box she still points to herself on a live pointing
 FAR = 0.5
 STAY = 0.25
 # points between her body and the side of the pointed place's window she stands by: none of her is over the window, whose
@@ -609,7 +610,11 @@ class Director:
         if level in FACING and s.get("face_user") is not None:
             self.port.face_user(s, s["face_user"])
         if level == "give_way" and self.port.stage() != "offstage":
-            self._row(event, s, now)
+            aside = self._guiding is not None and self._guiding["place"].get("gesture") == "live"
+            if aside:
+                self._guide_aside(s, now)
+            if not aside or event is None or not set(event["channels"]) & set(EYES):
+                self._row(event, s, now)
         elif level in ("give_way", "offstage"):  # her seat holds, and nothing else is sent or renewed
             self._renew(s, now, (rest,), seated)
         elif level == "guide":
@@ -960,14 +965,7 @@ class Director:
         once she looks. Where she cannot get to it herself her unit goes in place of her walk and point (_send_unit)
         while she looks; one that ends while the place holds leaves the place to her as without it."""
         guiding = self._guiding
-        scene = self.port.window_scene.last
-        found = _spot(scene, guiding["place"])
-        if found is not None and _moved(scene, found[1], guiding["place"]):
-            found = None  # the shell's next read brings it where it is now
-        target = {"kind": "point", **found[0]} if found is not None \
-            else {"kind": "window", "window_id": guiding["place"]["window_id"], "side": None}
-        look = _spec("observe", target, *GUIDE, GUIDE_PRIORITY, EYES, GUIDE_EXITS, 0.3, GUIDE_LOOK)
-        self._offer(look, s, now)
+        look, scene, found = self._guide_look(s, now)
         if any(_guided(r) and r["behavior"]["type"] == "perform" for r in self.port.active.values()):
             return
         if found is None and now - guiding["since"] < GUIDE_SCENE:
@@ -976,9 +974,9 @@ class Director:
         if gesture == "look" or gesture and found is None:
             return
         if gesture == "live" and found is not None:
-            body = scene["body"]
-            if found[1]["display_id"] != scene["display_id"] or \
-                    abs(found[0]["x"] - (body["x"] + body["w"] / 2)) > body["w"] * NEAR:
+            if found[1]["display_id"] != scene["display_id"]:
+                return  # the renderer sends no unit to another display
+            if not self._reaches(scene, found[0]):
                 # The live pointer is immediate. Keep her seat and use her pack's unit for out-of-reach controls.
                 gesture = "unit"
         if gesture == "unit" and found is not None:
@@ -987,7 +985,7 @@ class Director:
             self._renew_unit(s, now)
             # Keep her gaze and the visible pointer if the pack has no unit.
             return
-        stands = found is None or self._guide_walk(s, now, scene, *found)
+        stands = found is None or gesture == "live" or self._guide_walk(s, now, scene, *found)
         if found is not None and guiding["beyond"] and guiding["unit"] is None:
             guiding["unit"] = self._send_unit(s, now, scene, found[1])
         self._renew_unit(s, now)
@@ -999,6 +997,41 @@ class Director:
             guiding["pointed"] = True
         if guiding["pointed"]:
             self.arrived(guiding["place"])
+
+    def _guide_look(self, s, now):
+        """Her eyes and head on the pointed place, at its window's middle when her window scene does not list that
+        window or lists it where it was before it moved: (the look, the scene, _spot's find or None)."""
+        guiding = self._guiding
+        scene = self.port.window_scene.last
+        found = _spot(scene, guiding["place"])
+        if found is not None and _moved(scene, found[1], guiding["place"]):
+            found = None  # the shell's next read brings it where it is now
+        target = {"kind": "point", **found[0]} if found is not None \
+            else {"kind": "window", "window_id": guiding["place"]["window_id"], "side": None}
+        look = _spec("observe", target, *GUIDE, GUIDE_PRIORITY, EYES, GUIDE_EXITS, 0.3, GUIDE_LOOK)
+        self._offer(look, s, now)
+        return look, scene, found
+
+    def _guide_aside(self, s, now):
+        """A live pointing while she gives way: her look (_guide_look), and her unit when the place is on her display;
+        nothing that takes her body."""
+        _, scene, found = self._guide_look(s, now)
+        if found is None or found[1]["display_id"] != scene["display_id"]:
+            return
+        if self._guiding["unit"] is None:
+            self._guiding["unit"] = self._send_unit(s, now, scene, found[1])
+        self._renew_unit(s, now)
+
+    def _reaches(self, scene, spot):
+        """Whether she points to spot on her display herself as she stands: within NEAR of her body's middle line, from
+        the bottom of her body up to REACH above its top, and neither walking nor seated."""
+        body = scene["body"]
+        low = body["y"] - (body["h"] * REACH if scene["y_down"] else 0)
+        high = body["y"] + body["h"] * (1 if scene["y_down"] else 1 + REACH)
+        return abs(spot["x"] - (body["x"] + body["w"] / 2)) <= body["w"] * NEAR and low <= spot["y"] <= high \
+            and self.port.posture() not in SEATED_POSTURES \
+            and not any(r["behavior"]["type"] == "short_walk" and not r.get("exiting")
+                        for r in self.port.active.values())
 
     def _guide_walk(self, s, now, scene, spot, window):
         """Sends her walk to beside the pointed place's window, her body GUIDE_GAP outside its side, when it is on her

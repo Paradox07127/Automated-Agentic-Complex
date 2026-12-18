@@ -2397,6 +2397,110 @@ class UnitTest(DirectedCase):
         self.assertEqual(self.units()[0]["target"], UNIT_RECT)
         self.assertValid()
 
+    def live_place(self):
+        self.spatial.director.guided({**self.place(), "gesture": "live"})
+
+    def test_giving_way_a_live_place_takes_her_eyes_and_her_unit_in_one_poll_and_nothing_of_her_body(self):
+        low = {101: {**FRAMES[101], "y": 500}}  # CONTROL's middle at y 540, beside her body
+        for why in ("fullscreen", "covered"):
+            for middle, frames in ((150, low), (510, None), (680, None)):  # in her reach, where she walks, beyond
+                with self.subTest(why=why, middle=middle), \
+                        unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+                    self.setUp()
+                    self.scene(middle, frames=frames)
+                    if why == "covered":
+                        self.spatial.body_state.update(body("give_way", rev=2))
+                    self.live_place()
+                    self.step(fullscreen=why == "fullscreen")
+                    self.assertEqual(self.spatial.director.level, "give_way")
+                    look, unit = self.guided()
+                    self.assertEqual((look["type"], look["channels"], unit["type"]),
+                                     ("observe", ["eyes", "head"], "dispatch_unit"))
+                    self.step()
+                    self.step()
+                    self.assertEqual([m["type"] for m in self.sent if m["type"] in ("short_walk", "perform")], [])
+                    self.assertEqual(self.spatial.director.level, "give_way")
+
+    def test_giving_way_without_a_unit_a_live_place_takes_her_eyes_only(self):
+        self.loaded(unit_pack(self.root + "/plain", composites=None, listed=False))
+        self.live_place()
+        self.step(fullscreen=True)
+        self.step()
+        self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+
+    def test_giving_way_a_live_place_keeps_her_eyes_from_the_typing_glance(self):
+        self.live_place()
+        self.step(fullscreen=True)
+        self.spatial.user_typing()
+        self.flush()
+        self.step(typing=True)
+        self.step()
+        self.assertEqual([m["trigger"] for m in self.sent if m["type"] == "observe"],
+                         [{"source": "user", "event": "guide"}])
+
+    def test_held_hidden_or_returning_a_live_place_takes_nothing_of_the_guide(self):
+        def held():
+            self.spatial.body_state.update(body("drag", rev=2))
+            return "held", {}
+
+        def offstage():
+            self.stage = "offstage"
+            return "offstage", {}
+
+        def giving_way_offstage():
+            self.stage = "offstage"
+            return "give_way", {"fullscreen": True}
+
+        def returned():
+            self.spatial._return_wait = (self.now, None, False)
+            return "returned", {}
+
+        for arrange in (held, offstage, giving_way_offstage, returned):
+            with self.subTest(case=arrange.__name__):
+                self.setUp()
+                level, over = arrange()
+                self.live_place()
+                self.step(**over)
+                self.step()
+                self.assertEqual((self.spatial.director.level, self.guided()), (level, []))
+
+    def test_a_live_place_she_points_to_herself_only_beside_her_body_and_standing_still(self):
+        low = {101: {**FRAMES[101], "y": 500}}  # CONTROL's middle at y 540 where y runs down, 860 where it runs up
+        mid = {101: {**FRAMES[101], "y": 400}}  # at y 440 where y runs down, 760 where it runs up
+
+        def walking():
+            self.do("walk")
+            self.assertEqual([m["type"] for m in self.sent], ["short_walk"])
+
+        def seated():
+            self.use(Prefer())
+            self.do("quiet_sit")
+            self.run_clock(2)
+            self.step(0)
+            self.assertEqual(self.spatial.posture(), "sit")
+
+        cases = {"in_reach": (dict(frames=low), None, ["observe", "perform"]),
+                 "in_reach_y_up": (dict(frames=mid, y_down=False), None, ["observe", "perform"]),
+                 "too_high": (dict(), None, ["observe", "dispatch_unit"]),
+                 "too_high_y_down": (dict(frames=mid), None, ["observe", "dispatch_unit"]),
+                 "too_high_y_up": (dict(frames=low, y_down=False), None, ["observe", "dispatch_unit"]),
+                 "far": (dict(middle=680, frames=low), None, ["observe", "dispatch_unit"]),
+                 "other_screen": (dict(frames=low, displays={101: 2}), None, ["observe"]),
+                 "far_other_screen": (dict(middle=680, displays={101: 2}), None, ["observe"]),
+                 "walking": (dict(frames=low), walking, ["observe", "dispatch_unit"]),
+                 "seated": (dict(frames=low), seated, ["observe", "dispatch_unit"])}
+        for case, (scene, arrange, sent) in cases.items():
+            with self.subTest(case=case), unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+                self.setUp()
+                self.scene(**{"middle": 150, **scene})
+                if arrange is not None:
+                    arrange()
+                self.live_place()
+                self.step()
+                self.step()
+                self.assertEqual(self.spatial.director.level, "guide")
+                self.assertEqual([m["type"] for m in self.guided()], sent)
+
     def test_out_of_her_walk_on_a_window_only_her_annotations_bring_into_the_scene_it_flies_there(self):
         self.scene(680, pointed={303: FRAMES[101]})
         self.point(window_id=303)
