@@ -6,6 +6,7 @@ import select
 import socket
 import time
 
+from infra import plugins
 from sessions.events import command_text
 from sessions.own import CLAUDE_ASK
 from tool_gateway.policy import POLICY
@@ -50,6 +51,8 @@ def session_scope(suggestions):
 class HooksMixin:
     def _hook(self, path, event, body):
         registry, broker = self.server.registry, self.server.broker
+        if not plugins.on("coding_sessions") and not self.server.own_session(event):
+            return self._json(200, {})  # only coding sessions watches the user's own sessions
         self.server.hook_seen[path.rsplit("/", 1)[1]] = time.time()
         if registry.is_replay(event):
             return self._json(200, {})

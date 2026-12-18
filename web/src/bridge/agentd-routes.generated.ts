@@ -127,7 +127,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$', templates: ['/task-understanding/:item_id/correct'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'GET', path: '^/agent/jobs/([a-f0-9]{32})$', templates: ['/agent/jobs/:job_id'], class: 'read', surfaces: ['main'], plugin: 'personal_agent' },
   { method: 'GET', path: '/agent/interactions', templates: ['/agent/interactions'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-interactions.json' },
-  { method: 'POST', path: '/hook/claude', templates: ['/hook/claude'], class: 'hook_only', surfaces: [], plugin: 'coding_sessions' },
+  { method: 'POST', path: '/hook/claude', templates: ['/hook/claude'], class: 'hook_only', surfaces: [], plugins: ['coding_sessions', 'personal_agent'] },
   { method: 'POST', path: '/context/browser', templates: ['/context/browser'], class: 'hook_only', surfaces: [], plugin: 'screen_awareness' },
   { method: 'POST', path: '/integration/notify', templates: ['/integration/notify'], class: 'integration_only', surfaces: [], plugin: 'external_access' },
   { method: 'POST', path: '/integration/say', templates: ['/integration/say'], class: 'integration_only', surfaces: [], plugin: 'external_access' },

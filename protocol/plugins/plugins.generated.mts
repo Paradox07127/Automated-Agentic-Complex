@@ -271,6 +271,7 @@ export const PLUGINS = [
         "/tasks",
         "/schedules",
         "/approvals",
+        "/hook",
         "/agent/interactions"
       ]
     },

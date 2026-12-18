@@ -19,6 +19,7 @@ from sessions.events import normalize_claude  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from sessions.own import LINES_KEPT, CodexProcess, OwnSession, SessionManager, child_env, real_argv  # noqa: E402
+from infra import plugins  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 import test_server  # noqa: E402
@@ -1013,6 +1014,60 @@ class LatestAnnouncementTest(unittest.TestCase):
                          (202, {"state": "accepted"}))
         self.announce("ci_fail", "CI失败")
         self.assertEqual(self.spoken(), ["claude 的会话出错了", "CI失败"])
+
+
+class DispatchedWithoutCodingSessionsTest(unittest.TestCase):
+    """With coding sessions off, the personal agent's own Claude sessions still get their cards; others are ignored."""
+    request, wait = SessionsTest.request, SessionsTest.wait
+
+    def setUp(self):
+        enable_plugins(self, "personal_agent", "harness_bridge")
+        off = unittest.mock.patch.dict(plugins.resolved, coding_sessions=False)
+        off.start()
+        self.addCleanup(off.stop)
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
+        self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=3600)
+        self.server.sessions = SessionManager(
+            self.server.broker, self.server.announce, Path(self.tmp.name),
+            f"http://127.0.0.1:{self.server.server_port}", HOOK, hook_timeout=10, argv=fake_argv)
+        self.thread = serve_in_thread(self.server)
+        self.session = OwnSession("claude", self.tmp.name, "写文件")
+        self.session.native_id, self.session.busy = "native-1", True
+        self.server.sessions.sessions[self.session.session_id] = self.session
+
+    def tearDown(self):
+        self.server.sessions.close()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(2)
+        self.tmp.cleanup()
+
+    def hook(self, session_id, name, **extra):
+        return self.request("POST", "/hook/claude", {"hook_event_name": name, "session_id": session_id,
+                                                     "cwd": self.tmp.name, **extra}, token=HOOK)
+
+    def test_own_session_permission_request_opens_a_card(self):
+        write = {"tool_name": "Write", "tool_input": {"file_path": "x.txt", "content": "hi"}}
+        answers = []
+        asking = threading.Thread(target=lambda: answers.append(self.hook("native-1", "PermissionRequest", **write)))
+        asking.start()
+        self.wait(lambda: self.server.broker.pending() or answers)
+        self.assertEqual(answers, [])
+        [card] = self.server.broker.pending()
+        self.assertEqual(card["display_session"], self.session.session_id)
+        self.server.broker.decide(card["request_id"], card["generation"], "allow")
+        asking.join(5)
+        self.assertEqual(answers, [(200, {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
+                                                                 "decision": {"behavior": "allow"}}})])
+
+    def test_other_session_events_are_ignored(self):
+        write = {"tool_name": "Write", "tool_input": {"file_path": "x.txt", "content": "hi"}}
+        for name in ("UserPromptSubmit", "PermissionRequest", "PostToolUse"):
+            with self.subTest(name=name):
+                self.assertEqual(self.hook("ext", name, **write), (200, {}))
+        self.assertEqual(self.server.broker.pending(), [])
+        self.assertNotIn(("claude", "ext"), self.server.registry.sessions)
+        self.assertEqual(self.server.hook_seen, {})
 
 
 class CloseTest(unittest.TestCase):

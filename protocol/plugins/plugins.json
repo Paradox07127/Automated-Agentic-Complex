@@ -270,6 +270,7 @@
         "/tasks",
         "/schedules",
         "/approvals",
+        "/hook",
         "/agent/interactions"
       ]
     },
