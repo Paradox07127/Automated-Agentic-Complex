@@ -8,11 +8,10 @@ a relic of the cap family she says one line about it, written as her other lines
 import secrets
 import threading
 
-from character.stations import valid_receipt
 from play import relics
 from play.blackjack import ADVANCE, BUY, FINISH, HIT, LOCK, PICK, REFRESH, STAND, IllegalAction
 from play.director import ACTIONS, Director
-from play.seat import Seat
+from play.seat import Seat, valid_receipt
 from play.table import NoGame
 from traces.trace_store import new_trace_id
 
@@ -144,15 +143,8 @@ def _direct(server, game):
 
 
 def _seated(server):
-    """She is shown and sits at the card table the renderer opened, or at a station of the room scene that suits a game
-    (its `when` lists play)."""
-    if not server.avatar["visible"]:
-        return False
-    if seat(server).seated():
-        return True
-    scene = server.stations.view()
-    at = scene["current"]
-    return at is not None and any(row["id"] == at["station"] and "play" in row["when"] for row in scene["stations"])
+    """She is shown and sits at the card table the renderer opened."""
+    return server.avatar["visible"] and seat(server).seated()
 
 
 def _perform(server, action_id, trace_id):

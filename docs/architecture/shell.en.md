@@ -82,7 +82,7 @@ On macOS the main window's character page preview is served by the desktop rende
 
 The main process imports each frame's IOSurface with `sharedTexture.importSharedTexture` and passes it to the main window through `sendSharedTexture`; the preload draws it into the rectangle the page reports. A hidden or minimized window, or a page that hides the preview, sends `pause`; coming back sends `resume`. On Windows the preview goes over a named pipe (`src/main/preview/pipe.ts`), and frames are NT handles.
 
-With a room scene selected, the shell starts the desktop renderer with `--agentic-complex-scene-stage <scene id>`, and the room fills the visible area. In the main window a page declares in `route.ts`, with `scene`, the moment it stands for (a word of a station's `when`); the shell draws the room under the page with the preview, and she stands at the first station whose `when` matches. `avatar.preview.room` reports the scene, station and camera; `station` moves her (under a cover; `skip` cuts). The preview draws at the desktop's render scale. It releases the connection 20 s after it leaves the screen; when the service drops while the page still shows it, it reconnects every second, at most 20 times. The Windows preview draws no room.
+The preview draws at the desktop's render scale. It releases the connection 20 s after it leaves the screen; when the service drops while the page still shows it, it reconnects every second, at most 20 times.
 
 ## Platform helper
 

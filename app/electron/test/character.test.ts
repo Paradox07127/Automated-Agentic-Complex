@@ -226,7 +226,7 @@ test('motion ops check ids and titles, run motion_tool on the current character 
   assert.deepEqual(toolFailure('Traceback\n{"reason": "nope"}\n'), { reason: 'internal', detail: 'Traceback\n{"reason": "nope"}' });
 }));
 
-test('her expressions and 展示台 come from the presentation rows, which name entries from the package root', withDir(async (dir, fake) => {
+test('her expressions and her 3D stage come from the presentation rows, which name entries from the package root', withDir(async (dir, fake) => {
   const ref = (file: string) => ({ file });
   writeLibrary(join(dir, 'library'), [{ id: 'si', entries: {
     'character.json': { ...SI, components: { ...SI.components, render: { native_bundle: ref('bundle.json') } } },

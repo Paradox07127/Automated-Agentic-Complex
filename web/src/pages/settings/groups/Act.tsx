@@ -74,7 +74,6 @@ export function ActGroup() {
         <Band plugin="motion_capture">
           <ServiceCards s={services} ids={['mocap']} />
         </Band>
-        <Band plugin="scene_studio" />
       </SetSection>
     </FeatureServices.Provider>
   );

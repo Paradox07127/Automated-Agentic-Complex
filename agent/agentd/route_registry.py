@@ -78,7 +78,6 @@ CHARACTER_LOOKS = "character.looks"
 INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
 PLAY = "api.play"
-SCENE = "api.scene"
 LIVE = "live.routes"
 
 
@@ -148,8 +147,6 @@ REGISTRY = (
           owner=COMPONENTS, summary="Installed components, the signed component index and install jobs"),
     Route("GET", "/play/blackjack", UI, "read", ("main", "stack"),
           owner=PLAY, summary="The game of twenty-one in progress with the character, or null"),
-    Route("GET", "/scene", UI, "read", ("main",),
-          owner=SCENE, summary="The room scene's stations, the one she stands at and her situation"),
     Route("GET", CHARACTER_MOTION_GRAPH_PATH, UI, "read", ("main",), templates=("/characters/:character_id/motion-graph",),
           owner=CHARACTER_MOTION_GRAPH, summary="The installed pack's motion graph of one character"),
     Route("GET", CHARACTER_MOTION_GROUPS_PATH, UI, "read", ("main",), templates=("/characters/:character_id/motion-groups",),
@@ -438,8 +435,6 @@ REGISTRY = (
           owner=PLAY, summary="Take one shop step between rounds (buy, lock, refresh, finish) or pick what the game asks"),
     Route("POST", "/play/blackjack/leave", UI, "write", ("main", "stack"),
           owner=PLAY, summary="End the game in progress and clear it", no_body=("/play/blackjack/leave",)),
-    Route("POST", "/scene/station", UI, "write", ("main",),
-          owner=SCENE, summary="Send her to one station of the room scene now"),
     Route("POST", "/voice/test", UI, "write", ("main", "onboarding"),
           owner=SERVER, action="_voice_test", summary="Synthesize one test clause on a TTS service and check its C2 stream"),
     Route("POST", "/voice/preview", UI, "write", ("main",),
@@ -526,10 +521,6 @@ REGISTRY = (
           owner=SERVER, action="_behavior_user_play", summary="The user's own play: her body behaviors give way until it is over"),
     Route("POST", "/avatar/looks/receipts", UI, "host_only", (),
           owner=CHARACTER_LOOKS, summary="Companion's receipt of a /feed looks event: what she wears after her own change"),
-    Route("POST", "/scene/active", UI, "host_only", (),
-          owner=SCENE, summary="The room scene the renderer runs and its stations, or none"),
-    Route("POST", "/scene/receipts", UI, "host_only", (),
-          owner=SCENE, summary="Companion's receipt of a /feed station event: whether the renderer went there"),
     Route("POST", "/play/blackjack/receipts", UI, "host_only", (),
           owner=PLAY, summary="Companion's receipt of a /feed room event: whether the renderer opened or closed the card table"),
     Route("POST", "/motions/generate", UI, "host_only", (),

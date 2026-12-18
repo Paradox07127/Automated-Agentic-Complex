@@ -61,7 +61,7 @@ class PlayRaiseHandTest(unittest.TestCase):
         self.state = Path(tmp.name)
         self.offered, self.traced = [], []
         play_api.director(server, timer=Now)  # each later beat of a step plays at once
-        play_api.seat(server).enabled = lambda: False  # no desktop table opens, so a game starts at once; she sits at stations here
+        play_api.seat(server).enabled = lambda: False  # no desktop table opens, so a game starts at once
 
     def performer(self, rows):
         pkg = package(self.state / "pkg", rows)
@@ -76,14 +76,12 @@ class PlayRaiseHandTest(unittest.TestCase):
     def call(self, method, path, body=None):
         return request(self.server, method, path, body)
 
-    def seat(self, when=("play",)):
-        """Reports a room scene with one station and stands her there, as the shell's receipt confirms it."""
-        self.assertTrue(self.server.stations.report({"scene": "inn", "default": "cards", "stations": [
-            {"id": "cards", "cameras": ["main"], "when": list(when), "side": "left"}]}))
-        status, body = self.server.stations.name("cards")
-        self.assertEqual(status, 200)
-        self.assertTrue(self.server.stations.receipt({"request_id": body["request_id"], "seq": self.server.feed.seq,
-                                                      "ok": True}))
+    def seat(self):
+        """Opens the desktop table and sits her there, as the shell's receipt confirms it."""
+        seat = play_api.seat(self.server)
+        seat.enabled = lambda: True
+        self.assertTrue(seat.open_table())
+        self.assertTrue(seat.receipt({"request_id": seat._opened, "seq": self.server.feed.seq, "ok": True}))
 
     def raised(self):
         return [spec["action"]["id"] for spec in self.offered]
@@ -98,7 +96,7 @@ class PlayRaiseHandTest(unittest.TestCase):
                          [False])
 
     def test_she_raises_a_hand_once_at_her_forced_card_and_once_when_she_draws(self):
-        support.enable_plugins(self, "card_game", "scene_studio")
+        support.enable_plugins(self, "card_game")
         self.performer([RAISE_ROW])
         self.seat()
         self.hit()
@@ -107,17 +105,14 @@ class PlayRaiseHandTest(unittest.TestCase):
         self.assertEqual([(kind, attrs["action_id"], attrs["group"]) for kind, attrs in self.traced],
                          [("motion.matched", RAISE_HAND, "card_game")] * 2)
 
-    def test_nothing_is_raised_away_from_a_card_station(self):
-        support.enable_plugins(self, "card_game", "scene_studio")
+    def test_nothing_is_raised_away_from_the_table(self):
+        support.enable_plugins(self, "card_game")
         self.performer([RAISE_ROW])
-        self.hit()
-        self.assertEqual(self.raised(), [])
-        self.seat(when=("default",))
         self.hit()
         self.assertEqual(self.raised(), [])
 
     def test_a_turn_she_stands_raises_a_hand_too(self):
-        support.enable_plugins(self, "card_game", "scene_studio")
+        support.enable_plugins(self, "card_game")
         self.performer([RAISE_ROW])
         self.seat()
         self.call("POST", "/play/blackjack/start")
@@ -137,8 +132,7 @@ class PlayRaiseHandTest(unittest.TestCase):
             self.assertEqual(self.call("POST", "/play/blackjack/act", {"action": "hit"}),
                              (409, {"error": "plugin_off", "plugin": "card_game"}))
         self.assertEqual(self.raised(), [])
-        with patch.dict(plugins.resolved, scene_studio=True):
-            self.seat()
+        self.seat()
         self.server.avatar["visible"] = False
         self.hit()
         self.assertEqual(self.raised(), [])

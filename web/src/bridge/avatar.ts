@@ -41,23 +41,7 @@ export interface ActionProgress {
  */
 export type PreviewPlacement = {
   x: number; y: number; w: number; h: number; action?: string; loop?: boolean; request?: number; stage?: boolean;
-  /** Draws her in the selected room scene, 16:9, opening at `station` (absent: the room's default) through `camera`; where the
-   *  shell cannot (Windows, no room selected) she shows without it, and `room()` says `on: false`. */
-  room?: { station?: string; camera?: string };
 };
-
-/** A station of the selected room scene as stations.json has it: its camera ids, the moments it suits (`when`) and her `side`. */
-export interface PreviewStation { id: string; cameras: string[]; when: string[]; side: string | null }
-
-/** `avatar.preview.room`: the selected room scene (null: none), whether the drawn preview shows her in it, where, and its stations. */
-export interface PreviewRoomState {
-  scene: string | null;
-  on: boolean;
-  station: string | null;
-  camera: string | null;
-  default: string | null;
-  stations: PreviewStation[];
-}
 
 /** The character page's live preview, drawn by the shell over the page; main surface only. */
 export interface PreviewOps {
@@ -68,11 +52,8 @@ export interface PreviewOps {
   view(v: PreviewView): Promise<void>;
   /** `{ fraction }` 0–1 while a load builds her anew; null once none does (drawn, failed, replaced). A clip change reports none. */
   onProgress(cb: (p: { fraction: number } | null) => void): Unsubscribe;
-  /** Pauses, resumes or seeks (seconds) the stage preview; nothing without one. `station` moves her in the room preview (under a
-   *  short fade to black, or a camera move within the same station); rejects when the room lacks it or no room is drawn. */
+  /** Pauses, resumes or seeks (seconds) the stage preview; nothing without one. */
   control(c: PreviewControl): Promise<void>;
-  /** The selected room scene and where the room preview shows her. */
-  room(): Promise<PreviewRoomState>;
   /** The stage preview's playhead while it is on screen; null once there is none (another show, hidden, failed). */
   onPosition(cb: (p: PreviewPosition | null) => void): Unsubscribe;
   /** Holds emotion pose `id` (`character.expressions`) on her face over the shown action until null; true once drawn, false before a show. */

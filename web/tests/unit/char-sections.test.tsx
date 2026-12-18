@@ -5,8 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { demoNative } from '../../src/mock/settings';
-import { CHAR_SECTIONS, HIDDEN_ROWS, placedTab, tabOf } from '../../src/pages/character/sections';
-import { withScenes } from '../../src/pages/character/settings';
+import { CHAR_SECTIONS, placedTab, tabOf } from '../../src/pages/character/sections';
 import { SettingRows } from '../../src/pages/character/SettingRows';
 import type { CharTab } from '../../src/pages/character/sections';
 import type { Native } from '../../src/pages/settings/native';
@@ -34,11 +33,10 @@ describe('sections', () => {
     expect(new Set(CHAR_SECTIONS.map((s) => s.id)).size).toBe(CHAR_SECTIONS.length);
   });
 
-  it('places every @character row of the shell\'s schema in 行为 or 画面, except the hidden ones', () => {
+  it('places every @character row of the shell\'s schema in 行为 or 画面', () => {
     const ids = shellCharacterRows();
     expect(ids.length).toBeGreaterThan(40);
-    for (const id of ids.filter((id) => !HIDDEN_ROWS.has(id))) expect(placedTab(id) !== null, id).toBe(true);
-    for (const id of HIDDEN_ROWS) expect(placedTab(id), id).toBeNull();
+    for (const id of ids) expect(placedTab(id) !== null, id).toBe(true);
   });
 
   it('falls back on the id prefix', () => {
@@ -46,7 +44,6 @@ describe('sections', () => {
     expect(tabOf('beh.sit')).toBe('behavior');
     expect(tabOf('avatar_click')).toBe('behavior');
     expect(tabOf('rnd.newThing')).toBe('render');
-    expect(tabOf('scn.x')).toBe('render');
     expect(tabOf('zzz')).toBe('behavior');
     expect(placedTab('rnd.newThing')).toBeNull();
   });
@@ -272,76 +269,6 @@ describe('SettingRows', () => {
     const n = await demoNative(null);
     draw({ ...n, statuses: { 'beh.framing': '当前版本角色暂不支持半身固定模式' } }, 'behavior');
     expect(within(document.getElementById('set-beh.framing')!).getByText('当前版本角色暂不支持半身固定模式')).toBeTruthy();
-  });
-
-  it('saves a scene and its mode together and can turn it off without a showcase', async () => {
-    const source = await demoNative(null);
-    source.rows['scn.id'] = { ...source.rows['scn.id']!, kind: 'select', options: [{ value: 'a', label: '入口' }, { value: 'b', label: '临窗' }] };
-    const n = withScenes(source, false)!;
-    const setMany = vi.fn(async () => true);
-    const open = () => fireEvent.click(within(document.getElementById('set-scn.mode')!).getByRole('button', { name: '场景模式' }));
-    draw(n, 'render', { setMany });
-    open();
-    expect(screen.queryByRole('option', { name: '展示台' })).toBeNull();
-    fireEvent.click(screen.getByRole('option', { name: '临窗' }));
-    expect(setMany).toHaveBeenCalledWith({ 'scn.mode': 'box', 'scn.id': 'b' }, '场景模式');
-    cleanup();
-    draw({ ...n, saved: { ...n.saved, 'scn.mode': 'box', 'scn.id': 'b' } }, 'render', { setMany });
-    expect(screen.getByText('临窗')).toBeTruthy();
-    open();
-    fireEvent.click(screen.getByRole('option', { name: '关闭' }));
-    expect(setMany).toHaveBeenLastCalledWith({ 'scn.mode': 'off', 'scn.id': '' }, '场景模式');
-  });
-
-  it('draws 场景运镜 as a switch with its three sliders shut under 更多, greyed unless a 3D scene shows', async () => {
-    const n = await demoNative(null);
-    const set = vi.fn(async () => true);
-    const scene = { ...n.saved, 'plugins.scene_studio': true, 'scn.mode': 'box', 'scn.id': 'inn' };
-    draw({ ...n, saved: scene }, 'render', { set });
-    const motion = document.getElementById('set-scn.motion')!;
-    expect(motion.hasAttribute('aria-disabled')).toBe(false);
-    expect(within(motion).getByText('场景里镜头缓慢推近拉远，并轻轻跟随角色')).toBeTruthy();
-    expect(document.getElementById('set-scn.motionAmount')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /更多/ }));
-    for (const [id, range] of [['scn.motionAmount', ['0', '100', '5', '100']], ['scn.motionSpeed', ['25', '200', '5', '100']], ['scn.follow', ['0', '100', '5', '50']]] as const) {
-      const slider = within(document.getElementById(`set-${id}`)!).getByRole('slider') as HTMLInputElement;
-      expect([slider.min, slider.max, slider.step, slider.value], id).toEqual(range);
-    }
-    fireEvent.click(within(motion).getByRole('switch'));
-    expect(set).toHaveBeenCalledWith('scn.motion', false);
-    for (const saved of [{ ...scene, 'plugins.scene_studio': false }, { ...scene, 'scn.mode': 'off' }, { ...scene, 'scn.mode': 'stage' }]) {
-      cleanup();
-      draw({ ...n, saved }, 'render');
-      expect(document.getElementById('set-scn.motion')!.getAttribute('aria-disabled')).toBe('true');
-    }
-  });
-
-  it('keeps a missing scene recoverable', async () => {
-    const source = await demoNative(null);
-    source.saved['scn.mode'] = 'box';
-    source.saved['scn.id'] = 'gone';
-    const n = withScenes(source, false)!;
-    const setMany = vi.fn(async () => true);
-    draw(n, 'render', { setMany });
-    expect(screen.getByText('找不到所选场景，请重新选择')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '场景模式' }).hasAttribute('disabled')).toBe(false);
-  });
-
-  it('draws 场景模式 as the 展示台 switch under 外观, saving 展示台 or 关闭', async () => {
-    const n = await demoNative(null);
-    const set = vi.fn(async () => true);
-    draw(n, 'render', { set });
-    const stage = document.getElementById('set-scn.mode')!;
-    expect(within(screen.getByRole('group', { name: '外观' })).getByRole('region', { name: '场景' }).contains(stage)).toBe(true);
-    expect(within(stage).queryAllByRole('radio')).toHaveLength(0);
-    fireEvent.click(within(stage).getByRole('switch', { name: '展示台' }));
-    expect(set).toHaveBeenLastCalledWith('scn.mode', 'stage');
-    cleanup();
-    draw({ ...n, saved: { ...n.saved, 'scn.mode': 'stage' } }, 'render', { set });
-    const on = document.getElementById('set-scn.mode')!;
-    expect(within(on).getByRole('switch', { name: '展示台' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(within(on).getByRole('switch', { name: '展示台' }));
-    expect(set).toHaveBeenLastCalledWith('scn.mode', 'off');
   });
 
   it('says why 调整镜头 failed in words, without the shell\'s code', async () => {

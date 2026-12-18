@@ -18,7 +18,6 @@
                           "services": {"motion": {"state": "unavailable", "reason": "no_service"}}},
     "motion_capture": {"running": true, "state": "usable", "requires_unmet": [], "account": null,
                        "services": {"mocap": {"state": "unknown", "reason": null}}},
-    "scene_studio": {"running": false, "state": "off", "requires_unmet": [], "account": null, "services": {}},
     "card_game": {"running": false, "state": "off", "requires_unmet": [], "account": null, "services": {}},
     "screen_live": {"running": false, "state": "off", "requires_unmet": [], "account": {"ready": true, "error": null}, "services": {}}
   },

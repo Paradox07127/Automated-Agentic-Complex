@@ -498,7 +498,6 @@
     "troubleshooting": "排障",
     "common": "常用",
     "quality": "画质与性能",
-    "scene": "场景",
     "windowInteraction": "窗口互动",
     "expression": "表现",
     "touch": "触碰与注视",
@@ -602,7 +601,6 @@
       "external_access": "MCP CLI 接入 外部智能体",
       "motion_generation": "Kimodo 动作 生成 GPU",
       "motion_capture": "视频 动捕 动作 捕捉 手部 表情 眼神",
-      "scene_studio": "三维 场景 客栈 背景 光照",
       "card_game": "打牌 21 点 二十一点 扑克 小游戏",
       "screen_awareness": "观察 屏幕 活动 注意力 窗口文本 时间线 浏览器",
       "screen_reading": "识读 截图 剪贴板 选中文本",
@@ -787,13 +785,6 @@
       "selfShadow": "角色自阴影",
       "lights": "附加灯光"
     },
-    "scn": {
-      "mode": "场景 展示台 背景 显示",
-      "motion": "场景 运镜 镜头 推拉 移动",
-      "motionAmount": "场景 运镜 幅度 距离",
-      "motionSpeed": "场景 运镜 速度 快慢",
-      "follow": "场景 镜头 跟随 角色"
-    },
     "about-you": "档案"
   },
   "runtimeError": {
@@ -907,10 +898,6 @@
     "motion_generation": {
       "desc": "用一句文字描述，为角色生成新的动作。",
       "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「功能 › 动作生成」中配置。修改后需重启后台服务生效。"
-    },
-    "scene_studio": {
-      "desc": "在「画面」里选择完整建模的交互场景。",
-      "tip": "选中适配当前角色的场景后才加载模型。保留当前装扮和角色动作，大型场景会增加显卡负载。"
     },
     "card_game": {
       "desc": "和角色打一局 21 点。",

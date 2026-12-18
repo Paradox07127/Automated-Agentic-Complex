@@ -5,10 +5,8 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
 import { constants } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { localScenes } from './scenes.ts';
-import { activeStudio, selectedStudio, type StudioScene } from './studio.ts';
 import { i18n } from '../../common/i18n.ts';
 import { Backoff, type ChildState, failedState, failureReason, launchFailure, restartDelay, sameState, stateText } from '../../common/agentd.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
@@ -117,7 +115,6 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
 }
 
 export interface LaunchInput {
-  studio?: StudioScene;
   config: Config;
   /** config.json as read. */
   settings: Record<string, unknown>;
@@ -135,37 +132,6 @@ export interface LaunchInput {
   platform?: ShellPlatform;
   /** The preview addon's `rendezvous()`; absent without the addon or its rendezvous. */
   previewRendezvous?: string;
-}
-
-/** A local 3D scene uses the native stage path, never a backdrop layer. */
-export function sceneArguments(s: Record<string, unknown>, supportDir: string, character?: string,
-  studio = selectedStudio(s, supportDir, character)): string[] {
-  if (s.scene_mode === 'stage') return ['--agentic-complex-scene-stage', 'charinfo'];
-  if (s.scene_mode !== 'box') return [];
-  if (studio && studio.value === activeStudio(s)) return ['--agentic-complex-scene-stage', studio.id];
-  const scene = localScenes(supportDir, typeof s.scene_id === 'string' ? s.scene_id : '', character)[0];
-  if (!scene) return [];
-  if (scene.stage) return ['--agentic-complex-scene-stage', scene.value];
-  return ['--agentic-complex-scene-pack', scene.file, ...(s.scene_parallax === false ? ['--agentic-complex-scene-parallax', '0'] : [])];
-}
-
-// Resolve a stage only from the application's local scene list. Do not carry a stage over
-// to the normal desktop, a windowed renderer or a later launch of the built-in showcase.
-export function rendererEnvironment(args: string[], supportDir: string, env: NodeJS.ProcessEnv = process.env,
-  studio?: StudioScene): NodeJS.ProcessEnv {
-  const { AAC_STAGE_ROOT: _old, AAC_ROOM_PACKAGE: _room, ...clean } = env;
-  const at = args.indexOf('--agentic-complex-scene-stage');
-  const selected = at < 0 ? undefined : args[at + 1];
-  if (selected && selected !== 'charinfo') {
-    // A local pack may have the same slug. Use the project chosen for this launch only.
-    if (studio) {
-      if (selected !== studio.id) return clean;
-      return studio.room ? { ...clean, AAC_ROOM_PACKAGE: studio.room } : { ...clean, AAC_STAGE_ROOT: studio.geometry };
-    }
-    const scene = localScenes(supportDir, selected)[0];
-    if (scene?.stage) clean.AAC_STAGE_ROOT = join(dirname(scene.file), 'geometry');
-  }
-  return clean;
 }
 
 /** The renderer's launch arguments. */
@@ -186,7 +152,6 @@ export function rendererArguments(o: LaunchInput): string[] {
   if (o.placement) args.push('--agentic-complex-placement', o.placement);
   if (settings.battery_low_fps === false) args.push('--agentic-complex-battery-low-fps', '0');
   args.push(...renderArguments(settings, o.captureDir));
-  args.push(...sceneArguments(settings, config.supportDir, character, o.studio));
   // The renderer excludes itself from capture only when passed 1; unsaved is on, as the settings page shows it.
   if (rendererExcludesCapture(platform)) args.push('--agentic-complex-hide-on-screen-capture', settings.hide_on_screen_capture !== false ? '1' : '0');
   args.push(...(config.characters.find((c) => c.id === character)?.avatarArgs ?? []));
@@ -263,7 +228,7 @@ export interface RendererOptions {
   /** The character to launch; empty for none. */
   character(): string;
   /** The character's `--agentic-complex-placement` value at launch (AvatarPlacer.launchPlacement); absent for none. */
-  placement?(character: string, settings: Record<string, unknown>): string | null;
+  placement?(character: string): string | null;
   /** null runs the renderer without C3. */
   link: RendererLink | null;
   captureDir: string;
@@ -275,9 +240,6 @@ export interface RendererOptions {
   prefix?: string[];
   onStatus?: (state: ChildState) => void;
   onLoading?: (loading: Loading) => void;
-  /** At each launch: the room package it runs (the scene project's id and the directory), or null without one; null also
-   *  when she is hidden, her character is text-only or the renderer fails, once after a room. */
-  onRoom?: (room: { id: string; dir: string } | null) => void;
   /** Scales the backoff and the startup poll; tests shorten the backoff with it. */
   timeScale?: number;
   /** Scales the startup deadline alone, for the test that waits it out: a renderer starting slowly under load must not
@@ -315,8 +277,6 @@ export class RendererSupervisor {
   private enabled = true;
   /** Set by start: start-up has her launch place, so a show, restart or retry may launch her. */
   private launchable = false;
-  /** The last onRoom report was a room, not null. */
-  private roomShown = false;
   private _loading: Loading = { kind: 'hidden' };
 
   constructor(options: RendererOptions) {
@@ -347,7 +307,6 @@ export class RendererSupervisor {
     if (this.ended || this.enabled === enabled) return;
     this.enabled = enabled;
     if (!enabled) {
-      this.noRoom();
       void this.halt('hidden');
       return;
     }
@@ -413,15 +372,7 @@ export class RendererSupervisor {
     else if (state.kind === 'backoff') {
       this.setLoading({ kind: 'recovering', character: this.options.character(), seconds: state.seconds, ...causeOf(state) });
     } else if (state.kind === 'failed') this.setLoading({ kind: 'failed', message: state.reason, ...causeOf(state) });
-    if (state.kind === 'failed' || state.kind === 'backoff') this.noRoom();
     this.options.onStatus?.(state);
-  }
-
-  /** Tells agentd no room is active, unless the last report already said so. */
-  private noRoom(): void {
-    if (!this.roomShown) return;
-    this.roomShown = false;
-    this.options.onRoom?.(null);
   }
 
   private after(secs: number, fn: () => void): void {
@@ -444,7 +395,6 @@ export class RendererSupervisor {
     const character = this.options.character();
     // A text-only character, or none, has nothing to show; stopped hides the loading panel without an error.
     if (character === '' || this.config.characters.find((c) => c.id === character)?.renderEnabled === false) {
-      this.noRoom();
       return this.setState({ kind: 'stopped' });
     }
     const link = this.options.link;
@@ -466,15 +416,11 @@ export class RendererSupervisor {
     this.startupFailure = null;
     this.setLoading({ kind: 'loading', character, stage: 'starting' });
     const settings = this.options.settings();
-    const studio = selectedStudio(settings, this.config.supportDir, character);
-    // Removing a room or switching to an unsupported character leaves the avatar available.
-    // The picker reports the missing choice; no scene files are mounted.
-    if (activeStudio(settings) && !studio) this.log(i18n.t('settingsItems:messages.studioMissing'));
-    const args = rendererArguments({ config: this.config, studio, settings, state: this.options.state(), character,
+    const args = rendererArguments({ config: this.config, settings, state: this.options.state(), character,
       parentPid: process.pid, startupPath, socketPath: link?.path ?? null, captureDir: this.options.captureDir,
-      placement: this.options.placement?.(character, settings) ?? null, platform: this.options.platform,
+      placement: this.options.placement?.(character) ?? null, platform: this.options.platform,
       previewRendezvous: this.options.previewRendezvous?.() });
-    if (this.launch(executable, [...this.options.prefix ?? [], ...args], studio)) {
+    if (this.launch(executable, [...this.options.prefix ?? [], ...args])) {
       this.setState({ kind: 'running' });
       this.watchStartup(this.generation, startupPath, character, seconds(), 'starting');
     }
@@ -522,7 +468,7 @@ export class RendererSupervisor {
 
   /** Spawns with stdout and stderr appended to `<support>/logs/avatar.log`; false (and failed) when it cannot. An exit on its
    *  own logs the last `error:` line this run wrote there as its cause. */
-  private launch(executable: string, args: string[], studio?: StudioScene): boolean {
+  private launch(executable: string, args: string[]): boolean {
     this.setState({ kind: 'starting' });
     this.generation += 1;
     const gen = this.generation;
@@ -532,13 +478,9 @@ export class RendererSupervisor {
     } catch { /* the log then does not open either */ }
     let logStart = 0;
     const began = performance.now();
-    const env = rendererEnvironment(args, this.config.supportDir, process.env, studio);
-    const room = studio && env.AAC_ROOM_PACKAGE !== undefined ? { id: studio.id, dir: env.AAC_ROOM_PACKAGE } : null;
-    this.roomShown = room !== null;
-    this.options.onRoom?.(room);
     const child = spawnWithLog(avatarLog, (fd, size) => {
       logStart = size;
-      return spawn(executable, args, { windowsHide: true, env, stdio: ['ignore', fd, fd] });
+      return spawn(executable, args, { windowsHide: true, stdio: ['ignore', fd, fd] });
     });
     if (typeof child === 'string') {
       this.setState({ kind: 'failed', reason: child });

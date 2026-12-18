@@ -708,10 +708,7 @@ export interface Resources {
       "noReason": "没有给出原因"
     },
     "scene": {
-      "background": "切换全屏角色的背景",
-      "interact": "保留当前装扮，可在动作列表中选择角色动作。",
-      "failed": "{{what}}未完成：{{reason}}",
-      "more": "更多"
+      "failed": "{{what}}未完成：{{reason}}"
     },
     "panel": {
       "tabs": "角色页签"
@@ -800,8 +797,7 @@ export interface Resources {
         "light": "主光与轮廓",
         "ground": "阴影与景深",
         "camera": "镜头",
-        "weather": "天气",
-        "scene": "场景"
+        "weather": "天气"
       },
       "other": "其他"
     },
@@ -832,12 +828,6 @@ export interface Resources {
         "particles": "显示外观和动作附带的粒子，不影响天气",
         "selfShadow": "让头发、衣服等在角色身上投下阴影",
         "lights": "用角色专属灯光补亮脸部和衣服"
-      },
-      "scn": {
-        "motion": "场景里镜头缓慢推近拉远，并轻轻跟随角色",
-        "motionAmount": "镜头推拉的距离，100% 为场景原本的幅度",
-        "motionSpeed": "镜头往返的快慢，100% 为场景原本的速度",
-        "follow": "角色移动时镜头跟上的程度，0 为不跟随"
       }
     },
     "rowTip": {
@@ -6500,7 +6490,6 @@ export interface Resources {
     "external_access": "外部智能体接入",
     "motion_generation": "动作生成",
     "motion_capture": "视频动捕",
-    "scene_studio": "高精度三维场景",
     "card_game": "和角色打牌",
     "screen_live": "实时桌面协作"
   };
@@ -7004,7 +6993,6 @@ export interface Resources {
       "troubleshooting": "排障",
       "common": "常用",
       "quality": "画质与性能",
-      "scene": "场景",
       "windowInteraction": "窗口互动",
       "expression": "表现",
       "touch": "触碰与注视",
@@ -7108,7 +7096,6 @@ export interface Resources {
         "external_access": "MCP CLI 接入 外部智能体",
         "motion_generation": "Kimodo 动作 生成 GPU",
         "motion_capture": "视频 动捕 动作 捕捉 手部 表情 眼神",
-        "scene_studio": "三维 场景 客栈 背景 光照",
         "card_game": "打牌 21 点 二十一点 扑克 小游戏",
         "screen_awareness": "观察 屏幕 活动 注意力 窗口文本 时间线 浏览器",
         "screen_reading": "识读 截图 剪贴板 选中文本",
@@ -7293,13 +7280,6 @@ export interface Resources {
         "selfShadow": "角色自阴影",
         "lights": "附加灯光"
       },
-      "scn": {
-        "mode": "场景 展示台 背景 显示",
-        "motion": "场景 运镜 镜头 推拉 移动",
-        "motionAmount": "场景 运镜 幅度 距离",
-        "motionSpeed": "场景 运镜 速度 快慢",
-        "follow": "场景 镜头 跟随 角色"
-      },
       "about-you": "档案"
     },
     "runtimeError": {
@@ -7413,10 +7393,6 @@ export interface Resources {
       "motion_generation": {
         "desc": "用一句文字描述，为角色生成新的动作。",
         "tip": "根据文本描述生成角色动画，只调用你自建的外部动作生成服务（通常部署于配备 GPU 的环境）。服务地址与令牌可在「功能 › 动作生成」中配置。修改后需重启后台服务生效。"
-      },
-      "scene_studio": {
-        "desc": "在「画面」里选择完整建模的交互场景。",
-        "tip": "选中适配当前角色的场景后才加载模型。保留当前装扮和角色动作，大型场景会增加显卡负载。"
       },
       "card_game": {
         "desc": "和角色打一局 21 点。",
@@ -8487,13 +8463,6 @@ export interface Resources {
       "cheek_pinch": "捏脸互动",
       "greet_on_resume": "唤醒或解锁时问候",
       "state_affects_behavior": "角色状态影响行为表现",
-      "scene_mode": "场景模式",
-      "scene_id": "本地场景",
-      "scene_parallax": "背景视差",
-      "scene_camera_motion": "场景运镜",
-      "scene_camera_motion_amount": "运镜幅度",
-      "scene_camera_motion_speed": "运镜速度",
-      "scene_camera_follow": "镜头跟随",
       "hide_on_screen_capture": "屏幕录制或共享时隐藏",
       "switch_title": "切换角色时显示标题动画",
       "interaction_preset": "主动交互频率",
@@ -8591,11 +8560,6 @@ export interface Resources {
       "framing": {
         "full": "全身",
         "bust": "半身"
-      },
-      "scene_mode": {
-        "off": "关闭",
-        "box": "舞台盒",
-        "stage": "展示台"
       },
       "interaction_preset": {
         "quiet": "静默",
@@ -8731,8 +8695,6 @@ export interface Resources {
       }
     },
     "messages": {
-      "studioMissing": "请选择为当前角色准备的三维场景，或关闭场景。",
-      "sceneMissing": "找不到所选场景，请重新选择",
       "noGlass": "需要 Windows 11 22H2 或更高版本以启用磨砂效果",
       "brokenHotkey": "配置中的「{{raw}}」不是有效的快捷键格式，已按默认值显示",
       "unregisteredHotkey": "快捷键「{{keys}}」未能注册，可能已被其他应用占用，请更换",

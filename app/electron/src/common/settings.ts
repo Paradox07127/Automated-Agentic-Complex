@@ -75,8 +75,8 @@ export function optionLabel(key: string, value: string): string {
 /** The items the web rows use (the first item of each key). */
 const ITEMS: Item[] = [
   ...SETTINGS.map(tableItem),
-  // config.json's `plugins` object, one `plugins.<id>` item each; agentd never reads scene_studio and the shell reads it live.
-  ...PLUGINS.map((p) => toggle(`plugins.${p.id}`, p.default, p.id === 'scene_studio' ? 'none' : 'backend')),
+  // config.json's `plugins` object, one `plugins.<id>` item each.
+  ...PLUGINS.map((p) => toggle(`plugins.${p.id}`, p.default, 'backend')),
 ];
 
 const REGISTRY_ROWS: [string, string, string][] = [
@@ -124,9 +124,6 @@ const CHARACTER_ROWS: [string, string][] = [
   ['avatar_click', 'avatar_click'], ['beh.physics', 'render_secondary_motion'], ['beh.importedPhysics', 'render_imported_physics'],
   ['beh.clothLightness', 'render_cloth_lightness'],
   ['rnd.dof', 'render_dof'], ['rnd.weather', 'render_weather'], ['rnd.weatherLevel', 'render_weather_intensity'],
-  ['scn.mode', 'scene_mode'], ['scn.id', 'scene_id'], ['scn.parallax', 'scene_parallax'],
-  ['scn.motion', 'scene_camera_motion'], ['scn.motionAmount', 'scene_camera_motion_amount'], ['scn.motionSpeed', 'scene_camera_motion_speed'],
-  ['scn.follow', 'scene_camera_follow'],
   ['rnd.zoom', 'render_camera_zoom'], ['rnd.sway', 'render_camera_sway'], ['rnd.closeup', 'render_camera_auto_closeup'],
   ['rnd.bustYaw', 'bust_camera_yaw'], ['rnd.bustPitch', 'bust_camera_pitch'], ['rnd.bustDistance', 'bust_camera_distance'],
   ['rnd.bustFov', 'bust_camera_fov'], ['rnd.bustHead', 'bust_head'], ['rnd.bustSize', 'bust_size'],
@@ -487,8 +484,7 @@ const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'red
 const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow',
   'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch',
-  'bust_camera_distance', 'bust_camera_fov', 'bust_head', 'bust_size', 'bust_rise', 'bust_edge',
-  'scene_camera_motion', 'scene_camera_motion_amount', 'scene_camera_motion_speed', 'scene_camera_follow'];
+  'bust_camera_distance', 'bust_camera_fov', 'bust_head', 'bust_size', 'bust_rise', 'bust_edge'];
 
 export interface SavePlan {
   /** Changed values to write, as config.json keeps them; empty when nothing changed. */

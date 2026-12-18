@@ -7,9 +7,8 @@ import type { ErrorInput } from '../../common/error-record.ts';
 import type { EventSource } from '../../common/page.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { PreviewHost, PreviewRect } from '../ops/preview.ts';
-import { sceneReport, type LaunchedRoom } from '../commands/stations.ts';
 import type { MotionLibrary } from './library.ts';
-import type { CameraView, PreviewRoom, PreviewSelection, StageControl, StationRequest } from './session.ts';
+import type { CameraView, PreviewSelection, StageControl } from './session.ts';
 
 /** A generated clip's files, as `avatar.preview.playGenerated` wrote them. */
 export interface GeneratedFiles { meta: string; keys: string }
@@ -31,30 +30,9 @@ export interface PreviewView {
   control(c: StageControl): void;
   /** `{t, duration, playing}` of the stage load on screen, null once there is none. */
   readonly position: EventSource;
-  /** The room the drawn load shows her in; null or absent without one. */
-  readonly room?: PreviewRoom | null;
-  /** Preview `station` over the room load; absent where the view draws no room. */
-  station?(r: StationRequest): Promise<void>;
   /** `f` is called when the view lost its service under a preview on screen; absent where the view has none to lose. */
   onReload?(f: () => void): void;
 }
-
-/** What a show asks of the room: she opens at `station` (absent: the room's default) through `camera`. */
-export interface RoomWant { station?: string; camera?: string }
-
-/** `avatar.preview.room`: the selected room scene and its stations' summary (stations.json), and where the preview shows her. */
-export interface PreviewRoomState {
-  /** The selected room scene's project id; null when none is selected. */
-  scene: string | null;
-  /** The drawn preview shows her in that room. */
-  on: boolean;
-  station: string | null;
-  camera: string | null;
-  default: string | null;
-  stations: { id: string; cameras: string[]; when: string[]; side: string | null }[];
-}
-
-const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 export interface PreviewControllerOptions {
   view: PreviewView;
@@ -66,8 +44,6 @@ export interface PreviewControllerOptions {
   modSettings?(character: string): Record<string, Record<string, number>>;
   /** The desktop renderer's lookArguments from the saved settings; absent leaves the service's own. */
   renderArgs?(): string[];
-  /** The selected room scene a show with a room draws her in; null or absent without one. */
-  room?(): LaunchedRoom | null;
 }
 
 const hostError = (text: string) => new BridgeFailure('failed', text);
@@ -82,10 +58,9 @@ export function previewFailureRecord(op: unknown, reply: Reply, character: strin
     ...(detail !== undefined && detail !== '' && { detail }), req: op };
 }
 
-type Shown = { rect: PreviewRect; action: string | null; loop: boolean; revision: number; stage: boolean; room: RoomWant | null };
+type Shown = { rect: PreviewRect; action: string | null; loop: boolean; revision: number; stage: boolean };
 /** The same page selection: a resize or a new expression keeps it. */
-const sameSelection = (a: Shown, b: Shown | null) => b !== null && a.action === b.action && a.revision === b.revision && a.stage === b.stage
-  && (a.room === null) === (b.room === null);
+const sameSelection = (a: Shown, b: Shown | null) => b !== null && a.action === b.action && a.revision === b.revision && a.stage === b.stage;
 
 /** ms a new stage size has to hold before the view loads at it: the stage's transitions run 300 ms, and each output the
  *  service has not drawn builds its actor again. */
@@ -107,8 +82,6 @@ export class PreviewController implements PreviewHost {
   /** The generated clip playing in place of the action, until the page shows another action or revision. */
   private generated: (GeneratedFiles & { character: string; take: number }) | null = null;
   private takes = 0;
-  /** Where `station` last moved her in the room `dir`; a later show of that room that names no station opens there. */
-  private at: PreviewRoom | null = null;
 
   constructor(options: PreviewControllerOptions) {
     this.options = options;
@@ -125,16 +98,16 @@ export class PreviewController implements PreviewHost {
   }
 
   /** A show a newer one superseded (the page's, or an expression's or generated clip's) answers with the newer one's outcome. */
-  show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false, room: RoomWant | null = null): Promise<boolean> {
+  show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false): Promise<boolean> {
     const newer = (): Promise<boolean> | null => (this.latest !== answer ? this.latest : null);
-    const answer: Promise<boolean> = this.load({ rect, action, loop, revision, stage, room })
+    const answer: Promise<boolean> = this.load({ rect, action, loop, revision, stage })
       .then((on) => (on ? true : newer() ?? false), (e: unknown) => newer() ?? Promise.reject(e));
     this.latest = answer;
     return answer;
   }
 
   private async load(shown: Shown): Promise<boolean> {
-    const { rect, action, loop, revision, stage, room: want } = shown;
+    const { rect, action, loop, revision, stage } = shown;
     this.request += 1;
     const expected = this.request;
     if (this.shown !== null && !sameSelection(shown, this.shown)) this.generated = null;
@@ -178,51 +151,12 @@ export class PreviewController implements PreviewHost {
     const mods = this.options.modSettings?.(id) ?? {};
     const renderArgs = this.options.renderArgs?.();
     const expression = this.expression?.character === id ? this.expression.id : null;
-    const launched = want === null ? null : this.options.room?.() ?? null;
-    if (launched === null || this.at?.dir !== launched.dir) this.at = null;
-    // The station this show asks for wins over where she was moved last; a show without one opens where she is.
-    const asked = launched === null || want?.station === undefined ? null
-      : { dir: launched.dir, station: want.station, ...(want.camera !== undefined && { camera: want.camera }) };
-    const opening = asked ?? this.at ?? (launched === null ? null : { dir: launched.dir, ...(want?.camera !== undefined && { camera: want.camera }) });
-    const drew = await this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
+    return this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
       rate: 1, appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
       loop: loop && clip !== null, ...(renderArgs && { renderArgs }),
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(stage && action !== null && generated === null ? { stage: true, action } : {}),
-      ...(generated ? { generated: { meta: generated.meta, keys: generated.keys, take: generated.take } } : {}),
-      ...(opening !== null && { room: opening }) });
-    const drawn = this.options.view.room ?? null;
-    if (!drew || asked === null || this.request !== expected || drawn?.dir !== asked.dir) return drew;
-    // A load of the room already drawn leaves her where she stood: `station` moves her to the asked one.
-    this.at = drawn;
-    if (this.roomState().station !== asked.station) await this.station(asked);
-    return drew;
-  }
-
-  /** Moves her to `r.station` in the drawn room preview; `unavailable` without one, the service's error for a station it lacks. */
-  async station(r: StationRequest): Promise<void> {
-    const room = this.options.view.room ?? null;
-    if (room === null || !this.options.view.station) throw new BridgeFailure('unavailable', 'no room preview');
-    await this.options.view.station(r);
-    this.at = { dir: room.dir, station: r.station, ...(r.camera !== undefined && { camera: r.camera }) };
-  }
-
-  roomState(): PreviewRoomState {
-    const launched = this.options.room?.() ?? null;
-    const report = sceneReport(launched);
-    const stations = report.scene === null ? [] : report.stations.flatMap((s) => {
-      const id = text(s.id);
-      if (id === null) return [];
-      return [{ id, cameras: s.cameras.flatMap((c) => text(c) ?? []), when: Array.isArray(s.when) ? s.when.flatMap((w) => text(w) ?? []) : [],
-        side: text(s.side) }];
-    });
-    const fallback = report.scene === null ? null : text(report.default);
-    const drawn = this.options.view.room ?? null;
-    const on = launched !== null && drawn !== null && drawn.dir === launched.dir;
-    const shown = on ? (this.at ?? drawn) : null;
-    const station = shown === null ? null : (shown.station ?? fallback);
-    const camera = shown === null ? null : (shown.camera ?? stations.find((s) => s.id === station)?.cameras[0] ?? null);
-    return { scene: launched?.id ?? null, on, station, camera, default: fallback, stations };
+      ...(generated ? { generated: { meta: generated.meta, keys: generated.keys, take: generated.take } } : {}) });
   }
 
   /** Holds emotion pose `id` (null: none) on her face over her last show; false before the page has shown her. */
@@ -248,7 +182,7 @@ export class PreviewController implements PreviewHost {
 
   private again(): Promise<boolean> {
     const s = this.shown;
-    return s === null || this.placed === null ? Promise.resolve(false) : this.show(s.rect, s.action, s.loop, s.revision, s.stage, s.room);
+    return s === null || this.placed === null ? Promise.resolve(false) : this.show(s.rect, s.action, s.loop, s.revision, s.stage);
   }
 
   hide(): void {

@@ -12,8 +12,6 @@ import {
   type SettingValue, settingValues, snapshot, validateHotkey, webHotkey, withSettings,
 } from '../../common/settings.ts';
 import { asObject } from '../../common/json.ts';
-import { localScenes } from '../renderer/scenes.ts';
-import { studioPrefix, studioScenes } from '../renderer/studio.ts';
 import { loadConfig } from '../config.ts';
 import { writeAtomic } from '../files.ts';
 import { logPath, webLogs } from '../log.ts';
@@ -195,23 +193,6 @@ export function settingsOps(ctx: OpsContext): Ops {
       // Saving over an unreadable file would drop every other key.
       return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.configUnreadable') };
     }
-    // Switching off the provider stops its renderer, including a scene saved on an earlier launch.
-    if (changes['plugins.scene_studio'] === false && saved.scene_mode === 'box'
-      && typeof saved.scene_id === 'string' && saved.scene_id.startsWith(studioPrefix)) {
-      changes = { ...changes, scene_mode: 'off', scene_id: '' };
-    }
-    // The folder may disappear between opening the list and saving. Check inside the serialized write.
-    if (changes.scene_id || changes.scene_mode === 'box') {
-      const id = String(changes.scene_id ?? saved.scene_id ?? '');
-      if (id.startsWith(studioPrefix)) {
-        if ((changes['plugins.scene_studio'] ?? saved['plugins.scene_studio']) !== true
-          || !studioScenes(ctx.config.supportDir, ctx.avatar?.currentCharacter, id).length) {
-          return { restart: 'none', notApplied: [], error: i18n.t('settingsItems:messages.studioMissing') };
-        }
-      } else if (!localScenes(ctx.config.supportDir, id, ctx.avatar?.currentCharacter).length) {
-        return { restart: 'none', notApplied: [], error: i18n.t('settingsItems:messages.sceneMissing') };
-      }
-    }
     const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused(), ctx.app.updateChannel);
     if (plan.error !== undefined) return { restart: 'none', notApplied: [], error: plan.error };
     if (Object.keys(plan.write).length === 0) return { restart: 'none', notApplied: [] };
@@ -249,13 +230,7 @@ export function settingsOps(ctx: OpsContext): Ops {
         throw new BridgeFailure('failed', i18n.t('appMain:settings.shortcutFailed'));
       }
     },
-    'settings.schema': () => {
-      const options = localScenes(ctx.config.supportDir, '', ctx.avatar?.currentCharacter).map(({ value, label }) => ({ value, label }));
-      if (load()['plugins.scene_studio'] === true) {
-        options.push(...studioScenes(ctx.config.supportDir, ctx.avatar?.currentCharacter).map(({ value, label }) => ({ value, label })));
-      }
-      return schema(platform, ctx.glassSupported ?? true).map((r) => r.id === 'scn.id' ? { ...r, kind: 'select', options } : r);
-    },
+    'settings.schema': () => schema(platform, ctx.glassSupported ?? true),
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
       ctx.avatar ? listed(ctx.avatar).includes('camera_bust') && ctx.avatar.companionCapabilities.includes('camera_bust') : false, platform,
       refused(), ctx.glassSupported ?? true, ctx.app.updateChannel),

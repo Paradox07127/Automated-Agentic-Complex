@@ -77,7 +77,7 @@ scripts/    check-copy.mjs  i18n.mjs  check-boundary.mjs  check-ui.mjs  route-co
 
 ## Adding a page
 
-`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order`, `group`, an optional `hotkey` and `component`; the page's demos go in `src/pages/<id>/demos.ts`, collected outside the `app` build only. No shared file changes. A page that stands on the room scene sets `scene` in its `route` (the moment it stands for: `default`, `greet`, `talk`, `rest`, `play`), and the shell draws the room under it (`SceneBackdrop`); `sceneMinWidth` is the narrowest width at which the page and she fit side by side, below it the shell lays no room; `sceneStage` means the page draws the room in its own stage and the shell lays nothing under it.
+`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order`, `group`, an optional `hotkey` and `component`; the page's demos go in `src/pages/<id>/demos.ts`, collected outside the `app` build only. No shared file changes.
 
 ## Component catalog
 

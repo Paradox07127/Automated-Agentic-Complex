@@ -172,7 +172,6 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     return save({ [id]: v }, t('character.saveFailed', { label }), say);
   };
   const changed = ids.filter((id) => isChanged(n, id));
-  if (changed.includes('scn.mode') && n.rows['scn.id']) changed.push('scn.id');
   reset.current = () => void save(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])), t('character.resetFailed'));
 
   return (

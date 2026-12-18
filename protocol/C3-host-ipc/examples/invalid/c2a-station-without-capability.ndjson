@@ -1,2 +1,0 @@
-{"v":1,"type":"hello","role":"companion","pid":777,"protocol":1,"capabilities":["capsules_global","watchdog"]}
-{"v":1,"type":"station","req":1,"station":"greet"}

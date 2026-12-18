@@ -42,7 +42,7 @@ test('the notify rows are general', () => {
 });
 
 test('a change of any avatar-restart row restarts the renderer', () => {
-  for (const [key, value] of [['scene_mode', 'box'], ['scene_parallax', false], ['render_aa', 'ssaa'], ['speech_expressions', false]] as const) {
+  for (const [key, value] of [['render_aa', 'ssaa'], ['speech_expressions', false]] as const) {
     const plan = planSave({}, null, { [key]: value });
     assert.ok(plan.effects.some((e) => e.kind === 'restartAvatar'), key);
     assert.equal(plan.restart, 'avatar', key);

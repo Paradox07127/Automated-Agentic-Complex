@@ -33,7 +33,6 @@ import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, NO_VOICE, NOW, PIPELINE,
 import { CAPABILITIES } from '../../mock/diag';
 import { lookDemoItems } from '../../mock/look';
 import { demoNative, demoPlugins } from '../../mock/settings';
-import { fakeRoom } from './room';
 import { pluginsStateBody } from '../../mock/pluginsState';
 import { stackPush } from '../../mock/stack';
 import { pluginState } from '../../shell/plugins';
@@ -433,7 +432,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       playlistState: async () => ({ playing: playing !== null, index: playing, id: playing === null ? null : playlist.items[playing] ?? null }),
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: fakePreviewSequence, onProgress: () => none, view: fakePreviewView(),
-        onPosition: () => none, facial: async () => false, playGenerated: async () => false, ...fakeRoom(hashQuery) },
+        onPosition: () => none, facial: async () => false, playGenerated: async () => false, control: done },
       onState: () => none,
       onStats: (cb) => {
         // `stats=none`: the renderer has sent nothing yet.

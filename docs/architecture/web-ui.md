@@ -77,7 +77,7 @@ scripts/    check-copy.mjs  i18n.mjs  check-boundary.mjs  check-ui.mjs  route-co
 
 ## 加页面
 
-`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面只要建目录并导出 `route`（类型 `PageRoute`，见 `src/shell/types.ts`）：`id` 等于目录名，`path` 为 `/<id>`，另有 `title`（标题；`src/shell/nav.ts` 的 `PAGE_NAME` 列出的页改用 `common:nav` 里显示语言的名字，见 `pageTitle`）、`en`（只给 ⌘K 搜索用，不上屏）、`order`、`group`、可选的 `hotkey` 和 `component`；页面 demo 写在 `src/pages/<id>/demos.ts`，非 `app` 构建才收。不用改任何共享文件。 页面要以房间场景做底时，在 `route` 里写 `scene`（这一页对应的情境：`default`、`greet`、`talk`、`rest`、`play`），外壳在页面下面画房间（`SceneBackdrop`）；`sceneMinWidth` 是页面和她并排放得下的最小宽度，更窄时不铺房间；`sceneStage` 表示页面在自己的舞台里画房间，外壳不在下面铺。
+`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面只要建目录并导出 `route`（类型 `PageRoute`，见 `src/shell/types.ts`）：`id` 等于目录名，`path` 为 `/<id>`，另有 `title`（标题；`src/shell/nav.ts` 的 `PAGE_NAME` 列出的页改用 `common:nav` 里显示语言的名字，见 `pageTitle`）、`en`（只给 ⌘K 搜索用，不上屏）、`order`、`group`、可选的 `hotkey` 和 `component`；页面 demo 写在 `src/pages/<id>/demos.ts`，非 `app` 构建才收。不用改任何共享文件。
 
 ## 组件目录
 

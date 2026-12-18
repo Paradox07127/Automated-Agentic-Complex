@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type C3Message, decodeLine } from '../src/common/c3.ts';
-import { liveRenderPayload, stationsPayload } from '../src/common/camera-model.ts';
 import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { HostLink, type LinkOptions, type OfferedCapability } from '../src/main/renderer/link.ts';
@@ -27,7 +26,7 @@ function examples(prefix: 'avatar-to-companion' | 'companion-to-avatar', types: 
 
 const ALL_AVATAR = ['ack', 'actions', 'touch', 'presentation', 'drop', 'surfaces', 'opacity', 'layering', 'poses', 'capture', 'camera_gesture',
   'motion_overrides', 'play_chain', 'pass_through', 'render_live', 'camera_free', 'camera_track', 'camera_bust', 'camera_lens', 'photo',
-  'playback', 'stations'];
+  'playback'];
 /** index.ts's offers besides the surface ones. */
 const OFFERS: OfferedCapability[] = ['pass_through', ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS];
 const BASE = ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'];
@@ -310,7 +309,7 @@ const withoutReq = (m: C3Message | undefined) => {
 
 test('outbound: every valid example of the eleven messages goes out as written', async () => {
   const touch = { value: { regions: false, pat: false, pinch: false, greet: false } };
-  await withLink({ offers: [...OFFERS, 'stations'], onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never },
+  await withLink({ offers: OFFERS, onSurfaceTrack: () => {}, onPoseState: () => {}, touchSettings: () => touch.value as never },
     async (link, log) => {
       const a = await attach(link, { pid: 99, capabilities: ALL_AVATAR });
       const valid = examples('companion-to-avatar', OUTBOUND);
@@ -412,69 +411,6 @@ test('outbound gates: both sides list the capability', async () => {
   await withLink({ offers: OFFERS }, async (link) => {
     await attach(link, { pid: 99, capabilities: ['ack'] });
     assert.equal(link.sendPassThrough([]), false, 'the avatar does not list it');
-  });
-});
-
-test('station: each example goes out as written when both sides list stations, its ack the result; else nothing goes out', async () => {
-  await withLink({ offers: ['stations'] }, async (link, log) => {
-    const a = await attach(link, { pid: 99, capabilities: ['ack', 'stations'] });
-    assert.ok((a.got[0]!.capabilities as string[]).includes('stations'));
-    const valid = examples('companion-to-avatar', ['station']);
-    assert.ok(valid.length >= 4, `${valid.length} examples`);
-    for (const { file, m } of valid) {
-      const before = a.got.length;
-      const { v: _v, type: _t, req: _r, ...body } = m;
-      assert.ok(link.sendStation(body as never), `${file} ${log.at(-1)}`);
-      assert.ok(await until(1, () => a.got.slice(before).some((g) => g.type === 'station')), file);
-      const out = a.got.slice(before).find((g) => g.type === 'station')!;
-      assert.deepEqual(withoutReq(out), withoutReq(m), file);
-      assert.ok(Number.isInteger(out.req), file);
-    }
-    const results: unknown[] = [];
-    assert.ok(link.sendStation({ station: 'greet', camera: 'counter' }, (r) => results.push(r)));
-    assert.ok(link.sendStation({ station: 'hall', skip: true }, (r) => results.push(r)));
-    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'station').length === valid.length + 2));
-    const [first, second] = a.got.filter((m) => m.type === 'station').slice(-2);
-    a.send({ type: 'ack', req: first!.req, ok: true });
-    a.send({ type: 'ack', req: second!.req, ok: false, error: 'unknown_station' });
-    assert.ok(await until(1, () => results.length === 2));
-    assert.deepEqual(results, [{ ok: true }, { ok: false, reason: 'unknown_station' }]);
-    a.close();
-  });
-  for (const [offers, listed] of [[['stations'], ['ack']], [[], ['ack', 'stations']]] as [OfferedCapability[], string[]][]) {
-    await withLink({ offers }, async (link) => {
-      const a = await attach(link, { pid: 99, capabilities: listed });
-      assert.equal((a.got[0]!.capabilities as string[]).includes('stations'), offers.length > 0);
-      assert.equal(link.sendStation({ station: 'hall' }), false, `offers ${offers} avatar ${listed}`);
-      link.sendPresent('t', 'left', 'open');
-      assert.ok(await until(1, () => a.got.some((m) => m.type === 'present')));
-      assert.ok(!a.got.some((m) => m.type === 'station'));
-      a.close();
-    });
-  }
-});
-
-test('set_render stations: the room camera motion settings go out when both sides list stations; else left out', async () => {
-  const motion = { scene_camera_motion: true, scene_camera_motion_amount: 0.5, scene_camera_motion_speed: 0.5, scene_camera_follow: 0.25 };
-  await withLink({ offers: ['render_live', 'stations'] }, async (link) => {
-    const a = await attach(link, { pid: 99, capabilities: ['ack', 'render_live', 'stations'] });
-    assert.ok(link.sendSetRender(liveRenderPayload(motion)));
-    assert.ok(link.sendSetRender(stationsPayload({ ...motion, scene_camera_motion: false })));
-    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'set_render').length === 2));
-    const [live, off] = a.got.filter((m) => m.type === 'set_render');
-    assert.deepEqual(live!.stations, { motion: true, amount: 0.5, speed: 0.5, follow: 0.25 });
-    assert.deepEqual(withoutReq(off!), { v: 1, type: 'set_render', stations: { motion: false, amount: 0.5, speed: 0.5, follow: 0.25 } });
-    a.close();
-  });
-  await withLink({ offers: ['render_live', 'stations'] }, async (link) => {
-    const a = await attach(link, { pid: 99, capabilities: ['ack', 'render_live'] });
-    assert.equal(link.sendSetRender(stationsPayload(motion)), false);
-    assert.ok(link.sendSetRender(liveRenderPayload(motion)));
-    assert.ok(await until(1, () => a.got.some((m) => m.type === 'set_render')));
-    const sent = a.got.find((m) => m.type === 'set_render')!;
-    assert.equal(sent.stations, undefined);
-    assert.ok(sent.light !== undefined);
-    a.close();
   });
 });
 

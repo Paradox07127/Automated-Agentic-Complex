@@ -70,10 +70,10 @@ describe('CharGroup', () => {
     setDevMode(true);
     view('render');
     await screen.findByRole('switch', { name: '景深效果' });
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '天气', '场景', '镜头']);
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '天气', '镜头']);
     expect(screen.getAllByRole('region')[0]!.querySelector('[data-stub="SRow"]')!.id).toBe('set-look-scale');
     const look = screen.getByRole('group', { name: '外观' });
-    expect(within(look).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['主光与轮廓', '阴影与景深', '天气', '场景', '镜头']);
+    expect(within(look).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['主光与轮廓', '阴影与景深', '天气', '镜头']);
     expect(screen.queryByText('舞蹈播放')).toBeNull();
     expect(screen.queryByText('镜头、帧率、环境光和光线包裹只作用在桌面上的角色，预览不跟随')).toBeNull();
   });
@@ -338,18 +338,6 @@ describe('画质与性能\'s live load', () => {
     fireEvent.click(await screen.findByRole('option', { name: /^低/ }));
     expect(await within(load()).findByText('正在重新载入角色，载入后显示')).toBeTruthy();
     expect(within(load()).queryByRole('meter')).toBeNull();
-  });
-});
-
-describe('展示台 follows the character', () => {
-  it('shows only for a character whose package has showcase data', async () => {
-    view('render');
-    await waitFor(() => expect(screen.getByRole('switch', { name: '展示台' })).toBeTruthy());
-    cleanup();
-    await getBridge().character.switchTo('voice_a');
-    view('render');
-    await waitFor(() => expect(screen.getAllByRole('switch').length).toBeGreaterThan(0));
-    expect(screen.queryByRole('switch', { name: '展示台' })).toBeNull();
   });
 });
 

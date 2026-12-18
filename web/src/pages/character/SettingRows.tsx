@@ -11,7 +11,7 @@ import { SettingsCtx } from '../settings/ctx';
 import { DEV_ROWS, rowOf, useRowShown } from '../settings/registry';
 import { SetSection } from '../settings/SetSection';
 import { shellFailure } from './labels';
-import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, HIDDEN_ROWS, LOOK_SECTIONS, MORE_FOLD, PADS, type Pad, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN, SWITCH_ROWS,
+import { CHAR_SECTIONS, CUSTOM_FOLD, DROPDOWN_ROWS, LOOK_SECTIONS, PADS, type Pad, OFF_WHEN, otherTitle, placedTab, rowDesc, rowTip, SHOWN_WHEN,
   tabOf, TOUCH_PAIR, type CharTab } from './sections';
 import { gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
@@ -35,7 +35,7 @@ export interface SettingRowsProps {
 }
 
 const visible = (n: Native, id: string) =>
-  n.rows[id]?.group === '@character' && !HIDDEN_ROWS.has(id) && (SHOWN_WHEN[id]?.(n.saved) ?? true);
+  n.rows[id]?.group === '@character' && (SHOWN_WHEN[id]?.(n.saved) ?? true);
 
 /** A two-option row that is 关闭 or on: drawn as a switch, on = the other option. Two modes (原地 / 全屏居中) stay segments. */
 function onOff(r: SchemaRow): { on: string; off: string } | null {
@@ -46,11 +46,10 @@ function onOff(r: SchemaRow): { on: string; off: string } | null {
   return options.length === 2 && off && on ? { on: on.value, off: off.value } : null;
 }
 
-/** A row as the switch it is drawn as; a SWITCH_ROWS row is titled by its `on` option's label. */
-function asSwitch(r: SchemaRow, sw: { on: string; off: string }, titled: boolean): SchemaRow {
+/** A row as the switch it is drawn as. */
+function asSwitch(r: SchemaRow, sw: { on: string; off: string }): SchemaRow {
   const { options, ...rest } = r;
-  const label = titled ? (options?.find((o) => o.value === sw.on)?.label ?? r.label) : r.label;
-  return { ...rest, kind: 'toggle', label, default: r.default === sw.on };
+  return { ...rest, kind: 'toggle', default: r.default === sw.on };
 }
 
 const others = (n: Native, tab: CharTab) =>
@@ -82,35 +81,12 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
   const hl = useContext(SettingsCtx)?.hl;
   // A developer row shows in 开发者模式, or when a link lands on it.
   const shown = useRowShown();
-  const scenePicker = (mode: SchemaRow) => {
-    const scenes = n.rows['scn.id']?.options ?? [];
-    const choices = [...(mode.options ?? []).filter((o) => o.value !== 'box'),
-      ...scenes.map((s) => ({ ...s, value: 'box/' + s.value }))];
-    const selected = n.saved['scn.mode'] === 'box' ? 'box/' + (n.saved['scn.id'] || scenes[0]?.value || '') : String(n.saved['scn.mode']);
-    const unavailable = !choices.some((o) => o.value === selected);
-    const choose = (v: string) => {
-      const box = v.startsWith('box/');
-      return setMany({ 'scn.mode': box ? 'box' : v, 'scn.id': box ? v.slice(4) : '' }, mode.label);
-    };
-    return (
-      <SRow key={mode.id} id={mode.id} title={mode.label} data-row={mode.id} data-nav-target={'set-' + mode.id}
-        className={hl === mode.id ? rowStyles.hl : undefined}
-        desc={unavailable ? i18next.t('settingsItems:messages.sceneMissing')
-          : selected.startsWith('box/studio:') ? t('scene.interact') : t('scene.background')}
-        descTone={unavailable ? 'bad' : undefined}
-        marks={pending.has(mode.id) && <EffectTag target="character" pending />}
-        control={<Select label={mode.label} value={unavailable ? '—' : selected} options={choices} onChange={choose} />} />
-    );
-  };
   const row = (id: string) => {
-    if (id === 'scn.mode' && (n.rows['scn.id']?.options?.length || n.saved[id] === 'box' || !n.rows[id]?.options?.some((o) => o.value === 'stage'))) {
-      return scenePicker(n.rows[id]!);
-    }
-    const sw = SWITCH_ROWS[id] ?? onOff(n.rows[id]!);
-    const r = sw ? asSwitch(n.rows[id]!, sw, id in SWITCH_ROWS) : n.rows[id]!;
+    const sw = onOff(n.rows[id]!);
+    const r = sw ? asSwitch(n.rows[id]!, sw) : n.rows[id]!;
     const value = sw ? n.saved[id] === sw.on : n.saved[id];
     // A 关闭 / on row drawn as a switch keeps its on option's label (总览任务进行时) as the row's line.
-    const when = sw && !(id in SWITCH_ROWS) ? n.rows[id]!.options?.find((o) => o.value === sw.on)?.label : undefined;
+    const when = sw ? n.rows[id]!.options?.find((o) => o.value === sw.on)?.label : undefined;
     const save = (v: SettingValue) => set(id, sw ? (v === true ? sw.on : sw.off) : v);
     const held = OFF_WHEN[id]?.(n.saved) ?? false;
     const off = held;
@@ -225,7 +201,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
           : id === CUSTOM_FOLD.tier && load ? [row(id), <Fragment key="load">{load}</Fragment>] : row(id),
       );
     const folded = key === CUSTOM_FOLD.section ? ids.filter((id) => id in CUSTOM_FOLD.rows) : [];
-    const more = key === MORE_FOLD.section ? ids.filter((id) => MORE_FOLD.rows.includes(id)) : [];
     const tier = n.rows[CUSTOM_FOLD.tier];
     const custom = n.saved[CUSTOM_FOLD.tier] === 'custom';
     return (
@@ -241,7 +216,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
         }
       >
         {first}
-        {draw(ids.filter((id) => !folded.includes(id) && !more.includes(id)))}
+        {draw(ids.filter((id) => !folded.includes(id)))}
         {folded.length > 0 && (
           <Fold
             label={i18next.t('settingsItems:options.render_quality.custom')}
@@ -250,11 +225,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             autoOpen={custom || (hl != null && folded.includes(hl))}
           >
             {draw(folded)}
-          </Fold>
-        )}
-        {more.length > 0 && (
-          <Fold label={t('scene.more')} autoOpen={hl != null && more.includes(hl)}>
-            {draw(more)}
           </Fold>
         )}
       </SetSection>

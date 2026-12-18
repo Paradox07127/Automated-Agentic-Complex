@@ -43,9 +43,6 @@ export interface FeatureInput {
   runtimeServices: Readonly<Partial<Record<ServiceId, RuntimeService | null>>>;
 }
 
-/** The renderer's own plug-in: agentd neither runs it nor checks what it needs. */
-const SHELL_ONLY: ReadonlySet<PluginId> = new Set(['scene_studio']);
-
 const UP: ReadonlySet<string> = new Set(['running', 'starting', 'external']);
 
 /** Whether the shell sees the service down: off, a `url` its port refused, or a run one not running. */
@@ -62,16 +59,14 @@ const state = (s: FeatureStateId, missing: string[] = [], why: string | null = n
 
 /** Whether a plug-in can be used now, and what it lacks: its switch, the restart, permissions, then agentd's account of it. */
 export function featureState(plugin: PluginId, { saved, plugins, agentd, perms, runtimeServices }: FeatureInput): Feature {
-  const shellOnly = SHELL_ONLY.has(plugin);
   if (!saved) return state('off');
-  if (!plugins[plugin] && !shellOnly) return state('restart');
+  if (!plugins[plugin]) return state('restart');
   // The shell reports a kind its platform has not got as `unsupported`; one it leaves out it has not got either.
   const need = (manifest(plugin).permissions as readonly string[]).filter((k) => {
     const s = perms.find((p) => p.kind === k)?.state;
     return s === 'denied' || s === 'notDetermined';
   });
   if (need.length) return state('missing_permission', need);
-  if (shellOnly) return state('usable');
   if (agentd === 'offline') return state('unknown', [], i18next.t('settings:feature.why.offline'));
   if (agentd === 'reading') return state('unknown', [], i18next.t('settings:feature.why.reading'));
   const unmet = unmetRequires(plugin, plugins);

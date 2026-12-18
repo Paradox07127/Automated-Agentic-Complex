@@ -21,13 +21,6 @@
     "cheek_pinch": "ほっぺつまみ",
     "greet_on_resume": "スリープ・ロック解除時にあいさつ",
     "state_affects_behavior": "オペレーターの状態を行動に反映",
-    "scene_mode": "シーンモード",
-    "scene_id": "ローカルシーン",
-    "scene_parallax": "背景の視差",
-    "scene_camera_motion": "シーンのカメラワーク",
-    "scene_camera_motion_amount": "カメラワークの幅",
-    "scene_camera_motion_speed": "カメラワークの速さ",
-    "scene_camera_follow": "カメラの追従",
     "hide_on_screen_capture": "画面収録・共有中は非表示",
     "switch_title": "オペレーター切り替え時のタイトル演出",
     "interaction_preset": "自発的な交流の頻度",
@@ -125,11 +118,6 @@
     "framing": {
       "full": "全身",
       "bust": "上半身"
-    },
-    "scene_mode": {
-      "off": "OFF",
-      "box": "ステージボックス",
-      "stage": "展示台"
     },
     "interaction_preset": {
       "quiet": "控えめ",
@@ -265,8 +253,6 @@
     }
   },
   "messages": {
-    "studioMissing": "このキャラクター用の3Dシーンを選択するか、シーンをオフにしてください。",
-    "sceneMissing": "シーンが見つかりません。選び直してください",
     "noGlass": "すりガラス効果には Windows 11 22H2 以降が必要です",
     "brokenHotkey": "設定ファイルの「{{raw}}」はショートカットとして無効なため、既定値を表示しています",
     "unregisteredHotkey": "ショートカット「{{keys}}」を登録できませんでした。ほかのアプリが使用している可能性があります。別のキーを選んでください",

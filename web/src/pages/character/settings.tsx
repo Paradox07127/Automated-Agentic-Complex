@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
-import { useRoster } from '../../data/roster';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import { Select, Switch } from '../../ui';
@@ -22,24 +21,11 @@ export const readFail = (e: unknown): string => {
 export function useCharSettings(enabled = true) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY, queryFn: () => loadNative(getBridge()), enabled });
-  const list = useRoster(enabled);
   // A menu changed config.json (e.g. 自由活动 flips beh.stay): read it again.
   useEffect(() => getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: KEY })), [qc]);
   /** After a save: the written values become the read. */
   const merge = (changes: Record<string, SettingValue>) => qc.setQueryData<Native>(KEY, (n) => n && { ...n, saved: { ...n.saved, ...changes } });
-  const stage = list.data?.find((c) => c.active)?.stage === true;
-  const data = withScenes(q.data, stage);
-  return { q: { ...q, data }, merge };
-}
-
-// Local backgrounds work for any character. Only the 3D showcase depends on the character's package.
-export function withScenes(n: Native | undefined, stage: boolean): Native | undefined {
-  if (!n || stage || !n.rows['scn.mode']) return n;
-  const { ['scn.mode']: mode, ...rows } = n.rows;
-  if (n.rows['scn.id']?.options?.length || n.saved['scn.mode'] !== 'off') {
-    rows['scn.mode'] = { ...mode, options: mode.options?.filter((o) => o.value !== 'stage') };
-  }
-  return { ...n, rows };
+  return { q, merge };
 }
 
 const RESTART = ['none', 'avatar', 'backend'] as const;

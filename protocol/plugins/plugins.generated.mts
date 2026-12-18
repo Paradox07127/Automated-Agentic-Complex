@@ -440,28 +440,6 @@ export const PLUGINS = [
     }
   },
   {
-    "id": "scene_studio",
-    "default": false,
-    "permissions": [],
-    "asks_permissions": [],
-    "required_services": [],
-    "requires": [],
-    "cost": "local",
-    "outbound": [],
-    "agentd": {
-      "routes": [
-        "/scene"
-      ]
-    },
-    "shell": {
-      "subsystems": []
-    },
-    "web": {
-      "pages": [],
-      "settings": []
-    }
-  },
-  {
     "id": "card_game",
     "default": false,
     "permissions": [],

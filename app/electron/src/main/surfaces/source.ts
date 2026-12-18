@@ -53,7 +53,6 @@ export interface SurfacePorts {
   pointerDown?(): boolean;
   /** Where the press that is down began, in C3 global points; null while no button is down. */
   press?(): { x: number; y: number } | null;
-  desktopPlay?(): boolean;
   /** agentd's `POST /behavior/window_scene`; status 0 when agentd could not be reached. */
   windowScene?(seq: number, scene: WindowScene | null): Promise<{ status: number; body: unknown }>;
   /** The helper's CG y → C3's (`helperYFor`). */
@@ -389,7 +388,7 @@ export class SurfaceSource {
   /** Depth play: the setting on and the renderer listing `window_play`. */
   private playing(): boolean {
     const link = this.ports.link;
-    return this.ports.desktopPlay?.() !== false && !!link.sendWindowPlay && link.capabilities.includes('window_play');
+    return !!link.sendWindowPlay && link.capabilities.includes('window_play');
   }
 
   /** The listed window the press that is down began on, on its frame or title band within reach of her; null without.

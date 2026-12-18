@@ -64,8 +64,7 @@ export interface PreviewView {
 }
 
 /** `avatar.preview.control` of a stage preview. */
-export type PreviewControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at: number }
-  | { op: 'station'; station: string; camera?: string; skip?: boolean };
+export type PreviewControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at: number };
 
 /** A stage preview's playhead: `t` seconds of `duration` into her clip. */
 /** `action`: the dance the stage load plays. */

@@ -1,9 +1,6 @@
 // Where the avatar stands on the desktop: it follows the renderer's reports
 // over C3, remembers them in the support dir's files, sends `set_placement`, and gives the launch its
 // `--agentic-complex-placement`. Platform-free: the displays and C3's coordinates come through `space`.
-import { join } from 'node:path';
-import { selectedStudio } from '../renderer/studio.ts';
-import { localScenes } from '../renderer/scenes.ts';
 import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
 import { type C3Message, MAX_COORDINATE } from '../../common/c3.ts';
 import { currentScreen } from '../../common/current-screen.ts';
@@ -61,7 +58,6 @@ const middle = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 export class AvatarPlacer {
   private readonly o: PlacerOptions;
   private readonly files: PlacementFiles;
-  private sceneFiles: PlacementFiles | null = null;
   private readonly clock: () => number;
   private unsubscribe: (() => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -95,8 +91,8 @@ export class AvatarPlacer {
   private groundTries = 0;
   /** A hello came and no loss since. */
   private linked = false;
-  /** placeAgain's config.json while no renderer is linked; the next hello places her with it. */
-  private placeAtHello: Record<string, unknown> | null = null;
+  /** placeAgain came while no renderer was linked; the next hello places her. */
+  private placeAtHello = false;
   private readonly key: DisplayKey = (id) => this.o.space.displayKey(id);
 
   constructor(options: PlacerOptions) {
@@ -119,20 +115,11 @@ export class AvatarPlacer {
 
   /** The value of `--agentic-complex-placement`: the character's place on its launch display (else that display's default
    *  anchor) at her latest scale (else the one saved there). */
-  launchPlacement(character: string, settings: Record<string, unknown> = {}): string | null {
-    const room = selectedStudio(settings, this.o.supportDir, character);
-    const scene = room ?? (settings.scene_mode === 'box'
-      ? localScenes(this.o.supportDir, typeof settings.scene_id === 'string' ? settings.scene_id : '', character)[0] : null);
-    this.sceneFiles = scene?.position ? new PlacementFiles(join(this.o.supportDir, 'scene-placements', room ? join('projects', room.id) : scene.value)) : null;
+  launchPlacement(character: string): string | null {
     const screens = this.o.space.screens();
     if (screens.length === 0) return null;
     const state = readState(this.o.supportDir);
     const display = launchDisplay(state, character, screens, this.key)!, name = this.key(display.id);
-    if (this.sceneFiles && scene?.position) {
-      const previous = name === null ? undefined : this.sceneFiles.placements[character]?.[String(name)];
-      const point = previous ?? scene.position(display.visibleFrame);
-      return placementArgument({ ...this.o.space.pointToC3(point), scale: point.scale });
-    }
     const p = name === null ? undefined : readPlacements(this.o.supportDir)[character]?.[String(name)];
     const scale = savedFullscreenScale(state, character) ?? p?.scale;
     if (scale === undefined) return null;
@@ -210,16 +197,16 @@ export class AvatarPlacer {
   }
 
   /** The displays' keys came after her launch took its place without them: she goes to the place they name for her (as
-   *  launchPlacement gives it), now or at the next hello. `settings` is config.json. */
-  placeAgain(settings: Record<string, unknown>): void {
+   *  launchPlacement gives it), now or at the next hello. */
+  placeAgain(): void {
     if (!this.linked) {
-      this.placeAtHello = settings;
+      this.placeAtHello = true;
       return;
     }
     const character = this.o.link.currentCharacter;
     if (character === null) return;
     // launchPlacement's value is `x,y,scale`.
-    const [x = NaN, y = NaN, scale = NaN] = (this.launchPlacement(character, settings) ?? '').split(',').map(Number);
+    const [x = NaN, y = NaN, scale = NaN] = (this.launchPlacement(character) ?? '').split(',').map(Number);
     if ([x, y, scale].every(Number.isFinite)) this.o.link.sendSetPlacement({ x, y, scale });
   }
 
@@ -253,8 +240,8 @@ export class AvatarPlacer {
       this.sendGround();
       this.linked = true;
       const late = this.placeAtHello;
-      this.placeAtHello = null;
-      if (late !== null) this.placeAgain(late);
+      this.placeAtHello = false;
+      if (late) this.placeAgain();
     } else if (e.kind === 'lost') {
       this.linked = false;
       this.reset();
@@ -287,9 +274,7 @@ export class AvatarPlacer {
         const character = this.o.link.currentCharacter;
         if (character !== null) {
           const key = this.key(this.placement.displayId);
-          if (this.sceneFiles) {
-            if (key !== null) this.sceneFiles.recordPlacement(character, key, { x: anchor.x, y: anchor.y, scale: p.scale });
-          } else this.files.recordReported(this.placement, character, key);
+          this.files.recordReported(this.placement, character, key);
         }
         this.resizeFoot?.(anchor);
         break;

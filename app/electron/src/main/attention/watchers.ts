@@ -103,16 +103,6 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   const clock = o.clock ?? { now: () => performance.now(), every };
   const y = helperYFor(o.platform);
   const seconds = () => clock.now() / 1000;
-  let playChecked = -Infinity, playEnabled = true;
-  function desktopPlay(): boolean {
-    const t = seconds();
-    if (t >= playChecked + 0.5) {
-      const settings = o.saved();
-      playEnabled = settings?.scene_mode !== 'box' && settings?.scene_mode !== 'stage';
-      playChecked = t;
-    }
-    return playEnabled;
-  }
   const link = o.link;
   // The renderer link connection's: new at each hello.
   let controls = new ControlTargets();
@@ -139,7 +129,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   const surfaces = startSurfaces({
     helper: o.helper, workspace: o.workspace, link: surfaceLink, cursor: o.cursor, ownPids: o.ownPids,
     systemPaused: () => o.attention()?.systemPaused ?? false, helperY: y,
-    desktopPlay, pointerDown: () => mouse.buttonsDown, press: () => (mouse.buttonsDown ? pressAt : null),
+    pointerDown: () => mouse.buttonsDown, press: () => (mouse.buttonsDown ? pressAt : null),
     ...(o.windowScene && { windowScene: o.windowScene }), now: clock.now, every: clock.every, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];

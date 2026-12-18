@@ -82,7 +82,7 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 
 主进程把每帧的 IOSurface 用 `sharedTexture.importSharedTexture` 导入，经 `sendSharedTexture` 交给主窗口，preload 把它画进页面报的矩形。窗口隐藏、最小化或页面隐藏预览时发 `pause`，回来时发 `resume`。Windows 上预览走命名管道（`src/main/preview/pipe.ts`），帧是 NT 句柄。
 
-选了房间场景时，外壳用 `--agentic-complex-scene-stage <场景 id>` 启动桌面渲染器，房间铺满可见区域。主窗口里，页面在 `route.ts` 用 `scene` 声明它对应的情境（站位 `when` 里的词），外壳在页面下面用预览画房间，她站在第一个 `when` 命中的站位；`avatar.preview.room` 报当前场景、站位和机位，`station` 换站位（遮罩下换，`skip` 直接切）。预览按桌面的渲染比例画；离开屏幕 20 秒后释放连接，服务断开而页面仍在显示时每秒重连一次，最多 20 次。Windows 的预览不画房间。
+预览按桌面的渲染比例画；离开屏幕 20 秒后释放连接，服务断开而页面仍在显示时每秒重连一次，最多 20 次。
 
 ## 平台 helper
 

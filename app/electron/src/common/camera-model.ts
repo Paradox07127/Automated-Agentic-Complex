@@ -215,20 +215,11 @@ export function bustBoxPayload(s: Record<string, unknown>): Record<string, unkno
   return { camera: { head: v.bust_head, size: v.bust_size, rise: v.bust_rise, edge: v.bust_edge } };
 }
 
-const stationsOf = (v: Record<string, SettingValue>) => ({ motion: v.scene_camera_motion, amount: Number(v.scene_camera_motion_amount),
-  speed: Number(v.scene_camera_motion_speed), follow: Number(v.scene_camera_follow) });
-
-/** The room scene's camera motion as config.json holds it, which no launch argument carries: sent at each hello. */
-export function stationsPayload(s: Record<string, unknown>): Record<string, unknown> {
-  return { stations: stationsOf(resolved(s)) };
-}
-
-/** The `set_render` groups with the values the renderer's launch arguments take from the same settings, and the room
- *  scene's camera motion; HostLink.sendSetRender drops what the avatar does not list. */
+/** The `set_render` groups with the values the renderer's launch arguments take from the same settings; HostLink.sendSetRender
+ *  drops what the avatar does not list. */
 export function liveRenderPayload(s: Record<string, unknown>): Record<string, unknown> {
   const v = resolved(s), framing = framingIn(v);
   return {
-    stations: stationsOf(v),
     camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing, ...(framing === 'bust' && { edge: v.bust_edge }) },
     light: { yaw: Number(v.render_light_yaw), pitch: Number(v.render_light_pitch), strength: Number(v.render_light_strength) },
     outline: v.render_outline,

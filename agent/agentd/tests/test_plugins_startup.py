@@ -10,7 +10,7 @@ import unittest
 
 AGENTD = Path(__file__).resolve().parents[1]
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
-       "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture", "scene_studio",
+       "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture",
        "card_game", "screen_live")
 PREREQUISITES = {"daily_brief": ("screen_awareness",), "personal_agent": ("harness_bridge",),
                  "computer_use": ("harness_bridge",), "external_access": ("harness_bridge",)}

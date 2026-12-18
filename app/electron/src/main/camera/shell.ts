@@ -1,7 +1,7 @@
 // The camera and the poses as index.ts wires them to the host link: `camera_gesture` and 调整镜头 save the camera, the session panel drives
 // the close-up, her lists and `pose_state` feed the poses.
 import type { Box } from '../../common/c3.ts';
-import { bustBoxPayload, stationsPayload } from '../../common/camera-model.ts';
+import { bustBoxPayload } from '../../common/camera-model.ts';
 import { readObject } from '../ops/settings.ts';
 import type { HostLink, OfferedCapability } from '../renderer/link.ts';
 import { CameraCloseupDriver, type SessionsWindow, watchSessionsShown } from './closeup.ts';
@@ -57,10 +57,7 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
   const closeup = new CameraCloseupDriver({ setting: () => settings().render_camera_auto_closeup, link: o.link, avatarPid: o.avatarPid });
   const unlink = o.link.on((e) => {
     if (e.kind === 'hello' || e.kind === 'lost') closeup.refresh();
-    if (e.kind === 'hello') {
-      o.link.sendSetRender(bustBoxPayload(settings()));
-      o.link.sendSetRender(stationsPayload(settings()));
-    }
+    if (e.kind === 'hello') o.link.sendSetRender(bustBoxPayload(settings()));
   });
   const poses = linkPoses({ link: o.link, configPath: o.configPath, log: o.log });
   return {

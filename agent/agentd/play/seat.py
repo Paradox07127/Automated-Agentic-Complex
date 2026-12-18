@@ -1,7 +1,8 @@
 """Her seat at the card table: starting a game opens the table room in the renderer, leaving it, the game's end or her
 hiding closes it. Each opening and closing reaches the shell as one /feed `room` event whose receipt
 (POST /play/blackjack/receipts) says whether the renderer did it. From the opening until the close the table holds her
-body. Kept in memory only, and only while card_game is on and she is shown; it does not need scene_studio."""
+body. Kept in memory only, and only while card_game is on and she is shown."""
+import re
 import secrets
 import threading
 from collections import OrderedDict
@@ -11,6 +12,15 @@ from infra import plugins
 PLUGIN = "card_game"
 ROOM, STATION, STAGE = "cardtable", "cards", "band"  # the bundled table room, its seat station and how it is staged
 KEPT = 32  # requests a late receipt can still answer
+REQUEST_ID = re.compile(r"^[0-9a-f]{16}$")
+
+
+def valid_receipt(body):
+    """{"request_id", "seq" of its feed event, "ok", "reason"?}"""
+    return isinstance(body, dict) and isinstance(body.get("request_id"), str) \
+        and REQUEST_ID.fullmatch(body["request_id"]) is not None and type(body.get("seq")) is int \
+        and body["seq"] >= 1 and isinstance(body.get("ok"), bool) \
+        and (body.get("reason") is None or isinstance(body["reason"], str) and len(body["reason"]) <= 200)
 
 
 class Seat:
@@ -50,7 +60,7 @@ class Seat:
         return self._confirmed and self.enabled()
 
     def receipt(self, body):
-        """The shell's receipt of a `room` event (stations.valid_receipt's shape); True when it answers a request of this
+        """The shell's receipt of a `room` event (valid_receipt's shape); True when it answers a request of this
         process not answered yet. A failed open leaves the table closed."""
         heard = None
         with self._lock:

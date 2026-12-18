@@ -21,13 +21,6 @@
     "cheek_pinch": "Pinch Her Cheek",
     "greet_on_resume": "Greet on Wake or Unlock",
     "state_affects_behavior": "Operator State Affects Behavior",
-    "scene_mode": "Scene Mode",
-    "scene_id": "Local scene",
-    "scene_parallax": "Background Parallax",
-    "scene_camera_motion": "Scene Camera Motion",
-    "scene_camera_motion_amount": "Motion Range",
-    "scene_camera_motion_speed": "Motion Speed",
-    "scene_camera_follow": "Camera Follow",
     "hide_on_screen_capture": "Hide While Screen Recording or Sharing",
     "switch_title": "Title Animation on Operator Switch",
     "interaction_preset": "Proactive Interaction Frequency",
@@ -125,11 +118,6 @@
     "framing": {
       "full": "Full Body",
       "bust": "Upper Body"
-    },
-    "scene_mode": {
-      "off": "Off",
-      "box": "Stage Box",
-      "stage": "Display Stand"
     },
     "interaction_preset": {
       "quiet": "Quiet",
@@ -265,8 +253,6 @@
     }
   },
   "messages": {
-    "studioMissing": "Choose an installed 3D scene for this character or turn scenes off.",
-    "sceneMissing": "Scene unavailable. Choose another scene.",
     "noGlass": "Frosted glass needs Windows 11 22H2 or later",
     "brokenHotkey": "“{{raw}}” in the config file is not a valid shortcut, so the default is shown",
     "unregisteredHotkey": "Shortcut {{keys}} could not be registered. Another app may be using it; choose a different one",

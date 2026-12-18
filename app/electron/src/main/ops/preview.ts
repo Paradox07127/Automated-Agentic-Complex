@@ -8,8 +8,8 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { isObject } from '../../common/json.ts';
 import type { EventSource } from '../../common/page.ts';
-import type { GeneratedFiles, PreviewRoomState, RoomWant } from '../preview/controller.ts';
-import type { CameraView, StageControl, StationRequest } from '../preview/session.ts';
+import type { GeneratedFiles } from '../preview/controller.ts';
+import type { CameraView, StageControl } from '../preview/session.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 
@@ -18,13 +18,8 @@ export interface PreviewRect { x: number; y: number; w: number; h: number }
 
 export interface PreviewHost {
   /** Viewport rect, optional action id, whether the action loops, a selection revision that can replay the same action, and
-   *  whether the action plays as the stage (its camera and music, standing at 0 s until resumed); `room` draws her in the selected
-   *  room scene, opening at its station and camera. */
-  show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage?: boolean, room?: RoomWant | null): Promise<boolean>;
-  /** Preview `station` over the drawn room preview; absent where the host draws no room. */
-  station?(r: StationRequest): Promise<void>;
-  /** `avatar.preview.room`: the selected room scene, its stations and where the preview shows her; absent as `station`. */
-  roomState?(): PreviewRoomState;
+   *  whether the action plays as the stage (its camera and music, standing at 0 s until resumed). */
+  show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage?: boolean): Promise<boolean>;
   hide(): void;
   /** Preview `sequence`: clips and the blend seconds between them; resolves once its first frame is drawn. */
   sequence(clips: string[], blendSeconds: number[]): Promise<void>;
@@ -59,9 +54,6 @@ const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 /** A frame of the output: x, y, w, h shares with w, h > 0, inside 0–1. */
 const inside = ([x, y, w, h]: number[]) => x! >= 0 && y! >= 0 && w! > 0 && h! > 0 && x! + w! <= 1 && y! + h! <= 1;
-const id = (v: unknown): v is string => typeof v === 'string' && v !== '' && bytes(v) <= 64;
-/** An object whose `station` and `camera` are ids when present. */
-const stationIds = (v: Record<string, unknown>) => (v.station === undefined || id(v.station)) && (v.camera === undefined || id(v.camera));
 
 export function previewOps(ctx: OpsContext): Ops {
   const host = (op: string): PreviewHost => {
@@ -75,13 +67,11 @@ export function previewOps(ctx: OpsContext): Ops {
         || !(r.action === undefined || r.action === null || (typeof r.action === 'string' && r.action !== ''))
         || !(r.loop === undefined || r.loop === null || typeof r.loop === 'boolean')
         || !(r.request === undefined || (typeof r.request === 'number' && Number.isSafeInteger(r.request) && r.request >= 0))
-        || !(r.stage === undefined || r.stage === null || r.stage === false || (r.stage === true && typeof r.action === 'string'))
-        || !(r.room === undefined || r.room === null || (isObject(r.room) && stationIds(r.room)))) {
-        throw new BridgeFailure('invalid_args', '{x, y, w, h, action?, loop?, request?, stage?: with an action, room?: {station?, camera?}}');
+        || !(r.stage === undefined || r.stage === null || r.stage === false || (r.stage === true && typeof r.action === 'string'))) {
+        throw new BridgeFailure('invalid_args', '{x, y, w, h, action?, loop?, request?, stage?: with an action}');
       }
-      const room = isObject(r.room) ? { ...(id(r.room.station) && { station: r.room.station }), ...(id(r.room.camera) && { camera: r.room.camera }) } : null;
       return preview.show({ x: r.x as number, y: r.y as number, w: r.w as number, h: r.h as number },
-        typeof r.action === 'string' ? r.action : null, r.loop === true, typeof r.request === 'number' ? r.request : 0, r.stage === true, room);
+        typeof r.action === 'string' ? r.action : null, r.loop === true, typeof r.request === 'number' ? r.request : 0, r.stage === true);
     },
     'avatar.preview.hide': () => {
       host('avatar.preview.hide').hide();
@@ -102,21 +92,11 @@ export function previewOps(ctx: OpsContext): Ops {
     'avatar.preview.onPosition': (args, page) => watch('avatar.preview.onPosition', host('avatar.preview.onPosition').position)(args, page),
     'avatar.preview.control': async ([c]) => {
       const preview = host('avatar.preview.control');
-      if (isObject(c) && c.op === 'station' && id(c.station) && stationIds(c) && (c.skip === undefined || typeof c.skip === 'boolean')) {
-        if (!preview.station) throw new BridgeFailure('not_implemented', 'avatar.preview.control station');
-        await preview.station({ station: c.station, ...(id(c.camera) && { camera: c.camera }), ...(c.skip === true && { skip: true }) });
-        return null;
-      }
       if (!isObject(c) || !(c.op === 'pause' || c.op === 'resume' || (c.op === 'seek' && finite(c.at)))) {
-        throw new BridgeFailure('invalid_args', "{op: 'pause' | 'resume'} | {op: 'seek', at: finite seconds} | {op: 'station', station, camera?, skip?}");
+        throw new BridgeFailure('invalid_args', "{op: 'pause' | 'resume'} | {op: 'seek', at: finite seconds}");
       }
       preview.control(c.op === 'seek' ? { op: 'seek', at: c.at as number } : { op: c.op });
       return null;
-    },
-    'avatar.preview.room': () => {
-      const preview = host('avatar.preview.room');
-      if (!preview.roomState) throw new BridgeFailure('not_implemented', 'avatar.preview.room');
-      return preview.roomState();
     },
     'avatar.preview.facial': ([id]) => {
       const preview = host('avatar.preview.facial');

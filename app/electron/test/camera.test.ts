@@ -121,7 +121,6 @@ test('camera model: savedCamera and liveRenderPayload read config.json as the re
   assert.deepEqual(savedCamera({ render_camera_yaw: 180.2, render_camera_pitch: -20.2 }), { yaw: 180, pitch: -20, zoom: 1 });
   assert.deepEqual(liveRenderPayload({ render_camera_yaw: -180.2 }).camera, { yaw: -180, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' });
   assert.deepEqual(liveRenderPayload({}), {
-    stations: { motion: true, amount: 1, speed: 1, follow: 0.5 },
     camera: { yaw: 0, pitch: 0, zoom: 1, sway: false, track: 'stage', framing: 'full' },
     light: { yaw: 0, pitch: 0, strength: 1 }, outline: 'original', facing: 'auto', grounding: { mode: 'cast' },
     dof: { mode: 'off' } });
@@ -130,7 +129,6 @@ test('camera model: savedCamera and liveRenderPayload read config.json as the re
     bust_camera_fov: 50, render_light_yaw: 15, render_light_pitch: -10,
     render_light_strength: 1.25, render_outline: 'subtle', render_facing_mode: 'side', render_ground_shadow: 'off',
     render_dof: 'closeup' }), {
-    stations: { motion: true, amount: 1, speed: 1, follow: 0.5 },
     camera: { yaw: -30, pitch: 25, distance: 2, fov: 50, ...BOX, sway: true, track: 'off', framing: 'bust', edge: 'auto' },
     light: { yaw: 15, pitch: -10, strength: 1.25 }, outline: 'subtle', facing: 'side', grounding: { mode: 'off' },
     dof: { mode: 'closeup' } });

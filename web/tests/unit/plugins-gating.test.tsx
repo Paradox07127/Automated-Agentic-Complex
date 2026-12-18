@@ -226,7 +226,7 @@ describe('settings › the plug-in bands', () => {
     await screen.findByRole('switch', { name: 'AI 对话' });
     const shown = [...document.querySelectorAll('[data-row^="plugins."]')];
     expect(shown.map((b) => within(b as HTMLElement).getByRole('switch').getAttribute('aria-label'))).toEqual([
-      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '派发任务与定时任务', '电脑操作', '外部智能体接入', '和角色打牌', '动作生成', '视频动捕', '高精度三维场景',
+      'AI 对话', '语音', '屏幕感知', '屏幕识读', '智能体会话', '每日简报功能', '派发任务与定时任务', '电脑操作', '外部智能体接入', '和角色打牌', '动作生成', '视频动捕',
     ]);
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).filter((n) => ['对话与语音', '角色能看到的', '角色能做的', '创作'].includes(n!))).toEqual([
       '对话与语音', '角色能看到的', '角色能做的', '创作',

@@ -21,13 +21,6 @@
     "cheek_pinch": "捏脸互动",
     "greet_on_resume": "唤醒或解锁时问候",
     "state_affects_behavior": "角色状态影响行为表现",
-    "scene_mode": "场景模式",
-    "scene_id": "本地场景",
-    "scene_parallax": "背景视差",
-    "scene_camera_motion": "场景运镜",
-    "scene_camera_motion_amount": "运镜幅度",
-    "scene_camera_motion_speed": "运镜速度",
-    "scene_camera_follow": "镜头跟随",
     "hide_on_screen_capture": "屏幕录制或共享时隐藏",
     "switch_title": "切换角色时显示标题动画",
     "interaction_preset": "主动交互频率",
@@ -125,11 +118,6 @@
     "framing": {
       "full": "全身",
       "bust": "半身"
-    },
-    "scene_mode": {
-      "off": "关闭",
-      "box": "舞台盒",
-      "stage": "展示台"
     },
     "interaction_preset": {
       "quiet": "静默",
@@ -265,8 +253,6 @@
     }
   },
   "messages": {
-    "studioMissing": "请选择为当前角色准备的三维场景，或关闭场景。",
-    "sceneMissing": "找不到所选场景，请重新选择",
     "noGlass": "需要 Windows 11 22H2 或更高版本以启用磨砂效果",
     "brokenHotkey": "配置中的「{{raw}}」不是有效的快捷键格式，已按默认值显示",
     "unregisteredHotkey": "快捷键「{{keys}}」未能注册，可能已被其他应用占用，请更换",

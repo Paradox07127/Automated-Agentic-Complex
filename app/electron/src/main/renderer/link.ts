@@ -127,7 +127,7 @@ export interface MotionOverrides { chains: Record<string, boolean>; pools: Recor
   blend_in: Record<string, number> }
 /** The capabilities this shell lists only when its caller says it sends their messages. */
 export type OfferedCapability = 'pass_through' | 'render_live' | 'camera_free' | 'camera_track' | 'capture'
-  | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport' | 'live_pose' | 'stations'
+  | 'motion_overrides' | 'play_chain' | 'photo' | 'camera_bust' | 'camera_lens' | 'action_transport' | 'live_pose'
   | 'room_switch';
 export interface LivePosePayload {
   active: boolean;
@@ -384,7 +384,7 @@ export class HostLink {
       'camera_gesture', 'capture', 'motion_overrides', 'play_chain', 'action_transport', 'live_pose', 'photo', 'camera_bust', 'camera_lens',
       'surfaces', 'opacity',
       'layering', 'window_play',
-      'right_drag', 'moving', 'stations', 'room_switch'];
+      'right_drag', 'moving', 'room_switch'];
     return [...COMPANION_CAPABILITIES, ...(o.onTrace ? ['trace'] : []), ...(o.onBehaviorReceipt ? ['behavior_receipt'] : []),
       ...(o.cursor ? ['pointer'] : []), ...(o.onMotionRequest ? ['motion_requests'] : []),
       ...later.filter((x) => given[x] !== undefined || offers.includes(x))];
@@ -1667,7 +1667,7 @@ export class HostLink {
 
   /** The groups in `payload`; camera fields of a capability she does
    *  not list are left out and `yaw` is clamped to [-90, 90] without `camera_free`; `dof`, `photo` are left
-   *  out without theirs, and `stations` without `stations` (false when no group is left). `onResult` as command's. */
+   *  out without theirs (false when no group is left). `onResult` as command's. */
   sendSetRender(payload: Record<string, unknown>, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('render_live');
     if (c === null) return false;
@@ -1691,10 +1691,6 @@ export class HostLink {
     if (!this.both(c, 'photo')) {
       delete m.dof;
       delete m.photo;
-    }
-    if (!this.both(c, 'stations')) {
-      delete m.stations;
-      if (!Object.keys(m).some((k) => k !== 'v' && k !== 'type')) return false;
     }
     return this.command(c, m, onResult);
   }
@@ -1737,18 +1733,6 @@ export class HostLink {
     const c = this.listing('poses');
     if (c === null || this.character === null) return false;
     return this.command(c, { v: 1, type: 'set_pose', character: this.character, id, lock }, onResult);
-  }
-
-  /** Her station in the room scene, framed by `camera` (the station's first when absent); `skip` goes there without the
-   *  transition. False unless both sides list `stations`; `onResult` as command's, `unknown_station` for an id the room
-   *  does not have, `unsupported` outside a room scene. */
-  sendStation(s: { station: string; camera?: string; skip?: boolean }, onResult?: (r: CommandResult) => void): boolean {
-    const c = this.listing('stations');
-    if (c === null) return false;
-    const m: C3Message = { v: 1, type: 'station', station: s.station };
-    if (s.camera !== undefined) m.camera = s.camera;
-    if (s.skip !== undefined) m.skip = s.skip;
-    return this.command(c, m, onResult);
   }
 
   /** Opens the room package at the absolute directory `open` with her at `station`, or closes the open room. False unless

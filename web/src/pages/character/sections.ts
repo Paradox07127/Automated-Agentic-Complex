@@ -7,7 +7,7 @@ export type CharTab = 'behavior' | 'render';
 
 type SectionId =
   | 'behavior/common' | 'behavior/window' | 'behavior/touch' | 'behavior/show' | 'behavior/overlay'
-  | 'render/quality' | 'render/light' | 'render/ground' | 'render/camera' | 'render/weather' | 'render/scene';
+  | 'render/quality' | 'render/light' | 'render/ground' | 'render/camera' | 'render/weather';
 
 export interface CharSection {
   tab: CharTab;
@@ -32,13 +32,12 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('render', 'render/light', ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outline']),
   section('render', 'render/ground', ['rnd.dof']),
   section('render', 'render/weather', ['rnd.weather', 'rnd.weatherLevel']),
-  section('render', 'render/scene', ['scn.mode', 'scn.motion', 'scn.motionAmount', 'scn.motionSpeed', 'scn.follow']),
   // SHOWN_WHEN keeps one framing's camera.
   section('render', 'render/camera', ['rnd.yaw', 'rnd.pitch', 'rnd.zoom', 'rnd.sway', 'rnd.closeup', 'rnd.bustYaw', 'rnd.bustPitch', 'rnd.bustDistance', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustEdge']),
 ];
 
 /** Sections drawn together under 外观, after the rest of their page. */
-export const LOOK_SECTIONS: ReadonlySet<SectionId> = new Set(['render/light', 'render/ground', 'render/weather', 'render/scene', 'render/camera']);
+export const LOOK_SECTIONS: ReadonlySet<SectionId> = new Set(['render/light', 'render/ground', 'render/weather', 'render/camera']);
 
 /** What a 自定义 row mainly costs: its tag at the row's right. */
 export type Impact = 'gpu' | 'gpuSmall' | 'gpuParticles' | 'memory' | 'look';
@@ -52,18 +51,6 @@ export const CUSTOM_FOLD: { section: SectionId; tier: string; rows: Readonly<Rec
     'rnd.lights': 'look', 'rnd.selfShadow': 'look', 'rnd.shadow': 'look', 'rnd.texture': null, 'rnd.sharpen': null,
   },
 };
-
-/** 场景运镜's 更多 fold: these rows of the section, drawn shut after its other rows. */
-export const MORE_FOLD: { section: SectionId; rows: readonly string[] } = {
-  section: 'render/scene',
-  rows: ['scn.motionAmount', 'scn.motionSpeed', 'scn.follow'],
-};
-
-/** Kept in the schema, the bridge and the renderer, but drawn nowhere and left out of the search. */
-export const HIDDEN_ROWS: ReadonlySet<string> = new Set(['scn.parallax', 'scn.id']);
-
-/** Option rows drawn as one switch titled by the `on` option's label: 场景模式 with 舞台盒 hidden is the 展示台 switch. */
-export const SWITCH_ROWS: Readonly<Record<string, { on: string; off: string }>> = { 'scn.mode': { on: 'stage', off: 'off' } };
 
 /** Rows drawn as one direction ball (`yaw` across, `pitch` up), with the `sub` row's slider under it in the same row;
  *  `text` names its title and line under `character:rows`. 主光方向, and 镜头角度 for each framing. */
@@ -79,8 +66,6 @@ export const DROPDOWN_ROWS: ReadonlySet<string> = new Set(['rnd.aa', 'rnd.detail
 
 const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] === 'bust';
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
-// A room scene shows only with the 3D scene plug-in on and 场景模式 at a scene.
-const noScene = (saved: Readonly<Record<string, unknown>>) => saved['plugins.scene_studio'] !== true || saved['scn.mode'] !== 'box';
 const noPhysics = (saved: Readonly<Record<string, unknown>>) => saved['beh.physics'] === false;
 
 /** Drawn only while `shown` holds for the saved values by web id. 半身 frames without 呼吸微动 or 自动近景. */
@@ -101,19 +86,15 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
   'rnd.bustEdge': bust,
 };
 
-/** Drawn but taking no change: 半身 always stays in place; the scene camera rows need a room scene shown; the enhanced physics
+/** Drawn but taking no change: 半身 always stays in place; the enhanced physics
  *  needs 头发与衣物物理模拟, and 衣物轻盈度 both. */
 export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
   'beh.stay': bust,
-  'scn.motion': noScene,
-  'scn.motionAmount': noScene,
-  'scn.motionSpeed': noScene,
-  'scn.follow': noScene,
   'beh.importedPhysics': noPhysics,
   'beh.clothLightness': (saved) => noPhysics(saved) || saved['beh.importedPhysics'] === false,
 };
 
-const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen', 'scn.motion', 'scn.motionAmount', 'scn.motionSpeed', 'scn.follow'] as const;
+const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
 
 export const rowDesc = (id: string): string | undefined =>
   (DESC_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowDesc.${id as (typeof DESC_ROWS)[number]}`) : undefined;
@@ -129,5 +110,5 @@ export function placedTab(id: string): CharTab | null {
 }
 
 export function tabOf(id: string): CharTab {
-  return placedTab(id) ?? (id.startsWith('rnd.') || id.startsWith('scn.') ? 'render' : 'behavior');
+  return placedTab(id) ?? (id.startsWith('rnd.') ? 'render' : 'behavior');
 }

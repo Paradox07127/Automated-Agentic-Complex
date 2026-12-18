@@ -171,9 +171,6 @@ KINDS = {
     "stage.changed": {"from": _enum(*STAGES), "to": _enum(*STAGES), "revision": _int},
     # the Director's level (director.LEVELS) changed; from is null at the first poll
     "director.level": {"from": _opt_str, "to": _str, "reason": _str},
-    # her station in the room scene went out (character/stations.py); situation is null before the first poll
-    "scene.station": {"situation": _opt_str, "from": _opt_str, "to": _str, "camera": _opt_str,
-                      "reason": _enum("auto", "named")},
     # the card table room opened (room and station set) or closed (both null) for the game (play/seat.py)
     "scene.room": {"room": _opt_str, "station": _opt_str, "reason": _enum("start", "leave", "game_end", "hidden"),
                    "request_id": _str},

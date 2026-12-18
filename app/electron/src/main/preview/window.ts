@@ -9,8 +9,8 @@ import { PushSource } from '../../common/push.ts';
 import type { PreviewRect } from '../ops/preview.ts';
 import { sharedTextureHandle } from '../platform/index.ts';
 import type { PreviewView } from './controller.ts';
-import { type CameraView, previewOutput, type PreviewRoom, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport,
-  roomOutput, type StageControl, type StationRequest } from './session.ts';
+import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport,
+  type StageControl } from './session.ts';
 
 /** The preview's transport to the renderer: the macOS addon itself, or the Windows addon under PipeTransport (pipe.ts). */
 export interface PreviewAddon extends PreviewTransport<PreviewSurface> {
@@ -77,19 +77,9 @@ export class WindowPreview implements PreviewView {
     // A session lives while its window does.
     const win = this.win!;
     const scale = screen.getDisplayMatching(win.getBounds()).scaleFactor * win.webContents.getZoomFactor();
-    const output = this.rect && (selection.room ? roomOutput(this.rect, scale) : previewOutput(this.rect, scale));
+    const output = this.rect && previewOutput(this.rect, scale);
     await this.session.load(output ? { ...selection, output } : selection);
     return true;
-  }
-
-  /** The room the drawn load shows her in; null without one. */
-  get room(): PreviewRoom | null {
-    return this.session?.room ?? null;
-  }
-
-  station(r: StationRequest): Promise<void> {
-    if (!this.session) return Promise.reject(new BridgeFailure('unavailable', 'no live preview'));
-    return this.session.station(r);
   }
 
   sequence(clips: string[], blendSeconds: number[]): Promise<void> {

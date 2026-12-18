@@ -35,7 +35,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/voice/base', templates: ['/voice/base'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
   { method: 'GET', path: '/components', templates: ['/components'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '/play/blackjack', templates: ['/play/blackjack'], class: 'read', surfaces: ['main', 'stack'], plugin: 'card_game' },
-  { method: 'GET', path: '/scene', templates: ['/scene'], class: 'read', surfaces: ['main'], plugin: 'scene_studio' },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/mod-settings$', templates: ['/characters/:character_id/mod-settings'], class: 'read', surfaces: ['main'] },
@@ -158,7 +157,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/play/blackjack/act', templates: ['/play/blackjack/act'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game' },
   { method: 'POST', path: '/play/blackjack/shop', templates: ['/play/blackjack/shop'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game' },
   { method: 'POST', path: '/play/blackjack/leave', templates: ['/play/blackjack/leave'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', noBody: ['/play/blackjack/leave'] },
-  { method: 'POST', path: '/scene/station', templates: ['/scene/station'], class: 'write', surfaces: ['main'], plugin: 'scene_studio' },
   { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice' },
   { method: 'POST', path: '/voice/preview', templates: ['/voice/preview'], class: 'write', surfaces: ['main'], plugin: 'voice' },
   { method: 'POST', path: '/voice/packs', templates: ['/voice/packs'], class: 'write', surfaces: ['main'], plugin: 'voice' },
@@ -201,8 +199,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/behavior/window_scene', templates: ['/behavior/window_scene'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/behavior/user_play', templates: ['/behavior/user_play'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/avatar/looks/receipts', templates: ['/avatar/looks/receipts'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/scene/active', templates: ['/scene/active'], class: 'host_only', surfaces: [], plugin: 'scene_studio' },
-  { method: 'POST', path: '/scene/receipts', templates: ['/scene/receipts'], class: 'host_only', surfaces: [], plugin: 'scene_studio' },
   { method: 'POST', path: '/play/blackjack/receipts', templates: ['/play/blackjack/receipts'], class: 'host_only', surfaces: [], plugin: 'card_game' },
   { method: 'POST', path: '/motions/generate', templates: ['/motions/generate'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
   { method: 'POST', path: '/motions/try', templates: ['/motions/try'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
@@ -1142,7 +1138,6 @@ export interface CapabilitiesResponse {
     external_access: boolean;
     motion_generation: boolean;
     motion_capture: boolean;
-    scene_studio: boolean;
     card_game: boolean;
     screen_live: boolean;
   };
@@ -1240,7 +1235,6 @@ export interface PluginsStateResponse {
       account: unknown;
       services: { mocap: { state: string; reason: unknown } };
     };
-    scene_studio: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
     card_game: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
     screen_live: {
       running: boolean;

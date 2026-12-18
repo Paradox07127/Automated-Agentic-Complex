@@ -13,10 +13,7 @@
     "noReason": "No reason given"
   },
   "scene": {
-    "background": "Change the background in full screen.",
-    "interact": "Your outfit stays active. Choose an action from the character’s action list.",
-    "failed": "{{what}} didn’t finish: {{reason}}",
-    "more": "More"
+    "failed": "{{what}} didn’t finish: {{reason}}"
   },
   "panel": {
     "tabs": "Operator tabs"
@@ -109,8 +106,7 @@
       "light": "Key Light & Outline",
       "ground": "Shadows & Depth of Field",
       "camera": "Camera",
-      "weather": "Weather",
-      "scene": "Scene"
+      "weather": "Weather"
     },
     "other": "Other"
   },
@@ -141,12 +137,6 @@
       "particles": "Show outfit and motion particles independently of weather",
       "selfShadow": "Cast shadows from hair and clothing onto the character",
       "lights": "Use character-specific lighting for the face and outfit"
-    },
-    "scn": {
-      "motion": "Slowly move the camera in and out in a scene and gently follow the character",
-      "motionAmount": "How far the camera moves; 100% is the scene’s own range",
-      "motionSpeed": "How fast the camera moves back and forth; 100% is the scene’s own pace",
-      "follow": "How closely the camera follows the character’s movement; 0 turns it off"
     }
   },
   "rowTip": {

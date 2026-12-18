@@ -138,8 +138,8 @@ describe('功能 card state and tags', () => {
     await waitFor(() => expect(row('plugins.screen_awareness')).not.toBeNull());
     const sense = row('plugins.screen_awareness')!;
     expect(within(sense).getByText(/^送出：/).textContent).not.toContain('网页正文');
-    expect(within(row('plugins.scene_studio')!).getByText('不外发')).toBeTruthy();
-    expect(within(row('plugins.scene_studio')!).getByText('只用本机')).toBeTruthy();
+    expect(within(row('plugins.card_game')!).getByText('不外发')).toBeTruthy();
+    expect(within(row('plugins.voice')!).getByText('只用本机')).toBeTruthy();
     expect(within(row('plugins.screen_reading')!).getByText('按模型用量计费')).toBeTruthy();
     const keys = within(row('plugins.screen_reading')!).getAllByRole('button', { name: /^快捷键 .+ ›$/ });
     expect(keys.map((k) => k.title)).toEqual([labelOf('hk_look'), labelOf('hk_sel')]);

@@ -63,9 +63,7 @@ describe('featureState', () => {
     expect(featureState('voice', on({ agentd: ok({ services: { tts: { state: 'ready', reason: null }, tts_api: { state: 'unused', reason: null } } }) }))).toEqual({ state: 'usable', missing: [], why: null });
   });
 
-  it('is unknown, never usable, while agentd does not answer; 高精度三维场景 needs no agentd', () => {
+  it('is unknown, never usable, while agentd does not answer', () => {
     expect(featureState('daily_brief', on({ agentd: 'offline' }))).toEqual({ state: 'unknown', missing: [], why: '后台服务未连接' });
-    expect(featureState('scene_studio', on({ agentd: 'offline', plugins: runs({ scene_studio: false }) })).state).toBe('usable');
-    expect(featureState('scene_studio', on({ agentd: 'offline', saved: false })).state).toBe('off');
   });
 });

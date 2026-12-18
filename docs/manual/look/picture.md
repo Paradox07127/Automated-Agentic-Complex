@@ -4,7 +4,7 @@ group: look
 title: 画质、帧率与镜头
 order: 1
 target: {"page":"settings","group":"render","item":"rnd.quality"}
-related: window-play, switch-character, scene-studio
+related: window-play, switch-character
 ---
 
 「设置 › 画面」对所有角色生效。「画质与性能」默认只显示角色大小、画质总档、实时负载、帧率上限和「使用电池供电时降低帧率」。一般只需要选一个画质总档。基础款 M1 建议先用「低」，仍然卡顿就选「轻量」。切换后角色会重新载入。

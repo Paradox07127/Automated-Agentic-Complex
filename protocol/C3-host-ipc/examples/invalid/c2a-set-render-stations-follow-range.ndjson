@@ -1,2 +1,0 @@
-{"v":1,"type":"hello","role":"companion","pid":777,"protocol":1,"capabilities":["render_live","stations"]}
-{"v":1,"type":"set_render","req":1,"stations":{"follow":1.5}}

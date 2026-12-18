@@ -120,36 +120,3 @@
 .page:not(:lang(zh)) [data-stub='TopIcon'] [data-label] {
   font-size: var(--ef-fs-eyebrow);
 }
-
-/* Over a room scene (data-scene: her side) the page's ground and the watch's art give way to the room; the face stands on
-   the other side, on a see-through plate that keeps its text readable over a bright or dark room. */
-.page[data-scene],
-:global(html[data-window-glass]) .page[data-scene] {
-  background: transparent;
-}
-
-.page[data-scene] .hud > [aria-hidden='true'] {
-  visibility: hidden;
-}
-
-.page[data-scene] .stage {
-  left: var(--ef-sp-24);
-  transform: translate(0, -50%) scale(var(--k));
-  transform-origin: left center;
-}
-
-.page[data-scene='left'] .stage {
-  left: auto;
-  right: var(--ef-sp-24);
-  transform-origin: right center;
-}
-
-.page[data-scene] .stage::before {
-  content: '';
-  position: absolute;
-  inset: 36px 48px 20px 40px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--ef-canvas) 72%, transparent);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-}

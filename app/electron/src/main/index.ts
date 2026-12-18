@@ -64,7 +64,6 @@ import { GrantGuide } from './grant/guide.ts';
 import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
-import { sceneReporter, stationCommands } from './commands/stations.ts';
 import { CardTable } from './commands/table.ts';
 import { composedConfig, type Composition, prepareComponents } from './components.ts';
 import {
@@ -137,7 +136,7 @@ import { quitOnSignals } from './quit.ts';
 import { rendererLaunch } from './renderer-launch.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { liveSaved } from './renderer/saved.ts';
-import { bundledRoom, previewRoom } from './renderer/studio.ts';
+import { bundledRoom } from './renderer/studio.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { activateRoleFromEmpty, blockedStartupRole, verifyStartupRole } from './role-recovery.ts';
@@ -402,7 +401,7 @@ const hostLink = config && new HostLink({
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   remembered: config ? rememberedLooks(config.supportDir, configPath) : undefined,
   ...surfaceOptions,
-  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'stations', 'room_switch'],
+  offers: [...(surfaceOptions.offers ?? []), ...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS, 'live_pose', 'room_switch'],
 });
 if (reports) hostLink?.on(reports.linkEvent);
 if (forwarding) hostLink?.on((e) => { if (e.kind === 'lost') forwarding.linkLost(); });
@@ -477,15 +476,11 @@ const annotations = annotationFeed({ hidden: () => hostLink?.hidden === true, ov
   point: (ids) => watchers?.point(ids), log: (line) => appendLog(config!.supportDir, 'companion', line) });
 /** 拖进系统设置's window (macOS with the helper), kept to end it at quit. */
 let grantGuide: GrantGuide | null = null;
-/** The room scene the renderer runs, reported to agentd, which decides her stations in it. */
-const sceneReports = agentdClient && sceneReporter({ post: (path, body) => agentdClient.request('POST', path, body),
-  log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) });
-hostLink?.on((e) => { if (e.kind === 'hello') sceneReports?.connected(); });
 const renderer = config && new RendererSupervisor({
   config, reload: () => loadConfig(configPath), settings: () => readObject(configPath), state: () => readObject(join(config!.supportDir, 'state.json')),
   // The last character a switch remembered, as at the app's launch.
   character: () => activatingRendererRole ?? childCharacter(config!),
-  placement: (character, settings) => placer?.launchPlacement(character, settings) ?? null, link: hostLink,
+  placement: (character) => placer?.launchPlacement(character) ?? null, link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => addon?.rendezvous() ?? undefined,
   onStatus: (state) => {
     rendererState = state;
@@ -493,7 +488,6 @@ const renderer = config && new RendererSupervisor({
     runtimeChanged();
   },
   onLoading: (loading) => showAvatarLoading(loading),
-  onRoom: (room) => sceneReports?.launched(room),
 });
 const rendererStart = rendererLaunch(renderer);
 // The watchdog's kill goes to the process whose hello it watched.
@@ -532,7 +526,6 @@ const supervisor = config && new AgentdSupervisor({
     runtimeChanged();
     // Before agentd first runs there is no ui-runtime.json; connecting earlier only grows the reconnect backoff.
     if (state.kind === 'running') {
-      sceneReports?.again();
       setAppMenu();
       void syncBrowserHost(supervisor!.plugins.screen_awareness, { supportDir: config.supportDir, agentdStateDir: config.agentdStateDir,
         python: config.python, pythonFlags: PYTHON_FLAGS, script: resolve(config.agentdDir, '..', 'browser', 'native_host.py'),
@@ -605,7 +598,6 @@ const preview = (() => {
     library: async (id) => (catalog ? loadMotionLibrary(catalog, id, shellPlatform()) : null),
     modSettings: (id) => looks?.modSettings(id) ?? {},
     renderArgs: () => [...lookArguments(readObject(configPath)), '--agentic-complex-scene-stage', 'charinfo'],
-    room: () => previewRoom(readObject(configPath), config.supportDir, currentCharacterOf(switcher, hostLink, launched) ?? undefined),
   });
 })();
 /** The renderer restart after a package write; the preview keeps each action's old bundle until told. */
@@ -2103,7 +2095,7 @@ void app.whenReady().then(async () => {
     }
   }
   // Her launch place per display needs the helper's display keys.
-  if (config && screenKeys && !(await screenKeys.ready(3000, () => placer?.placeAgain(readObject(configPath))))) {
+  if (config && screenKeys && !(await screenKeys.ready(3000, () => placer?.placeAgain()))) {
     appendLog(config.supportDir, 'placement', 'PLACEMENT no display keys from the helper in 3 s: the launch takes no place per display');
   }
   rendererStart.launch();
@@ -2174,12 +2166,9 @@ void app.whenReady().then(async () => {
     store?.subscribe(looksCommands({ looks, link: hostLink, post: (path, body) => client.request('POST', path, body),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) }));
   }
-  // agentd's choice of her station in the room scene, sent to the renderer and answered with a receipt.
+  // agentd's card table room, sent to the renderer and answered with a receipt, with the cards overlay over it.
   if (hostLink && agentdClient !== null) {
     const client = agentdClient;
-    store?.subscribe(stationCommands({ link: hostLink, post: (path, body) => client.request('POST', path, body),
-      log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) }));
-    // agentd's card table room, opened and closed as the stations are, with the cards overlay over it.
     const table = cardTable = new CardTable({ link: hostLink, overlay: () => cardsOverlay,
       room: (id) => bundledRoom(id, CONTENTS === null ? null : RESOURCES), roomUrl: (id, path) => `${ORIGIN}/rooms/${id}/${path}`,
       fromC3: (b) => (cursorSpace ??= c3Space(screen)).rectFromC3(b),

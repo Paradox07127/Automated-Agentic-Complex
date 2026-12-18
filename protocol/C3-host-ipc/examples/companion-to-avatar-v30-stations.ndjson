@@ -1,5 +1,0 @@
-{"v":1,"type":"hello","role":"companion","pid":777,"protocol":1,"capabilities":["capsules_global","watchdog","stations"],"build":{"git":"4494946d"}}
-{"v":1,"type":"station","req":1,"station":"greet","camera":"counter"}
-{"v":1,"type":"station","req":2,"station":"hall"}
-{"v":1,"type":"station","req":3,"station":"table5","camera":"main","skip":true}
-{"v":1,"type":"station","req":4,"station":"read","skip":false}

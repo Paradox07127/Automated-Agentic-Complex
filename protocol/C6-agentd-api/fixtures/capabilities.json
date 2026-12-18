@@ -12,7 +12,6 @@
     "external_access": false,
     "motion_generation": false,
     "motion_capture": false,
-    "scene_studio": false,
     "card_game": false,
     "screen_live": false
   },

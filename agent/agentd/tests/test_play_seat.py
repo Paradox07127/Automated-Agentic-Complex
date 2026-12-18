@@ -319,7 +319,6 @@ class SeatedBodyTest(SpatialCase):
             registry=self.registry, feed=SimpleNamespace(publish=lambda event, data: event == "room" and self.rooms.append(data)),
             turn_generation=self.generation,
             _trace=lambda kind, trace_id, attrs=None, **_: None,
-            stations=SimpleNamespace(view=lambda: {"current": None, "stations": []}),
             motion=Performer(MotionSettings(state, MemorySecrets()), self.registry.publish_event, lambda: pkg, state / "cache",
                              offer=self.spatial.offer, trace=lambda kind, trace_id, **fields: None))
         play_api.director(self.server, timer=self.timers)

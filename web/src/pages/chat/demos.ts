@@ -9,7 +9,6 @@ export const demos: Demo[] = [
   { name: 'turn', params: { turn: 'tr7' } }, // 链接指向的一轮：标记并滚动到它
   { name: 'full-turn', params: { demo: 'full', turn: 'tr7' } }, // 链接指向的一轮，含后端未提供的字段
   { name: 'light', params: { theme: 'light' } }, // 亮色主题
-  { name: 'scene', params: { scene: 'inn' } }, // 客栈场景做底：她在左，话题和消息收到右边
   { name: 'loading', params: { state: 'loading' } }, // 加载
   { name: 'empty', params: { state: 'empty' } }, // 没有对话：输入框和示例句，发出第一句时建话题
   { name: 'error', params: { state: 'error' } }, // 读取失败

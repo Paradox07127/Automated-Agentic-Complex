@@ -65,8 +65,3 @@
   gap: var(--ef-sp-8);
   margin-bottom: 8px;
 }
-
-/* Over a room scene the dialog is narrow: the source and state pills go under the kind rather than past the card's edge. */
-:global([data-page='chat'][data-scene]) .qhead {
-  flex-wrap: wrap;
-}

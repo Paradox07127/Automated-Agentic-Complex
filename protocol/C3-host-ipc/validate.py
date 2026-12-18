@@ -22,7 +22,7 @@ MAX_DETAIL = ERRORS["detail_max"]
 # A failure's detail is bounded by MAX_DETAIL characters, not MAX_STRING.
 DETAIL_PATHS = {"character_change_failed.detail", "hello.fallback.detail"}
 APPEARANCE_CHANGE_FAILED_REASONS = {"superseded", "switching", "unknown_appearance", "load_failed"}
-# unknown_station answers only a station or a room.
+# unknown_station answers only a room.
 ACK_ERRORS = {"invalid", "busy", "unsupported", "failed", "unknown_station"}
 PLACEMENT_REASONS = {"start", "drag", "behavior", "set_placement"}
 PLAYBACK_STATES = {"started", "buffering", "resumed", "ended", "interrupted", "failed", "degraded"}
@@ -785,21 +785,6 @@ def check_play_action(m, _):
     return errors
 
 
-def check_station(m, _):
-    """Rule 59 (v30, `stations`): her station in the room scene and the camera that frames it, the station's first without
-    `camera`; `skip` true goes there without the transition. The ack answers it: ok once the host takes it, unknown_station
-    for a station or camera the room does not have, unsupported outside a room scene or from a host that does not list
-    `stations`, busy for one a newer station replaced before the host took it."""
-    errors = check_req(m, required=True)
-    if not (isinstance(m.get("station"), str) and STATION_ID_RE.fullmatch(m["station"])):
-        errors.append(f"station.station must match {STATION_ID_RE.pattern}")
-    if "camera" in m and not (isinstance(m["camera"], str) and STATION_ID_RE.fullmatch(m["camera"])):
-        errors.append(f"station.camera must match {STATION_ID_RE.pattern}")
-    if "skip" in m and not isinstance(m["skip"], bool):
-        errors.append("station.skip must be a boolean")
-    return errors
-
-
 def is_motion_key(x):
     """A chain key, pool key or clip name of the pack's motion-graph.json."""
     return isinstance(x, str) and 1 <= len(x.encode("utf-8")) <= MAX_MOTION_KEY
@@ -1107,7 +1092,7 @@ def is_bool(x):
 
 # A group is a scalar check or an object of optional field checks; ranges follow the launch table.
 # Yaw below -90 and the camera_free / camera_track / camera_bust / camera_lens fields are gated in check_capability;
-# so are dof and photo (photo), and stations (stations).
+# so are dof and photo (photo).
 SET_RENDER_GROUPS = {
     "camera": {"yaw": within(-180, 180), "pitch": within(-30, 30),
                "zoom": within(1, 4), "sway": is_bool, "closeup": is_bool, "live": is_bool, "track": one_of(CAMERA_TRACKS),
@@ -1119,9 +1104,6 @@ SET_RENDER_GROUPS = {
     "grounding": {"mode": one_of(GROUNDING_MODES)},
     "dof": {"mode": one_of(DOF_MODES)},
     "photo": {"active": is_bool, "aperture": within(1.4, 32), "focus": lambda x: x == "auto" or within(0.1, 10)(x)},
-    # Rule 60 (v31, `stations`): the room scene's camera motion, the settings scene_camera_motion, _amount, _speed and
-    # scene_camera_follow; motion false holds the camera still and drops the follow.
-    "stations": {"motion": is_bool, "amount": within(0, 2), "speed": within(0.25, 2), "follow": within(0, 1)},
 }
 # pipeline.render reports the values in effect, so only their types are checked.
 PIPELINE_RENDER_GROUPS = {
@@ -1388,7 +1370,7 @@ CAPABILITY_OF = {("c2a", "window_play"): "window_play", ("a2c", "attach"): "laye
                  ("c2a", "play_chain"): "play_chain", ("c2a", "set_mod_settings"): "mod_settings",
                  ("a2c", "mod_settings"): "mod_settings", ("a2c", "right_drag"): "right_drag", ("a2c", "moving"): "moving",
                  ("c2a", "control_action"): "action_transport", ("a2c", "action_progress"): "action_transport",
-                 ("c2a", "live_pose"): "live_pose", ("a2c", "unit_state"): "dispatch_unit", ("c2a", "station"): "stations",
+                 ("c2a", "live_pose"): "live_pose", ("a2c", "unit_state"): "dispatch_unit",
                  ("c2a", "room"): "room_switch", ("a2c", "room_seat"): "room_switch"}
 
 
@@ -1428,8 +1410,6 @@ def check_capability(m, direction, caps):
         needs.append("camera_lens")
     if t == "set_render" and ("dof" in m or "photo" in m):
         needs.append("photo")
-    if t == "set_render" and "stations" in m:
-        needs.append("stations")
     if t == "ack" and any(k in m for k in ROOM_RECT_FIELDS):
         needs.append("room_switch")
     return [f"{t} needs {n!r} in this side's hello.capabilities" for n in needs if n not in caps]
@@ -1599,7 +1579,7 @@ CHECKS = {
             "touch_settings": check_touch_settings, "stop_action": check_stop_action, "set_layers": check_set_layers,
             "set_pose": check_set_pose, "capture": check_capture, "set_motion_overrides": check_set_motion_overrides,
             "play_chain": check_play_chain, "set_mod_settings": check_set_mod_settings, "control_action": check_control_action,
-            "station": check_station, "room": check_room},
+            "room": check_room},
 }
 
 
