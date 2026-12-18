@@ -15,15 +15,14 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from brain.parser import parse_command  # noqa: E402
 from live import lookup  # noqa: E402
 from live.desktop import background_request, permits, takes_over  # noqa: E402
-from live.intent import classify, destination, needs_view, no_view  # noqa: E402
+from live.intent import classify, destination, needs_view, no_view, stops  # noqa: E402
 
 
 def route(text, context="none"):
     text = text.strip()
-    if parse_command(text, names=()) == {"action": "stop"}:
+    if stops(text):
         return {"route": "stop", "view": False}
     if takes_over(text):
         # _acknowledge: she stops and hands the rest back to the user.

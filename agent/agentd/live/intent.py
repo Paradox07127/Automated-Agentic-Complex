@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import re
 from urllib.parse import urlencode, urlsplit
 
+from brain.parser import parse_command
 from live.desktop import background_request, permits, title_transfer
 from live.language import outside, read_only, wants_help
 
@@ -161,6 +162,23 @@ _MARK = re.compile(
 _DESCRIPTION = re.compile(
     r"(?:简述|概括|总结|描述|一句话|简要说明|读出|念出|是什么页面|"
     r"\b(?:summarize|describe|in one sentence|read out|briefly explain)\b|要約|説明して|一言で|読み上げ)", re.I)
+
+
+# Only for a live session: in ordinary chat "算了" or "等等" are things people say, so brain.parser stays narrower.
+_STOP_PHRASES = ("等等", "等一下", "等下", "先等等", "先别动", "别动", "先停", "算了", "不用了", "别弄了", "别做了", "不要了", "够了",
+                 "先这样", "wait", "hold on", "hang on", "stop it", "never mind", "nevermind", "cancel that", "that's enough",
+                 "leave it", "待って", "ちょっと待って", "止めて", "もういい", "いいです")
+_STOP_FILLER = r"(?:[\s。！!？?，,、.…~～]|啊|吧|了|呀|ね|よ)*"
+_STOP = re.compile(
+    r"(?:[^\s。！!？?，,、.]{1,4}[，,、]\s*)?" + _STOP_FILLER
+    + "(?:(?:" + "|".join(map(re.escape, sorted(_STOP_PHRASES, key=len, reverse=True))) + ")" + _STOP_FILLER + ")+")
+
+
+def stops(text):
+    """The whole utterance asks her to stop: phrases only, repeated or joined, after at most a short vocative."""
+    if parse_command(text, names=()) == {"action": "stop"}:
+        return True
+    return bool(_STOP.fullmatch(text.strip().lower().replace("’", "'")))
 
 
 def no_view(text):
