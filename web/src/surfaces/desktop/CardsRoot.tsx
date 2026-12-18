@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
@@ -6,11 +6,10 @@ import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { failureText } from '../../domain/errorText';
 import { actOn, leaveGame, readTable, shopOn, startGame, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
 import { CardBack, CardFace, rankText } from './cards/Card';
+import { hud, useCardArt } from './cards/gameUi';
 import { useCountdown, useTableChanges } from './cards/live';
-import { ACTION_OF, tableView, type Key, type SideView, type TableView } from './cards/model';
+import { ACTION_OF, tableView, type Key, type Mark, type SideView, type TableView } from './cards/model';
 import { stepFailure } from './cards/usePlayTable';
-import { Btn } from '../../ui';
-import { Coin } from './cards/art';
 import { EffectReport } from './cards/EffectReport';
 import { InfoPanel } from './cards/InfoPanel';
 import { Pending } from './cards/Pending';
@@ -103,21 +102,35 @@ function useHer(): { name: string; head?: string | undefined } | null {
   return her;
 }
 
-/** `stack.html#/cards`: 和角色打牌 at the bottom of her screen while the renderer draws her and her half of the table. The user's
- *  hand is held as a fan at the lower left with their HP, points and gold over it and what happened above, with the seconds
- *  left of their choice; her HP stands over her head and her points under her cards once native says where she sits
- *  (`cards.onSeat`), in a plate by the keys until then. The side that reveals first this round carries 先手. The keys stand
- *  at the lower right. A settled round shows its summary; between rounds the shop covers the table until the user is done,
- *  and a choice agentd waits for opens over everything. The user's relics report at the top left as they fire. A seat's name
- *  plate opens its details. Only the keys, plates, panels and pop-ups take the pointer. */
+/** The HUD pieces the stylesheet lays as backgrounds, each as `--<game name>`. */
+const BACKDROPS = [
+  'deco_card_game_hud_232', 'deco_card_game_hud_229', 'deco_card_game_hud_230', 'deco_card_game_hud_235', 'deco_card_game_hud_234',
+  'deco_card_game_hud_39', 'deco_card_game_hud_04', 'icon_info_04', 'icon_info_04_1', 'icon_info_04_2',
+];
+const backdrops = () => Object.fromEntries(BACKDROPS.map((n) => [`--${n}`, `url("${hud(n)}")`])) as CSSProperties;
+
+/** Where her plates hang: from the right end of her cards on the table, the cards' width with it; a point right of the
+ *  screen's middle until native says where she sits. */
+function herAnchor(seat: CardsSeat | null): CSSProperties {
+  if (!seat) return {};
+  return { '--x': `${seat.hand.x + seat.hand.width}px`, '--y': `${seat.hand.y}px`, '--hand-w': `${seat.hand.width}px` } as CSSProperties;
+}
+
+/** `stack.html#/cards`: 和角色打牌 over the lower part of her screen, the band where the renderer draws her and her half of the
+ *  table, laid out as the game's table HUD. At the band's top left the leave key, the round and what it costs to lose it,
+ *  with what happened under them; the user's gold at its top right. The user's hand is held as a fan at the bottom middle
+ *  with their points left of it and their seconds left and HP right of it; her name, points and HP hang right of her cards
+ *  on the table (`cards.onSeat`), and each side's bust, 21 or stand shows as a bubble over its cards. 停牌 is the blue key at
+ *  the lower left, the other key the yellow one at the lower right. A settled round shows its summary; between rounds the
+ *  shop covers the table until the user is done, and a choice agentd waits for opens over everything. The user's relics
+ *  report at the top left as they fire. A seat's plate opens its details. Only the keys and plates take the pointer. */
 export function CardsRoot() {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
   const { game, read, failure, busy, press, shop, retry, leave } = useTable();
   const [seat, setSeat] = useState<CardsSeat | null>(null);
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
-  const [faces, setFaces] = useState<CardFaces | null>(null);
-  useEffect(() => getBridge().cards.onFaces(setFaces), []);
+  const faces = useCardArt();
   const found = useHer();
   const her = { name: found?.name ?? t('side.character'), head: found?.head };
   const name = her.name;
@@ -128,84 +141,82 @@ export function CardsRoot() {
   useRegions(ref);
   const user = v.sides?.user;
   const herSide = v.sides?.character;
-  const herLabel = herSide && t('aria.side', { name, points: herSide.points });
   const shopping = game != null && v.phase === 'shop' && user != null && !user.ready && game.shop != null;
   const infoSide = info && v.sides?.[info];
+  const clock = v.phase === 'turn' || v.phase === 'shop' ? (v.phase === 'shop' ? shopLeft : left) : null;
+  const stand = v.keys.find((k) => k.key === 'stand');
+  const main = v.keys.find((k) => k.key !== 'stand');
+  const keyOf = (k: { key: Key; enabled: boolean }) => (
+    <TableKey
+      key={k.key}
+      tone={k.key === 'stand' ? 'stand' : 'go'}
+      icons={k.key === 'stand' ? ['deco_card_game_hud_14'] : k.key === 'hit' ? ['deco_card_game_hud_02_1', 'deco_card_game_hud_02_2'] : []}
+      name={k.key}
+      disabled={!read || !k.enabled || (busy != null && busy !== k.key)}
+      reason={busy != null || !read ? t('reason.busy') : t('reason.notNow')}
+      loading={busy === k.key}
+      onPress={() => press(k.key)}
+    >
+      {t(`key.${k.key}`)}
+    </TableKey>
+  );
   return (
-    <div ref={ref} className={styles.root} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
+    <div ref={ref} className={styles.root} style={backdrops()} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
       {!shopping && (
-        <div className={styles.left}>
-          <Status v={v} failure={failure} left={v.phase === 'shop' ? shopLeft : left} />
-          {user && (
-            <section className={styles.mine} aria-label={t('aria.side', { name: t('side.user'), points: user.points })}>
-              <div className={styles.stats} data-who="user">
-                <Plate name={t('side.user')} onOpen={() => setInfo('user')} />
-                <Dealer side={user} />
-                <Hp side={user} view={v} />
-                <Points side={user} />
-                <Gold side={user} />
-              </div>
-              <Fan side={user} round={v.round} faces={faces} />
-            </section>
-          )}
-        </div>
-      )}
-      {!shopping && herSide && seat && (
-        <div className={styles.seated} aria-label={herLabel} role="group" data-who="character">
-          <div className={styles.overHead} style={{ '--x': `${seat.head.x + seat.head.width / 2}px`, '--y': `${seat.head.y}px` } as CSSProperties}>
-            <Plate name={name} onOpen={() => setInfo('character')} />
-            <Hp side={herSide} view={v} />
-            {v.phase === 'shop' ? <Ready side={herSide} /> : <Dealer side={herSide} />}
-          </div>
-          <div className={styles.underHand} style={{ '--x': `${seat.hand.x + seat.hand.width / 2}px`, '--y': `${seat.hand.y + seat.hand.height}px` } as CSSProperties}>
-            <Points side={herSide} />
-          </div>
-        </div>
-      )}
-      {!shopping && (
-        <section className={styles.dock} aria-label={t('aria.table')}>
-          {herSide && !seat && (
-            <div className={styles.hers} aria-label={herLabel} role="group">
-              <Plate name={name} onOpen={() => setInfo('character')} />
-              {v.phase === 'shop' ? <Ready side={herSide} /> : <Dealer side={herSide} />}
-              <div className={styles.stats} data-who="character">
-                <Hp side={herSide} view={v} />
-                <Points side={herSide} />
-              </div>
-            </div>
-          )}
+        <section className={styles.hud} aria-label={t('aria.table')}>
           {read || !failure ? (
-            <div className={styles.keys}>
-              {v.keys.map((k, i) => (
-                <span key={k.key} data-region>
-                  <Btn
-                    variant={i === 0 ? 'primary' : 'ghost'}
-                    size="sm"
-                    disabled={!read || !k.enabled || (busy != null && busy !== k.key)}
-                    disabledReason={busy != null || !read ? t('reason.busy') : t('reason.notNow')}
-                    loading={busy === k.key}
-                    onClick={() => press(k.key)}
-                  >
-                    {t(`key.${k.key}`)}
-                  </Btn>
-                </span>
-              ))}
-            </div>
+            // The main key first: it leads the tab order, as it did beside 停牌.
+            [main, stand].map((k) => k && keyOf(k))
           ) : (
-            <div className={styles.keys}>
-              <span data-region>
-                <Btn variant="ghost" size="sm" onClick={retry}>
-                  {t('common:actions.retry')}
-                </Btn>
+            <TableKey tone="go" icons={[]} name="retry" onPress={retry}>
+              {t('common:actions.retry')}
+            </TableKey>
+          )}
+          <div className={styles.title}>
+            {v.leave && (
+              <TableKey tone="leave" icons={['deco_mainhud_exit_icon']} name="leave" disabled={busy != null} reason={t('reason.busy')} loading={busy === 'leave'} onPress={leave}>
+                {t('key.leave')}
+              </TableKey>
+            )}
+            <Status v={v} failure={failure} />
+          </div>
+          {user?.gold != null && <Gold gold={user.gold} delta={user.goldDelta} />}
+          {user && (
+            <div className={styles.mine} role="group" aria-label={t('aria.side', { name: t('side.user'), points: user.points })} data-who="user">
+              <Points side={user} />
+              <Fan side={user} round={v.round} faces={faces} />
+              {user.marks[0] && <Bubble state={user.marks[0]} />}
+              {clock != null && <Countdown left={clock} />}
+              <span className={styles.row}>
+                <Dealer side={user} />
+                <span className={styles.emblem}>
+                  <button type="button" data-region aria-label={t('aria.plate', { name: t('side.user') })} onClick={() => setInfo('user')}>
+                    <img src={hud('deco_card_game_hud_228')} alt="" draggable={false} />
+                  </button>
+                </span>
+                <Hp side={user} view={v} />
               </span>
             </div>
           )}
-          {v.leave && (
-            <span className={styles.leave} data-region>
-              <Btn variant="text" size="sm" disabled={busy != null} disabledReason={t('reason.busy')} loading={busy === 'leave'} onClick={leave}>
-                {t('key.leave')}
-              </Btn>
-            </span>
+          {herSide && (
+            <div className={styles.hers} role="group" aria-label={t('aria.side', { name, points: herSide.points })} data-who="character" data-seated={seat != null || undefined} style={herAnchor(seat)}>
+              <span className={styles.plate}>
+                <button type="button" data-region aria-label={t('aria.plate', { name })} onClick={() => setInfo('character')}>
+                  <span className={styles.bar} aria-hidden="true" />
+                  <span className={styles.plateName}>{name}</span>
+                  {her.head && <img className={styles.head} src={her.head} alt="" draggable={false} />}
+                </button>
+              </span>
+              {v.phase === 'shop' ? <Bubble state={herSide.ready ? 'ready' : 'wait'} /> : herSide.marks[0] && <Bubble state={herSide.marks[0]} />}
+              <Points side={herSide} />
+              <span className={styles.row}>
+                <Dealer side={herSide} />
+                <span className={styles.emblem}>
+                  <img src={hud('deco_card_game_hud_228')} alt="" draggable={false} />
+                </span>
+                <Hp side={herSide} view={v} />
+              </span>
+            </div>
           )}
         </section>
       )}
@@ -236,44 +247,82 @@ export function CardsRoot() {
   );
 }
 
-/** What the user reads over their hand: the round and its stake while a round plays and the seconds left while they pick
- *  (of the shop while they wait for her there), else what happened; a failure over both. */
-function Status({ v, failure, left }: { v: TableView; failure: string | null; left: number | null }) {
-  const { t } = useTranslation('play');
-  if (failure)
-    return (
-      <p className={styles.status} role="status" data-tone="warn">
-        {failure}
-      </p>
-    );
-  const settled = v.phase === 'round' || v.phase === 'over';
+/** One of the table's keys: 停牌 the game's blue bar at the lower left, the others its yellow bar at the lower right, leave the
+ *  white plate at the band's top left; each with the game's icons. A key that cannot be pressed says why. */
+function TableKey({ tone, icons, name, disabled, reason, loading, onPress, children }: {
+  tone: 'stand' | 'go' | 'leave';
+  icons: string[];
+  name: string;
+  disabled?: boolean;
+  reason?: string;
+  loading?: boolean;
+  onPress: () => void;
+  children: string;
+}) {
+  const reasonId = useId();
+  const glyphs = icons.length > 0 && (
+    <span className={styles.keyIcon} aria-hidden="true">
+      {icons.map((i) => (
+        <img key={i} src={hud(i)} alt="" draggable={false} />
+      ))}
+    </span>
+  );
   return (
-    <div className={styles.status} role="status" data-settled={settled || undefined} data-status={v.status}>
-      {v.phase !== 'none' && (
-        <span className={styles.round}>
-          <span>{t('round', { round: v.round })}</span>
-          {(v.phase === 'turn' || v.phase === 'wait') && <span className={styles.stake}>{t('stake', { n: v.stake })}</span>}
-          {(v.phase === 'turn' || v.phase === 'shop') && left != null && <Countdown left={left} />}
+    <span className={styles.key} data-tone={tone}>
+      <button
+        type="button"
+        data-key={name}
+        data-region
+        aria-disabled={disabled || undefined}
+        aria-busy={loading || undefined}
+        aria-describedby={disabled && reason ? reasonId : undefined}
+        title={disabled ? reason : undefined}
+        onClick={() => {
+          if (!disabled && !loading) onPress();
+        }}
+      >
+        {tone !== 'stand' && glyphs}
+        <span className={styles.keyLabel}>{children}</span>
+        {tone === 'stand' && glyphs}
+      </button>
+      {disabled && reason && (
+        <span id={reasonId} hidden>
+          {reason}
         </span>
       )}
-      {v.phase !== 'turn' && <span className={styles.says}>{t(`status.${v.status}`, { n: v.loss })}</span>}
-    </div>
-  );
-}
-
-/** A seat's name; pressing it opens the seat's details. */
-function Plate({ name, onOpen }: { name: string; onOpen: () => void }) {
-  const { t } = useTranslation('play');
-  return (
-    <span className={styles.name} data-region>
-      <button type="button" aria-label={t('aria.plate', { name })} onClick={onOpen}>
-        {name}
-      </button>
     </span>
   );
 }
 
-/** A side's HP cells: kept, at stake this round, just lost, gone. */
+/** The band's title: the round and, while it plays, what losing it costs; under them what happened. A failure in their place. */
+function Status({ v, failure }: { v: TableView; failure: string | null }) {
+  const { t } = useTranslation('play');
+  if (failure)
+    return (
+      <p className={styles.status} role="status" data-tone="warn">
+        <span className={styles.says}>{failure}</span>
+      </p>
+    );
+  const settled = v.phase === 'round' || v.phase === 'over';
+  const says = v.phase !== 'turn' ? t(`status.${v.status}`, { n: v.loss }) : null;
+  return (
+    <div className={styles.status} role="status" data-settled={settled || undefined} data-status={v.status}>
+      {v.phase !== 'none' && <span className={styles.round}>{t('round', { round: v.round })}</span>}
+      {(v.phase === 'turn' || v.phase === 'wait') && (
+        <span className={styles.stake}>
+          <span className={styles.warn}>
+            <img src={hud('deco_card_game_hud_type_2')} alt="" draggable={false} />
+          </span>
+          <span>{t('stake', { n: v.stake })}</span>
+          <img className={styles.stakeCarrot} src={hud('icon_info_04')} alt="" draggable={false} />
+        </span>
+      )}
+      {says && <span className={styles.says}>{says}</span>}
+    </div>
+  );
+}
+
+/** A side's HP as the game's carrots: kept, at stake this round, just lost, gone. */
 function Hp({ side, view }: { side: SideView; view: TableView }) {
   const { t } = useTranslation('play');
   const keep = side.hp - side.atStake;
@@ -287,74 +336,88 @@ function Hp({ side, view }: { side: SideView; view: TableView }) {
   );
 }
 
-/** The seconds left of the user's choice (at 0 agentd stands for them), or of the shop. */
+/** The seconds left of the user's choice (at 0 agentd stands for them), or of the shop, on the game's table clock. */
 function Countdown({ left }: { left: number }) {
   const { t } = useTranslation('play');
   return (
-    <span className={styles.clock} data-warn={left < 5 || undefined} role="timer">
-      {t('countdown', { n: left })}
+    <span className={styles.clock} data-warn={left < 5 || undefined} role="timer" aria-label={t('countdown', { n: left })}>
+      <img src={hud('deco_card_game_hud_33_1')} alt="" draggable={false} />
+      <b aria-hidden="true">{left}</b>
     </span>
   );
 }
 
-/** 先手 by the side that reveals first this round. */
+/** 先手: the game's yellow flag chip by the side that reveals first this round. */
 function Dealer({ side }: { side: SideView }) {
   const { t } = useTranslation('play');
-  return side.dealer ? <span className={styles.dealer}>{t('dealer')}</span> : null;
-}
-
-/** In the shop: whether she is done choosing. */
-function Ready({ side }: { side: SideView }) {
-  const { t } = useTranslation('play');
+  if (!side.dealer) return null;
   return (
-    <span className={styles.dealer} data-ready={side.ready || undefined}>
-      {t(side.ready ? 'shop.ready' : 'shop.wait')}
+    <span className={styles.flag} role="img" aria-label={t('dealer')}>
+      <img src={hud('deco_card_game_hud_222')} alt="" draggable={false} />
+      <img src={hud('deco_card_game_hud_29')} alt="" draggable={false} />
     </span>
   );
 }
 
-/** A side's points, the extra points the settle adds and this round's cap, with what its hand came to. */
+/** What a side's hand came to, or in the shop whether she is done choosing, as the game's state bubble over the cards. */
+const BUBBLE: Readonly<Record<Mark | 'ready' | 'wait', string>> = {
+  bust: 'deco_card_game_hud_254',
+  stood: 'deco_card_game_hud_255',
+  twentyOne: 'deco_card_game_hud_257',
+  ready: 'deco_card_game_hud_251',
+  wait: 'deco_card_game_hud_252',
+};
+
+function Bubble({ state }: { state: Mark | 'ready' | 'wait' }) {
+  const { t } = useTranslation('play');
+  return (
+    <span className={styles.bubble} data-state={state}>
+      <img src={hud(BUBBLE[state])} alt="" draggable={false} />
+      {state === 'ready' || state === 'wait' ? t(`shop.${state}`) : t(`mark.${state}`)}
+    </span>
+  );
+}
+
+/** A side's points on the game's score plate, filling towards this round's cap, the extra points the settle adds at its corner
+ *  and the cap under it. */
 function Points({ side }: { side: SideView }) {
   const { t } = useTranslation('play');
+  const fill = Math.max(0, Math.min(1, side.cap > 0 ? side.points / side.cap : 0));
+  const state = side.points > side.cap ? 'over' : side.points === side.cap ? 'full' : undefined;
   return (
-    <span className={styles.tally}>
-      <span className={styles.points} data-over={side.points > side.cap || undefined} aria-hidden="true">
-        {side.points}
-        {side.extra > 0 && <sup className={styles.extra}>+{side.extra}</sup>}
+    <span className={styles.score}>
+      <span className={styles.scoreBox} data-state={state} style={{ '--fill': `${fill * 100}%` } as CSSProperties}>
+        <span className={styles.scoreFill} />
+        <b className={styles.points} aria-hidden="true">
+          {side.points}
+        </b>
+        {side.extra > 0 && <span className={styles.extra}>+{side.extra}</span>}
       </span>
       <span className={styles.cap}>{t('cap', { n: side.cap })}</span>
-      {side.marks.length > 0 && (
-        <span className={styles.marks}>
-          {side.marks.map((m) => (
-            <span key={m} className={styles.mark} data-mark={m}>
-              {t(`mark.${m}`)}
-            </span>
-          ))}
-        </span>
-      )}
     </span>
   );
 }
 
-/** The user's gold, with what the last step changed; only theirs moves, as in the game. */
-function Gold({ side }: { side: SideView }) {
+/** The user's gold in the game's wallet bar, with what the last step changed; only theirs moves, as in the game. */
+function Gold({ gold, delta }: { gold: number; delta: number }) {
   const { t } = useTranslation('play');
-  if (side.gold == null) return null;
   return (
-    <span className={styles.gold} aria-label={t('shop.goldHave', { n: side.gold })}>
-      <Coin />
-      <b>{side.gold}</b>
-      {side.goldDelta !== 0 && (
-        <span className={styles.goldDelta} data-down={side.goldDelta < 0 || undefined} aria-hidden="true">
-          {side.goldDelta > 0 ? `+${side.goldDelta}` : side.goldDelta}
+    <span className={styles.gold} aria-label={t('shop.goldHave', { n: gold })}>
+      <span className={styles.coin}>
+        <img src={hud('icon_shopmain_15')} alt="" draggable={false} />
+      </span>
+      {delta !== 0 && (
+        <span className={styles.goldDelta} data-down={delta < 0 || undefined} aria-hidden="true">
+          {delta > 0 ? `+${delta}` : delta}
         </span>
       )}
+      <b aria-hidden="true">{gold}</b>
     </span>
   );
 }
 
 /** The user's cards held as a fan about a point under the screen's edge; a dealt card comes down from the table and turns over.
- *  The game's cards once the room gives them (an enhanced card in its enhance's look), its own drawn cards until then. */
+ *  The game's cards once the app's game art reads (an enhanced card in its enhance's look), its own drawn cards until then. */
 function Fan({ side, round, faces }: { side: SideView; round: number; faces: CardFaces | null }) {
   const { t } = useTranslation('play');
   const n = side.cards.length;

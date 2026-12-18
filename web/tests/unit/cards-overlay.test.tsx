@@ -1,10 +1,11 @@
 // `stack.html#/cards`: 桌面打牌. The user's hand as a fan, both sides' HP and points, the keys of each phase, the seconds left of
-// the user's choice, 先手 by the side that reveals first, and the keys as the only interactive regions; steps go to agentd's
-// /play/blackjack straight from the stack page, and each step agentd announces on /feed reads the table again.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+// the user's choice, 先手 by the side that reveals first, and the keys and plates as the only interactive regions; steps go to
+// agentd's /play/blackjack straight from the stack page, and each step agentd announces on /feed reads the table again. The
+// game's card art and shop catalogue come from game-ui/cardtable/ of the page's origin.
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { CardFaces, CardsSeat, StreamEvent } from '../../src/bridge';
+import type { CardsSeat, StreamEvent } from '../../src/bridge';
 import type { WireCard, WireGame } from '../../src/surfaces/desktop/cards/api';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
 
@@ -29,19 +30,30 @@ const ROUND = game({
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   delete window.agenticComplex;
 });
 
 const SEAT: CardsSeat = { head: { x: 1040, y: 415, width: 110, height: 140 }, hand: { x: 932, y: 760, width: 313, height: 66 } };
 
+/** A tiny synthetic image named `name`. */
+const png = (name: string) => `data:image/png;name=${name},`;
+
+/** The app's game art: face2d.json and shop/catalogue.json under game-ui/cardtable/. */
+interface GameArt {
+  face2d: unknown;
+  catalogue?: unknown;
+}
+
 /** The stack bridge with agentd answering GET with `table` (or what `answer.table` holds then) and each POST with `reply` (or
- *  `table`); native places her at `seat`, or never with null. As on the real overlay, no desktop state comes. `feed` sends a
- *  /feed event to the page. */
-function mount(table: WireGame | null, reply?: { status: number; body: unknown }, seat: CardsSeat | null = SEAT, faces: CardFaces | null = null) {
+ *  `table`); native places her at `seat`, or never with null; the origin serves `art`, or none. As on the real overlay, no
+ *  desktop state comes. `feed` sends a /feed event to the page. */
+function mount(table: WireGame | null, reply?: { status: number; body: unknown }, seat: CardsSeat | null = SEAT, art: GameArt | null = null) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
-  vi.spyOn(bridge.cards, 'onFaces').mockImplementation((cb) => {
-    if (faces) cb(faces);
-    return () => {};
+  const served: Record<string, unknown> = art ? { '/game-ui/cardtable/face2d.json': art.face2d, '/game-ui/cardtable/shop/catalogue.json': art.catalogue } : {};
+  vi.stubGlobal('fetch', async (url: string) => {
+    const body = served[new URL(url).pathname];
+    return body === undefined ? new Response(null, { status: 404 }) : Response.json(body);
   });
   vi.spyOn(bridge.cards, 'onSeat').mockImplementation((cb) => {
     if (seat) cb(seat);
@@ -69,8 +81,10 @@ function mount(table: WireGame | null, reply?: { status: number; body: unknown }
 }
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
-/** The table's keys, not the name plates. */
-const keyNames = () => [...(screen.queryByRole('region', { name: '牌桌' })?.querySelectorAll('[data-region] button') ?? [])].filter((b) => !b.closest('[role="group"]')).map((b) => b.textContent);
+/** The table's keys, not the plates. */
+const keyNames = () => [...(screen.queryByRole('region', { name: '牌桌' })?.querySelectorAll('button[data-key]') ?? [])].map((b) => b.textContent);
+/** The points a side's score plate shows. */
+const pointsOf = (scope: ParentNode, who: string) => scope.querySelector(`[data-who="${who}"] b[aria-hidden]`)?.textContent;
 
 describe('CardsRoot', () => {
   it('holds the user hand as a fan with both sides HP and points, and offers 要牌 and 停牌 on their turn', async () => {
@@ -86,36 +100,36 @@ describe('CardsRoot', () => {
     expect(angle(slots[0]!)).toBeCloseTo(-angle(slots[5]!));
     expect(angle(slots[0]!)).toBeLessThan(0);
     expect(screen.getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['血量 6/10', '血量 10/10']);
-    expect(container.querySelector('[data-who="user"] [aria-hidden]')?.textContent).toBe('17');
+    expect(pointsOf(container, 'user')).toBe('17');
     expect(keyNames()).toEqual(['要牌', '停牌', '结束这一局']);
     expect(screen.getByRole('status').textContent).toContain('这一轮输了扣 2 点血');
   });
 
-  it('stands her HP over her head and her points under her cards on the table, with her name', async () => {
-    mount(game({ character: { points: 20, hp: 8 } }));
+  it('hangs her name, points and HP from the right end of her cards on the table, with her stand over the cards', async () => {
+    const { container } = mount(game({ character: { points: 20, hp: 8, stood: true } }));
     await settle();
     const her = screen.getByRole('group', { name: '示例乙，20 点' });
-    const [overHead, underHand] = [...her.children] as HTMLElement[];
-    expect(overHead!.style.getPropertyValue('--x')).toBe('1095px');
-    expect(overHead!.style.getPropertyValue('--y')).toBe('415px');
-    expect(overHead!.textContent).toContain('示例乙');
-    expect(overHead!.querySelector('[role="meter"]')?.getAttribute('aria-label')).toBe('血量 8/10');
-    expect(underHand!.style.getPropertyValue('--x')).toBe('1088.5px');
-    expect(underHand!.style.getPropertyValue('--y')).toBe('826px');
-    expect(underHand!.querySelector('[aria-hidden]')?.textContent).toBe('20');
-    expect(underHand!.textContent).toContain('上限 21');
+    expect(her.style.getPropertyValue('--x')).toBe('1245px');
+    expect(her.style.getPropertyValue('--y')).toBe('760px');
+    expect(her.style.getPropertyValue('--hand-w')).toBe('313px');
+    expect(her.textContent).toContain('示例乙');
+    expect(her.querySelector('[role="meter"]')?.getAttribute('aria-label')).toBe('血量 8/10');
+    expect(pointsOf(container, 'character')).toBe('20');
+    expect(her.textContent).toContain('上限 21');
+    expect(her.textContent).toContain('停牌');
   });
 
-  it('keeps her HP and points in a plate by the keys, under her name, until native places her', async () => {
+  it('keeps her plates on the table by the middle until native places her', async () => {
     const { container } = mount(game({ character: { points: 20 } }), undefined, null);
     await settle();
     const plate = screen.getByRole('group', { name: '示例乙，20 点' });
     expect(plate.closest('section')?.getAttribute('aria-label')).toBe('牌桌');
+    expect(plate.style.getPropertyValue('--x')).toBe('');
     expect(plate.textContent).toContain('示例乙');
-    expect(container.querySelector('[data-who="character"] [aria-hidden]')?.textContent).toBe('20');
+    expect(pointsOf(container, 'character')).toBe('20');
   });
 
-  it('reports only the keys and the two name plates as interactive regions', async () => {
+  it('reports only the keys and the two plates as interactive regions', async () => {
     const { container, regions } = mount(game());
     await settle();
     expect(container.querySelectorAll('[data-region]')).toHaveLength(5);
@@ -135,28 +149,37 @@ describe('CardsRoot', () => {
     expect(keyNames()).toEqual(['下一轮', '结束这一局']);
   });
 
-  it('draws the game\'s cards from the room\'s art once native gives it: face, suit art, rank glyph in the suit colour; the back', async () => {
-    const art = (name: string) => `agentic-complex-ui://app/rooms/cardtable/cards/2d/${name}.png`;
-    const ranks = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), art(`rank_${i + 1}`)]));
-    const suit = (s: string) => Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), art(i < 10 ? `suit_${s}` : `suit_${s}_${i + 1}`)]));
-    const faces: CardFaces = {
-      size: [206, 288], face: art('face'), back: art('back'), rank: ranks,
+  it('draws the game\'s cards from the app\'s face2d.json: face, suit art, rank glyph in the suit colour; the back', async () => {
+    const ranks = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), png(`rank_${i + 1}`)]));
+    const suit = (s: string) => Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), png(i < 10 ? `suit_${s}` : `suit_${s}_${i + 1}`)]));
+    const face2d = {
+      size: [206, 288], face: png('face'), back: png('back'), rank: ranks,
       suit: { spades: suit('spades'), hearts: suit('hearts'), diamonds: suit('diamonds'), clubs: suit('clubs') },
-      rankColor: { spades: [0.08, 0.08, 0.1, 1], hearts: [0.949, 0.09, 0.475, 1], diamonds: [0.949, 0.09, 0.475, 1], clubs: [0.08, 0.08, 0.1, 1] },
+      rank_color: { spades: [0.08, 0.08, 0.1, 1], hearts: [0.949, 0.09, 0.475, 1], diamonds: [0.949, 0.09, 0.475, 1], clubs: [0.08, 0.08, 0.1, 1] },
     };
-    const { container } = mount(game({ user: { hand: [card(1, 'hearts'), card(12, 'spades')] } }), undefined, SEAT, faces);
+    mount(game({ user: { hand: [card(1, 'hearts'), card(12, 'spades')] } }), undefined, SEAT, { face2d });
     await settle();
-    const [ace, queen] = screen.getAllByRole('img');
+    const hand = screen.getByRole('list', { name: '你的手牌' });
+    const [ace, queen] = within(hand).getAllByRole('img');
     expect(ace!.getAttribute('aria-label')).toBe('红桃 A');
-    expect([...ace!.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([art('face'), art('suit_hearts')]);
+    expect([...ace!.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([png('face'), png('suit_hearts')]);
     const glyph = ace!.lastElementChild as HTMLElement;
-    expect(glyph.style.getPropertyValue('--glyph')).toBe(`url("${art('rank_1')}")`);
+    expect(glyph.style.getPropertyValue('--glyph')).toBe(`url("${png('rank_1')}")`);
     expect(glyph.style.getPropertyValue('--ink')).toBe('rgb(242 23 121 / 1)');
-    expect([...queen!.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([art('face'), art('suit_spades_12')]);
+    expect([...queen!.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([png('face'), png('suit_spades_12')]);
     expect((queen!.lastElementChild as HTMLElement).style.getPropertyValue('--ink')).toBe('rgb(20 20 26 / 1)');
     expect(ace!.style.getPropertyValue('--w')).toBe('206');
-    expect([...container.querySelectorAll('[aria-hidden="true"] img')].map((i) => i.getAttribute('src'))).toEqual([art('back'), art('back')]);
-    expect(container.querySelector('svg')).toBeNull();
+    expect([...hand.querySelectorAll('[aria-hidden="true"] img')].map((i) => i.getAttribute('src'))).toEqual([png('back'), png('back')]);
+    expect(hand.querySelector('svg')).toBeNull();
+  });
+
+  it('draws its own cards when face2d.json does not read, and lays the HUD with the game\'s pieces from game-ui/cardtable/hud/', async () => {
+    const { container } = mount(game(), undefined, SEAT, { face2d: { size: [206, 288], face: png('face') } });
+    await settle();
+    expect(screen.getByRole('list', { name: '你的手牌' }).querySelector('svg')).not.toBeNull();
+    const exit = screen.getByRole('button', { name: '结束这一局' }).querySelector('img');
+    expect(exit?.getAttribute('src')).toBe('http://localhost:3000/game-ui/cardtable/hud/deco_mainhud_exit_icon.png');
+    expect((container.firstElementChild as HTMLElement).style.getPropertyValue('--deco_card_game_hud_232')).toBe('url("http://localhost:3000/game-ui/cardtable/hud/deco_card_game_hud_232.png")');
   });
 
   it('without a game offers 开始 and no hand', async () => {
@@ -192,10 +215,10 @@ describe('CardsRoot', () => {
     try {
       mount(game({ choice_left_s: 6.4 }));
       await act(async () => vi.advanceTimersByTimeAsync(30));
-      expect(screen.getByRole('timer').textContent).toBe('还剩 7 秒');
+      expect(screen.getByRole('timer', { name: '还剩 7 秒' }).textContent).toBe('7');
       expect(screen.getByRole('timer').hasAttribute('data-warn')).toBe(false);
       await act(async () => vi.advanceTimersByTimeAsync(2500));
-      expect(screen.getByRole('timer').textContent).toBe('还剩 4 秒');
+      expect(screen.getByRole('timer', { name: '还剩 4 秒' }).textContent).toBe('4');
       expect(screen.getByRole('timer').hasAttribute('data-warn')).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -209,11 +232,11 @@ describe('CardsRoot', () => {
   });
 
   it('marks the side that reveals first this round with 先手', async () => {
-    const { container } = mount(game({ dealer: 'character' }));
+    mount(game({ dealer: 'character' }));
     await settle();
-    const flags = [...container.querySelectorAll('[data-who="character"] span, [role="group"] span')].filter((s) => s.textContent === '先手');
+    const flags = screen.getAllByRole('img', { name: '先手' });
     expect(flags).toHaveLength(1);
-    expect(container.querySelector('[data-who="user"]')?.textContent).not.toContain('先手');
+    expect(flags[0]!.closest('[data-who]')?.getAttribute('data-who')).toBe('character');
   });
 
   it('says both lost when both went bust, and a tie when both ran out of HP at once', async () => {
@@ -237,23 +260,24 @@ describe('CardsRoot', () => {
   });
 });
 
-/** A tiny synthetic shop catalogue, as the shell hands it over (cards.onFaces `shop`). */
-const ICON = (n: string) => `agentic-complex-ui://app/rooms/cardtable/shop/icons/${n}.png`;
-const SHOP: NonNullable<CardFaces['shop']> = {
-  relics: { R1: { name: 'Relic one', desc: 'Cap up', icon: ICON('r1'), extra: false }, R2: { name: 'Relic two', desc: 'Free', icon: null, extra: true } },
-  goods: { PackA: { name: 'Pack A', desc: 'Three cards', icon: ICON('pack') }, ChangeA: { name: 'Change A', desc: 'Seven cards', icon: null } },
-  enhances: { gold: { name: 'Gilded', desc: 'Pays when drawn', icon: ICON('gold') } },
-  effects: { cap: ICON('cap'), gold: ICON('coin') },
+/** A tiny synthetic shop catalogue (shop/catalogue.json). */
+const ICON = (n: string) => png(`icon_${n}`);
+const CATALOGUE = {
+  relics: [{ id: 'R1', name: 'Relic one', description: 'Cap up', icon: ICON('r1') }, { id: 'R2', name: 'Relic two', description: 'Free', extra: true }],
+  goods: [{ id: 'PackA', name: 'Pack A', description: 'Three cards', icon: ICON('pack') }, { id: 'ChangeA', name: 'Change A', description: 'Seven cards' }],
+  enhances: [{ id: 'gold', name: 'Gilded', description: 'Pays when drawn', icon: ICON('gold') }],
+  effect_types: { a: { type: 'cap', icon: ICON('cap') }, b: { type: 'gold', icon: ICON('coin') } },
   report: 'Fired line',
 };
-const art = (name: string) => `agentic-complex-ui://app/rooms/cardtable/cards/2d/${name}.png`;
-const FACES: CardFaces = {
-  size: [206, 288], face: art('face'), back: art('back'),
-  rank: Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), art(`rank_${i + 1}`)])),
-  suit: Object.fromEntries((['spades', 'hearts', 'diamonds', 'clubs'] as const).map((s) => [s, Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), art(`suit_${s}`)]))])) as CardFaces['suit'],
-  rankColor: { spades: [0, 0, 0, 1], hearts: [1, 0, 0, 1], diamonds: [1, 0, 0, 1], clubs: [0, 0, 0, 1] },
-  enh: { gold: { face: art('gold_face'), back: art('gold_back'), tint: [1, 0.96, 0.66, 1] } },
-  shop: SHOP,
+const FACES: GameArt = {
+  face2d: {
+    size: [206, 288], face: png('face'), back: png('back'),
+    rank: Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), png(`rank_${i + 1}`)])),
+    suit: Object.fromEntries(['spades', 'hearts', 'diamonds', 'clubs'].map((s) => [s, Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), png(`suit_${s}`)]))])),
+    rank_color: { spades: [0, 0, 0, 1], hearts: [1, 0, 0, 1], diamonds: [1, 0, 0, 1], clubs: [0, 0, 0, 1] },
+    styles: { gold: { front: { properties: { _BaseColorMap: { png: png('gold_face') }, _BaseColor: [1, 0.96, 0.66, 1] } }, back: { properties: { _BaseColorMap: { png: png('gold_back') } } } } },
+  },
+  catalogue: CATALOGUE,
 };
 const shopGame = (o: Partial<WireGame> = {}) => game({
   phase: 'shop', to_move: null, legal_actions: [], choice_left_s: null, shop_s: 90, shop_left_s: 61,
@@ -319,7 +343,7 @@ describe('CardsRoot shop', () => {
     const pop = screen.getByRole('dialog', { name: '卡包' });
     const cards = pop.querySelectorAll('ol button');
     expect(cards).toHaveLength(3);
-    expect(cards[2]!.querySelector('img')?.getAttribute('src')).toBe(art('gold_face'));
+    expect(cards[2]!.querySelector('img')?.getAttribute('src')).toBe(png('gold_face'));
     fireEvent.click(cards[1]!);
     fireEvent.click(screen.getByRole('button', { name: '确定' }));
     await settle();

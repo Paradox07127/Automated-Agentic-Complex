@@ -1,62 +1,345 @@
-/* 桌面打牌：页面盖住整块可见区域。左下是你拿在手里的扇形手牌，上面是你的血量格和点数，再上面是这一步发生了什么；她的血量在她头顶、
-   点数在她桌上的牌下面（原生告诉页面她坐在哪之前放在按键上方的牌子里）；右下是按键。只有按键接指针（data-region），其余地方点击
-   穿透到桌面。中间留给渲染器画的她和半张牌桌。按键、血量格和点数跟着屏幕高度缩放，和渲染器画的牌桌一起变大变小。 */
+/* 桌面打牌：页面盖住整块可见区域，HUD 照游戏牌桌的样子摆在屏幕下面 0.55 的牌桌带里。带子左上是离场键、第几轮和输了扣多少血，
+   下面一行是发生了什么；右上是金块。你的扇形手牌在底部正中，点数牌在它左边，倒计时和萝卜血条在它右边；她的名牌、点数和血条挂在
+   她桌上那几张牌的右边，双方的爆牌 / 21 点 / 停牌是牌上方的气泡。左下蓝色长条是停牌，右下黄色长条是另一个键。只有按键和名牌接
+   指针（data-region），其余地方点击穿透到桌面。尺寸按 1920×1050 的设计稿写成 --u 的倍数，跟着屏幕等比缩放。游戏贴图的地址
+   由 cards/gameUi.ts 给出，这里只按 `--<游戏贴图名>` 取用。 */
 .root {
-  --card-w: clamp(104px, 15.5vh, 200px);
+  /* One px of the 1920 × 1050 design: the HUD scales with the screen as a whole, so its corners never meet. */
+  --u: min(100vh / 1050, 100vw / 1920);
+  --cg-blue: var(--ef-g-prts-count);
+  --cg-yellow: var(--ef-set-title);
+  --plate: color-mix(in srgb, var(--ef-hud-card) 85%, transparent);
+  --lift: calc(3 * var(--u)) calc(4 * var(--u)) 0 color-mix(in srgb, var(--ef-hud-shade) 35%, transparent);
+  --card-w: calc(132 * var(--u));
   /* The game's card: 206 x 288. */
   --card-h: calc(var(--card-w) * 288 / 206);
-  --key-h: max(var(--ef-h-md), 5.6vh);
-  --cell-w: max(6px, 1.1vh);
-  --cell-h: max(9px, 1.45vh);
-  --cell-gap: max(var(--ef-sp-2), 0.35vh);
-  --pill-h: max(var(--ef-h-md), 4.6vh);
-  --plate: color-mix(in srgb, var(--ef-hud-card) 78%, transparent);
-  --plate-edge: color-mix(in srgb, var(--ef-hud-ink) 16%, transparent);
   position: fixed;
   inset: 0;
   overflow: hidden;
   color: var(--ef-hud-ink);
+  font-family: var(--ef-font-sans);
 }
 
-/* A see-through dark plate that keeps text readable over any desktop. */
-.stats,
-.status,
-.hers,
-.leave {
-  background: var(--plate);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  backdrop-filter: blur(14px) saturate(1.2);
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--plate-edge);
-}
-
-/* ---- The user's side ---- */
-
-.left {
+.hud {
   position: absolute;
-  left: max(5vw, var(--ef-sp-24));
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ef-sp-12);
-  width: calc(var(--card-w) * 3.9);
+  inset: 0;
 }
+
+.hud img {
+  user-select: none;
+}
+
+/* ---- The band's top left: leave, the round, what losing it costs, what happened ---- */
+
+.title {
+  position: absolute;
+  top: calc(45% + 16 * var(--u));
+  left: calc(24 * var(--u));
+  display: flex;
+  align-items: flex-start;
+  gap: calc(14 * var(--u));
+  max-width: calc(100% - 300 * var(--u));
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(10 * var(--u)) calc(14 * var(--u));
+  min-width: 0;
+  margin: 0;
+  text-shadow: 0 calc(1 * var(--u)) calc(2 * var(--u)) color-mix(in srgb, var(--ef-hud-shade) 55%, transparent);
+}
+
+.round {
+  display: flex;
+  align-items: center;
+  height: calc(52 * var(--u));
+  padding: 0 calc(10 * var(--u));
+  border-bottom: calc(2 * var(--u)) solid color-mix(in srgb, var(--ef-hud-ink) 60%, transparent);
+  font-weight: var(--ef-fw-semibold);
+  font-size: calc(28 * var(--u));
+  white-space: nowrap;
+}
+
+/* The game's penalty banner: a red warning end on a white plate. */
+.stake {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  height: calc(34 * var(--u));
+  padding-right: calc(10 * var(--u));
+  background: var(--ef-hud-ink);
+  box-shadow: var(--lift);
+  color: var(--ef-g-state-ink);
+  font-weight: var(--ef-fw-semibold);
+  font-size: calc(17 * var(--u));
+  text-shadow: none;
+  white-space: nowrap;
+}
+
+.warn {
+  display: grid;
+  place-items: center;
+  width: calc(34 * var(--u));
+  height: 100%;
+  background: var(--ef-danger-vivid);
+}
+
+.warn img {
+  width: calc(20 * var(--u));
+}
+
+.stakeCarrot {
+  height: calc(26 * var(--u));
+}
+
+/* What happened, as the game's table tip: a dark plate with the yellow bar. */
+.says {
+  flex-basis: 100%;
+  max-width: min(calc(560 * var(--u)), 100%);
+  padding: calc(8 * var(--u)) calc(14 * var(--u));
+  border-left: calc(4 * var(--u)) solid var(--cg-yellow);
+  border-radius: 0 calc(6 * var(--u)) calc(6 * var(--u)) 0;
+  background: var(--plate);
+  font-size: calc(17 * var(--u));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.status[data-settled] .says {
+  font-weight: var(--ef-fw-semibold);
+  font-size: calc(22 * var(--u));
+  animation: settle var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
+}
+
+.status:is([data-status='roundLost'], [data-status='gameLost'], [data-tone='warn']) .says {
+  border-left-color: var(--ef-danger-vivid);
+}
+
+.status[data-tone='warn'] .says {
+  color: var(--ef-badge-dot);
+}
+
+@keyframes settle {
+  from {
+    transform: translateY(calc(12 * var(--u)));
+    opacity: 0;
+  }
+}
+
+/* ---- The keys ---- */
+
+.key > button {
+  display: flex;
+  align-items: center;
+  border: 0;
+  color: inherit;
+  font-family: var(--ef-font-sans);
+  font-weight: var(--ef-fw-semibold);
+  cursor: pointer;
+}
+
+.key > button:hover {
+  filter: brightness(1.06);
+}
+
+.key > button:focus-visible {
+  outline: calc(3 * var(--u)) solid var(--ef-hud-ink);
+  outline-offset: calc(3 * var(--u));
+}
+
+.key > button[aria-disabled] {
+  opacity: 0.45;
+  filter: none;
+  cursor: default;
+}
+
+.key > button[aria-busy] {
+  animation: busy var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
+}
+
+@keyframes busy {
+  to {
+    opacity: 0.6;
+  }
+}
+
+.keyLabel {
+  white-space: nowrap;
+}
+
+.keyIcon {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+/* 停牌: the game's blue bar from the left edge, the label then the stand icon on a lighter capsule. */
+.key[data-tone='stand'] > button {
+  position: absolute;
+  bottom: calc(18 * var(--u));
+  left: 0;
+  justify-content: flex-end;
+  gap: calc(22 * var(--u));
+  width: calc(430 * var(--u));
+  height: calc(72 * var(--u));
+  padding-right: calc(34 * var(--u));
+  border-radius: 0 calc(36 * var(--u)) calc(36 * var(--u)) 0;
+  background: linear-gradient(90deg, var(--cg-blue), color-mix(in srgb, var(--cg-blue) 82%, var(--ef-hud-ink)));
+  box-shadow: var(--lift);
+  font-size: calc(30 * var(--u));
+  letter-spacing: calc(2 * var(--u));
+  text-shadow: 0 calc(1 * var(--u)) calc(2 * var(--u)) color-mix(in srgb, var(--ef-hud-shade) 40%, transparent);
+}
+
+.key[data-tone='stand'] .keyIcon {
+  height: calc(52 * var(--u));
+  padding: 0 calc(10 * var(--u));
+  border-radius: calc(26 * var(--u));
+  background: color-mix(in srgb, var(--ef-hud-ink) 18%, transparent);
+}
+
+.key[data-tone='stand'] .keyIcon img {
+  height: calc(40 * var(--u));
+}
+
+/* The other key: the game's yellow bar from the right edge with its dark stripe, the card icon on a black capsule. */
+.key[data-tone='go'] > button {
+  position: absolute;
+  right: 0;
+  bottom: calc(18 * var(--u));
+  gap: calc(24 * var(--u));
+  width: calc(430 * var(--u));
+  height: calc(72 * var(--u));
+  padding-left: calc(26 * var(--u));
+  border-radius: calc(36 * var(--u)) 0 0 calc(36 * var(--u));
+  background: var(--deco_card_game_hud_04) right center / auto 100% no-repeat, var(--cg-yellow);
+  box-shadow: var(--lift);
+  color: var(--ef-g-state-ink);
+  font-size: calc(30 * var(--u));
+  letter-spacing: calc(2 * var(--u));
+}
+
+.key[data-tone='go'] .keyIcon {
+  height: calc(52 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  border-radius: calc(26 * var(--u));
+  background: var(--ef-hud-shade);
+}
+
+.key[data-tone='go'] .keyIcon img {
+  height: calc(40 * var(--u));
+}
+
+/* Leave: the game's white exit plate with the black door. */
+.key[data-tone='leave'] > button {
+  gap: calc(14 * var(--u));
+  min-width: calc(150 * var(--u));
+  height: calc(52 * var(--u));
+  padding: 0 calc(18 * var(--u)) 0 calc(16 * var(--u));
+  border-radius: calc(4 * var(--u));
+  background: var(--ef-hud-ink);
+  box-shadow: var(--lift);
+  color: var(--ef-g-state-ink);
+  font-size: calc(20 * var(--u));
+}
+
+.key[data-tone='leave'] .keyIcon img {
+  width: calc(24 * var(--u));
+  filter: brightness(0);
+}
+
+/* ---- Gold, at the band's top right ---- */
+
+.gold {
+  position: absolute;
+  top: calc(45% + 20 * var(--u));
+  right: calc(24 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  min-width: calc(230 * var(--u));
+  height: calc(42 * var(--u));
+  padding: 0 calc(16 * var(--u)) 0 calc(4 * var(--u));
+  border-radius: calc(21 * var(--u));
+  background: linear-gradient(90deg, transparent, var(--plate) 22%);
+  font: var(--ef-fw-semibold) calc(22 * var(--u)) / 1 var(--ef-font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.coin {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(34 * var(--u));
+  height: calc(34 * var(--u));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ef-hud-shade) 78%, var(--cg-yellow));
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) color-mix(in srgb, var(--cg-yellow) 40%, transparent);
+}
+
+.coin img {
+  width: calc(22 * var(--u));
+}
+
+.gold b {
+  margin-left: auto;
+}
+
+.goldDelta {
+  color: var(--cg-yellow);
+  font-size: calc(16 * var(--u));
+  animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
+}
+
+.goldDelta[data-down] {
+  color: var(--ef-danger-vivid);
+}
+
+/* ---- The user's side, at the bottom middle ---- */
 
 .mine {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ef-sp-12);
-  width: 100%;
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: calc(1000 * var(--u));
+  height: calc(170 * var(--u));
+  transform: translateX(-50%);
+}
+
+.mine > .score {
+  top: calc(64 * var(--u));
+  left: calc(282 * var(--u));
+  transform: translateX(-50%);
+}
+
+/* Right of the user's cards, over their clock and carrots. */
+.mine > .bubble {
+  top: 0;
+  left: calc(656 * var(--u));
+}
+
+.mine > .clock {
+  top: calc(50 * var(--u));
+  left: calc(656 * var(--u));
+}
+
+.mine > .row {
+  top: calc(120 * var(--u));
+  left: calc(652 * var(--u));
 }
 
 .fan {
-  position: relative;
-  width: 100%;
-  height: calc(var(--card-h) * 0.74);
+  position: absolute;
+  top: calc(25 * var(--u));
+  left: 50%;
+  width: calc(280 * var(--u));
+  height: calc(200 * var(--u));
   margin: 0;
   padding: 0;
   list-style: none;
+  transform: translateX(-50%);
 }
 
 /* Every card turns about one point well under the screen's edge, as cards held in one hand do. */
@@ -123,392 +406,308 @@
   }
 }
 
-/* ---- HP and points ---- */
+/* ---- Her side, hung from the right end of her cards on the table ---- */
 
-.stats {
+.hers {
+  position: absolute;
+  top: var(--y, calc(100% - 238 * var(--u)));
+  left: var(--x, calc(50% + 160 * var(--u)));
+  width: 0;
+  height: 0;
+}
+
+.hers > .plate {
+  position: absolute;
+  top: calc(-122 * var(--u));
+  left: calc(30 * var(--u));
+}
+
+.hers > .bubble {
+  top: 0;
+  left: calc(var(--hand-w, 240 * var(--u)) / -2);
+  transform: translate(-50%, -50%);
+}
+
+.hers > .score {
+  top: calc(36 * var(--u));
+  left: calc(4 * var(--u));
+  transform: scale(0.8);
+  transform-origin: left top;
+}
+
+.hers > .row {
+  top: calc(6 * var(--u));
+  left: calc(140 * var(--u));
+  transform: scale(0.82);
+  transform-origin: left top;
+}
+
+/* Her name plate: the game's dark plate with the yellow bar and her head; it opens her details. */
+.plate > button {
   display: flex;
   align-items: center;
-  gap: var(--ef-sp-8);
-  padding: var(--ef-sp-4) var(--ef-sp-4) var(--ef-sp-4) var(--ef-sp-12);
-  border-radius: calc(var(--pill-h) / 2 + var(--ef-sp-4));
+  gap: calc(10 * var(--u));
+  height: calc(52 * var(--u));
+  padding: 0 calc(6 * var(--u)) 0 calc(16 * var(--u));
+  border: 0;
+  border-radius: calc(6 * var(--u));
+  background: var(--plate);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-semibold) calc(18 * var(--u)) / 1 var(--ef-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.plate > button:hover {
+  background: color-mix(in srgb, var(--ef-hud-card) 70%, var(--ef-hud-ink));
+}
+
+.bar {
+  width: calc(4 * var(--u));
+  height: calc(26 * var(--u));
+  border-radius: calc(2 * var(--u));
+  background: var(--cg-yellow);
+}
+
+.plateName {
+  padding-right: calc(4 * var(--u));
+}
+
+.head {
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  border-radius: calc(4 * var(--u));
+  background: var(--ef-g-btn-face);
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--ef-hud-ink);
+  object-fit: cover;
+}
+
+/* ---- Pieces both sides use ---- */
+
+/* The game's carrot row on the table's rim: the seat emblem, then one carrot per HP. */
+.row {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--u));
+  padding: calc(4 * var(--u)) calc(10 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u));
+  border-radius: calc(22 * var(--u));
+  background: color-mix(in srgb, var(--ef-hud-shade) 70%, transparent);
+  white-space: nowrap;
+}
+
+.emblem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  margin-right: calc(6 * var(--u));
+  border-radius: 50%;
+  background: var(--ef-hud-shade);
+  box-shadow: 0 0 0 calc(2 * var(--u)) color-mix(in srgb, var(--ef-hud-ink) 25%, transparent);
+}
+
+.emblem img {
+  width: calc(26 * var(--u));
+}
+
+/* The user's emblem opens their details. */
+.emblem > button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.emblem > button:hover {
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--cg-yellow);
+}
+
+/* 先手: the game's flag chip, yellow arrows and flag on a dark tile with a yellow edge. */
+.flag {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--u));
+  width: calc(52 * var(--u));
+  height: calc(36 * var(--u));
+  margin-right: calc(8 * var(--u));
+  border-radius: calc(8 * var(--u));
+  background: var(--ef-hud-card);
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) color-mix(in srgb, var(--cg-yellow) 40%, transparent);
+}
+
+.flag img {
+  height: calc(20 * var(--u));
 }
 
 .hp {
   display: flex;
-  gap: var(--cell-gap);
+  gap: calc(2 * var(--u));
 }
 
 .hp i {
-  width: var(--cell-w);
-  height: var(--cell-h);
-  border-radius: calc(var(--cell-w) / 4);
-  background: color-mix(in srgb, var(--ef-hud-ink) 18%, transparent);
+  width: calc(22 * var(--u));
+  height: calc(28 * var(--u));
+  background: var(--icon_info_04) center / 240% no-repeat;
 }
 
-.hp i[data-cell='on'] {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ef-danger-vivid) 70%, var(--ef-hud-ink)), var(--ef-danger-vivid) 45%);
-}
-
+/* A carrot this round can take: the game's red flash behind it. */
 .hp i[data-cell='stake'] {
-  background: repeating-linear-gradient(-45deg, var(--ef-danger-vivid) 0 2px, color-mix(in srgb, var(--ef-danger-vivid) 30%, transparent) 2px 4px);
+  background: var(--icon_info_04) center / 240% no-repeat, var(--icon_info_04_2) center / 100% 100% no-repeat;
   animation: stake var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite alternate;
 }
 
 @keyframes stake {
   to {
-    opacity: 0.55;
+    opacity: 0.6;
   }
 }
 
+.hp i:is([data-cell='lost'], [data-cell='off']) {
+  background-image: var(--icon_info_04_1);
+  opacity: 0.7;
+}
+
 .hp i[data-cell='lost'] {
-  background: transparent;
-  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-danger-vivid);
   animation: lose var(--ef-dur-g-complete) var(--ef-ease-g-exit) both;
 }
 
 @keyframes lose {
   from {
-    background: var(--ef-hud-ink);
     transform: scale(1.5);
   }
 }
 
-.tally {
-  display: inline-flex;
+/* The game's score plate: the framed tile fills cyan towards the cap, is all cyan at it and pink over it. */
+.score {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--ef-sp-4);
+  gap: calc(4 * var(--u));
+}
+
+.scoreBox {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(76 * var(--u));
+  height: calc(70 * var(--u));
+  background: var(--deco_card_game_hud_232) center / 100% 100% no-repeat;
+}
+
+.scoreFill {
+  position: absolute;
+  inset: calc(5 * var(--u));
+  border-radius: calc(7 * var(--u));
+  background: var(--deco_card_game_hud_229) center / 100% 100% no-repeat;
+  clip-path: inset(calc(100% - var(--fill)) 0 0 0);
+}
+
+.scoreBox[data-state='full'] .scoreFill {
+  background-image: var(--deco_card_game_hud_230);
+  clip-path: none;
+}
+
+.scoreBox[data-state='over'] .scoreFill {
+  background-image: var(--deco_card_game_hud_235);
+  clip-path: none;
 }
 
 .points {
-  display: inline-grid;
-  place-items: center;
-  min-width: calc(var(--pill-h) * 1.45);
-  height: var(--pill-h);
-  padding: 0 var(--ef-sp-8);
-  border-radius: calc(var(--pill-h) / 2);
-  background: var(--ef-hud-shade);
-  color: var(--ef-hud-ink);
-  font: var(--ef-fw-semibold) max(var(--ef-fs-title-1), calc(var(--pill-h) * 0.7)) / 1 var(--ef-font-num);
+  position: relative;
+  font: var(--ef-fw-semibold) calc(42 * var(--u)) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 calc(1 * var(--u)) calc(3 * var(--u)) color-mix(in srgb, var(--ef-hud-shade) 60%, transparent);
 }
 
-.points[data-over] {
-  color: var(--ef-danger-vivid);
-}
-
-/* Extra points the settle adds, raised at the points' corner as the game's felt shows them. */
+/* Extra points the settle adds, on the game's tag at the plate's corner. */
 .extra {
-  margin-left: 0.15em;
-  color: var(--ef-g-prts-blue);
-  font-size: 0.45em;
-  vertical-align: 0.9em;
+  position: absolute;
+  top: calc(-10 * var(--u));
+  right: calc(-18 * var(--u));
+  min-width: calc(30 * var(--u));
+  padding: calc(3 * var(--u)) calc(6 * var(--u));
+  background: var(--deco_card_game_hud_39) center / 100% 100% no-repeat;
+  font: var(--ef-fw-semibold) calc(16 * var(--u)) / 1 var(--ef-font-num);
+  text-align: center;
 }
 
-/* This round's cap, small beside the points. */
 .cap {
-  color: var(--ef-hud-ink-2);
-  font: var(--ef-t-meta);
-  font-variant-numeric: tabular-nums;
+  padding: calc(3 * var(--u)) calc(12 * var(--u));
+  background: var(--deco_card_game_hud_234) center / 100% 100% no-repeat;
+  font: var(--ef-fw-semibold) calc(17 * var(--u)) / 1.2 var(--ef-font-num);
+  letter-spacing: calc(1 * var(--u));
   white-space: nowrap;
 }
 
-.gold {
+/* The game's state bubble over a side's cards: white, its state's icon, a blue glow (pink for a bust). */
+.bubble {
+  position: absolute;
   display: inline-flex;
   align-items: center;
-  gap: var(--ef-sp-4);
-  padding-right: var(--ef-sp-8);
-  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1 var(--ef-font-num);
-}
-
-.goldDelta {
-  color: var(--ef-g-yellow);
-  font: var(--ef-t-meta);
-  animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
-}
-
-.goldDelta[data-down] {
-  color: var(--ef-danger-vivid);
-}
-
-.mark {
-  padding: 0 var(--ef-sp-8);
-  border: var(--ef-lw-hair) solid var(--ef-hud-ink-2);
-  border-radius: calc(var(--ef-h-sm) / 2);
-  background: var(--plate);
-  color: var(--ef-hud-ink-2);
-  font: var(--ef-t-meta);
+  gap: calc(6 * var(--u));
+  height: calc(40 * var(--u));
+  padding: 0 calc(14 * var(--u)) 0 calc(6 * var(--u));
+  border-radius: calc(8 * var(--u));
+  background: var(--ef-hud-ink);
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--ef-hud-ink), 0 0 calc(14 * var(--u)) calc(2 * var(--u)) color-mix(in srgb, var(--cg-blue) 55%, transparent);
+  color: var(--ef-g-state-ink);
+  font-weight: var(--ef-fw-semibold);
+  font-size: calc(17 * var(--u));
   white-space: nowrap;
   animation: stamp var(--ef-dur-g-select) var(--ef-ease-g-enter) both;
 }
 
-.mark[data-mark='bust'] {
-  border-color: var(--ef-danger-vivid);
-  color: var(--ef-danger-vivid);
+.bubble[data-state='bust'] {
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--ef-hud-ink), 0 0 calc(14 * var(--u)) calc(2 * var(--u)) color-mix(in srgb, var(--ef-danger-vivid) 60%, transparent);
 }
 
-.mark[data-mark='twentyOne'] {
-  border-color: var(--ef-accent);
-  color: var(--ef-accent);
+.bubble img {
+  width: calc(34 * var(--u));
 }
 
 @keyframes stamp {
   from {
-    transform: scale(1.4);
+    scale: 1.4;
     opacity: 0;
   }
 }
 
-.name {
-  color: var(--ef-hud-ink-2);
-  font: var(--ef-t-meta);
-  white-space: nowrap;
-}
-
-/* A name plate opens the seat's details: plain text that underlines on hover. */
-.name > button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.name > button:hover {
-  color: var(--ef-hud-ink);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-/* The user's plate leads their stats. */
-.stats > .name {
-  padding-right: var(--ef-sp-4);
-}
-
-/* ---- Her side where the renderer draws her: HP over her head, points under her cards on the table ---- */
-
-.seated {
+/* The game's table clock: a dark tile in a white frame, its icon and the seconds; red in the last ones. */
+.clock {
   position: absolute;
-  inset: 0;
-}
-
-.overHead {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  display: flex;
-  transform: translate(-50%, calc(-100% - max(var(--ef-sp-6), 0.9vh)));
-  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--ef-hud-shade) 60%, transparent));
-}
-
-/* Her name left of the cells, so the cells stay centred over her head. */
-.overHead > .name {
-  position: absolute;
-  top: 50%;
-  right: 100%;
-  margin-right: var(--ef-sp-8);
-  padding: 0 var(--ef-sp-8);
-  border-radius: calc(var(--ef-h-sm) / 2);
-  background: var(--plate);
-  transform: translateY(-50%);
-}
-
-.underHand {
-  position: absolute;
-  left: var(--x);
-  top: min(calc(var(--y) + max(var(--ef-sp-6), 0.8vh)), calc(100% - var(--pill-h) - var(--ef-sp-8)));
-  display: flex;
-  transform: translateX(-50%);
-}
-
-.marks {
-  display: inline-flex;
-  gap: var(--ef-sp-4);
-}
-
-/* Her bust or 21 right of the points, so the points stay centred under her cards. */
-.underHand .marks {
-  position: absolute;
-  top: 50%;
-  left: 100%;
-  margin-left: var(--ef-sp-6);
-  transform: translateY(-50%);
-}
-
-/* ---- Her plate until she is placed, and the keys ---- */
-
-.dock {
-  position: absolute;
-  right: max(5.6vw, var(--ef-sp-24));
-  bottom: max(2.5vh, var(--ef-sp-12));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: max(var(--ef-sp-8), 1.2vh);
-  max-width: 40vw;
-}
-
-.hers {
-  order: -2;
   display: flex;
   align-items: center;
-  gap: var(--ef-sp-8);
-  padding-left: var(--ef-sp-12);
-  border-radius: calc(var(--pill-h) / 2 + var(--ef-sp-4));
-}
-
-.hers > .stats {
-  padding-left: 0;
-  background: none;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.status {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ef-sp-4);
-  max-width: 100%;
-  margin: 0;
-  padding: var(--ef-sp-8) var(--ef-sp-12);
-  font: var(--ef-t-text);
-  overflow-wrap: anywhere;
-  text-shadow: var(--ef-hud-text-shadow);
-}
-
-/* Corner ticks, as the main window's table frame has. */
-.status::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 10px;
-  height: 10px;
-  border-top: var(--ef-lw-focus) solid var(--ef-hud-ink);
-  border-left: var(--ef-lw-focus) solid var(--ef-hud-ink);
-  pointer-events: none;
-}
-
-.round {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--ef-sp-12);
-  color: var(--ef-hud-ink-2);
-  font: var(--ef-t-meta);
-}
-
-.stake {
-  color: var(--ef-badge-dot);
-}
-
-.clock {
+  justify-content: space-between;
+  width: calc(140 * var(--u));
+  height: calc(52 * var(--u));
+  padding: 0 calc(14 * var(--u)) 0 calc(10 * var(--u));
+  border-radius: calc(12 * var(--u));
+  background: var(--ef-hud-card);
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--ef-hud-ink), var(--lift);
+  font: var(--ef-fw-semibold) calc(32 * var(--u)) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
 }
 
-/* The last seconds before agentd stands for the user. */
+.clock img {
+  height: calc(34 * var(--u));
+}
+
 .clock[data-warn] {
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--ef-danger-vivid), var(--lift);
+}
+
+.clock[data-warn] b {
   color: var(--ef-danger-vivid);
-}
-
-/* 先手: the side whose card shows first this round. */
-.dealer {
-  padding: 0 var(--ef-sp-6);
-  border: var(--ef-lw-hair) solid var(--ef-accent);
-  border-radius: calc(var(--ef-h-sm) / 2);
-  color: var(--ef-accent);
-  font: var(--ef-t-meta);
-  white-space: nowrap;
-}
-
-/* In the shop: she is done choosing. */
-.dealer[data-ready] {
-  border-color: var(--ef-g-yellow);
-  color: var(--ef-g-yellow);
-}
-
-/* Right of her cells, so the cells stay centred over her head. */
-.overHead > .dealer {
-  position: absolute;
-  top: 50%;
-  left: 100%;
-  margin-left: var(--ef-sp-8);
-  background: var(--plate);
-  transform: translateY(-50%);
-}
-
-/* A settled round or game: the sentence large, with a bar in the colour of who won. */
-.status[data-settled] {
-  padding-left: var(--ef-sp-16);
-  animation: settle var(--ef-dur-g-panel-in) var(--ef-ease-g-enter) both;
-}
-
-.status[data-settled] .says {
-  font: var(--ef-t-h2);
-}
-
-.status[data-settled]::after {
-  content: '';
-  position: absolute;
-  top: var(--ef-sp-8);
-  bottom: var(--ef-sp-8);
-  left: var(--ef-sp-6);
-  width: 3px;
-  background: var(--ef-hud-ink-2);
-}
-
-.status:is([data-status='roundWon'], [data-status='gameWon'])::after {
-  background: var(--ef-accent);
-}
-
-.status:is([data-status='roundLost'], [data-status='gameLost'])::after {
-  background: var(--ef-danger-vivid);
-}
-
-.status:is([data-status='gameWon'], [data-status='gameLost']) .says {
-  font: var(--ef-fw-semibold) var(--ef-fs-display) / 1.25 var(--ef-font-sans);
-}
-
-.status[data-tone='warn'] {
-  color: var(--ef-badge-dot);
-}
-
-@keyframes settle {
-  from {
-    transform: translateY(12px);
-    opacity: 0;
-  }
-}
-
-.keys {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: max(var(--ef-sp-8), 1.3vh);
-}
-
-.keys > span {
-  display: inline-flex;
-}
-
-/* The mock's plain yellow and white capsules: the smallest button, drawn at the height of the table's keys. */
-.keys button {
-  min-width: calc(var(--key-h) * 2.3);
-  height: var(--key-h);
-  padding: 0 calc(var(--key-h) * 0.55);
-  font-size: calc(var(--key-h) * 0.5);
-}
-
-/* Over the keys, so they stand at the screen's edge; after them in the tab order. */
-.leave {
-  order: -1;
-  display: inline-flex;
-  border-radius: calc(var(--ef-h-sm) / 2);
-}
-
-.leave button {
-  color: var(--ef-hud-ink-2);
 }
 
 /* A refused shop step, over the shop panel's top bar. */
@@ -526,21 +725,13 @@
   transform: translate(-50%, 100%);
 }
 
-/* A tall screen gets larger text, as the cards grow with it. */
-@media (min-height: 1000px) {
-  .status,
-  .hers,
-  .leave {
-    zoom: 1.25;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .slot[data-fresh] .flip,
-  .mark,
+  .bubble,
   .goldDelta,
-  .status[data-settled],
-  .hp i {
+  .status[data-settled] .says,
+  .hp i,
+  .key > button[aria-busy] {
     animation: none;
   }
 }
