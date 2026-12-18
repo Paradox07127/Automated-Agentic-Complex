@@ -143,7 +143,7 @@ powershell -ExecutionPolicy Bypass -File voice\tts-service\deploy\windows\instal
 
 ## 调试
 
-设 `AAC_TTS_KEEP_FILES=1` 时，流式端点每个请求在 `output/<voice_id>/` 写 WAV、`.timing.json` 和 `.metrics.json`。默认不写。
+设 `AAC_TTS_KEEP_FILES=1` 时，流式端点每个请求在 `output/<voice_id>/` 写 WAV 和 `.metrics.json`。默认不写。
 
 ## 限制
 

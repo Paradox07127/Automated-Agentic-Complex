@@ -103,7 +103,7 @@ class Runtime:
         cfg=(1.30 if self.variant=='v5dev' else 0.) if cfg_rate is None else float(cfg_rate)
         assert 1<=steps<=64 and 0<=cfg<=3
         assert .1<=temperature<=2 and 1<=top_k<=100 and text_split_method in ['cut3','cut5']
-        params={'text':text,'text_lang':self.lang,'ref_audio_path':reference['wav'],'prompt_text':reference['text'],'prompt_lang':self.lang,'top_k':15,'top_p':1.,'temperature':1.,'text_split_method':'cut5','batch_size':1,'split_bucket':False,'speed_factor':1.,'fragment_interval':FRAGMENT_INTERVAL,'seed':seed,'parallel_infer':True,'use_cuda_graph':accelerated,'use_flash_attention':accelerated,'sample_steps':32 if self.variant=='v5dev' else 4,'cfg_rate':1.30 if self.variant=='v5dev' else 0.,'return_fragment':segments,'streaming_mode':False}
+        params={'text':text,'text_lang':self.lang,'ref_audio_path':reference['wav'],'prompt_text':reference['text'],'prompt_lang':self.lang,'top_p':1.,'batch_size':1,'split_bucket':False,'speed_factor':1.,'fragment_interval':FRAGMENT_INTERVAL,'seed':seed,'parallel_infer':True,'use_cuda_graph':accelerated,'use_flash_attention':accelerated,'sample_steps':32 if self.variant=='v5dev' else 4,'cfg_rate':1.30 if self.variant=='v5dev' else 0.,'return_fragment':segments,'streaming_mode':False}
         params.update(sample_steps=steps,cfg_rate=cfg,temperature=temperature,top_k=top_k,text_split_method=text_split_method)
         # Upstream text code reads the process-wide version; the engine's own version comes from TTS_Config.
         os.environ['version']=self.variant
@@ -128,17 +128,9 @@ class Runtime:
         finally:self.cancel=None;bind_accel_hook(None,None);run.close()
         torch.cuda.synchronize();total=time.perf_counter()-start;assert chunks and sr
         audio=np.concatenate(chunks);assert len(audio)>0
-        path=self.output/(output_name+'.wav');timingpath=path.with_suffix('.timing.json')
-        if keep_files:
-            sf.write(path,audio,sr,subtype='PCM_16')
-            values=audio.astype('float32')/(32768 if np.issubdtype(audio.dtype,np.integer) else 1)
-            hop=int(sr*0.02);envelope=[]
-            for pos in range(0,len(values),hop):
-                end=min(pos+hop,len(values));rms=float(np.sqrt(np.mean(values[pos:end]**2)))
-                envelope.append({'start_sample':pos,'end_sample':end,'rms':rms,'mouth_open':min(1.,rms/0.15)})
-            timing={'kind':'20ms_rms_envelope','clock':'audio_samples','sample_rate':sr,'phoneme_alignment':None,'note':'Amplitude-based mouth animation only. No exact phoneme or word alignment implied.','events':envelope}
-            timingpath.write_text(json.dumps(timing),encoding='utf-8')
-        result={**self.identity,'reference':reference['wav'],'reference_sha256':reference['sha256'],'reference_text':reference['text'],'reference_id':reference['id'],'emotion_acceptance':'pending','text':text,'audio':str(path) if keep_files else None,'audio_sha256':hashlib.sha256(path.read_bytes()).hexdigest() if keep_files else None,'timing':str(timingpath) if keep_files else None,'sample_rate':sr,'duration_seconds':len(audio)/sr,'model_load_seconds':self.load_seconds,'first_generated_segment_seconds':first,'synthesis_total_seconds':total,'rtf':total/(len(audio)/sr),'peak_cuda_allocated_bytes':torch.cuda.max_memory_allocated(),'chunks':chunk_timings,'acceleration_requested':accelerated,'true_token_streaming':False,'http_ttfa_seconds':None,'seed':seed}
+        path=self.output/(output_name+'.wav')
+        if keep_files:sf.write(path,audio,sr,subtype='PCM_16')
+        result={**self.identity,'reference':reference['wav'],'reference_sha256':reference['sha256'],'reference_text':reference['text'],'reference_id':reference['id'],'text':text,'audio':str(path) if keep_files else None,'audio_sha256':hashlib.sha256(path.read_bytes()).hexdigest() if keep_files else None,'sample_rate':sr,'duration_seconds':len(audio)/sr,'model_load_seconds':self.load_seconds,'first_generated_segment_seconds':first,'synthesis_total_seconds':total,'rtf':total/(len(audio)/sr),'peak_cuda_allocated_bytes':torch.cuda.max_memory_allocated(),'chunks':chunk_timings,'acceleration_requested':accelerated,'seed':seed}
         accel=getattr(self.engine,'t2s_accel',None)
         result.update(sample_steps=steps,cfg_rate=cfg,temperature=temperature,top_k=top_k,text_split_method=text_split_method,actual_ar_backend=getattr(accel,'backend',None),cuda_graph_enabled=bool(getattr(accel,'graph_enabled',False)),cuda_graph_failed=bool(getattr(accel,'graph_failed',False)))
         if keep_files:path.with_suffix('.metrics.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
