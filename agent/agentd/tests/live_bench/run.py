@@ -60,7 +60,7 @@ def _table(runs, key):
 
 def bench(name, runs=50):
     """Run the scenario name runs times on one connection. Returns the report and the raw per-run records."""
-    scenario = json.loads((SCENARIOS / (name + ".json")).read_text())
+    scenario = json.loads((SCENARIOS / (name + ".json")).read_text(encoding="utf-8"))
     ends, records = [], []
     view, perform = _desktop(scenario["buttons"])
 
@@ -137,7 +137,7 @@ def main():
     report, _ = bench(args.scenario, args.runs)
     text = json.dumps(report, indent=2, ensure_ascii=False)
     if args.out:
-        args.out.write_text(text + "\n")
+        args.out.write_text(text + "\n", encoding="utf-8")
     print(text)
     return 1 if report["failed"] else 0
 
