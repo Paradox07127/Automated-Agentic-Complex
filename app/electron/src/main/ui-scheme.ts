@@ -1,9 +1,10 @@
 // agentic-complex-ui://app/ over one root directory, with `art/` from the UI art directory
 // the web-ui component copies into its ui/art, `characters/<id>/head.png` and `portrait.png` from the character packages, and
-// `rooms/<id>/cards/2d/` and `rooms/<id>/shop/icons/` from the bundled room packages.
+// the card table's `characters/<id>/interaction/cardtable/cards/2d/` and `.../shop/icons/` from them too.
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, join, sep } from 'node:path';
 import type { ArtKind } from '../common/character.ts';
+import type { CharacterPackage } from './character-package.ts';
 import { CSP, HOST, MIME_TYPES, SCHEME } from '../common/ui.ts';
 
 export interface UiResponse { status: number; headers: Record<string, string>; body: Buffer }
@@ -55,27 +56,27 @@ function fileUnder(base: string, rest: string[]): StaticEntry | null {
 
 /** The file under `realRoot` (`art/` under `realArt`) the parts name, or null when the answer is 404. */
 function fileFor(realRoot: string, realArt: string | null, parts: string[]): StaticEntry | null {
-  if (parts[0] === 'characters' || parts[0] === 'rooms') return null;
+  if (parts[0] === 'characters') return null;
   const [base, rest] = parts[0] === 'art' && realArt !== null ? [realArt, parts.slice(1)] : [realRoot, parts];
   return fileUnder(base, rest);
 }
 
-/** The directory of the bundled room package `id`, or null (renderer/studio.ts bundledRoom). */
-export type RoomDir = (id: string) => string | null;
+/** Character `id`'s package, or null (commands/table.ts characterPackage). */
+export type PackageOf = (id: string) => Pick<CharacterPackage, 'has' | 'read'> | null;
 
-/** The package directories a page loads PNGs from: the 2D card art (cards.json `face2d`) and the shop's icons
- *  (shop/catalogue.json). */
-const ROOM_ART = new Set(['cards/2d', 'shop/icons']);
+/** The package directories a page loads PNGs from: the card table's 2D card art (interaction/cards.json `face2d`) and its shop's
+ *  icons (interaction/cardtable/shop/catalogue.json). */
+const TABLE_ART = new Set(['cards/2d', 'shop/icons']);
 
-/** `rooms/<id>/cards/2d/<name>.png` or `rooms/<id>/shop/icons/<name>.png` of room `id`'s package, the parts of a package a page
- *  loads; null when the answer is 404. */
-function roomFile(rooms: RoomDir | null, parts: string[]): StaticEntry | null {
-  const [top, id, area, flat, name] = parts;
-  if (rooms === null || parts.length !== 5 || top !== 'rooms' || !ROOM_ART.has(`${area}/${flat}`) || !name!.endsWith('.png')) return null;
-  const dir = rooms(id!);
-  if (dir === null) return null;
+/** The bytes of `characters/<id>/interaction/cardtable/{cards/2d,shop/icons}/<name>.png` in character `id`'s package, the parts
+ *  of a package a page loads for the card table; null when the answer is 404. */
+function tableArt(packages: PackageOf | null, parts: string[]): Buffer | null {
+  const [top, id, interaction, table, area, flat, name] = parts;
+  if (packages === null || parts.length !== 7 || top !== 'characters' || interaction !== 'interaction' || table !== 'cardtable'
+    || !TABLE_ART.has(`${area}/${flat}`) || !name!.endsWith('.png')) return null;
   try {
-    return fileUnder(realpathSync(join(dir, area!, flat!)), [name!]);
+    const pkg = packages(id!), entry = parts.slice(2).join('/');
+    return pkg !== null && pkg.has(entry) ? pkg.read(entry) : null;
   } catch {
     return null;
   }
@@ -83,9 +84,9 @@ function roomFile(rooms: RoomDir | null, parts: string[]): StaticEntry | null {
 
 export type UiServe = ((url: string) => UiResponse) & { invalidateCharacters?: () => void };
 
-/** Answers requests from `root`'s files, `art/` from `art`'s, `characters/` from `characters` and `rooms/` from `rooms`; `root`
- *  must exist, a missing `art` leaves `art/` to `root`. Every answer carries the CSP. */
-export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null, rooms: RoomDir | null = null): UiServe {
+/** Answers requests from `root`'s files, `art/` from `art`'s, `characters/` from `characters` and, for the card table's art,
+ *  `packages`; `root` must exist, a missing `art` leaves `art/` to `root`. Every answer carries the CSP. */
+export function uiServer(root: string, art: string | null = null, characters: CharacterArt | null = null, packages: PackageOf | null = null): UiServe {
   const realRoot = realpathSync(root);
   let realArt: string | null = null;
   try {
@@ -119,8 +120,8 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
   const staticCache = new Map<string, { mtimeMs: number; size: number; body: Buffer }>();
   const serve: UiServe = (url): UiResponse => {
     const parts = partsOf(url);
-    const found = parts && characterArt(parts);
-    const entry = !found && parts ? roomFile(rooms, parts) ?? fileFor(realRoot, realArt, parts) : null;
+    const found = parts && (characterArt(parts) ?? tableArt(packages, parts));
+    const entry = !found && parts ? fileFor(realRoot, realArt, parts) : null;
     const mime = found ? 'image/png' : entry && MIME_TYPES[extname(entry.path).slice(1).toLowerCase()];
     if (!mime || (!found && !entry)) return missing();
     let body: Buffer;

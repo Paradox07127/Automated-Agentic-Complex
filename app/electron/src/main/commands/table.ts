@@ -1,20 +1,36 @@
 // 桌面打牌's table room: agentd opens it at a game's start and closes it at the game's end with `/feed` `room` events. The
-// shell sends each to the renderer as C3 `room` (HostLink.sendRoom) with the bundled package's directory, answers it with
-// `POST /play/blackjack/receipts`, and keeps the cards overlay up while she sits at the table, told where her head and her
-// cards are and given the package's card art and shop catalogue. Platform-free.
-import { readFileSync } from 'node:fs';
+// shell sends each to the renderer as C3 `room` (HostLink.sendRoom), answers it with `POST /play/blackjack/receipts`, and
+// keeps the cards overlay up while she sits at the table, told where her head and her cards are and given the card art and
+// shop catalogue of her character package's interaction/. Platform-free.
 import { join } from 'node:path';
 import type { Box, C3Message } from '../../common/c3.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { CardFaces, CardsOverlayWindow, Suit } from '../cards-overlay.ts';
+import { loadCatalogCharacter } from '../catalog.ts';
+import type { CharacterPackage } from '../character-package.ts';
 import { finite, type Region } from '../interactive-overlay.ts';
 import type { CommandResult, HostLink, LinkEvent } from '../renderer/link.ts';
 
 /** The renderer's C3 event with her seat as the open's ack has it, sent again when its camera or window changes. */
 export const ROOM_SEAT = 'room_seat';
 
-/** seq: the feed event's. `open`: a bundled room's id. */
+/** The one room agentd opens; the renderer hosts open her table for a C3 `room` dir whose last part is this. */
+export const TABLE_ROOM = 'cardtable';
+
+/** Her package as the table reads it. */
+export type TablePackage = Pick<CharacterPackage, 'path' | 'has' | 'read'>;
+
+/** Character `id`'s package in the library at `catalog`; null for an id it lacks or a package that does not open. */
+export function characterPackage(catalog: string, id: string): CharacterPackage | null {
+  try {
+    return loadCatalogCharacter(catalog, id)?.package ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** seq: the feed event's. `open`: the room's id. */
 export type FeedRoom = { seq: number; requestId: string; open: string; station: string; stage: 'band' }
   | { seq: number; requestId: string; close: true };
 
@@ -58,10 +74,19 @@ export function windowToPlacement(r: Region, frame: Rect): Rect {
 
 const SUITS: readonly Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
 const RANKS = Array.from({ length: 13 }, (_, i) => String(i + 1));
-/** A `face2d` image: a PNG right under the package's cards/2d/ (ui-scheme.ts serves no other part of a package). */
-const FACE2D_IMAGE = /^cards\/2d\/[\w-]+\.png$/;
-/** A shop icon: a PNG right under the package's shop/icons/. */
-const SHOP_ICON = /^shop\/icons\/[\w-]+\.png$/;
+/** A `face2d` image: a PNG right under interaction/cardtable/cards/2d/ (ui-scheme.ts serves no other part of a package). */
+const FACE2D_IMAGE = /^cardtable\/cards\/2d\/[\w-]+\.png$/;
+/** A shop icon: a PNG right under interaction/cardtable/shop/icons/. */
+const SHOP_ICON = /^cardtable\/shop\/icons\/[\w-]+\.png$/;
+
+/** Entry interaction/`name` of `pkg` as JSON; undefined when it is missing or does not parse. */
+function interactionJson(pkg: TablePackage, name: string): unknown {
+  try {
+    return JSON.parse(pkg.read(`interaction/${name}`).toString('utf8'));
+  } catch {
+    return undefined;
+  }
+}
 
 /** agentd's card enhances (a card's `enh`). */
 export type Enh = 'colorful' | 'gold' | 'rewind' | 'kingdom';
@@ -72,7 +97,7 @@ export interface CardStyle { face: string; back: string; tint: [number, number, 
 
 export interface ShopEntry { name: string; desc: string; icon: string | null }
 
-/** shop/catalogue.json of the room package, icons as URLs: the game's words and pictures for agentd's ids. */
+/** interaction/cardtable/shop/catalogue.json of her package, icons as URLs: the game's words and pictures for agentd's ids. */
 export interface ShopArt {
   /** By relic id; `extra` takes no relic slot. */
   relics: Record<string, ShopEntry & { extra: boolean }>;
@@ -110,15 +135,10 @@ function cardStyles(v: unknown, image: (v: unknown) => string | null, face: stri
   return styles.length > 0 ? Object.fromEntries(styles) : null;
 }
 
-/** The shop's catalogue: shop/catalogue.json of the room package at `dir`, icons as `url` makes them; an entry without a name
- *  is left out and an icon outside shop/icons/ is none. Null without a catalogue. */
-export function roomShop(dir: string, url: (path: string) => string): ShopArt | null {
-  let doc: unknown;
-  try {
-    doc = JSON.parse(readFileSync(join(dir, 'shop', 'catalogue.json'), 'utf8'));
-  } catch {
-    return null;
-  }
+/** The shop's catalogue: interaction/cardtable/shop/catalogue.json of `pkg`, icons (paths under interaction/) as `url` makes
+ *  them; an entry without a name is left out and an icon outside cardtable/shop/icons/ is none. Null without a catalogue. */
+export function tableShop(pkg: TablePackage, url: (path: string) => string): ShopArt | null {
+  const doc = interactionJson(pkg, 'cardtable/shop/catalogue.json');
   if (!isObject(doc)) return null;
   const icon = (v: unknown) => (typeof v === 'string' && SHOP_ICON.test(v) ? url(v) : null);
   const entry = (v: unknown): ShopEntry | null => (isObject(v) && typeof v.name === 'string' && v.name !== ''
@@ -143,15 +163,10 @@ export function roomShop(dir: string, url: (path: string) => string): ShopArt | 
   };
 }
 
-/** The page's card art: cards.json `face2d` of the room package at `dir` with each image as
- *  `url` makes it; null without one or with a part that does not read. Its `enh` adds the enhanced looks that read. */
-export function roomFaces(dir: string, url: (path: string) => string): RoomArt | null {
-  let doc: unknown;
-  try {
-    doc = JSON.parse(readFileSync(join(dir, 'cards.json'), 'utf8'));
-  } catch {
-    return null;
-  }
+/** The page's card art: interaction/cards.json `face2d` of `pkg` with each image (a path under interaction/) as `url` makes
+ *  it; null without one or with a part that does not read. Its `enh` adds the enhanced looks that read. */
+export function tableFaces(pkg: TablePackage, url: (path: string) => string): RoomArt | null {
+  const doc = interactionJson(pkg, 'cards.json');
   const f = isObject(doc) ? doc.face2d : null;
   if (!isObject(f)) return null;
   const image = (v: unknown) => (typeof v === 'string' && FACE2D_IMAGE.test(v) ? url(v) : null);
@@ -174,10 +189,12 @@ export type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'close' |
 export interface CardTableOptions {
   link: Pick<HostLink, 'sendRoom' | 'avatarFrame' | 'on'>;
   overlay(): TableOverlay | null;
-  /** The directory of the bundled room package `id`; null when the app has none (studio.ts bundledRoom). */
-  room(id: string): string | null;
-  /** The URL a page loads `path` of the bundled room package `id` from (ui-scheme.ts `rooms/`). */
-  roomUrl(id: string, path: string): string;
+  /** Her character's id; null when she has none. */
+  character(): string | null;
+  /** Character `id`'s package; null when it does not open (characterPackage). */
+  package(id: string): TablePackage | null;
+  /** The URL a page loads interaction/`path` of character `id`'s package from (ui-scheme.ts `characters/<id>/interaction/`). */
+  artUrl(id: string, path: string): string;
   /** A C3 global rect in the placement space. */
   fromC3(b: Box): Rect;
   /** agentd's HTTP API. */
@@ -220,8 +237,12 @@ export class CardTable {
       if (!this.o.link.sendRoom({ close: true }, closed)) closed({ ok: false, reason: 'unsupported' });
       return;
     }
-    const dir = this.o.room(c.open);
-    if (dir === null) return answer({ ok: false, reason: 'unknown_room' });
+    if (c.open !== TABLE_ROOM) return answer({ ok: false, reason: 'unknown_room' });
+    const id = this.o.character(), pkg = id === null ? null : this.o.package(id);
+    if (id === null || pkg === null) return answer({ ok: false, reason: 'the card table cannot open: her character package does not open' });
+    if (!pkg.has('interaction/cardtable.json')) {
+      return answer({ ok: false, reason: `the card table cannot open: ${id}'s character package has no card table (interaction/cardtable.json)` });
+    }
     this.table = true;
     this.seat = null;
     const opened = (r: CommandResult, ack: C3Message | null) => {
@@ -233,12 +254,13 @@ export class CardTable {
       }
       this.seat = roomSeat(ack) ?? this.seat;
       this.o.overlay()?.start();
-      const url = (path: string) => this.o.roomUrl(c.open, path);
-      const faces = roomFaces(dir, url), shop = faces && roomShop(dir, url);
+      const url = (path: string) => this.o.artUrl(id, path);
+      const faces = tableFaces(pkg, url), shop = faces && tableShop(pkg, url);
       if (faces) this.o.overlay()?.faces(shop ? { ...faces, shop } : faces);
       this.push();
     };
-    if (!this.o.link.sendRoom({ open: dir, station: c.station, stage: c.stage }, opened)) {
+    // The hosts read the table from her package; the dir only names it, inside her package file.
+    if (!this.o.link.sendRoom({ open: join(pkg.path, 'interaction', TABLE_ROOM), station: c.station, stage: c.stage }, opened)) {
       this.table = false;
       answer({ ok: false, reason: 'unsupported' });
     }

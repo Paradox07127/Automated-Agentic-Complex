@@ -78,45 +78,30 @@ test('art/ comes from the UI art directory, as ui/art of the web-ui component; w
   }
 });
 
-test('rooms/<id>/cards/2d/ is the 2D card art of a bundled room package; nothing else of a package, and nothing without one', () => {
-  const pkg = join(tmp, 'rooms', 'cardtable');
-  mkdirSync(join(pkg, 'cards', '2d'), { recursive: true });
-  writeFileSync(join(pkg, 'cards', '2d', 't_card_back_01_d.png'), 'back');
-  writeFileSync(join(pkg, 'cards', '2d', 'notes.json'), '{}');
-  writeFileSync(join(pkg, 'cards', 'other.png'), 'other');
-  writeFileSync(join(pkg, 'cards.json'), '{}');
-  writeFileSync(join(tmp, 'beside.png'), 'beside');
-  symlinkSync(join(tmp, 'beside.png'), join(pkg, 'cards', '2d', 'escape.png'));
-  const withRooms = uiServer(root, null, null, (id) => (id === 'cardtable' ? pkg : null));
-  const r = withRooms('agentic-complex-ui://app/rooms/cardtable/cards/2d/t_card_back_01_d.png');
+test('characters/<id>/interaction/cardtable/{cards/2d,shop/icons}/ is the card table art of her package; nothing else of it, and nothing without one', () => {
+  const files: Record<string, string> = {
+    'interaction/cardtable/cards/2d/t_card_back_01_d.png': 'back', 'interaction/cardtable/cards/2d/notes.json': '{}',
+    'interaction/cardtable/cards/other.png': 'other', 'interaction/cards.json': '{}', 'interaction/cardtable.json': '{}',
+    'interaction/cardtable/shop/icons/r1.png': 'relic', 'interaction/cardtable/shop/catalogue.json': '{}', 'ui/head.png': 'head',
+  };
+  const pkg = { has: (name: string) => name in files, read: (name: string) => Buffer.from(files[name]!) };
+  const withTable = uiServer(root, null, null, (id) => (id === 'aster' ? pkg : null));
+  const base = 'agentic-complex-ui://app/characters/aster/interaction/';
+  const r = withTable(`${base}cardtable/cards/2d/t_card_back_01_d.png`);
   assert.equal(r.status, 200);
   assert.equal(r.headers['Content-Type'], 'image/png');
   assert.equal(r.headers['Content-Security-Policy'], CSP);
   assert.equal(r.body.toString(), 'back');
-  for (const path of ['cards.json', 'cards/other.png', 'cards/2d/notes.json', 'cards/2d/missing.png', 'cards/2d/..%2F..%2Fcards.json',
-    'cards/2d/escape.png', 'cards/2d', 'cards/2d/t_card_back_01_d.png/x']) {
-    assert.equal(withRooms(`agentic-complex-ui://app/rooms/cardtable/${path}`).status, 404, path);
+  assert.equal(withTable(`${base}cardtable/shop/icons/r1.png`).body.toString(), 'relic');
+  for (const path of ['cards.json', 'cardtable.json', 'cardtable/cards/other.png', 'cardtable/cards/2d/notes.json', 'cardtable/cards/2d/missing.png',
+    'cardtable/cards/2d/..%2F..%2F..%2Fcards.json', 'cardtable/cards/2d', 'cardtable/cards/2d/t_card_back_01_d.png/x',
+    'cardtable/shop/catalogue.json', 'cardtable/shop/icons/missing.png', 'cardtable/shop/2d/r1.png', 'cardtable/cards/icons/r1.png',
+    '..%2F..%2Fui/head.png']) {
+    assert.equal(withTable(`${base}${path}`).status, 404, path);
   }
-  assert.equal(withRooms('agentic-complex-ui://app/rooms/other/cards/2d/t_card_back_01_d.png').status, 404);
-  assert.equal(serve('agentic-complex-ui://app/rooms/cardtable/cards/2d/t_card_back_01_d.png').status, 404);
-});
-
-test('rooms/<id>/shop/icons/ is the shop icons of a bundled room package; not its catalogue nor anything beside them', () => {
-  const pkg = join(tmp, 'rooms', 'shoptable');
-  mkdirSync(join(pkg, 'shop', 'icons'), { recursive: true });
-  writeFileSync(join(pkg, 'shop', 'icons', 'r1.png'), 'relic');
-  writeFileSync(join(pkg, 'shop', 'icons', 'notes.json'), '{}');
-  writeFileSync(join(pkg, 'shop', 'catalogue.json'), '{}');
-  writeFileSync(join(pkg, 'shop', 'other.png'), 'other');
-  const withRooms = uiServer(root, null, null, (id) => (id === 'shoptable' ? pkg : null));
-  const r = withRooms('agentic-complex-ui://app/rooms/shoptable/shop/icons/r1.png');
-  assert.equal(r.status, 200);
-  assert.equal(r.headers['Content-Type'], 'image/png');
-  assert.equal(r.body.toString(), 'relic');
-  for (const path of ['shop/catalogue.json', 'shop/other.png', 'shop/icons/notes.json', 'shop/icons/missing.png', 'shop/icons',
-    'shop/icons/..%2Fcatalogue.json', 'shop/2d/r1.png', 'cards/icons/r1.png']) {
-    assert.equal(withRooms(`agentic-complex-ui://app/rooms/shoptable/${path}`).status, 404, path);
-  }
+  assert.equal(withTable('agentic-complex-ui://app/characters/other/interaction/cardtable/cards/2d/t_card_back_01_d.png').status, 404);
+  assert.equal(withTable('agentic-complex-ui://app/rooms/aster/cards/2d/t_card_back_01_d.png').status, 404);
+  assert.equal(serve(`${base}cardtable/cards/2d/t_card_back_01_d.png`).status, 404);
 });
 
 test('the CSP allows scripts, styles and fonts only from the UI scheme, and no network, frames or forms', () => {

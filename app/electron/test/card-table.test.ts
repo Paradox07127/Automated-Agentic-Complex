@@ -1,7 +1,7 @@
 // agentd's `/feed` `room` events relayed to a fake renderer as C3 `room` (src/main/commands/table.ts), each answered with one
 // receipt, and the cards overlay up while she sits at the table, told her seat in its page.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,9 +9,9 @@ import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
-import { CardTable, feedRoom, ROOM_SEAT, roomFaces, roomShop } from '../src/main/commands/table.ts';
+import { CardTable, characterPackage, feedRoom, ROOM_SEAT, tableFaces, tableShop, type TablePackage } from '../src/main/commands/table.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
-import { bundledRoom, ROOMS_DIR_ENV } from '../src/main/renderer/studio.ts';
+import { type EntryContent, writeLibrary } from './character-package.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
@@ -30,26 +30,6 @@ test('a feed `room` event decodes as an open or a close; anything malformed is n
   }
   assert.equal(feedRoom({ event: 'station', data: JSON.stringify(OPEN) }), null);
   assert.equal(feedRoom({ event: 'room', data: '{' }), null);
-});
-
-test('a bundled room is the packaged app\'s Resources/rooms/<id>, a dev run\'s under AAC_ROOMS_DIR; none without room.json', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'rooms-'));
-  try {
-    for (const root of [join(dir, 'Resources', 'rooms'), join(dir, 'dev')]) {
-      mkdirSync(join(root, 'cardtable'), { recursive: true });
-      writeFileSync(join(root, 'cardtable', 'room.json'), '{}');
-    }
-    mkdirSync(join(dir, 'dev', 'empty'));
-    assert.equal(bundledRoom('cardtable', join(dir, 'Resources'), {}), join(dir, 'Resources', 'rooms', 'cardtable'));
-    // A packaged app reads no dev path.
-    assert.equal(bundledRoom('cardtable', join(dir, 'none'), { [ROOMS_DIR_ENV]: join(dir, 'dev') }), null);
-    assert.equal(bundledRoom('cardtable', null, { [ROOMS_DIR_ENV]: join(dir, 'dev') }), join(dir, 'dev', 'cardtable'));
-    assert.equal(bundledRoom('cardtable', null, {}), null);
-    assert.equal(bundledRoom('empty', null, { [ROOMS_DIR_ENV]: join(dir, 'dev') }), null);
-    assert.equal(bundledRoom('../dev/cardtable', null, { [ROOMS_DIR_ENV]: join(dir, 'dev') }), null);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 type Handler = (...args: never[]) => void;
@@ -81,14 +61,18 @@ const SEAT = { head: { x: 400, y: 40, width: 60, height: 70 }, hand: { x: 300, y
 /** SEAT in the page of an overlay over the visible frame (0, 0) 1440x875 at 2 placement units per CSS px. */
 const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x: 250, y: 352.5, width: 100, height: 20 } };
 
-/** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd. */
+/** Her package's entries beside character.json; the card table is interaction/cardtable.json. */
+const TABLE = { 'interaction/cardtable.json': { schema: 'endfield-cardtable/v1' } };
+
+/** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd,
+ *  her (aster's) package in a library holding `entries`. */
 async function withTable(capabilities: string[], body: (t: {
-  a: FakeAvatar; rooms: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
+  a: FakeAvatar; pkgFile: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   pushed: unknown[]; subscribe(): void; subscribeFaces(): void; setVisible(v: Rect): void; setGame(g: unknown): void;
-}) => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), 'tbl-')), rooms = join(dir, 'rooms'), log: string[] = [];
-  mkdirSync(join(rooms, 'cardtable'), { recursive: true });
-  writeFileSync(join(rooms, 'cardtable', 'room.json'), '{}');
+}) => Promise<void>, entries: Record<string, EntryContent> = TABLE): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), 'tbl-')), library = join(dir, 'library'), log: string[] = [];
+  const catalog = writeLibrary(library, [{ id: 'aster', entries: { 'character.json': { id: 'aster' }, ...entries } }]);
+  const pkgFile = join(library, 'packages', 'aster', '1.0.0.acchar');
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
     log: (l) => log.push(l), offers: ['room_switch'] });
   let main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
@@ -103,8 +87,8 @@ async function withTable(capabilities: string[], body: (t: {
     screens: () => [main], figure: () => null,
   });
   let game: unknown = { phase: 'player_turn' };
-  const table = new CardTable({ link, overlay: () => overlay, room: (id) => bundledRoom(id, null, { [ROOMS_DIR_ENV]: rooms }),
-    roomUrl: (id, path) => `agentic-complex-ui://app/rooms/${id}/${path}`,
+  const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
+    package: (id) => characterPackage(catalog, id), artUrl: (id, path) => `agentic-complex-ui://app/characters/${id}/interaction/${path}`,
     fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
     get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l) });
   await link.start();
@@ -115,7 +99,7 @@ async function withTable(capabilities: string[], body: (t: {
     a.send({ type: 'window_frame', frame: FRAME, window_number: 7, scale: 2 });
     assert.ok(await until(2, () => link.avatarFrame !== null), log.join('\n'));
     const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
-    await body({ a, rooms, table, overlay, posted, log, calls, pushed,
+    await body({ a, pkgFile, table, overlay, posted, log, calls, pushed,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
       subscribeFaces: () => { ops.get('cards.onFaces')!([2], page); },
       setVisible: (v) => { main = { ...main, visibleFrame: v }; },
@@ -136,13 +120,13 @@ async function ackRoom(a: FakeAvatar, seen: number, extra: Record<string, unknow
   return m;
 }
 
-test('start: C3 room open with the package dir, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
-  await withTable(['room_switch'], async ({ a, rooms, table, overlay, posted, calls, pushed, subscribe }) => {
+test('start: C3 room open with a dir in her package ending in cardtable, the receipt once she sits, the overlay up with her seat in its page; leave closes both', async () => {
+  await withTable(['room_switch'], async ({ a, pkgFile, table, overlay, posted, calls, pushed, subscribe }) => {
     table.feed(event(OPEN));
     const open = await ackRoom(a, 0, SEAT);
     assert.equal(posted.length, 0, 'no receipt before the ack');
     const { req: _req, ...line } = open;
-    assert.deepEqual(line, { v: 1, type: 'room', open: join(rooms, 'cardtable'), station: 'cards', stage: 'band' });
+    assert.deepEqual(line, { v: 1, type: 'room', open: join(pkgFile, 'interaction', 'cardtable'), station: 'cards', stage: 'band' });
     assert.ok(await until(2, () => posted.length === 1));
     assert.deepEqual(posted, [['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: true }]]);
     assert.equal(overlay.open, true);
@@ -176,7 +160,7 @@ test('a renderer without room_switch gets nothing; agentd hears unsupported and 
   });
 });
 
-test('a room the app does not ship is refused as unknown_room; a refused open leaves the overlay down', async () => {
+test('a room other than the card table is refused as unknown_room; a refused open leaves the overlay down', async () => {
   await withTable(['room_switch'], async ({ a, table, overlay, posted }) => {
     table.feed(event({ ...OPEN, open: 'nowhere' }));
     assert.ok(await until(2, () => posted.length === 1));
@@ -188,6 +172,18 @@ test('a room the app does not ship is refused as unknown_room; a refused open le
     assert.deepEqual(posted[1], ['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: false, reason: 'busy' }]);
     assert.equal(overlay.open, false);
   });
+});
+
+test('her package without interaction/cardtable.json: no C3 room, and the receipt says the table cannot open for her', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted, log }) => {
+    table.feed(event(OPEN));
+    assert.ok(await until(2, () => posted.length === 1));
+    const reason = 'the card table cannot open: aster\'s character package has no card table (interaction/cardtable.json)';
+    assert.deepEqual(posted[0], ['/play/blackjack/receipts', { request_id: RID, seq: 3, ok: false, reason }]);
+    assert.ok(await until(2, () => log.some((l) => l.includes(reason))), log.join('\n'));
+    assert.ok(!a.types().includes('room'));
+    assert.equal(overlay.open, false);
+  }, {});
 });
 
 test('a display change while open covers the display again and pushes her seat in the new page', async () => {
@@ -231,14 +227,14 @@ const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
 const RED = [0.949, 0.09, 0.475, 1], BLACK = [0.08, 0.08, 0.1, 1];
 const RANKS = Array.from({ length: 13 }, (_, i) => String(i + 1));
 const pad = (r: string) => r.padStart(2, '0');
-/** cards.json `face2d` as build_room.card_face2d writes it. */
+/** interaction/cards.json `face2d` as charbuild writes it: paths under interaction/. */
 const FACE2D = {
-  size: [206, 288], pixels: [412, 576], face: 'cards/2d/t_card_face_01_d.png', back: 'cards/2d/t_card_back_01_d.png',
-  rank: Object.fromEntries(RANKS.map((r) => [r, `cards/2d/t_card_rank_${pad(r)}_d.png`])),
-  suit: Object.fromEntries(SUITS.map((s) => [s, Object.fromEntries(RANKS.map((r) => [r, `cards/2d/t_card_suit_${s}${Number(r) > 10 ? `_${r}` : ''}_d.png`]))])),
+  size: [206, 288], pixels: [412, 576], face: 'cardtable/cards/2d/t_card_face_01_d.png', back: 'cardtable/cards/2d/t_card_back_01_d.png',
+  rank: Object.fromEntries(RANKS.map((r) => [r, `cardtable/cards/2d/t_card_rank_${pad(r)}_d.png`])),
+  suit: Object.fromEntries(SUITS.map((s) => [s, Object.fromEntries(RANKS.map((r) => [r, `cardtable/cards/2d/t_card_suit_${s}${Number(r) > 10 ? `_${r}` : ''}_d.png`]))])),
   rank_color: { spades: BLACK, hearts: RED, diamonds: RED, clubs: BLACK },
 };
-const URL_OF = (path: string) => `agentic-complex-ui://app/rooms/cardtable/${path}`;
+const URL_OF = (path: string) => `agentic-complex-ui://app/characters/aster/interaction/${path}`;
 /** FACE2D as the page hears it. */
 const FACES = {
   size: [206, 288], face: URL_OF(FACE2D.face), back: URL_OF(FACE2D.back),
@@ -247,129 +243,110 @@ const FACES = {
   rankColor: FACE2D.rank_color,
 };
 
-test('a room package\'s cards.json `face2d` reads as the page\'s card art; one with a part that does not read gives none', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'faces-'));
-  const write = (cards: unknown) => writeFileSync(join(dir, 'cards.json'), JSON.stringify(cards));
-  try {
-    assert.equal(roomFaces(dir, URL_OF), null, 'no cards.json');
-    write({ mesh: 'm002' });
-    assert.equal(roomFaces(dir, URL_OF), null, 'no face2d');
-    write({ mesh: 'm002', face2d: FACE2D });
-    assert.deepEqual(roomFaces(dir, URL_OF), FACES);
-    const { 13: _k, ...twelve } = FACE2D.rank;
-    for (const bad of [{ ...FACE2D, face: '../room.json' }, { ...FACE2D, back: 'cards/2d/back.png?x' }, { ...FACE2D, rank: twelve },
-      { ...FACE2D, suit: { ...FACE2D.suit, clubs: undefined } }, { ...FACE2D, rank_color: { ...FACE2D.rank_color, hearts: [1, 0, 0] } },
-      { ...FACE2D, size: [206, 0] }]) {
-      write({ face2d: bad });
-      assert.equal(roomFaces(dir, URL_OF), null, JSON.stringify(bad).slice(0, 120));
-    }
-    writeFileSync(join(dir, 'cards.json'), '{');
-    assert.equal(roomFaces(dir, URL_OF), null, 'not JSON');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+/** A package holding `files` (entry name → text). */
+const packageOf = (files: Record<string, string>): TablePackage => ({
+  path: '/library/packages/aster/1.0.0.acchar', has: (name) => name in files,
+  read: (name) => {
+    if (!(name in files)) throw new Error(`missing entry: ${name}`);
+    return Buffer.from(files[name]!);
+  },
+});
+const cards = (doc: unknown) => packageOf({ 'interaction/cards.json': JSON.stringify(doc) });
+
+test('her package\'s interaction/cards.json `face2d` reads as the page\'s card art; one with a part that does not read gives none', () => {
+  assert.equal(tableFaces(packageOf({}), URL_OF), null, 'no cards.json');
+  assert.equal(tableFaces(cards({ mesh: 'm002' }), URL_OF), null, 'no face2d');
+  assert.deepEqual(tableFaces(cards({ mesh: 'm002', face2d: FACE2D }), URL_OF), FACES);
+  const { 13: _k, ...twelve } = FACE2D.rank;
+  for (const bad of [{ ...FACE2D, face: '../cardtable.json' }, { ...FACE2D, back: 'cardtable/cards/2d/back.png?x' },
+    { ...FACE2D, face: 'cards/2d/t_card_face_01_d.png' }, { ...FACE2D, rank: twelve },
+    { ...FACE2D, suit: { ...FACE2D.suit, clubs: undefined } }, { ...FACE2D, rank_color: { ...FACE2D.rank_color, hearts: [1, 0, 0] } },
+    { ...FACE2D, size: [206, 0] }]) {
+    assert.equal(tableFaces(cards({ face2d: bad }), URL_OF), null, JSON.stringify(bad).slice(0, 120));
   }
+  assert.equal(tableFaces(packageOf({ 'interaction/cards.json': '{' }), URL_OF), null, 'not JSON');
 });
 
-/** A `face2d.styles` entry as the room package writes it: the 2D style material's front and back properties. */
+/** A `face2d.styles` entry as charbuild writes it: the 2D style material's front and back properties. */
 const style = (front: string, back: string, tint?: number[]) => ({
   front: { material: 'front', properties: { _BaseColorMap: { png: front }, ...(tint && { _BaseColor: tint }) } },
   back: { material: 'back', properties: { _BaseColorMap: { png: back } } },
 });
 
 test('face2d `styles` adds each enhanced look whose back reads: its base map tinted, the plain face where the map is a rank image', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'faces-'));
-  try {
-    const styles = {
-      colorful: style('cards/2d/t_card_noise_02_d.png', 'cards/2d/t_card_back_03_d.png', [0.892, 0.851, 1, 1]),
-      gold: style('cards/2d/t_card_noise_04_d.png', 'cards/2d/t_card_back_03_d.png'),
-      rewind: style(FACE2D.rank['1'], 'cards/2d/t_card_back_02_d.png', [0.8, 0.8, 0.8, 1]),
-      kingdom: style('cards/2d/t_card_noise_02_d.png', '../back.png'),
-      plain: style('cards/2d/t_card_noise_02_d.png', 'cards/2d/t_card_back_03_d.png'),
-    };
-    writeFileSync(join(dir, 'cards.json'), JSON.stringify({ face2d: { ...FACE2D, styles } }));
-    assert.deepEqual(roomFaces(dir, URL_OF), { ...FACES, enh: {
-      colorful: { face: URL_OF('cards/2d/t_card_noise_02_d.png'), back: URL_OF('cards/2d/t_card_back_03_d.png'), tint: [0.892, 0.851, 1, 1] },
-      gold: { face: URL_OF('cards/2d/t_card_noise_04_d.png'), back: URL_OF('cards/2d/t_card_back_03_d.png'), tint: [1, 1, 1, 1] },
-      rewind: { face: FACES.face, back: URL_OF('cards/2d/t_card_back_02_d.png'), tint: [0.8, 0.8, 0.8, 1] },
-    } });
-    writeFileSync(join(dir, 'cards.json'), JSON.stringify({ face2d: { ...FACE2D, styles: { kingdom: styles.kingdom } } }));
-    assert.deepEqual(roomFaces(dir, URL_OF), FACES, 'no look reads: no enh');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const styles = {
+    colorful: style('cardtable/cards/2d/t_card_noise_02_d.png', 'cardtable/cards/2d/t_card_back_03_d.png', [0.892, 0.851, 1, 1]),
+    gold: style('cardtable/cards/2d/t_card_noise_04_d.png', 'cardtable/cards/2d/t_card_back_03_d.png'),
+    rewind: style(FACE2D.rank['1'], 'cardtable/cards/2d/t_card_back_02_d.png', [0.8, 0.8, 0.8, 1]),
+    kingdom: style('cardtable/cards/2d/t_card_noise_02_d.png', '../back.png'),
+    plain: style('cardtable/cards/2d/t_card_noise_02_d.png', 'cardtable/cards/2d/t_card_back_03_d.png'),
+  };
+  assert.deepEqual(tableFaces(cards({ face2d: { ...FACE2D, styles } }), URL_OF), { ...FACES, enh: {
+    colorful: { face: URL_OF('cardtable/cards/2d/t_card_noise_02_d.png'), back: URL_OF('cardtable/cards/2d/t_card_back_03_d.png'), tint: [0.892, 0.851, 1, 1] },
+    gold: { face: URL_OF('cardtable/cards/2d/t_card_noise_04_d.png'), back: URL_OF('cardtable/cards/2d/t_card_back_03_d.png'), tint: [1, 1, 1, 1] },
+    rewind: { face: FACES.face, back: URL_OF('cardtable/cards/2d/t_card_back_02_d.png'), tint: [0.8, 0.8, 0.8, 1] },
+  } });
+  assert.deepEqual(tableFaces(cards({ face2d: { ...FACE2D, styles: { kingdom: styles.kingdom } } }), URL_OF), FACES, 'no look reads: no enh');
 });
 
-/** shop/catalogue.json as the room package writes it (synthetic words). */
+/** interaction/cardtable/shop/catalogue.json as charbuild writes it (synthetic words). */
 const CATALOGUE = {
   relics: [
-    { id: 'R1', name: 'Relic one', description: 'Cap up', icon: 'shop/icons/r1.png', slots: 1, extra: false },
-    { id: 'R2', name: 'Relic two', description: 'Free slot', icon: '../room.json', slots: 0, extra: true },
+    { id: 'R1', name: 'Relic one', description: 'Cap up', icon: 'cardtable/shop/icons/r1.png', slots: 1, extra: false },
+    { id: 'R2', name: 'Relic two', description: 'Free slot', icon: '../cardtable.json', slots: 0, extra: true },
     { id: 'R3', name: null, description: 'no name' },
   ],
-  goods: [{ id: 'PackA', kind: 'pack', name: 'Pack A', description: 'Three cards', icon: 'shop/icons/pack_a.png' },
+  goods: [{ id: 'PackA', kind: 'pack', name: 'Pack A', description: 'Three cards', icon: 'cardtable/shop/icons/pack_a.png' },
     { id: 'Pool', kind: 'relic', name: null, description: null, icon: null }],
-  enhances: [{ id: 'gold', name: 'Gold', description: 'Pays', icon: 'shop/icons/gold.png' }, { id: 'shiny', name: 'Shiny', description: '' }],
-  effect_types: { 1: { type: 'cap', text: 'Cap %s', icon: 'shop/icons/cap.png' }, 4: { type: 'gold', icon: 'cards/2d/x.png' },
-    6: { type: null, icon: 'shop/icons/pick.png' } },
+  enhances: [{ id: 'gold', name: 'Gold', description: 'Pays', icon: 'cardtable/shop/icons/gold.png' }, { id: 'shiny', name: 'Shiny', description: '' }],
+  effect_types: { 1: { type: 'cap', text: 'Cap %s', icon: 'cardtable/shop/icons/cap.png' }, 4: { type: 'gold', icon: 'cardtable/cards/2d/x.png' },
+    5: { type: 'old', icon: 'shop/icons/old.png' }, 6: { type: null, icon: 'cardtable/shop/icons/pick.png' } },
 };
+const catalogue = (text: string) => packageOf({ 'interaction/cardtable/shop/catalogue.json': text });
 
-test('a room package\'s shop/catalogue.json reads as the page\'s shop catalogue with icon URLs; none without one', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'shop-'));
-  try {
-    assert.equal(roomShop(dir, URL_OF), null, 'no catalogue');
-    mkdirSync(join(dir, 'shop'));
-    writeFileSync(join(dir, 'shop', 'catalogue.json'), '[1]');
-    assert.equal(roomShop(dir, URL_OF), null, 'not an object');
-    writeFileSync(join(dir, 'shop', 'catalogue.json'), JSON.stringify(CATALOGUE));
-    assert.deepEqual(roomShop(dir, URL_OF), {
-      relics: {
-        R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('shop/icons/r1.png'), extra: false },
-        R2: { name: 'Relic two', desc: 'Free slot', icon: null, extra: true },
-      },
-      goods: { PackA: { name: 'Pack A', desc: 'Three cards', icon: URL_OF('shop/icons/pack_a.png') } },
-      enhances: { gold: { name: 'Gold', desc: 'Pays', icon: URL_OF('shop/icons/gold.png') } },
-      effects: { cap: URL_OF('shop/icons/cap.png') },
-      report: null,
-    });
-    writeFileSync(join(dir, 'shop', 'catalogue.json'), '{}');
-    assert.deepEqual(roomShop(dir, URL_OF), { relics: {}, goods: {}, enhances: {}, effects: {}, report: null });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test('her package\'s interaction/cardtable/shop/catalogue.json reads as the page\'s shop catalogue with icon URLs; none without one', () => {
+  assert.equal(tableShop(packageOf({}), URL_OF), null, 'no catalogue');
+  assert.equal(tableShop(catalogue('[1]'), URL_OF), null, 'not an object');
+  assert.deepEqual(tableShop(catalogue(JSON.stringify(CATALOGUE)), URL_OF), {
+    relics: {
+      R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('cardtable/shop/icons/r1.png'), extra: false },
+      R2: { name: 'Relic two', desc: 'Free slot', icon: null, extra: true },
+    },
+    goods: { PackA: { name: 'Pack A', desc: 'Three cards', icon: URL_OF('cardtable/shop/icons/pack_a.png') } },
+    enhances: { gold: { name: 'Gold', desc: 'Pays', icon: URL_OF('cardtable/shop/icons/gold.png') } },
+    effects: { cap: URL_OF('cardtable/shop/icons/cap.png') },
+    report: null,
+  });
+  assert.deepEqual(tableShop(catalogue('{}'), URL_OF), { relics: {}, goods: {}, enhances: {}, effects: {}, report: null });
 });
 
 test('the open hands the overlay the shop catalogue with the card art; a package without card art sends neither', async () => {
-  await withTable(['room_switch'], async ({ a, rooms, table, overlay, pushed, subscribeFaces }) => {
-    writeFileSync(join(rooms, 'cardtable', 'cards.json'), JSON.stringify({ mesh: 'm002', face2d: FACE2D }));
-    mkdirSync(join(rooms, 'cardtable', 'shop'));
-    writeFileSync(join(rooms, 'cardtable', 'shop', 'catalogue.json'), JSON.stringify({ relics: [CATALOGUE.relics[0]] }));
+  await withTable(['room_switch'], async ({ a, table, overlay, pushed, subscribeFaces }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
     subscribeFaces();
-    assert.deepEqual(pushed, [{ ...FACES, shop: { relics: { R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('shop/icons/r1.png'), extra: false } },
+    assert.deepEqual(pushed, [{ ...FACES, shop: { relics: { R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('cardtable/shop/icons/r1.png'), extra: false } },
       goods: {}, enhances: {}, effects: {}, report: null } }]);
-  });
-  await withTable(['room_switch'], async ({ a, rooms, table, overlay, pushed, subscribeFaces }) => {
-    mkdirSync(join(rooms, 'cardtable', 'shop'));
-    writeFileSync(join(rooms, 'cardtable', 'shop', 'catalogue.json'), JSON.stringify(CATALOGUE));
+  }, { ...TABLE, 'interaction/cards.json': { mesh: 'm002', face2d: FACE2D },
+    'interaction/cardtable/shop/catalogue.json': { relics: [CATALOGUE.relics[0]] } });
+  await withTable(['room_switch'], async ({ a, table, overlay, pushed, subscribeFaces }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
     subscribeFaces();
     assert.deepEqual(pushed, []);
-  });
+  }, { ...TABLE, 'interaction/cardtable/shop/catalogue.json': CATALOGUE });
 });
 
-test('the open tells the overlay the package\'s card art under rooms/<id>/, replayed to a page that subscribes later', async () => {
-  await withTable(['room_switch'], async ({ a, rooms, table, overlay, pushed, subscribeFaces }) => {
-    writeFileSync(join(rooms, 'cardtable', 'cards.json'), JSON.stringify({ mesh: 'm002', face2d: FACE2D }));
+test('the open tells the overlay her package\'s card art under characters/<id>/interaction/, replayed to a page that subscribes later', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, pushed, subscribeFaces }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
     subscribeFaces();
     assert.deepEqual(pushed, [FACES]);
-  });
+  }, { ...TABLE, 'interaction/cards.json': { mesh: 'm002', face2d: FACE2D } });
 });
 
 test('hiding her or losing the renderer takes the overlay down; the next open shows no old seat', async () => {

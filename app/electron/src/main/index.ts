@@ -64,7 +64,7 @@ import { GrantGuide } from './grant/guide.ts';
 import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
-import { CardTable } from './commands/table.ts';
+import { CardTable, characterPackage } from './commands/table.ts';
 import { composedConfig, type Composition, prepareComponents } from './components.ts';
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
@@ -136,7 +136,6 @@ import { quitOnSignals } from './quit.ts';
 import { rendererLaunch } from './renderer-launch.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { liveSaved } from './renderer/saved.ts';
-import { bundledRoom } from './renderer/studio.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { activateRoleFromEmpty, blockedStartupRole, verifyStartupRole } from './role-recovery.ts';
@@ -1481,7 +1480,7 @@ function makeServe(): UiServe | null {
     const catalog = config?.characterCatalog ?? null;
     return uiServer(root, art, catalog === null ? null
       : { bytes: (id, kind) => characterArt(catalog, id, kind), image: (bytes) => nativeImage.createFromBuffer(bytes) },
-      (id) => bundledRoom(id, CONTENTS === null ? null : RESOURCES));
+      catalog === null ? null : (id) => characterPackage(catalog, id));
   } catch (e) {
     log(`no web UI (${e instanceof Error ? e.message : String(e)}); showing the error page`);
     return null;
@@ -2174,7 +2173,9 @@ void app.whenReady().then(async () => {
   if (hostLink && agentdClient !== null) {
     const client = agentdClient;
     const table = cardTable = new CardTable({ link: hostLink, overlay: () => cardsOverlay,
-      room: (id) => bundledRoom(id, CONTENTS === null ? null : RESOURCES), roomUrl: (id, path) => `${ORIGIN}/rooms/${id}/${path}`,
+      character: () => (blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null),
+      package: (id) => (config?.characterCatalog ? characterPackage(config.characterCatalog, id) : null),
+      artUrl: (id, path) => `${ORIGIN}/characters/${id}/interaction/${path}`,
       fromC3: (b) => (cursorSpace ??= c3Space(screen)).rectFromC3(b),
       post: (path, body) => client.request('POST', path, body), get: (path) => client.json('GET', path),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) });

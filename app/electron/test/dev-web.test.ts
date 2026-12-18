@@ -30,13 +30,13 @@ test('only a repo launch takes the dev server, and only a loopback http origin',
   assert.equal(devWebServer(['electron', '.'], false), null);
 });
 
-test('page requests go to vite; art, character images, room art and other schemes do not', () => {
+test('page requests go to vite; art, character images, the card table\'s art and other schemes do not', () => {
   assert.equal(devTarget(VITE, `${ORIGIN}/main.html#/settings`), `${VITE}/main.html`);
   assert.equal(devTarget(VITE, `${ORIGIN}/src/main.tsx?t=1`), `${VITE}/src/main.tsx?t=1`);
   assert.equal(devTarget(VITE, `${ORIGIN}/@vite/client`), `${VITE}/@vite/client`);
   assert.equal(devTarget(VITE, `${ORIGIN}/art/logo.png`), null);
   assert.equal(devTarget(VITE, `${ORIGIN}/characters/aster/head.png`), null);
-  assert.equal(devTarget(VITE, `${ORIGIN}/rooms/cardtable/cards/2d/back.png`), null);
+  assert.equal(devTarget(VITE, `${ORIGIN}/characters/aster/interaction/cardtable/cards/2d/back.png`), null);
   assert.equal(devTarget(VITE, `${ORIGIN}/roomsheet.js`), `${VITE}/roomsheet.js`);
   assert.equal(devTarget(VITE, `${ORIGIN}/artwork.js`), `${VITE}/artwork.js`);
   assert.equal(devTarget(VITE, 'https://example.com/main.html'), null);
