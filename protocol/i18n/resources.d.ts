@@ -9292,6 +9292,8 @@ export interface Resources {
       "desktop": "所有屏幕",
       "waiting": "已连接，按需查看",
       "sharing": "正在共享",
+      "dormant": "待命",
+      "waking": "正在唤醒",
       "starting": "正在连接",
       "review": "等待确认",
       "manual": "手动处理",

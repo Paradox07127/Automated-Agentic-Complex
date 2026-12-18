@@ -420,6 +420,8 @@
     "desktop": "全画面",
     "waiting": "接続中、必要時に確認",
     "sharing": "共有中",
+    "dormant": "待機中",
+    "waking": "再開中",
     "starting": "接続中",
     "review": "要確認",
     "manual": "手動操作",

@@ -432,6 +432,8 @@
     "desktop": "All displays",
     "waiting": "Connected, view on demand",
     "sharing": "Sharing",
+    "dormant": "Standing by",
+    "waking": "Waking",
     "starting": "Connecting",
     "review": "Review",
     "manual": "Manual",
