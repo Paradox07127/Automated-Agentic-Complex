@@ -3,7 +3,7 @@ export interface CollaborationState {
   on: boolean;
   scope: 'desktop' | 'window';
   phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
-    | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed';
+    | 'review' | 'manual' | 'practice' | 'dormant' | 'waking' | 'paused' | 'stopped' | 'failed';
   receiving: boolean;
   pending: 0 | 1;
   fps: 30 | 60;
@@ -12,8 +12,9 @@ export interface CollaborationState {
   capture_error?: string;
 }
 
-const phases: CollaborationState['phase'][] = ['review', 'manual', 'practice', 'acting', 'listening', 'transcribing', 'responding'];
-const reasons = new Set(['stopped', 'expired', 'idle', 'paused', 'permission_denied', 'capture_failed', 'connection_failed',
+const phases: CollaborationState['phase'][] = ['review', 'manual', 'practice', 'acting', 'listening', 'transcribing', 'responding',
+  'dormant', 'waking'];
+const reasons = new Set(['stopped', 'paused','permission_denied', 'capture_failed', 'connection_failed',
   'missing_api_key', 'invalid_key', 'rate_limit', 'quota', 'model_denied', 'plugin_off', 'secret_store_unavailable']);
 
 export function collaborationState(s: Record<string, unknown>): CollaborationState {
@@ -25,7 +26,7 @@ export function collaborationState(s: Record<string, unknown>): CollaborationSta
   return {
     on, receiving, ended, scope: s.scope === 'desktop' ? 'desktop' : 'window',
     phase: on ? s.wanted !== true ? 'paused' : phase ?? (receiving ? 'sharing' : 'waiting')
-      : s.phase === 'starting' ? 'starting' : ended === null ? 'idle' : ['stopped', 'expired', 'idle'].includes(ended) ? 'stopped' : 'failed',
+      : s.phase === 'starting' ? 'starting' : ended === null ? 'idle' : ended === 'stopped' ? 'stopped' : 'failed',
     pending: on && s.wanted === true && (phase === 'review' || phase === 'manual') && s.pending === 1 ? 1 : 0,
     fps: s.fps === 60 ? 60 : 30, video: s.video === true,
     ...(on && s.capture_error ? { capture_error: 'capture_failed' } : {}),

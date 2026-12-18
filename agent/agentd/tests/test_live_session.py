@@ -14,7 +14,7 @@ from infra import plugins  # noqa: E402
 from character.guide import Guide  # noqa: E402
 from live import provider  # noqa: E402
 from live.provider import Ended, Mark, Say, Unmark  # noqa: E402
-from live.session import IDLE_SECONDS, MAX_SECONDS, LiveSessions  # noqa: E402
+from live.session import IDLE_SECONDS, LiveSessions  # noqa: E402
 
 BOUNDS = {"x": 10, "y": 20, "width": 1280, "height": 800}  # points; the frames are 640 by 400 pixels: 2 points a pixel
 
@@ -704,27 +704,125 @@ class LiveSessionTest(unittest.TestCase):
     def test_the_session_ends_with_the_reason_its_model_gives(self):
         self.frame(1)
         self.session.emit(Say("好的，", False, 1))
-        self.session.emit(Ended("expired"), wait=False)
+        self.session.emit(Ended("connection_lost"), wait=False)
         self.assertTrue(support.wait_for(lambda: not self.live.state()["on"]))
-        self.assertEqual(self.live.state()["ended"], "expired")
+        self.assertEqual(self.live.state()["ended"], "connection_lost")
         self.assertTrue(self.session.closed.is_set())
-        self.assertNotIn("cancel", [c[0] for c in self.relay.calls])  # what she still says of it is said
-        self.assertEqual(self.relay.calls[-1], ("end", "u1"))
+        self.assertIn(("cancel", "u1", True), self.relay.calls)
 
-    def test_a_session_ends_once_idle_and_once_it_ran_its_length(self):
+    def presence(self):
+        return self.live.input({"session_id": self.live.state()["session_id"], "phase": "presence", "mode": "ask"}, None)
+
+    def test_panel_presence_keeps_the_session_awake_without_starting_a_turn(self):
+        turns = []
+        self.live._user_turn = turns.append
+        for _ in range(5):
+            self.later(IDLE_SECONDS / 2)
+            self.assertEqual(self.presence(), (200, {"ok": True}))
+            self.live.expire()
+        state = self.live.state()
+        self.assertEqual((state["on"], state["phase"]), (True, "waiting"))
+        self.assertNotIn("dormant", state)
+        self.assertIsNone(self.live._live.turn)
+        self.assertEqual((turns, self.session.texts), ([], []))
+
+    def test_an_idle_session_goes_dormant_sends_nothing_and_wakes_on_presence(self):
+        self.frame(1)
         self.later(IDLE_SECONDS - 1)
         self.assertEqual(self.live.expire(), 1)
         self.later(1)
-        self.assertIsNone(self.live.expire())
-        self.assertEqual(self.live.state()["ended"], "idle")
-        self.live.start()
-        started, seq = self.now, 0
-        while self.live.state()["on"]:  # a frame each minute: never idle
-            seq += 1
-            self.later(60)
+        self.live.expire()
+        state = self.live.state()
+        self.assertEqual((state["on"], state["phase"], state["dormant"], state["receiving"]), (True, "dormant", True, False))
+        self.assertNotIn("capture_id", state)
+        self.assertEqual(self.session.frames, [])
+        self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 1.0, .5)[1]["taken"], False)
+        self.later(IDLE_SECONDS * 10)
+        self.live.expire()
+        self.assertEqual((self.session.frames, self.session.texts, self.live.state()["on"]), ([], [], True))
+        self.assertEqual(self.presence()[0], 200)
+        state = self.live.state()
+        self.assertEqual((state["on"], state["phase"]), (True, "waiting"))
+        self.assertNotIn("dormant", state)
+        self.assertEqual(len(self.opened), 1)
+        self.assertIsNone(self.frame(3))
+        self.assertEqual(self.session.frames, [3])
+
+    def test_frames_that_keep_arriving_do_not_keep_an_idle_session_awake(self):
+        for seq in range(1, 7):
             self.frame(seq)
+            self.later(IDLE_SECONDS / 6)
+        self.live.expire()
+        self.assertEqual(self.live.state()["phase"], "dormant")
+
+    def test_an_action_racing_the_idle_decision_keeps_the_session_awake(self):
+        self.later(IDLE_SECONDS)
+        racers = []
+
+        def clock():
+            if not racers:
+                racers.append(threading.Thread(target=self.presence))
+                racers[0].start()
+                racers[0].join(.2)
+            return self.now
+
+        with patch.object(self.live, "_clock", clock):
             self.live.expire()
-        self.assertEqual((self.now - started, self.live.state()["ended"]), (MAX_SECONDS, "expired"))
+            racers[0].join(5)
+        state = self.live.state()
+        self.assertEqual((state["on"], state["phase"]), (True, "waiting"))
+        self.assertNotIn("dormant", state)
+
+    def test_idle_time_does_not_count_during_a_turn(self):
+        self.assertEqual(self.ask("问题")[0], 200)
+        self.later(IDLE_SECONDS * 3)
+        self.live.expire()
+        self.assertNotIn("dormant", self.live.state())
+        self.session.emit(Say("", True, 0, self.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.later(IDLE_SECONDS - 1)
+        self.live.expire()
+        self.assertNotIn("dormant", self.live.state())
+        self.later(1)
+        self.live.expire()
+        self.assertTrue(self.live.state()["dormant"])
+
+    def test_a_connection_lost_while_dormant_reopens_on_the_next_request(self):
+        self.later(IDLE_SECONDS)
+        self.live.expire()
+        self.session.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(self.session.closed.wait(5))
+        self.assertEqual((self.live.state()["on"], self.live.state()["phase"]), (True, "dormant"))
+        entered, release = threading.Event(), threading.Event()
+
+        def connect(config):
+            entered.set()
+            release.wait(5)
+            return self.open(config)
+
+        with patch.dict(provider.PROVIDERS, {"scripted": connect}):
+            self.assertEqual(self.ask("问题")[0], 200)
+            self.assertTrue(entered.wait(5))
+            self.assertEqual(self.live.state()["phase"], "waking")
+            release.set()
+            self.assertTrue(support.wait_for(lambda: len(self.opened) == 2 and self.opened[1].texts == ["问题"]))
+        self.assertEqual(self.opened[1].config, self.opened[0].config)
+        self.assertEqual(self.session.texts, [])
+        self.assertEqual(self.live.state()["phase"], "responding")
+        self.opened[1].emit(Say("", True, 0, self.live._live.revision))
+        self.assertTrue(support.wait_for(lambda: self.live._live.turn is None))
+        self.later(IDLE_SECONDS)
+        self.live.expire()
+        self.opened[1].emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(self.opened[1].closed.wait(5))
+
+        def refuse(config):
+            raise provider.ProviderError("connection_failed")
+
+        with patch.dict(provider.PROVIDERS, {"scripted": refuse}):
+            self.assertEqual(self.presence()[0], 200)
+            self.assertTrue(support.wait_for(lambda: not self.live.state()["on"]))
+        self.assertEqual(self.live.state()["ended"], "connection_failed")
 
 
 if __name__ == "__main__":

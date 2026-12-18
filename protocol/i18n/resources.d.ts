@@ -321,6 +321,8 @@ export interface Resources {
       "stale_draft": "目标已变，请撤销听写后重试",
       "notSharing": "未共享",
       "standbyHint": "共享已自动结束。重新开始前请确认范围和费用。",
+      "dormant": "待命 │ 输入或说话继续",
+      "waking": "正在唤醒…",
       "restart": "重新共享",
       "sending": "正在发送…",
       "connecting": "正在检查权限…",

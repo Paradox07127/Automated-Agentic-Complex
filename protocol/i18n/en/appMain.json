@@ -76,6 +76,8 @@
     "stale_draft": "Target changed. Undo and retry.",
     "notSharing": "Not sharing",
     "standbyHint": "Sharing ended. Check the scope and cost before restarting.",
+    "dormant": "Standing by │ type or speak to continue",
+    "waking": "Waking…",
     "restart": "Share again",
     "sending": "Sending…",
     "connecting": "Checking access…",

@@ -24,8 +24,7 @@ from live.reactor import Reactor
 
 LOG = logging.getLogger(__name__)
 PLUGIN = "screen_live"
-MAX_SECONDS = 30 * 60  # a session ends this long after it started
-IDLE_SECONDS = 2 * 60  # a session ends once no frame went on and its model gave nothing this long
+IDLE_SECONDS = 60  # a session goes dormant once the user did nothing this long
 DESKTOP_SIDE = 2560
 FRAME_SIDE = 1280  # long side, in pixels, of the frames the shell sends at most
 FRAMES_KEPT = 64  # frames of the current window a reply or mark may still be made on
@@ -59,7 +58,11 @@ class _Live:
         self.session_id = secrets.token_hex(12)
         self.high_water = -1
         self.capture_error = None
-        self.started = self.active = now  # active: when the last frame went on or the model last gave something
+        self.started = self.active = now  # active: when the user last acted, or work for them was last in progress
+        self.config = None
+        # dormant: no capture and nothing sent until the user acts. offline: its provider connection ended meanwhile.
+        self.dormant = self.offline = False
+        self.backlog = None  # inputs held, in order, while a new provider connection opens
         self.last = None  # (seq, (pid, window_id)) of the last frame sent on
         self.pixels = None  # Only the newest encoded image. Never carry a match through a change and back.
         self.frames = OrderedDict()  # seq -> {"window_id", "width", "height", "bounds"} of the current window's
@@ -249,7 +252,8 @@ class LiveSessions:
             try:
                 timings = Timings()
                 page_text = self._appearance() == "page"
-                session = open_session(name, Config(prompt, side, language, key, timings, page_text=page_text))
+                config = Config(prompt, side, language, key, timings, page_text=page_text)
+                session = open_session(name, config)
             except ProviderError as error:
                 failure = error.code
                 LOG.info("live session not opened: %s", error.code)
@@ -262,6 +266,7 @@ class LiveSessions:
             live = _Live(session, Reactor(self._voice, self._guide, self._publish, language, self._clock,
                                           lambda key: self._dismissed(live, key), page_text=page_text, measure=measure),
                          self._clock(), scope, fps, video, timings, name)
+            live.config = config
             with self._lock:
                 if self._opening is not ticket or self._paused() or not self.enabled():
                     failure = "paused"
@@ -376,12 +381,12 @@ class LiveSessions:
                 return 409, {"error": "no_session"}
             if (live.scope == "desktop" and not live.capture_source) != bool(screens):
                 return 409, {"error": "scope_changed"}
-            if live.single_view or (capture_id is not None and capture_id != live.capture_id):
+            if live.single_view or live.dormant or live.backlog is not None or \
+                    (capture_id is not None and capture_id != live.capture_id):
                 return 200, {"taken": False, "reason": "stale_capture"}
             reason = self._refused(live, seq)
             if reason is not None:
                 return 200, {"taken": False, "reason": reason}
-            now = self._clock()
             live.high_water = seq
             live.capture_error = None
             geometry = (pid, window_id, width, height, bounds, screens, focus, views, left)
@@ -403,7 +408,7 @@ class LiveSessions:
                                 "captured_at": captured_at, "change_ratio": change_ratio, "geometry": geometry}
             while len(live.frames) > FRAMES_KEPT:
                 live.frames.popitem(last=False)
-            live.last, live.active = (seq, (pid, window_id)), now
+            live.last = (seq, (pid, window_id))
             live.timings.count(turn=live.revision, frames_received=1)
             if capture_ms is not None:
                 live.timings.record("capture", capture_ms / 1000, seq=seq)
@@ -529,6 +534,13 @@ class LiveSessions:
                 self._notice(live, "ready")
                 return 200, {"ok": True}
             live.active = self._clock()
+            if live.dormant and phase != "end":
+                self._wake(live)
+            if phase == "presence":
+                return 200, {"ok": True}
+            if live.backlog is not None and phase != "end":
+                live.backlog.append((data, egress))
+                return 200, {"ok": True}
             if phase == "practice":
                 turn = live.turn
                 if not turn or turn.mode != "guide" or not turn.practice or data["token"] != turn.input_id:
@@ -868,20 +880,68 @@ class LiveSessions:
             return state
 
     def expire(self):
-        """Ends the session on once it ran MAX_SECONDS or gave and took nothing for IDLE_SECONDS: the seconds until
-        it would, None when none is on any more."""
+        """Lets the session on go dormant once the user did nothing for IDLE_SECONDS: the seconds until it would, None
+        when none is on any more."""
         with self._lock:
             live = self._live
             if live is None:
                 return None
             now = self._clock()
-            reason = "expired" if now >= live.started + MAX_SECONDS else "idle" if now >= live.active + IDLE_SECONDS \
-                else None
-            left = min(live.started + MAX_SECONDS, live.active + IDLE_SECONDS) - now
-        if reason is None:
-            return left
-        self._end(live, reason, cut=True)
-        return None
+            if live.dormant or live.backlog is not None:
+                return IDLE_SECONDS
+            if live.turn or live.waiting or live.audio_mode or None in live.jobs.values():
+                live.active = now
+                return IDLE_SECONDS
+            left = live.active + IDLE_SECONDS - now
+            if left > 0:
+                return left
+            # Decided and done under one lock hold: an action arriving meanwhile wakes it again.
+            live.dormant = True
+            self._release_view(live, "idle")
+            live.frames.clear()
+            live.last = live.pixels = live.moving = None
+            live.view_epoch += 1
+            live.session.invalidate()
+            self._frames.notify_all()
+            self._announce()
+        LOG.info("live session dormant")
+        return IDLE_SECONDS
+
+    def _wake(self, live):
+        """Under _lock: the user acted on a dormant session. A connection that ended meanwhile opens again first."""
+        live.dormant = False
+        if live.offline:
+            live.offline = False
+            live.backlog = []
+            threading.Thread(target=self._reconnect, args=(live,), name="live-wake", daemon=True).start()
+        self._announce()
+
+    def _reconnect(self, live):
+        try:
+            session = open_session(live.model, live.config)
+        except ProviderError as error:
+            LOG.info("live session not reopened: %s", error.code)
+            self._end(live, "connection_failed", cut=True)
+            return
+        journal = None
+        with self._lock:
+            if self._live is not live:
+                session.close()
+                return
+            live.session = session
+            threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
+            backlog, live.backlog = live.backlog, None
+            for data, egress in backlog:
+                try:
+                    self._input(data, egress)
+                except ProviderError as error:
+                    self._notice(live, error.code)
+            self._announce()
+            if live.waiting or live.turn:
+                journal = live.waiting or live.turn.journal
+        LOG.info("live session awake on a new connection")
+        if journal is not None:
+            self._user_turn(lambda: not journal.ended)
 
     def _refused(self, live, seq):
         """Under _lock: why a frame is not sent on, None when it is."""
@@ -903,17 +963,19 @@ class LiveSessions:
         live = self._live
         if live is None:
             phase = "starting" if self._starting_scope else "idle" if not self._ended else \
-                "stopped" if self._ended in ("stopped", "expired", "idle") else "failed"
+                "stopped" if self._ended == "stopped" else "failed"
             return {"on": False, "wanted": False, "reason": "no_session", "ended": self._ended, "frame_side": FRAME_SIDE,
                     "receiving": False, "phase": phase, "pending": 0,
                     **({"scope": self._starting_scope} if self._starting_scope else {})}
         reason = "paused" if self._paused() or not self.enabled() else None
         receiving = not reason and not live.single_view and bool(live.frames)
         notice = live.notice and live.notice["code"]
-        phase = reason or notice or ("listening" if live.audio_mode else "transcribing" if live.turn and live.turn.mode == "auto"
+        phase = reason or notice or ("waking" if live.backlog is not None else "dormant" if live.dormant
+                                     else "listening" if live.audio_mode else "transcribing" if live.turn and live.turn.mode == "auto"
                                      else "responding" if live.turn or live.waiting else "sharing" if receiving else "waiting")
         return {"on": True, "wanted": reason is None, "reason": reason, "ended": None,
                 "receiving": receiving, "phase": phase, "pending": int(phase in ("review", "manual")),
+                **({"dormant": True} if live.dormant else {}),
                 **({"capture_id": live.capture_id} if live.capture_id and not reason else {}),
                 **({"capture_source": live.capture_source} if live.capture_source and not reason else {}),
                 **({"capture_error": live.capture_error} if live.capture_error else {}),
@@ -924,21 +986,32 @@ class LiveSessions:
 
     def _read(self, live):
         """The session's events, carried out until it ends."""
+        session = live.session
         reason = "protocol_error"  # its events ended without Ended
         try:
-            for event in live.session.events():
+            for event in session.events():
                 if isinstance(event, Ended):
                     reason = event.reason
                     break
                 with self._lock:
-                    if self._live is not live:
+                    if self._live is not live or live.session is not session:
                         return
-                    live.active = self._clock()
                     self._react(live, event)
         except Exception:
             LOG.exception("live session events failed")
             reason = "provider_error"
-        self._end(live, reason, cut=reason != "expired")
+        with self._lock:
+            if self._live is live and live.session is not session:
+                return
+            # Nothing was running: the user's next action opens a new connection.
+            offline = self._live is live and live.dormant and live.turn is None
+            if offline:
+                live.offline = True
+        if offline:
+            LOG.info("live connection ended while dormant: %s", reason)
+            session.close()
+            return
+        self._end(live, reason, cut=True)
 
     def _react(self, live, event):
         """Under _lock: a Say or Mark made on a frame of a window the user left since is dropped."""

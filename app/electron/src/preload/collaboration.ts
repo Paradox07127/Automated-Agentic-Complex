@@ -34,6 +34,12 @@ export function installCollaboration() {
     send.textContent = labels.send;
     end.textContent = labels.stop;
     const action = (phase: string, data = {}) => ipcRenderer.send(PANEL_ACTION, { phase, mode: 'auto', ...data });
+    let present = -Infinity, resting = '';
+    const presence = () => {
+      if (performance.now() - present < 5000) return;
+      present = performance.now();
+      action('presence');
+    };
     const interrupt = get<HTMLButtonElement>('#interrupt');
     interrupt.textContent = labels.interrupt;
     let activeToken = '';
@@ -236,6 +242,16 @@ export function installCollaboration() {
         return;
       }
       if (offline) return;
+      if (code === 'dormant' || code === 'waking' || code === 'awake') {
+        // Only the status changes. The draft and the form stay as the user left them.
+        resting = code === 'awake' ? '' : code;
+        headline();
+        if (resting) get('b').title = labels[resting];
+        const quiet = !recording && !sending && !activeToken && !reviewToken && manual.hidden && !state.hasAttribute('data-reply');
+        if (resting && quiet) status(labels[resting]);
+        else if (!resting && [labels.dormant, labels.waking].includes(state.textContent ?? '')) status(standby());
+        return;
+      }
       if (code === 'sendFailed' || code === 'uncertainDelivery') {
         if (id !== sending) return;
         if (code === 'uncertainDelivery') {
@@ -357,7 +373,10 @@ export function installCollaboration() {
       }
       controls();
     };
+    input.addEventListener('focus', presence);
+    input.addEventListener('pointerdown', presence);
     input.onkeydown = e => {
+      presence();
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
         form.requestSubmit();
@@ -403,6 +422,7 @@ export function installCollaboration() {
     };
     let pointerClick = false;
     mic.onpointerdown = e => {
+      presence();
       if (e.button !== 0 || flushing || shortcut || mic.disabled) return;
       if (held && held.id !== e.pointerId) return;
       e.preventDefault();
@@ -425,6 +445,7 @@ export function installCollaboration() {
       status(labels.voiceCancelled);
     };
     mic.onclick = e => {
+      presence();
       if (shortcut || flushing || (e.detail && pointerClick)) return;
       recording ? release() : start();
     };

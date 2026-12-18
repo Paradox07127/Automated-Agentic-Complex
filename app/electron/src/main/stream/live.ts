@@ -539,8 +539,8 @@ export class LiveStream {
       this.inputToken = this.practiceToken = null;
       this.fps = s.fps === 60 ? 60 : 30;
       this.video = s.video === true;
-      // Release the grant normally. Only the visible entry survives an automatic timeout.
-      const standby = !id && (s.ended === 'idle' || s.ended === 'expired' || s.ended === 'connection_failed' || s.ended === 'connection_lost');
+      // Release the grant normally. Only the visible entry survives a lost connection.
+      const standby = !id && (s.ended === 'connection_failed' || s.ended === 'connection_lost');
       this.ports.panel?.(id, s.scope === 'desktop', standby);
     }
     const on = id !== null;

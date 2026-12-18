@@ -148,7 +148,7 @@ export interface CollaborationState {
   on: boolean;
   scope: 'desktop' | 'window';
   phase: 'idle' | 'starting' | 'waiting' | 'sharing' | 'listening' | 'transcribing' | 'responding' | 'acting'
-    | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed';
+    | 'review' | 'manual' | 'practice' | 'paused' | 'stopped' | 'failed' | 'dormant' | 'waking';
   receiving: boolean;
   pending: 0 | 1;
   fps: 30 | 60;

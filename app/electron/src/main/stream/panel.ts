@@ -82,6 +82,7 @@ export class CollaborationPanel {
   private quality = { fps: 30 as 30 | 60, video: false };
   private sharedVoice = false;
   private receiving = false;
+  private rest: 'dormant' | 'waking' | 'awake' = 'awake';
   private handoff: Promise<boolean> | null = null;
   private readonly verifyFocus?: () => Promise<boolean>;
   private readonly changed: () => void;
@@ -129,6 +130,11 @@ export class CollaborationPanel {
     if (s.phase === 'paused') {
       this.dictation?.cancel();
       this.notice('interrupted');
+    }
+    const rest = s.on && (s.phase === 'dormant' || s.phase === 'waking') ? s.phase : 'awake';
+    if (rest !== this.rest) {
+      this.rest = rest;
+      if (this.ready && this.win && !this.win.isDestroyed()) this.win.webContents.send(PANEL_STATE, rest);
     }
     if (s.receiving === this.receiving) return;
     this.receiving = s.receiving;
@@ -229,6 +235,7 @@ export class CollaborationPanel {
     this.win = null;
     this.handoff = null;
     this.receiving = this.ready = false;
+    this.rest = 'awake';
     this.voice(false);
     this.pending = undefined;
     old?.destroy();
@@ -274,7 +281,7 @@ export class CollaborationPanel {
       });
     }
     let chain = Promise.resolve(), queued = 0, restarting = false;
-    let recording = '';
+    let recording = '', present = -Infinity;
     win.webContents.ipc.on(PANEL_ACTION, (_event, data: Record<string, string>) => {
       if (win !== this.win) return;
       if (data.phase === 'end' || queued >= 48) { end(); return; }
@@ -287,6 +294,13 @@ export class CollaborationPanel {
               if (current() && this.standby) this.notice('standby');
             });
         }
+        return;
+      }
+      if (data.phase === 'presence') {
+        // A key, click or focus in the panel only keeps the session awake. It takes no text and starts no turn.
+        if (Date.now() - present < 5000) return;
+        present = Date.now();
+        void this.client.json('POST', '/live/input', { phase: 'presence', mode: 'ask', session_id: id }).catch(() => {});
         return;
       }
       if (data.phase === 'voiceClosed') {

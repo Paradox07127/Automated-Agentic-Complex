@@ -623,20 +623,38 @@ test('a fatal desktop track closes the panel and watcher without reviving on a l
   assert.equal(panels.at(-1), 'next');
 });
 
-test('timeout keeps only the entry while manual end and permission loss close the panel', async () => {
-  for (const reason of ['idle', 'expired', 'connection_failed', 'connection_lost', 'permission_denied', 'stopped']) {
+test('a lost connection keeps only the entry while manual end and permission loss close the panel', async () => {
+  for (const reason of ['connection_failed', 'connection_lost', 'permission_denied', 'stopped', 'idle', 'expired']) {
     const standby: boolean[] = [];
     const { stream, h } = await streaming({ panel: (id, _, keep) => { if (!id) standby.push(!!keep); } });
     h.live({ ...OFF, ended: reason });
     h.live({ ...OFF, ended: reason });
     stream.event('stream.frame', frame(640));
     await settle(5);
-    assert.deepEqual(standby, [['idle', 'expired', 'connection_failed', 'connection_lost'].includes(reason)]);
+    assert.deepEqual(standby, [['connection_failed', 'connection_lost'].includes(reason)]);
     assert.equal(stream.status().on, false);
+    assert.equal(stream.status().phase, reason === 'stopped' ? 'stopped' : 'failed', 'an idle panel no longer ends its session');
     assert.equal(h.frames.length, 0);
     assert.deepEqual(h.inputs, []);
     stream.stop();
   }
+});
+
+test('a dormant or waking session stays on with its panel and draws no pixels', async () => {
+  const panels: (string | null)[] = [], phases: string[] = [];
+  const { stream, h } = await streaming({ state: { ...ON, receiving: true }, panel: id => panels.push(id), changed: s => phases.push(s.phase) });
+  const { capture_id: _, ...released } = ON;
+  h.live({ ...released, phase: 'dormant', dormant: true });
+  assert.deepEqual(stream.status(), { on: true, receiving: false, scope: 'window', phase: 'dormant', pending: 0,
+    ended: null, video: false, fps: 30 });
+  stream.event('stream.frame', frame(640));
+  h.live({ ...released, phase: 'waking' });
+  assert.equal(stream.status().phase, 'waking');
+  h.live({ ...released, phase: 'waiting' });
+  await settle(5);
+  assert.deepEqual(panels, ['session']);
+  assert.deepEqual(phases, ['sharing', 'dormant', 'waking', 'waiting']);
+  assert.equal(h.frames.length, 0);
 });
 
 test('a new panel receives its view status even when a different session had identical indicators', async () => {

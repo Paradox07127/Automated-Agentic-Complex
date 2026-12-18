@@ -131,6 +131,10 @@ class LiveRoutesTest(unittest.TestCase):
             return self.request("POST", "/live/input", dict(session_id=sid, mode="auto", phase=phase, **extra))[0]
         self.assertEqual(send("draft_begin", draft_id="voice", unbound=True), 200)
         self.assertEqual(send("draft_ready", draft_id="voice"), 200)
+        presence = dict(session_id=sid, mode="ask", phase="presence")
+        self.assertEqual(self.request("POST", "/live/input", presence), (200, {"ok": True}))
+        for extra in ({"text": "帮我看看"}, {"token": "x"}, {"mode": "auto"}):
+            self.assertEqual(self.request("POST", "/live/input", {**presence, **extra}), (400, {"error": "invalid_payload"}))
         self.assertEqual(user.snapshot()["presence"], "away")
         request = dict(draft_id="voice", text="帮我看看这个页面", request_id="one")
         self.assertEqual(send("text", **request), 200)

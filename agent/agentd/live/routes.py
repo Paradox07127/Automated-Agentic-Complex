@@ -109,6 +109,8 @@ def _input(body):
             and isinstance(body["token"], str) and valid_lines(body["lines"]) else None
     if body.get("phase") == "panel":
         return body if set(body) == keys else None
+    if body.get("phase") == "presence":
+        return body if set(body) == keys and body["mode"] == "ask" else None
     if body.get("phase") == "confirm" and "text" in body:
         return body if set(body) == keys | {"token", "text"} and isinstance(body["token"], str) and input_text(body["text"]) else None
     if body.get("phase") in ("armed", "unwatched", "nudge"):
