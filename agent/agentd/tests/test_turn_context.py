@@ -232,6 +232,44 @@ class TurnContextTests(unittest.TestCase):
         self.assertEqual((recalled.count('青禾和松间'), recalled.count('书店的书单')), (1, 0))
         self.assertNotIn('青禾和松间', plain)
 
+    def waiting_card(self, run_id, title):
+        """Her run waiting on an approval card titled title until the test ends."""
+        done = threading.Event()
+        def wait():
+            try:
+                self.c.interactions.approve(run_id, {'source': 'claude', 'title': title},
+                                            valid=lambda: not done.is_set(), character_id=self.server.character)
+            except ValueError:
+                pass
+        worker = threading.Thread(target=wait)
+        worker.start()
+        self.addCleanup(worker.join, 5)
+        self.addCleanup(done.set)
+        for _ in range(100):
+            if self.c.interactions.pending_approvals():
+                return
+            time.sleep(.01)
+        self.fail('no card')
+
+    def test_her_waiting_approval_card_is_named_in_the_turn_context(self):
+        self.waiting_card('own-run', 'Bash: npm test -- --ci')
+        self.prepare('你卡在哪了')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertRegex(prompt, r'\nYour work waits for the user to approve: "Bash: npm test -- --ci" \(\d+ s\)')
+
+    def test_the_side_brief_names_the_approval_the_work_waits_for(self):
+        runtime = self.foreground_run()
+        self.waiting_card('fg-run', 'Bash: npm test -- --ci')
+        self.waiting_card('other-run', 'Write: notes.md')
+        brief = self.brief(runtime)
+        self.assertEqual([card['title'] for card in brief['waiting_for_approval']], ['Bash: npm test -- --ci'])
+
+    def test_her_waiting_approval_card_goes_to_her_signals(self):
+        cards = []
+        self.server.signals = SimpleNamespace(own_approval=lambda ident, title: cards.append(title))
+        self.waiting_card('own-run', 'Bash: npm test -- --ci')
+        self.assertEqual(cards, ['Bash: npm test -- --ci'])
+
     def test_no_pending_question_leaves_context_unchanged(self):
         self.prepare('今天天气怎么样')
         self.assertNotIn('Your open questions', self.sessions[-1].calls[-1]['prompt'])

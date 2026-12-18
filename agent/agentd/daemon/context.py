@@ -105,8 +105,8 @@ class ContextMixin:
         now = now or datetime.datetime.now().astimezone()
         snapshot = self.registry.snapshot()
         shared = self.external_session_activity_allowed()
-        names = session_names(snapshot["sessions"], self.registry.titles()
-                              if self.consent.snapshot()[0]["typed_text"] else None) if shared else {}
+        titles = self.registry.titles() if shared and self.consent.snapshot()[0]["typed_text"] else None
+        names = session_names(snapshot["sessions"], titles) if shared else {}
         sessions = "; ".join(f"{names[s['display_session']]} {s['effective_state']}"
                              for s in snapshot["sessions"][:8]) or "none" \
             if shared else str(len(snapshot["sessions"]))
@@ -117,25 +117,27 @@ class ContextMixin:
             interrupted = ""
         lines = (f"Local time: {local_time(now)}",
                  f"Sessions: {sessions}", f"Focus: {focus}{snapshot['focus']['state']}",
-                 self._approvals_context(snapshot) if shared else f"Pending approvals: {len(self.broker.pending())}",
+                 self._approvals_context(snapshot, titles) if shared else f"Pending approvals: {len(self.broker.pending())}",
                  self._tasks_context(), interrupted,
                  self._attention_context(said, look, refused, used, window, directives=directives))
         return "\n".join(line for line in lines if line)
 
-    def _approvals_context(self, snapshot):
-        """Each pending card as it reads, and how the cards of the last APPROVAL_RECENT seconds ended."""
+    def _approvals_context(self, snapshot, titles):
+        """Each pending card as it reads, and how the cards of the last APPROVAL_RECENT seconds ended. titles: the
+        session titles session_names may use, or None."""
         def card(r, limit):
             if r["kind"] == "dispatch":
                 d = r["dispatch"] or {}
                 where = os.path.basename(d.get("cwd") or "") or "?"
                 return f"dispatch for {d.get('target')} to do \"{(d.get('prompt') or '')[:limit]}\" in {where}"
-            return f"{r['display_session']} wants {r['tool_name']}: {(r['tool_summary'] or '')[:limit]}"
+            return f"{names[r['display_session']]} wants {r['tool_name']}: {(r['tool_summary'] or '')[:limit]}"
 
         pending = self.broker.pending()
+        ended = self.broker.recent(APPROVAL_RECENT)[-APPROVAL_SHOWN:]
+        names = session_names(snapshot["sessions"] + pending + ended, titles)
         text = "Pending approvals ({}): {}".format(len(pending), "; ".join(
             f"{card(r, 200)} ({'dangerous, ' if r['dangerous'] else ''}{int(r['seconds_left'])} s left)" for r in pending)) \
             if pending else "Pending approvals: none"
-        ended = self.broker.recent(APPROVAL_RECENT)[-APPROVAL_SHOWN:]
         if ended:
             now = time.time()
             failures = [o for o in snapshot["outcomes"] if o["kind"] == "tool_failure"]

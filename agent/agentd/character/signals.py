@@ -26,7 +26,7 @@ HOLD = 120  # seconds a signal held for typing waits for the pause; then it is d
 RUNNING = ('running_tool', 'thinking', 'compacting', 'subagent')
 CATEGORIES = {'task_stalled': 'task', 'repeat': 'repeat'}  # reason -> its once-a-day category
 # How much each signal matters, against the 主动程度 bar (Gate.bar).
-VALUES = {'approval_wait': .8, 'check_failed': .7, 'session_error': .7, 'run_quiet': .6, 'turn_done': .5,
+VALUES = {'approval_wait': .8, 'own_approval': .8, 'check_failed': .7, 'session_error': .7, 'run_quiet': .6, 'turn_done': .5,
           'task_stalled': .55, 'repeat': .5}
 # Error code -> reason, by reply language code; "harness" (None) takes the Chinese ones.
 ERRORS = {'zh-Hans': {'rate_limit': '请求被限流', 'rate_limit_error': '请求被限流',
@@ -56,6 +56,7 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                      'error': '{agent} 在 {project} 中止：{detail}', 'error_offer': '查看错误详情',
                      'error_reply': '检查 {project} 中止会话的错误原因', 'done': '{agent} 在 {project} 已完成：{sentence}',
                      'task': '任务', 'approval': '{agent} 等待批准 {target}（已等待 {minutes} 分钟）',
+                     'own_approval': '等你批准：{title}',
                      'quiet': '{agent} 的 {target} 已无活动 {minutes} 分钟', 'quiet_offer': '检查会话状态',
                      'quiet_reply': '检查 {project} 会话是否已阻塞',
                      'stalled': '「{title}」已停滞一天，上次步骤：{step}', 'stalled_bare': '「{title}」已停滞一天'},
@@ -70,6 +71,7 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                 'error_reply': 'Look at why that session in {project} stopped',
                 'done': '{agent} finished in {project}: {sentence}', 'task': 'the task',
                 'approval': '{agent} has been waiting {minutes} min for you to approve {target}',
+                'own_approval': 'Waiting for your approval: {title}',
                 'quiet': "{agent}'s {target} has been quiet for {minutes} min",
                 'quiet_offer': 'Want me to check whether it is stuck?',
                 'quiet_reply': 'Check whether that session in {project} is stuck',
@@ -86,6 +88,7 @@ LINES = {'zh-Hans': {'check_exit': '{agent} 的 {label} 未通过（退出码 {e
                 'error_reply': '{project} のあのセッションがなぜ止まったか見て',
                 'done': '{agent} が {project} で終わった：{sentence}', 'task': 'タスク',
                 'approval': '{agent} が {target} の承認を {minutes} 分待っている',
+                'own_approval': '承認待ち：{title}',
                 'quiet': '{agent} の {target} が {minutes} 分動いていない', 'quiet_offer': '止まっていないか見てみようか？',
                 'quiet_reply': '{project} のあのセッションが止まっていないか見て',
                 'stalled': '「{title}」が一日止まっている。前回は：{step}', 'stalled_bare': '「{title}」が一日止まっている'}}
@@ -308,6 +311,26 @@ class Signals:
                 and current['observed_at'] == held_row['observed_at']
         if valid:
             self._emit(*args, now=now)
+
+    def own_approval(self, request_id, title):
+        """Her own run's new approval card as one thought naming what it asks; the card is its subject."""
+        now = self.clock()
+        moment = datetime.datetime.fromtimestamp(now)
+        candidate = repr(('own_approval', request_id))
+        with self._lock:
+            refused = self.gate.check('session', moment, 'P2', subject=candidate, value=VALUES['own_approval']) \
+                or self.gate.check('thought', moment, 'P2')
+            if refused is not None:
+                self.gate.refuse('session', 'P2', refused, subject=candidate)
+                return
+            thought_id = secrets.token_hex(6)
+            if not self.gate.admit('session', 'P2', moment, key=thought_id, commit=False, subject=candidate,
+                                   value=VALUES['own_approval'])[0]:
+                return
+            self.gate.voiced(thought_id)
+            most = 60 if self.semantic is None else room(60, self.semantic.reply())
+            text = localized(LINES, self._language())['own_approval'].format(title=title)
+            self.thoughts.post({'id': thought_id, 'text': _clip(text, most), 'reason': 'signal.own_approval'})
 
     def _approval_text(self, row, now):
         lines = localized(LINES, self._language())

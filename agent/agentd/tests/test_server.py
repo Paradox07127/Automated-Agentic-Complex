@@ -1729,7 +1729,8 @@ class SayTest(FeedServerCase):
         self.assertIn("Pending approvals: none", self.server.context())
         request = self.server.broker.open("claude", "A", tool_name="Bash", tool_summary="npm test -- --ci")
         context = self.server.context()
-        self.assertIn("claude:A wants Bash: npm test -- --ci", context)
+        self.assertIn("Claude wants Bash: npm test -- --ci", context)
+        self.assertNotIn("claude:", context)
         self.assertRegex(context, r"\d+ s left")
         self.assertNotIn("Pending approvals: none", context)
 

@@ -189,6 +189,14 @@ class SignalsTest(unittest.TestCase):
         self.signals.tick(self.now)
         self.assertEqual([p['reason'] for p in self.posts], ['signal.approval_wait'])
 
+    def test_her_own_approval_card_is_one_thought_naming_it(self):
+        self.signals.own_approval('card-1', 'Bash: npm test')
+        self.signals.own_approval('card-1', 'Bash: npm test')
+        self.assertEqual([(p['reason'], p['text']) for p in self.posts],
+                         [('signal.own_approval', '等你批准：Bash: npm test')])
+        self.signals.own_approval('card-2', 'Bash: npm test')
+        self.assertEqual(len(self.posts), 2)
+
     def test_approval_wait_silent_while_quiet_and_posts_after(self):
         self.gate.meeting_manual = True
         self.hook('UserPromptSubmit')

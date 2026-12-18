@@ -58,7 +58,8 @@ def _read_projection(store, character_id, now):
             if open_tool:
                 row['open_tool'] = json.loads(open_tool['metadata']).get('tool')
     pending = store.db.execute("""
-        SELECT i.run_id,i.kind,i.state,i.created_at,i.expires_at,r.conversation_id,r.generation
+        SELECT i.run_id,i.kind,i.state,i.created_at,i.expires_at,r.conversation_id,r.generation,
+          CASE WHEN json_extract(i.data,'$.preview.source')<>'agentd' THEN json_extract(i.data,'$.preview.title') END AS title
         FROM character_interactions i JOIN character_runs r ON r.run_id=i.run_id
         WHERE r.character_id=? AND NOT run_is_retiring(r.run_id)
           AND NOT conversation_is_retiring(i.conversation_id)
@@ -109,7 +110,9 @@ def _read_projection(store, character_id, now):
         backend = backends.get(row['run_id'])
         candidates.append(_focus(row, state, 'awaiting_approval' if row['kind'] == 'approval' else
                                  ('resume_required' if row['state'] == 'answered' else 'waiting_user'),
-                                 row['expires_at'] or None, backend=backend))
+                                 row['expires_at'] or None, backend=backend,
+                                 # The tool of a kernel card's "tool: command" title; the command stays out.
+                                 tool=row['title'].split(':', 1)[0][:128] if row['kind'] == 'approval' and row['title'] else None))
     if not candidates:
         return None, deadline
     # Questions/approvals remain actionable while another run works. Stable IDs break ties.

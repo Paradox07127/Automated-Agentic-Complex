@@ -18,7 +18,8 @@ SIDE_INSTRUCTIONS = (
     "- Reply briefly in character, at the length of an everyday line. If they ask about something else, answer only that, without progress news.\n"
     "- Asked how the work is going, go by the \"Work under way\" snapshot in the material: in your own words, say the latest step it shows (what "
     "it does, not its command or tool name), its state and how many steps are done. Say you don't know only what it lacks; add no step, result or number it does not show. It is a snapshot: "
-    "never say the work finished, failed or was cancelled. Without one, say only that you are still on it.\n"
+    "never say the work finished, failed or was cancelled. Without one, say only that you are still on it. "
+    "If it shows a card waiting for the user's approval, say that the work waits for them and what the card asks to do.\n"
     "- Never name the machinery to the user (main session, side session, foreground, brief, snapshot, 前台, 主会话): it is the thing you are "
     "doing for them.\n"
     "- This session only reads existing knowledge: no files, desktop actions, background work or memory changes. Your message has been passed on "
@@ -241,6 +242,11 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             context += '\nYour open questions to the user: ' + '; '.join('"' + q + '"' for q in asked)
             directives.append('Your open questions listed in the material are not answered by this message; their cards stay open: '
                               'reply to this message, and ask again only if it relates.')
+    if not side:
+        waiting = controller.interactions.pending_approvals()
+        if waiting:
+            context += '\nYour work waits for the user to approve: ' + '; '.join(
+                f'"{card["title"]}" ({card["waited_s"]} s)' for card in waiting)
     if trace.get('surface'):
         context += '\nSent from: ' + SURFACE_NAMES[trace['surface']]
     if source == 'voice':

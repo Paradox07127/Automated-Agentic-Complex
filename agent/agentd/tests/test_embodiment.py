@@ -41,12 +41,12 @@ class EmbodimentTests(unittest.TestCase):
         self.registry.set_role_focus(focus, generation=12)
         return self.registry.intents[-1]
 
-    def pending(self, ident='question', kind='question', expires=None, run='work', state='pending'):
+    def pending(self, ident='question', kind='question', expires=None, run='work', state='pending', data=None):
         # No user text is needed for state projection, even though real cards hold private content.
         with self.store.lock:
             self.store.db.execute('INSERT INTO character_interactions(request_id,run_id,kind,state,revision,data,'
                 'created_at,expires_at,conversation_id) VALUES(?,?,?,?,1,?,?,?,?)',
-                (ident, run, kind, state, json.dumps({'question': 'PRIVATE QUESTION'}),
+                (ident, run, kind, state, json.dumps(data or {'question': 'PRIVATE QUESTION'}),
                  self.now, self.now + 60 if expires is None else expires, 'conversation'))
             self.store.db.commit()
 
@@ -147,6 +147,13 @@ class EmbodimentTests(unittest.TestCase):
             self.store.db.execute("UPDATE character_interactions SET state='answered'")
             self.store.db.commit()
         self.assertEqual(self.publish()['state'], 'thinking')
+
+    def test_an_approval_card_names_its_tool_but_not_its_command(self):
+        self.begin()
+        self.pending(kind='approval', data={'preview': {'source': 'claude', 'title': 'Bash: rm -rf build'}})
+        value = project(self.store, 'aster', self.now)
+        self.assertEqual((value['state'], value['tool_name']), ('awaiting_approval', 'Bash'))
+        self.assertNotIn('rm -rf', json.dumps(value))
 
     def test_reuses_projection_until_write_or_question_expiry(self):
         self.begin()

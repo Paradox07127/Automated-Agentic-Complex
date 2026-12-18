@@ -931,7 +931,9 @@ class CharacterAgentController:
         return '\nWork under way for the user (state at query time): ' + json.dumps({
             'run_id': active['run_id'], 'request': self._foreground_request,
             'task': {'title': task['title'], 'state': task['state']} if task else None, 'plan': plan,
-            'latest_step': steps[-1] if steps else None, 'steps_done': sum(step['state'] == 'done' for step in steps)},
+            'latest_step': steps[-1] if steps else None, 'steps_done': sum(step['state'] == 'done' for step in steps),
+            'waiting_for_approval': [{'title': card['title'], 'waited_s': card['waited_s']}
+                                     for card in self.interactions.pending_approvals() if card['run_id'] == active['run_id']]},
             ensure_ascii=False)
 
     def delivered(self, history, line_id):
@@ -1527,6 +1529,10 @@ class CharacterAgentController:
     def _interaction_event(self, event):
         self.server.feed.publish('agent_interaction', event)
         self.refresh_presentation()
+        if event['kind'] == 'approval' and event['state'] == 'pending' and self.server.signals is not None:
+            card = self.interactions.get(event['request_id'])
+            if card and card['state'] == 'pending':
+                self.server.signals.own_approval(event['request_id'], card['data']['preview']['title'])
 
     def refresh_presentation(self):
         from character_agent.services.embodiment import project
