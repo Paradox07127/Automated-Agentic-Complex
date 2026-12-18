@@ -131,6 +131,17 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertEqual(argv[argv.index("--permission-prompt-tool") + 1], "mcp__agentic_complex__" + PERMISSION_TOOL)
         self.assertFalse([a for a in argv if "system-prompt" in a])
 
+    def test_native_claude_asks_through_the_question_card_not_its_own_question_tools(self):
+        sys.path.insert(0, str(AGENTD))
+        from character_agent.harness.claude_runner import cli_argv
+        # An approval card cannot carry Claude's own question or its answer; ask_user can.
+        for web, expected in (("off", {"AskUserQuestion", "ExitPlanMode", "WebSearch", "WebFetch"}),
+                              ("search_and_fetch", {"AskUserQuestion", "ExitPlanMode"})):
+            argv = cli_argv("/fixture/claude", {"native_tools": True, "web_access": web})
+            self.assertEqual(argv.count("--disallowedTools"), 1)
+            self.assertEqual(set(argv[argv.index("--disallowedTools") + 1].split(",")), expected, web)
+        self.assertNotIn("--disallowedTools", cli_argv("/fixture/claude", {"native_tools": False}))
+
     @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
     def test_turn_streams_text_calls_an_endfield_tool_and_validates_as_c8(self):
         runner = RunnerProcess(self)

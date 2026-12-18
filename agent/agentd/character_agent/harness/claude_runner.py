@@ -54,9 +54,9 @@ def cli_argv(cli, config):
             "--include-partial-messages"]
     if native:
         argv += ["--permission-prompt-tool", TOOL_PREFIX + PERMISSION_TOOL, "--no-session-persistence", "--no-chrome"]
-        blocked = WEB_DISALLOWED[config.get("web_access", "off")]
-        if blocked:
-            argv += ["--disallowedTools", ",".join(blocked)]
+        # Claude's own question and plan tools would reach the user only as an allow/deny card; it asks through ask_user.
+        blocked = ("AskUserQuestion", "ExitPlanMode", *WEB_DISALLOWED[config.get("web_access", "off")])
+        argv += ["--disallowedTools", ",".join(blocked)]
     else:
         # The server serves only the init's tools.
         argv += ["--tools", "", "--strict-mcp-config",
