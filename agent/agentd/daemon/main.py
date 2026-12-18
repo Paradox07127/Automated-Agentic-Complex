@@ -95,6 +95,8 @@ def parse_args(argv=None):
     parser.add_argument("--port", type=int, default=paths.AGENTD_PORT)
     parser.add_argument("--state-dir", default=paths.STATE_DIR_DEFAULT,
                         help="holds hook.token and ui-runtime.json (both 0600)")
+    parser.add_argument("--bin-dir", help="the shell's <support>/bin; agentd removes MCP server entries that run its launcher "
+                                          "only when given")
     parser.add_argument("--computer-control-socket", help="Companion native desktop JSONL socket; omitted disables MCP bridge")
     parser.add_argument("--privacy-config", help="Native config.json: the saved settings, read at start and on POST /settings/changed; the table defaults without it")
     parser.add_argument("--hook-timeout", type=float, default=60.0,
@@ -687,11 +689,11 @@ def main(secret_store=None):
         else:
             if had:
                 LOG.info("removed the approval hook from %s because coding sessions is off", settings)
-    if not plugins.on("external_access"):
+    if not plugins.switched("external_access"):
         def remove_mcp_entries():
             for client in agentic_complex.CLIENTS:
                 try:
-                    removed = agentic_complex.uninstall(client)
+                    removed = agentic_complex.uninstall(client, args.bin_dir, state_dir)
                 except (ValueError, OSError) as e:
                     LOG.info("left the %s MCP server in %s: %s", agentic_complex.NAME, agentic_complex.config_path(client), e)
                 else:

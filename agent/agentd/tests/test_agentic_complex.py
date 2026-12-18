@@ -15,6 +15,7 @@ from mcp_types.version import LATEST_HANDSHAKE_VERSION
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character.gate import Gate  # noqa: E402
+from character_agent.harness import acp_agents  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from infra.tokens import write_secret  # noqa: E402
@@ -271,22 +272,30 @@ class UninstallTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        bin_dir = self.home / "bin"
-        bin_dir.mkdir()
+        self.bin, self.state = str(self.home / "support" / "bin"), self.home / "state"
+        self.launcher = agentic_complex.server(str(Path(self.bin, "agentic-complex")), self.state)
+        # Only on the search path agentd adds to PATH, as for an agentd the Dock started.
+        tools = self.home / "tools"
+        tools.mkdir()
         self.argv = self.home / "argv.json"
-        recorder = bin_dir / "record.py"
-        recorder.write_text(f"import json, sys\nopen({str(self.argv)!r}, 'w').write(json.dumps(sys.argv[1:]))\n",
-                            encoding="utf-8")
+        self.recorder = tools / "record.py"
         if sys.platform == "win32":
-            (bin_dir / "claude.cmd").write_text(f'@"{sys.executable}" -I "{recorder}" %*\r\n', encoding="utf-8")
+            (tools / "claude.cmd").write_text(f'@"{sys.executable}" -I "{self.recorder}" %*\r\n', encoding="utf-8")
         else:
-            (bin_dir / "claude").write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{recorder}" "$@"\n', encoding="utf-8")
-            (bin_dir / "claude").chmod(0o755)
+            (tools / "claude").write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{self.recorder}" "$@"\n', encoding="utf-8")
+            (tools / "claude").chmod(0o755)
+        self.fake_claude("")
         for patch in (unittest.mock.patch.object(Path, "home", return_value=self.home),
                       unittest.mock.patch.dict("os.environ", {"CODEX_HOME": "", "CLAUDE_CONFIG_DIR": "",
-                                                              "PATH": str(bin_dir)})):
+                                                              "PATH": str(self.home / "empty")}),
+                      unittest.mock.patch.object(acp_agents, "SEARCH_DIRS", (str(tools),))):
             patch.start()
             self.addCleanup(patch.stop)
+
+    def fake_claude(self, then):
+        """The fake claude records its arguments, then runs `then` (Python, with `path` its settings file)."""
+        self.recorder.write_text(f"import json, sys, time\nopen({str(self.argv)!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
+                                 f"path = {str(self.home / '.claude.json')!r}\n{then}\n", encoding="utf-8")
 
     def settings(self, client, text):
         path = agentic_complex.config_path(client)
@@ -294,25 +303,69 @@ class UninstallTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
+    def uninstall(self, client, bin_dir=None):
+        return agentic_complex.uninstall(client, self.bin if bin_dir is None else bin_dir, self.state)
+
     def test_codex_loses_only_our_tables(self):
-        path = self.settings("codex", 'model = "gpt-5"\n\n[mcp_servers.agentic-complex]\ncommand = "/s"\nargs = ["mcp"]\n\n'
-                                      '[mcp_servers.agentic-complex.env]\nX = "1"\n\n[mcp_servers.other]\ncommand = "o"\n'
-                                      '\n[profiles.fast]\nmodel = "m"\n')
-        self.assertTrue(agentic_complex.uninstall("codex"))
+        path = self.settings("codex", 'model = "gpt-5"\n\n' + agentic_complex.codex_text("", self.launcher) +
+                             '\n[mcp_servers.agentic-complex.env]\nX = "1"\n\n[mcp_servers.other]\ncommand = "o"\n'
+                             '\n[profiles.fast]\nmodel = "m"\n')
+        self.assertTrue(self.uninstall("codex"))
         self.assertEqual(tomllib.loads(path.read_text(encoding="utf-8")),
                          {"model": "gpt-5", "mcp_servers": {"other": {"command": "o"}}, "profiles": {"fast": {"model": "m"}}})
-        path = self.settings("codex", 'model = "gpt-5"\n\n[mcp_servers.agentic-complex]\ncommand = "/s"\n')
-        self.assertTrue(agentic_complex.uninstall("codex"))
+        path = self.settings("codex", agentic_complex.codex_text('model = "gpt-5"\n', self.launcher))
+        self.assertTrue(self.uninstall("codex"))
         self.assertEqual(path.read_text(encoding="utf-8"), 'model = "gpt-5"\n')
 
     def test_json_clients_lose_only_our_entry(self):
         for client in ("gemini", "cursor"):
             with self.subTest(client=client):
                 path = self.settings(client, json.dumps({"theme": "dark", "mcpServers": {
-                    "other": {"command": "o"}, "agentic-complex": {"command": "/s", "args": ["mcp"]}}}))
-                self.assertTrue(agentic_complex.uninstall(client))
+                    "other": {"command": "o"}, "agentic-complex": {"type": "stdio", **self.launcher}}}))
+                self.assertTrue(self.uninstall(client))
                 self.assertEqual(json.loads(path.read_text(encoding="utf-8")),
                                  {"theme": "dark", "mcpServers": {"other": {"command": "o"}}})
+
+    def test_each_form_this_installation_writes_is_removed(self):
+        forms = {"launcher": (self.launcher, self.bin),
+                 "cmd launcher": (agentic_complex.server(r"C:\Users\A\Support\bin\agentic-complex.cmd", self.state),
+                                  "c:/users/a/support/BIN"),
+                 "this script": (agentic_complex.server(None, self.state), "")}
+        for form, (entry, bin_dir) in forms.items():
+            for client in ("codex", "gemini"):
+                with self.subTest(form=form, client=client):
+                    text = agentic_complex.codex_text("", entry) if client == "codex" else json.dumps({"mcpServers": {"agentic-complex": entry}})
+                    path = self.settings(client, text)
+                    self.assertTrue(agentic_complex.uninstall(client, bin_dir or None, self.state))
+                    self.assertNotIn("agentic-complex", path.read_text(encoding="utf-8"))
+
+    def test_another_server_under_our_name_stays(self):
+        others = {"another command": ({"command": str(self.home / "elsewhere" / "agentic-complex"), "args": ["mcp"]}, self.bin),
+                  "another agentd": (agentic_complex.server(None, self.home / "real-state"), self.bin),
+                  "launcher without the bin dir": (self.launcher, "")}
+        for name, (entry, bin_dir) in others.items():
+            for client in agentic_complex.CLIENTS:
+                with self.subTest(entry=name, client=client):
+                    text = agentic_complex.codex_text("", entry) if client == "codex" else json.dumps({"mcpServers": {"agentic-complex": entry}})
+                    path = self.settings(client, text)
+                    with self.assertRaises(ValueError):
+                        agentic_complex.uninstall(client, bin_dir or None, self.state)
+                    self.assertEqual(path.read_text(encoding="utf-8"), text)
+                    self.assertFalse(self.argv.exists())
+
+    def test_a_symlinked_settings_file_stays_a_symlink(self):
+        target = self.home / "dotfiles" / "config.toml"
+        target.parent.mkdir()
+        target.write_text(agentic_complex.codex_text('model = "gpt-5"\n', self.launcher), encoding="utf-8")
+        link = agentic_complex.config_path("codex")
+        link.parent.mkdir()
+        try:
+            link.symlink_to(target)
+        except OSError as error:
+            self.skipTest(f"no symlinks here: {error}")
+        self.assertTrue(self.uninstall("codex"))
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(target.read_text(encoding="utf-8"), 'model = "gpt-5"\n')
 
     def test_settings_without_our_entry_are_untouched(self):
         texts = {"codex": '[mcp_servers.other]\ncommand = "o"\n',
@@ -320,9 +373,9 @@ class UninstallTest(unittest.TestCase):
         for client, text in texts.items():
             with self.subTest(client=client):
                 path = self.settings(client, text)
-                self.assertFalse(agentic_complex.uninstall(client))
+                self.assertFalse(self.uninstall(client))
                 self.assertEqual(path.read_text(encoding="utf-8"), text)
-        self.assertFalse(agentic_complex.uninstall("claude"))
+        self.assertFalse(self.uninstall("claude"))
 
     def test_unparsable_settings_are_untouched(self):
         texts = {"codex": '[mcp_servers.agentic-complex]\ncommand = \n', "gemini": "{ // a comment\n}",
@@ -331,17 +384,32 @@ class UninstallTest(unittest.TestCase):
             with self.subTest(client=client):
                 path = self.settings(client, text)
                 with self.assertRaises(ValueError):
-                    agentic_complex.uninstall(client)
+                    self.uninstall(client)
                 self.assertEqual(path.read_text(encoding="utf-8"), text)
 
-    def test_claude_goes_through_its_own_cli(self):
+    def test_claude_goes_through_its_own_cli_found_on_the_search_path(self):
         self.settings("claude", json.dumps({"mcpServers": {"other": {}}}))
-        self.assertFalse(agentic_complex.uninstall("claude"))
+        self.assertFalse(self.uninstall("claude"))
         self.assertFalse(self.argv.exists())
-        self.settings("claude", json.dumps({"mcpServers": {"agentic-complex": {"command": "/s"}}}))
-        self.assertTrue(agentic_complex.uninstall("claude"))
+        self.fake_claude("data = json.load(open(path))\ndel data['mcpServers']['agentic-complex']\n"
+                         "json.dump(data, open(path, 'w'))")
+        path = self.settings("claude", json.dumps({"mcpServers": {"agentic-complex": {"type": "stdio", **self.launcher, "env": {}}}}))
+        self.assertTrue(self.uninstall("claude"))
         self.assertEqual(json.loads(self.argv.read_text(encoding="utf-8")),
                          ["mcp", "remove", "--scope", "user", "agentic-complex"])
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"mcpServers": {}})
+
+    def test_a_claude_that_hangs_or_leaves_the_entry_leaves_it(self):
+        text = json.dumps({"mcpServers": {"agentic-complex": {"type": "stdio", **self.launcher, "env": {}}}})
+        path = self.settings("claude", text)
+        for name, then in (("hangs", "time.sleep(30)"), ("leaves it", ""), ("fails", "sys.exit(1)")):
+            with self.subTest(claude=name), unittest.mock.patch.object(agentic_complex, "CLAUDE_TIMEOUT", 2):
+                self.fake_claude(then)
+                started = time.monotonic()
+                with self.assertRaises(ValueError):
+                    self.uninstall("claude")
+                self.assertLess(time.monotonic() - started, 20)
+                self.assertEqual(path.read_text(encoding="utf-8"), text)
 
 
 if __name__ == "__main__":

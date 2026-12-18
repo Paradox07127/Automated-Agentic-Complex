@@ -8,7 +8,7 @@ import difflib
 import http.client
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import subprocess
@@ -324,24 +324,62 @@ def json_removed(old):
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
-def uninstall(client):
-    """Remove our MCP server from one client's user settings; whether it was there. ValueError (the file is left as it
-    was) when the settings cannot be read, changed while being edited, or the claude CLI cannot remove it."""
-    path = config_path(client)
+CLAUDE_TIMEOUT = 30  # seconds `claude mcp remove` may take
+
+
+def _entry(client, old):
+    """The server under our name in one client's settings text, None without it."""
+    if client == "codex":
+        return tomllib.loads(old).get("mcp_servers", {}).get(NAME)
+    data = json.loads(old) if old.strip() else {}
+    if not isinstance(data, dict):
+        raise ValueError("the settings are not an object")
+    servers = data.get("mcpServers")
+    return servers.get(NAME) if isinstance(servers, dict) else None
+
+
+def ours(entry, bin_dir, state_dir):
+    """Whether a server entry is one `server()` writes for this installation: the shell's launcher in bin_dir (None:
+    no launcher is ours), or this script on this agentd's state dir."""
+    command, args = entry.get("command"), entry.get("args")
+    if not isinstance(command, str) or not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        return False
+    if bin_dir is not None:
+        if args == ["mcp"] and Path(command) == Path(bin_dir, NAME):
+            return True
+        if command == "cmd" and len(args) == 3 and args[0] == "/c" and args[2] == "mcp" \
+                and PureWindowsPath(args[1]) == PureWindowsPath(bin_dir, f"{NAME}.cmd"):
+            return True
+    return len(args) == 5 and args[0] == "-I" and Path(args[1]) == Path(SCRIPT) and args[2] == "--state-dir" \
+        and Path(args[3]) == Path(state_dir) and args[4] == "mcp"
+
+
+def uninstall(client, bin_dir, state_dir):
+    """Remove this installation's MCP server (see `ours`) from one client's user settings; whether it was removed.
+    ValueError (the file is left as it was) when the settings cannot be read, hold another server under our name,
+    changed while being edited, or the claude CLI does not remove it."""
+    path = config_path(client).resolve()
     if not path.exists():
         return False
     original = path.read_bytes()
     old = original.decode("utf-8")
+    entry = _entry(client, old)
+    if entry is None:
+        return False
+    if not isinstance(entry, dict) or not ours(entry, bin_dir, state_dir):
+        raise ValueError(f"its {NAME} server is not this installation's")
     if client == "claude":
-        if (json.loads(old).get("mcpServers", {}).get(NAME) if old.strip() else None) is None:
-            return False
-        if (claude := shutil.which("claude")) is None:
-            raise ValueError("claude is not on PATH")
+        from character_agent.harness.acp_agents import _which, acp_child_env, search_path
+        if (claude := _which("claude", search_path())) is None:
+            raise ValueError("claude is not installed")
         try:
-            subprocess.run([claude, "mcp", "remove", "--scope", "user", NAME], check=True,
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except subprocess.CalledProcessError as error:
+            subprocess.run([claude, "mcp", "remove", "--scope", "user", NAME], check=True, env=acp_child_env(),
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=CLAUDE_TIMEOUT)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             raise ValueError(str(error)) from None
+        if _entry(client, path.read_text(encoding="utf-8")) is not None:
+            raise ValueError(f"claude mcp remove left {NAME} in place")
         return True
     new = codex_removed(old) if client == "codex" else json_removed(old)
     if new is None:

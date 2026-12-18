@@ -135,7 +135,11 @@ test('the agentd command line: the launcher\'s flags, then config.json\'s settin
   assert.deepEqual(base.slice(0, base.indexOf('--') + 1), ['/r/agentd_launcher.py', '--agentd-dir', '/a/agentd', '--parent-pid', '42', '--']);
   for (const pair of [['--port', '48810'], ['--state-dir', '/st'], ['--character', 'aster'],
     ['--component-store', '/st/components'], ['--privacy-config', '/s/config.json'], ['--plugin-on', 'light_ai'],
-    ['--plugin-on', 'voice'], ['--plugin-off', 'computer_use'], ['--voice-provider', 'gsv_cpp'], ['--tts-token-file', '/s/tts-token']]) has(base, ...pair);
+    ['--plugin-on', 'voice'], ['--plugin-off', 'computer_use'], ['--voice-provider', 'gsv_cpp'], ['--tts-token-file', '/s/tts-token'],
+    ['--bin-dir', '/s/bin']]) has(base, ...pair);
+  // The directory supervisor.ts writes the agentic-complex launcher into, so agentd recognizes MCP entries that run it.
+  has(agentdArguments(config({ support_dir: 'C:\\Users\\A\\Agentic Complex' }), { ...ctx, platform: 'windows' }),
+    '--bin-dir', 'C:\\Users\\A\\Agentic Complex\\bin');
   has(agentdArguments(config({ voice_provider: 'gsv_remote' }), ctx), '--voice-provider', 'gsv_remote');
   has(base, '--gsv-variant', 'v5turbo');
   has(agentdArguments(config({ gsv_variant: 'v5dev' }), ctx), '--gsv-variant', 'v5dev');

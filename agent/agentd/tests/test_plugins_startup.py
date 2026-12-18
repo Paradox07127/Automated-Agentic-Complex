@@ -217,16 +217,26 @@ class PluginStartupTest(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf-8"), "{bad json")
         self.assertEqual(state["degraded"], [])
 
-    def test_external_access_off_removes_only_our_mcp_server(self):
-        original = 'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n\n[mcp_servers.agentic-complex]\ncommand = "/s"\n'
-        for flag, expected in (("--plugin-on", original), ("--plugin-off", 'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n')):
-            with self.subTest(flag=flag):
-                directory = tempfile.TemporaryDirectory()
-                self.addCleanup(directory.cleanup)
+    def test_external_access_off_removes_only_this_installations_mcp_server(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        bin_dir = Path(directory.name) / "support" / "bin"
+        launcher = bin_dir / ("agentic-complex.cmd" if sys.platform == "win32" else "agentic-complex")
+        server = '["/c", ' + json.dumps(str(launcher)) + ', "mcp"]' if sys.platform == "win32" else '["mcp"]'
+        command = '"cmd"' if sys.platform == "win32" else json.dumps(str(launcher))
+        original = (f'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n\n'
+                    f'[mcp_servers.agentic-complex]\ncommand = {command}\nargs = {server}\n')
+        removed = 'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n'
+        # The switch alone decides: on without a prerequisite that runs keeps the entry.
+        for name, flags, expected in (
+                ("on, prerequisite off", ("--plugin-on", "external_access", "--plugin-off", "harness_bridge",
+                                          "--plugin-off", "light_ai", "--bin-dir", str(bin_dir)), original),
+                ("off", ("--plugin-off", "external_access", "--bin-dir", str(bin_dir)), removed),
+                ("off without --bin-dir", ("--plugin-off", "external_access"), original)):
+            with self.subTest(name):
                 path = Path(directory.name) / "config.toml"
                 path.write_text(original, encoding="utf-8")
-                state = self.snapshot(flag, "external_access", "--plugin-on", "harness_bridge", "--plugin-off", "light_ai",
-                                      CODEX_HOME=directory.name)
+                state = self.snapshot(*flags, CODEX_HOME=directory.name)
                 self.assertEqual(path.read_text(encoding="utf-8"), expected)
                 self.assertEqual(state["degraded"], [])
 

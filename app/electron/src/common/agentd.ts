@@ -239,7 +239,8 @@ export function controlEndpoint(supportDir: string, platform: ShellPlatform, uid
 /** `[<python flags>] <launcher> --agentd-dir … --parent-pid … -- <agentd arguments>` (C9 「启动」). */
 export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   const args = [...ctx.pythonFlags ?? [], ctx.launcherScript, '--agentd-dir', launchAgentdDir(config), '--parent-pid', String(ctx.parentPid), '--',
-    '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir];
+    '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir,
+    '--bin-dir', `${config.supportDir}${ctx.platform === 'windows' ? '\\' : '/'}bin`];
   if (ctx.character !== '' || (config.characterCatalog !== null && config.characters.length > 0)) args.push('--character', ctx.character);
   if (config.characterCatalog !== null) args.push('--character-catalog', config.characterCatalog);
   for (const id of Object.keys(config.harnessSites).sort()) args.push('--harness-site', `${id}=${config.harnessSites[id]}`);
