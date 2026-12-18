@@ -1,0 +1,400 @@
+"""The local Breeze engine: against a breeze-server double, each clause is one multipart POST /v1/audio/speech with the
+run's token, in the voice of a reference registered once per server run, with the emotion's instruction and strength;
+a stream cut short fails, and close() ends a blocked read. Against the real breeze-server (macOS, when it is built and
+the model and reference clip are here): it starts, speaks, restarts after a crash and leaves no process after stop()."""
+import email
+import email.policy
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+TESTS = Path(__file__).resolve().parent
+REPO = TESTS.parents[2]
+sys.path.insert(0, str(TESTS.parent))
+sys.path.insert(0, str(TESTS / "fixtures"))
+
+import support  # noqa: E402
+from brain.characters import Repository  # noqa: E402
+from character_library import Library  # noqa: E402
+from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
+from voice.providers.breeze_cpp import BreezeCppEngine, package_reference  # noqa: E402
+from voice.providers.breeze_cpp_proc import (FAILED, READY, STOPPED, BreezeCppProcesses, BreezeCppStatus,  # noqa: E402
+                                             list_devices)
+from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_REFERENCE  # noqa: E402
+from voice.tuning import BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, EMPTY_BREEZE, VoiceTuning  # noqa: E402
+
+FIXTURE = REPO / "protocol" / "character-library" / "fixtures" / "voice-model-package"
+TOKEN = "fake-token"
+
+
+class FakeBreeze:
+    """A breeze-server double on a loopback port. Every route answers 401 without the token; /health says loaded;
+    POST /v1/voices registers its clip as voice v<n>; POST /v1/audio/speech streams pcm in HTTP chunks of the sizes in
+    splits, then its last chunk unless drop is set. While hold is set the stream waits after its first chunk until go.
+    requests lists each (method, path, Authorization header); voices each registration's (ref_text, clip bytes);
+    speeches each speech request's fields."""
+
+    def __init__(self, test, pcm=b"\x01\x02" * 64, splits=None):
+        self.pcm, self.splits, self.drop = pcm, splits or [len(pcm)], False
+        self.requests, self.voices, self.speeches = [], [], []
+        self.hold, self.go = threading.Event(), threading.Event()
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def answer(self, status, body):
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def authorized(self, method):
+                header = self.headers.get("Authorization")
+                owner.requests.append((method, self.path, header))
+                if header != f"Bearer {TOKEN}":
+                    self.answer(401, b'{"error":"missing or invalid token"}')
+                    return False
+                return True
+
+            def form(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                message = email.message_from_bytes(f"Content-Type: {self.headers['Content-Type']}\r\n\r\n".encode() + body,
+                                                   policy=email.policy.HTTP)
+                fields, files = {}, {}
+                for part in message.iter_parts():
+                    name = part.get_param("name", header="content-disposition")
+                    if part.get_filename() is not None:
+                        files[name] = part.get_payload(decode=True)
+                    else:
+                        fields[name] = part.get_payload(decode=True).decode("utf-8")
+                return fields, files
+
+            def do_GET(self):
+                if self.authorized("GET") and self.path == "/health":
+                    self.answer(200, b'{"status":"ok","sample_rate":24000,"loaded":true}')
+
+            def do_POST(self):
+                if not self.authorized("POST"):
+                    self.rfile.read(int(self.headers["Content-Length"]))
+                    return
+                fields, files = self.form()
+                if self.path == "/v1/voices":
+                    owner.voices.append((fields["ref_text"], files["ref_audio"]))
+                    self.answer(200, json.dumps({"id": f"v{len(owner.voices)}"}).encode())
+                    return
+                owner.speeches.append(fields)
+                self.send_response(200)
+                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("X-Sample-Rate", "24000")
+                self.send_header("X-Sample-Format", "s16le")
+                self.end_headers()
+                try:
+                    at = 0
+                    for size in owner.splits:
+                        part = owner.pcm[at:at + size]
+                        at += size
+                        self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+                        self.wfile.flush()
+                        if owner.hold.is_set():
+                            owner.go.wait(10)
+                    if owner.drop:
+                        self.close_connection = True
+                        return
+                    self.wfile.write(b"0\r\n\r\n")
+                except OSError:
+                    pass
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd.handle_error = lambda request, address: None  # a client that leaves mid-stream
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        test.addCleanup(self.httpd.server_close)
+        test.addCleanup(self.httpd.shutdown)
+        test.addCleanup(self.go.set)
+
+
+class Ready:
+    """A BreezeCppProcesses double, ready at url with the token and server pid; starts counts start()."""
+
+    def __init__(self, url, token=TOKEN):
+        self.url, self.token, self.pid, self.starts = url, token, 1, 0
+
+    def start(self):
+        self.starts += 1
+
+    def status(self):
+        return BreezeCppStatus(READY, None, self.url, self.token, None, self.pid, None)
+
+    def wait_for(self, predicate, timeout):
+        return self.status() if predicate(self.status()) else None
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.clip = self.dir / "reference.wav"
+        self.clip.write_bytes(b"RIFF-clip")
+        self.tuning = VoiceTuning(self.dir)
+        self.resolved = []  # each (character, package, language) the resolver was asked
+
+    def resolver(self, character, package, language):
+        self.resolved.append((character, package, language))
+        return self.clip, "参考文本。"
+
+    def engine(self, server, reference=None):
+        return BreezeCppEngine(Ready(server.url), self.tuning, reference or self.resolver)
+
+    def request(self, text="你好。", emotion=None, text_language=None, character="c"):
+        return ClauseRequest(text, "voice", "zh", {}, None, int(time.time() * 1000) + 30_000, {},
+                             text_language=text_language, character=character, package="c", emotion=emotion)
+
+    def speak(self, engine, request=None):
+        """The PCM of one clause and the chunks it came in."""
+        stream = engine.synthesize_clause(request or self.request())
+        try:
+            chunks = list(stream)
+        finally:
+            stream.close()
+        self.assertTrue(all(isinstance(chunk, AudioChunk) and chunk.sample_rate == 24000 for chunk in chunks))
+        return b"".join(chunk.pcm for chunk in chunks), chunks
+
+    def put(self, cid, **values):
+        self.tuning.put_breeze(cid, {**EMPTY_BREEZE, **values})
+
+
+class StreamTest(Case):
+    def test_every_request_carries_the_token(self):
+        server = FakeBreeze(self)
+        engine = self.engine(server)
+        self.assertEqual(self.speak(engine)[0], server.pcm)
+        engine._timed_out(server.url)  # health() then asks /health
+        self.assertEqual(engine.health(), (True, None))
+        self.assertEqual({(method, path) for method, path, _ in server.requests},
+                         {("POST", "/v1/voices"), ("POST", "/v1/audio/speech"), ("GET", "/health")})
+        self.assertEqual({header for _, _, header in server.requests}, {f"Bearer {TOKEN}"})
+
+    def test_an_odd_byte_waits_for_the_next_read(self):
+        server = FakeBreeze(self, pcm=bytes(range(40)), splits=[3, 5, 1, 7, 24])
+        pcm, chunks = self.speak(self.engine(server))
+        self.assertEqual(pcm, server.pcm)
+        self.assertTrue(all(len(chunk.pcm) % 2 == 0 for chunk in chunks))
+
+    def test_a_stream_without_its_last_chunk_is_a_bad_stream(self):
+        server = FakeBreeze(self)
+        server.drop = True
+        with self.assertRaises(EngineError) as caught:
+            self.speak(self.engine(server))
+        self.assertEqual(caught.exception.code, BAD_STREAM)
+
+    def test_close_ends_a_blocked_read(self):
+        server = FakeBreeze(self, splits=[64, 64])
+        server.hold.set()
+        stream = self.engine(server).synthesize_clause(self.request())
+        self.assertIsInstance(next(stream), AudioChunk)
+        ended = []
+
+        def read():
+            try:
+                ended.append(next(stream, "end"))
+            except EngineError as error:
+                ended.append(error)
+        reader = threading.Thread(target=read)
+        reader.start()
+        time.sleep(0.2)  # the reader is blocked on the held stream
+        self.assertTrue(stream.close())
+        reader.join(2)
+        self.assertFalse(reader.is_alive(), "close() did not end the read")
+        self.assertEqual(ended, ["end"])
+
+    def test_no_reference_fails_without_asking_the_server(self):
+        server = FakeBreeze(self)
+        engine = self.engine(server, reference=lambda character, package, language: None)
+        with self.assertRaises(EngineError) as caught:
+            self.speak(engine)
+        self.assertEqual(caught.exception.code, UNSUPPORTED_NO_REFERENCE)
+        self.assertEqual((server.requests, engine.processes.starts), ([], 0))
+
+
+class ReferenceTest(Case):
+    def test_a_reference_is_registered_once_per_clip_and_server(self):
+        server = FakeBreeze(self)
+        engine = self.engine(server)
+        self.speak(engine)
+        self.speak(engine)
+        self.assertEqual(server.voices, [("参考文本。", b"RIFF-clip")])
+        self.assertEqual([fields["voice_id"] for fields in server.speeches], ["v1", "v1"])
+        self.assertEqual(self.resolved, [("c", "c", "zh")] * 2)
+
+        stamp = self.clip.stat().st_mtime_ns + 1_000_000_000
+        os.utime(self.clip, ns=(stamp, stamp))  # the clip changed
+        self.speak(engine)
+        engine.processes.pid = 2  # a restarted server knows no voice
+        self.speak(engine)
+        self.assertEqual(len(server.voices), 3)
+        self.assertEqual([fields["voice_id"] for fields in server.speeches], ["v1", "v1", "v2", "v3"])
+
+    def test_warm_registers_the_reference_and_speaks_nothing(self):
+        server = FakeBreeze(self)
+        engine = self.engine(server)
+        engine.warm("voice", "zh", "c")
+        self.assertEqual((len(server.voices), server.speeches), (1, []))
+        self.speak(engine)
+        self.assertEqual(len(server.voices), 1)
+
+    def test_package_reference_takes_the_characters_clip_else_the_first(self):
+        library = Library(self.dir / "library")
+        library.install(support.pack(FIXTURE, self.dir / "voiced.acchar"))
+        reference = package_reference(Repository(library.root / "current.json"), self.tuning)
+        path, text = reference("voiced", "voiced", "zh")
+        self.assertEqual((path.name, text), ("reference-1.wav", "这是一段测试用的参考文本。"))
+        self.assertTrue(path.is_file())
+        self.put("voiced", reference_id="reference-2")
+        self.assertEqual(reference("voiced", "voiced", "zh")[0].name, "reference-2.wav")
+        self.put("voiced", reference_id="gone")
+        self.assertEqual(reference("voiced", "voiced", "zh")[0].name, "reference-1.wav")
+        self.assertIsNone(reference("voiced", "voiced", "en"))
+        self.assertIsNone(reference("voiced", None, "zh"))
+
+
+class StyleTest(Case):
+    def fields(self, **request):
+        server = FakeBreeze(self)
+        self.speak(self.engine(server), self.request(**request))
+        [fields] = server.speeches
+        return fields
+
+    def test_emotion_picks_instruction_and_strength(self):
+        self.put("c", emotion_strength=2.5, instructions={"zh": {"happy": "笑着说"}})
+        cases = [
+            ({}, "", 1),
+            ({"emotion": "calm"}, "", 1),
+            ({"emotion": "happy"}, "笑着说", 2.5),
+            ({"emotion": "sad"}, BREEZE_INSTRUCTIONS["zh"]["sad"], 2.5),
+            ({"emotion": "happy", "text": "Hello.", "text_language": "en"}, BREEZE_INSTRUCTIONS["en"]["happy"], 2.5),
+            ({"emotion": "happy", "character": "other"}, BREEZE_INSTRUCTIONS["zh"]["happy"], EMOTION_STRENGTH),
+            ({"emotion": "calm", "character": "other"}, "", 1),
+        ]
+        for request, instruction, cfg in cases:
+            with self.subTest(**request):
+                fields = self.fields(**request)
+                self.assertEqual(fields["instruction"], instruction)
+                self.assertEqual(float(fields["cfg_scale"]), cfg)
+
+    def test_sound_tags_reach_the_server_as_written(self):
+        self.assertEqual(self.fields(text="[笑] 好呀。")["text"], "[笑] 好呀。")
+
+    def test_sampling_is_the_characters_else_the_models_with_a_new_seed_each_clause(self):
+        first, second = self.fields(), self.fields()
+        self.assertNotIn("temperature", first)
+        self.assertNotIn("top_k", first)
+        self.assertNotEqual(first["seed"], second["seed"])
+        self.assertTrue(0 <= int(first["seed"]) < 2**31)
+        self.put("c", temperature=0.7, top_k=20, seed=7)
+        fields = self.fields()
+        self.assertEqual((float(fields["temperature"]), fields["top_k"], fields["seed"]), (0.7, "20", "7"))
+        self.assertEqual(self.fields()["seed"], "7")
+
+
+# breeze-server as voice/breeze/build_mac.sh builds it into the cache voice/breeze/tests/test_server.py keeps, the
+# model and the shipped reference clip test_server.py reads; the tests below skip without one of them.
+CACHE = REPO / ".local" / "cache" / "breeze-build" / "server"
+MODEL = Path(os.environ.get("BREEZE_MODEL")
+             or "/Users/taijial/Endfield/.local/cache/breeze-runtimes/breeze-tts-2-cpp/models/breeze-tts-2-q8_0.gguf")
+REFERENCE = Path(os.environ.get("BREEZE_REFERENCE")
+                 or "/Users/taijial/Endfield/.local/inputs/breeze-si-finetune/参考音频.wav")
+REFERENCE_TEXT = "嗯，可你沉睡的这十年，除了几个来公干的家伙，我几乎没让其他人进来过。"
+
+
+def server_binary():
+    key = hashlib.sha256(b"".join(hashlib.sha256((REPO / "voice" / "breeze" / name).read_bytes()).digest()
+                                  for name in ("lock.json", "build_mac.sh"))).hexdigest()
+    return CACHE / ("macos-arm64-" + key[:16]) / "breeze-server"
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@unittest.skipUnless(sys.platform == "darwin", "breeze-server is built by build_mac.sh on macOS only")
+class RealServerTest(unittest.TestCase):
+    READY_S = 300
+
+    def setUp(self):
+        for path in (server_binary(), MODEL, REFERENCE):
+            if not path.is_file():
+                self.skipTest(f"no {path}")
+        self.dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.processes = BreezeCppProcesses(server_binary(), MODEL, self.dir / "state")
+        self.addCleanup(self.processes.stop)
+
+    def ready(self, other_than=None):
+        status = self.processes.wait_for(lambda s: s.state in (READY, FAILED) and s.server_pid != other_than,
+                                         self.READY_S)
+        self.assertIsNotNone(status, self.processes.status())
+        self.assertEqual(status.state, READY, status.reason)
+        return status
+
+    def test_speaks_a_clause_restarts_after_a_crash_and_stop_leaves_no_process(self):
+        self.processes.start()
+        first = self.ready()
+        self.assertIsNone(first.sidecar_pid)
+        engine = BreezeCppEngine(self.processes, VoiceTuning(self.dir),
+                                 lambda character, package, language: (REFERENCE, REFERENCE_TEXT))
+        stream = engine.synthesize_clause(ClauseRequest(REFERENCE_TEXT, "voice", "zh", {}, None,
+                                                        int(time.time() * 1000) + 120_000, {}, character="c"))
+        try:
+            pcm = b"".join(chunk.pcm for chunk in stream)
+        finally:
+            stream.close()
+        self.assertGreater(len(pcm), 24000 * 2, "under a second of audio")
+        self.assertEqual(engine.health(), (True, None))
+        logs = self.dir / "state" / "breeze_cpp" / "logs"
+        self.assertTrue((logs / "server.out").is_file())
+
+        os.kill(first.server_pid, signal.SIGKILL)
+        second = self.ready(other_than=first.server_pid)
+        self.assertNotEqual(second.token, first.token)
+
+        self.processes.stop()
+        self.assertEqual(self.processes.status().state, STOPPED)
+        self.assertFalse(alive(second.server_pid))
+
+    def test_unload_holds_the_server_off_until_load(self):
+        self.processes.start()
+        first = self.ready()
+        self.processes.unload()
+        self.assertEqual(self.processes.status()[:2], (STOPPED, "unloaded"))
+        self.assertFalse(alive(first.server_pid))
+        self.processes.start()
+        self.assertIsNone(self.processes.wait_for(lambda s: s.state != STOPPED, 1))
+        self.processes.load()
+        self.ready(other_than=first.server_pid)
+
+    def test_lists_the_devices(self):
+        devices = list_devices(server_binary(), self.dir / "state")
+        self.assertTrue(devices)
+        self.assertIn("CPU", [device.type for device in devices])
+
+
+if __name__ == "__main__":
+    unittest.main()

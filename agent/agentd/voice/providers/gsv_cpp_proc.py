@@ -14,17 +14,16 @@ import os
 from pathlib import Path
 import re
 import secrets
-import socket
 import subprocess
 import threading
 import time
 
 from infra.platform import (child_environment, make_private_dir, new_group_options, open_private_file, plain_path,
-                            release_group, signal_group, track_group)
+                            track_group)
+from voice.providers.local_proc import (FAILED, HOST, OUT_CAP, READY, STARTING, STOPPED, _cause, _Ended, _exception,
+                                        _free_port, _output, _Stopped, _terminate)
 from voice.speech import connect
 
-STARTING, READY, FAILED, STOPPED = "starting", "ready", "failed", "stopped"
-HOST = "127.0.0.1"
 LIST_S = 30.0  # seconds for gsv_server --list-devices
 _LISTINGS = {}  # (argv, root) -> list_devices' output
 _LISTINGS_LOCK = threading.Lock()
@@ -126,19 +125,6 @@ class VoiceSpeed:
         return slow_device(listing)  # a timed-out listing is "", the cpu gsv_server then runs on
 
 
-class _Ended(Exception):
-    """The run is over: final says whether to fail instead of restarting."""
-
-    def __init__(self, reason, final=False):
-        super().__init__(reason)
-        self.reason = reason
-        self.final = final
-
-
-class _Stopped(Exception):
-    pass
-
-
 class GsvCppProcesses:
     POLL_S = 0.5
     READY_POLL_S = 0.05  # seconds between /health asks while a process starts
@@ -150,7 +136,6 @@ class GsvCppProcesses:
     MAX_CRASHES = 5  # crashes in a row that make the engine failed
     STABLE_S = 60.0  # seconds ready after which a crash no longer counts as in a row
     TERM_S = 2.0  # seconds a stopped process gets before it is killed
-    OUT_CAP = 1 << 20  # a process's stdout log is emptied at a start once it is larger
 
     def __init__(self, server_bin, sidecar_python, sidecar_script, *, models_dir, library_dir, state_dir, env=None):
         """models_dir: the base model directory (--models); library_dir: the character library root, where voices'
@@ -301,7 +286,7 @@ class GsvCppProcesses:
         out = self.root / "logs" / f"{name}.out"
         fd = open_private_file(out, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
         try:
-            if os.fstat(fd).st_size > self.OUT_CAP:
+            if os.fstat(fd).st_size > OUT_CAP:
                 os.ftruncate(fd, 0)
             # Windows' O_APPEND is the C runtime's, not the handle's: the process would write from the file's start.
             start = os.lseek(fd, 0, os.SEEK_END)
@@ -358,60 +343,8 @@ class GsvCppProcesses:
             conn.close()
 
 
-def _free_port():
-    with socket.socket() as sock:
-        sock.bind((HOST, 0))
-        return sock.getsockname()[1]
-
-
-def _output(proc):
-    """The lines proc wrote since it started, at most the last OUT_CAP bytes of them."""
-    try:
-        with open(proc.out_path, "rb") as file:
-            file.seek(max(proc.out_start, file.seek(0, os.SEEK_END) - GsvCppProcesses.OUT_CAP))
-            return file.read().decode("utf-8", "replace").splitlines()
-    except OSError:
-        return []
-
-
 def _thread_died(lines):
     """Whether a Python thread ended in an exception, which Python logs as 'Exception in thread <name>:' and its
     traceback, and the exception's line is written yet."""
     starts = [i for i, line in enumerate(lines) if line.startswith("Exception in thread ")]
     return bool(starts) and _exception(lines[starts[0]:]) is not None
-
-
-def _exception(lines):
-    """The exception line ('ModuleNotFoundError: No module named ...') of the last traceback in lines, None without
-    one: the first unindented line after its 'Traceback (most recent call last):'."""
-    starts = [i for i, line in enumerate(lines) if line.startswith("Traceback (most recent call last):")]
-    if not starts:
-        return None
-    return next((line.strip() for line in lines[starts[-1] + 1:] if line.strip() and not line[0].isspace()), None)
-
-
-def _cause(lines):
-    """': <the exception line of the last traceback in lines, else their last line>', or '' when they are empty."""
-    last = _exception(lines) or next((line.strip() for line in reversed(lines) if line.strip()), "")
-    return f": {last[:200]}" if last else ""
-
-
-def _terminate(proc, wait_s):
-    try:
-        try:
-            signal_group(proc)
-        except (ProcessLookupError, PermissionError):
-            pass
-        try:
-            proc.wait(timeout=wait_s)
-        except subprocess.TimeoutExpired:
-            try:
-                signal_group(proc, force=True)
-            except (ProcessLookupError, PermissionError):
-                pass
-            try:
-                proc.wait(timeout=wait_s)
-            except subprocess.TimeoutExpired:
-                logging.getLogger(__name__).warning("gsv.cpp process %s outlived SIGKILL", proc.pid)
-    finally:
-        release_group(proc)
