@@ -447,8 +447,10 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "none",
-    "outbound": [],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
     "agentd": {
       "routes": [
         "/play"
