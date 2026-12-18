@@ -63,7 +63,7 @@ class VoiceModel:
     package_version: str
     variant: str  # v5turbo | v5dev: the base model it runs on, which the gsv_variant setting picks
     ar: Path
-    reference: Path  # the clip that prompts each line: the chosen one, else the package's default
+    reference: Path  # the clip prompting the line: tagged with its emotion, else the chosen one, else the default
     reference_text: str
 
     @property
@@ -80,10 +80,11 @@ def reference_id(reference):
     return PurePosixPath(reference["file"]).stem
 
 
-def voice_model(repository, package, language, variant, reference=None):
+def voice_model(repository, package, language, variant, reference=None, emotion=None):
     """The VoiceModel on the variant's base model of the voice model in language of the available package whose id is
-    package, whatever its voice is named, prompted by its reference clip whose id is reference, else its first; None for
-    package None, without such a model, with one of an unknown variant or in a library that keeps no unpacked entries.
+    package, whatever its voice is named, prompted by its first reference clip whose emotions list emotion, else its
+    clip whose id is reference, else its first; None for package None, without such a model, with one of an unknown
+    variant or in a library that keeps no unpacked entries.
     Both variants run one AR (their base models extract the same semantic tokens), so the package's own variant does
     not pick the base model."""
     if package is None or not repository.available(package):
@@ -94,7 +95,9 @@ def voice_model(repository, package, language, variant, reference=None):
     entry = found.components["voice"]["model"]["languages"].get(language)
     if entry is None:
         return None
-    clip = next((r for r in entry["references"] if reference_id(r) == reference), entry["references"][0])
+    references = entry["references"]
+    clip = next((r for r in references if emotion is not None and emotion in r.get("emotions", ())),
+                next((r for r in references if reference_id(r) == reference), references[0]))
     try:
         ar, clip_path = found.unpacked_path(entry["ar"]), found.unpacked_path(clip)
     except PackageError:  # not_unpacked
@@ -389,7 +392,7 @@ class _Stream(ClauseStream):
             self.engine._stream_entered()
         request, engine = self.request, self.engine
         model = voice_model(engine.repository, request.package, request.language, engine.variant,
-                            request.tuning.get("reference_id"))
+                            request.tuning.get("reference_id"), request.emotion)
         if model is None:
             raise EngineError("no_voice_model")
         name = register(engine.base.root, model)

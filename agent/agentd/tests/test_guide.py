@@ -723,8 +723,8 @@ class GuideTurnTest(test_server.FeedServerCase):
         server = self.server
 
         class FailingRelay(PlayedRelay):
-            def add_clause(self, utterance_id, text, text_language=None):
-                speech_id = super().add_clause(utterance_id, text, text_language)
+            def add_clause(self, utterance_id, text, text_language=None, *, emotion=None):
+                speech_id = super().add_clause(utterance_id, text, text_language, emotion=emotion)
                 server.on_speech_event("speech.failed", speech_id, {"reason": "timeout"})
                 return speech_id
         self.server.speech = FailingRelay()

@@ -80,6 +80,7 @@ class _Speech:
         self.generation = generation  # turn_generation it was spoken for; None is never compared
         self.text = text  # what went to synthesis
         self.text_language = None  # the language it is written in, when not the reply's
+        self.emotion = None  # its emotion marker, None for none
         self.reason = None  # set when agentd cuts the stream: client_cancel | superseded
         self.interrupted = False  # cancel() or a user's interrupted receipt hit it, during or after synthesis
         self.playback_end = None  # clock time the renderer should finish: first audio + total_samples / SAMPLE_RATE
@@ -227,9 +228,10 @@ class SpeechRelay:
         threading.Thread(target=self._work, args=(utterance, before), daemon=True).start()
         return utterance.utterance_id
 
-    def add_clause(self, utterance_id, text, text_language=None, *, prepared=None):
+    def add_clause(self, utterance_id, text, text_language=None, *, prepared=None, emotion=None):
         """Queue the utterance's next clause: its speech_id, None once the utterance was ended or stopped.
-        text_language: the language (zh, en, ja) the clause is written in when it is not the reply's."""
+        text_language: the language (zh, en, ja) the clause is written in when it is not the reply's.
+        emotion: the clause's emotion marker, None for none."""
         with self._lock:
             utterance = self._utterances[utterance_id]
             if utterance.closed or utterance.stopped:
@@ -237,6 +239,7 @@ class SpeechRelay:
             index = len(utterance.clauses)
             speech = _Speech(utterance.turn_id, secrets.token_hex(6), utterance.generation, text, enqueued=self.clock())
             speech.text_language = text_language
+            speech.emotion = emotion
             speech.prepared = prepared
             speech.after = utterance.clauses[-1] if utterance.clauses else None
             # clause_id is the utterance_id plus the index: unique within the utterance, apart from speech_id.
@@ -527,12 +530,12 @@ class SpeechRelay:
     def _connection(self, scheme, host, port):
         return connect(scheme, host, port, CONNECT_S)
 
-    def _request(self, text, text_language, ids, v2):
+    def _request(self, text, text_language, ids, v2, emotion=None):
         language = text_language or (self.text_language() if self.text_language else None)
         spoken = spoken_zh(text) if (language or self.language or "").startswith("zh") else text
         return ClauseRequest(spoken, self.character, self.language, ids, v2, int(time.time() * 1000) + EXPIRES_MS,
                              self.tuning() if self.tuning else {}, language, self.on_screen() if self.on_screen else None,
-                             self.package)
+                             self.package, emotion)
 
     def prepare_local(self, text, current):
         """During push-to-talk only. A remote voice must never be requested to predict a future utterance."""
@@ -566,7 +569,7 @@ class SpeechRelay:
         dispatched = self.clock()
         from voice.providers.c2_writer import c2_items  # c2_writer imports this module
         ids ={"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
-        request = self._request(text, speech.text_language, ids, speech.v2)
+        request = self._request(text, speech.text_language, ids, speech.v2, speech.emotion)
         last_seq, sent, ended, first_audio, failure = None, 0, False, None, EMPTY_STREAM
         provider_start = self.clock()
         stream = speech.prepared if self.prepared_for(speech.prepared, text) else self.engine.synthesize_clause(request)

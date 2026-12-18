@@ -1466,6 +1466,7 @@ class FakeRelay:
         self.traces = {}  # utterance_id -> trace_id
         self.clauses = {}  # speech_id -> (utterance_id, clause index)
         self.languages = []  # each clause's own text language, None for the reply's
+        self.emotions = []  # each clause's emotion marker, None for none
 
     def begin_utterance(self, turn_id, generation=None, trace_id=None, interrupt_policy="immediate"):
         utterance_id = f"u{len(self.turns) + 1}"
@@ -1473,9 +1474,10 @@ class FakeRelay:
         self.traces[utterance_id] = trace_id
         return utterance_id
 
-    def add_clause(self, utterance_id, text, text_language=None):
+    def add_clause(self, utterance_id, text, text_language=None, *, emotion=None):
         self.calls.append(("speak", self.turns[utterance_id], text))
         self.languages.append(text_language)
+        self.emotions.append(emotion)
         speech_id = f"s{len(self.calls)}"
         self.clauses[speech_id] = (utterance_id, sum(u == utterance_id for u, _ in self.clauses.values()))
         return speech_id

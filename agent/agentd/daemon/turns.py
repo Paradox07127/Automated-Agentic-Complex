@@ -593,14 +593,14 @@ class TurnsMixin:
                         relay = self.speech
                         utterance = self._begin_utterance(line_id, generation, trace["trace_id"], policy)
                         trace["utterance_id"] = utterance  # the line's feed events carry it from the next one
-                    speech_id = relay.add_clause(utterance, clause)
+                    intent, emotion = cue(start, end)
+                    speech_id = relay.add_clause(utterance, clause, emotion=emotion)
                     if speech_id is not None:
                         pointed = [element for at, element in markers.elements if start <= at < end]
                         # framed once the clause reaches the user
                         if pointed and trace.get("snapshot_id") and ("look_window" in trace or not self.screen_paused()):
                             self.guide.cue(speech_id, trace["snapshot_id"], pointed, cancel)
                         self._speech_requested(trace, speech_id, line_id, clause)  # after the cue: see its failure
-                        intent, emotion = cue(start, end)
                         last_clause = (speech_id, intent is not None)
                         if intent is not None:
                             self._clause_intent(line_id, intent, emotion, generation, trace["trace_id"],

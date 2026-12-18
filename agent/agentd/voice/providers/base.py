@@ -17,6 +17,7 @@ class ClauseRequest:
     text_language: str | None = None  # the language the text is written in; None is the voice's
     character: str | None = None  # the id of the character it is spoken for, whose interface voice record an engine reads
     package: str | None = None  # the id of the package whose voice model speaks it; None for a user's voice
+    emotion: str | None = None  # the clause's emotion marker (brain.markers.EMOTIONS); None for none
 
 
 @dataclass(frozen=True)

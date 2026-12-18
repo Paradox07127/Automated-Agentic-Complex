@@ -139,9 +139,9 @@ class OrderedRelay(test_server.FakeRelay):
         super().__init__()
         self.order = order
 
-    def add_clause(self, utterance_id, text, text_language=None):
+    def add_clause(self, utterance_id, text, text_language=None, *, emotion=None):
         self.order.append("clause")
-        return super().add_clause(utterance_id, text, text_language)
+        return super().add_clause(utterance_id, text, text_language, emotion=emotion)
 
 
 def relay_for(case,tts_class=test_speech.FakeTTS, clock=time.monotonic, **fake):
@@ -997,6 +997,10 @@ class ClauseEmotionTest(test_server.FeedServerCase):
     def test_a_feeling_change_sends_the_clause_with_the_new_emotion(self):
         self.assertEqual(self.cues(["[intent:greet][emotion:happy]你好，管", "理员。[emotion:wor", "ried]可是构建失败了。"]),
                          [("u1.c0", "greet", "happy"), ("u1.c1", "greet", "worried")])
+
+    def test_each_clause_goes_to_tts_with_its_emotion(self):
+        self.cues(["你好，管理员。[emotion:happy]构建通过了，", "[emotion:wor", "ried]可是测试失败了。"])
+        self.assertEqual(self.server.speech.emotions, [None, "happy", "worried"])
 
     def test_a_clause_before_any_emotion_marker_carries_null(self):
         self.assertEqual(self.cues(["[intent:greet]你好，管理员。[intent:explain][emotion:serious]今天先看构建。"]),

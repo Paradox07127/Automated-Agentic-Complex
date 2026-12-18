@@ -584,6 +584,24 @@ class CharacterLibraryTests(unittest.TestCase):
                 with self.assertRaisesRegex(PackageError, reason):
                     Package(pack(root))
 
+    def test_a_reference_s_emotions_are_a_list_of_names(self):
+        for emotions, reason in ((["happy", "shy"], None), ("happy", "invalid_voice_model: zh"),
+                                 ([1], "invalid_voice_model: zh")):
+            with self.subTest(emotions=emotions):
+                root = self.root / str(abs(hash(str(emotions)))); fixture(root, voice=True)
+                doc = read_json(root / "character.json")
+                doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
+                    zh=dict(ar=dict(file="voice/zh/ar.gguf"),
+                            references=[dict(file="voice/zh/r.wav", text="你好", emotions=emotions)])))
+                write_json(root / "character.json", doc)
+                if reason is None:
+                    package = Package(pack(root))
+                    self.assertEqual(package.components["voice"]["model"]["languages"]["zh"]["references"][0]["emotions"],
+                                     emotions)
+                else:
+                    with self.assertRaisesRegex(PackageError, reason):
+                        Package(pack(root))
+
     def test_a_render_entry_missing_a_field_the_renderer_reads_is_refused(self):
         library = Library(self.root / "library")
         for field in ("lighting", "default_clip"):

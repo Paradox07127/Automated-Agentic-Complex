@@ -440,6 +440,18 @@ class EngineTest(Case):
         self.assertEqual((tts["body"]["ref_audio_path"], tts["body"]["prompt_text"]),
                          (plain_path(package.unpacked_path(entry["references"][1])), "这是第二段参考文本。"))
 
+    def test_a_clause_s_emotion_picks_the_clip_tagged_with_it(self):
+        procs, relay, voice = self.make()
+        package, entry = self.model_entry()
+        entry["references"][1]["emotions"] = ["happy"]
+        utterance = relay.begin_utterance("line-1", generation=0)
+        relay.add_clause(utterance, "你好。", emotion="happy")
+        relay.end_utterance(utterance)
+        collect(relay, 60)
+        [tts] = self.records("tts")
+        self.assertEqual((tts["body"]["ref_audio_path"], tts["body"]["prompt_text"]),
+                         (plain_path(package.unpacked_path(entry["references"][1])), "这是第二段参考文本。"))
+
     def test_an_english_line_in_a_chinese_voice_sends_english_text_with_the_chinese_prompt(self):
         procs, relay, voice = self.make()
         relay.text_language = lambda: "en"
@@ -544,6 +556,31 @@ class RegistrationTest(Case):
     def test_the_setting_not_the_package_picks_the_variant(self):
         self.repository.package("voiced").components["voice"]["model"]["variant"] = "v5dev"
         self.assertEqual(voice_model(self.repository, "voiced", "zh", "v5turbo").variant, "v5turbo")
+
+
+class EmotionReferenceTest(Case):
+    """The first clip listing the clause's emotion prompts it, else the chosen clip, else the first."""
+
+    def setUp(self):
+        super().setUp()
+        package, entry = self.model_entry()
+        entry["references"][1]["emotions"] = ["happy", "shy"]
+        self.clips = [package.unpacked_path(reference) for reference in entry["references"]]
+
+    def clip(self, reference, emotion):
+        return voice_model(self.repository, "voiced", "zh", "v5turbo", reference, emotion).reference
+
+    def test_an_emotion_a_clip_lists_picks_that_clip_over_the_chosen_one(self):
+        self.assertEqual(self.clip(None, "happy"), self.clips[1])
+        self.assertEqual(self.clip("reference-1", "shy"), self.clips[1])
+
+    def test_an_emotion_no_clip_lists_reads_as_the_chosen_clip_else_the_first(self):
+        self.assertEqual(self.clip("reference-2", "sad"), self.clips[1])
+        self.assertEqual(self.clip(None, "sad"), self.clips[0])
+
+    def test_no_emotion_keeps_the_chosen_clip_else_the_first(self):
+        self.assertEqual(self.clip(None, None), self.clips[0])
+        self.assertEqual(self.clip("reference-2", None), self.clips[1])
 
 
 class StreamTest(Case):
