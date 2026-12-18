@@ -14,7 +14,7 @@ from live.commands import Command
 from live.desktop import Desktop, Refused, background_request, edit_anchor, permits, takes_over
 from live.guidance import takeover_reply
 from live.geometry import changes, overlaps
-from live.intent import classify, description_only, destination, needs_view, no_view
+from live.intent import classify, description_only, destination, needs_view, no_view, stops
 from live.journal import Journal
 from live.language import forbids_live
 from live.metrics import Timings
@@ -70,6 +70,7 @@ class _Live:
         self.done = threading.Event()
         self.revision = 0
         self.turn = None
+        self.voice_cut = False  # speaking up cut something she was doing or saying
         self.record = ExecutionRecord()
         self.task = 0  # the user request every write of the current turn belongs to
 
@@ -432,8 +433,7 @@ class LiveSessions:
     def review_offer(self, text):
         """Offer an idle session a proposal. Only confirmation may acquire the current view."""
         text = text.strip()
-        if not text or len(text) > 2000 or forbids_live(text) or takes_over(text) or background_request(text) or \
-                parse_command(text, names=()) == {"action": "stop"}:
+        if not text or len(text) > 2000 or forbids_live(text) or takes_over(text) or background_request(text) or stops(text):
             return None
         writing = destination(text) is not None or classify(text) == "act"
 
@@ -648,7 +648,7 @@ class LiveSessions:
                 if live.audio_mode:
                     return 409, {"error": "recording"}
                 text = data["text"].strip()
-                stop = parse_command(text, names=()) == {"action": "stop"}
+                stop = stops(text)
                 if draft and not stop and live.draft_target is not None and data.get("target") != live.draft_target and \
                         (destination(text) or needs_view(text, classify(text))):
                     return 409, {"error": "stale_draft"}
@@ -666,11 +666,20 @@ class LiveSessions:
                     live.voice_anchor = anchor
                     self._request(live, goal, mode, spoken=bool(draft))
                     return accepted()
+                # A stop phrase stops what she is doing or saying and the session goes on. With nothing to stop, only
+                # a plain stop command ends the session.
+                if live.turn or self._speaking():
+                    self._interrupt(live, keep_notes=False, reason="stopped")
+                    self._notice(live, "interrupted")
+                    return accepted()
+                if parse_command(text, names=()) != {"action": "stop"}:
+                    return accepted()
             elif phase != "end":
                 if phase in ("begin", "draft_begin"):
                     if live.audio_mode:
                         return 409, {"error": "recording"}
                     was_acting = live.turn and live.turn.mode == "act"
+                    live.voice_cut = bool(live.turn) or self._speaking()
                     live.new_request()
                     self._interrupt(live)
                     if was_acting:
@@ -748,6 +757,10 @@ class LiveSessions:
             pass  # A late or unreadable selection cannot authorize a write.
         finally:
             desktop.close()
+
+    def _speaking(self):
+        relay = self._voice()
+        return relay is not None and relay.busy()
 
     def _interrupt(self, live, *, keep_notes=True, reason="revoked"):
         if live.audio_mode == "draft":
@@ -1069,7 +1082,10 @@ class LiveSessions:
                     try:
                         if not goal:
                             raise ProviderError("short_audio")
-                        if parse_command(goal, names=()) == {"action": "stop"}:
+                        if stops(goal):
+                            # Speaking up already stopped her. With nothing cut, a plain stop command ends the session.
+                            if live.voice_cut or parse_command(goal, names=()) != {"action": "stop"}:
+                                raise ProviderError("interrupted")
                             turn.journal.step("end", "cancelled", reason="stopped")
                             self._end(live, "stopped", cut=True)
                             return

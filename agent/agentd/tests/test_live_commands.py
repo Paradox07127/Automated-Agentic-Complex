@@ -826,6 +826,29 @@ class DesktopStream(unittest.TestCase):
             self.assertFalse(self.live.state().get("panel_pending"))
             self.assertFalse(self.dispatches)
 
+    def speak(self, text):
+        for phase in ("begin", "pcm", "commit"):
+            data = dict(session_id=self.session, phase=phase, mode="auto")
+            if phase == "pcm":
+                data["pcm"] = "AAAA" * 1800
+            self.assertEqual(self.live.input(data, None)[0], 200)
+        self.revision += 1
+        self.provider.emit(provider.Transcript(text, "auto", self.revision))
+
+    def test_a_spoken_stop_phrase_stops_her_work_and_keeps_the_session(self):
+        with patch("live.turn.Turn.start"):
+            self.request("点击审核")
+            self.speak("等等")
+            self.assertEqual(self.events[-2][1]["code"], "interrupted")
+            self.request("点击审核")
+            self.speak("停")
+            self.assertTrue(self.live.state()["on"])
+            self.speak("算了")
+            self.assertTrue(self.live.state()["on"])
+            self.assertIsNone(self.live._live.turn)
+            self.speak("停")
+            self.assertFalse(self.live.state()["on"])
+
     def test_status_from_an_earlier_step_cannot_confirm_the_next_action(self):
         def effect(args):
             if args["element_id"] == "1":

@@ -703,6 +703,33 @@ class LiveSessionTest(unittest.TestCase):
                                                     "phase": "stopped", "pending": 0}))
         self.assertEqual(self.live.frame(2, "anBlZw==", 640, 400, 7, BOUNDS, 0.0, 0.5), (409, {"error": "no_session"}))
 
+    def test_a_stop_phrase_stops_what_she_is_doing_and_the_session_goes_on(self):
+        for phrase in ("等等", "停", "Wait, hold on"):
+            with self.subTest(phrase=phrase):
+                self.frame(1)
+                self.ask("这个按钮是做什么的")
+                self.session.emit(Say("先点这里，然后", False, 1, self.live._live.revision))
+                self.relay.calls.clear()
+                texts = list(self.session.texts)
+                self.assertEqual(self.ask(phrase)[0], 200)
+                self.assertTrue(self.live.state()["on"])
+                self.assertIn(("cancel", "u1", True), self.relay.calls)
+                self.assertEqual(self.session.texts, texts)
+                self.assertEqual(self.events[-2], ("live.notice", {"session_id": self.live.state()["session_id"],
+                                                                   "code": "interrupted"}))
+
+    def test_with_nothing_running_only_a_plain_stop_ends_the_session(self):
+        self.frame(1)
+        self.assertEqual(self.ask("算了")[0], 200)
+        self.assertTrue(self.live.state()["on"])
+        self.assertEqual(self.session.texts, [])
+        self.relay.playing = True
+        self.assertEqual(self.ask("别说了")[0], 200)
+        self.assertTrue(self.live.state()["on"])
+        self.relay.playing = False
+        self.ask("停")
+        self.assertFalse(self.live.state()["on"])
+
     def test_her_marks_outlast_a_turns_clear_and_go_when_the_session_stops(self):
         self.frame(1)
         self.session.emit(Mark("save", "box", {"x": 100, "y": 50, "width": 40, "height": 20}, 1))
