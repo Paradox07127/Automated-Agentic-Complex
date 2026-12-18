@@ -46,7 +46,7 @@ class FakeStream(ClauseStream):
 
 
 class FakeEngine:
-    kind, provider = "cloud", "fake"
+    kind, provider = "cloud", "gsv_remote"
 
     def __init__(self, items):
         self.items = items
@@ -91,7 +91,7 @@ class WriterTest(unittest.TestCase):
         audio, segment = self.check(lines)
         self.assertEqual([line["event"] for line in lines], ["speech.begin", "audio", "audio", "segment", "complete"])
         begin = lines[0]
-        self.assertEqual(begin["engine"], {"kind": "cloud", "provider": "fake"})
+        self.assertEqual(begin["engine"], {"kind": "cloud", "provider": "gsv_remote"})
         self.assertEqual(begin["schema"], "endfield-speech-timeline-v2")
         self.assertEqual({k: begin[k] for k in V2}, V2)
         self.assertEqual((begin["lang"], begin["expires_at_ms"]), ("zh", 1792400000000))

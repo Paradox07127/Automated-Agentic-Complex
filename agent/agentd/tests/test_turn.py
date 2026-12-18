@@ -247,7 +247,7 @@ class TurnTest(test_server.FeedServerCase):
             agent.settings = SimpleNamespace(snapshot=lambda setting=setting: {"reply_language": setting})
             agent.reply_language.observe(setting, "hello")
             with unittest.mock.patch.object(daemon_turns, "ClauseSplitter",
-                                            side_effect=lambda lang="zh": seen.append(lang) or real_splitter(lang)):
+                                            side_effect=lambda lang, *rest: seen.append(lang) or real_splitter(lang, *rest)):
                 self.say("hello")
                 self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(seen, ["zh-Hans", "en"])
@@ -714,7 +714,7 @@ class TurnTest(test_server.FeedServerCase):
         order = []
         processes = StoppedProcesses(order)
         relay = OrderedRelay(order)
-        relay.engine = SimpleNamespace(wire_provider="local-gsv", warm=lambda *voice: order.append("warm"))
+        relay.engine = SimpleNamespace(provider="gsv_cpp", wire_provider="local-gsv", warm=lambda *voice: order.append("warm"))
         voice = EngineVoice(relay, base=SimpleNamespace(state=lambda: SimpleNamespace(name="ready")),
                             processes=processes)
         self.addCleanup(voice.close)
@@ -1021,6 +1021,47 @@ class ClauseEmotionTest(test_server.FeedServerCase):
                          [(None, "greet", None)])
         self.assertEqual(self.cues(["[intent:greet]你好，管理员。", "[emotion:happy]今天先看构建。"]),
                          [(None, "greet", None)] * 2)
+
+
+class BreezeLineTest(test_server.FeedServerCase):
+    """Under breeze_cpp a line's clauses end where its emotion changes, and its inline sounds reach the voice while the
+    setting is on; the user reads none of them."""
+    say, request = test_server.SayTest.say, test_server.SayTest.request
+    lines_until_final = test_server.SayTest.lines_until_final
+
+    def line(self, chunks, provider, sounds=True):
+        """(the text shown, [the text of each clause sent to TTS], the reply the history keeps)."""
+        relay = self.server.speech = test_server.FakeRelay()
+        relay.engine = SimpleNamespace(provider=provider, wire_provider="x")
+        config = Path(self.tmp.name) / "config.json"
+        config.write_text(json.dumps({"voice_inline_sounds": sounds}), encoding="utf-8")
+        self.server.privacy_config = config
+        rows = []
+        self.server.history = SimpleNamespace(record=lambda **row: rows.append(row),
+                                              conversations=SimpleNamespace(active=None))
+        self.server.mouth = test_server.FakeMouth(chunks)
+        conn, response = self.open_feed()
+        self.say("你好")
+        events = self.lines_until_final(response)
+        conn.close()
+        self.assertTrue(wait_for(lambda: rows))
+        return ("".join(e["text_delta"] for e in events), [c[2] for c in relay.calls if c[0] == "speak"],
+                rows[0]["reply"])
+
+    def test_a_clause_ends_where_the_emotion_changes(self):
+        chunks = ["[intent:greet][emotion:happy]好啊[emotion:worried]不过构建失败了。"]
+        self.assertEqual(self.line(chunks, "breeze_cpp")[1], ["好啊", "不过构建失败了。"])
+        self.assertEqual(self.server.speech.emotions, ["happy", "worried"])
+        self.assertEqual(self.line(chunks, "gsv_remote")[1], ["好啊不过构建失败了。"])
+
+    def test_inline_sounds_reach_only_the_voice_while_on_under_breeze(self):
+        chunks = ["[intent:greet]哈哈[笑]，你好呀管理员(la", "ugh)。今天[叹气]有点累。"]
+        shown = "哈哈，你好呀管理员。今天有点累。"
+        self.assertEqual(self.line(chunks, "breeze_cpp"),
+                         (shown, ["哈哈[笑]，你好呀管理员(laugh)。", "今天[叹气]有点累。"], shown))
+        for provider, sounds in (("breeze_cpp", False), ("gsv_remote", True)):
+            with self.subTest(provider=provider, sounds=sounds):
+                self.assertEqual(self.line(chunks, provider, sounds), (shown, ["哈哈，你好呀管理员。", "今天有点累。"], shown))
 
 
 class LateSpeechTest(unittest.TestCase):

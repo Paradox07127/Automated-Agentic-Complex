@@ -4,6 +4,7 @@ from pathlib import Path
 import queue
 import sys
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -79,6 +80,7 @@ class ScriptedSession:
 
 class FakeRelay:
     """SpeechRelay's utterance calls, recorded; playing: what busy() says."""
+    engine = SimpleNamespace(provider="gsv_remote")
 
     def __init__(self):
         self.calls, self.playing = [], False
@@ -644,6 +646,16 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual("".join(line["text_delta"] for line in lines), "".join(clauses))
         self.assertEqual([line["final"] for line in lines], [False, False, True])
         self.assertTrue(all(line["speak"] and line["utterance_id"] == "u1" for line in lines))
+
+    def test_a_reply_is_cut_by_the_policy_of_the_voice_that_speaks_it(self):
+        self.relay.engine = SimpleNamespace(provider="breeze_cpp")
+        self.frame(1)
+        self.session.emit(Say("我看到右上角有一个保存按钮，你改完以后点它就好。", False, 1))
+        self.session.emit(Say("别忘了先检查一遍[笑]。", True, 1))
+        self.assertEqual([c[2] for c in self.relay.calls if c[0] == "clause"],
+                         ["我看到右上角有一个保存按钮，你改完以后点它就好。", "别忘了先检查一遍。"])
+        self.assertEqual("".join(line["text_delta"] for line in self.lines()),
+                         "我看到右上角有一个保存按钮，你改完以后点它就好。别忘了先检查一遍。")
 
     def test_a_mark_in_frame_pixels_lands_on_its_window_in_points(self):
         self.frame(1)

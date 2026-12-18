@@ -45,6 +45,15 @@ class RenderTest(unittest.TestCase):
             self.assertIn(intent, rule)
         self.assertNotIn("CARD RULE", render_persona(card(markers="CARD RULE")))
 
+    def test_the_inline_sound_sentence_follows_the_emotion_rule_in_the_reply_language(self):
+        from brain.persona import SOUND_RULES
+        for language, tag in (("zh-Hans", "[叹气]"), ("en", "(clears throat)")):
+            text = render_persona(card(), sounds=language)
+            rule = text.split("<markers>\n", 1)[1].split("\n</markers>", 1)[0]
+            self.assertEqual(rule, INTENT_RULE + "\n" + EMOTION_RULE + "\n" + SOUND_RULES[language] + "\n" + POINT_RULE)
+            self.assertIn(tag, SOUND_RULES[language])
+        self.assertEqual(render_persona(card(), sounds="ja"), render_persona(card()))
+
     def test_examples_label_the_user_with_the_cards_title(self):
         text = render_persona(card(user_title="博士"))
         self.assertIn("<example>\n博士: ", text)

@@ -1,5 +1,8 @@
 """Cuts a streamed model reply into clauses, one TTS request each."""
+from bisect import bisect_right
 import re
+
+from brain.markers import SOUND, SOUNDS
 
 PUNCT = "。！？!?…" + "，、；：,;:" + "」』”’）)"  # sentence ends, clause pauses, closers; a clause keeps its punctuation
 # A shorter clause joins the next: zh (under about 0.8 s of audio leaves a gap); ja (a 1-4 kana clause alone
@@ -9,15 +12,21 @@ MIN_CLAUSE = {"zh": 5, "zh-Hans": 5, "ja": 4, "en": 12}
 # A sentence end, with the closers fed along with it, is a boundary at once, whatever follows goes to the next
 # clause; a full stop is one with the space after it, unless it ends a decimal (1.2.); a run of pauses (and …)
 # is one once a character other than punctuation or space follows it. A , or : between digits (1,024, 3:30) is none.
-_BOUNDARY = re.compile(rf"[。！？!?][」』”’）)]*|(?<![0-9]\.[0-9])\.[」』”’）)]*\s+"
+_SENTENCE_END = r"[。！？!?][」』”’）)]*|(?<![0-9]\.[0-9])\.[」』”’）)]*\s+"
+_BOUNDARY = re.compile(_SENTENCE_END +
                        rf"|(?:[…，、；：;]|(?<![0-9])[,:]|[,:](?![0-9]))[…，、；：,;:」』”’）)\s]*(?=[^{PUNCT}\s])")
+# The breeze policy: a clause ends at a sentence end, where the emotion changes, and, once longer than LONGEST
+# characters, at its last comma before LONGEST.
+_SENTENCE = re.compile(_SENTENCE_END)
+_COMMA = re.compile(r"，|(?<![0-9]),|,(?![0-9])")
+LONGEST = 60
 # Markdown that is shown but not spoken: a bare address runs to a space or a Chinese punctuation mark.
 _URL = re.compile(r"https?://[^\s。！？，、；：「」『』“”‘’（）【】《》…]*")
 _LINK = re.compile(r"\[([^\[\]\n]*)\]\([^()\n]*\)")
 _LINK_PART = re.compile(r"\[[^\[\]\n]*(?:\](?:\([^()\n]*)?)?")  # a fed text a link may still complete
 _LEAD = re.compile(r"[ \t]*(?:#{1,6}|[-*]|\d+\.)[ \t]+")  # a heading or list mark at a line's start
 _LEAD_PART = re.compile(r"[ \t]*(?:#{1,6}|[-*]|\d+\.?)?")
-_PLAIN = re.compile(r"[^`*_\[h\n]+")
+_PLAIN = re.compile(r"[^`*_\[(h\n]+")
 
 
 def _sounded(text):
@@ -38,8 +47,14 @@ class Clause(str):
 
 
 class ClauseSplitter:
-    def __init__(self, language):
+    def __init__(self, language, policy="gsv", sounds=False):
+        """policy: where clauses end, an EngineInfo's clauses ("gsv" or "breeze"); sounds: inline sounds stay in the
+        clauses, else they go."""
         self.shortest = MIN_CLAUSE[language]
+        self._breeze = policy == "breeze"
+        self._sounds = sounds
+        self._emotion = None  # the latest emotion fed
+        self._changes = []  # breeze: offsets in the fed text where the emotion changes, not yet cut at
         self._raw = ""  # fed, not yet known to be spoken or not
         self._fed = 0  # offset of _raw in the fed text
         self._before = ""  # the fed character just before _raw
@@ -49,8 +64,13 @@ class ClauseSplitter:
         self._text = ""  # spoken, not given out yet
         self._ends = []  # for each character of _text, the offset in the fed text just past it
 
-    def feed(self, text):
-        """Clauses this piece of the reply completes."""
+    def feed(self, text, emotions=()):
+        """Clauses this piece of the reply completes; emotions: (offset in text, emotion) of each emotion marker taken
+        out of it, in order."""
+        for at, emotion in emotions:
+            if self._breeze and emotion != self._emotion:
+                self._changes.append(self._fed + len(self._raw) + at)
+            self._emotion = emotion
         self._raw += text
         self._clean(final=False)
         return self._cut()
@@ -117,11 +137,23 @@ class ClauseSplitter:
                 link = _LINK.match(rest)
                 if link is None and not final and _LINK_PART.fullmatch(rest):
                     break
+                sound = None if link else SOUND.match(rest)
                 if link:
                     self._emit(i + 1, i + 1 + len(link.group(1)))
+                elif sound:
+                    self._sound(i, i + sound.end())
                 else:
                     self._emit(i, i + 1)
-                i += link.end() if link else 1
+                i += link.end() if link else sound.end() if sound else 1
+            elif rest[0] == "(":
+                sound = SOUND.match(rest)
+                if sound is None and not final and any(tag.startswith(rest) for tag in SOUNDS):
+                    break
+                if sound:
+                    self._sound(i, i + sound.end())
+                else:
+                    self._emit(i, i + 1)
+                i += sound.end() if sound else 1
             elif rest[0] == "h":
                 url = _URL.match(rest)
                 if not final and (url and url.end() == len(rest)
@@ -146,6 +178,11 @@ class ClauseSplitter:
         self._text += self._raw[start:stop]
         self._ends += range(self._fed + start + 1, self._fed + stop + 1)
 
+    def _sound(self, start, stop):
+        """_raw[start:stop] is an inline sound."""
+        if self._sounds:
+            self._emit(start, stop)
+
     def _min_for(self, candidate):
         if any("\u3040" <= c <= "\u9fff" and c.isalpha() for c in candidate):  # kana or Han, not a CJK symbol
             return min(self.shortest, MIN_CLAUSE["zh"])
@@ -154,12 +191,32 @@ class ClauseSplitter:
     def _cut(self):
         out = []
         while True:
-            end = next((m.end() for m in _BOUNDARY.finditer(self._text)
-                        if _sounded(self._text[:m.end()]) >= self._min_for(self._text[:m.end()])), None)
+            end = self._breeze_end() if self._breeze else self._end(_BOUNDARY)
             if end is None:
                 break
             out += self._take(end)
         return out
+
+    def _end(self, boundary):
+        """The end of the first clause in _text that boundary ends and that is long enough; None: none yet."""
+        return next((m.end() for m in boundary.finditer(self._text)
+                     if _sounded(self._text[:m.end()]) >= self._min_for(self._text[:m.end()])), None)
+
+    def _breeze_end(self):
+        ends = [end for end in (self._end(_SENTENCE),) if end is not None]
+        # A change whose place is cleaned: the clause before it ends there, before an inline sound it falls in.
+        while self._changes and self._changes[0] <= self._fed:
+            at = bisect_right(self._ends, self._changes[0])
+            at = next((m.start() for m in SOUND.finditer(self._text) if m.start() < at < m.end()), at)
+            if _sounded(self._text[:at]):
+                ends.append(at)
+                break
+            self._changes.pop(0)
+        if len(self._text) > LONGEST:
+            commas = [m.end() for m in _COMMA.finditer(self._text) if m.end() <= LONGEST]
+            if commas and _sounded(self._text[:commas[-1]]) >= self._min_for(self._text[:commas[-1]]):
+                ends.append(commas[-1])
+        return min(ends, default=None)
 
     def _clause(self, end):
         clause = Clause(self._text[:end])

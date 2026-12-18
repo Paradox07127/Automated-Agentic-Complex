@@ -11,12 +11,13 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from brain.markers import Unsounded, unsounded
 from character.feed import Feed
 from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError
 from voice.reasons_generated import BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM
-from voice.spoken import spoken_zh
+from voice.spoken import SHAPERS
 
 # How long the renderer may keep applying a speech's lines; covers synthesis plus playback of one line.
 EXPIRES_MS = 120_000
@@ -287,7 +288,7 @@ class SpeechRelay:
 
     def heard_utterance(self, utterance_id):
         """What the user heard: the clauses the avatar host reported ended, the heard part of an interrupted one, nothing
-        after it."""
+        after it; their words, without inline sounds."""
         parts = []
         with self._lock:
             for clause in self._utterances[utterance_id].clauses:
@@ -295,7 +296,7 @@ class SpeechRelay:
                     parts.append(self._heard_locked(clause)[0])
                     break
                 if clause.played == "ended" or clause.keep and clause.state is None:  # a kept one is played whole
-                    parts.append(clause.text)
+                    parts.append(unsounded(clause.text))
         return "".join(parts)
 
     def utterance_of(self, speech_id):
@@ -446,18 +447,20 @@ class SpeechRelay:
             return True, None
 
     def heard(self, speech_id):
-        """(the part of the text the user heard, the whole text): the played share when interrupted, else all."""
+        """(the part of the text the user heard, the whole text): the played share when interrupted, else all; words
+        only, without inline sounds."""
         with self._lock:
             return self._heard_locked(self._speeches[speech_id])
 
     @staticmethod
     def _heard_locked(speech):
+        text = unsounded(speech.text)
         if not speech.interrupted:
-            return speech.text, speech.text
+            return text, text
         if speech.total_samples is None:  # cut while synthesizing: which part of the text was voiced is unknown
-            return "", speech.text
+            return "", text
         share = min(1.0, speech.played_samples / speech.total_samples) if speech.total_samples else 0.0
-        return speech.text[:round(len(speech.text) * share)], speech.text
+        return Unsounded().feed(speech.text[:round(len(speech.text) * share)]), text  # without a sound cut in two
 
     def _expire(self, speech):
         if speech.played not in PLAYING:
@@ -531,8 +534,10 @@ class SpeechRelay:
         return connect(scheme, host, port, CONNECT_S)
 
     def _request(self, text, text_language, ids, v2, emotion=None):
+        from voice.voice_provider import ENGINE_INFO  # voice_provider imports this module
         language = text_language or (self.text_language() if self.text_language else None)
-        spoken = spoken_zh(text) if (language or self.language or "").startswith("zh") else text
+        shaper = SHAPERS[ENGINE_INFO[self.engine.provider].shaper]
+        spoken = shaper(text) if (language or self.language or "").startswith("zh") else text
         return ClauseRequest(spoken, self.character, self.language, ids, v2, int(time.time() * 1000) + EXPIRES_MS,
                              self.tuning() if self.tuning else {}, language, self.on_screen() if self.on_screen else None,
                              self.package, emotion)

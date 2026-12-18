@@ -172,6 +172,17 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertIsNone(relay.prepare_local(text, lambda: True))
         self.assertEqual(len(requests), 1)
 
+    def test_a_chinese_clause_is_shaped_by_its_engines_shaper(self):
+        from types import SimpleNamespace
+        from voice.spoken import spoken_zh
+        text = "先看README，模型有3.5 GB[笑]。"
+        for provider, shaped in (("breeze_cpp", "先看README，模型有3点五吉[笑]。"), ("gsv_cpp", spoken_zh(text)),
+                                 ("gsv_remote", spoken_zh(text))):
+            engine = SimpleNamespace(provider=provider)
+            relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _, engine=engine: engine)
+            self.assertEqual(relay._request(text, None, {}, None).text, shaped)
+            self.assertEqual(relay._request("Read the README.", "en", {}, None).text, "Read the README.")
+
     def test_first_audio_distinguishes_waiting_for_an_earlier_clause_from_provider_work(self):
         tts, relay, release = self.held(0)
         now = [100.0]
@@ -789,6 +800,17 @@ class UtteranceTest(unittest.TestCase):
         relay.receipt(ids[1], "interrupted", 22400, 48000, "barge_in")
         self.assertEqual(relay.heard_utterance(utterance_id), "甲乙丙丁，一二三")
         self.assertFalse(relay.busy())
+
+    def test_what_was_heard_has_no_inline_sound_whole_or_cut(self):
+        _, relay = self.relay(segments=1)
+        utterance_id, ids = self.spoken(relay, ["甲乙[笑]，", "一二(laugh)三四五"])
+        self.collect(relay, 2)
+        relay.receipt(ids[0], "started", 0, 48000)
+        relay.receipt(ids[0], "ended", 44800, 48000)
+        relay.receipt(ids[1], "started", 0, 48000)
+        relay.receipt(ids[1], "interrupted", 22400, 48000, "barge_in")
+        self.assertEqual(relay.heard_utterance(utterance_id), "甲乙，一二")
+        self.assertEqual(relay.heard(ids[0]), ("甲乙，", "甲乙，"))
 
     def test_clause_end_supersede_keeps_the_streaming_clause_across_a_generation_bump(self):
         # The clause streaming now goes on to its end although turn_generation moved.

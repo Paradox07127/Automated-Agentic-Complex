@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 
-from brain.markers import MarkerStream
+from brain.markers import MarkerStream, unsounded
 from brain.persona import called, localized, render_brief_persona
 from character.binding import bound, effective, motion_service_available
 from character_agent.services.knowledge import DERIVED, KnowledgeService
@@ -1517,7 +1517,7 @@ class CharacterAgentController:
         answer = next((item['text'] for item in reversed(self.store.items(run['run_id']))
                        if item['kind'] == 'assistant_text' and item['phase'] != 'commentary'), '')
         marks = MarkerStream()
-        answer = marks.feed(answer)[0] + marks.close()[0]
+        answer = unsounded(marks.feed(answer)[0] + marks.close()[0])
         try:
             s.worklog.upsert_task({'id': 'task-role-' + task['task_id'], 'project': '',
                 'title': task['title'][:40], 'goal': '', 'goal_authority': '', 'status': status, 'status_authority': authority,

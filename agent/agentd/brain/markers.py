@@ -19,6 +19,33 @@ _ELEMENT = re.compile(r"^#(\d{1,4})$")  # a line number of the window's control 
 _WINDOW = re.compile(r"^[A-Za-z0-9_-]+$")
 _MOTION = re.compile(r"^([ -~]{3,160})\|(\d+(?:\.\d+)?)$")  # printable ASCII text, then seconds
 MOTION_SECONDS = (1, 6)
+# Inline sounds: a voice that makes them reads each as that sound; nobody reads them. Other bracketed text is text.
+SOUNDS = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "(cough)", "(clears throat)")
+SOUND = re.compile("|".join(map(re.escape, SOUNDS)))
+
+
+def unsounded(text):
+    """text without its inline sounds."""
+    return SOUND.sub("", text)
+
+
+class Unsounded:
+    """feed(text) / close() -> the text fed so far without its inline sounds, as the user reads it; a tail that may
+    still become one waits for the next piece."""
+
+    def __init__(self):
+        self._held = ""
+
+    def feed(self, text):
+        text = unsounded(self._held + text)
+        cut = next((at for at in range(max(0, len(text) - max(map(len, SOUNDS))), len(text))
+                    if any(sound.startswith(text[at:]) for sound in SOUNDS)), len(text))
+        self._held = text[cut:]
+        return text[:cut]
+
+    def close(self):
+        text, self._held = self._held, ""
+        return text
 
 
 class MarkerStream:

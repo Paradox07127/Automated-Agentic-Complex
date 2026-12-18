@@ -169,5 +169,66 @@ class MarkdownIsNotSpokenTest(unittest.TestCase):
         every_cut(self, "```python\nprint(1)\n```\n", [])
 
 
+class BreezePolicyTest(unittest.TestCase):
+    def test_a_clause_ends_at_a_sentence_end_not_at_a_pause(self):
+        splitter = ClauseSplitter("zh", "breeze")
+        self.assertEqual(splitter.feed("嗯，我们先看看报错吧，然后再说。好"), ["嗯，我们先看看报错吧，然后再说。"])
+        self.assertEqual(splitter.close(), ["好"])
+
+    def test_a_clause_ends_where_the_emotion_changes(self):
+        splitter = ClauseSplitter("zh", "breeze")
+        self.assertEqual(splitter.feed("你好呀管理员，", [(0, "happy")]), [])
+        self.assertEqual(splitter.feed("构建失败了。", [(0, "worried")]), ["你好呀管理员，", "构建失败了。"])
+        self.assertEqual(splitter.close(), [])
+
+    def test_the_same_emotion_again_is_no_change(self):
+        splitter = ClauseSplitter("zh", "breeze")
+        self.assertEqual(splitter.feed("你好呀管理员，构建通过了。", [(0, "happy"), (7, "happy")]),
+                         ["你好呀管理员，构建通过了。"])
+
+    def test_an_emotion_change_ends_a_clause_shorter_than_the_minimum(self):
+        splitter = ClauseSplitter("zh", "breeze")
+        self.assertEqual(splitter.feed("好啊，不过构建失败了。", [(3, "worried")]), ["好啊，", "不过构建失败了。"])
+
+    def test_a_clause_longer_than_the_limit_is_cut_at_its_last_comma_before_it(self):
+        first = "这一段话写得很长" * 3 + "，" + "中间还有一句不短的话" * 3 + "，"  # 56 characters
+        rest = "后面的部分让整句超过了上限还没有结束。"
+        self.assertEqual(len(first), 56)
+        self.assertEqual(ClauseSplitter("zh", "breeze").feed(first + rest), [first, rest])
+        from voice.clauses import LONGEST
+        self.assertEqual(LONGEST, 60)
+
+    def test_a_long_clause_without_a_comma_before_the_limit_waits_for_its_end(self):
+        text = "这一段话写得很长" * 8 + "，最后。"
+        self.assertEqual(ClauseSplitter("zh", "breeze").feed(text), [text])
+
+    def test_no_cut_falls_inside_an_inline_sound(self):
+        splitter = ClauseSplitter("zh", "breeze", sounds=True)
+        self.assertEqual(splitter.feed("好好笑(la"), [])
+        self.assertEqual(splitter.feed("ugh)真的。", [(0, "happy")]), ["好好笑", "(laugh)真的。"])
+
+    def test_inline_sounds_stay_only_when_kept(self):
+        text = "真好笑[笑]，(laugh)不过[注]要看(cle" + "ars throat)这里。"
+        self.assertEqual(in_pieces_with(text, ClauseSplitter("zh", "breeze", sounds=True)),
+                         ["真好笑[笑]，(laugh)不过[注]要看(clears throat)这里。"])
+        self.assertEqual(in_pieces_with(text, ClauseSplitter("zh", "breeze")), ["真好笑，不过[注]要看这里。"])
+        self.assertEqual(in_pieces_with(text, ClauseSplitter("zh")), ["真好笑，不过[注]要看这里。"])
+
+
+class GsvPolicyTest(unittest.TestCase):
+    def test_the_gsv_policy_cuts_as_before_and_ignores_emotions(self):
+        for text in ("嗯，我们先看看报错吧，然后再说。好", "你好呀管理员，构建失败了。" * 6, "Well, the build failed. Again!"):
+            splitter = ClauseSplitter("zh", "gsv")
+            got = splitter.feed(text, [(0, "happy"), (3, "worried")]) + splitter.close()
+            self.assertEqual(got, whole(text))
+
+
+def in_pieces_with(text, splitter, size=3):
+    out = []
+    for start in range(0, len(text), size):
+        out += splitter.feed(text[start:start + size])
+    return out + splitter.close()
+
+
 if __name__ == "__main__":
     unittest.main()

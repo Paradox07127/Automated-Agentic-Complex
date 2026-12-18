@@ -73,5 +73,29 @@ class SpokenZhTest(unittest.TestCase):
             self.assertEqual(spoken_zh(text), text)
 
 
+class SpokenBreezeTest(unittest.TestCase):
+    def test_english_words_stay_as_written(self):
+        from voice.spoken import spoken_breeze
+        for text in ("先看 README，再改 JSON 配置。", "你的 GitHub 仓库有一个新的 pull request。", "这个bug在Mac上出现了，e-mail也发了"):
+            self.assertEqual(spoken_breeze(text), text)
+
+    def test_numbers_units_times_and_file_names_read_as_spoken_zh_reads_them(self):
+        from voice.spoken import spoken_breeze
+        self.assertEqual(spoken_breeze("模型有3.5 GB，14:30前下完。"), "模型有3点五吉，14点半前下完。")
+        for text in ("模型有3.5 GB，14:30前下完。", "价格是$19.99，气温-3.5℃，涨了12.5%。", "改好了notes.md",
+                     "用了2TB，大约5km远", "3:05和10:00"):
+            self.assertEqual(spoken_breeze(text), spoken_zh(text))
+
+    def test_letters_stay_as_written_and_digits_beside_them_are_read(self):
+        from voice.spoken import spoken_breeze
+        self.assertEqual(spoken_breeze("OK，这个API很快"), "OK，这个API很快")
+        self.assertEqual(spoken_breeze("GPT4和gpt-4o都在"), "GPT四和gpt杠四o都在")
+
+    def test_inline_sounds_pass_unchanged(self):
+        from voice.spoken import spoken_breeze
+        self.assertEqual(spoken_breeze("真好笑[笑]，(laugh)要3.5 GB[叹气](clears throat)。"),
+                         "真好笑[笑]，(laugh)要3点五吉[叹气](clears throat)。")
+
+
 if __name__ == "__main__":
     unittest.main()

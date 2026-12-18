@@ -465,6 +465,8 @@ class EngineInfo:
     references: bool  # the user manages a character's reference clips for it
     languages: tuple[str, ...] | None  # the voice languages it speaks; None: any
     prepare_local: bool  # may synthesize push-to-talk's acknowledgement ahead of the reply
+    clauses: str  # where a reply is cut into clauses: a voice.clauses ClauseSplitter policy
+    shaper: str  # how a Chinese clause is rewritten for it: a voice.spoken SHAPERS name
 
 
 # A voice binding's provider -> its Engine; GsvCppEngine runs from the base model.
@@ -472,12 +474,16 @@ ENGINES = {"gsv_cpp": GsvCppEngine, "gsv_api": GsvApiEngine, "openai_speech": Op
            "gsv_remote": GsvRemoteEngine}
 # Every provider -> its EngineInfo; one ENGINES lacks has no engine built in yet.
 ENGINE_INFO = {
-    "gsv_cpp": EngineInfo(local=True, model="gsv_base", references=False, languages=("ja", "zh"), prepare_local=True),
+    "gsv_cpp": EngineInfo(local=True, model="gsv_base", references=False, languages=("ja", "zh"), prepare_local=True,
+                          clauses="gsv", shaper="spoken_zh"),
     "breeze_cpp": EngineInfo(local=True, model="breeze_models", references=True, languages=("zh", "en"),
-                             prepare_local=False),
-    "gsv_api": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False),
-    "openai_speech": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False),
-    "gsv_remote": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False),
+                             prepare_local=False, clauses="breeze", shaper="breeze"),
+    "gsv_api": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False,
+                          clauses="gsv", shaper="spoken_zh"),
+    "openai_speech": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False,
+                                clauses="gsv", shaper="spoken_zh"),
+    "gsv_remote": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False,
+                             clauses="gsv", shaper="spoken_zh"),
 }
 # (root, manifest) -> the one BaseModel there: a provider rebuilt on a character switch sees the running download.
 _BASES = {}

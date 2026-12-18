@@ -98,6 +98,20 @@ class IntegrationTests(IntegrationFixture):
         s.muted, s.character_voice_enabled = False, False
         self.assertEqual(language.current('auto'), 'en', 'she has no voice of her own')
 
+    def test_the_inline_sound_sentence_is_in_the_prompt_only_while_on_under_breeze(self):
+        from brain.persona import SOUND_RULES
+        s = self.server
+        s.speech = test_server.FakeRelay()
+        config = self.root / 'config.json'
+        s.privacy_config = str(config)
+        seen = []
+        for provider, on in (('breeze_cpp', True), ('breeze_cpp', False), ('gsv_cpp', True), ('breeze_cpp', True)):
+            s.speech.engine = SimpleNamespace(provider=provider, wire_provider='x')
+            config.write_text(json.dumps({'voice_inline_sounds': on}), encoding='utf-8')
+            self.line()
+            seen.append(SOUND_RULES['zh-Hans'] in self.sessions[-1].calls[-1]['system_prompt'])
+        self.assertEqual(seen, [True, False, False, True])
+
     def test_a_look_on_the_role_runtime_is_accepted(self):
         self.server.capture = SimpleNamespace(share_text=False, vision=None, clear=lambda: None, focus=lambda: None,
                                               look=lambda **_: (409, {"error": "vision_off", "status": "unavailable"}))

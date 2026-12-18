@@ -36,7 +36,8 @@ class DispatchReportTests(unittest.TestCase):
         self.server.share_agent_sessions = True
         self.server.sync_privacy()
         self.server.speech = SimpleNamespace(busy=lambda: False, cancel=lambda *args: None,
-                                             interrupted=lambda: False, epoch='test', language=None)
+                                             interrupted=lambda: False, epoch='test', language=None,
+                                             engine=SimpleNamespace(provider='gsv_remote'))
         self.server._voice_announcement = Mock()
         self.server.gate.admit = Mock(return_value=(True, None))
         self.server.gate.check = Mock(return_value=None)

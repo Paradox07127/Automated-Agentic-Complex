@@ -10,6 +10,7 @@ from character_agent.services.personal import PERSONAL_INSTRUCTIONS
 from character_agent.services.semantic import MARKER
 from infra.platform import USER_MACHINE
 from live.language import forbids_live, outside, read_only
+from observation.privacy import saved_switch
 
 SIDE_INSTRUCTIONS = (
     "<side_session>\n"
@@ -350,7 +351,11 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     offered: the tool names this turn's run offers the model; mode: the run's tool mode (tool_gateway.registry.MODES),
     whose embodied_only turns get neither session's rules."""
     phrases = getattr(mouth, "motion_phrases", None)
-    system = render_persona(card, motion, phrases, embodied=embodied) + "\n\n" + PERSONAL_INSTRUCTIONS + \
+    sounds = server.speech is not None and server.speech.engine.provider == "breeze_cpp" \
+        and saved_switch(server.privacy_config, "voice_inline_sounds")
+    system = render_persona(card, motion, phrases, embodied=embodied,
+                            sounds=controller.reply_language.current(setting) if sounds else None) + "\n\n" + \
+        PERSONAL_INSTRUCTIONS + \
         ("\n" + SIDE_INSTRUCTIONS if side else "" if mode == "embodied_only" else "\n" + foreground_instructions(offered))
     if not trace.get("remember", True):
         system += ("\nThis is a temporary conversation: nothing enters long-term memory, so propose no memory changes, write no files, "

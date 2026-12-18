@@ -5,6 +5,7 @@ import math
 import secrets
 import threading
 
+from brain.markers import Unsounded
 from live.commands import PAGE_LAYOUTS, SHAPES
 from live.geometry import contains, projection
 from live.provider import Mark
@@ -27,7 +28,7 @@ class Reactor:
         self._dismissed = dismissed
         self._language = language if language in MIN_CLAUSE else "zh"
         self._line = None  # line_id of the reply going out now
-        self._relay = self._utterance = self._splitter = None  # of that reply
+        self._relay = self._utterance = self._splitter = self._shown = None  # of that reply
         self._journal = self._first_clause = None
         self._spoken = None  # (relay, utterance_id) of the last reply voiced
         self._pending = {}  # pen marks awaiting their spoken clause
@@ -81,7 +82,9 @@ class Reactor:
     def _begin(self, relay):
         self._line = f"live-{secrets.token_hex(6)}"
         self._relay = relay
-        self._splitter = ClauseSplitter(self._language)
+        # Its model is told of no inline sound: one it writes anyway is neither voiced nor shown.
+        self._splitter = ClauseSplitter(self._language, ENGINE_INFO[relay.engine.provider].clauses if relay else "gsv")
+        self._shown = Unsounded()
         if relay is not None:
             # A live reply belongs to no turn: generation None, so a newer turn's does not drop it.
             self._utterance = relay.begin_utterance(self._line, None, None, "clause_end")
@@ -94,7 +97,9 @@ class Reactor:
                 return
             self._begin(self._voice())
         if piece.text:
-            self._send(piece.text, False)
+            shown = self._shown.feed(piece.text)
+            if shown:
+                self._send(shown, False)
             self._add(self._splitter.feed(piece.text))
         if piece.final:
             self.end()
@@ -110,8 +115,8 @@ class Reactor:
             self._draw_pending()
         if self._utterance is not None:
             self._relay.end_utterance(self._utterance)
-        self._send("", True, cut)
-        self._line = self._relay = self._utterance = self._splitter = None
+        self._send("" if cut else self._shown.close(), True, cut)
+        self._line = self._relay = self._utterance = self._splitter = self._shown = None
 
     def target(self, frame, rect, title=None, *, pointing=True):
         """Lead with her gaze and a point, without waiting for locomotion or animation."""

@@ -19,6 +19,10 @@ INTENT_RULE = ("Start every reply with one intent marker [intent:name], the name
 EMOTION_RULE = ("A reply may put one emotion marker [emotion:name] right after the intent marker, and another right "
                 "before a clause where the feeling changes, the name one of: " + ", ".join(sorted(EMOTIONS))
                 + "; a neutral line has none.")
+# Follows EMOTION_RULE while her voice makes inline sounds (brain.markers.SOUNDS): one sentence per reply language.
+SOUND_RULES = {"zh-Hans": "台词里偶尔可以写 [笑] [叹气] [咳嗽] [清嗓子]，读出来就是这个声音，别多用。",
+               "en": "Now and then a line may hold (laugh), (sigh), (cough) or (clears throat), voiced as that sound; "
+                     "use them sparingly."}
 # Last in every prompt; the line numbers are those of the window's control tree a turn's context may hold (daemon.turns).
 POINT_RULE = ("When this turn's material holds the user's window as its controls, one per numbered line, you can show the "
               "user where something is: put [point:#number] at the start of the sentence that talks about it, the number "
@@ -124,11 +128,12 @@ def render_guide_examples(card):
     return "\n".join(_example(card, e) for e in [e for e in card["examples"] if e.get("scene") == GUIDE][:GUIDE_EXAMPLES])
 
 
-def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False):
+def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None):
     """motion: True adds MOTION_RULE after INTENT_RULE, "game" adds GAME_MOTION_RULE when there are motion_phrases;
     motion_phrases: the English phrases of the character's game gestures, listed after either rule.
     language: the reply language (brain.language code) whose i18n entry applies; None renders the card as written.
-    embodied: the character has a body on the user's desktop (its package has a render component)."""
+    embodied: the character has a body on the user's desktop (its package has a render component).
+    sounds: the reply language whose SOUND_RULES sentence follows EMOTION_RULE; None, or one without a sentence: none."""
     missing = [key for key in ("name", *SECTIONS, "post_history_instructions") if key not in card]
     if missing:
         raise ValueError(f"persona card lacks {', '.join(missing)}")
@@ -149,7 +154,8 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
         "catchphrases": "\n".join(f"- \"{c['phrase']}\": {c['when']}" for c in card["catchphrases"]),
         "do_dont": "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card["do_dont"]),
         "canon": card["canon"],
-        "markers": INTENT_RULE + "\n" + EMOTION_RULE + (motion_rule if motion else "") + "\n" + POINT_RULE,
+        "markers": INTENT_RULE + "\n" + EMOTION_RULE + ("\n" + SOUND_RULES[sounds] if sounds in SOUND_RULES else "")
+                   + (motion_rule if motion else "") + "\n" + POINT_RULE,
         "examples": "\n".join(_example(card, e) for e in card["examples"] if "scene" not in e),
     }
     if "familiarity_rules" in card:  # the one optional section: how she brings up what she remembers

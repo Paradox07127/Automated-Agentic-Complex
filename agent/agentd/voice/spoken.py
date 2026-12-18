@@ -5,7 +5,9 @@ the word, as in GitHub 仓库), all-caps words and single letters are spelled wi
 letters are read one by one, - and . inside a word are read out and any other word stays as written. A number with a unit
 or a currency sign gets the Chinese unit, a file name loses its extension, °C becomes ℃ and emoji go. The TTS server
 cuts a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides too, so
-times and decimals are spelled out here. Other digits, dates, % and ℃ the frontend reads correctly, so they stay."""
+times and decimals are spelled out here. Other digits, dates, % and ℃ the frontend reads correctly, so they stay.
+spoken_breeze is the same without the English rewriting, for a voice that reads English words and spells letters itself:
+every letter stays as written, and only a word with a digit has its digits and separators read out."""
 import re
 
 WORDS = {  # lower case, separators removed
@@ -44,11 +46,24 @@ _SOUNDED = re.compile(r"[0-9\u3400-\u9fff]")
 
 
 def spoken_zh(written):
+    return _shaped(written, _token)
+
+
+def spoken_breeze(written):
+    return _shaped(written, _breeze_token)
+
+
+# EngineInfo.shaper -> its function
+SHAPERS = {"spoken_zh": spoken_zh, "breeze": spoken_breeze}
+
+
+def _shaped(written, token):
+    """written with every rule applied, token(match) rewriting each word."""
     text = _EMOJI.sub("", _MARKDOWN.sub("", written))
     text = _CURRENCY.sub(lambda m: m[2] + (CURRENCY[m[1]] if m[3] != CURRENCY[m[1]] else "") + m[3], text)
     text = _UNIT.sub(lambda m: m[1] + UNITS[m[2]], text)
     text = _FILE.sub(lambda m: m[1], text)
-    text = _TOKEN.sub(_token, _DEGREE_C.sub("℃", text))
+    text = _TOKEN.sub(token, _DEGREE_C.sub("℃", text))
     text = _TIME.sub(_time, text)
     text = _DECIMAL.sub(_decimal, text)
     return text if _SOUNDED.search(text) else written
@@ -84,6 +99,18 @@ def _token(match):
         if any(after.startswith(known[i:]) for i in range(len(known) - 1)):
             return token  # GitHub 仓库: the Chinese the entry ends with follows already
         return known
+    return _runs(token, _word)
+
+
+def _breeze_token(match):
+    token = match[0]
+    if not any(c.isdigit() for c in token) or not re.search(r"[A-Za-z]", token):
+        return token  # README, OK, pull-request: letters stay as written; no letter: as in spoken_zh
+    return _runs(token, lambda word: word)
+
+
+def _runs(token, word):
+    """token read run by run: separators read out, digits one by one, each word as word(run) reads it."""
     out = []
     for run in _RUN.findall(token):
         if run in SEPARATORS:
@@ -91,7 +118,7 @@ def _token(match):
         elif run.isdigit():
             out.append(_digits(run))
         else:
-            out.append(_word(run))
+            out.append(word(run))
     return "".join(out)
 
 

@@ -1458,7 +1458,7 @@ class ScriptedMouth(Mouth):
 class FakeRelay:
     """Records what the server asks: ("speak", turn_id, text) per clause sent to TTS, ("cancel", reason, immediate)."""
     language, epoch = "zh", "1"
-    engine = SimpleNamespace(wire_provider="remote-ws")  # names the voice; never asked
+    engine = SimpleNamespace(provider="gsv_remote", wire_provider="remote-ws")  # names the voice; never asked
 
     def __init__(self):
         self.calls = []

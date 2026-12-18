@@ -11,12 +11,14 @@ from daemon.error_record import failure
 from infra import plugins
 from brain.persona import recorded
 from brain.language import SUPPORTED, mismatch
-from brain.markers import MarkerStream
+from brain.markers import MarkerStream, Unsounded, unsounded
 from character.binding import effective, motion_service_available
 from brain.parser import parse_command
 from daemon.constants import LINE_ENTRIES
+from observation.privacy import saved_switch
 from personal.memory import mentions
 from voice.speech import PLAYING
+from voice.voice_provider import ENGINE_INFO
 from traces.trace_format import OBSERVATION_STATES
 from traces.trace_store import TURN_TRACE, new_span_id
 from infra.localtime import ms_since, wall
@@ -539,7 +541,13 @@ class TurnsMixin:
                         if getattr(agent, "reply_language", None) is not None
                         and getattr(agent, "settings", None) is not None
                         else self.reply_language_code()) or getattr(self.speech, "language", None)
-            splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh")
+            provider = self.speech.engine.provider if self.speech is not None else None
+            # Inline sounds reach the voice only where it makes them and the user keeps them on (config.json, read
+            # each line); the user reads none of them anywhere.
+            splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh",
+                                      ENGINE_INFO[provider].clauses if provider else "gsv",
+                                      provider == "breeze_cpp" and saved_switch(self.privacy_config, "voice_inline_sounds"))
+            shown_text = Unsounded()
 
             def memory_cut():
                 """A fact this line was made from changed: the turn ends as on DELETE /memory/facts/<id>."""
@@ -585,7 +593,7 @@ class TurnsMixin:
                             cancel.set()  # stale from here: nothing voiced, the row and /feed end cancelled
                             return
                         if source == "proactive":
-                            self._proactive_voiced(line_id, "".join(spoken).strip(), reason)
+                            self._proactive_voiced(line_id, unsounded("".join(spoken)).strip(), reason)
                         if on_voiced is not None:
                             trace["voiced"] = True
                             on_voiced()
@@ -683,7 +691,8 @@ class TurnsMixin:
                         break
                     raw.append(delta)
                     piece, at, at_felt = _marked(markers, delta) if scripted is None else ((delta, [], [], []), [], [])
-                    if not delivered(piece[0]):
+                    seen = shown_text.feed(piece[0])
+                    if not delivered(seen):
                         break
                     if len(markers.motions) > performed:
                         motion = self.motion  # None: no performer, the marker is dropped
@@ -698,9 +707,9 @@ class TurnsMixin:
                     felt += [(sum(map(len, spoken)) + offset, emotion) for offset, emotion in at_felt]
                     spoken.append(piece[0])
                     intents += piece[1]
-                    self._line(trace, *piece[:3], cancel, generation, source, reason=reason)
-                    voice(splitter.feed(piece[0]))  # first: show's cue reads the clauses it cut
-                    show(piece[0])
+                    self._line(trace, seen, *piece[1:3], cancel, generation, source, reason=reason)
+                    voice(splitter.feed(piece[0], at_felt))  # first: show's cue reads the clauses it cut
+                    show(seen)
             except Exception as e:  # the line ends either way; the error name goes to the client
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
             finally:
@@ -710,7 +719,7 @@ class TurnsMixin:
             tail = markers.close()
             spoken.append(tail[0])
             intents += tail[1]
-            words = "".join(spoken).strip()
+            words = unsounded("".join(spoken)).strip()
             state = "cancelled" if self._stale(cancel, generation) else "failed" if error else "completed"
             if state == "cancelled":
                 error = None  # closing an interrupted HTTP stream is cancellation, not provider failure
@@ -769,7 +778,8 @@ class TurnsMixin:
             if utterance is None and intents and state == "completed" and not shown_intent \
                     and not self._stale(cancel, generation):
                 self._clause_intent(line_id, *shown_cue(True), generation, trace["trace_id"], None)  # shown only
-            self._line(trace, *tail[:3], cancel, generation, source, final=True, error=error, reason=reason)
+            self._line(trace, shown_text.feed(tail[0]) + shown_text.close(), *tail[1:3], cancel, generation, source,
+                       final=True, error=error, reason=reason)
             if trace.get("snapshot_id"):
                 if state == "completed":
                     self.guide.settle(cancel)
