@@ -33,6 +33,7 @@ _MESSAGES = {
     "lookup_empty": ("还没读到能核对的最新结果。请把结果页切到前台再问我。", "I couldn’t verify a current result. Bring the results forward and ask again.", "最新の結果を確認できませんでした。結果を手前に表示してもう一度聞いてください。"),
     "search_disabled": ("搜索已关闭。你可以直接提供网页地址。", "Search is off. You can give me the web address.", "検索がオフです。ウェブのアドレスを教えてください。"),
     "response_timeout": ("这次回复超时了，我已停下。你可以继续提问。", "I stopped after the reply timed out. You can ask again.", "応答が遅れたため停止しました。もう一度質問できます。"),
+    "response_incomplete": ("这次回复没说完就被截断了。请换个更简短的说法再问一次。", "This reply was cut off before it finished. Please ask again more briefly.", "返答が途中で切れました。もっと短く言い直してください。"),
     "frame_timeout": ("画面传送超时了，请重新显示目标窗口。", "The picture timed out. Bring the target window forward again.", "画面の送信がタイムアウトしました。対象のウィンドウを再表示してください。"),
     "audio_reconnect": ("语音未确认，请重新开始共享或改用文字。", "Audio wasn't acknowledged. Restart sharing or use text.", "音声の受信を確認できません。共有を再開するか文字で入力してください。"),
     "audio_timeout": ("语音识别超时了，请重新说一遍。", "Transcription timed out. Please say that again.", "音声認識がタイムアウトしました。もう一度話してください。"),

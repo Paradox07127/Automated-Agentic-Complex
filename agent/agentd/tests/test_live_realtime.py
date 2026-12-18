@@ -408,6 +408,58 @@ class LiveWireTest(unittest.TestCase):
         self.assertIn("这是什么", self.response(1, "next"))
         self.assertEqual(self.live.state()["usage"]["missing_usage"], 1)
 
+    def test_a_reply_cut_at_the_token_limit_ends_only_that_reply(self):
+        self.begin()
+        self.frame(1)
+        self.request("text", text="讲讲这个")
+        self.response(1, "long")
+        self.reply("response.output_text.delta", response_id="long", delta='["say","第一句"]\n["say","第二句"]')
+        self.reply("response.done", response={"id": "long", "status": "incomplete",
+                                              "status_details": {"reason": "max_output_tokens"}})
+        self.interrupted("response_incomplete")
+        said = [d.get("text_delta") for _, d in self.events]
+        self.assertIn("第一句", said)
+        self.assertNotIn("第二句", said)
+        self.request("text", text="短一点说")
+        self.assertIn("短一点说", self.response(1, "short"))
+        self.reply("response.output_text.delta", response_id="short", delta='["say","好的"]\n')
+        self.reply("response.done", response={"id": "short", "status": "completed"})
+        self.assertTrue(support.wait_for(lambda: any(d.get("text_delta") == "好的" for _, d in self.events)))
+        self.assertTrue(self.live.state()["on"])
+
+    def test_an_unterminated_command_in_a_cut_reply_never_runs(self):
+        self.begin()
+        self.frame(1)
+        self.request("text", text="加粗在哪")
+        self.response(1, "cut")
+        self.reply("response.output_text.delta", response_id="cut", delta='["point",19,40,24,18,"加粗"]')
+        self.reply("response.done", response={"id": "cut", "status": "incomplete"})
+        self.interrupted("response_incomplete")
+        self.assertFalse(any(n == "annotations" and e["annotations"] for n, e in self.events))
+
+    def test_a_reply_this_client_cancelled_ends_silently(self):
+        self.begin()
+        self.frame(1)
+        self.request("text", text="上一题")
+        self.response(1, "old")
+        self.request("text", text="新问题")
+        self.assertEqual(self.receive("response.cancel")["response_id"], "old")
+        self.assertIn("新问题", self.response(1, "new"))
+        self.reply("response.done", response={"id": "old", "status": "cancelled"})
+        self.reply("response.output_text.delta", response_id="new", delta='["say","新答案"]\n')
+        self.reply("response.done", response={"id": "new", "status": "completed"})
+        self.assertTrue(support.wait_for(lambda: any(d.get("text_delta") == "新答案" for _, d in self.events)))
+        self.assertEqual({d["code"] for n, d in self.events if n == "live.notice"} - {"responding", "ready"}, set())
+        self.assertTrue(self.live.state()["on"])
+
+    def test_a_failed_reply_still_ends_the_session(self):
+        self.begin()
+        self.frame(1)
+        self.request("text", text="看看这个")
+        self.response(1, "broken")
+        self.reply("response.done", response={"id": "broken", "status": "failed"})
+        self.assertTrue(support.wait_for(lambda: self.live.state()["ended"] == "response_failed"))
+
     def test_a_question_flushes_only_the_newest_idle_picture(self):
         self.begin()
         self.frame(1)
@@ -803,6 +855,7 @@ class LiveWireTest(unittest.TestCase):
         with patch.object(realtime, "ACK_LIMIT", .12):
             self.auto_commit()
             self.interrupted("audio_reconnect")
+        self.receive("input_audio_buffer.clear")
         with self.assertRaisesRegex(provider.ProviderError, "audio_reconnect"):
             self.request("begin", "auto")
         self.receive("input_audio_buffer.clear")
@@ -812,6 +865,22 @@ class LiveWireTest(unittest.TestCase):
         self.request("text", text="继续打字")
         self.assertIn("继续打字", self.receive("response.create")["response"]["input"][-1]["content"][0]["text"])
         launch.assert_not_called()
+
+    def test_next_recording_commits_once_the_audio_buffer_resynchronizes(self):
+        self.begin()
+        with patch.object(realtime, "ACK_LIMIT", .12):
+            self.auto_commit()
+            self.interrupted("audio_reconnect")
+        self.receive("input_audio_buffer.clear")
+        # The server answers in order: the lost commit's acknowledgement can only precede the clear's.
+        self.reply("input_audio_buffer.committed", item_id="late")
+        self.assertEqual(self.receive("conversation.item.delete")["item_id"], "late")
+        self.reply("input_audio_buffer.cleared")
+        self.assertTrue(support.wait_for(lambda: not self.live._live.session._mic_stalled))
+        self.auto_commit(first=False)
+        self.reply("input_audio_buffer.committed", item_id="second")
+        self.reply("conversation.item.input_audio_transcription.completed", item_id="second", transcript="怎样编辑文档？")
+        self.assertIn("编辑文档", self.receive("response.create")["response"]["input"][-1]["content"][0]["text"])
 
     @patch("live.turn.launch")
     def test_known_audio_id_timeout_drops_late_transcript_but_next_recording_works(self, launch):

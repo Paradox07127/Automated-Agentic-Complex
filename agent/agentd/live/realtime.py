@@ -235,6 +235,10 @@ class Realtime:
         transcribing = {}
         audio_id = None
         buffering = transcribe = False
+        # The server answers in order. Once every clear sent after a lost commit is acknowledged,
+        # that commit can no longer be attributed to a new recording.
+        clears = cleared = 0
+        resync = None
         while not self._closed.is_set():
             now = time.monotonic()
             with self._lock:
@@ -260,6 +264,7 @@ class Realtime:
                 question = goal = ""
                 if buffering:
                     self._send("input_audio_buffer.clear")
+                    clears += 1
                     buffering = False
                 transcribing.clear()
                 if audio_id:
@@ -298,14 +303,18 @@ class Realtime:
                     buffering = False
                 elif phase == "discard":
                     self._send("input_audio_buffer.clear")
+                    clears += 1
                     buffering = False
             # Only abandon the outstanding operation. A missing audio commit cannot be attributed
-            # to a future sentence. Keep text usable, but require a new connection for the mic.
+            # to a future sentence. Keep text usable; the mic waits until the clear below is acknowledged.
             if committing and committing[-1] <= now:
                 with self._lock:
                     self._mic_stalled = True
                     self._awaiting_commit = False
                 owner, committing = committing, None
+                self._send("input_audio_buffer.clear")
+                clears += 1
+                resync = clears
                 if owner[:2] == (epoch, revision) and revision != finished:
                     yield Interrupted("audio_reconnect", revision)
                     continue
@@ -442,6 +451,12 @@ class Realtime:
                 if event.get("error", {}).get("code") == "response_cancel_not_active":
                     continue
                 raise ProviderError(_error(event))
+            if kind == "input_audio_buffer.cleared":
+                cleared += 1
+                if resync is not None and cleared >= resync:
+                    resync = None
+                    with self._lock:
+                        self._mic_stalled = False
             if kind == "input_audio_buffer.committed":
                 key = event["item_id"]
                 if key in audio_items:
@@ -515,6 +530,12 @@ class Realtime:
                     active = None
                     previous = ""
             elif kind == "response.done":
+                if response["status"] == "incomplete":
+                    # The cut came inside the last line: an unterminated line never runs, even if it parses.
+                    active = None
+                    previous = ""
+                    yield Interrupted("response_incomplete", revision)
+                    continue
                 if response["status"] != "completed":
                     raise ProviderError("response_failed")
                 for command in active.parser.feed("", final=True):
