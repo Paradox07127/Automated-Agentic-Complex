@@ -62,7 +62,7 @@ TAPS = ("{user_title} touched {place} {count} times in a row.",
 # Her opening line on the desktop once the first-run guide is done (RitualsGlueMixin.greet).
 GREETING = ("{user_title} has just finished setting you up on this computer and chose to talk with you; you now stand "
             "on their desktop for the first time.",
-            "Give them your opening line: one or two short sentences as a first hello. Do not describe the setup, do "
+            "Give them your opening line as a first hello. Do not describe the setup, do "
             "not list what you can do, and do not ask them for a task.")
 COUNTS = ("sessions","agents_done", "agents_failed", "gates_green", "gates_red", "guard_blocks", "own_sessions")
 

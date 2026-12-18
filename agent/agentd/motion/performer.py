@@ -28,6 +28,7 @@ from infra.platform import new_group_options, plain_text
 from infra.localtime import ms_between
 from motion import catalog
 from motion.provider import HttpMotionProvider, ServiceError
+from character.director import ONE_SHOT_WAIT
 from observation.spatial import POLL  # still() is asked as often as Spatial's ticks would ask it
 from traces.trace_store import new_trace_id
 
@@ -40,7 +41,7 @@ MIN_TOE_CM = -3.0  # a perform whose source toes sink deeper than this below Kim
 MIN_PELVIS_M = 0.45  # a standing perform whose target pelvis drops below this is collapsed/fallen: not published
 _LOW_POSE_RE = re.compile(r"\b(?:sit(?:s|ting)?|kneel(?:s|ing)?|crouch(?:es|ing)?|squat(?:s|ting)?|lie(?:s)?|lying|floor|ground|crawl(?:s|ing)?)\b", re.IGNORECASE)
 PRIORITY = 1
-HOST_WAIT = 6.0  # s the behavior outlives its clip: the host waits up to 5 s for the files before it plays
+HOST_WAIT = 6.0  # s an offered library row's files stay: the host waits up to 5 s for them before it plays
 RECEIPT_WAIT = 1.0  # s the user's play of a library motion waits for the renderer's first receipt of it
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
 WARM_EVERY = 60.0  # s between two warms; the service keeps its text encoder 15 idle minutes by default
@@ -199,7 +200,7 @@ class Performer:
         spec = {"behavior_id": "b-ga-" + secrets.token_hex(8), "type": "perform", "target": None,
                 "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
                 "turn_generation": generation, "priority": PRIORITY,
-                "expires_at_ms": int((time.time() + length_s + HOST_WAIT) * 1000), "intensity": 1.0,
+                "expires_at_ms": int((time.time() + length_s + ONE_SHOT_WAIT) * 1000), "intensity": 1.0,
                 "channels": ["full_body"], "exit": [], "trace_id": trace_id,
                 "action": {"id": action_id, "length_s": length_s}, **(linkage or {})}
         admitted, reason = self.offer(spec)
@@ -1050,7 +1051,7 @@ def _perform_spec(behavior_id, motion, generation, trace_id, source="agent"):
     return {"behavior_id": behavior_id, "type": "perform", "target": None,
             "trigger": {"source": source, "event": None}, "display_session": None, "turn_id": None,
             "turn_generation": generation, "priority": PRIORITY,
-            "expires_at_ms": int((time.time() + motion["length_s"] + HOST_WAIT) * 1000), "intensity": 1.0,
+            "expires_at_ms": int((time.time() + motion["length_s"] + ONE_SHOT_WAIT) * 1000), "intensity": 1.0,
             "channels": ["full_body"], "exit": [], "trace_id": trace_id, "motion": motion}
 
 

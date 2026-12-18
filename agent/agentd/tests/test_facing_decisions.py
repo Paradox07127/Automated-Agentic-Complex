@@ -71,6 +71,19 @@ class RuleFacingTests(unittest.TestCase):
         face['taken']()
         self.assertIsNone(service.apply({'user_speaking':True},allowed=True))
 
+    def test_once_she_faces_the_user_she_does_not_turn_again_until_she_turned_away(self):
+        now=[0]
+        service=FacingDecisions(clock=lambda:now[0])
+        service.apply({'user_speaking':True},allowed=True)['taken']()
+        now[0]=600
+        self.assertIsNone(service.apply({'user_speaking':True},allowed=True))  # no time brings it back
+        service.defer(5)  # the model turned her its own way
+        now[0]=605
+        self.assertIsNotNone(service.apply({'user_speaking':True},allowed=True))
+        service.apply({'user_speaking':True},allowed=True)['taken']()
+        self.assertIsNone(service.apply({},allowed=True))  # the run ends
+        self.assertIsNotNone(service.apply({'user_speaking':True},allowed=True))
+
 
 
 class FacingOutsideObserveTest(unittest.TestCase):

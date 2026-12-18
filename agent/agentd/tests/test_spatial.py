@@ -388,7 +388,9 @@ class ScenarioTest(SpatialCase):
     def test_a_behavior_that_ends_two_running_ones_ends_both(self):
         self.spatial.set_capabilities("birch", {"observe": None})
         self.do("walk", activity="editing_code")
-        self.step(director.USER_SETTLE)  # her body answers the user's editing beside the walk
+        self.assertTrue(self.spatial.offer(spatial._spec("observe", window(101), "user", "test", 1, director.EYES,
+                                                         ("focus_change", "target_gone"), 0.3, 20.0))[0])
+        self.flush()
         walk, observe = self.sent
         self.assertEqual([b["behavior_id"] for b in self.spatial.running()],
                          [walk["behavior_id"], observe["behavior_id"]])
@@ -981,112 +983,6 @@ class ActivityTest(SpatialCase):
                 self.receipt(self.ids()[1], "blocked", "no_room")  # no room on either side: its retarget follows the activity
                 self.assertEqual(self.shape()[2:], [("observe", window(101), ("receipt", "blocked:no_room"), None)])
                 self.assertValid()
-
-
-class UserActivityTest(SpatialCase):
-    """Her body answers what the user does once it held USER_SETTLE: once per run, with what the character has."""
-
-    CAPS = {"sit": None, "observe": None}
-
-    def setUp(self):
-        super().setUp()
-        self.spatial.set_capabilities("birch", dict(self.CAPS))
-
-    def reactions(self):
-        return [(m["type"], m["target"], m.get("variant"), m["priority"]) for m in self.sent
-                if (m["trigger"]["event"] or "").startswith("activity:")]
-
-    def hold(self, activity, seconds, **over):
-        self.step(0, activity=activity, **over)
-        for _ in range(int(seconds)):
-            self.step(1)
-
-    def test_each_activity_gets_its_body_once_after_5_s(self):
-        for activity, body in (("reading", ("sit", None, "read", 1)), ("watching_video", ("sit", None, "tea", 1)),
-                               ("editing_code", ("observe", window(101), None, 1)), ("meeting", ("idle", None, None, 1))):
-            with self.subTest(activity=activity):
-                self.setUp()
-                self.hold(activity, director.USER_SETTLE - 1)
-                self.assertEqual(self.reactions(), [], "not before USER_SETTLE")
-                self.step(1)
-                self.assertEqual(self.reactions(), [body])
-                self.assertEqual(self.sent[-1]["trigger"], {"source": "user", "event": "activity:" + activity})
-                self.hold(activity, 120)
-                self.assertEqual(self.reactions(), [body], "one body change per activity run")
-                self.assertValid()
-
-    def test_a_flicker_under_5_s_moves_nothing(self):
-        for activity in ("reading", "editing_code", "reading", "watching_video") * 3:
-            self.hold(activity, director.USER_SETTLE - 2)
-        self.assertEqual(self.reactions(), [])
-
-    def test_unmapped_activities_and_a_legacy_host_get_nothing_new(self):
-        for activity in (None, "unknown", "switching", "typing", "gaming", "comparing_sources"):
-            self.hold(activity, 30)
-        self.assertEqual(self.reactions(), [])
-        self.setUp()
-        self.spatial.capabilities = None  # a host that has not reported yet
-        self.hold("reading", 30)
-        self.assertEqual(self.reactions(), [])
-
-    def test_a_pack_without_the_variant_or_seat_observes_the_window_instead(self):
-        self.unsupported = {"sit"}  # the fake renderer rejects the reading sit as unsupported
-        self.hold("reading", director.USER_SETTLE + 2)
-        self.assertEqual(self.reactions(), [("sit", None, "read", 1), ("observe", window(101), None, 1)])
-        self.assertValid()
-        self.setUp()
-        self.spatial.set_capabilities("aster", {"sit": "no seat", "observe": None})
-        self.hold("watching_video", director.USER_SETTLE + 2)
-        self.assertEqual(self.reactions(), [("observe", window(101), None, 1)])
-        self.assertValid()
-
-    def test_an_answer_the_renderer_rejects_busy_gives_way_to_the_next(self):
-        self.busy = {"sit"}  # something the renderer does on its own holds her body
-        self.hold("reading", director.USER_SETTLE + 2)
-        self.assertEqual(self.reactions(), [("sit", None, "read", 1), ("observe", window(101), None, 1)])
-        self.assertValid()
-
-    def test_a_variant_the_host_reports_missing_is_skipped_up_front(self):
-        self.spatial.set_capabilities("aster", {"sit": None, "sit/read": "no read variant", "observe": None})
-        self.hold("reading", director.USER_SETTLE + 2)
-        self.assertEqual(self.reactions(), [("observe", window(101), None, 1)])
-        self.assertValid()
-        self.setUp()
-        self.spatial.set_capabilities("aster", {"sit": None, "sit/tea": None, "observe": None})
-        self.hold("watching_video", director.USER_SETTLE + 2)
-        self.assertEqual(self.reactions(), [("sit", None, "tea", 1)])
-        self.assertValid()
-
-    def test_a_new_activity_replaces_the_last_answer(self):
-        self.hold("reading", director.USER_SETTLE)
-        [read] = self.sent
-        self.hold("watching_video", director.USER_SETTLE)
-        self.assertEqual([(m["variant"], m["replaces"]) for m in self.sent], [("read", None), ("tea", read["behavior_id"])])
-        self.hold("meeting", director.USER_SETTLE)
-        self.assertEqual((self.sent[-1]["type"], self.sent[-1]["replaces"]), ("idle", self.sent[1]["behavior_id"]))
-        self.assertValid()
-
-    def test_speech_and_a_session_that_needs_the_user_keep_priority(self):
-        for over in ({"speaking": True, "line_id": "l-1"}, {"user_speaking": True},
-                     {"session": "codex:A", "state": "awaiting_approval", "needs_user": True, "related": ["codex:A"]}):
-            with self.subTest(over=over):
-                self.setUp()
-                self.hold("reading", 20, **over)
-                self.assertEqual(self.reactions(), [])
-                self.step(1, speaking=False, user_speaking=False, session=None, state="idle")
-                self.assertEqual(self.reactions(), [("sit", None, "read", 1)], "the same run answers once free")
-                self.assertValid()
-
-    def test_she_sits_to_read_beside_a_working_session(self):
-        self.hold("reading", director.USER_SETTLE, session="codex:A", state="thinking", related=["codex:A"])
-        self.assertEqual(self.reactions(), [("sit", None, "read", 1)])
-        self.assertValid()
-
-    def test_no_reading_sit_while_the_user_types(self):
-        self.hold("editing_code", 1)
-        self.hold("reading", 20, typing=True)
-        self.assertEqual(self.reactions(), [])
-        self.assertValid()
 
 
 class VariantTest(SpatialCase):
@@ -4232,6 +4128,61 @@ class HandoverTest(SpatialCase):
         self.assertNotIn(wave["behavior_id"], [c[0] for c in self.cancels()])
         self.assertValid()
 
+    def test_a_reply_perform_waits_for_her_walk_and_goes_out_once_it_is_over(self):
+        written = traced(self.spatial)
+        walk = spatial._spec("short_walk", STEP, "user", "focus_change", 0, ("full_body",),
+                             ("user_typing", "user_drag", "speech_start"), 0.5, 60.0)
+        self.assertEqual(self.spatial.offer(walk), (True, None))
+        self.flush()
+        walk = self.sent[-1]
+        self.assertEqual(self.spatial.offer(perform(self.generation)), (True, None))
+        self.flush()
+        for _ in range(3):
+            self.step(1)
+        self.assertEqual(self.sent[-1]["behavior_id"], walk["behavior_id"])
+        self.assertIn(walk["behavior_id"], self.spatial.active)
+        self.assertNotIn(walk["behavior_id"], [c[0] for c in self.cancels()])
+        self.assertTrue(self.spatial.performing())  # the Director proposes nothing over it meanwhile
+        self.receipt(walk["behavior_id"], "completed")  # she arrived
+        self.step(1)
+        action = self.sent[-1]
+        self.assertEqual((action["type"], action["action"]["id"], action["replaces"]),
+                         ("perform", "dialog_single_wave1", None))
+        self.assertLessEqual(len([e for e in written if e["kind"] == "behavior.refused"]), 1)
+        self.assertValid()
+
+    def test_her_one_shot_counts_its_length_from_the_renderers_running_receipt(self):
+        wave = self.greeting()
+        length = self.spatial.chooser.pack.lengths["wave"]
+        self.assertEqual(wave["expires_at_ms"], int((self.now + length + spatial.ONE_SHOT_WAIT) * 1000))
+        self.step(length + spatial.POLL - 0.2)
+        self.assertIn(wave["behavior_id"], self.spatial.active)
+        self.step(0.4)  # no completed receipt came a poll after its length from running: it played out
+        self.assertNotIn(wave["behavior_id"], self.spatial.active)
+        self.assertFalse(self.spatial.performing())
+
+    def test_a_perform_counts_its_length_from_the_running_receipt_else_the_watchdog(self):
+        action = perform(self.generation)
+        action["expires_at_ms"] = int((self.now + 2.0 + spatial.ONE_SHOT_WAIT) * 1000)
+        self.assertEqual(self.spatial.offer(action), (True, None))
+        self.now += 3.0  # the renderer starts it late, as once a generated motion's files came, and never completes it
+        self.flush()
+        self.step(1.9 + spatial.POLL)
+        self.assertIn(action["behavior_id"], self.spatial.active)
+        self.step(0.2)
+        self.assertNotIn(action["behavior_id"], self.spatial.active)
+        self.assertIn((action["behavior_id"], "expired", None), self.cancels())
+        self.setUp()
+        action = perform(self.generation)
+        action["expires_at_ms"] = int((self.now + 2.0 + spatial.ONE_SHOT_WAIT) * 1000)
+        self.spatial.offer(action)  # no receipt at all: only the watchdog ends it
+        self.now += 2.0 + spatial.ONE_SHOT_WAIT - 0.1
+        self.spatial.poll()
+        self.assertIn(action["behavior_id"], self.spatial.active)
+        self.now += 0.2
+        self.spatial.poll()
+        self.assertNotIn(action["behavior_id"], self.spatial.active)
+
     def test_the_guide_above_priority_1_and_the_give_way_end_her_chosen_one_shot_at_once(self):
         wave = self.greeting()
         walk = spatial._spec("short_walk", STEP, "user", "guide", 2, ("full_body",), ("user_drag",), 0.5, 60.0)
@@ -4910,7 +4861,7 @@ class ExitingSitTest(SpatialCase):
         self.assertIn(sit["behavior_id"], self.spatial.active)
         return sit
 
-    def test_her_tick_and_her_activity_answer_leave_the_channels_of_an_exiting_sit_alone(self):
+    def test_her_tick_leaves_the_channels_of_an_exiting_sit_alone(self):
         self.spatial.set_capabilities("birch", {"sit": None, "observe": None})
         sit = self.exiting()
         self.use(Prefer("short_walk"))
@@ -4919,7 +4870,7 @@ class ExitingSitTest(SpatialCase):
         for _ in range(6):
             self.step(1, activity="reading", window_id=101)
         self.assertNotIn("busy", self.spatial.diag()["refused"])
-        self.assertEqual([(m["type"], m["target"]) for m in self.sent[1:]], [("observe", window(101))])
+        self.assertEqual(self.sent[1:], [])
         self.receipt(sit["behavior_id"], "expired")
         self.assertValid()
 

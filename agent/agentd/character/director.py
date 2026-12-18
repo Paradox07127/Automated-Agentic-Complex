@@ -56,19 +56,8 @@ CLIMB_SETTLE = 1.5  # keep the nearby rim stable for at least this long
 CLIMB_LEASE = 6.0  # the Companion only renews while the edge remains usable
 POSTURE = ("full_body", "contact")
 REST_EXITS = ("speech_start", "session_state", "user_typing", "user_drag")
-USER_SETTLE = 5.0  # seconds an ActivityContext activity holds before her body answers it
-# ActivityContext activity -> (type, sit variant) answers, best first; the first the character can run is sent
-USER_REACTIONS = {"reading": (("sit", "read"), ("observe", None)), "watching_video": (("sit", "tea"), ("observe", None)),
-                  "editing_code": (("observe", None),), "meeting": (("idle", None),)}
-# answer type -> (channels, exit, intensity, lifetime)
-REACTION = {"sit": (POSTURE, ("target_gone", "user_drag"), 0.2, 300.0),
-            "observe": (EYES, ("focus_change", "target_gone"), 0.3, 20.0),
-            "idle": (("full_body",), ("focus_change",), 0.1, 600.0)}
 TYPING_GLANCE = 3.0  # seconds her eyes and head go to the window the user starts typing in
-# seconds her eyes and head go to the window a computer-use call of the user's own session acts on, and seconds before
-# another call on the same app draws that glance again
-COMPUTER_USE_GLANCE = 3.0
-COMPUTER_USE_AGAIN = 10.0
+COMPUTER_USE_GLANCE = 3.0  # seconds her eyes and head go to the window a computer-use call of the user's acts on
 EDGE = {"kind": "edge", "side": "nearest"}  # where entering the quiet stage walks her
 STRIDES = (0.5, 3.3)  # strides of a short walk's step; the renderer cuts them to the room on its side
 RETURN_EVERY = 3  # every this many short walks, she walks back to where she began
@@ -98,7 +87,9 @@ STAY = 0.25
 # points between her body and the side of the pointed place's window she stands by: none of her is over the window, whose
 # controls the shell asks her to keep clear of
 GUIDE_GAP = 16
-POINT_WAIT = 6.0  # seconds past its clips' length her point still counts as playing, as Spatial's ONE_SHOT_WAIT
+# seconds past its length a one-shot perform counts as running until the renderer's running receipt times it from its
+# start: covers the host's wait for a generated motion's files and a start after the exit of what it replaces
+ONE_SHOT_WAIT = 6.0
 # seconds after a pointing she stood up for ends in which no seated behavior starts: the next place of the same task, a
 # model's step later, finds her standing
 GUIDE_STAND = 30.0
@@ -339,7 +330,6 @@ class Director:
         self._window_climb = None  # ((id, generation), first seen, last seen)
         self._focus = None  # {window_id, since, moved}: the focus run; moved None until it stays FOCUS_SETTLE
         self._settled = None  # window id of the last focus run that stayed FOCUS_SETTLE
-        self._activity_run = None  # {activity, since, sent, tries}: the activity's run and the last answer sent to it
         self._edge = None  # from quiet entry until it ends: {pending, walk: the edge walk's id or None, parked}
         self._typing_off = -math.inf  # clock time typing was last seen off after being on
         self._dropped_at = -math.inf  # clock time the user's last drag of her ended
@@ -368,7 +358,7 @@ class Director:
         # {sit: the record of the seat the guide level ended, stood: she stands since} while places are pointed to
         self._rose = None
         self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
-        self._computer_use = {}  # app, casefolded -> clock time of her last glance for a computer-use call on it
+        self._computer_use = {}  # app, casefolded -> the window of her last glance for a computer-use call on it
 
     def guided(self, place):
         """Guide.on_change, from its thread: the place she points the user to, {window_id, rect (window-local),
@@ -570,7 +560,6 @@ class Director:
         holds acts; seated, a level above her routine or a hard think keeps her sit. Her routine's needs take the time
         since the last poll as she spent it."""
         self._loop_end = None
-        self._track(s, now)
         self._follow_guide(now)
         sitting = any(r["behavior"]["type"] in SEATED for r in self.port.active.values())
         self.routine.advance(now, sitting, away=facts is not None and facts["presence"] == "afk",
@@ -627,7 +616,6 @@ class Director:
             thinking = hard is not None and seated  # a hard think: she thinks in her seat
             self._renew(s, now, (event,), thinking)
             self._row(event, s, now)
-            self._react(s, now, event)
             self._focus_walk(s, now)
             if not self._climb_from_cover(s, now):
                 self._follow_routine(s, now, False, facts, seated, thinking)
@@ -1116,17 +1104,12 @@ class Director:
         chain, _, timed = pack.reaction_chain(start, False)
         clip = {"id": start, **({"chain": chain} if chain else {}),
                 **({"hold_s": {c: round(t, 3) for c, t in timed.items()}} if timed else {})}
-        lifetime = sum(pack.lengths[c] + timed.get(c, 0.0) for c in [start] + chain) + POINT_WAIT
+        lifetime = sum(pack.lengths[c] + timed.get(c, 0.0) for c in [start] + chain) + ONE_SHOT_WAIT
         spec = _spec("perform", None, *GUIDE, GUIDE_PRIORITY, c1.LAYER_CHANNELS["base"], ("user_drag",), 0.5,
                      lifetime)
         spec.update(clip=clip, layer="base",
                     blend_s=round(min(pack.blend_in.get(start, pack.crossfade), c1.BLEND_S[1]), 3))
         guiding["pointed"] = self._offer(spec, s, now)[0]
-
-    def _track(self, s, now):
-        """How long the user's activity has held."""
-        if self._activity_run is None or self._activity_run["activity"] != s.get("activity"):
-            self._activity_run = {"activity": s.get("activity"), "since": now, "sent": None, "tries": 0}
 
     def _posture(self, s, now):
         """The sleep activity's body while she rests (resting): her rest sit, its rest variant when the host plays it;
@@ -1155,16 +1138,15 @@ class Director:
 
     def computer_use(self, s, now, app, window_id):
         """A computer-use call of the user's own session acts on app, whose window window_id is on her screen: one short
-        glance of her eyes and head at it, as typing's; none within COMPUTER_USE_AGAIN of her last one for app, nor
-        while she points the user to a place."""
-        self._computer_use = {a: t for a, t in self._computer_use.items() if now - t < COMPUTER_USE_AGAIN}
-        if app.casefold() in self._computer_use or self.level == "guide":
+        glance of her eyes and head at it, as typing's; none while app's window is the one of her last glance for it,
+        nor while she points the user to a place."""
+        if self._computer_use.get(app.casefold()) == window_id or self.level == "guide":
             return
         target = {"kind": "window", "window_id": window_id, "side": None}
         admitted, _, _ = self._offer(_spec("observe", target, "session", "computer_use", 1, EYES,
                                            ("focus_change", "target_gone"), 0.3, COMPUTER_USE_GLANCE), s, now)
         if admitted:
-            self._computer_use[app.casefold()] = now
+            self._computer_use[app.casefold()] = window_id
 
     def _typing_nod(self, s, now):
         """Her routine's level only: a nod over her upper body (the acknowledge intent's clip, BodyPort.gesture) each
@@ -1174,42 +1156,6 @@ class Director:
                 or not self.routine.urge_nod():
             return
         self.port.gesture("acknowledge")
-
-    def _react(self, s, now, event):
-        """Her body answers the user's activity once it held USER_SETTLE: one answer per run, the first in
-        USER_REACTIONS the loaded character can run and nothing holds back; a rejected one gives way to the next. An
-        event row but a working session's accompany keeps priority, and so does what took her somewhere (_relocates);
-        an unreported host gets none."""
-        run = self._activity_run
-        answers = USER_REACTIONS.get(run["activity"], ())
-        if self.port.capabilities is None or not answers or now - run["since"] < USER_SETTLE \
-                or run["tries"] >= len(answers) or self.port.performing() \
-                or event is not None and (event["type"], event["trigger"]["source"]) != ("accompany", "session"):
-            return
-        if run["sent"] is not None and (self.port.records.get(run["sent"]) or {}).get("outcome") != "rejected":
-            return
-        for kind, variant in answers:
-            target = {"kind": "window", "window_id": s["window_id"], "side": None} if kind == "observe" else None
-            channels, exits, intensity, lifetime = REACTION[kind]
-            spec = _spec(kind, target, "user", "activity:" + run["activity"], 1, channels, exits, intensity, lifetime,
-                         variant=variant)
-            # one the renderer rejected busy gives way to the next without a try
-            if kind == "observe" and s["window_id"] is None \
-                    or self.port.busy_on(kind, target, now, _key(spec)) or not self._reachable(kind, target) \
-                    or not self.port.capable(kind, target, variant) or self.port.forbidden(kind, target, s["typing"]) \
-                    or self._target_held(kind, target) or self._held(spec, s, now) is not None \
-                    or any(self.port.unsupported(*key) for key in ((kind, target), (kind, target, variant))) \
-                    or any(set(channels) & set(r["behavior"]["channels"])
-                           and (r.get("exiting") or _relocates(r["behavior"]["type"], r["behavior"]["target"])
-                                or r["behavior"]["priority"] > 0
-                                and not (r["behavior"]["trigger"]["event"] or "").startswith("activity:"))
-                           for r in self.port.active.values()):
-                continue
-            run["tries"] += 1
-            admitted, _, behavior_id = self._offer(spec, s, now)
-            if admitted:
-                run["sent"] = behavior_id
-            return
 
     def _event(self, s, seated):
         """The highest event row that holds now, or None. Seated, she attends a session that needs the user by

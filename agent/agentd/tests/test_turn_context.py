@@ -46,6 +46,21 @@ class TurnContextTests(unittest.TestCase):
         before_style = self.sessions[-1].calls[-1]['prompt'].split('\n<reply_style>', 1)[0].rsplit('\n', 1)[-1]
         self.assertIn('[motion:', before_style)
 
+    def test_no_motion_marker_is_asked_for_while_her_posture_holds_her_body(self):
+        from character_agent.turn_context import MOTION_REMINDER
+        self.server.mouth.motion_phrases = ['waves her hand', 'bows slightly']
+        self.server.spatial = SimpleNamespace(holds_posture=lambda: True, facing_status=lambda: {})
+        self.prepare('又见面了')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertNotIn(MOTION_REMINDER, prompt)
+        self.assertNotIn('Motions in your last replies', prompt)
+        self.assertIn('No [motion:] marker this turn: your body is busy.', prompt)
+        self.server.spatial = SimpleNamespace(holds_posture=lambda: False, facing_status=lambda: {})
+        self.prepare('再见')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        self.assertIn(MOTION_REMINDER, prompt)
+        self.assertNotIn('your body is busy', prompt)
+
     def test_the_main_session_names_only_the_tools_its_plugins_offer(self):
         from character_agent.integration import CharacterAgentController
         from infra import plugins

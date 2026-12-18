@@ -754,6 +754,9 @@ class CoveredWalkTest(WindowHoldCase):
         self.assertTrue(self.spatial.director._target_held("short_walk", record["behavior"]["target"]),
                         "held while the window stays as it was")
         self.stay(15, window_id=101)
+        for walk in self.walks(101):  # she arrives: no walk cuts one under way
+            if walk["behavior_id"] in self.spatial.active:
+                self.receipt(walk["behavior_id"], "completed")
         self.stay(11, window_id=202)
         self.assertEqual(len(self.walks(202)), 2, "the user focused it again")
 
@@ -1210,14 +1213,6 @@ class ReactionTest(DirectedCase):
         self.assertEqual([m for m in self.sent if m["type"] == "sit" and m["target"] is None], [])
         self.assertIn(sit["behavior_id"], self.spatial.active)
 
-    def test_an_answer_held_back_gives_way_to_the_next(self):
-        sit = director._spec("sit", None, "user", "activity:reading", 1, director.POSTURE, ("target_gone", "user_drag"),
-                             0.2, 300.0, variant="read")
-        self.spatial.director._latch(sit, "stale")
-        for _ in range(8):
-            self.step(1, activity="reading")
-        self.assertIn("observe", [m["type"] for m in self.sent])
-
     def test_a_sit_variant_the_host_does_not_report_falls_back_to_the_plain_sit(self):
         self.spatial.set_capabilities("aster", {"sit": None, "sit/tea": "unavailable"})
         self.use(Prefer())
@@ -1521,7 +1516,7 @@ class TypingNodTest(DirectedCase):
 
 class ComputerUseGlanceTest(DirectedCase):
     """A computer-use call of the user's own session on an app whose front window is on her screen: one short glance of
-    her eyes and head at it, at most once in COMPUTER_USE_AGAIN per app; no speech, no point, no unit."""
+    her eyes and head at it, again for the same app only once its window changed; no speech, no point, no unit."""
 
     def setUp(self):
         super().setUp()
@@ -1549,15 +1544,17 @@ class ComputerUseGlanceTest(DirectedCase):
         self.assertLessEqual(self.sent[0]["expires_at_ms"] - self.now * 1000, 5000)
         self.assertValid()
 
-    def test_the_same_app_draws_no_second_glance_within_its_interval(self):
+    def test_the_same_app_draws_a_second_glance_only_once_its_window_changed(self):
         self.spatial.computer_use("com.apple.Notes", 202)
-        self.step(director.COMPUTER_USE_AGAIN / 2)
+        self.step(5)
         self.spatial.computer_use("com.apple.Notes", 202)
         self.spatial.computer_use("com.apple.TextEdit", 101)
         self.assertEqual(self.glances(), [self.glance(202), self.glance(101)])
-        self.step(director.COMPUTER_USE_AGAIN / 2)
-        self.spatial.computer_use("com.apple.Notes", 202)
-        self.assertEqual(self.glances()[-1], self.glance(202))
+        self.step(60)
+        self.spatial.computer_use("com.apple.Notes", 202)  # no time brings the same fact back
+        self.assertEqual(len(self.glances()), 2)
+        self.spatial.computer_use("com.apple.Notes", 101)
+        self.assertEqual(self.glances()[-1], self.glance(101))
         self.assertEqual(len(self.sent), 3)
 
     def test_none_while_hidden_with_screen_reading_off_or_off_her_screen(self):

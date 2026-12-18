@@ -74,7 +74,7 @@ AFTERNOON = {"tea": 3.0, "read": 1.2}  # 14-17
 EVENING = {"read": 1.5, "stretch": 1.3, "tea": 1.2, "guard": 0.6}  # 19-23
 # the user's ActivityContext activity -> how well each activity fits it
 MATCH = {"reading": {"read": 2.0, "quiet_sit": 1.3, "observe": 1.2},
-         "watching_video": {"tea": 2.0, "stretch": 1.5, "walk": 0.7},
+         "watching_video": {"tea": 2.0, "stretch": 1.5, "observe": 1.2, "walk": 0.7},
          "editing_code": {"quiet_sit": 1.5, "observe": 1.3, "read": 1.2},
          "comparing_sources": {"read": 1.5, "observe": 1.3}, "build_failed": {"observe": 1.8, "guard": 1.5},
          "waiting_approval": {"observe": 1.5}, "gaming": {"guard": 3.0, "observe": 1.3},

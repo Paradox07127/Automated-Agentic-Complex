@@ -36,6 +36,8 @@ MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker w
 MOTION_RECENT_NOTE = "Motions in your last replies: {}. Pick a different motion this time, or none."
 # Follows MOTION_RECENT_NOTE: her library's prompts but those, which play at once when written again.
 MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
+# In place of the three above while her posture holds her body (Spatial.holds_posture), which plays no [motion:].
+MOTION_BUSY_NOTE = "No [motion:] marker this turn: your body is busy."
 
 # Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
 CATCHPHRASE_REPLIES = 3
@@ -356,11 +358,13 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     events = [turn[1]["content"] for turn in history if turn[0]["content"].startswith("<event ")]
     starts = [_OPENING.match(MARKER.sub("", reply).strip()) for reply in events[-OPENING_REPLIES:]]
     openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source in ("proactive", "ritual") else []
-    recent = server.motion.recent_prompts() if motion is True else []
-    known = server.motion.library_prompts() if motion is True else []  # in the tail: the system prompt stays cached
+    reminded = motion and (motion != "game" or phrases)
+    held = reminded and getattr(server, "spatial", None) is not None and server.spatial.holds_posture()
+    recent = server.motion.recent_prompts() if motion is True and not held else []
+    known = server.motion.library_prompts() if motion is True and not held else []  # in the tail: the system prompt stays cached
     before_input = (CATCHPHRASE_NOTE.format(CATCHPHRASE_REPLIES, ", ".join(f'"{p}"' for p in used)) + "\n" if used else "") + \
         (OPENING_NOTE.format(", ".join(f'"{o}"' for o in openings)) + "\n" if openings else "") + \
-        (MOTION_REMINDER + "\n" if motion and (motion != "game" or phrases) else "") + \
+        (MOTION_BUSY_NOTE + "\n" if held else MOTION_REMINDER + "\n" if reminded else "") + \
         (MOTION_RECENT_NOTE.format(json.dumps(recent)) + "\n" if recent else "") + \
         (MOTION_LIBRARY_NOTE.format(json.dumps(known)) + "\n" if known else "") + \
         "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \

@@ -11,7 +11,7 @@ import time
 
 import c1
 from fsutil import atomic_write_json, read_json
-from character.director import SEATED, Director, _key, _needs_user, _spec, _speech
+from character.director import ONE_SHOT_WAIT, SEATED, Director, _key, _needs_user, _spec, _speech
 from character.routine import QUIET
 from infra import plugins
 from infra.loop_failures import LoopFailures
@@ -66,7 +66,6 @@ LOOP_TTL = 30.0  # ttl_s of a chosen base loop
 REST_TTL = 120.0  # ttl_s of a chosen base rest loop, C1's longest
 LOOP_RENEW = 10.0  # seconds before its ttl_s a chosen base loop that still holds is renewed
 HOLD_RETRY = 1.0  # seconds before the chooser's loop that does not run is proposed again
-ONE_SHOT_WAIT = 6.0  # seconds past a one-shot clip's length agentd still counts its perform as running
 # C1 snapshot `reactions` trigger -> the pack event whose pool the renderer draws from
 REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.cheek", "drag_lift": "drag.lift",
                    "attention_left": "look.left", "attention_right": "look.right", "present": "present.snap",
@@ -277,6 +276,7 @@ class Spatial:
         # to end, first chosen first
         self._waiting = None
         self._refused_local = []  # _choose's arguments but s and now of the base choices her local reaction refused
+        self._deferred = None  # spec of the offered perform that waits for her walk to end (offer)
         # whether the current chooser's entrance waits for a stage she shows on and for her to stand; a return
         # performance that plays meanwhile has greeted the user in its place
         self._enter = False
@@ -384,11 +384,18 @@ class Spatial:
                 # the relay's estimate ends a voice without any receipt, so its end is also read here
                 self._motion({"kind": "voice", "on": s["voicing"]})
             for record in list(self.active.values()):
-                if record["behavior"]["expires_at_ms"] <= now * 1000 and not record.get("exiting"):
+                expired = record["behavior"]["expires_at_ms"] <= now * 1000
+                # a one-shot played out at its length from the start the renderer reported, and a poll passed for its
+                # completed receipt
+                played = record["length"] is not None \
+                    and now >= record.get("running_at", math.inf) + record["length"] + POLL
+                if (expired or played) and not record.get("exiting"):
                     if _waits_for_exit(record["behavior"]) and record["phase"] is not None:
                         # it holds her body until the renderer's terminal receipt, or EXIT_WAIT without one
                         record["exiting"], record["exiting_at"] = True, now
                     else:
+                        if not expired:  # its completed receipt did not come
+                            self._cancel(record, "expired", "poll")
                         self._end(record, "expired")
                         # its receipt comes after it ended here, so the chooser hears its end now
                         if record["behavior"]["behavior_id"] == self._base_id and self.chooser is not None \
@@ -396,6 +403,10 @@ class Spatial:
                             self._chain_over(record, "expired")
                 elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
                     self._end(record, "expired")
+            deferred = self._deferred
+            if deferred is not None and not self.busy_on(deferred["type"], deferred["target"], now, _key(deferred)):
+                self._deferred = None
+                self._send(deferred, s, now)
             if self._covered():
                 self._covered_at = now
             give_way = self._gives_way(s)
@@ -789,33 +800,41 @@ class Spatial:
                 return False, "typing"
             if speaking and not renewal and _autonomous(spec):
                 return False, "speech"
-            if speaking and source in SPOKEN and body and (self.body_state.holder in SEATS
-                                                           or any(r["behavior"]["type"] in HELD for r in self.active.values())):
+            if speaking and source in SPOKEN and body and self.holds_posture():
                 return False, "posture"
             if self._contended(spec, lapsed) or self.busy_on(kind, target, now, _key(spec)):
                 return False, "busy"
             return True, None
 
+    def holds_posture(self):
+        """Her body holds a posture her speech does not break (admit's posture): the renderer seats her, or a HELD
+        behavior runs; no [motion:] of her reply plays meanwhile."""
+        with self._lock:
+            return self.body_state.holder in SEATS or any(r["behavior"]["type"] in HELD for r in self.active.values())
+
     def _contended(self, spec, lapsed=()):
         """Under the lock: whether a running behavior keeps spec off its channels (admit's busy). A higher priority owns
         one of its channels; a lapsed record owns none; a chosen perform takes no channel another owner holds; a
-        committed one (_committed) keeps off all of priority 1 or less but a perform that can start after its exit; an
-        expired sit owns its channels and its within until the renderer has stood her up."""
+        committed one (_committed) keeps off all of priority 1 or less but a perform that can start after its exit,
+        which a walk has not; an expired sit owns its channels and its within until the renderer has stood her up."""
         channels = set(spec["channels"])
         if (self.active.get(spec.get("within")) or {}).get("exiting"):
             return True
         return any(c1.contends(r["behavior"], spec) and channels & set(r["behavior"]["channels"])
                    and (r.get("exiting") or r not in lapsed and (r["behavior"]["priority"] > spec["priority"]
                                                                  or spec.get("chosen") and not r["spec"].get("chosen")
-                                                                 or spec["priority"] <= 1 and not _waits(spec)
-                                                                 and self._committed(r)))
+                                                                 or spec["priority"] <= 1 and self._committed(r)
+                                                                 and not (_waits(spec)
+                                                                          and r["spec"]["type"] == "perform")))
                    for r in self.active.values())
 
     def _committed(self, record):
-        """Under the lock: whether record now plays what no proposal of priority 1 or less cuts: a chosen one-shot clip,
-        or a chain perform before its first loop (the guide above, a drag, the user's play, her local reaction, the card
-        table and the give-way end it as before)."""
+        """Under the lock: whether record now plays what no proposal of priority 1 or less cuts: a walk under way, which
+        the renderer cuts without its stop step, a chosen one-shot clip, or a chain perform before its first loop (the
+        guide above, a drag, the user's play, her local reaction, the card table and the give-way end it as before)."""
         spec = record["spec"]
+        if spec["type"] == "short_walk":
+            return record["phase"] == "running"
         if not spec.get("chosen") or spec.get("loop") or self.chooser is None:
             return False
         steps = self._steps(record)
@@ -829,12 +848,19 @@ class Spatial:
     def offer(self, spec):
         """A proposal from outside the poll (the Performer's perform), admitted and sent as Spatial's own; spec's
         behavior_id, turn_generation, expires_at_ms and payload stay; spec's receipt(phase, reason), when it has one, hears
-        each receipt of it under the lock. Returns admit's answer.
+        each receipt of it under the lock. Returns admit's answer; one refused busy while she walks is taken as one a
+        committed clip has after_exit for: it waits for the walk's end (busy_on) and goes out then, once.
         It takes the Spatial lock and then registry.cv to publish: never call it holding registry.cv."""
         s = self.observe()
         with self._lock:
             self._trace_observed(s, "offer")
-            return self._send(spec, s, self.clock())[:2]
+            now = self.clock()
+            if self._deferred is None and _waits(spec) and self.admit(spec, s, now)[1] == "busy" \
+                    and any(r["spec"]["type"] == "short_walk" and self._committed(r) for r in self.active.values()):
+                self._latch_busy(spec, now)
+                self._deferred = spec
+                return True, None
+            return self._send(spec, s, now)[:2]
 
     def stage_event(self, name):
         """A user_now stage.* event: entering quiet asks for one walk to the nearest free edge; any other stage ends
@@ -1883,6 +1909,20 @@ class Spatial:
             spec["lifetime"] = sum(pack.lengths[c] + timed.get(c, 0.0) for c in [chain["id"]] + chain["chain"]) \
                 + ONE_SHOT_WAIT
 
+    def _length(self, spec):
+        """Seconds a one-shot perform plays from its start: its motion's or action's, else its clips' and their timed
+        holds'; None for a loop, a chain that holds one, clips without a chooser, or any other behavior."""
+        if spec["type"] != "perform" or spec.get("loop"):
+            return None
+        payload = spec.get("motion") or spec.get("action")
+        if payload is not None:
+            return payload["length_s"]
+        clip = spec["clip"]
+        if "hold" in clip or self.chooser is None:
+            return None
+        timed = clip.get("hold_s", {})
+        return sum(self.chooser.pack.lengths[c] + timed.get(c, 0.0) for c in [clip["id"]] + clip.get("chain", []))
+
     def _steps(self, record):
         """The clips a chain perform plays, its first one first; None for any other record or none."""
         clip = record and record["spec"].get("clip") or {}
@@ -2077,9 +2117,9 @@ class Spatial:
         return self._return is not None or self._return_wait is not None
 
     def performing(self):
-        """A committed perform of the chooser (_committed: her entrance, a greeting, a chain before its loop) plays on
-        her base layer, which no proposal of priority 1 or less cuts."""
-        return any(self._committed(r) and r["spec"]["layer"] == "base" for r in self.active.values())
+        """She walks, or a committed perform of the chooser (_committed: her entrance, a greeting, a chain before its
+        loop) plays on her base layer: no proposal of priority 1 or less cuts it."""
+        return any(self._committed(r) and r["spec"].get("layer") != "overlay" for r in self.active.values())
 
     def _came_free(self):
         """A sign that her body came free: what was refused busy may be proposed again, but while the body_state's
@@ -2215,7 +2255,7 @@ class Spatial:
         record = {"behavior": {"seq": seq, **behavior}, "spec": spec, "since": now, "phase": None, "outcome": None,
                   "ended": None, "state_id": state_id, "heard": _speech(s), "quiet": not _speech(s),
                   "character": self.capability_character, "trace_epoch": trace_epoch,
-                  "window_id": s["window_id"],
+                  "window_id": s["window_id"], "length": self._length(spec),
                   "session": (spec["display_session"], (spec["trigger"]["event"] or "").removeprefix("session_state:"))}
         if renewal and "running_at" in named:  # a renewed sit is still the same sit down
             record["running_at"] = named["running_at"]

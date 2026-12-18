@@ -181,3 +181,12 @@ class JobReportTests(unittest.TestCase):
                'result': {'reply': '已写入 [summary.md](/tmp/out/run-1/summary.md)'}}
         _, material, _ = dispatch_report.build_job(job, None, {'artifacts': [{'path': '/tmp/out/run-1/summary.md'}]}, PROMPT_USER)
         self.assertIn('\nOutputs: summary.md', material)
+
+    def test_reports_leave_the_line_length_to_the_persona(self):
+        from character import dispatch_report
+        from personal.rituals import GREETING
+        task = {'target': 'codex', 'title': 't', 'cwd': '/tmp/x', 'task_id': 'k1'}
+        done, _, _ = dispatch_report.build(task, {'kind': 'dispatch_done', 'headline': 'ok'}, PROMPT_USER)
+        job, _, _ = dispatch_report.build_job({'job_id': 'j1', 'state': 'failed', 'payload': {}}, None, {}, PROMPT_USER)
+        for text in (done, job, " ".join(GREETING)):
+            self.assertNotIn('one or two', text)

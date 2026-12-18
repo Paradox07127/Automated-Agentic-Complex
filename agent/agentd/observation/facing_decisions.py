@@ -24,9 +24,6 @@ FACING_STATUS_TOOL = {'name':'avatar_facing_status','description':
     'requested_yaw is the requested target, not a live measurement; the body turns at most 30 degrees to either side, so beyond that the actual angle is 30 degrees.',
     'input_schema':{'type':'object','properties':{'behavior_id':{'type':'string','maxLength':64,'description':'Optional behavior_id from avatar_face; omit for the latest request.'}},'additionalProperties':False}}
 
-INTERVAL_S = 30  # seconds from a face she acted on to the next one
-
-
 def validate(value):
     if not isinstance(value,dict) or set(value)!={'yaw_degrees','hold_seconds','reason'}:
         raise ValueError('invalid_facing_decision')
@@ -43,17 +40,19 @@ class FacingDecisions:
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self.lock = threading.RLock()
-        self.last = -math.inf
+        self.last = -math.inf  # clock() of the face toward the user she still holds, -inf for none
         self.deferred = -math.inf
 
     def defer(self, seconds):
-        """A foreground agent tool owns the next decision."""
+        """A foreground agent tool owns the next decision and turns her its own way."""
         with self.lock:
             self.deferred = self.clock() + seconds
+            self.last = -math.inf
 
     def apply(self, context, *, allowed, valid=lambda: True):
         """A face toward the user that is due now, {yaw, reason, hold_seconds, valid, taken}, else None; taken() tells
-        that it was acted on, which starts the next interval."""
+        that it was acted on: she faces the user, and none is due again until the speech or attention ends or a tool
+        turns her."""
         with self.lock:
             # presence and doing are user_now's
             if not allowed or not valid() or context.get('presence') in ABSENT \
@@ -65,7 +64,7 @@ class FacingDecisions:
             if not any(context.get(k) for k in ('user_speaking', 'speaking', 'voicing')) and not attend:
                 self.last = -math.inf
                 return None
-            if self.clock() < self.deferred or self.clock() - self.last < INTERVAL_S:
+            if self.clock() < self.deferred or self.last > -math.inf:
                 return None
             return {'yaw': 0, 'reason': 'speech_or_attend', 'hold_seconds': 60, 'valid': valid, 'taken': self._taken}
 
