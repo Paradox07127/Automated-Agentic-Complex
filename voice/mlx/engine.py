@@ -42,9 +42,9 @@ PUNCT = set("。！？；：，、…—.!?;:,~\n")
 UP_SPLITS = "，。？！,.?!~:：—…"  # upstream TextPreprocessor's splits: sentence ends it checks for
 
 
-def split_text_stream(text, min_chars=5, max_chars=60):
-    """gsv_server's streaming split (svc_core.h:317): cut after punctuation, join pieces up to min_chars (5, upstream
-    merge_short_text_in_array's threshold; gsv_server uses 4), hard-cut any piece longer than max_chars."""
+def split_text_stream(text, min_chars=4, max_chars=60):
+    """gsv_server's streaming split (svc_core.h:317): cut after punctuation, join pieces up to min_chars (4, as
+    gsv_server does), hard-cut any piece longer than max_chars."""
     raw, cur = [], ""
     for ch in text:
         cur += ch
@@ -101,11 +101,10 @@ class LRU(OrderedDict):
 
 
 class Engine:
-    def __init__(self, models_dir, sidecar, idle_unload_s, log, fix=True):
+    def __init__(self, models_dir, sidecar, idle_unload_s, log):
         """models_dir: the gsv base directory (its GGUFs, voices/ beside them); sidecar: (host, port) of
-        text_sidecar.py; idle_unload_s: seconds without a request before the models are released (0 = never);
-        fix: run the ws service's `fix` on each segment (5-12 kHz line suppression; tail trim on the last)."""
-        self.models_dir, self.sidecar, self.idle_unload_s, self.log, self.fix = models_dir, sidecar, idle_unload_s, log, fix
+        text_sidecar.py; idle_unload_s: seconds without a request before the models are released (0 = never)."""
+        self.models_dir, self.sidecar, self.idle_unload_s, self.log = models_dir, sidecar, idle_unload_s, log
         self.lock = threading.Lock()  # one request (load, voice switch or synthesis) at a time
         # MLX streams are per thread and a lazy array only evaluates on the thread that built it, so every MLX call
         # runs on this one thread.
@@ -303,8 +302,7 @@ class Engine:
                     last = i + 1 == len(segs)
                     if not last:  # the next segment generates while this one is post-processed and sent
                         job = self._mlx.submit(self.segment, ref, segs[i + 1], p, timing, g2ps[i + 1])
-                    if self.fix:
-                        audio = postprocess.fix(audio, SR) if last else postprocess.suppress_lines(audio, SR)
+                    audio = postprocess.fix(audio, SR) if last else postprocess.suppress_lines(audio, SR)
                     yield audio
                     if not last and p["fragment_interval"] > 0:
                         yield np.zeros(int(p["fragment_interval"] * SR), np.float32)
