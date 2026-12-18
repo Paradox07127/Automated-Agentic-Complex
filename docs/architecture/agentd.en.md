@@ -236,6 +236,19 @@ The `interaction_preset` setting (`quiet|balanced|active`, default `balanced`) s
 
 These are per-module throttles, not one token or cost cap.
 
+## Body motion preemption
+
+Her body's motions come from the chooser (idle layer, small motions, transitions), the Director (walks, sits, guiding), `[motion:]` in a reply, library motions, the user's clicks, drags and plays, and the give-way. Only Spatial decides what may replace the motion that plays:
+
+- A chooser one-shot clip that plays, a chain before its first loop and a short walk under way are not replaced by a proposal of priority 1 or less. A perform that can wait follows a one-shot with `start: "after_exit"`; behind a walk it goes out once, after the walk, with no refusal recorded meanwhile.
+- These take effect at once: a drag, the user's play, her local reaction, the card table, the give-way and fullscreen, and guiding of priority 2 or more.
+- The chooser makes no choice Spatial would refuse: it does not advance while she is offstage, at the card table, during the user's play, her local reaction or a standing give-way; from her reply's generation until she speaks it draws none of its own clips.
+- The Director asks Spatial whether a motion that must not be replaced plays before it proposes a walk or a sit. Its fidget detours from her held loop and back to the same loop, without leaving the whole chain; with no held loop or no clip to detour to, it plays as a one-shot activity.
+- The renderer's receipts end a one-shot: its length counts from `running`, and when no `completed` came 1 s past it, agentd sends `behavior_cancel` (`expired`).
+- When she starts to speak, a one-shot that plays finishes before her base pose changes; speech gestures play on the overlay as before.
+- While she sits, holds a window edge or makes a short walk, a reply's whole-body motion does not play, and that turn's prompt does not ask the model for `[motion:]`.
+- The renderer's `unsupported` answers, whether she speaks and whether she gives way are each judged once, in Spatial; the Director asks through `BodyPort`.
+
 ## Consent and lifecycle
 
 - `observation.privacy.ConsentPolicy` is the live consent version shared by collection caches and outbound text. The config named by `--privacy-config` can narrow the startup capabilities; a missing, corrupt, or half-replaced file refuses all sharing. Turning a share off or narrowing its scope clears old caches, pending observations, and related generations, and refuses late results; turning it back on does not restore old caches. The shell syncs consent through `POST /context/privacy/sync`.
