@@ -1,0 +1,22 @@
+{
+  "description": "One typed request for twelve named clicks in order; the model streams them about 40 ms apart and each reads back verified.",
+  "mode": "act",
+  "request": "Click Alpha, then click Bravo, then click Charlie, then click Delta, then click Echo, then click Foxtrot, then click Golf, then click Hotel, then click India, then click Juliet, then click Kilo, then click Lima",
+  "buttons": ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima"],
+  "replies": [
+    {"deltas": [{"at_ms": 180, "text": "[\"click\",\"Alpha\"]\n"},
+                {"at_ms": 220, "text": "[\"click\",\"Bravo\"]\n"},
+                {"at_ms": 260, "text": "[\"click\",\"Charlie\"]\n"},
+                {"at_ms": 300, "text": "[\"click\",\"Delta\"]\n"},
+                {"at_ms": 340, "text": "[\"click\",\"Echo\"]\n"},
+                {"at_ms": 380, "text": "[\"click\",\"Foxtrot\"]\n"},
+                {"at_ms": 420, "text": "[\"click\",\"Golf\"]\n"},
+                {"at_ms": 460, "text": "[\"click\",\"Hotel\"]\n"},
+                {"at_ms": 500, "text": "[\"click\",\"India\"]\n"},
+                {"at_ms": 540, "text": "[\"click\",\"Juliet\"]\n"},
+                {"at_ms": 580, "text": "[\"click\",\"Kilo\"]\n"},
+                {"at_ms": 620, "text": "[\"click\",\"Lima\"]\n"}],
+     "done_ms": 640,
+     "usage": {"input_tokens": 1100, "output_tokens": 96, "input_token_details": {"image_tokens": 600}}}
+  ]
+}

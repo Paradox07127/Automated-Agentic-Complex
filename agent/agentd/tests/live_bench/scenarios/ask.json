@@ -1,0 +1,13 @@
+{
+  "description": "One typed question about the shared picture; the answer streams as one say line in three clauses.",
+  "mode": "ask",
+  "request": "What is this window for?",
+  "buttons": [],
+  "replies": [
+    {"deltas": [{"at_ms": 200, "text": "[\"say\",\"This is a settings form,"},
+                {"at_ms": 260, "text": " the left column picks a section,"},
+                {"at_ms": 320, "text": " and Save at the bottom keeps your changes.\"]\n"}],
+     "done_ms": 340,
+     "usage": {"input_tokens": 900, "output_tokens": 30, "input_token_details": {"image_tokens": 600}}}
+  ]
+}

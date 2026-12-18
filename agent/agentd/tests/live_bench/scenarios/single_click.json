@@ -1,0 +1,12 @@
+{
+  "description": "One typed request, one named click that reads back verified, then a final spoken line.",
+  "mode": "act",
+  "request": "Click Review",
+  "buttons": ["Review"],
+  "replies": [
+    {"deltas": [{"at_ms": 180, "text": "[\"click\",\"Review\"]\n"},
+                {"at_ms": 220, "text": "[\"say\",\"Done.\"]\n"}],
+     "done_ms": 240,
+     "usage": {"input_tokens": 900, "output_tokens": 16, "input_token_details": {"image_tokens": 600}}}
+  ]
+}
