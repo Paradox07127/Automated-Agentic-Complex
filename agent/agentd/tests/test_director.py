@@ -519,6 +519,7 @@ class Port:
         self.stage_now, self.taken, self.refuse = "normal", False, None
         self.one_shot = False  # a one-shot perform of the chooser plays on her base layer
         self.busy = set()  # _key of the proposals refused busy that still wait
+        self.unsupported_types = set()  # (type, target, variant, asked) of the proposals refused unsupported
         self.body_state = BodyState()
         self.submits = []
 
@@ -533,6 +534,9 @@ class Port:
             self.taken = True  # what Spatial refuses for holds her body
         if self.refuse == "busy":
             self.busy.add(director._key(spec))
+        if self.refuse == "unsupported":
+            self.unsupported_types.add((spec["type"], json.dumps(spec["target"]), spec.get("variant"),
+                                        director._asked(spec)))
         return False, self.refuse, None
 
     def cancel(self, record, reason, source):
@@ -544,7 +548,13 @@ class Port:
     def forbidden(self, kind, target, typing):
         return False
 
-    def unsupported(self, kind, target, variant=None):
+    def unsupported(self, kind, target, variant=None, asked=None):
+        return (kind, json.dumps(target), variant, asked) in self.unsupported_types
+
+    def speaking(self, s):
+        return bool(s["speaking"] or s["voicing"])
+
+    def gives_way(self, s):
         return False
 
     def window_state(self, window_id):
@@ -608,7 +618,7 @@ class RefusalTest(unittest.TestCase):
     def poll(self, seconds=1.0, **over):
         self.now += seconds
         self.s.update(over)
-        self.director.poll(dict(self.s), self.now, False)
+        self.director.poll(dict(self.s), self.now)
         return len(self.port.submits)
 
     def test_each_reason_holds_its_intent_until_it_clears(self):
@@ -625,7 +635,8 @@ class RefusalTest(unittest.TestCase):
             self.port.stage_now = "quiet"
 
         def switch():
-            self.director.forget()  # a character or package switch
+            self.port.unsupported_types.clear()  # a character or package switch: Spatial forgets its answers
+            self.director.forget()
 
         cases = [("busy", {}, busy), ("unsupported", {}, switch), ("user_play", {}, user_play),
                  ("local", {}, user_play), ("speech", {"voicing": True}, lambda: self.s.update(voicing=False)),
@@ -1154,7 +1165,7 @@ class RoutineRefusalTest(unittest.TestCase):
         port.refuse = "busy"
         made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
         needs = dict(made.routine.needs)
-        made.poll(situation(), now + 1, False)
+        made.poll(situation(), now + 1)
         self.assertGreaterEqual(len(port.submits), 1)
         self.assertEqual((made.routine.plan, made.routine.recent()), (None, []))
         self.assertEqual(made.routine.needs["social"], needs["social"])
@@ -1166,9 +1177,9 @@ class RoutineRefusalTest(unittest.TestCase):
         s = situation(activity="editing_code")
         for _ in range(60):
             now += 1
-            made.poll(dict(s), now, False)
+            made.poll(dict(s), now)
         self.assertEqual(len(port.submits), 1, "no retry on a clock")
-        made.poll(dict(s, activity="reading"), now + 1, False)
+        made.poll(dict(s, activity="reading"), now + 1)
         self.assertEqual(len(port.submits), 2, "the user's activity changed")
 
     def test_an_activity_refused_busy_is_drawn_again_once_her_body_is_free(self):
@@ -1177,11 +1188,11 @@ class RoutineRefusalTest(unittest.TestCase):
         made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
         for _ in range(60):
             now += 1
-            made.poll(situation(), now, False)
+            made.poll(situation(), now)
         self.assertEqual(len(port.submits), 1, "no retry while her body is busy")
         port.busy.clear()
         port.refuse = None
-        made.poll(situation(), now + 1, False)
+        made.poll(situation(), now + 1)
         self.assertEqual(len(port.submits), 2)
 
     def test_a_routine_with_nothing_on_offer_draws_again_once_a_need_is_up(self):
@@ -1191,11 +1202,11 @@ class RoutineRefusalTest(unittest.TestCase):
         made.routine.needs.update(boredom=0.0, comfort=1.0, social=0.0)
         for _ in range(5):
             now += 60
-            made.poll(situation(), now, False)
+            made.poll(situation(), now)
         self.assertEqual(port.submits, [])
         for _ in range(25):
             now += 60
-            made.poll(situation(), now, False)
+            made.poll(situation(), now)
         self.assertTrue(port.submits, "a need rose to its floor")
 
 
@@ -1203,15 +1214,15 @@ class RoutineClockTest(unittest.TestCase):
     def test_each_poll_charges_her_needs_with_what_she_did_since_the_last(self):
         port, now = Port(), T0
         made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
-        made.poll(situation(), now, False)
+        made.poll(situation(), now)
         comfort = made.routine.needs["comfort"]
         port.taken = True  # her body is held, seated, for an hour
         port.active = {"b-held": {"behavior": {"type": "sit"}}}
         for _ in range(60):
             now += 60
-            made.poll(situation(), now, False)
+            made.poll(situation(), now)
         port.taken, port.active = False, {}
-        made.poll(situation(), now + 1, False)
+        made.poll(situation(), now + 1)
         self.assertGreater(made.routine.needs["comfort"], comfort, "an hour seated eases her unrest")
 
 
@@ -1222,10 +1233,10 @@ class EntranceWaitTest(unittest.TestCase):
         made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
         for _ in range(30):
             now += 1
-            made.poll(situation(), now, False)
+            made.poll(situation(), now)
         self.assertEqual(port.submits, [])
         port.one_shot = False
-        made.poll(situation(), now + 1, False)
+        made.poll(situation(), now + 1)
         self.assertEqual(len(port.submits), 1)
 
 
@@ -1921,6 +1932,31 @@ class GuideTest(DirectedCase):
             self.step()
             self.assertEqual(len(self.guided()), 3, "one point for one place")
         self.assertValid()
+
+    def test_a_point_the_renderer_answered_unsupported_is_not_proposed_for_the_next_place(self):
+        self.spatial.use_motion(MotionChooser(PACK))
+        self.spatial._enter = False
+        self.unsupported = {"point"}
+        with unittest.mock.patch.object(director, "POINTS", ("absent", "point")):
+            self.point()
+            self.step()
+            self.receipt(self.guided()[1]["behavior_id"], "completed")
+            self.step()
+            point = self.guided()[2]
+            self.assertEqual((point["type"], self.receipts(point["behavior_id"])),
+                             ("perform", [("rejected", "unsupported")]))
+            for _ in range(2):  # a next place, then the same again
+                self.spatial.director.guided(None)
+                self.step()
+                self.point()
+                for _ in range(3):
+                    self.step()
+                    for walk in [m for m in self.guided() if m["behavior_id"] in self.spatial.active
+                                 and m["type"] == "short_walk"]:
+                        self.receipt(walk["behavior_id"], "completed")
+            self.assertEqual([m["type"] for m in self.guided()].count("perform"), 1)
+        self.assertEqual(self.spatial.diag()["refused"], {})
+        self.assertEqual([scope for scope in self.spatial.director._latched if scope[0] == "unsupported"], [])
 
     def test_a_pack_without_a_flat_point_plays_none(self):
         self.spatial.use_motion(MotionChooser(PACK))

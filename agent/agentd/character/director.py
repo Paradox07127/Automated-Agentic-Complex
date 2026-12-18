@@ -119,6 +119,14 @@ def _key(spec):
             spec.get("layer"), json.dumps(spec.get("clip"), sort_keys=True), spec.get("act"))
 
 
+def _asked(spec):
+    """What a perform asks the renderer to play, as payload:id (`clip:wave`, `action:...`, `motion:gm-...`); None for
+    any other behavior."""
+    if spec["type"] != "perform":
+        return None
+    return next(f"{key}:{spec[key]['id']}" for key in c1.PAYLOADS if key in spec)
+
+
 def _speech(s):
     """The user speaks or the character's voice is in flight (exit speech_start / speech_end)."""
     return s["user_speaking"] or s["voicing"]
@@ -241,8 +249,16 @@ class BodyPort(Protocol):
     def forbidden(self, kind, target, typing):
         """Whether the switches or the user's typing rule kind on target out."""
 
-    def unsupported(self, kind, target, variant=None):
-        """Whether the renderer answered kind on target (as variant) unsupported for the character loaded now."""
+    def unsupported(self, kind, target, variant=None, asked=None):
+        """Whether admit refuses kind on target (as variant; asked: a perform's _asked) unsupported: the host's report
+        rules it out, or the renderer answered it unsupported for the character loaded now."""
+
+    def speaking(self, s):
+        """Whether her line holds on observe()'s s: her reply is generated or spoken, or her voice is in flight."""
+
+    def gives_way(self, s):
+        """Whether she gives way now on observe()'s s: over a fullscreen app, or to a window that covers or just
+        covered her."""
 
     def window_state(self, window_id):
         """What a hold on window_id (None: on no window) is keyed to: the window's revision, which a move, a close or
@@ -326,8 +342,7 @@ class Director:
         self._waiting = None
         # scope -> (key, why, context): an intent in scope is held back while its _key is key (any when None) and what
         # held when it was latched for why still holds (_lasts). Scopes: ("sent", slot) of the row or rest sent for its
-        # inputs, ("intent", _identity), ("unsupported", type, target kind, variant) and ("target", _target_key) of a
-        # blocked target
+        # inputs, ("intent", _identity) and ("target", _target_key) of a blocked target
         self._latched = {}
         self.level = None  # the level of LEVELS the last poll acted on
         self._level_since = None  # clock time of the poll that came to it
@@ -420,7 +435,7 @@ class Director:
 
     def forget(self):
         """What she proposed starts over: a row or rest that still holds is sent again at the next poll, and every
-        refusal but a blocked target's, an unsupported one too, and her routine may be tried again."""
+        refusal but a blocked target's and her routine may be tried again."""
         self._latched = {scope: latch for scope, latch in self._latched.items() if scope[0] == "target"}
         self._waiting = None
 
@@ -547,20 +562,20 @@ class Director:
             if latch is not None and latch[0] == _key(record["spec"]):
                 del self._latched[("sent", slot)]
 
-    def on_blocked(self, record, reason, s, now, give_way):
+    def on_blocked(self, record, reason, s, now):
         """The renderer answered record's behavior blocked / reason: its target is not chosen again while its window
         stays as it was (_place), and while her routine has her body one still running gets a random tick's behavior in
-        its place, of its type when it can be. give_way: Spatial gives way now."""
+        its place, of its type when it can be."""
         self._latch(record["spec"], reason)
-        if self.level in ("routine", "idle") and self._level(s, give_way) == "routine" \
+        if self.level in ("routine", "idle") and self._level(s) == "routine" \
                 and record.get("ended") is None and not self.port.performing():
             spec = self._pick(s, now, "receipt", f"blocked:{reason}", record["behavior"]["type"])
             if spec is not None:
                 self._offer(spec, s, now)
 
-    def poll(self, s, now, give_way, facts=None):
-        """One poll's body decisions on observe()'s s, once Spatial has ended what ran out; give_way: the fullscreen
-        give-way holds; facts: what facts() read for this poll, None without it. Only the first level of LEVELS that
+    def poll(self, s, now, facts=None):
+        """One poll's body decisions on observe()'s s, once Spatial has ended what ran out; facts: what facts() read
+        for this poll, None without it. Only the first level of LEVELS that
         holds acts; seated, a level above her routine or a hard think keeps her sit. Her routine's needs take the time
         since the last poll as she spent it."""
         self._loop_end = None
@@ -576,9 +591,9 @@ class Director:
         if facts is not None:  # the need of the user and fullscreen as this poll's levels read them
             facts = {**facts, "needs_user": _needs_user(s), "fullscreen": s["fullscreen"]}
         previous, stale = self.level, None
-        above = self._level(s, give_way)
+        above = self._level(s)
         if above == previous == "held" and self.port.release_stale_hold(now - self._level_since):
-            above, stale = self._level(s, give_way), "stale_hold"
+            above, stale = self._level(s), "stale_hold"
         # a level above the hard schedule starts no guard or fly; one that holds goes on
         hard = None if facts is None else self._spell_of(
             self.routine.hard(now, facts, seated, self.port.offers, start=above == "routine"), now)
@@ -649,12 +664,12 @@ class Director:
             spell = self._spell = {"name": name, "until": now + seconds}
         return ("relax", "session_rest") if spell["name"] == "relax" else hard
 
-    def _level(self, s, give_way):
+    def _level(self, s):
         """The first level of LEVELS above the hard schedule that holds now, else routine."""
         stage = self.port.stage()
         if self.port.body_taken():
             return "held"
-        if give_way:
+        if self.port.gives_way(s):
             return "give_way"
         if stage == "offstage":
             return "offstage"
@@ -662,7 +677,7 @@ class Director:
             return "returned"
         if self._guiding is not None:
             return "guide"
-        if _speech(s) or s["speaking"]:
+        if _speech(s) or self.port.speaking(s):
             return "speech"
         if _needs_user(s):
             return "attend"
@@ -715,7 +730,7 @@ class Director:
         kind, target, variant = spec["type"], spec["target"], spec.get("variant")
         if self.port.running_key(_key(spec)):
             return "running"
-        if self.port.unsupported(kind, target, variant):
+        if self.port.unsupported(kind, target, variant, _asked(spec)):
             return "unsupported"
         if self.port.busy_on(kind, target, now, _key(spec)):
             return "busy"
@@ -724,8 +739,7 @@ class Director:
         if kind in SEATED and now < self._stand_until:
             return "stood"
         scopes = [("sent", slot)] if slot is not None else []
-        scopes += [("intent", _identity(spec)), ("unsupported", kind, target and target["kind"], variant),
-                   ("target", _target_key(kind, target))]
+        scopes += [("intent", _identity(spec)), ("target", _target_key(kind, target))]
         for scope in scopes:
             latch = self._latched.get(scope)
             if latch is None:
@@ -737,14 +751,11 @@ class Director:
         return None
 
     def _latch(self, spec, reason):
-        """Holds spec back by the reason it was refused, until that reason clears: unsupported on its type, target kind
-        and variant until forget(); a blocked target while its _place stays; busy while the port's busy_on holds; any
-        other reason while its key is the same and the reason lasts (_lasts)."""
-        kind, target, variant = spec["type"], spec["target"], spec.get("variant")
-        if reason == "busy":
-            return
-        if reason == "unsupported":
-            self._latched[("unsupported", kind, target and target["kind"], variant)] = (None, reason, None)
+        """Holds spec back by the reason it was refused, until that reason clears: a blocked target while its _place
+        stays; busy and unsupported while the port's busy_on and unsupported hold; any other reason while its key is
+        the same and the reason lasts (_lasts)."""
+        kind, target = spec["type"], spec["target"]
+        if reason in ("busy", "unsupported"):
             return
         if reason in TARGET_GONE:
             self._latched[("target", _target_key(kind, target))] = (None, reason, (target, self._place(target)))
@@ -768,13 +779,13 @@ class Director:
         """Whether what refused an intent for why still holds (context: what held then): user_play and local while her
         body is taken, speech and posture while anyone speaks, switch_off until the switches change, typing while it
         holds, stage until it changes, a blocked or covered target while its _place stays; any
-        other, unsupported until forget(), while the same intent is offered."""
+        other while the same intent is offered."""
         if why in TARGET_GONE:
             return self._place(context[0]) == context[1]
         if why in ("user_play", "local"):
             return self.port.body_taken()
         if why in ("speech", "posture"):
-            return _speech(s) or s["speaking"]
+            return _speech(s) or self.port.speaking(s)
         if why == "switch_off":
             return self.port.switches == context
         if why == "typing":
@@ -1039,7 +1050,8 @@ class Director:
         if not places["walk"]["left_pt"] <= stand <= places["walk"]["right_pt"]:
             guiding["beyond"] = away
             return stays
-        if s["typing"]:  # no walk starts while the user types: she waits for it to point from where she will stand
+        # no walk starts while the user types: she waits for it to point from where she will stand
+        if self.port.forbidden("short_walk", target, s["typing"]):
             return False
         if seat is not None:  # the renderer stands her up through her seat's exit as the sit ends
             self.port.cancel(seat, "expired", "_guide_walk")
@@ -1383,7 +1395,8 @@ class Director:
         """What decides whether her routine can start something: who holds or blocks her body, what runs, the stage,
         speech, the user's activity, typing, fullscreen, focus window and its state, the switches, whether a session
         works, her posture, the user's presence and which activities her needs put on offer."""
-        return (self.port.body_state.read()[1], tuple(self.port.active), self.port.stage(), _speech(s) or s["speaking"],
+        return (self.port.body_state.read()[1], tuple(self.port.active), self.port.stage(),
+                _speech(s) or self.port.speaking(s),
                 s.get("activity"), s["typing"], s["fullscreen"], s["window_id"], self.port.window_state(s["window_id"]),
                 json.dumps(self.port.switches, sort_keys=True), working, seated, present,
                 tuple(name for name in ACTS if self.routine.wants(now, name)))

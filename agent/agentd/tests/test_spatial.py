@@ -807,6 +807,15 @@ class UnsupportedTest(SpatialCase):
         self.assertEqual(self.types(), ["attend_session", "accompany"])
         self.assertValid()
 
+    def test_a_type_the_report_rules_out_is_held_back_by_spatials_answer_alone_also_after_forget(self):
+        self.spatial.set_capabilities("demo", {"attend_session": "unavailable"})
+        self.step(session="codex:B", state="awaiting_approval", needs_user=True, related=["codex:B"], window_id=3101)
+        self.spatial.director.forget()  # what she proposed starts over, as after the user's play
+        self.step(state="error", needs_user=True)
+        self.assertEqual(self.types(), [])
+        self.assertEqual(self.spatial.diag()["refused"], {})
+        self.assertEqual([scope for scope in self.spatial.director._latched if scope[0] == "unsupported"], [])
+
     def test_busy_and_stale_rejections_leave_the_type_choosable(self):
         self.tick()
         self.receipt(self.ids()[-1], "rejected", "busy")
@@ -4388,6 +4397,23 @@ class HandoverTest(SpatialCase):
         self.assertNotIn("local", self.spatial.diag()["refused"])
         self.assertValid()
 
+    def test_with_a_body_state_its_holder_alone_says_whether_her_local_reaction_holds_the_chosen_performs(self):
+        self.spatial.body_report({**BODY, "rev": 1})
+        self.run_clock(1)
+        [loop] = self.performs()
+        self.local("started", True)  # a busy motion_state of her reaction that the body_state does not back
+        self.receipt(loop["behavior_id"], "cancelled", "user_click")
+        self.sent.clear()
+        self.choose("wave", "user.greet")
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertIn({"id": "wave"}, [m["clip"] for m in self.performs()])
+        self.assertNotIn("local", self.spatial.diag()["refused"])
+        self.spatial.body_report({**BODY, "rev": 2, "holder": "local", "blocks": ["local_holds"]})
+        self.sent.clear()
+        self.run_clock(4 * spatial.BUSY_FOR)  # however long the renderer names her reaction as the holder
+        self.assertEqual(self.performs(), [])
+        self.assertValid()
+
     def test_her_in_place_turn_holds_the_chosen_performs_until_it_ends(self):
         self.run_clock(1)
         [loop] = self.performs()
@@ -4542,7 +4568,7 @@ class HandoverTest(SpatialCase):
                     self.receipt(self.sent[-1]["behavior_id"], "cancelled", "connection_lost")
                 self.assertTrue(self.chains_again())
 
-    def test_a_lost_release_of_her_local_reaction_ends_after_local_busy_max_a_report_or_a_cancel_all(self):
+    def test_a_lost_release_of_her_local_reaction_ends_after_busy_for_a_report_or_a_cancel_all(self):
         self.spatial.set_capabilities("demo", {"perform": None})
         self.run_clock(1)
         [loop] = self.performs()
@@ -4551,7 +4577,7 @@ class HandoverTest(SpatialCase):
         self.sent.clear()
         self.run_clock(10)
         self.local("ended", True)  # a step of the chain that still holds her; its last step's state gets lost
-        self.run_clock(spatial.LOCAL_BUSY_MAX - 0.5)
+        self.run_clock(spatial.BUSY_FOR - 0.5)
         self.assertEqual(self.performs(), [])
         self.run_clock(5)
         self.assertTrue(self.performs())
