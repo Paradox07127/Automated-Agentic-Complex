@@ -35,6 +35,8 @@ SENTENCES = {'zh': ('今天的巡检路线已经整理好了，我们出发吧�
              'ja-userdict': ('ａｃｃｏｒｄ', 'ja'),
              'en': ('The quick brown fox jumps over the lazy dog.', 'en'),
              'mixed': ('我今天用 Python 写了一个小工具。', 'zh')}
+# A zh text with English and the Chinese text before its English; the segmenter alone takes 下载完成， for Japanese.
+MIXED_ZH = ('下载完成，文件在桌面上，名字叫 report_final_v2.pdf。', '下载完成，文件在桌面上，名字叫 ')
 # Runs before text_sidecar.py: puts the site first, fails and logs every non-loopback socket, optionally aliases jieba_fast.
 BOOT = r'''
 import runpy, site, socket, sys
@@ -235,6 +237,7 @@ class OfflineSidecarTest(unittest.TestCase):
         cls.addClassCleanup(cls.sidecar.stop)
         cls.health = cls.sidecar.wait_ready()
         cls.out = {name: cls.sidecar.g2p(*sentence) for name, sentence in SENTENCES.items()}
+        cls.mixed_zh = [cls.sidecar.g2p(text, 'zh') for text in MIXED_ZH]
         cls.sidecar.stop()
 
         reference = stage_frontend.stage(cls.tmp / 'upstream' / 'text-frontend', patched=False)
@@ -268,6 +271,13 @@ class OfflineSidecarTest(unittest.TestCase):
         for name in SENTENCES:
             with self.subTest(name):
                 self.assertEqual(self.out[name], self.upstream_out[name])
+
+    def test_zh_reads_everything_but_english_as_chinese(self):
+        # As upstream GPT-SoVITS's zh mode: one Chinese segment with BERT, then the English one.
+        whole, chinese = self.mixed_zh
+        self.assertEqual(whole['phones'][:len(chinese['phones'])], chinese['phones'])
+        self.assertGreater(len(whole['phones']), len(chinese['phones']))
+        self.assertEqual([s['ids'] for s in whole['bert_segs']], [chinese['bert_ids']])
 
     def test_no_network_attempt(self):
         self.assertNotIn(BLOCKED, self.sidecar.output())

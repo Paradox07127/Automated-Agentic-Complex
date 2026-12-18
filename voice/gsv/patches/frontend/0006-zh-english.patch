@@ -1,0 +1,47 @@
+In zh and all_zh mode a text with English is split as upstream GPT-SoVITS splits it: English segments are read as
+English, every other segment as Chinese (the segmenter alone reads short Chinese runs with Japanese G2P).
+
+--- a/frontend/frontend.py
++++ b/frontend/frontend.py
+@@ -147,6 +147,8 @@
+         # auto / auto_yue, and any explicit single-language mode whose text mixes scripts
+         # (GAG 的「中英混合」「日英混合」…): those cleaners silently drop the foreign script
+         # (zh strips [a-zA-zA]+, en drops CJK), so route them through the segmenter instead.
++        if lang in ("zh", "all_zh") and _LATIN_RE.search(text):
++            return self._auto(text, zh=lang)
+         if lang in ("auto", "auto_yue") or self._needs_auto(text, lang):
+             return self._auto(text, yue=(lang == "auto_yue"))
+         phones, word2ph, norm_text = self._one(text, lang)
+@@ -184,7 +186,7 @@
+         self._check(norm_text, word2ph, ids)
+         return ids
+ 
+-    def _auto(self, text, yue=False):
++    def _auto(self, text, yue=False, zh=None):
+         """分段处理再拼接 —— 与 repo get_phones_and_bert 的 auto 分支同构。
+ 
+         Upstream keeps one segment per detected language in the auto branch (no merging); the
+@@ -192,9 +194,22 @@
+         folded a Korean run into the preceding Japanese one and dropped the hangul.
+ 
+         yue=True is upstream's auto_yue: Chinese segments are re-run as Cantonese.
++
++        zh="zh" / "all_zh" is upstream's zh / all_zh branch: English segments stay English, every
++        other one (the segmenter takes short Chinese runs for Japanese) is read as Chinese, and
++        neighbours of one language are merged.
+         """
+         from text.LangSegmenter import LangSegmenter
+-        segs = [(tmp["lang"], tmp["text"]) for tmp in LangSegmenter.getTexts(text)]
++        if zh is None:
++            segs = [(tmp["lang"], tmp["text"]) for tmp in LangSegmenter.getTexts(text)]
++        else:
++            segs = []
++            for tmp in LangSegmenter.getTexts(text, "zh" if zh == "all_zh" else ""):
++                l = "en" if tmp["lang"] == "en" else "zh"
++                if segs and segs[-1][0] == l:
++                    segs[-1] = (l, segs[-1][1] + tmp["text"])
++                else:
++                    segs.append((l, tmp["text"]))
+         all_ids, all_w2p, norm_parts = [], [], []
+         bert_segs = []
+         for l, t in segs:
