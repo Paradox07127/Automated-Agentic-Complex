@@ -257,7 +257,8 @@ export interface AgenticComplexBridge {
   voice: VoiceOps;
   mmd: MmdOps;
   files: FileAdopt & {
-    pickFile(o: { purpose: 'runtime_executable' | 'scope_file' | 'mocap_video' }): Promise<PickedHandle | null>;
+    /** voice_model: a Breeze .gguf for POST /voice/models/import; voice_reference: a WAV clip for POST /characters/:id/voice/references. */
+    pickFile(o: { purpose: 'runtime_executable' | 'scope_file' | 'mocap_video' | 'voice_model' | 'voice_reference' }): Promise<PickedHandle | null>;
     pickFolder(o: { purpose: 'scope_root' | 'scope_output' | 'session_cwd' | 'voice_base' }): Promise<PickedHandle | null>;
     /** `with_text=1` on a trace turn asks natively first; false when declined or the save panel was cancelled. */
     saveAgentdExport(o: {

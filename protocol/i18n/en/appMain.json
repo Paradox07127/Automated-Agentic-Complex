@@ -187,7 +187,11 @@
     "files": "Files",
     "mocapVideo": "Choose a video file for motion capture",
     "video": "Video",
-    "runtime": "Choose the Operator runtime’s executable"
+    "runtime": "Choose the Operator runtime’s executable",
+    "voiceModel": "Choose a Breeze model file (.gguf)",
+    "voiceModelType": "Model files",
+    "voiceReference": "Choose reference audio (WAV)",
+    "audio": "Audio"
   },
   "capture": {
     "saved": "Screenshot Saved"

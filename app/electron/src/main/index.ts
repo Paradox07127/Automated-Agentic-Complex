@@ -1405,7 +1405,11 @@ function opsContext(surface: Surface): OpsContext {
         ? pick(['openFile'], i18n.t('appMain:picker.scopeFile'), [{ name: i18n.t('appMain:picker.files'), extensions: SCOPE_FILE_TYPES }])
         : purpose === 'mocap_video'
           ? pick(['openFile'], i18n.t('appMain:picker.mocapVideo'), [{ name: i18n.t('appMain:picker.video'), extensions: ['mp4', 'mov', 'webm', 'mkv', 'avi'] }])
-          : pick(['openFile'], i18n.t('appMain:picker.runtime')),
+          : purpose === 'voice_model'
+            ? pick(['openFile'], i18n.t('appMain:picker.voiceModel'), [{ name: i18n.t('appMain:picker.voiceModelType'), extensions: ['gguf'] }])
+            : purpose === 'voice_reference'
+              ? pick(['openFile'], i18n.t('appMain:picker.voiceReference'), [{ name: i18n.t('appMain:picker.audio'), extensions: ['wav'] }])
+              : pick(['openFile'], i18n.t('appMain:picker.runtime')),
       pickFolder: (purpose) => pick(['openDirectory'], folderPrompt(purpose)),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };

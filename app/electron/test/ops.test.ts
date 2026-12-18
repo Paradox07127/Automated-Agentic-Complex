@@ -119,6 +119,13 @@ test('agentd.request refuses before sending', () => {
   for (const folder of ['/downloads/GSV.CPP', { handle: 'h1' }, undefined]) {
     assert.throws(() => swapHandles('POST', '/voice/base/import', { folder }, base), HandleRequired);
   }
+  const files = new Map([['h3', { purpose: 'voice_model', path: '/downloads/breeze.gguf' }], ['h4', { purpose: 'voice_reference', path: '/clips/a.wav' }]]);
+  assert.deepEqual(swapHandles('POST', '/voice/models/import', { path: { handle: 'h3' } }, files).body, { path: '/downloads/breeze.gguf' });
+  assert.throws(() => swapHandles('POST', '/voice/models/import', { path: { handle: 'h4' } }, files), HandleRequired);
+  const refs = '^/characters/([a-z0-9_-]{1,64})/voice/references$';
+  assert.deepEqual(swapHandles('POST', refs, { path: { handle: 'h4' }, text: '你好', language: 'zh' }, files).body,
+    { path: '/clips/a.wav', text: '你好', language: 'zh' });
+  assert.throws(() => swapHandles('POST', refs, { path: '/clips/a.wav', text: '你好', language: 'zh' }, files), HandleRequired);
 });
 
 test('agentd.request and an export check the path the client sends: one that URL parsing changes is refused', () => {

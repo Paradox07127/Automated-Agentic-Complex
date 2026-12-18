@@ -5,7 +5,10 @@ import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './
 import type { WireComponents } from './components';
 import { meeting, paused, quiet } from '../domain/bodies';
 import { isoToMsOrNull } from '../domain/units';
-import type { WireCharacterVoice, WireCharacterVoiceSave, WireVoice, WireVoiceBase, WireVoicePreview, WireVoiceReference, WireVoiceTest, WireVoiceTuning } from '../domain/wire';
+import type {
+  WireBreezeReference, WireBreezeTuning, WireBreezeVoice, WireCharacterVoice, WireCharacterVoiceSave, WireVoice, WireVoiceBase, WireVoiceModels, WireVoicePreview,
+  WireVoiceReference, WireVoiceTest, WireVoiceTuning,
+} from '../domain/wire';
 
 /** 409 codes meaning someone else changed the row first; reload and show CONFLICT_TEXT. agentd's other 409 codes are refusals. */
 const CONFLICT_CODES: ReadonlySet<string> = new Set([
@@ -115,7 +118,7 @@ export const setObservationPaused = (minutes: number) =>
 /** Clears the TTS negative cache and probes the voice again (main surface only). */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
 
-/** How far the TTS base model is; 404 unless the built-in engine is in use. */
+/** How far the TTS base model is; 404 no_base unless GPT-SoVITS runs built in (Breeze's models are readVoiceModels'). */
 export const readVoiceBase = () => get<WireVoiceBase>('/voice/base');
 
 /** Starts the TTS base model's download, going on from what an earlier one left. */
@@ -126,6 +129,44 @@ export const cancelVoiceBase = () => post<WireVoiceBase>('/voice/base/cancel');
 
 /** Copies the TTS base model's files from a picked folder, checked like a download (main and stack). */
 export const importVoiceBase = (folder: PickedHandle) => post<WireVoiceBase>('/voice/base/import', { folder });
+
+/** The Breeze model library: every catalog model and imported file, the download and the current model. */
+export const readVoiceModels = () => get<WireVoiceModels>('/voice/models');
+
+/** Starts downloading a catalog model from the source `voice_model_source` names; 409 download_running while another runs. */
+export const downloadVoiceModel = (id: string) => post<WireVoiceModels>('/voice/models/download', { id });
+
+/** Stops the running download; what it fetched stays for the next download to go on from. */
+export const cancelVoiceModel = () => post<WireVoiceModels>('/voice/models/cancel');
+
+/** Copies a picked .gguf file into the library, the original left as it is; answers once the copy ends, which takes minutes for a
+ *  large file on a disk that cannot clone it. */
+export const importVoiceModel = (file: PickedHandle) => post<WireVoiceModels>('/voice/models/import', { path: file });
+
+/** Makes an installed model the one Breeze speaks with; no restart. */
+export const activateVoiceModel = (id: string) => post<WireVoiceModels>('/voice/models/activate', { id });
+
+/** Deletes an installed model; with the current one gone she answers in text until another is set. */
+export const deleteVoiceModel = (id: string) => del<WireVoiceModels>(`/voice/models/${seg(id)}`);
+
+/** Her Breeze reference clips in `language`, her package's first (main surface only). */
+export const readBreezeReferences = (character: string, language: string) =>
+  get<{ references: WireBreezeReference[] }>(`/characters/${seg(character)}/voice/references?${new URLSearchParams({ language }).toString()}`).then((r) => r.references);
+
+/** Adds a clip from a picked WAV file with what it says; 400 with too_short, too_long, no_text or unsupported_format (main surface only). */
+export const addBreezeReference = (character: string, file: PickedHandle, text: string, language: string) =>
+  post<WireBreezeReference>(`/characters/${seg(character)}/voice/references`, { path: file, text, language });
+
+/** Deletes one of the clips the user added; her parameters after it (main surface only). */
+export const deleteBreezeReference = (character: string, id: string) =>
+  del<{ tuning: WireBreezeTuning }>(`/characters/${seg(character)}/voice/references/${seg(id)}`);
+
+/** Her Breeze parameters and the defaults the unset ones take (main surface only). */
+export const readBreezeVoice = (character: string) => get<WireBreezeVoice>(`/characters/${seg(character)}/voice/breeze`);
+
+/** Saves her Breeze parameters; the next line takes them (main surface only). */
+export const saveBreezeVoice = (character: string, tuning: WireBreezeTuning) =>
+  put<{ tuning: WireBreezeTuning }>(`/characters/${seg(character)}/voice/breeze`, { tuning });
 
 /** Synthesizes a short line on `url` (or the running address) without playing it (main surface only). */
 export const testVoice = (body: { url?: string; token?: string }) => post<WireVoiceTest>('/voice/test', body);

@@ -247,7 +247,7 @@ export type WireDiagHooks = { claude: { installed: boolean | null; last_at: stri
 
 /** voice_provider.py VoiceState.wire; POST /voice/reset answers `{tts: WireVoice}`. retry_after_s: seconds left of the TTS negative cache, null when none. */
 export interface WireVoice {
-  provider: 'remote-ws' | 'local-gsv' | 'gsv-api' | 'openai-speech' | 'none';
+  provider: 'remote-ws' | 'local-gsv' | 'local-breeze' | 'gsv-api' | 'openai-speech' | 'none';
   state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
   reason: string | null;
   retry_after_s: number | null;
@@ -257,6 +257,69 @@ export interface WireVoice {
   bytes_total?: number;
   /** The host names the absent base model downloads from, sorted; only while reason is `base_absent`. */
   sources?: string[];
+}
+
+/** One Breeze model of voice/breeze_models.py state(): a catalog model (precision is its id) or an imported .gguf (precision null,
+ *  source "imported"). estimate_gib: its memory on this machine, graphics memory on Windows, memory on macOS. */
+export interface WireVoiceModel {
+  id: string;
+  name: string;
+  precision: string | null;
+  bytes: number;
+  estimate_gib: number;
+  default: boolean;
+  installed: boolean;
+  current: boolean;
+  /** "huggingface@<commit>", "hf_mirror@<commit>" or "imported"; null while not installed. */
+  source: string | null;
+}
+
+/** The running download, or the last one when it failed. source: null while auto waits for Hugging Face's answer. */
+export interface WireVoiceModelJob {
+  id: string;
+  source: 'huggingface' | 'hf_mirror' | null;
+  fraction: number;
+  bytes: number;
+  state: 'downloading' | 'verifying' | 'failed';
+  /** failed: disk_space | download | sha_mismatch | error:<exception type>. */
+  reason: string | null;
+}
+
+/** GET /voice/models and every /voice/models write: the library, its download and the current model's id. */
+export interface WireVoiceModels {
+  models: WireVoiceModel[];
+  job: WireVoiceModelJob | null;
+  current: string | null;
+}
+
+/** voice/references.py list(): one Breeze reference clip of a character, her package's or one the user uploaded. */
+export interface WireBreezeReference {
+  id: string;
+  name: string | null;
+  text: string | null;
+  source: 'package' | 'user';
+  language?: string | null;
+  created_at?: string | null;
+  duration_s?: number | null;
+  default: boolean;
+  current: boolean;
+}
+
+/** A character's Breeze parameters (voice/tuning.py EMPTY_BREEZE); null takes the engine's default, a null seed is random per line.
+ *  instructions holds only the emotion instructions the user changed, by language and emotion. */
+export interface WireBreezeTuning {
+  reference_id: string | null;
+  emotion_strength: number | null;
+  temperature: number | null;
+  top_k: number | null;
+  seed: number | null;
+  instructions: Partial<Record<'zh' | 'en', Record<string, string>>> | null;
+}
+
+/** GET /characters/:id/voice/breeze: her parameters and the defaults the unset ones take. */
+export interface WireBreezeVoice {
+  tuning: WireBreezeTuning;
+  defaults: { emotion_strength: number; instructions: Record<'zh' | 'en', Record<string, string>> };
 }
 
 /** voice_provider.py base_wire: GET /voice/base and POST /voice/base/retry. */
@@ -352,8 +415,12 @@ export interface WireVoiceReference {
 export interface WireDiagConnections {
   agentd: { started_at: string; epoch: unknown };
   /** token_set: a TTS token is saved (never the token itself). processes: the local engine's gsv_server and text sidecar pids,
-   *  null while that process does not run. */
-  tts: { configured: boolean; result: string | null; at: string | null; token_set: boolean; processes: { server: number | null; sidecar: number | null } } & WireVoice;
+   *  null while that process does not run. breeze_model: the current Breeze model's id under breeze_cpp, else null; unloaded:
+   *  local motion generation holds the graphics card with the Breeze model unloaded. */
+  tts: {
+    configured: boolean; result: string | null; at: string | null; token_set: boolean; processes: { server: number | null; sidecar: number | null };
+    breeze_model: string | null; unloaded: boolean;
+  } & WireVoice;
   browser: { last_message_at: string | null };
   avatar: { speech_readers: number; heartbeat_at: string | null };
   updated_at?: string;

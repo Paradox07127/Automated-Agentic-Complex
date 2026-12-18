@@ -187,7 +187,11 @@
     "files": "ファイル",
     "mocapVideo": "モーションキャプチャに使う動画ファイルを選択してください",
     "video": "動画",
-    "runtime": "オペレーターランタイムの実行ファイルを選択してください"
+    "runtime": "オペレーターランタイムの実行ファイルを選択してください",
+    "voiceModel": "Breeze モデルファイル（.gguf）を選択",
+    "voiceModelType": "モデルファイル",
+    "voiceReference": "参照音声（WAV）を選択",
+    "audio": "音声"
   },
   "capture": {
     "saved": "スクリーンショットを保存しました"

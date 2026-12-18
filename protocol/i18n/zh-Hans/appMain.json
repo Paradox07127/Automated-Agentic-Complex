@@ -187,7 +187,11 @@
     "files": "文件",
     "mocapVideo": "选择用于动作捕捉的视频文件",
     "video": "视频",
-    "runtime": "选择角色运行时的可执行文件"
+    "runtime": "选择角色运行时的可执行文件",
+    "voiceModel": "选择 Breeze 模型文件（.gguf）",
+    "voiceModelType": "模型文件",
+    "voiceReference": "选择参考音频（WAV）",
+    "audio": "音频"
   },
   "capture": {
     "saved": "已保存截图"

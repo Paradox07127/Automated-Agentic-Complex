@@ -155,6 +155,10 @@ export function swapHandles(method: string, route: string, json: Record<string, 
     if (body.cwd != null) body.cwd = path(body.cwd, 'session_cwd', 'cwd');
   } else if (key === 'POST /voice/base/import') {
     body.folder = path(body.folder, 'voice_base', 'folder');
+  } else if (key === 'POST /voice/models/import') {
+    body.path = path(body.path, 'voice_model', 'path');
+  } else if (key === 'POST ^/characters/([a-z0-9_-]{1,64})/voice/references$') {
+    body.path = path(body.path, 'voice_reference', 'path');
   } else if (key === 'POST /say') {
     if ('cwd' in body) throw new HandleRequired('cwd');
   }
