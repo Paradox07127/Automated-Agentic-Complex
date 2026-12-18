@@ -213,7 +213,13 @@ class RitualsGlueMixin:
             self.proactive_log.shown(data["id"], "thought", data["reason"], data.get("session_id"), data["text"],
                                      data.get("offer"), data.get("reply"),
                                      datetime.datetime.fromisoformat(data["at"]).timestamp())
-        return self.feed.publish(event, data)
+        item = self.feed.publish(event, data)
+        # A thought she cannot say now stays text; it is not queued.
+        if event == "thought" and self.speech is not None and not self._text_only("proactive") \
+                and not self.spatial.dancing() and not self.live.active() and not self.busy() and not self._live_lines:
+            with self._announce_lock:
+                self._voice_announcement(item["seq"], data["text"], event)
+        return item
 
     def _log_proactive_line(self, line_id, text, reason):
         if self.proactive_log is not None:

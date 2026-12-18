@@ -12,7 +12,7 @@ from infra.store import open_store  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.thoughts import Thoughts  # noqa: E402
-from test_server import FakeMouth, KernelLines  # noqa: E402
+from test_server import FakeMouth, FakeRelay, KernelLines  # noqa: E402
 from test_thoughts import FakeSemantic  # noqa: E402
 
 NOW = 1792300000.0
@@ -180,6 +180,50 @@ class ProactiveLoggingTest(unittest.TestCase):
         self.assertEqual(db.execute("SELECT outcome FROM proactive_log WHERE id = 't2'").fetchone(), ("useful",))
         self.assertFalse(self.server.feedback("unknown", "useful"))
         self.assertFalse(self.server.feedback("t3", "ignored"))
+
+
+class ThoughtVoiceTest(unittest.TestCase):
+    def setUp(self):
+        with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
+            self.server = AgentdServer(("127.0.0.1", 48811), "hook", "ui")
+        self.addCleanup(self.server.server_close)
+        self.server.speech = FakeRelay()
+        self.thoughts = Thoughts(Gate(enabled=True), self.server._proactive_publish, FakeSemantic(),
+                                 spawn=lambda f: f())
+
+    def think(self):
+        self.thoughts.notice("finished")
+        thought = self.thoughts.latest()
+        shown = [item["data"] for item in self.server.feed.since(0) if item["event"] == "thought"]
+        self.assertEqual([t["id"] for t in shown], [thought["id"]])
+        return thought
+
+    def test_a_thought_is_spoken_while_she_is_shown_unmuted_and_idle(self):
+        thought = self.think()
+        self.assertEqual([call[2] for call in self.server.speech.calls if call[0] == "speak"], [thought["text"]])
+
+    def test_a_thought_stays_text_while_she_cannot_speak(self):
+        def muted():
+            self.server.muted = True
+
+        def hidden():
+            self.server.avatar["visible"] = False
+
+        def busy():
+            self.server.speech.playing = True
+
+        def line_waiting():
+            self.server._live_lines.add(threading.Event())
+
+        held = {"muted": muted, "hidden": hidden, "busy": busy, "line_waiting": line_waiting,
+                "dancing": lambda: setattr(self.server.spatial, "dancing", lambda: True),
+                "live": lambda: setattr(self.server.live, "active", lambda: True)}
+        for name, hold in held.items():
+            with self.subTest(name):
+                self.setUp()
+                hold()
+                self.think()
+                self.assertEqual(self.server.speech.calls, [])
 
 
 if __name__ == "__main__":

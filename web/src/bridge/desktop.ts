@@ -176,7 +176,7 @@ export interface DesktopState {
   dock: DesktopDock;
   showPresence?: boolean;
   showHoverHints?: boolean;
-  /** 对话气泡: her lines and thoughts over her head; off, they go to her voice and the chat only. */
+  /** 对话气泡: whether the text of her lines and thoughts shows over her head; she speaks both either way. */
   showBubble?: boolean;
   /** 气泡透明度: the bubble's and the status column's fill opacity, 0.6–1. */
   bubbleOpacity?: number;
