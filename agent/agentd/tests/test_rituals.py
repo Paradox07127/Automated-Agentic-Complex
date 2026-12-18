@@ -280,6 +280,16 @@ class ReturnWelcomeTapTest(unittest.TestCase):
             time.sleep(0.01)
         return kind
 
+    def test_a_tap_during_a_dance_says_nothing_and_leaves_the_morning_for_later(self):
+        play = {"behavior_id": None, "origin": "user", "phase": "started", "resting": False, "busy": True,
+                "clip": "imported_vmd_demo"}
+        self.server.spatial.user_play(True)
+        self.server.spatial.motion_state(play)
+        self.assertIsNone(self.tap())
+        self.assertIn("morning", self.server.rituals.pending())
+        self.server.spatial.motion_state({**play, "phase": "ended", "resting": True, "busy": False})
+        self.assertEqual(self.tap(), "morning")
+
     def test_a_welcome_that_played_today_leaves_no_morning_greeting(self):
         self.back("engaged")
         self.assertEqual(self.server.spatial.diag()["return"]["played"], ["welcome"])

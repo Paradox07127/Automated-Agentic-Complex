@@ -250,8 +250,11 @@ class SpeechControlMixin:
 
     def _clause_intent(self, line_id, intent, emotion, generation, trace_id, clause):
         """`clause_intent` on /events, and its gesture chosen now. emotion: an EMOTIONS name or None.
-        clause: the relay's clause_ref, None for a line shown only as text."""
+        clause: the relay's clause_ref, None for a line shown only as text. While the user's play plays a dance it
+        carries no intent or emotion for her."""
         clause = clause or dict.fromkeys(("utterance_id", "clause_id", "spoken_text_revision"))
+        if self.spatial.dancing():
+            intent, emotion = "none", None
         self.registry.publish_event("clause_intent", {"line_id": line_id, **clause, "intent": intent,
                                                       "emotion": emotion, "turn_generation": generation,
                                                       "trace_id": trace_id})

@@ -53,6 +53,7 @@ TASK = ("session", "agent", "decision")  # trigger sources of task behaviors
 SPOKEN = ("speech", "agent")  # trigger sources of behaviors her speech drives
 HELD = SEATED + ("hold_window_edge", "short_walk")  # postures her speech does not break
 IN_PLACE = ("face", "idle", "think", "listen", "accompany")  # body types the renderer plays without holding her body
+DANCE_CLIP = "imported_vmd_"  # clip name prefix of an imported MMD dance (characters/agentic_complex_build/import_vmd.py)
 # stages on which nothing of hers shows what arrives: a terminal is consumed, a return plays nothing, her entrance waits
 BLOCKING = ("offstage",)
 # stages that consume a terminal arriving on them: on quiet she shows it as it arrives only as far as admit lets task
@@ -755,7 +756,7 @@ class Spatial:
         """Whether a proposal may run now: (True, None), or (False, the first check that fails): stale (its
         turn_generation is not the current one; a character switch moves it too), unsupported, switch_off, user_play
         (one that holds her body while the user's own
-        play is asked for or plays), table (any but the card table's own performs while its seat holds her body), local
+        play is asked for or plays, and any while it plays a dance), table (any but the card table's own performs while its seat holds her body), local
         (a chosen perform while the renderer's local reaction holds her body),
         give_way (a chosen base perform but the rest loop while she gives way, gives_way), stage, typing,
         speech, posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
@@ -773,7 +774,7 @@ class Spatial:
                 return False, "unsupported"
             if self.forbidden(kind, target, False):
                 return False, "switch_off"
-            if self._user_play and _holds_body(spec):
+            if self._user_play and (_holds_body(spec) or self._dancing()):
                 return False, "user_play"
             if self._table is not None and not self._table_own(spec):
                 return False, "table"
@@ -1347,6 +1348,10 @@ class Spatial:
             if body["origin"] == "user":
                 if body["phase"] == "started":
                     self._user_play, self._user_clip = True, body["clip"]
+                    if self._dancing():
+                        for running in list(self.active.values()):
+                            if not running.get("exiting"):
+                                self.cancel(running, "replaced", "user_play")
                 elif over:
                     self._came_free()
                     self._user_play_over()
@@ -1401,6 +1406,15 @@ class Spatial:
             for record in list(self.active.values()):
                 if _holds_body(record["behavior"]):
                     self.cancel(record, "replaced", "user_play")
+
+    def dancing(self):
+        """Whether the user's play plays an imported MMD dance: from its clip's start to its end nothing of hers goes on
+        her body, and she starts no line of her own."""
+        with self._lock:
+            return self._dancing()
+
+    def _dancing(self):
+        return self._user_play and (self._user_clip or "").startswith(DANCE_CLIP)
 
     def table(self, actions):
         """The card table's seat holds her body from its opening until it closes (play/seat.py): actions, the action ids

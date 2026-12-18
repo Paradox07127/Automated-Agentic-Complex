@@ -88,6 +88,23 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual((done["id"], done["state"]), (item["id"], "fulfilled"))
         self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
 
+    def test_a_reminder_due_during_a_dance_is_said_once_it_is_over(self):
+        item = self.server.commitments.add("喝水", self.now + 600)
+        play = {"behavior_id": None, "origin": "user", "phase": "started", "resting": False, "busy": True,
+                "clip": "imported_vmd_demo"}
+        self.server.spatial.user_play(True)
+        self.server.spatial.motion_state(play)
+        self.now += 600
+        self.server._commitments_due()
+        self.assertEqual(self.feed("announce"), [])
+        [held] = self.server.commitments.list()
+        self.assertEqual(held["state"], "armed")
+        self.server.spatial.motion_state({**play, "phase": "ended", "resting": True, "busy": False})
+        self.server._commitments_due()
+        [due] = self.feed("announce")
+        self.assertEqual((due["kind"], due["headline"]), ("reminder_due", "日程提醒：喝水"))
+        self.assertEqual(self.server.commitments.list()[0]["id"], item["id"])
+
     def test_reminders_due_together_are_one_announcement(self):
         self.server.commitments.add("喝水", self.now + 60)
         self.server.commitments.add("开会", self.now + 120)

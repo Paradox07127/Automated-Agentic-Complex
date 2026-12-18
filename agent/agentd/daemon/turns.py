@@ -254,9 +254,10 @@ class TurnsMixin:
         resume_run_id: the run its row follows; the UI then shows the row without its text (History.record).
         scripted: (card event, localized text) to deliver directly.
         on_voiced: () -> None, called once its first clause is voiced or, text-only, all its text is shown; a line
-        that ends without it frees line_id in _reported_tasks, so a later tick claims it again."""
+        that ends without it frees line_id in _reported_tasks, so a later tick claims it again.
+        False, and no line, while closing, resetting or the user's play plays a dance."""
         with self._switch_lock:
-            if self.closing or self.resetting:
+            if self.closing or self.resetting or self.spatial.dancing():
                 return False
             with self._feedback_lock:
                 if source == "proactive":

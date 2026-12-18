@@ -79,9 +79,11 @@ def game(events, busted=False, her=(), user=(), her_pile=None, user_pile=None, g
 class DirectorTest(unittest.TestCase):
     def setUp(self):
         self.sent, self.traced, self.performed, self.timers = [], [], [], Timers()
+        self.dancing = False
         self.director = Director(lambda event, data: self.sent.append((event, data)),
                                  lambda kind, trace_id, attrs: self.traced.append((kind, attrs)),
-                                 lambda action, trace_id: self.performed.append(action), lambda: 4, lambda: "t-1", self.timers)
+                                 lambda action, trace_id: self.performed.append(action), lambda: 4, lambda: "t-1",
+                                 lambda: self.dancing, self.timers)
 
     def faces(self):
         return [data["tag"] for event, data in self.sent if event == "expression"]
@@ -139,6 +141,14 @@ class DirectorTest(unittest.TestCase):
         self.timers.run()
         self.assertEqual(self.performed, [RAISE_HAND, RAISE_HAND])
         self.assertEqual(self.faces(), ["puzzled", "think", "confident"])
+
+    def test_during_a_dance_the_table_sends_her_no_face_or_gaze_but_still_its_cards(self):
+        self.dancing = True
+        self.director.step(game([{"type": "game_start"}, {"type": "round_start"}]), lambda: True)
+        self.timers.run()
+        self.assertEqual((self.faces(), self.looks()), ([], []))
+        self.assertEqual(len(self.cards()), 1)
+        self.assertEqual([kind for kind, _ in self.traced], ["table.cards"])
 
     def test_every_command_is_traced_in_its_kind(self):
         self.director.step(game([{"type": "game_start"}, {"type": "round_start"}]), lambda: True)

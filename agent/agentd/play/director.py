@@ -116,11 +116,12 @@ def beats(event, game):
 class Director:
     """publish(event, data): the /events publish; trace(kind, trace_id, attrs=...): the trace sink; perform(action_id,
     trace_id): her package's action row, when it has that row; generation(): the turn generation; new_trace() -> a
-    trace id; timer(seconds, fn, args): threading.Timer's signature, for later beats."""
+    trace id; dancing(): the user's play plays a dance, and a beat sends her no face or gaze; timer(seconds, fn, args):
+    threading.Timer's signature, for later beats."""
 
-    def __init__(self, publish, trace, perform, generation, new_trace, timer=threading.Timer):
+    def __init__(self, publish, trace, perform, generation, new_trace, dancing, timer=threading.Timer):
         self._publish, self._trace, self._perform = publish, trace, perform
-        self._generation, self._new_trace, self._timer = generation, new_trace, timer
+        self._generation, self._new_trace, self._dancing, self._timer = generation, new_trace, dancing, timer
         self._lock = threading.Lock()
         self._step = 0
         self._timers = []
@@ -157,6 +158,8 @@ class Director:
 
     def _play(self, event, beat, cards, trace_id, body):
         tag, gaze, action = beat
+        if self._dancing():
+            tag = gaze = None
         label = event["type"] + (":" + event["side"] if "side" in event else "")
         generation = self._generation()
         if tag is not None:

@@ -2616,6 +2616,18 @@ class ClauseIntentTest(FeedServerCase):
             self.assertEqual(c1.check_message(event), [])
         self.assertEqual(c1_files.check_file({"description": "clause intents", "messages": events}), [])
 
+    def test_a_reply_during_a_dance_is_said_with_nothing_for_her(self):
+        play = {"behavior_id": None, "origin": "user", "phase": "started", "resting": False, "busy": True,
+                "clip": "imported_vmd_demo"}
+        self.server.spatial.user_play(True)
+        self.server.spatial.motion_state(play)
+        line_id, events = self.line(["[intent:greet][emotion:happy]你好，管理员。[intent:explain]今天先看构建。"])
+        self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], ["你好，管理员。", "今天先看构建。"])
+        self.assertEqual([(e["line_id"], e["intent"], e["emotion"]) for e in events],
+                         [(line_id, "none", None), (line_id, "none", None)])
+        self.assertEqual([i for i in self.server.registry.intents_since(0) if i.get("event") in ("behavior", "expression", "gaze")],
+                         [])
+
     def test_a_clause_with_two_markers_sends_the_first(self):
         line_id, events = self.line(["[intent:greet]你好，[intent:explain]管理员。今天先看构建。"])
         self.assertEqual(events, self.expected(line_id, (events[0]["seq"], 0, "greet")))

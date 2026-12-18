@@ -54,11 +54,13 @@ class RitualsGlueMixin:
 
     def tap(self, count=1, region=None):
         """POST /interaction/tap:the highest pending ritual, or else a tap line for count clicks, on an idle
-        mouth. (status, body)."""
+        mouth; nothing while the user's play plays a dance. (status, body)."""
         lane = self._line_lane()
         with self._slot_lock, self._switch_lock:
             if self.switch is not None:
                 return 409, {"error": "switching"}
+            if self.spatial.dancing():
+                return 200, {"kind": None}
             picked = scripted = None
             if self.mouth is None or lane is None:
                 picked = self.rituals.pick() if self.rituals is not None else None

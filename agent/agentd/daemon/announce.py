@@ -539,9 +539,10 @@ class AnnounceMixin:
                            "origin": task_id})
 
     def _commitments_due(self):
-        """One tick: every reminder now due in one announcement, so no P0 cuts another; during quiet a silent card."""
+        """One tick: every reminder now due in one announcement, so no P0 cuts another; during quiet a silent card.
+        While the user's play plays a dance its due reminders stay armed, and the first tick after it says them."""
         self._quiet_due()
-        if self.commitments is None:
+        if self.commitments is None or self.spatial.dancing():
             return
         silent = self.quiet_until is not None
         waits = [a["window_s"] - a["seconds_left"] for a in self.broker.pending()]
