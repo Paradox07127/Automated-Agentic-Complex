@@ -14,6 +14,11 @@ class SpokenZhTest(unittest.TestCase):
         self.assertEqual(spoken_zh("OK，没问题~"), "好的，没问题~")
         self.assertEqual(spoken_zh("codex 的任务完成了，Claude 在等你"), "扣德克斯 的任务完成了，克劳德 在等你")
 
+    def test_a_lexicon_word_stays_when_the_chinese_it_ends_with_follows(self):
+        self.assertEqual(spoken_zh("你的 GitHub 仓库有一个新的 pull request。"), "你的 GitHub 仓库有一个新的 pull request。")
+        self.assertEqual(spoken_zh("我用 Chrome 浏览器打开了"), "我用 Chrome 浏览器打开了")
+        self.assertEqual(spoken_zh("这个API接口返回了空数据"), "这个API接口返回了空数据")
+
     def test_a_number_with_a_unit_letter_gets_the_chinese_unit(self):
         self.assertEqual(spoken_zh("这个API的QPS大概是1.2k左右。"), "这个接口的每秒请求数大概是1点二千左右。")
         self.assertEqual(spoken_zh("大约5km远"), "大约5公里远")

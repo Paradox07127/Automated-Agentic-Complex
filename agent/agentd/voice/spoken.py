@@ -1,9 +1,11 @@
-"""Rewrites a clause for a Chinese voice into text the TTS frontend reads as Chinese. Any Latin letter sends the whole
-clause through the frontend's language segmenter, which reads Chinese runs as Japanese, digits beside letters in English
-and English words through g2p into a Chinese-only model; so Latin letters are spelled out or replaced by Chinese where
-WORDS or an acronym allows, and any other word stays as written, since dropping it would change the meaning. The TTS
-server cuts a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides
-too, so times and decimals are spelled out here. Other digits, dates, % and ℃ the frontend reads correctly, so they stay."""
+"""Rewrites a clause for a Chinese voice into text it reads better than the written one; each rule here read fewer words
+wrong than leaving the text to the TTS frontend. The frontend reads English words through English G2P, which this
+Chinese-trained voice reads badly, so words in WORDS become Chinese (unless the Chinese the entry ends with already follows
+the word, as in GitHub 仓库), all-caps words and single letters are spelled with Chinese letter names, digits beside
+letters are read one by one, - and . inside a word are read out and any other word stays as written. A number with a unit
+or a currency sign gets the Chinese unit, a file name loses its extension, °C becomes ℃ and emoji go. The TTS server
+cuts a clause at every : and . before the frontend sees it (gsv.cpp svc_core.h is_punct), digits on both sides too, so
+times and decimals are spelled out here. Other digits, dates, % and ℃ the frontend reads correctly, so they stay."""
 import re
 
 WORDS = {  # lower case, separators removed
@@ -78,6 +80,9 @@ def _token(match):
         return token  # no letter: the time and decimal rules and the frontend read it
     known = WORDS.get(re.sub(r"[-_.]", "", token).lower())
     if known is not None:
+        after = match.string[match.end():].lstrip()
+        if any(after.startswith(known[i:]) for i in range(len(known) - 1)):
+            return token  # GitHub 仓库: the Chinese the entry ends with follows already
         return known
     out = []
     for run in _RUN.findall(token):
