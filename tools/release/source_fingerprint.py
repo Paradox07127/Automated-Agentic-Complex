@@ -62,7 +62,7 @@ EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.sw
                f'{RENDERER}/character-assets/Package.swift', f'{RENDERER}/core/build.sh', f'{RENDERER}/common/build.sh',
                *CONTENT_SOURCES, *BROWSER_HOST_FILES, *RELEASE_TOOLS]
 # The profile's directories whose every file the app ships.
-PROFILE_DIRECTORIES = {'ui_art': '@ui-art/'}
+PROFILE_DIRECTORIES = {'ui_art': '@ui-art/', 'game_ui': '@game-ui/'}
 
 
 def digest(path):
