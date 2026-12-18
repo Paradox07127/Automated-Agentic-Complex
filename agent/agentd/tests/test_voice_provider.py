@@ -1,5 +1,6 @@
 from argparse import Namespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 import shutil
 import socket
@@ -220,7 +221,7 @@ class Repository:
 
 def args(tts_url="http://127.0.0.1:9888", host=None, script=None, **interfaces):
     """tts_url, its ensure host and script; interfaces: the tts_api_* and tts_openai_* arguments, None when not given."""
-    return Namespace(tts_url=tts_url, tts_ensure_host=host, tts_ensure_script=script,
+    return Namespace(tts_url=tts_url, tts_ensure_host=host, tts_ensure_script=script, breeze_server=None,
                      **{**{f"{service}_{name}": None for service in ("tts_api", "tts_openai")
                            for name in ("url", "ensure_host", "ensure_script")}, **interfaces})
 
@@ -386,8 +387,7 @@ class MakeProviderTest(unittest.TestCase):
         voice = make_provider(args(), Repository({"aster": ("voice_a", "zh")}, {"aster": "breeze_cpp"}), "aster", 7, None)
         self.assertIsInstance(voice, NoVoice)
         self.assertEqual(voice.state().reason, "not_configured:breeze_cpp")
-        self.assertEqual(without_character(Namespace(voice_provider="breeze_cpp")).state().reason,
-                         "not_configured:breeze_cpp")
+        self.assertEqual(without_character(Namespace(voice_provider="breeze_cpp")).state().reason, "not_configured")
 
     def test_the_shell_s_breeze_server_path_parses(self):
         from daemon.main import parse_args
@@ -395,9 +395,12 @@ class MakeProviderTest(unittest.TestCase):
                          "/app/voice.breeze/payload/bin/breeze-server")
         self.assertIsNone(parse_args([]).breeze_server)
 
+    def test_breeze_is_the_default_engine(self):
+        from daemon.main import parse_args
+        self.assertEqual(parse_args([]).voice_provider, "breeze_cpp")
+
     def test_a_voice_language_the_engine_does_not_speak_is_unsupported(self):
-        cases = (("breeze_cpp", "ja", "unsupported:language_unsupported"), ("breeze_cpp", "zh", None),
-                 ("gsv_remote", "en", None))
+        cases = (("breeze_cpp", "ja", "unsupported:language_unsupported"), ("gsv_remote", "en", None))
         for provider, language, reason in cases:
             with self.subTest(provider=provider, language=language):
                 self.assertEqual(unsupported(Repository({"aster": ("voice_a", language)}, {"aster": provider}), "aster"),
@@ -419,7 +422,8 @@ class MakeProviderTest(unittest.TestCase):
     def test_every_engine_names_its_provider_and_wire_provider(self):
         self.assertEqual({provider: (engine.provider, engine.wire_provider)
                           for provider, engine in voice_provider.ENGINES.items()},
-                         {"gsv_cpp": ("gsv_cpp", "local-gsv"), "gsv_api": ("gsv_api", "gsv-api"),
+                         {"gsv_cpp": ("gsv_cpp", "local-gsv"), "breeze_cpp": ("breeze_cpp", "local-breeze"),
+                          "gsv_api": ("gsv_api", "gsv-api"),
                           "openai_speech": ("openai_speech", "openai-speech"), "gsv_remote": ("gsv_remote", "remote-ws")})
 
     def test_an_interface_without_its_url_is_not_configured(self):
@@ -788,6 +792,218 @@ class MakeLocalProviderTest(unittest.TestCase):
         engine._stream_exited()
         support.until(self, lambda: voice.processes.stops == 1)
         self.assertEqual((voice.state().state, voice.state().reason), ("cold", "probe:idle"))
+
+
+class BreezeProcesses(Processes):
+    """A BreezeCppProcesses double: Processes that keeps its arguments and counts unload() and load()."""
+
+    def __init__(self, server, model_path, state_dir):
+        super().__init__()
+        self.server, self.model_path, self.state_dir = server, model_path, state_dir
+        self.unloads = self.loads = 0
+
+    def unload(self):
+        self.unloads += 1
+        self.stops += 1
+
+    def load(self):
+        self.loads += 1
+        self.start()
+
+
+FIXTURE = Path(__file__).resolve().parents[3] / "protocol" / "character-library" / "fixtures" / "voice-model-package"
+
+
+class MakeBreezeProviderTest(unittest.TestCase):
+    """make_provider under breeze_cpp over a library whose "voiced" package carries two zh clips and "plain" none."""
+
+    def setUp(self):
+        from brain.characters import Repository as Characters
+        from character.binding import Bindings
+        from character_library import Library
+        from voice.providers.breeze_cpp import BreezeCppEngine
+        from voice.tuning import VoiceTuning
+        self.dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        library = Library(self.dir / "library")
+        library.install(support.pack(FIXTURE, self.dir / "voiced.acchar"))
+        plain = self.dir / "plain"
+        shutil.copytree(FIXTURE, plain)
+        definition = json.loads((plain / "character.json").read_text(encoding="utf-8"))
+        definition["id"] = definition["components"]["voice"]["character"] = "plain"
+        definition["source_identity"]["character_id"] = "plain"
+        del definition["components"]["voice"]["model"]
+        (plain / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
+        library.install(support.pack(plain))
+        self.state_dir = self.dir / "state"
+        self.state_dir.mkdir()
+        self.bindings = Bindings(self.state_dir, Characters(library.root / "current.json"), lambda: "game",
+                                 voice_provider="breeze_cpp")
+        self.tuning = VoiceTuning(self.state_dir)
+        self.models = Namespace(root=self.dir / "models", state=lambda: {"current": "q8_0"})
+        self.warm = self.enterContext(mock.patch.object(BreezeCppEngine, "warm"))
+        self.enterContext(mock.patch.object(voice_provider, "BreezeCppProcesses", BreezeProcesses))
+
+    def args(self, breeze_server="/opt/breeze-server"):
+        return Namespace(tts_url=None, tts_ensure_host=None, tts_ensure_script=None, gsv_server=None,
+                         gsv_sidecar_python=None, gsv_sidecar_script=None, breeze_server=breeze_server,
+                         state_dir=str(self.state_dir), gsv_variant="v5turbo")
+
+    def provider(self, cid="voiced", args=None, models="given", **kwargs):
+        voice = make_provider(args or self.args(), self.bindings, cid, 7, None,
+                              models=self.models if models == "given" else models, tuning=self.tuning, **kwargs)
+        self.addCleanup(voice.close)
+        return voice
+
+    def test_breeze_speaks_from_the_current_model_without_a_base_model(self):
+        from voice.providers.breeze_cpp import BreezeCppEngine
+        voice = self.provider()
+        self.assertIsInstance(voice, EngineVoice)
+        engine = voice.relay().engine
+        self.assertIsInstance(engine, BreezeCppEngine)
+        self.assertEqual((voice.name, voice.base, voice.voiced()), ("local-breeze", None, True))
+        processes = voice.processes
+        self.assertIs(engine.processes, processes)
+        self.assertEqual((processes.server, processes.model_path, processes.state_dir),
+                         ("/opt/breeze-server", self.dir / "models" / "q8_0" / "model.gguf", str(self.state_dir)))
+        self.assertIs(engine.tuning, self.tuning)
+        self.assertEqual(processes.starts, 1, "started ahead of her first line")
+        support.until(self, lambda: self.warm.call_args_list == [mock.call("voiced", "zh", "voiced")])
+        self.assertEqual(engine.reference("voiced", "voiced", "zh")[0].name, "reference-1.wav")
+        self.tuning.put_breeze("voiced", {**self.tuning.breeze("voiced"), "reference_id": "reference-2"})
+        self.assertEqual(engine.reference("voiced", "voiced", "zh")[0].name, "reference-2.wav", "the clip she chose")
+
+    def test_breeze_without_its_server_or_a_current_model_is_not_configured(self):
+        for args, models in ((self.args(None), "given"), (self.args(), None),
+                             (self.args(), Namespace(root=self.dir / "models", state=lambda: {"current": None}))):
+            with self.subTest(server=args.breeze_server, models=models):
+                voice = self.provider(args=args, models=models)
+                self.assertIsInstance(voice, NoVoice)
+                self.assertEqual(voice.state().reason, "not_configured:breeze_cpp")
+
+    def test_a_character_without_a_clip_in_her_language_has_no_reference(self):
+        self.assertEqual(unsupported(self.bindings, "plain"), "unsupported:no_reference")
+        self.assertIsNone(unsupported(self.bindings, "voiced"))
+        voice = self.provider("plain")
+        self.assertIsInstance(voice, NoVoice)
+        self.assertEqual(voice.state().reason, "unsupported:no_reference")
+
+    def test_hiding_her_stops_the_engine_and_her_first_voiced_line_starts_it(self):
+        voice = self.provider()
+        processes = voice.processes
+        voice.set_hidden(True)
+        support.until(self, lambda: processes.stops == 1)
+        self.assertEqual((voice.state().state, voice.state().reason), ("cold", "probe:hidden"))
+        voice.warm()
+        self.assertEqual(processes.starts, 1, "no warm-up while she is hidden")
+        voice.wake()
+        self.assertEqual(processes.starts, 2, "a voiced line starts it")
+        voice.set_hidden(False)
+        self.assertEqual((processes.starts, processes.stops), (2, 1), "showing her starts nothing")
+
+    def test_a_hidden_engine_stops_once_her_line_has_ended(self):
+        voice = self.provider()
+        processes, engine = voice.processes, voice.relay().engine
+        engine._stream_entered()
+        voice.set_hidden(True)
+        time.sleep(0.1)
+        self.assertEqual(processes.stops, 0, "her line plays on")
+        with mock.patch.object(voice_provider, "HIDDEN_IDLE", 0.05):
+            engine._stream_exited()
+        support.until(self, lambda: processes.stops == 1)
+        self.assertEqual(voice.state().reason, "probe:hidden")
+
+    def test_a_provider_built_while_she_is_hidden_starts_nothing(self):
+        voice = self.provider(hidden=True)
+        self.assertEqual(voice.processes.starts, 0)
+        self.warm.assert_not_called()
+
+    def test_unload_holds_the_model_off_until_load_unless_muted_hidden_or_closed(self):
+        voice = self.provider()
+        processes = voice.processes
+        self.assertTrue(voice.unload())
+        voice.load()
+        self.assertEqual((processes.unloads, processes.loads, processes.status().state), (1, 1, "ready"))
+        self.assertTrue(voice.unload())
+        voice.set_hidden(True)
+        voice.load()
+        self.assertEqual((processes.loads, processes.status().state), (2, "stopped"), "loaded, then stopped again")
+        voice.set_muted(True)
+        support.until(self, lambda: voice.state().reason == "probe:muted")
+        self.assertFalse(voice.unload(), "a muted engine speaks no line")
+        voice.close()
+        voice.load()
+        self.assertEqual((processes.unloads, processes.loads), (2, 2))
+
+
+class VramHandoffTest(unittest.TestCase):
+    """VramHandoff over a voice double that counts unload() and load()."""
+
+    def handoff(self, devices):
+        from voice.providers.breeze_cpp_proc import Device as Listed
+        self.voice = Namespace(unloads=0, loads=0)
+        self.voice.unload = lambda: setattr(self.voice, "unloads", self.voice.unloads + 1) or True
+        self.voice.load = lambda: setattr(self.voice, "loads", self.voice.loads + 1)
+        self.listed = 0
+
+        def listing():
+            self.listed += 1
+            return [Listed(*device) for device in devices]
+        return voice_provider.VramHandoff(lambda: self.voice, listing)
+
+    def test_a_small_card_unloads_breeze_while_generation_holds_it(self):
+        handoff = self.handoff([("CPU", "CPU", "Apple M2", 10.0, 16.0), ("iGPU", "Vulkan1", "AMD", 1.0, 2.0),
+                                ("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
+        release = handoff.hold(30)
+        self.assertEqual((self.voice.unloads, self.voice.loads, handoff.unloaded()), (1, 0, True))
+        second = handoff.hold(30)
+        release()
+        release()
+        self.assertEqual((self.voice.unloads, self.voice.loads), (1, 0), "the other generation still holds it")
+        second()
+        self.assertEqual((self.voice.unloads, self.voice.loads, handoff.unloaded()), (1, 1, False))
+        handoff.hold(30)()
+        self.assertEqual((self.voice.unloads, self.voice.loads, self.listed), (2, 2, 1), "the devices are read once")
+
+    def test_a_hold_ends_by_itself_after_its_limit(self):
+        handoff = self.handoff([("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
+        handoff.hold(0.05)
+        support.until(self, lambda: self.voice.loads == 1)
+        self.assertFalse(handoff.unloaded())
+
+    def test_the_motion_client_holds_the_card_through_each_generate(self):
+        from daemon.main import HandedOff
+        from motion.provider import GENERATE_TIMEOUT
+        holds = []
+        handoff = Namespace(hold=lambda limit: holds.append(limit) or (lambda: holds.append("released")))
+        client = Namespace(generate=lambda *args, timeout=None, **kwargs: ("npz", timeout), warm=lambda: "warmed")
+        motion = HandedOff(client, handoff)
+        self.assertEqual(motion.generate("url", "token", "wave", 2.0, timeout=12.5), ("npz", 12.5))
+        self.assertEqual(motion.generate("url", "token", "wave", 2.0), ("npz", None))
+        self.assertEqual(holds, [12.5, "released", GENERATE_TIMEOUT, "released"])
+        self.assertEqual(motion.warm(), "warmed")
+
+    def test_only_a_local_motion_service_beside_breeze_in_graphics_memory_takes_the_card(self):
+        from daemon import main
+        given = Namespace(motion_url="http://127.0.0.1:48830", motion_ssh_host=None, voice_provider="breeze_cpp",
+                          breeze_server="/opt/breeze-server", state_dir="/state")
+        with mock.patch.object(main, "MODEL_MEMORY", "win_vram_gib"):
+            self.assertIsInstance(main.vram_handoff(given, Namespace(), True), voice_provider.VramHandoff)
+            self.assertIsNone(main.vram_handoff(given, Namespace(), False))
+            for change in ({"motion_url": None}, {"motion_url": "http://192.168.1.5:48830"}, {"motion_ssh_host": "ws"},
+                           {"voice_provider": "gsv_cpp"}, {"breeze_server": None}):
+                with self.subTest(change=change):
+                    self.assertIsNone(main.vram_handoff(Namespace(**{**vars(given), **change}), Namespace(), True))
+        with mock.patch.object(main, "MODEL_MEMORY", "mac_ram_gib"):
+            self.assertIsNone(main.vram_handoff(given, Namespace(), True), "unified memory")
+
+    def test_a_large_card_or_none_keeps_breeze_loaded(self):
+        for devices in ([("GPU", "Vulkan0", "RTX 4090", 20.0, 24.0), ("iGPU", "Vulkan1", "AMD", 1.0, 2.0)],
+                        [("CPU", "CPU", "Ryzen", 10.0, 32.0)], [("iGPU", "Vulkan0", "AMD", 7.0, 12.0)]):
+            with self.subTest(devices=devices):
+                handoff = self.handoff(devices)
+                handoff.hold(30)()
+                self.assertEqual((self.voice.unloads, self.voice.loads, handoff.unloaded()), (0, 0, False))
 
 
 if __name__ == "__main__":

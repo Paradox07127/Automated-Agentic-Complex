@@ -242,16 +242,25 @@ class CharacterSwitchMixin:
             if self.bindings.provider(self.character) == self.voice_kind \
                     and unsupported(self.bindings, self.character) == held:
                 return True
-            old, relay = self.voice, self.speech
-            self.rebuild_voice(self.character)
-            # Closed once replaced, so no new line starts the old engine again; a line it speaks now ends text only.
-            old.close()
-            if relay is not None:
-                relay.wake_readers()
-            elif self.speech is not None:  # the /events streams see it now and end, so their hosts ask for /speech
-                with self.registry.cv:
-                    self.registry.cv.notify_all()
+            self._rebuild_voice_locked()
         return False
+
+    def renew_voice(self):
+        """Rebuilds the on-screen character's voice as a switch does, for a change her binding does not show: the
+        current Breeze model."""
+        with self._voice_lock:
+            self._rebuild_voice_locked()
+
+    def _rebuild_voice_locked(self):
+        old, relay = self.voice, self.speech
+        self.rebuild_voice(self.character)
+        # Closed once replaced, so no new line starts the old engine again; a line it speaks now ends text only.
+        old.close()
+        if relay is not None:
+            relay.wake_readers()
+        elif self.speech is not None:  # the /events streams see it now and end, so their hosts ask for /speech
+            with self.registry.cv:
+                self.registry.cv.notify_all()
 
     def prepare_switch(self, cid):
         """POST /character/prepare:(status, body). Every check passes before anything changes; then the
@@ -335,7 +344,7 @@ class CharacterSwitchMixin:
 
     def set_avatar(self, visible, reason):
         """PUT /avatar/visibility:the new {visible, reason, since}. Hiding stops at once the speech of a
-        proactive line or an announcement; a user's line plays on."""
+        proactive line or an announcement; a user's line plays on, and the local engine stops once it has ended."""
         since = self.avatar["since"] if visible == self.avatar["visible"] else wall(self.clock())
         hiding = self.avatar["visible"] and not visible
         showing = visible and not self.avatar["visible"]
@@ -346,6 +355,8 @@ class CharacterSwitchMixin:
                 self._ritual_kinds = None  # the shell may have dropped her cue while she was hidden
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         self.user_now.set_overrides(hidden=not visible)
+        if hiding or showing:
+            self.voice.set_hidden(hiding)
         if getattr(self, "spatial", None) is not None:
             self.spatial.wake()
         if self.desk is not None:

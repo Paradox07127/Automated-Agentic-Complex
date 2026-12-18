@@ -28,7 +28,7 @@ class NoCharacterTest(unittest.TestCase):
         self.proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
                                       "--ledger-root", str(ledger), "--character-catalog", str(root / "library/current.json"),
                                       *support.saved_config(root, proactive_speech=False), "--plugin-on", "screen_reading", "--plugin-on", "motion_generation",
-                                      "--gsv-server", str(root / "gsv_server"), "--gsv-sidecar-python", sys.executable,
+                                      "--voice-provider", "gsv_cpp", "--gsv-server", str(root / "gsv_server"), "--gsv-sidecar-python", sys.executable,
                                       "--gsv-sidecar-script", str(root / "text_sidecar.py")],
                                      # Windows agentd stops at its stdin's EOF: the shell gives it a pipe.
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD))

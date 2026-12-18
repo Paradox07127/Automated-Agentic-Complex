@@ -30,6 +30,8 @@ HEALTH_S = 3.0  # seconds for breeze-server's GET /health
 REASON_CHARS = 200  # characters of a refusal's body logged
 SAMPLE_RATE = 24000  # the stream's PCM is 24 kHz mono s16le
 CHUNK = 1 << 14
+CONFLICT_S = 1.5  # seconds a request breeze-server answers 409 is sent again
+CONFLICT_POLL = 0.1  # seconds between those
 
 
 def package_reference(repository, tuning):
@@ -353,23 +355,29 @@ class _Stream(ClauseStream):
 
     def _post(self, server, token, path, body, content_type):
         """The 200 response to POST path on a new connection, None when closed first; EngineError http_<status> for
-        any other status."""
-        conn = connect(server.scheme, server.hostname, server.port, CONNECT_S)
-        with self._lock:
-            previous, self._conn = self._conn, conn
-        if previous is not None:
-            previous.close()
-        conn.connect()
-        conn.sock.settimeout(STREAM_S)
-        with self._lock:
-            self._sock = conn.sock
-            if self._closed:
-                return None
-        conn.request("POST", path, body, {**auth_headers(token), "Content-Type": content_type})
-        response = conn.getresponse()
-        if response.status != 200:
-            raise _refused(path, response.status, response.read(4 * REASON_CHARS))
-        return response
+        any other status. A 409 is asked again for CONFLICT_S: with --parallel 1 the server may still finish the
+        clause a cut closed."""
+        conflicted = time.monotonic() + CONFLICT_S
+        while True:
+            conn = connect(server.scheme, server.hostname, server.port, CONNECT_S)
+            with self._lock:
+                previous, self._conn = self._conn, conn
+            if previous is not None:
+                previous.close()
+            conn.connect()
+            conn.sock.settimeout(STREAM_S)
+            with self._lock:
+                self._sock = conn.sock
+                if self._closed:
+                    return None
+            conn.request("POST", path, body, {**auth_headers(token), "Content-Type": content_type})
+            response = conn.getresponse()
+            if response.status == 200:
+                return response
+            reason = response.read(4 * REASON_CHARS)
+            if response.status != 409 or time.monotonic() + CONFLICT_POLL > conflicted:
+                raise _refused(path, response.status, reason)
+            time.sleep(CONFLICT_POLL)
 
 
 def _refused(path, status, body):

@@ -180,23 +180,25 @@ export const WIRE_DIAG_HOOKS: WireDiagHooks = {
 type WireTts = WireDiagConnections['tts'];
 const remote = (state: WireVoice['state'], reason: string | null, retry_after_s: number | null = null): Pick<WireTts, keyof WireVoice | 'processes'> =>
   ({ provider: 'remote-ws', state, reason, retry_after_s, processes: { server: null, sidecar: null } });
+/** The Breeze fields of connections.tts (agentd diagnostics.py): no Breeze model, nothing unloaded. */
+const NO_BREEZE = { breeze_model: null, unloaded: false };
 
 /** `/diag/state` connections.tts in each voice state; off is the packaged build, which has no tts_url. */
 export const WIRE_TTS: Record<WireVoice['state'], WireTts> = {
-  unknown: { configured: true, result: null, at: null, token_set: true, ...remote('unknown', null) },
-  probing: { configured: true, result: null, at: null, token_set: true, ...remote('probing', null) },
-  ready: { configured: true, result: 'complete', at: isoAt(14, 20), token_set: true, ...remote('ready', null) },
-  cold: { configured: true, result: 'complete', at: isoAt(13, 40), token_set: true, ...remote('cold', 'probe:ConnectionRefusedError') },
-  unreachable: { configured: true, result: 'connection_lost', at: isoAt(14, 20), token_set: true, ...remote('unreachable', 'connection_lost') },
+  unknown: { configured: true, result: null, at: null, token_set: true, ...NO_BREEZE, ...remote('unknown', null) },
+  probing: { configured: true, result: null, at: null, token_set: true, ...NO_BREEZE, ...remote('probing', null) },
+  ready: { configured: true, result: 'complete', at: isoAt(14, 20), token_set: true, ...NO_BREEZE, ...remote('ready', null) },
+  cold: { configured: true, result: 'complete', at: isoAt(13, 40), token_set: true, ...NO_BREEZE, ...remote('cold', 'probe:ConnectionRefusedError') },
+  unreachable: { configured: true, result: 'connection_lost', at: isoAt(14, 20), token_set: true, ...NO_BREEZE, ...remote('unreachable', 'connection_lost') },
   off: { configured: false, result: null, at: null, token_set: false, provider: 'none', state: 'off', reason: 'not_configured', retry_after_s: null,
-    processes: { server: null, sidecar: null } },
+    processes: { server: null, sidecar: null }, ...NO_BREEZE },
 };
 
 /** `/diag/state` connections.tts while a character whose package carries a voice model speaks through the bundled engine. */
 export const WIRE_TTS_LOCAL: Record<'ready' | 'base_absent' | 'base_downloading', WireTts> = {
-  ready: { configured: false, result: 'complete', at: isoAt(14, 20), token_set: false, provider: 'local-gsv', state: 'ready', reason: null, retry_after_s: null, processes: { server: 4545, sidecar: 4544 } },
-  base_absent: { configured: false, result: null, at: null, token_set: false, provider: 'local-gsv', state: 'cold', reason: 'base_absent', retry_after_s: null, bytes_total: 2_636_117_526, sources: ['github.com', 'huggingface.co'], processes: { server: null, sidecar: null } },
-  base_downloading: { configured: false, result: null, at: null, token_set: false, provider: 'local-gsv', state: 'cold', reason: 'base_downloading', retry_after_s: null, fraction: 0.42, processes: { server: null, sidecar: null } },
+  ready: { configured: false, result: 'complete', at: isoAt(14, 20), token_set: false, provider: 'local-gsv', state: 'ready', reason: null, retry_after_s: null, processes: { server: 4545, sidecar: 4544 }, ...NO_BREEZE },
+  base_absent: { configured: false, result: null, at: null, token_set: false, provider: 'local-gsv', state: 'cold', reason: 'base_absent', retry_after_s: null, bytes_total: 2_636_117_526, sources: ['github.com', 'huggingface.co'], processes: { server: null, sidecar: null }, ...NO_BREEZE },
+  base_downloading: { configured: false, result: null, at: null, token_set: false, provider: 'local-gsv', state: 'cold', reason: 'base_downloading', retry_after_s: null, fraction: 0.42, processes: { server: null, sidecar: null }, ...NO_BREEZE },
 };
 
 /** `/diag/state` connections block. */

@@ -46,7 +46,7 @@ from personal.memory import Memory
 from personal.worklog import WorkLog, work_row_allowed
 from infra import paths, plugins
 from infra.localtime import wall
-from infra.urls import api_url_problem
+from infra.urls import api_url_problem, is_loopback
 from character.proactive import Proactive
 from character.proactive_log import ProactiveLog
 from character.signals import Signals
@@ -56,19 +56,23 @@ from personal.rituals import Rituals
 from sessions.logs import SessionLogs
 from sessions.own import SessionManager
 from sessions import approval_hooks
-from infra.platform import COMPONENT_PLATFORM, make_private_tree, watch_parent as watch_parent_process
+from infra.platform import (COMPONENT_PLATFORM, MODEL_MEMORY, make_private_tree,
+                            watch_parent as watch_parent_process)
 from infra.secrets import ModelError
 from infra.store import NewerStoreError, checkpoint, open_store
 from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
 from tools import agentic_complex, install_hooks
+from motion.provider import GENERATE_TIMEOUT, HttpMotionProvider
+from voice.providers.breeze_cpp_proc import list_devices
 from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.breeze_models import BreezeModels
 from voice.reasons_generated import PLUGIN_OFF, START_FAILED
 from voice.speech import TEXT_LANGUAGES
 from voice.tuning import VoiceTuning, request_fields, speech_gain
-from voice.voice_provider import ENGINE_INFO, SERVICES, NoVoice, EngineVoice, make_provider, without_character
+from voice.voice_provider import (ENGINE_INFO, SERVICES, NoVoice, EngineVoice, VramHandoff, make_provider,
+                                  without_character)
 
 LOG = logging.getLogger(__name__)
 
@@ -127,11 +131,11 @@ def parse_args(argv=None):
         parser.add_argument(f"--{service}-token-file", help=f"{interface} credential reference basename; default "
                             f"{service}-token beside the TTS one")
     parser.add_argument("--voice-provider", choices=("gsv_cpp", "breeze_cpp", "gsv_api", "openai_speech", "gsv_remote"),
-                        default="gsv_cpp",
-                        help="the TTS engine every character speaks through: gsv_cpp (default), the local gsv.cpp "
-                        "engine; breeze_cpp, the local Breeze engine, text only until it is built in; gsv_api, the "
-                        "GPT-SoVITS /tts service at --tts_api-url; openai_speech, the OpenAI-compatible speech service "
-                        "at --tts_openai-url; or gsv_remote, the remote service at --tts-url")
+                        default="breeze_cpp",
+                        help="the TTS engine every character speaks through: breeze_cpp (default), the local Breeze "
+                        "engine at --breeze-server on the current Breeze model; gsv_cpp, the local gsv.cpp engine; "
+                        "gsv_api, the GPT-SoVITS /tts service at --tts_api-url; openai_speech, the OpenAI-compatible "
+                        "speech service at --tts_openai-url; or gsv_remote, the remote service at --tts-url")
     parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
                         "--gsv-sidecar-python and --gsv-sidecar-script")
     parser.add_argument("--breeze-server", help="Breeze-TTS-2.cpp's breeze-server program, the local Breeze engine")
@@ -334,7 +338,11 @@ def use_voice(server, args, cid):
             return
         if remote and token is None and kind == "gsv_remote":  # the other interfaces may run without a token
             server.errors.record("tts_token_missing", "no TTS token saved; set it in 设置 or run tools/tts_token.py ensure")
-        server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token, muted=server.muted)
+        # main() builds both before the voice; Breeze alone reads them.
+        server.voice = make_provider(args, server.bindings, cid, server.registry.epoch, token,
+                                     models=getattr(server, "breeze_models", None),
+                                     tuning=getattr(server, "voice_tuning", None), muted=server.muted,
+                                     hidden=not server.avatar["visible"])
         server.voice_kind = kind
         if server.voice.relay() is not None:
             server.voice.relay().on_event = server.on_speech_event
@@ -348,6 +356,45 @@ def use_voice(server, args, cid):
     server.speech, server.tts_ensurer = server.voice.relay(), server.voice.ensurer
     if isinstance(server.voice, EngineVoice):
         server.voice.probe()
+
+
+def follow_breeze_model(server, path):
+    """BreezeModels' on_current under breeze_cpp: a running Breeze voice runs on the new current model at path; with
+    none (path None, before its file is deleted) her voice is rebuilt text only, its server stopped, and rebuilt again
+    once a model is current."""
+    if server.voice_kind != "breeze_cpp" or server.rebuild_voice is None:
+        return
+    if path is not None and isinstance(server.voice, EngineVoice):
+        server.voice.processes.set_model(path)
+    else:
+        server.renew_voice()
+
+
+class HandedOff:
+    """A motion client whose generate holds the graphics card through a VramHandoff, for at most its timeout."""
+
+    def __init__(self, client, handoff):
+        self.client, self.handoff = client, handoff
+
+    def generate(self, *args, timeout=None, **kwargs):
+        release = self.handoff.hold(GENERATE_TIMEOUT if timeout is None else timeout)
+        try:
+            return self.client.generate(*args, timeout=timeout, **kwargs)
+        finally:
+            release()
+
+    def __getattr__(self, name):
+        return getattr(self.client, name)
+
+
+def vram_handoff(args, server, generation):
+    """The VramHandoff from server.voice's Breeze to local motion generation: while the motion_generation plug-in asks a
+    motion service on this machine (--motion-url on loopback, no --motion-ssh-host), breeze_cpp speaks and a speech
+    model sits in graphics memory (Windows); else None."""
+    if not (generation and args.motion_url and is_loopback(args.motion_url) and args.motion_ssh_host is None
+            and args.voice_provider == "breeze_cpp" and args.breeze_server and MODEL_MEMORY == "win_vram_gib"):
+        return None
+    return VramHandoff(lambda: server.voice, lambda: list_devices(args.breeze_server, args.state_dir))
 
 
 def warm_chat(agent):
@@ -543,10 +590,13 @@ def main(secret_store=None):
     from motion.performer import Performer
     from mocap.service import MocapService
     generation = plugins.on("motion_generation")
+    server.vram_handoff = vram_handoff(args, server, generation)
     # Off, the performer plays the game's motions only: without a service URL or ensurer it never reaches the service.
     server.motion = Performer(motion_settings, server.registry.publish_event,
                               lambda: server.characters.package(server.character), state_dir / "motion-cache",
                               offer=server.spatial.offer, trace=server._trace,
+                              client=None if server.vram_handoff is None
+                              else HandedOff(HttpMotionProvider(), server.vram_handoff),
                               service_url=args.motion_url if generation else None,
                               ensurer=ensurer("motion", args.motion_ensure_host, args.motion_ensure_script) if generation else None)
     if generation:
@@ -650,7 +700,8 @@ def main(secret_store=None):
     server.voice_speed = VoiceSpeed(args.gsv_server, state_dir) \
         if args.gsv_server and ENGINE_INFO[args.voice_provider].model == "gsv_base" else None
     server.breeze_models = BreezeModels(paths.local_support_dir(state_dir),
-                                        lambda: saved_value(args.privacy_config, "voice_model_source"))
+                                        lambda: saved_value(args.privacy_config, "voice_model_source"),
+                                        on_current=lambda path: follow_breeze_model(server, path))
     if not voice_on:
         server.voice = NoVoice(PLUGIN_OFF)
     else:

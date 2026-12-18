@@ -627,7 +627,7 @@ export const SETTINGS = [
       "openai_speech",
       "gsv_remote"
     ],
-    "default": "gsv_cpp",
+    "default": "breeze_cpp",
     "restart": "backend"
   },
   {

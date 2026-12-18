@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -94,7 +95,8 @@ class DiagTtsTest(unittest.TestCase):
         self.assertIsInstance(self.server.voice, NoVoice)
         self.assertEqual(self.tts(), {"configured": False, "result": None, "at": None, "provider": "none",
                                       "state": "off", "reason": "not_configured", "retry_after_s": None,
-                                      "token_set": False, "processes": {"server": None, "sidecar": None}})
+                                      "token_set": False, "processes": {"server": None, "sidecar": None},
+                                      "breeze_model": None, "unloaded": False})
 
     def test_token_set_follows_the_saved_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -120,7 +122,8 @@ class DiagTtsTest(unittest.TestCase):
         self.server.voice, self.server.speech = EngineVoice(relay), relay
         self.assertEqual(self.tts(), {"configured": True, "result": None, "at": None, "provider": "remote-ws",
                                       "state": "unknown", "reason": None, "retry_after_s": None, "token_set": False,
-                                      "processes": {"server": None, "sidecar": None}})
+                                      "processes": {"server": None, "sidecar": None}, "breeze_model": None,
+                                      "unloaded": False})
         self.server.on_speech_event("speech.failed", "s1", {"reason": "unreachable"})
         tts = self.tts()
         self.assertEqual((tts["result"], tts["state"], tts["reason"]), ("unreachable", "unreachable", "unreachable"))
@@ -141,6 +144,24 @@ class DiagTtsTest(unittest.TestCase):
         self.assertEqual(self.tts()["processes"], {"server": 41, "sidecar": 42})
         processes.status = lambda: GsvCppStatus(STARTING, None, None, None, "cpu", None, 42)
         self.assertEqual(self.tts()["processes"], {"server": None, "sidecar": 42})
+
+    def test_breeze_shows_its_server_its_current_model_and_whether_it_is_unloaded(self):
+        from voice.providers.breeze_cpp_proc import BreezeCppStatus, STOPPED
+        processes = SimpleNamespace(status=lambda: BreezeCppStatus(READY, None, "http://127.0.0.1:9", "t", None, 41, None),
+                                    stop=lambda: None)
+        relay = SpeechRelay(None, epoch=1, character="voice_a", language="zh")
+        self.server.voice, self.server.speech = EngineVoice(relay, processes=processes), relay
+        self.server.voice_kind = "breeze_cpp"
+        self.server.breeze_models = SimpleNamespace(state=lambda: {"current": "q8_0"})
+        tts = self.tts()
+        self.assertEqual((tts["processes"], tts["breeze_model"], tts["unloaded"]),
+                         ({"server": 41, "sidecar": None}, "q8_0", False))
+        processes.status = lambda: BreezeCppStatus(STOPPED, "unloaded", None, None, None, None, None)
+        self.server.vram_handoff = SimpleNamespace(unloaded=lambda: True)
+        tts = self.tts()
+        self.assertEqual((tts["processes"], tts["unloaded"]), ({"server": None, "sidecar": None}, True))
+        self.server.voice_kind = "gsv_cpp"
+        self.assertIsNone(self.tts()["breeze_model"], "another engine's diagnostics")
 
     def test_retry_after_counts_down_the_ensurers_negative_cache(self):
         clock = Clock()
@@ -410,11 +431,11 @@ class VoiceStartupTest(unittest.TestCase):
         self.assertEqual((tts["configured"], tts["provider"], tts["state"], tts["reason"]),
                          (False, "none", "off", "not_configured"))
 
-    def test_gsv_cpp_is_the_default_provider(self):
+    def test_breeze_cpp_is_the_default_provider(self):
         degraded, tts = self.start("--tts-url", "http://127.0.0.1:9")
         self.assertEqual(degraded, [])
         self.assertEqual((tts["configured"], tts["provider"], tts["state"], tts["reason"]),
-                         (False, "none", "off", "not_configured:gsv_cpp"))
+                         (False, "none", "off", "not_configured:breeze_cpp"))
 
     def test_with_the_voice_plugin_off_the_voice_is_off_and_says_so(self):
         degraded, tts = self.start("--voice-provider", "gsv_remote", "--tts-url", "http://127.0.0.1:9",

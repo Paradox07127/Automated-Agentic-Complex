@@ -38,6 +38,8 @@ class VoiceRefsMixin:
             entry = references.add(cid, body["path"], body["text"], body["language"])
         except Refused as error:
             return self._json(400, {"error": error.reason})
+        if cid == self.server.character:  # her first clip lets her speak under Breeze
+            self.server._follow_voice()
         self._json(201, entry)
 
     def _voice_references_delete(self, cid, ref_id):
@@ -49,4 +51,6 @@ class VoiceRefsMixin:
             references.remove(cid, ref_id)
         except KeyError:
             return self._json(404, {"error": "no_reference"})
+        if cid == self.server.character:  # without her last clip she speaks no more under Breeze
+            self.server._follow_voice()
         self._json(200, {"tuning": self.server.voice_tuning.breeze(cid)})

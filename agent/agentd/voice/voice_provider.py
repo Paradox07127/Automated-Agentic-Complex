@@ -11,22 +11,28 @@ from urllib.parse import urlsplit
 from infra import paths
 from infra.platform import plain_path
 from voice.base_model import BaseModel, load_manifest, root_for
+from voice.breeze_models import MODEL_FILE
 from voice.providers import gsv_api, openai_speech
+from voice.providers.breeze_cpp import BreezeCppEngine
+from voice.providers.breeze_cpp_proc import BreezeCppProcesses
 from voice.providers.gsv_api import GsvApiEngine
 from voice.providers.gsv_cpp import GsvCppEngine
 from voice.providers.gsv_cpp_proc import FAILED, READY, STARTING, STOPPED, GsvCppProcesses
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine
-from voice.reasons_generated import (NOT_CONFIGURED, NOT_CONFIGURED_GSV_API, NOT_CONFIGURED_GSV_CPP,
-                                     NOT_CONFIGURED_OPENAI_SPEECH, UNSUPPORTED_LANGUAGE_UNSUPPORTED,
-                                     UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_MODEL, UNSUPPORTED_NO_OPENAI_VOICE,
-                                     UNSUPPORTED_NO_VOICE)
+from voice.reasons_generated import (NOT_CONFIGURED, NOT_CONFIGURED_BREEZE_CPP, NOT_CONFIGURED_GSV_API,
+                                     NOT_CONFIGURED_GSV_CPP, NOT_CONFIGURED_OPENAI_SPEECH,
+                                     UNSUPPORTED_LANGUAGE_UNSUPPORTED, UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_MODEL,
+                                     UNSUPPORTED_NO_OPENAI_VOICE, UNSUPPORTED_NO_REFERENCE, UNSUPPORTED_NO_VOICE)
+from voice.references import References
 from voice.speech import SpeechRelay
 from infra.service_ensure import ServiceEnsurer
 
 STATES = ("unknown", "probing", "ready", "cold", "unreachable", "off")
 IDLE = 3600.0  # seconds; ws stops the TTS after TTS_IDLE_S (local tool `tts_ondemand.sh`, not in the public repo), so an older success predicts `cold`
 LOCAL_IDLE = 600.0  # seconds without local gsv.cpp speech before stopping its processes to release VRAM and RAM
+HIDDEN_IDLE = 30.0  # the same while she is hidden: longer than the pause between two clauses of one reply
+HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or local motion generation, not both
 _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
 BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
 BASE_POLL_S = 0.5  # seconds between reads of a running base model download
@@ -148,6 +154,16 @@ class VoiceProvider:
     def set_muted(self, muted):
         """Updates the provider's muted state; remote and no-voice providers keep nothing to stop."""
 
+    def set_hidden(self, hidden):
+        """Updates whether she is hidden; remote and no-voice providers keep nothing to stop."""
+
+    def unload(self):
+        """Frees the engine's model memory until load(); whether it did: nothing to free by default."""
+        return False
+
+    def load(self):
+        """Ends unload()."""
+
     def warm(self):
         """Readies the engine for the bound voice's first line; nothing by default."""
 
@@ -201,10 +217,11 @@ class EngineVoice(VoiceProvider):
     base_poll = BASE_POLL_S
 
     def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None, *,
-                 muted=False, local_idle=LOCAL_IDLE):
-        """processes: the GsvCppProcesses a local engine runs on; None for a remote one. Only a remote service stops
-        when idle, so a local engine's state does not turn cold by wall-clock age alone; local processes stop on mute
-        and after local_idle seconds without speech."""
+                 muted=False, hidden=False, local_idle=LOCAL_IDLE):
+        """processes: the GsvCppProcesses or BreezeCppProcesses a local engine runs on; None for a remote one. base:
+        the BaseModel a gsv.cpp engine runs from, None for another. Only a remote service stops when idle, so a local
+        engine's state does not turn cold by wall-clock age alone; local processes stop on mute, once she is hidden,
+        and after local_idle seconds without speech, HIDDEN_IDLE while she is hidden."""
         self.name = speech.engine.wire_provider
         if processes is not None:
             self.idle = None
@@ -216,6 +233,7 @@ class EngineVoice(VoiceProvider):
         self._proc_op_lock = threading.Lock()
         self._closed = False
         self._muted = bool(muted)
+        self._hidden = bool(hidden)
         self._local_idle = local_idle
         self._idle_timer = None
         self._stream_active = False
@@ -246,7 +264,7 @@ class EngineVoice(VoiceProvider):
         if (self.processes is None or self._closed or self._muted or self._stream_active
                 or self._local_idle is None or self._local_idle <= 0):
             return
-        timer = threading.Timer(self._local_idle, self._idle_stop)
+        timer = threading.Timer(min(self._local_idle, HIDDEN_IDLE) if self._hidden else self._local_idle, self._idle_stop)
         timer.daemon = True
         self._idle_timer = timer
         timer.start()
@@ -273,7 +291,21 @@ class EngineVoice(VoiceProvider):
                     self.processes.start()  # a line came during the stop, which ignored the line's own start()
                 if self._closed or self._stream_active:
                     return
-            self._apply(lambda s, now: step(s, "probe_cold", now, reason="idle"))
+                why = "hidden" if self._hidden else "idle"
+            self._apply(lambda s, now: step(s, "probe_cold", now, reason=why))
+
+    def set_hidden(self, hidden):
+        """Hiding her stops a local engine's processes once no line streams; her first voiced line after starts them,
+        showing her does not."""
+        with self._warm_lock:
+            self._hidden = bool(hidden)
+            if self.processes is None or self._closed:
+                return
+            if not self._hidden or self._stream_active:
+                self._schedule_idle_locked()  # the idle stop's wait follows her visibility
+                return
+            self._cancel_idle_locked()
+        threading.Thread(target=self._idle_stop, name="local-engine-hide", daemon=True).start()
 
     def set_muted(self, muted):
         want = bool(muted)
@@ -304,12 +336,15 @@ class EngineVoice(VoiceProvider):
                 self.warm()
 
     def warm(self):
-        """Starts a local engine's processes ahead of its first line once the base model is ready, unmuted and a
-        voice is bound, and a thread that speaks the engine's warm-up line once they are ready; never after close(),
-        whose processes.stop() ends that thread too."""
+        """Starts a local engine's processes ahead of its first line once its base model, if any, is ready, unmuted,
+        shown and a voice is bound, and a thread that readies the engine for her voice once they are ready; never after
+        close(), whose processes.stop() ends that thread too."""
+        self._warm(hidden_too=False)
+
+    def _warm(self, hidden_too):
         with self._warm_lock:
-            if (self.processes is None or self._closed or self._muted
-                    or self.base.state().name != "ready"
+            if (self.processes is None or self._closed or self._muted or self._hidden and not hidden_too
+                    or self.base is not None and self.base.state().name != "ready"
                     or getattr(self.speech, "character", None) is None):
                 return
             self._cancel_idle_locked()
@@ -320,10 +355,33 @@ class EngineVoice(VoiceProvider):
                              name="gsv-cpp-warm", daemon=True).start()
 
     def wake(self):
-        """warm() when the local engine's processes are stopped (never started, or stopped when idle); a running
-        engine is left as it is, so a turn speaks no second warm-up line."""
+        """warm() when the local engine's processes are stopped (never started, or stopped when idle or hidden), also
+        while she is hidden: a voiced turn is under way; a running engine is left as it is, so a turn speaks no second
+        warm-up line."""
         if self.processes is not None and self.processes.status().state == STOPPED:
-            self.warm()
+            self._warm(hidden_too=True)
+
+    def unload(self):
+        """Frees the local engine's model memory until load(), a line meanwhile waiting for it; False, doing nothing,
+        once closed or while muted, when no line starts the engine."""
+        with self._proc_op_lock:
+            with self._warm_lock:
+                if self.processes is None or self._closed or self._muted:
+                    return False
+            self.processes.unload()
+            return True
+
+    def load(self):
+        """Ends unload(): the engine starts again, and stops at once when muted or she was hidden meanwhile; nothing
+        once closed."""
+        with self._proc_op_lock:
+            with self._warm_lock:
+                if self._closed:
+                    return
+                quiet = self._muted or self._hidden
+            self.processes.load()
+            if quiet:
+                self.processes.stop()
 
     def close(self):
         self._base_watch = None  # its watcher ends at its next read
@@ -469,9 +527,10 @@ class EngineInfo:
     shaper: str  # how a Chinese clause is rewritten for it: a voice.spoken SHAPERS name
 
 
-# A voice binding's provider -> its Engine; GsvCppEngine runs from the base model.
-ENGINES = {"gsv_cpp": GsvCppEngine, "gsv_api": GsvApiEngine, "openai_speech": OpenAiSpeechEngine,
-           "gsv_remote": GsvRemoteEngine}
+# A voice binding's provider -> its Engine; GsvCppEngine runs from the base model, BreezeCppEngine from the current
+# Breeze model.
+ENGINES = {"gsv_cpp": GsvCppEngine, "breeze_cpp": BreezeCppEngine, "gsv_api": GsvApiEngine,
+           "openai_speech": OpenAiSpeechEngine, "gsv_remote": GsvRemoteEngine}
 # Every provider -> its EngineInfo; one ENGINES lacks has no engine built in yet.
 ENGINE_INFO = {
     "gsv_cpp": EngineInfo(local=True, model="gsv_base", references=False, languages=("ja", "zh"), prepare_local=True,
@@ -496,6 +555,7 @@ def unsupported(bindings, character):
     """Why the provider cannot speak character: "unsupported:no_voice" when she has no voice, "unsupported:no_model"
     under gsv_cpp when her package's voice component carries no model of a variant gsv.cpp knows,
     "unsupported:language_unsupported" when the engine does not speak her voice's language,
+    "unsupported:no_reference" under breeze_cpp when she has no clip in her voice's language,
     "unsupported:no_api_voice" under gsv_api and "unsupported:no_openai_voice" under openai_speech when her voice on
     that interface is incomplete or unset; None when it can."""
     voice = bindings.voice(character)
@@ -507,6 +567,10 @@ def unsupported(bindings, character):
         return UNSUPPORTED_NO_MODEL
     if info.languages is not None and voice[1] not in info.languages:
         return UNSUPPORTED_LANGUAGE_UNSUPPORTED
+    # has_any reads no tuning: the clips are there or not, whichever she chose.
+    if info.references and not References(bindings.repository, None).has_any(character, bindings.package(character),
+                                                                             voice[1]):
+        return UNSUPPORTED_NO_REFERENCE
     if provider == "gsv_api" and not gsv_api.usable(bindings.api_voice(character)):
         return UNSUPPORTED_NO_API_VOICE
     if provider == "openai_speech" and not openai_speech.usable(bindings.openai_voice(character)):
@@ -539,13 +603,22 @@ def without_character(args):
     return NoVoice()
 
 
-def make_provider(args, bindings, character, epoch, token, *, muted=False, local_idle=LOCAL_IDLE):
+def _breeze_model(models):
+    """The file of the current model of models, a BreezeModels; None without one."""
+    current = None if models is None else models.state()["current"]
+    return None if current is None else models.root / current / MODEL_FILE
+
+
+def make_provider(args, bindings, character, epoch, token, *, models=None, tuning=None, muted=False, hidden=False,
+                  local_idle=LOCAL_IDLE):
     """The provider agentd's arguments and the global --voice-provider ask for: a provider ENGINE_INFO lacks means
     NoVoice("unknown_provider:<provider>"), one ENGINES lacks NoVoice("not_configured:<provider>"); gsv_cpp without
-    --gsv-server, --gsv-sidecar-python and --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), gsv_remote without --tts-url NoVoice("not_configured"),
+    --gsv-server, --gsv-sidecar-python and --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), breeze_cpp without
+    --breeze-server or a current model in models (BreezeModels) NoVoice("not_configured:breeze_cpp"), gsv_remote without --tts-url NoVoice("not_configured"),
     gsv_api without --tts_api-url and openai_speech without --tts_openai-url NoVoice("not_configured:<provider>"); a
-    character it cannot speak NoVoice(unsupported(...)). token: the remote service's. gsv_cpp's processes start here
-    when the base model is ready and not muted, else when unmuted, download ends, or with the first voiced line."""
+    character it cannot speak NoVoice(unsupported(...)). token: the remote service's; tuning: the VoiceTuning Breeze
+    speaks each character with. A local engine's processes start here when its base model, if any, is ready, not
+    muted and she is shown, else when unmuted, download ends, or with the first voiced line."""
     provider = bindings.provider(character)
     if provider not in ENGINE_INFO:
         return NoVoice(f"unknown_provider:{provider}")
@@ -553,7 +626,11 @@ def make_provider(args, bindings, character, epoch, token, *, muted=False, local
         return NoVoice(f"not_configured:{provider}")
     local = ENGINE_INFO[provider].local
     service = SERVICES.get(provider)
-    if local and not _gsv_configured(args):
+    breeze = provider == "breeze_cpp"
+    model = _breeze_model(models) if breeze and args.breeze_server else None
+    if breeze and model is None:
+        return NoVoice(NOT_CONFIGURED_BREEZE_CPP)
+    if local and not breeze and not _gsv_configured(args):
         return NoVoice(NOT_CONFIGURED_GSV_CPP)
     if not local and not getattr(args, f"{service}_url"):
         return NoVoice({"gsv_remote": NOT_CONFIGURED, "gsv_api": NOT_CONFIGURED_GSV_API,
@@ -566,9 +643,14 @@ def make_provider(args, bindings, character, epoch, token, *, muted=False, local
     if not local and getattr(args, f"{service}_ensure_host") and getattr(args, f"{service}_ensure_script"):
         ensurer = ServiceEnsurer(service, getattr(args, f"{service}_ensure_host"),
                                  getattr(args, f"{service}_ensure_script"))
-    base = _gsv_base(args) if local else None
+    base = _gsv_base(args) if local and not breeze else None
     engine, processes = ENGINES[provider], None
-    if local:
+    if breeze:
+        # One server for every character: a switch keeps this provider, and with it the server.
+        processes = BreezeCppProcesses(args.breeze_server, model, args.state_dir)
+        reference = References(bindings.repository, tuning).resolver()
+        engine = lambda relay: BreezeCppEngine(processes, tuning, reference)  # noqa: E731
+    elif local:
         repository = bindings.repository
         frontend = base.root / "frontend"
         # The text sidecar's data, where gsv_base_manifest.json puts it under the base model.
@@ -585,7 +667,61 @@ def make_provider(args, bindings, character, epoch, token, *, muted=False, local
         engine = lambda relay: OpenAiSpeechEngine(relay, bindings.openai_voice)  # noqa: E731
     speech = SpeechRelay(None if local else getattr(args, f"{service}_url"), epoch, character=voice, language=language,
                          token=token, ensurer=ensurer, engine=engine, package=bindings.package(character))
-    made = EngineVoice(speech, ensurer, base=base, processes=processes, muted=muted, local_idle=local_idle)
+    made = EngineVoice(speech, ensurer, base=base, processes=processes, muted=muted, hidden=hidden,
+                       local_idle=local_idle)
     if local and not muted:
         made.warm()
     return made
+
+
+class VramHandoff:
+    """Local motion generation takes the graphics card from Breeze when the card breeze-server runs on (its first GPU,
+    else its first iGPU) has at most HANDOFF_GIB: each hold() unloads the Breeze model of the current provider until
+    no hold is left. voice(): the current VoiceProvider; devices(): breeze-server's list_devices, read once."""
+
+    def __init__(self, voice, devices):
+        self._voice, self._devices = voice, devices
+        self._lock = threading.Lock()
+        self._small = None  # whether the card is that small, once read
+        self._holds = 0
+        self._held = None  # the provider whose model is unloaded
+
+    def hold(self, limit):
+        """Unloads the model unless another hold did; returns the release, which loads it again once no hold is left,
+        called by itself after limit seconds at the latest."""
+        with self._lock:
+            self._holds += 1
+            if self._holds == 1 and self._card_small():
+                voice = self._voice()
+                if voice.unload():
+                    self._held = voice
+        once = threading.Lock()
+
+        def release():
+            if not once.acquire(blocking=False):
+                return
+            timer.cancel()
+            with self._lock:
+                self._holds -= 1
+                if self._holds or self._held is None:
+                    return
+                held, self._held = self._held, None
+                held.load()
+        timer = threading.Timer(limit, release)
+        timer.daemon = True
+        timer.start()
+        return release
+
+    def unloaded(self):
+        with self._lock:
+            return self._held is not None
+
+    def _card_small(self):
+        if self._small is None:
+            try:
+                devices = self._devices()
+            except OSError:  # breeze-server cannot be started: it runs on no card either
+                devices = []
+            card = next((d for kind in ("GPU", "iGPU") for d in devices if d.type == kind), None)
+            self._small = card is not None and card.total_gib <= HANDOFF_GIB
+        return self._small

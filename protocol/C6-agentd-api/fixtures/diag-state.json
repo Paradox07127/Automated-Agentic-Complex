@@ -265,7 +265,9 @@
       "processes": {
         "server": null,
         "sidecar": null
-      }
+      },
+      "breeze_model": null,
+      "unloaded": false
     },
     "browser": {
       "last_message_at": "2026-11-03T04:32:36.372-05:00"

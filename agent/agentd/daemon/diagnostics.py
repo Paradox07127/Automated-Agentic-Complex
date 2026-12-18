@@ -169,16 +169,22 @@ class DiagnosticsMixin:
                 "redactions": dict(self.egress.redactions) if self.egress is not None else None}
 
     def _diag_connections(self):
-        # The local engine's GsvCppProcesses; a pid is null while that process does not run.
+        # The local engine's GsvCppProcesses or BreezeCppProcesses; a pid is null while that process does not run.
         processes = getattr(self.voice, "processes", None)
         status = processes.status() if processes is not None else None
         credential = self.tts_credentials.get(SERVICES.get(self.voice_kind))  # the token of the interface in use
+        models, handoff = getattr(self, "breeze_models", None), getattr(self, "vram_handoff", None)
         return {"agentd": {"started_at": wall(self._started_at), "epoch": self.registry.epoch},
                 "tts": {"configured": self.speech is not None, **(self._tts_last or {"result": None, "at": None}),
                         **self.voice.state().wire(self.voice.clock()),
                         "token_set": credential is not None and credential.saved(),
                         "processes": {"server": status and status.server_pid,
-                                      "sidecar": status and status.sidecar_pid}},
+                                      "sidecar": status and status.sidecar_pid},
+                        # The current Breeze model's id under breeze_cpp, and whether local motion generation holds
+                        # the graphics card with it unloaded.
+                        "breeze_model": models.state()["current"]
+                        if models is not None and self.voice_kind == "breeze_cpp" else None,
+                        "unloaded": handoff is not None and handoff.unloaded()},
                 "browser": {"last_message_at": wall(self._browser_at) if self._browser_at else None},
                 "avatar": {"speech_readers": self.speech_readers, "heartbeat_at": None}}
 

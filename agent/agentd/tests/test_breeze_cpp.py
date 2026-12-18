@@ -2,10 +2,12 @@
 run's token, in the voice of a reference registered once per server run, with the emotion's instruction and strength;
 a stream cut short fails, and close() ends a blocked read. Against the real breeze-server (macOS, when it is built and
 the model and reference clip are here): it starts, speaks, restarts after a crash and leaves no process after stop()."""
+from argparse import Namespace
 import email
 import email.policy
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 import os
 from pathlib import Path
@@ -15,7 +17,10 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
+from unittest import mock
+import wave
 
 TESTS = Path(__file__).resolve().parent
 REPO = TESTS.parents[2]
@@ -24,7 +29,13 @@ sys.path.insert(0, str(TESTS / "fixtures"))
 
 import support  # noqa: E402
 from brain.characters import Repository  # noqa: E402
+from character.binding import Bindings  # noqa: E402
 from character_library import Library  # noqa: E402
+from daemon import main as daemon_main  # noqa: E402
+from daemon.agentd_server import AgentdServer  # noqa: E402
+from voice import voice_provider  # noqa: E402
+from voice.references import References  # noqa: E402
+from voice.voice_provider import EngineVoice, NoVoice  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
 from voice.providers.breeze_cpp import BreezeCppEngine, package_reference  # noqa: E402
 from voice.providers.breeze_cpp_proc import (FAILED, READY, STOPPED, BreezeCppProcesses, BreezeCppStatus,  # noqa: E402
@@ -45,6 +56,7 @@ class FakeBreeze:
 
     def __init__(self, test, pcm=b"\x01\x02" * 64, splits=None):
         self.pcm, self.splits, self.drop = pcm, splits or [len(pcm)], False
+        self.conflicts = self.refused = 0  # the next speech requests answered 409, as while a cut one still runs
         self.requests, self.voices, self.speeches = [], [], []
         self.hold, self.go = threading.Event(), threading.Event()
         owner = self
@@ -95,6 +107,11 @@ class FakeBreeze:
                 if self.path == "/v1/voices":
                     owner.voices.append((fields["ref_text"], files["ref_audio"]))
                     self.answer(200, json.dumps({"id": f"v{len(owner.voices)}"}).encode())
+                    return
+                if owner.conflicts:
+                    owner.conflicts -= 1
+                    owner.refused += 1
+                    self.answer(409, b'{"error":"busy"}')
                     return
                 owner.speeches.append(fields)
                 self.send_response(200)
@@ -308,6 +325,214 @@ class StyleTest(Case):
         fields = self.fields()
         self.assertEqual((float(fields["temperature"]), fields["top_k"], fields["seed"]), (0.7, "20", "7"))
         self.assertEqual(self.fields()["seed"], "7")
+
+
+class ConflictTest(Case):
+    def test_a_409_after_a_cut_is_asked_again(self):
+        server = FakeBreeze(self)
+        server.conflicts = 2
+        self.assertEqual(self.speak(self.engine(server))[0], server.pcm)
+        self.assertEqual((server.refused, len(server.speeches)), (2, 1))
+
+    def test_a_server_still_busy_after_its_bound_fails_the_clause(self):
+        server = FakeBreeze(self)
+        server.conflicts = 1000
+        began = time.monotonic()
+        with self.assertRaises(EngineError) as caught:
+            self.speak(self.engine(server))
+        self.assertEqual(caught.exception.code, "http_409")
+        self.assertLess(time.monotonic() - began, 2.0)
+        self.assertGreater(server.refused, 1)
+
+
+class Unloaded(Ready):
+    """A BreezeCppProcesses double stopped by unload(): start() does nothing until load() makes it ready."""
+
+    def __init__(self, url):
+        super().__init__(url)
+        self.ready, self.cond = False, threading.Condition()
+
+    def load(self):
+        with self.cond:
+            self.ready = True
+            self.cond.notify_all()
+
+    def status(self):
+        if self.ready:
+            return super().status()
+        return BreezeCppStatus(STOPPED, "unloaded", None, None, None, None, None)
+
+    def wait_for(self, predicate, timeout):
+        with self.cond:
+            return self.status() if self.cond.wait_for(lambda: predicate(self.status()), timeout) else None
+
+
+class UnloadedTest(Case):
+    def test_a_line_waits_for_the_model_to_load_again(self):
+        server = FakeBreeze(self)
+        processes = Unloaded(server.url)
+        loading = threading.Timer(0.3, processes.load)
+        loading.start()
+        self.addCleanup(loading.cancel)
+        pcm, _ = self.speak(BreezeCppEngine(processes, self.tuning, self.resolver))
+        self.assertEqual(pcm, server.pcm)
+
+
+def wav(path, seconds=3, rate=24000):
+    with wave.open(str(path), "wb") as clip:
+        clip.setnchannels(1)
+        clip.setsampwidth(2)
+        clip.setframerate(rate)
+        clip.writeframes(bytes(2 * rate * seconds))
+    return path
+
+
+class ReferenceChoiceTest(Case):
+    def test_a_new_choice_or_clip_is_spoken_from_the_next_clause_on(self):
+        library = Library(self.dir / "library")
+        library.install(support.pack(FIXTURE, self.dir / "voiced.acchar"))
+        references = References(Repository(library.root / "current.json"), self.tuning)
+        server = FakeBreeze(self)
+        engine = self.engine(server, references.resolver())
+        request = ClauseRequest("你好。", "voiced", "zh", {}, None, int(time.time() * 1000) + 30_000, {},
+                                character="voiced", package="voiced")
+        self.speak(engine, request)
+        self.put("voiced", reference_id="reference-2")
+        self.speak(engine, request)
+        added = references.add("voiced", wav(self.dir / "mine.wav"), "我自己的参考。", "zh")
+        self.put("voiced", reference_id=added["id"])
+        self.speak(engine, request)
+        references.remove("voiced", added["id"])
+        self.speak(engine, request)
+        self.assertEqual([text for text, _ in server.voices],
+                         ["这是一段测试用的参考文本。", "这是第二段参考文本。", "我自己的参考。"])
+        self.assertEqual([fields["voice_id"] for fields in server.speeches], ["v1", "v2", "v3", "v1"])
+
+
+class WiringTest(Case):
+    """main's voice wiring under breeze_cpp: "voiced" and "another" carry their own clips, "plain" none."""
+
+    def setUp(self):
+        super().setUp()
+        self.library = Library(self.dir / "library")
+        self.library.install(support.pack(FIXTURE, self.dir / "voiced.acchar"))
+        for cid, clips in (("another", True), ("plain", False)):
+            copy = self.dir / cid
+            shutil.copytree(FIXTURE, copy)
+            definition = json.loads((copy / "character.json").read_text(encoding="utf-8"))
+            definition["id"] = definition["components"]["voice"]["character"] = cid
+            definition["source_identity"]["character_id"] = cid
+            if not clips:
+                del definition["components"]["voice"]["model"]
+            (copy / "character.json").write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
+            self.library.install(support.pack(copy))
+        self.repository = Repository(self.library.root / "current.json")
+        with mock.patch.object(AgentdServer, "server_bind"), mock.patch.object(AgentdServer, "server_activate"):
+            self.server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI, repository=self.repository,
+                                       character="voiced")
+        self.addCleanup(self.server.server_close)
+        self.server.server_port = 9
+        self.server.bindings = Bindings(self.dir / "state", self.repository, lambda: "game", voice_provider="breeze_cpp")
+        self.server.voice_tuning = self.tuning
+        self.current = "q8_0"
+        self.server.breeze_models = SimpleNamespace(root=self.dir / "models", state=lambda: {"current": self.current})
+        self.server.tts_credentials = {}
+        self.enterContext(mock.patch.object(EngineVoice, "probe"))
+        self.warm = self.enterContext(mock.patch.object(BreezeCppEngine, "warm"))
+        self.enterContext(mock.patch.object(voice_provider, "BreezeCppProcesses", Counted))
+        self.args = Namespace(tts_url=None, tts_ensure_host=None, tts_ensure_script=None, breeze_server="/opt/breeze-server",
+                              state_dir=str(self.dir / "state"), gsv_variant="v5turbo")
+
+    def start(self, cid="voiced"):
+        self.server.character = cid
+        daemon_main.use_voice(self.server, self.args, cid)
+        self.server.rebuild_voice = lambda to: daemon_main.use_voice(self.server, self.args, to)
+        self.addCleanup(lambda: self.server.voice.close())
+        return self.server.voice
+
+    def test_a_switch_between_breeze_characters_keeps_the_one_server(self):
+        voice = self.start()
+        processes = voice.processes
+        self.assertEqual(processes.starts, 1)
+        self.assertTrue(self.server.set_character("another"))
+        self.assertIs(self.server.voice, voice)
+        self.assertIs(voice.processes, processes)
+        self.assertEqual(processes.stops, 0, "breeze-server runs on")
+        support.until(self, lambda: mock.call("another", "zh", "another") in self.warm.call_args_list)
+
+    def test_a_switch_to_a_character_without_a_clip_leaves_her_text_only(self):
+        voice = self.start()
+        self.assertTrue(self.server.set_character("plain"))
+        self.assertEqual(voice.processes.stops, 1)
+        self.assertEqual(self.server.voice.state().reason, "unsupported:no_reference")
+
+    def test_a_new_current_model_runs_on_the_running_server_and_none_leaves_her_text_only(self):
+        voice = self.start()
+        processes = voice.processes
+        daemon_main.follow_breeze_model(self.server, self.dir / "models" / "f16" / "model.gguf")
+        self.assertIs(self.server.voice, voice)
+        self.assertEqual(processes.models, [self.dir / "models" / "f16" / "model.gguf"])
+        self.current = None
+        daemon_main.follow_breeze_model(self.server, None)
+        self.assertEqual(processes.stops, 1, "stopped before its file goes")
+        self.assertIsInstance(self.server.voice, NoVoice)
+        self.assertEqual(self.server.voice.state().reason, "not_configured:breeze_cpp")
+        self.assertIsNone(self.server.speech)
+        self.current = "imported-1"
+        daemon_main.follow_breeze_model(self.server, self.dir / "models" / "imported-1" / "model.gguf")
+        self.assertIsInstance(self.server.voice, EngineVoice)
+        self.assertEqual(self.server.voice.processes.model_path, self.dir / "models" / "imported-1" / "model.gguf")
+        self.assertIs(self.server.speech, self.server.voice.relay())
+
+    def test_her_first_clip_lets_her_speak_and_removing_her_last_leaves_her_text_only(self):
+        self.start("plain")
+        self.assertEqual(self.server.voice.state().reason, "unsupported:no_reference")
+        body = json.dumps({"path": str(wav(self.dir / "mine.wav")), "text": "我自己的参考。", "language": "zh"}).encode()
+        status, added = self.request("POST", "/characters/plain/voice/references", body)
+        self.assertEqual(status, 201)
+        self.assertIsInstance(self.server.voice, EngineVoice)
+        self.assertEqual(self.server.voice.relay().engine.reference("plain", "plain", "zh")[1], "我自己的参考。")
+        self.assertEqual(self.request("DELETE", f"/characters/plain/voice/references/{added['id']}")[0], 200)
+        self.assertEqual(self.server.voice.state().reason, "unsupported:no_reference")
+
+    def request(self, method, path, raw=b""):
+        from api.handler import Handler
+        head = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:9\r\nConnection: close\r\nAuthorization: Bearer {support.UI}"
+                f"\r\nContent-Type: application/json\r\nContent-Length: {len(raw)}\r\n\r\n").encode()
+        handler = Handler.__new__(Handler)
+        handler.server = self.server
+        handler.rfile, handler.wfile = io.BytesIO(head + raw), io.BytesIO()
+        handler.handle_one_request()
+        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
+        return int(headers.split()[1]), json.loads(response)
+
+    def test_hiding_her_stops_the_server_and_a_voice_built_while_hidden_starts_none(self):
+        voice = self.start()
+        self.server.set_avatar(False, "user")
+        support.until(self, lambda: voice.processes.stops == 1)
+        self.assertTrue(self.server.set_character("plain"))
+        self.assertTrue(self.server.set_character("voiced"))
+        self.assertIsNot(self.server.voice, voice)
+        self.assertEqual(self.server.voice.processes.starts, 0)
+
+
+class Counted:
+    """A BreezeCppProcesses double that counts start() and stop() and records set_model()'s paths."""
+
+    def __init__(self, server, model_path, state_dir):
+        self.model_path, self.starts, self.stops, self.models = model_path, 0, 0, []
+
+    def start(self):
+        self.starts += 1
+
+    def stop(self):
+        self.stops += 1
+
+    def set_model(self, path):
+        self.models.append(path)
+
+    def status(self):
+        return BreezeCppStatus(READY if self.starts > self.stops else STOPPED, None, None, None, None, None, None)
 
 
 # breeze-server as voice/breeze/build_mac.sh builds it into the cache voice/breeze/tests/test_server.py keeps, the

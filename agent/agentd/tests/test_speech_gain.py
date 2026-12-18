@@ -47,7 +47,7 @@ class SpeechGainTest(unittest.TestCase):
         url = f"http://127.0.0.1:{self.tts.server_port}"
         engine = self.engine
 
-        def provider(args, bindings, cid, epoch, token, muted=False):
+        def provider(args, bindings, cid, epoch, token, **kwargs):
             relay = SpeechRelay(None if engine else url, epoch, "voice_a", "zh", token=token,
                                 engine=engine and (lambda relay: engine))
             return SimpleNamespace(relay=lambda: relay, ensurer=None, set_muted=lambda muted: None)

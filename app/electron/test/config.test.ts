@@ -205,14 +205,14 @@ test('defaults of Config', () => {
   assert.equal(c.agentdLauncher, null);
 });
 
-test('voice_provider is gsv_cpp, breeze_cpp, gsv_api, openai_speech or gsv_remote; absent is gsv_cpp, another value gsv_cpp with a warning', () => {
-  assert.deepEqual([parse(ASTER).voiceProvider, parse(ASTER).warnings], ['gsv_cpp', []]);
+test('voice_provider is gsv_cpp, breeze_cpp, gsv_api, openai_speech or gsv_remote; absent is breeze_cpp, another value breeze_cpp with a warning', () => {
+  assert.deepEqual([parse(ASTER).voiceProvider, parse(ASTER).warnings], ['breeze_cpp', []]);
   for (const given of ['breeze_cpp', 'gsv_api', 'openai_speech', 'gsv_remote']) assert.equal(parse({ ...ASTER, voice_provider: given }).voiceProvider, given);
   for (const [given, warning] of [['piper', '字段 voice_provider 不是 gsv_cpp、breeze_cpp、gsv_api、openai_speech 或 gsv_remote，用默认值'],
     ['gsv-api', '字段 voice_provider 不是 gsv_cpp、breeze_cpp、gsv_api、openai_speech 或 gsv_remote，用默认值'],
     [1, '字段 voice_provider 类型错误，用默认值']] as const) {
     const c = parse({ ...ASTER, voice_provider: given });
-    assert.deepEqual([c.voiceProvider, c.warnings], ['gsv_cpp', [warning]], String(given));
+    assert.deepEqual([c.voiceProvider, c.warnings], ['breeze_cpp', [warning]], String(given));
   }
 });
 
