@@ -605,6 +605,7 @@
   "keywords": {
     "liveAppearance": "desktop notes labels font size game match page",
     "liveModel": "Realtime 2.1 Mini desktop collaboration voice cost",
+    "liveScope": "collaboration scope screen window display all screens pointer",
     "plugins": {
       "voice": "voice plug-in read replies aloud speak hold to talk microphone TTS",
       "computer_use": "computer use computer control click",

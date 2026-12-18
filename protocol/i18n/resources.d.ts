@@ -7095,6 +7095,7 @@ export interface Resources {
     "keywords": {
       "liveAppearance": "桌面 便签 文字 字号 游戏风格 融入页面",
       "liveModel": "Realtime 2.1 Mini 桌面 协作 语音 费用",
+      "liveScope": "协作 范围 屏幕 窗口 显示器 所有屏幕 鼠标",
       "plugins": {
         "voice": "语音插件 角色语音输出 朗读 按住语音输入 麦克风 TTS",
         "computer_use": "computer use 电脑操作 控制 点击",
