@@ -44,6 +44,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   replay keeps the model in MODELS (AC_HELPER_MODELS_DIR), under the checkout, so the first run downloads it.
 - input.watch with AC_HELPER_INPUT_PROBE: the helper feeds its Raw Input path control.act's click, wheel turn and key
   tagged INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
+  Turned on again with own_pids, each input.activity has own: false for pid 4, true for the focus's and the cursor's
+  window owners when there is a desktop.
 Requests that would act on or read other programs' windows are aimed at a window this script opens itself. A
 microphone permissions.request is never sent (not_sent): it opens the microphone, which may show a system prompt.
 capture.window is aimed at
@@ -453,6 +455,33 @@ def under_cursor():
         return (point.x, point.y), (user.GetAncestor(under, 2) if under else None)
     finally:
         user.SetThreadDpiAwarenessContext(old)
+
+
+def input_targets():
+    """The processes input.watch's own reads, sorted: the keyboard focus's (else the foreground window's) and the root
+    owner's of the window under the cursor; empty without a desktop."""
+    from ctypes import wintypes
+
+    class GuiThreadInfo(ctypes.Structure):
+        _fields_ = [('cbSize', wintypes.DWORD), ('flags', wintypes.DWORD), ('hwndActive', wintypes.HWND),
+                    ('hwndFocus', wintypes.HWND), ('hwndCapture', wintypes.HWND), ('hwndMenuOwner', wintypes.HWND),
+                    ('hwndMoveSize', wintypes.HWND), ('hwndCaret', wintypes.HWND), ('rcCaret', wintypes.RECT)]
+
+    user, info = user32(), GuiThreadInfo(cbSize=ctypes.sizeof(GuiThreadInfo))
+    user.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GuiThreadInfo)]
+    user.WindowFromPoint.argtypes = [wintypes.POINT]
+    user.WindowFromPoint.restype = wintypes.HWND
+    user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    user.GetAncestor.restype = wintypes.HWND
+    focus = (info.hwndFocus if user.GetGUIThreadInfo(0, ctypes.byref(info)) else None) or user.GetForegroundWindow()
+    point = wintypes.POINT()
+    under = user.WindowFromPoint(point) if user.GetCursorPos(ctypes.byref(point)) else None
+    pids = set()
+    for hwnd in (focus, user.GetAncestor(under, 3) if under else None):  # GA_ROOTOWNER
+        pid = wintypes.DWORD()
+        if hwnd and user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)) and pid.value:
+            pids.add(pid.value)
+    return sorted(pids)
 
 
 def window_at(point):
@@ -1573,6 +1602,18 @@ def input_probe(exe, checks):
                   and counted == {'left_clicks': 1, 'scrolls': 1, 'moves': 5, 'keys': 1},
                   'input probe: input tagged INPUT_MARKER is no input.activity and no count, untagged input is both',
                   f'input.activity kinds {kinds}, counted {counted}, counters before {before}, after {after}')
+    # own: pid 4 (System) has no window; the targets the helper reads are in own_pids only with a desktop.
+    targets = input_targets()
+    for own_pids, expected in [([4], False)] + ([(targets, True)] if targets else []):
+        helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}})
+        seen = len(helper.events)
+        got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch',
+                              'params': {'enabled': True, 'own_pids': own_pids}}) or {}
+        helper.wait_event(lambda e: len([x for x in helper.events[seen:] if x['event'] == 'input.activity']) >= 8, 3)
+        owns = [e['data'].get('own') for e in helper.events[seen:] if e['event'] == 'input.activity']
+        checks.expect(got.get('result') == {'watching': True} and owns == [expected] * 8,
+                      f'input probe: with own_pids {own_pids} each input.activity has own {expected}',
+                      f'answer {got!r:.200}, own {owns}')
     got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}}) or {}
     checks.expect(got.get('result') == {'watching': False}, 'input probe input.watch off', f'answer {got!r:.300}')
     checks.expect(helper.exit_code() == 0, 'input probe session exit', '')

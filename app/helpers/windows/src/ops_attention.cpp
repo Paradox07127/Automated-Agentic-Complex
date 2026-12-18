@@ -28,6 +28,7 @@
 #include <exception>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -55,6 +56,8 @@ std::atomic<bool> g_started{false};   // the watch window exists
 std::atomic<uint64_t> g_input_watch{0};  // a new watch cannot inherit an earlier pointer gesture
 std::atomic<bool> g_counting{false};  // Raw Input is registered to it
 HWND g_window = nullptr;              // the watch window, set before g_started
+std::mutex g_own_lock;
+std::optional<std::vector<DWORD>> g_own;  // the last enabling input.watch's own_pids; none: no event carries own
 
 // Counts since the helper started and the tick of the last input of each kind; never which key.
 std::atomic<uint64_t> g_keys{0}, g_left_clicks{0}, g_right_clicks{0}, g_scrolls{0}, g_moves{0};
@@ -84,6 +87,27 @@ void workspace_changed(const char* reason, DWORD pid) {
     send_event("workspace.changed", std::move(data), g_workspace);
 }
 
+// The process a key goes to: that of the window with the keyboard focus, which a thread of another process attached to
+// the foreground thread can own, else the foreground window's.
+DWORD key_target() {
+    GUITHREADINFO info{};
+    info.cbSize = sizeof info;
+    HWND focus = GetGUIThreadInfo(0, &info) ? info.hwndFocus : nullptr;
+    HWND window = focus ? focus : GetForegroundWindow();
+    return window ? owner_pid(window) : 0;
+}
+
+// The process a pointer input goes to: that of the root owner of the window under the cursor. WindowFromPoint skips
+// click-through (layered WS_EX_TRANSPARENT), hidden and disabled windows, as macOS's event names the window able to
+// take it. Raw Input carries no target or position, so both are read as the message is handled, where macOS reads the
+// event's own.
+DWORD pointer_target() {
+    POINT at{};
+    HWND under = GetCursorPos(&at) ? WindowFromPoint(at) : nullptr;
+    HWND root = under ? GetAncestor(under, GA_ROOTOWNER) : nullptr;
+    return root ? owner_pid(root) : 0;
+}
+
 // sent: the tick of the last event of a throttled kind, else nullptr.
 void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr) {
     if (!g_input) return;
@@ -94,6 +118,15 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
     json::Value data = json::object();
     data.set("kind", json::str(kind));
     if (motion) data.set("motion", json::str(motion));
+    std::optional<std::vector<DWORD>> own;
+    {
+        std::lock_guard<std::mutex> hold(g_own_lock);
+        own = g_own;
+    }
+    if (own) {
+        DWORD target = std::strcmp(kind, "key") == 0 ? key_target() : pointer_target();
+        data.set("own", json::boolean(std::find(own->begin(), own->end(), target) != own->end()));
+    }
     send_event("input.activity", std::move(data), g_input);
 }
 
@@ -865,6 +898,15 @@ Outcome presence_watch(const json::Value& params) {
 
 Outcome input_watch(const json::Value& params) {
     if (!g_counting && flag(params, "enabled")) return failure("internal", "Raw Input could not be registered");
+    if (flag(params, "enabled")) {
+        std::optional<std::vector<DWORD>> own;
+        if (const json::Value* pids = params.get("own_pids")) {
+            own.emplace();
+            for (const json::Value& pid : pids->values) own->push_back(static_cast<DWORD>(pid.i));
+        }
+        std::lock_guard<std::mutex> hold(g_own_lock);
+        g_own = std::move(own);
+    }
     return watch(params, g_input, [] {
         if (!g_input) ++g_input_watch;
         g_input = true;

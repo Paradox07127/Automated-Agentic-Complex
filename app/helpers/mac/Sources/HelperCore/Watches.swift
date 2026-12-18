@@ -146,7 +146,8 @@ struct PointerMotion {
 }
 
 /// `input.watch`: a listen-only event tap for the input kinds computer control watches and the mouse
-/// releases. Movement uses relative deltas locally. No key code or pointer position is read.
+/// releases. Movement uses relative deltas locally. No key code is read; the pointer position only finds the window
+/// under it for `own` and is never sent.
 enum InputWatch {
     /// The marker `control.act` sets on the events it generates.
     static let marker: Int64 = 0x454E44464355
@@ -156,6 +157,10 @@ enum InputWatch {
     private static var started = 0
     private static var throttle = ActivityThrottle()
     private static var pointer = PointerMotion()
+    /// The last enabling request's `own_pids`; nil without them, and then no event carries `own`.
+    private static var own: Set<Int32>?
+    /// The window and focus reads of `own` run here, off the main thread that runs the tap's callback, in the events' order.
+    private static let reads = DispatchQueue(label: "ac-helper.input-watch")
     static let types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp,
                                        .otherMouseUp, .scrollWheel, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
 
@@ -169,9 +174,34 @@ enum InputWatch {
         }
     }
 
+    /// An input.activity's data; `own`, only when the watch got own_pids, says whether the input's process is one of them.
+    static func activityData(kind: String, motion: String?, own: Set<Int32>?, target: Int32?) -> [String: Any] {
+        var data: [String: Any] = ["kind": kind]
+        if let motion { data["motion"] = motion }
+        if let own { data["own"] = target.map(own.contains) ?? false }
+        return data
+    }
+
+    /// The process a key goes to: the event's target, else the one with the keyboard focus.
+    static func keyTarget(event pid: Int32, focused: () -> Int32?) -> Int32? { pid > 0 ? pid : focused() }
+
+    /// The process a pointer input goes to: that of the window the event names as able to take it, which leaves out
+    /// click-through windows, else that of the top visible window under the pointer. `windows` front to back.
+    static func pointerTarget(window id: Int, at point: CGPoint, in windows: [Windows.Window]) -> Int32? {
+        (id > 0 ? windows.first { $0.id == id } : windows.first { $0.alpha > 0 && $0.bounds.contains(point) })?.pid
+    }
+
+    /// The app with the keyboard focus, from the system-wide element; a non-activating panel's app while it has the focus.
+    private static func focusedPid() -> Int32? {
+        var pid: pid_t = 0
+        return AXReader(pid: 0, limit: AX.probe).element(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute)
+            .flatMap { AXUIElementGetPid($0, &pid) == .success && pid > 0 ? pid : nil }
+    }
+
     /// Main thread; the tap's callback runs there too.
     static func watch(_ params: [String: Any]) -> Outcome {
         let enabled = flag(params, "enabled")
+        if enabled { own = (params["own_pids"] as? [Any]).map { Set($0.compactMap { JSON.int($0).flatMap(Int32.init(exactly:)) }) } }
         guard enabled != state.on else { return .success(["watching": enabled]) }
         guard enabled else {
             state.stop()
@@ -209,13 +239,28 @@ enum InputWatch {
         if kind == "move" {
             let motion = pointer.change(at: now, dx: event.getDoubleValueField(.mouseEventDeltaX),
                                         dy: event.getDoubleValueField(.mouseEventDeltaY), dragging: type != .mouseMoved)
-            if throttle.allow(kind, at: now) || motion.changed {
-                state.send("input.activity", ["kind": kind, "motion": motion.motion], started)
-            }
+            if throttle.allow(kind, at: now) || motion.changed { send(kind, motion.motion, event) }
         } else if throttle.allow(kind, at: now) {
-            state.send("input.activity", ["kind": kind], started)
+            send(kind, nil, event)
         }
         return Unmanaged.passUnretained(event)
+    }
+
+    /// Main thread. With own_pids the event waits for its target's reads on `reads`.
+    private static func send(_ kind: String, _ motion: String?, _ event: CGEvent) {
+        let generation = started
+        guard let own else {
+            return state.send("input.activity", activityData(kind: kind, motion: motion, own: nil, target: nil), generation)
+        }
+        let pid = Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID))
+        let window = Int(event.getIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent))
+        let point = event.location
+        reads.async {
+            guard state.live(generation) else { return }
+            let target = kind == "key" ? keyTarget(event: pid, focused: focusedPid)
+                : pointerTarget(window: window, at: point, in: Windows.onScreen(titles: false))
+            state.send("input.activity", activityData(kind: kind, motion: motion, own: own, target: target), generation)
+        }
     }
 }
 

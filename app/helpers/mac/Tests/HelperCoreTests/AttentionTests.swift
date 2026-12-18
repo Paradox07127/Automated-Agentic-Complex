@@ -153,4 +153,35 @@ final class AttentionTests: XCTestCase {
             XCTAssertTrue(throttle.allow("mouse_up", at: at))
         }
     }
+
+    func testActivityIsOwnOnlyWhenItsProcessIsOneOfOwnPids() {
+        let own: Set<Int32> = [500, 501]
+        XCTAssertEqual(InputWatch.activityData(kind: "key", motion: nil, own: own, target: 501) as NSDictionary,
+                       ["kind": "key", "own": true] as NSDictionary)
+        XCTAssertEqual(InputWatch.activityData(kind: "move", motion: "nudge", own: own, target: 77) as NSDictionary,
+                       ["kind": "move", "motion": "nudge", "own": false] as NSDictionary)
+        XCTAssertEqual(InputWatch.activityData(kind: "scroll", motion: nil, own: own, target: nil) as NSDictionary,
+                       ["kind": "scroll", "own": false] as NSDictionary)
+        XCTAssertEqual(InputWatch.activityData(kind: "mouse_down", motion: nil, own: nil, target: 501) as NSDictionary,
+                       ["kind": "mouse_down"] as NSDictionary)
+    }
+
+    func testAKeyGoesToItsEventsTargetElseTheFocusedApp() {
+        XCTAssertEqual(InputWatch.keyTarget(event: 501, focused: { XCTFail("focus read"); return 77 }), 501)
+        XCTAssertEqual(InputWatch.keyTarget(event: 0, focused: { 77 }), 77)
+        XCTAssertNil(InputWatch.keyTarget(event: 0, focused: { nil }))
+    }
+
+    func testAPointerInputGoesToTheWindowThatTakesItElseTheTopVisibleOneUnderIt() {
+        func window(_ id: Int, _ pid: Int32, alpha: Double = 1) -> Windows.Window {
+            Windows.Window(id: id, pid: pid, bounds: CGRect(x: 0, y: 0, width: 400, height: 300), layer: 0, alpha: alpha,
+                           title: nil, owner: nil)
+        }
+        // A click-through panel of the app over another app's window.
+        let windows = [window(1, 501), window(2, 77)]
+        XCTAssertEqual(InputWatch.pointerTarget(window: 2, at: CGPoint(x: 10, y: 10), in: windows), 77)
+        XCTAssertEqual(InputWatch.pointerTarget(window: 0, at: CGPoint(x: 10, y: 10), in: windows), 501)
+        XCTAssertEqual(InputWatch.pointerTarget(window: 0, at: CGPoint(x: 10, y: 10), in: [window(1, 501, alpha: 0), window(2, 77)]), 77)
+        XCTAssertNil(InputWatch.pointerTarget(window: 0, at: CGPoint(x: 900, y: 10), in: windows))
+    }
 }
