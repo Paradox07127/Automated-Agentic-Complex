@@ -1,5 +1,5 @@
 // A repo launch's pages from the vite dev server (tools/dev/dev_console.py): the scheme stays agentic-complex-ui://app/, its
-// requests go on to vite, and `art/` and `characters/` stay with the shell's own files.
+// requests go on to vite, and `art/`, `game-ui/` and `characters/` stay with the shell's own files.
 import { CSP, HOST, SCHEME } from './ui.ts';
 
 export const DEV_WEB_FLAG = '--dev-web-server';
@@ -14,11 +14,11 @@ export function devWebServer(argv: readonly string[], packaged: boolean): string
     && u.search === '' && u.hash === '' && u.username === '' && u.password === '' ? u.origin : null;
 }
 
-/** The dev server's URL for a page request on the scheme; null for `art/`, `characters/` and anything not on the scheme. */
+/** The dev server's URL for a page request on the scheme; null for `art/`, `game-ui/`, `characters/` and anything not on the scheme. */
 export function devTarget(server: string, url: string): string | null {
   if (!URL.canParse(url)) return null;
   const u = new URL(url);
-  if (u.protocol !== `${SCHEME}:` || u.hostname !== HOST || /^\/(art|characters)(\/|$)/.test(u.pathname)) return null;
+  if (u.protocol !== `${SCHEME}:` || u.hostname !== HOST || /^\/(art|game-ui|characters)(\/|$)/.test(u.pathname)) return null;
   return `${server}${u.pathname}${u.search}`;
 }
 

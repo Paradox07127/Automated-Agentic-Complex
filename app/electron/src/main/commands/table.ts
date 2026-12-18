@@ -1,7 +1,7 @@
 // 桌面打牌's table room: agentd opens it at a game's start and closes it at the game's end with `/feed` `room` events. The
 // shell sends each to the renderer as C3 `room` (HostLink.sendRoom), answers it with `POST /play/blackjack/receipts`, and
 // keeps the cards overlay up while she sits at the table, told where her head and her cards are and given the card art and
-// shop catalogue of her character package's interaction/. Platform-free.
+// shop catalogue of the app's game UI art (game-ui/cardtable/). Platform-free.
 import { join } from 'node:path';
 import type { Box, C3Message } from '../../common/c3.ts';
 import type { StreamEvent } from '../../common/page.ts';
@@ -19,7 +19,10 @@ export const ROOM_SEAT = 'room_seat';
 export const TABLE_ROOM = 'cardtable';
 
 /** Her package as the table reads it. */
-export type TablePackage = Pick<CharacterPackage, 'path' | 'has' | 'read'>;
+export type TablePackage = Pick<CharacterPackage, 'path' | 'has'>;
+
+/** The bytes of game-ui/cardtable/`path`; null when it does not read. */
+export type TableArt = (path: string) => Buffer | null;
 
 /** Character `id`'s package in the library at `catalog`; null for an id it lacks or a package that does not open. */
 export function characterPackage(catalog: string, id: string): CharacterPackage | null {
@@ -74,15 +77,15 @@ export function windowToPlacement(r: Region, frame: Rect): Rect {
 
 const SUITS: readonly Suit[] = ['spades', 'hearts', 'diamonds', 'clubs'];
 const RANKS = Array.from({ length: 13 }, (_, i) => String(i + 1));
-/** A `face2d` image: a PNG right under interaction/cardtable/cards/2d/ (ui-scheme.ts serves no other part of a package). */
-const FACE2D_IMAGE = /^cardtable\/cards\/2d\/[\w-]+\.png$/;
-/** A shop icon: a PNG right under interaction/cardtable/shop/icons/. */
-const SHOP_ICON = /^cardtable\/shop\/icons\/[\w-]+\.png$/;
+/** A `face2d` image: a PNG right under game-ui/cardtable/cards/2d/. */
+const FACE2D_IMAGE = /^cards\/2d\/[\w-]+\.png$/;
+/** A shop icon: a PNG right under game-ui/cardtable/shop/icons/. */
+const SHOP_ICON = /^shop\/icons\/[\w-]+\.png$/;
 
-/** Entry interaction/`name` of `pkg` as JSON; undefined when it is missing or does not parse. */
-function interactionJson(pkg: TablePackage, name: string): unknown {
+/** game-ui/cardtable/`path` as JSON; undefined when it is missing or does not parse. */
+function artJson(art: TableArt, path: string): unknown {
   try {
-    return JSON.parse(pkg.read(`interaction/${name}`).toString('utf8'));
+    return JSON.parse(art(path)?.toString('utf8') ?? '');
   } catch {
     return undefined;
   }
@@ -97,7 +100,7 @@ export interface CardStyle { face: string; back: string; tint: [number, number, 
 
 export interface ShopEntry { name: string; desc: string; icon: string | null }
 
-/** interaction/cardtable/shop/catalogue.json of her package, icons as URLs: the game's words and pictures for agentd's ids. */
+/** game-ui/cardtable/shop/catalogue.json, icons as URLs: the game's words and pictures for agentd's ids. */
 export interface ShopArt {
   /** By relic id; `extra` takes no relic slot. */
   relics: Record<string, ShopEntry & { extra: boolean }>;
@@ -110,7 +113,7 @@ export interface ShopArt {
   report: string | null;
 }
 
-/** `cards.onFaces`: the card art, enhanced looks when the package has them, and the shop's catalogue when it has one. */
+/** `cards.onFaces`: the card art, enhanced looks when the art has them, and the shop's catalogue when it has one. */
 export type RoomArt = CardFaces & { enh?: Partial<Record<Enh, CardStyle>>; shop?: ShopArt };
 
 const colour = (v: unknown) => (Array.isArray(v) && v.length === 4 && finite(...v) ? (v as [number, number, number, number]) : null);
@@ -135,10 +138,10 @@ function cardStyles(v: unknown, image: (v: unknown) => string | null, face: stri
   return styles.length > 0 ? Object.fromEntries(styles) : null;
 }
 
-/** The shop's catalogue: interaction/cardtable/shop/catalogue.json of `pkg`, icons (paths under interaction/) as `url` makes
- *  them; an entry without a name is left out and an icon outside cardtable/shop/icons/ is none. Null without a catalogue. */
-export function tableShop(pkg: TablePackage, url: (path: string) => string): ShopArt | null {
-  const doc = interactionJson(pkg, 'cardtable/shop/catalogue.json');
+/** The shop's catalogue: shop/catalogue.json of `art`, icons (paths under game-ui/cardtable/) as `url` makes them; an entry
+ *  without a name is left out and an icon outside shop/icons/ is none. Null without a catalogue. */
+export function tableShop(art: TableArt, url: (path: string) => string): ShopArt | null {
+  const doc = artJson(art, 'shop/catalogue.json');
   if (!isObject(doc)) return null;
   const icon = (v: unknown) => (typeof v === 'string' && SHOP_ICON.test(v) ? url(v) : null);
   const entry = (v: unknown): ShopEntry | null => (isObject(v) && typeof v.name === 'string' && v.name !== ''
@@ -163,11 +166,10 @@ export function tableShop(pkg: TablePackage, url: (path: string) => string): Sho
   };
 }
 
-/** The page's card art: interaction/cards.json `face2d` of `pkg` with each image (a path under interaction/) as `url` makes
- *  it; null without one or with a part that does not read. Its `enh` adds the enhanced looks that read. */
-export function tableFaces(pkg: TablePackage, url: (path: string) => string): RoomArt | null {
-  const doc = interactionJson(pkg, 'cards.json');
-  const f = isObject(doc) ? doc.face2d : null;
+/** The page's card art: face2d.json of `art` (the cards' `face2d`) with each image (a path under game-ui/cardtable/) as `url`
+ *  makes it; null without one or with a part that does not read. Its `enh` adds the enhanced looks that read. */
+export function tableFaces(art: TableArt, url: (path: string) => string): RoomArt | null {
+  const f = artJson(art, 'face2d.json');
   if (!isObject(f)) return null;
   const image = (v: unknown) => (typeof v === 'string' && FACE2D_IMAGE.test(v) ? url(v) : null);
   const byRank = (v: unknown) => {
@@ -193,8 +195,10 @@ export interface CardTableOptions {
   character(): string | null;
   /** Character `id`'s package; null when it does not open (characterPackage). */
   package(id: string): TablePackage | null;
-  /** The URL a page loads interaction/`path` of character `id`'s package from (ui-scheme.ts `characters/<id>/interaction/`). */
-  artUrl(id: string, path: string): string;
+  /** The card table's game UI art, as the pages get it. */
+  art: TableArt;
+  /** The URL a page loads game-ui/cardtable/`path` from. */
+  artUrl(path: string): string;
   /** A C3 global rect in the placement space. */
   fromC3(b: Box): Rect;
   /** agentd's HTTP API. */
@@ -254,9 +258,10 @@ export class CardTable {
       }
       this.seat = roomSeat(ack) ?? this.seat;
       this.o.overlay()?.start();
-      const url = (path: string) => this.o.artUrl(id, path);
-      const faces = tableFaces(pkg, url), shop = faces && tableShop(pkg, url);
+      const url = (path: string) => this.o.artUrl(path);
+      const faces = tableFaces(this.o.art, url), shop = faces && tableShop(this.o.art, url);
       if (faces) this.o.overlay()?.faces(shop ? { ...faces, shop } : faces);
+      else this.o.log('card table art missing: game-ui/cardtable/face2d.json does not read; the overlay shows no cards');
       this.push();
     };
     // The hosts read the table from her package; the dir only names it, inside her package file.

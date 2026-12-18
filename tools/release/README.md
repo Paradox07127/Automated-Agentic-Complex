@@ -21,6 +21,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 
 - `python3 -I tools/release/release.py --print-profile` 打印实际用的发行配置路径。
 - 公开 profile 不带角色库。`ui_art` 指仓库里的自绘 UI 美术 `app/packaging/ui-art`：源是 `app/packaging/ui-art-src/` 的 SVG，改完跑 `python3 -I tools/release/render_ui_art.py` 重出 PNG、`AppIcon.icns` 和 `art-manifest.json`。
+- profile 的 `game_ui` 指游戏界面贴图目录，app 把它作为页面的 `game-ui/` 带上；它不进仓库，公开 profile 没有。profile 指的目录不存在时，出的 app 不带这部分贴图。
 
 ## 准备内核运行时
 

@@ -127,7 +127,7 @@ def stage(args):
         components = build_components.stage_components(component_stage, python=args.python,
             harness_runtime=args.harness_runtime, web_dist=args.web_dist,
             ui_art=getattr(args, 'ui_art', None), build_version=args.build_version,
-            fbx_tool=args.fbx_tool, lzfse_lib=args.lzfse_lib)
+            fbx_tool=args.fbx_tool, lzfse_lib=args.lzfse_lib, game_ui=getattr(args, 'game_ui', None))
         strip_local_symbols(component_stage / 'harness.pi/payload' / LAYOUT['darwin-arm64']['node'])
         host = component_stage / 'host/payload'; host_resources = host / 'Resources'
         host_paths = stage_electron_host(host, args.electron_app, args.electron_dir, args.helper, identity,
@@ -208,6 +208,7 @@ if __name__ == '__main__':
     parser.add_argument('--app-version', help='CFBundleShortVersionString; default ' + build_components.DEFAULT_APP_VERSION)
     parser.add_argument('--build-version', required=True)
     parser.add_argument('--ui-art', type=Path, help='UI art directory with art-manifest.json')
+    parser.add_argument('--game-ui', type=Path, help='The game UI art directory, shipped as the pages\' game-ui/')
     args = parser.parse_args()
     release_guard(ROOT)
     stage(args)

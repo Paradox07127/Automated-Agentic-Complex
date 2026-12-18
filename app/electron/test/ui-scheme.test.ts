@@ -78,30 +78,28 @@ test('art/ comes from the UI art directory, as ui/art of the web-ui component; w
   }
 });
 
-test('characters/<id>/interaction/cardtable/{cards/2d,shop/icons}/ is the card table art of her package; nothing else of it, and nothing without one', () => {
-  const files: Record<string, string> = {
-    'interaction/cardtable/cards/2d/t_card_back_01_d.png': 'back', 'interaction/cardtable/cards/2d/notes.json': '{}',
-    'interaction/cardtable/cards/other.png': 'other', 'interaction/cards.json': '{}', 'interaction/cardtable.json': '{}',
-    'interaction/cardtable/shop/icons/r1.png': 'relic', 'interaction/cardtable/shop/catalogue.json': '{}', 'ui/head.png': 'head',
-  };
-  const pkg = { has: (name: string) => name in files, read: (name: string) => Buffer.from(files[name]!) };
-  const withTable = uiServer(root, null, null, (id) => (id === 'aster' ? pkg : null));
-  const base = 'agentic-complex-ui://app/characters/aster/interaction/';
-  const r = withTable(`${base}cardtable/cards/2d/t_card_back_01_d.png`);
+test('game-ui/ comes from the game UI art directory, else from the root as ui/game-ui of the web-ui component', () => {
+  const gameUi = join(tmp, 'game-ui');
+  mkdirSync(join(gameUi, 'cardtable/hud'), { recursive: true });
+  writeFileSync(join(gameUi, 'cardtable/face2d.json'), '{}');
+  writeFileSync(join(gameUi, 'cardtable/hud/deco.png'), 'deco');
+  const withGameUi = uiServer(root, null, null, gameUi);
+  const r = withGameUi('agentic-complex-ui://app/game-ui/cardtable/hud/deco.png');
   assert.equal(r.status, 200);
   assert.equal(r.headers['Content-Type'], 'image/png');
   assert.equal(r.headers['Content-Security-Policy'], CSP);
-  assert.equal(r.body.toString(), 'back');
-  assert.equal(withTable(`${base}cardtable/shop/icons/r1.png`).body.toString(), 'relic');
-  for (const path of ['cards.json', 'cardtable.json', 'cardtable/cards/other.png', 'cardtable/cards/2d/notes.json', 'cardtable/cards/2d/missing.png',
-    'cardtable/cards/2d/..%2F..%2F..%2Fcards.json', 'cardtable/cards/2d', 'cardtable/cards/2d/t_card_back_01_d.png/x',
-    'cardtable/shop/catalogue.json', 'cardtable/shop/icons/missing.png', 'cardtable/shop/2d/r1.png', 'cardtable/cards/icons/r1.png',
-    '..%2F..%2Fui/head.png']) {
-    assert.equal(withTable(`${base}${path}`).status, 404, path);
+  assert.equal(r.body.toString(), 'deco');
+  assert.equal(withGameUi('agentic-complex-ui://app/game-ui/cardtable/face2d.json').headers['Content-Type'], 'application/json');
+  assert.equal(withGameUi('agentic-complex-ui://app/game-ui/..%2Fsecret.txt').status, 404);
+  assert.equal(withGameUi('agentic-complex-ui://app/game-ui/cardtable/hud/missing.png').status, 404);
+  assert.equal(withGameUi('agentic-complex-ui://app/main.html').status, 200);
+  for (const s of [serve, uiServer(root, null, null, join(tmp, 'no-such-game-ui'))]) {
+    assert.equal(s('agentic-complex-ui://app/game-ui/cardtable/hud/deco.png').status, 404);
   }
-  assert.equal(withTable('agentic-complex-ui://app/characters/other/interaction/cardtable/cards/2d/t_card_back_01_d.png').status, 404);
-  assert.equal(withTable('agentic-complex-ui://app/rooms/aster/cards/2d/t_card_back_01_d.png').status, 404);
-  assert.equal(serve(`${base}cardtable/cards/2d/t_card_back_01_d.png`).status, 404);
+  const packaged = join(tmp, 'packaged');
+  mkdirSync(join(packaged, 'game-ui/cardtable/hud'), { recursive: true });
+  writeFileSync(join(packaged, 'game-ui/cardtable/hud/deco.png'), 'packed');
+  assert.equal(uiServer(packaged)('agentic-complex-ui://app/game-ui/cardtable/hud/deco.png').body.toString(), 'packed');
 });
 
 test('the CSP allows scripts, styles and fonts only from the UI scheme, and no network, frames or forms', () => {

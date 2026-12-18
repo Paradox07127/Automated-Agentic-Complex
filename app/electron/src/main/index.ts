@@ -157,16 +157,19 @@ const velopackFailure = await velopackStartup(undefined, windowsLauncher
   ? () => app.setLoginItemSettings({ path: windowsLauncher, openAtLogin: false })
   : undefined);
 
-/** Put in by build.mjs: the checkout's commit, the release profile's UI art directory relative to the checkout, and the
- *  GitHub repository whose releases update the app. */
+/** Put in by build.mjs: the checkout's commit, the release profile's UI art and game UI art directories relative to the
+ *  checkout, and the GitHub repository whose releases update the app. */
 declare const AAC_BUILD_GIT: string | undefined;
 declare const AAC_UI_ART: string | undefined;
+declare const AAC_GAME_UI: string | undefined;
 declare const AAC_UPDATE_REPO: string | undefined;
 
 // This file is bundled to app/electron/dist/main.mjs.
 const WEB_DIST = resolve(import.meta.dirname, '../../../web/dist');
 /** The web-ui component's ui/art (build_components.py `copy_ui_art`) from its source; null without one. */
 const UI_ART = typeof AAC_UI_ART === 'string' && AAC_UI_ART !== '' ? resolve(import.meta.dirname, '../../..', AAC_UI_ART) : null;
+/** The web-ui component's ui/game-ui (build_components.py `stage_ui`) from its source; null without one. */
+const GAME_UI = typeof AAC_GAME_UI === 'string' && AAC_GAME_UI !== '' ? resolve(import.meta.dirname, '../../..', AAC_GAME_UI) : null;
 const PRELOAD = join(import.meta.dirname, 'preload.cjs');
 /** Without a composition lock there is no agentd component to take the launcher from. */
 const LAUNCHER = resolve(import.meta.dirname, '../../Resources/agentd_launcher.py');
@@ -1475,9 +1478,10 @@ function makeServe(): UiServe | null {
       return null;
     }
     const catalog = config?.characterCatalog ?? null;
+    // Packaged pages hold their game UI art; a repo launch serves its source.
+    const gameUi = packagedPages === null ? GAME_UI : null;
     return uiServer(root, art, catalog === null ? null
-      : { bytes: (id, kind) => characterArt(catalog, id, kind), image: (bytes) => nativeImage.createFromBuffer(bytes) },
-      catalog === null ? null : (id) => characterPackage(catalog, id));
+      : { bytes: (id, kind) => characterArt(catalog, id, kind), image: (bytes) => nativeImage.createFromBuffer(bytes) }, gameUi);
   } catch (e) {
     log(`no web UI (${e instanceof Error ? e.message : String(e)}); showing the error page`);
     return null;
@@ -2172,7 +2176,11 @@ void app.whenReady().then(async () => {
     const table = cardTable = new CardTable({ link: hostLink, overlay: () => cardsOverlay,
       character: () => (blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null),
       package: (id) => (config?.characterCatalog ? characterPackage(config.characterCatalog, id) : null),
-      artUrl: (id, path) => `${ORIGIN}/characters/${id}/interaction/${path}`,
+      art: (path) => {
+        const r = serve?.(`${ORIGIN}/game-ui/cardtable/${path}`);
+        return r?.status === 200 ? r.body : null;
+      },
+      artUrl: (path) => `${ORIGIN}/game-ui/cardtable/${path}`,
       fromC3: (b) => (cursorSpace ??= c3Space(screen)).rectFromC3(b),
       post: (path, body) => client.request('POST', path, body), get: (path) => client.json('GET', path),
       log: (line) => appendLog(config?.supportDir ?? supportDir, 'companion', line) });

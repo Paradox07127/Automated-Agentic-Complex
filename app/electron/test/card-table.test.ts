@@ -9,7 +9,7 @@ import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
-import { CardTable, characterPackage, feedRoom, ROOM_SEAT, tableFaces, tableShop, type TablePackage } from '../src/main/commands/table.ts';
+import { CardTable, characterPackage, feedRoom, ROOM_SEAT, type TableArt, tableFaces, tableShop } from '../src/main/commands/table.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { type EntryContent, writeLibrary } from './character-package.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
@@ -64,12 +64,17 @@ const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x
 /** Her package's entries beside character.json; the card table is interaction/cardtable.json. */
 const TABLE = { 'interaction/cardtable.json': { schema: 'endfield-cardtable/v1' } };
 
+/** game-ui/cardtable/ holding `files` (path → text). */
+const artOf = (files: Record<string, string>): TableArt => (path) => (path in files ? Buffer.from(files[path]!) : null);
+/** The URL a page loads game-ui/cardtable/`path` from. */
+const URL_OF = (path: string) => `agentic-complex-ui://app/game-ui/cardtable/${path}`;
+
 /** A link with a fake renderer listing `capabilities`, the cards overlay over fake windows and a CardTable on a fake agentd,
- *  her (aster's) package in a library holding `entries`. */
+ *  her (aster's) package in a library holding `entries`, the game UI art `art`. */
 async function withTable(capabilities: string[], body: (t: {
   a: FakeAvatar; pkgFile: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   pushed: unknown[]; subscribe(): void; subscribeFaces(): void; setVisible(v: Rect): void; setGame(g: unknown): void;
-}) => Promise<void>, entries: Record<string, EntryContent> = TABLE): Promise<void> {
+}) => Promise<void>, entries: Record<string, EntryContent> = TABLE, art: Record<string, string> = {}): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), library = join(dir, 'library'), log: string[] = [];
   const catalog = writeLibrary(library, [{ id: 'aster', entries: { 'character.json': { id: 'aster' }, ...entries } }]);
   const pkgFile = join(library, 'packages', 'aster', '1.0.0.acchar');
@@ -88,7 +93,7 @@ async function withTable(capabilities: string[], body: (t: {
   });
   let game: unknown = { phase: 'player_turn' };
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
-    package: (id) => characterPackage(catalog, id), artUrl: (id, path) => `agentic-complex-ui://app/characters/${id}/interaction/${path}`,
+    package: (id) => characterPackage(catalog, id), art: artOf(art), artUrl: URL_OF,
     fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
     get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l) });
   await link.start();
@@ -227,14 +232,13 @@ const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
 const RED = [0.949, 0.09, 0.475, 1], BLACK = [0.08, 0.08, 0.1, 1];
 const RANKS = Array.from({ length: 13 }, (_, i) => String(i + 1));
 const pad = (r: string) => r.padStart(2, '0');
-/** interaction/cards.json `face2d` as charbuild writes it: paths under interaction/. */
+/** game-ui/cardtable/face2d.json, the cards' `face2d`: paths under game-ui/cardtable/. */
 const FACE2D = {
-  size: [206, 288], pixels: [412, 576], face: 'cardtable/cards/2d/t_card_face_01_d.png', back: 'cardtable/cards/2d/t_card_back_01_d.png',
-  rank: Object.fromEntries(RANKS.map((r) => [r, `cardtable/cards/2d/t_card_rank_${pad(r)}_d.png`])),
-  suit: Object.fromEntries(SUITS.map((s) => [s, Object.fromEntries(RANKS.map((r) => [r, `cardtable/cards/2d/t_card_suit_${s}${Number(r) > 10 ? `_${r}` : ''}_d.png`]))])),
+  size: [206, 288], pixels: [412, 576], face: 'cards/2d/t_card_face_01_d.png', back: 'cards/2d/t_card_back_01_d.png',
+  rank: Object.fromEntries(RANKS.map((r) => [r, `cards/2d/t_card_rank_${pad(r)}_d.png`])),
+  suit: Object.fromEntries(SUITS.map((s) => [s, Object.fromEntries(RANKS.map((r) => [r, `cards/2d/t_card_suit_${s}${Number(r) > 10 ? `_${r}` : ''}_d.png`]))])),
   rank_color: { spades: BLACK, hearts: RED, diamonds: RED, clubs: BLACK },
 };
-const URL_OF = (path: string) => `agentic-complex-ui://app/characters/aster/interaction/${path}`;
 /** FACE2D as the page hears it. */
 const FACES = {
   size: [206, 288], face: URL_OF(FACE2D.face), back: URL_OF(FACE2D.back),
@@ -243,31 +247,23 @@ const FACES = {
   rankColor: FACE2D.rank_color,
 };
 
-/** A package holding `files` (entry name → text). */
-const packageOf = (files: Record<string, string>): TablePackage => ({
-  path: '/library/packages/aster/1.0.0.acchar', has: (name) => name in files,
-  read: (name) => {
-    if (!(name in files)) throw new Error(`missing entry: ${name}`);
-    return Buffer.from(files[name]!);
-  },
-});
-const cards = (doc: unknown) => packageOf({ 'interaction/cards.json': JSON.stringify(doc) });
+const face2d = (doc: unknown) => artOf({ 'face2d.json': JSON.stringify(doc) });
 
-test('her package\'s interaction/cards.json `face2d` reads as the page\'s card art; one with a part that does not read gives none', () => {
-  assert.equal(tableFaces(packageOf({}), URL_OF), null, 'no cards.json');
-  assert.equal(tableFaces(cards({ mesh: 'm002' }), URL_OF), null, 'no face2d');
-  assert.deepEqual(tableFaces(cards({ mesh: 'm002', face2d: FACE2D }), URL_OF), FACES);
+test('game-ui/cardtable/face2d.json reads as the page\'s card art; one with a part that does not read gives none', () => {
+  assert.equal(tableFaces(artOf({}), URL_OF), null, 'no face2d.json');
+  assert.equal(tableFaces(face2d([1]), URL_OF), null, 'not an object');
+  assert.deepEqual(tableFaces(face2d(FACE2D), URL_OF), FACES);
   const { 13: _k, ...twelve } = FACE2D.rank;
-  for (const bad of [{ ...FACE2D, face: '../cardtable.json' }, { ...FACE2D, back: 'cardtable/cards/2d/back.png?x' },
-    { ...FACE2D, face: 'cards/2d/t_card_face_01_d.png' }, { ...FACE2D, rank: twelve },
+  for (const bad of [{ ...FACE2D, face: '../cardtable.json' }, { ...FACE2D, back: 'cards/2d/back.png?x' },
+    { ...FACE2D, face: 'cardtable/cards/2d/t_card_face_01_d.png' }, { ...FACE2D, face: 'hud/deco.png' }, { ...FACE2D, rank: twelve },
     { ...FACE2D, suit: { ...FACE2D.suit, clubs: undefined } }, { ...FACE2D, rank_color: { ...FACE2D.rank_color, hearts: [1, 0, 0] } },
     { ...FACE2D, size: [206, 0] }]) {
-    assert.equal(tableFaces(cards({ face2d: bad }), URL_OF), null, JSON.stringify(bad).slice(0, 120));
+    assert.equal(tableFaces(face2d(bad), URL_OF), null, JSON.stringify(bad).slice(0, 120));
   }
-  assert.equal(tableFaces(packageOf({ 'interaction/cards.json': '{' }), URL_OF), null, 'not JSON');
+  assert.equal(tableFaces(artOf({ 'face2d.json': '{' }), URL_OF), null, 'not JSON');
 });
 
-/** A `face2d.styles` entry as charbuild writes it: the 2D style material's front and back properties. */
+/** A `face2d.styles` entry: the 2D style material's front and back properties. */
 const style = (front: string, back: string, tint?: number[]) => ({
   front: { material: 'front', properties: { _BaseColorMap: { png: front }, ...(tint && { _BaseColor: tint }) } },
   back: { material: 'back', properties: { _BaseColorMap: { png: back } } },
@@ -275,78 +271,78 @@ const style = (front: string, back: string, tint?: number[]) => ({
 
 test('face2d `styles` adds each enhanced look whose back reads: its base map tinted, the plain face where the map is a rank image', () => {
   const styles = {
-    colorful: style('cardtable/cards/2d/t_card_noise_02_d.png', 'cardtable/cards/2d/t_card_back_03_d.png', [0.892, 0.851, 1, 1]),
-    gold: style('cardtable/cards/2d/t_card_noise_04_d.png', 'cardtable/cards/2d/t_card_back_03_d.png'),
-    rewind: style(FACE2D.rank['1'], 'cardtable/cards/2d/t_card_back_02_d.png', [0.8, 0.8, 0.8, 1]),
-    kingdom: style('cardtable/cards/2d/t_card_noise_02_d.png', '../back.png'),
-    plain: style('cardtable/cards/2d/t_card_noise_02_d.png', 'cardtable/cards/2d/t_card_back_03_d.png'),
+    colorful: style('cards/2d/t_card_noise_02_d.png', 'cards/2d/t_card_back_03_d.png', [0.892, 0.851, 1, 1]),
+    gold: style('cards/2d/t_card_noise_04_d.png', 'cards/2d/t_card_back_03_d.png'),
+    rewind: style(FACE2D.rank['1'], 'cards/2d/t_card_back_02_d.png', [0.8, 0.8, 0.8, 1]),
+    kingdom: style('cards/2d/t_card_noise_02_d.png', '../back.png'),
+    plain: style('cards/2d/t_card_noise_02_d.png', 'cards/2d/t_card_back_03_d.png'),
   };
-  assert.deepEqual(tableFaces(cards({ face2d: { ...FACE2D, styles } }), URL_OF), { ...FACES, enh: {
-    colorful: { face: URL_OF('cardtable/cards/2d/t_card_noise_02_d.png'), back: URL_OF('cardtable/cards/2d/t_card_back_03_d.png'), tint: [0.892, 0.851, 1, 1] },
-    gold: { face: URL_OF('cardtable/cards/2d/t_card_noise_04_d.png'), back: URL_OF('cardtable/cards/2d/t_card_back_03_d.png'), tint: [1, 1, 1, 1] },
-    rewind: { face: FACES.face, back: URL_OF('cardtable/cards/2d/t_card_back_02_d.png'), tint: [0.8, 0.8, 0.8, 1] },
+  assert.deepEqual(tableFaces(face2d({ ...FACE2D, styles }), URL_OF), { ...FACES, enh: {
+    colorful: { face: URL_OF('cards/2d/t_card_noise_02_d.png'), back: URL_OF('cards/2d/t_card_back_03_d.png'), tint: [0.892, 0.851, 1, 1] },
+    gold: { face: URL_OF('cards/2d/t_card_noise_04_d.png'), back: URL_OF('cards/2d/t_card_back_03_d.png'), tint: [1, 1, 1, 1] },
+    rewind: { face: FACES.face, back: URL_OF('cards/2d/t_card_back_02_d.png'), tint: [0.8, 0.8, 0.8, 1] },
   } });
-  assert.deepEqual(tableFaces(cards({ face2d: { ...FACE2D, styles: { kingdom: styles.kingdom } } }), URL_OF), FACES, 'no look reads: no enh');
+  assert.deepEqual(tableFaces(face2d({ ...FACE2D, styles: { kingdom: styles.kingdom } }), URL_OF), FACES, 'no look reads: no enh');
 });
 
-/** interaction/cardtable/shop/catalogue.json as charbuild writes it (synthetic words). */
+/** game-ui/cardtable/shop/catalogue.json (synthetic words). */
 const CATALOGUE = {
   relics: [
-    { id: 'R1', name: 'Relic one', description: 'Cap up', icon: 'cardtable/shop/icons/r1.png', slots: 1, extra: false },
+    { id: 'R1', name: 'Relic one', description: 'Cap up', icon: 'shop/icons/r1.png', slots: 1, extra: false },
     { id: 'R2', name: 'Relic two', description: 'Free slot', icon: '../cardtable.json', slots: 0, extra: true },
     { id: 'R3', name: null, description: 'no name' },
   ],
-  goods: [{ id: 'PackA', kind: 'pack', name: 'Pack A', description: 'Three cards', icon: 'cardtable/shop/icons/pack_a.png' },
+  goods: [{ id: 'PackA', kind: 'pack', name: 'Pack A', description: 'Three cards', icon: 'shop/icons/pack_a.png' },
     { id: 'Pool', kind: 'relic', name: null, description: null, icon: null }],
-  enhances: [{ id: 'gold', name: 'Gold', description: 'Pays', icon: 'cardtable/shop/icons/gold.png' }, { id: 'shiny', name: 'Shiny', description: '' }],
-  effect_types: { 1: { type: 'cap', text: 'Cap %s', icon: 'cardtable/shop/icons/cap.png' }, 4: { type: 'gold', icon: 'cardtable/cards/2d/x.png' },
-    5: { type: 'old', icon: 'shop/icons/old.png' }, 6: { type: null, icon: 'cardtable/shop/icons/pick.png' } },
+  enhances: [{ id: 'gold', name: 'Gold', description: 'Pays', icon: 'shop/icons/gold.png' }, { id: 'shiny', name: 'Shiny', description: '' }],
+  effect_types: { 1: { type: 'cap', text: 'Cap %s', icon: 'shop/icons/cap.png' }, 4: { type: 'gold', icon: 'cards/2d/x.png' },
+    5: { type: 'old', icon: 'cardtable/shop/icons/old.png' }, 6: { type: null, icon: 'shop/icons/pick.png' } },
 };
-const catalogue = (text: string) => packageOf({ 'interaction/cardtable/shop/catalogue.json': text });
+const catalogue = (text: string) => artOf({ 'shop/catalogue.json': text });
 
-test('her package\'s interaction/cardtable/shop/catalogue.json reads as the page\'s shop catalogue with icon URLs; none without one', () => {
-  assert.equal(tableShop(packageOf({}), URL_OF), null, 'no catalogue');
+test('game-ui/cardtable/shop/catalogue.json reads as the page\'s shop catalogue with icon URLs; none without one', () => {
+  assert.equal(tableShop(artOf({}), URL_OF), null, 'no catalogue');
   assert.equal(tableShop(catalogue('[1]'), URL_OF), null, 'not an object');
   assert.deepEqual(tableShop(catalogue(JSON.stringify(CATALOGUE)), URL_OF), {
     relics: {
-      R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('cardtable/shop/icons/r1.png'), extra: false },
+      R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('shop/icons/r1.png'), extra: false },
       R2: { name: 'Relic two', desc: 'Free slot', icon: null, extra: true },
     },
-    goods: { PackA: { name: 'Pack A', desc: 'Three cards', icon: URL_OF('cardtable/shop/icons/pack_a.png') } },
-    enhances: { gold: { name: 'Gold', desc: 'Pays', icon: URL_OF('cardtable/shop/icons/gold.png') } },
-    effects: { cap: URL_OF('cardtable/shop/icons/cap.png') },
+    goods: { PackA: { name: 'Pack A', desc: 'Three cards', icon: URL_OF('shop/icons/pack_a.png') } },
+    enhances: { gold: { name: 'Gold', desc: 'Pays', icon: URL_OF('shop/icons/gold.png') } },
+    effects: { cap: URL_OF('shop/icons/cap.png') },
     report: null,
   });
   assert.deepEqual(tableShop(catalogue('{}'), URL_OF), { relics: {}, goods: {}, enhances: {}, effects: {}, report: null });
 });
 
-test('the open hands the overlay the shop catalogue with the card art; a package without card art sends neither', async () => {
+test('the open hands the overlay the shop catalogue with the card art; without card art it sends neither and says so', async () => {
   await withTable(['room_switch'], async ({ a, table, overlay, pushed, subscribeFaces }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
     subscribeFaces();
-    assert.deepEqual(pushed, [{ ...FACES, shop: { relics: { R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('cardtable/shop/icons/r1.png'), extra: false } },
+    assert.deepEqual(pushed, [{ ...FACES, shop: { relics: { R1: { name: 'Relic one', desc: 'Cap up', icon: URL_OF('shop/icons/r1.png'), extra: false } },
       goods: {}, enhances: {}, effects: {}, report: null } }]);
-  }, { ...TABLE, 'interaction/cards.json': { mesh: 'm002', face2d: FACE2D },
-    'interaction/cardtable/shop/catalogue.json': { relics: [CATALOGUE.relics[0]] } });
-  await withTable(['room_switch'], async ({ a, table, overlay, pushed, subscribeFaces }) => {
+  }, TABLE, { 'face2d.json': JSON.stringify(FACE2D), 'shop/catalogue.json': JSON.stringify({ relics: [CATALOGUE.relics[0]] }) });
+  await withTable(['room_switch'], async ({ a, table, overlay, pushed, log, subscribeFaces }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
     subscribeFaces();
     assert.deepEqual(pushed, []);
-  }, { ...TABLE, 'interaction/cardtable/shop/catalogue.json': CATALOGUE });
+    assert.ok(log.some((l) => l.startsWith('card table art missing')), log.join('\n'));
+  }, TABLE, { 'shop/catalogue.json': JSON.stringify(CATALOGUE) });
 });
 
-test('the open tells the overlay her package\'s card art under characters/<id>/interaction/, replayed to a page that subscribes later', async () => {
+test('the open tells the overlay the card art under game-ui/cardtable/, replayed to a page that subscribes later', async () => {
   await withTable(['room_switch'], async ({ a, table, overlay, pushed, subscribeFaces }) => {
     table.feed(event(OPEN));
     await ackRoom(a, 0, SEAT);
     assert.ok(await until(2, () => overlay.open));
     subscribeFaces();
     assert.deepEqual(pushed, [FACES]);
-  }, { ...TABLE, 'interaction/cards.json': { mesh: 'm002', face2d: FACE2D } });
+  }, TABLE, { 'face2d.json': JSON.stringify(FACE2D) });
 });
 
 test('hiding her or losing the renderer takes the overlay down; the next open shows no old seat', async () => {

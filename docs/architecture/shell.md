@@ -30,7 +30,7 @@
 
 `npm --prefix app/electron run build` 先跑 `tsc --noEmit`，再由 `build.mjs` 用 esbuild 打出 `dist/main.mjs`（ESM）和 `dist/preload.cjs`（沙盒里的 preload 只能是一个 CommonJS 文件）。在 macOS 上它还编出预览插件 `dist/native/preview.node`。
 
-`build.mjs` 往 `dist/main.mjs` 里写两个值：检出的提交（`git rev-parse --short HEAD`）和发行 profile 的 `ui_art` 目录。C3 `hello.build.git` 取前者，没有时为 `unknown`。`agentic-complex-ui://app/art/` 从后者读；没有美术目录时页面不设 `html[data-art]`，按没有贴图的样子显示。公开 profile 不带美术。
+`build.mjs` 往 `dist/main.mjs` 里写三个值：检出的提交（`git rev-parse --short HEAD`）和发行 profile 的 `ui_art`、`game_ui` 目录。C3 `hello.build.git` 取第一个，没有时为 `unknown`。`agentic-complex-ui://app/art/` 从第二个读；没有美术目录时页面不设 `html[data-art]`，按没有贴图的样子显示。`agentic-complex-ui://app/game-ui/` 是游戏界面贴图（牌桌的牌面、商店图标和 HUD 件）：仓库启动时从第三个读，app 里从页面的 `game-ui/` 读；没有时牌桌不显示牌。公开 profile 两者都不带。
 
 ## 开发模式
 
@@ -38,7 +38,7 @@
 
 - 只在从仓库启动时生效（app 包里没有 `distribution.json`）。打包的 app 带上它时记一行 `DEV_WEB ignored` 并照旧读 web-ui 组件。
 - 只接受 `127.0.0.1` 或 `localhost` 上带端口的 http 源。
-- 页面仍在 `agentic-complex-ui://app/` 上，真桥、来源检查和导航守卫都不变。协议把请求经 `net.fetch` 转给 vite；`art/` 和 `characters/` 仍由外壳自己供。
+- 页面仍在 `agentic-complex-ui://app/` 上，真桥、来源检查和导航守卫都不变。协议把请求经 `net.fetch` 转给 vite；`art/`、`game-ui/` 和 `characters/` 仍由外壳自己供。
 - vite 的回答带开发 CSP：脚本和样式加 `'unsafe-inline'`，`connect-src` 放开 vite 的 HMR websocket。vite 要带 `EF_DEV_HMR_PORT=<端口>` 启动（`web/vite.config.ts`），因为协议 URL 里没有端口。
 - 每个页面文档在 `companion.log` 记一行 `DEV_WEB <页面> <- <vite 地址> <状态>`。
 

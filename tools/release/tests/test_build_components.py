@@ -2,6 +2,7 @@ import csv
 import hashlib
 from importlib import metadata
 import importlib.util
+import io
 import json
 import marshal
 import os
@@ -487,6 +488,17 @@ class BuildComponentsTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'UI art file outside its directory: ' + re.escape(name)):
                     build_components.copy_ui_art(self.art, target)
                 self.assertFalse(target.exists())
+
+    def test_game_ui_art_ships_as_the_pages_game_ui_and_a_missing_directory_only_leaves_it_out(self):
+        game_ui = self.root / 'game-ui'; (game_ui / 'cardtable/hud').mkdir(parents=True)
+        (game_ui / 'cardtable/hud/deco.png').write_bytes(b'deco')
+        build_components.stage_ui(self.web, None, self.root / 'with', game_ui=game_ui)
+        self.assertEqual((self.root / 'with/ui/game-ui/cardtable/hud/deco.png').read_bytes(), b'deco')
+        with patch('sys.stdout', new_callable=io.StringIO) as out:
+            build_components.stage_ui(self.web, None, self.root / 'without', game_ui=self.root / 'no-game-ui')
+        self.assertIn('no game UI art at ' + str(self.root / 'no-game-ui'), out.getvalue())
+        self.assertTrue((self.root / 'without/ui/main.html').is_file())
+        self.assertFalse((self.root / 'without/ui/game-ui').exists())
 
     def test_agentd_ships_only_the_files_git_tracks(self):
         root = self.root / 'checkout'; agentd = root / 'agent/agentd'

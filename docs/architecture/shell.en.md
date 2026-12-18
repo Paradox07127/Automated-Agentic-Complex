@@ -30,7 +30,7 @@
 
 `npm --prefix app/electron run build` runs `tsc --noEmit`, then `build.mjs` bundles `dist/main.mjs` (ESM) and `dist/preload.cjs` (a sandboxed preload must be one CommonJS file) with esbuild. On macOS it also compiles the preview addon `dist/native/preview.node`.
 
-`build.mjs` writes two values into `dist/main.mjs`: the checkout's commit (`git rev-parse --short HEAD`) and the release profile's `ui_art` directory. C3 `hello.build.git` takes the first, or `unknown` without one. `agentic-complex-ui://app/art/` reads from the second; without an art directory the page sets no `html[data-art]` and shows its no-art look. The public profile has no art.
+`build.mjs` writes three values into `dist/main.mjs`: the checkout's commit (`git rev-parse --short HEAD`) and the release profile's `ui_art` and `game_ui` directories. C3 `hello.build.git` takes the first, or `unknown` without one. `agentic-complex-ui://app/art/` reads from the second; without an art directory the page sets no `html[data-art]` and shows its no-art look. `agentic-complex-ui://app/game-ui/` reads the game's UI art (the card table's cards, shop icons and HUD pieces) from the third in a repo launch, and from the pages' `game-ui/` in the app; without it the card table shows no cards. The public profile has neither.
 
 ## Development mode
 
@@ -38,7 +38,7 @@
 
 - It works only for a launch from the repository (the app has no `distribution.json`). A packaged app logs `DEV_WEB ignored` and keeps reading the web-ui component.
 - It accepts only an http origin with a port on `127.0.0.1` or `localhost`.
-- Pages stay on `agentic-complex-ui://app/`, so the real bridge, origin checks and navigation guard do not change. The scheme forwards requests to vite through `net.fetch`; `art/` and `characters/` still come from the shell.
+- Pages stay on `agentic-complex-ui://app/`, so the real bridge, origin checks and navigation guard do not change. The scheme forwards requests to vite through `net.fetch`; `art/`, `game-ui/` and `characters/` still come from the shell.
 - Vite's answers carry a dev CSP: scripts and styles allow `'unsafe-inline'`, and `connect-src` admits vite's HMR websocket. Start vite with `EF_DEV_HMR_PORT=<port>` (`web/vite.config.ts`), because the scheme URL has no port.
 - Each page document logs one line `DEV_WEB <page> <- <vite url> <status>` in `companion.log`.
 

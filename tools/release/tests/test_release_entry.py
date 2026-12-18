@@ -338,6 +338,14 @@ class CanonicalReleaseTests(unittest.TestCase):
             doc=json.loads((root/'app/packaging/release.json').read_text());del doc['ui_art']
             command=self.release_command(root,doc)
             self.assertNotIn('--ui-art',command)
+    def test_profile_game_ui_is_passed_to_the_packager_and_absent_without_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            command=self.profile_release(root,'.local/art',game_ui='private/ui-assets/game-ui')
+            self.assertEqual(command[command.index('--game-ui')+1],str(root/'private/ui-assets/game-ui'))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.release_repo(root)
+            self.assertNotIn('--game-ui',self.profile_release(root,'.local/art'))
     def test_release_python_is_resolved_not_the_checkout_venv(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)

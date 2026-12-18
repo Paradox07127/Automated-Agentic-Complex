@@ -64,11 +64,13 @@ def copy_ui_art(source, target, skipped=()):
     return dict(files=len(files), manifest_sha256=digest(manifest_path))
 
 
-def stage_ui(web_dist, ui_art, target, skipped_art=()):
-    """Copy ui/ and ui-bridge/ into target; return the UI art receipt."""
+def stage_ui(web_dist, ui_art, target, skipped_art=(), game_ui=None):
+    """Copy ui/ and ui-bridge/ into target, the game UI art `game_ui` into ui/game-ui/; return the UI art receipt."""
     ui = target / 'ui'
     shutil.copytree(web_dist, ui)
     ui_art_receipt = copy_ui_art(ui_art, ui / 'art', skipped_art) if ui_art else None
+    if game_ui and Path(game_ui).is_dir(): shutil.copytree(game_ui, ui / 'game-ui')
+    elif game_ui: print('no game UI art at ' + str(game_ui) + ': the app ships without the card table art', flush=True)
     (target / 'ui-bridge').mkdir()
     shutil.copy2(ROOT / 'protocol/ui-bridge/routes.json', target / 'ui-bridge/routes.json')
     return ui_art_receipt
@@ -367,7 +369,7 @@ PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion',
 
 
 def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
-                     build_version, fbx_tool, lzfse_lib, music_tool=None, platform='macos-arm64'):
+                     build_version, fbx_tool, lzfse_lib, music_tool=None, platform='macos-arm64', game_ui=None):
     """Fill a new empty stage with payloads and return the arguments for write_component; music_tool is Windows' music-decode,
     lzfse_lib the LZFSE decoder library build_lzfse.sh or .bat builds."""
     stage, python, prepared = map(Path, (stage, python, harness_runtime))
@@ -406,7 +408,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
     components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version))
     components.append(stage_breeze(stage / 'voice.breeze/payload', platform, build_version))
-    stage_ui(web_dist, ui_art, stage / 'web-ui/payload', WINDOWS_UI_ART_SKIPPED if platform == 'windows-x64' else ())
+    stage_ui(web_dist, ui_art, stage / 'web-ui/payload', WINDOWS_UI_ART_SKIPPED if platform == 'windows-x64' else (), game_ui)
     components.append(dict(id='web-ui', version=build_version, entrypoints={'index': 'ui/main.html'},
                            provides={}, requires={}))
     return components

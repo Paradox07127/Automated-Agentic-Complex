@@ -117,7 +117,7 @@ test('cards.onFaces pushes the room\'s card art to the page and replays it to a 
   t.mock.timers.enable({ apis: ['setInterval'] });
   const o = overlayWith(null);
   o.overlay.start();
-  const url = (name: string) => `agentic-complex-ui://app/characters/aster/interaction/cardtable/cards/2d/${name}.png`;
+  const url = (name: string) => `agentic-complex-ui://app/game-ui/cardtable/cards/2d/${name}.png`;
   const faces = { size: [206, 288] as [number, number], face: url('face'), back: url('back'), rank: { 1: url('rank_01') },
     suit: { spades: { 1: url('suit_spades') }, hearts: {}, diamonds: {}, clubs: {} },
     rankColor: { spades: [0.08, 0.08, 0.1, 1], hearts: [1, 0, 0, 1], diamonds: [1, 0, 0, 1], clubs: [0, 0, 0, 1] } as CardFaces['rankColor'] };
