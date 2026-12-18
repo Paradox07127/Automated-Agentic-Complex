@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field, replace
 import json
 import logging
+import queue
 import secrets
 import threading
 import time
@@ -72,13 +73,15 @@ class Reply:
 
 
 class Realtime:
-    """Only the event reader touches the socket. A new turn retires its predecessor before cancellation."""
+    """Only the reader thread receives and only the event loop sends. A new turn retires its predecessor before cancellation."""
 
     def __init__(self, config, model=REALTIME, connect=_connect):
         if not config.api_key:
             raise ProviderError("missing_api_key")
         self._closed = threading.Event()
         self._lock = threading.Lock()
+        # Received messages in arrival order, and None whenever another thread queues work for the loop.
+        self._inbox = queue.SimpleQueue()
         self._next = self._question = self._window = None
         self._audio = []
         self._audio_epoch = 0
@@ -135,6 +138,7 @@ class Realtime:
                 self._discard()
             self._window = window_id
             self._next = Picture(jpeg, seq, width, height, captured_at, now, views)
+        self._inbox.put(None)
 
     def _discard(self):
         self._next = self._window = self._question = self._submitted = None
@@ -146,6 +150,7 @@ class Realtime:
     def invalidate(self):
         with self._lock:
             self._discard()
+        self._inbox.put(None)
 
     def audio(self, phase, pcm, mode):
         with self._lock:
@@ -161,6 +166,7 @@ class Realtime:
             if phase == "commit":
                 self._submitted = now
             self._audio.append((phase, pcm, mode, now))
+        self._inbox.put(None)
 
     def interrupt(self):
         with self._lock:
@@ -169,6 +175,7 @@ class Realtime:
             self._audio.clear()
             self._dismissed = self._resume = False
             self._receipts = []
+        self._inbox.put(None)
 
     def finish(self, revision):
         with self._lock:
@@ -179,28 +186,41 @@ class Realtime:
             self._resume = False
             self._audio_epoch += 1
             self._audio.clear()
+        self._inbox.put(None)
 
     def text(self, text, mode):
         with self._lock:
             self._mode = mode
             self._question = text
             self._submitted = time.monotonic()
+        self._inbox.put(None)
 
     def feedback(self, revision, entries, resume=False):
         with self._lock:
             if revision == self._revision:
                 self._receipts = entries[-16:]
                 self._resume = resume
+        self._inbox.put(None)
 
     def dismissed(self, mark_id):
         with self._lock:
             self._dismissed = True
+        self._inbox.put(None)
 
     def close(self):
         self._closed.set()
         with self._lock:
             self._discard()
+        self._inbox.put(None)
+        # Closing the socket ends the reader's recv().
         threading.Thread(target=self._ws.close, name="live-close", daemon=True).start()
+
+    def _read(self):
+        try:
+            while True:
+                self._inbox.put(self._ws.recv())
+        except Exception as exc:
+            self._inbox.put(exc)
 
     def events(self):
         try:
@@ -239,6 +259,7 @@ class Realtime:
         # that commit can no longer be attributed to a new recording.
         clears = cleared = 0
         resync = None
+        threading.Thread(target=self._read, name="live-read", daemon=True).start()
         while not self._closed.is_set():
             now = time.monotonic()
             with self._lock:
@@ -443,9 +464,14 @@ class Realtime:
                 before = None
                 del pictures, items, ready
             try:
-                event = json.loads(self._ws.recv(timeout=.012))
-            except TimeoutError:
+                message = self._inbox.get(timeout=.012)
+            except queue.Empty:
                 continue
+            if message is None:
+                continue
+            if isinstance(message, Exception):
+                raise message
+            event = json.loads(message)
             kind = event["type"]
             if kind == "error":
                 if event.get("error", {}).get("code") == "response_cancel_not_active":

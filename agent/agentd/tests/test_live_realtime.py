@@ -406,7 +406,7 @@ class LiveWireTest(unittest.TestCase):
         self.reply("response.done", response={"id": "wrong", "status": "cancelled"})
         self.request("text", "ask", text="这是什么？")
         self.assertIn("这是什么", self.response(1, "next"))
-        self.assertEqual(self.live.state()["usage"]["missing_usage"], 1)
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["missing_usage"] == 1))
 
     def test_a_reply_cut_at_the_token_limit_ends_only_that_reply(self):
         self.begin()
@@ -442,8 +442,12 @@ class LiveWireTest(unittest.TestCase):
         self.request("text", text="上一题")
         self.response(1, "old")
         self.request("text", text="新问题")
-        self.assertEqual(self.receive("response.cancel")["response_id"], "old")
-        self.assertIn("新问题", self.response(1, "new"))
+        # The new question can overtake response.created; the old reply is then cancelled once its ID arrives.
+        cancel, create = sorted((self.inbox.get(timeout=3), self.inbox.get(timeout=3)), key=lambda m: m["type"] != "response.cancel")
+        self.assertEqual((cancel["type"], cancel["response_id"], create["type"]), ("response.cancel", "old", "response.create"))
+        self.assertEqual(self.images(create["response"]), [b"image\x01"])
+        self.reply("response.created", response={"id": "new", "metadata": create["response"]["metadata"]})
+        self.assertIn("新问题", create["response"]["input"][-1]["content"][0]["text"])
         self.reply("response.done", response={"id": "old", "status": "cancelled"})
         self.reply("response.output_text.delta", response_id="new", delta='["say","新答案"]\n')
         self.reply("response.done", response={"id": "new", "status": "completed"})
@@ -917,3 +921,42 @@ class LiveWireTest(unittest.TestCase):
         self.reply("error", error={"code": "rate_limit_exceeded", "message": "private data"})
         self.assertTrue(support.wait_for(lambda: self.live.state()["ended"] == "rate_limit"))
         self.assertNotIn("private data", str(self.events))
+
+    def connected(self):
+        """A bare client with its event loop drained on a thread. Returns (client, received events, drain thread)."""
+        client = realtime.Realtime(provider.Config("system", 640, "en", api_key="offline_test"))
+        self.receive("session.update")
+        received = []
+        drain = threading.Thread(target=lambda: received.extend(client.events()), daemon=True)
+        drain.start()
+        return client, received, drain
+
+    def test_a_request_queued_while_idle_is_sent_at_once(self):
+        import time
+        client, received, drain = self.connected()
+        self.addCleanup(client.close)
+        send, sent = client._send, {}
+        # The time the request is written to the socket; the loopback peer's own thread hops add noise.
+        client._send = lambda kind, **payload: (sent.setdefault(kind, time.monotonic()), send(kind, **payload))
+        delays = []
+        for n in range(5):
+            threading.Event().wait(.03)
+            sent.clear()
+            started = time.monotonic()
+            client.text(f"question {n}", "plain")
+            request = self.receive("response.create")["response"]
+            delays.append(sent["response.create"] - started)
+            self.reply("response.created", response={"id": f"r{n}", "metadata": request["metadata"]})
+            self.reply("response.done", response={"id": f"r{n}", "status": "completed"})
+            self.assertTrue(support.wait_for(lambda: sum(isinstance(e, provider.Say) and e.final for e in received) == n + 1))
+        self.assertLess(sorted(delays)[2], .003, delays)
+
+    def test_close_leaves_no_thread_of_the_client(self):
+        before = set(threading.enumerate())
+        client, received, drain = self.connected()
+        self.assertTrue(support.wait_for(lambda: any(t.name == "live-read" for t in threading.enumerate())))
+        client.close()
+        drain.join(1)
+        self.assertFalse(drain.is_alive())
+        self.assertTrue(support.wait_for(lambda: not set(threading.enumerate()) - before, timeout=1),
+                        set(threading.enumerate()) - before)
