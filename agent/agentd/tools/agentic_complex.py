@@ -257,25 +257,50 @@ def _others(text):
     return data
 
 
+HEADER = re.compile(rf"^[ \t]*\[\s*mcp_servers\.(?:{re.escape(NAME)}|\"{re.escape(NAME)}\")\s*(?:\]|\.)", re.M)
+
+
+def _codex_span(old):
+    """(start, stop, whether another table follows) of our table and its subtables in config.toml; None without it."""
+    found = HEADER.search(old)
+    if found is None:
+        return None
+    rest = re.compile(r"^[ \t]*\[", re.M)
+    end = found.end()
+    while (following := rest.search(old, end)) is not None and HEADER.match(old, following.start()):
+        end = following.end()
+    return found.start(), following.start() if following else len(old), following is not None
+
+
 def codex_text(old, entry):
     """config.toml with our [mcp_servers.agentic-complex] table (and its subtables) replaced or appended;
     ValueError when that would change any other setting."""
     block = (f"[mcp_servers.{NAME}]\ncommand = {toml_string(entry['command'])}\n"
              f"args = [{', '.join(map(toml_string, entry['args']))}]\n")
-    header = re.compile(rf"^[ \t]*\[\s*mcp_servers\.(?:{re.escape(NAME)}|\"{re.escape(NAME)}\")\s*(?:\]|\.)", re.M)
-    found = header.search(old)
-    if found is None:
+    span = _codex_span(old)
+    if span is None:
         new = old + ("\n" if old and not old.endswith("\n") else "") + ("\n" if old else "") + block
     else:
-        rest = re.compile(r"^[ \t]*\[", re.M)
-        end = found.end()
-        while (following := rest.search(old, end)) is not None and header.match(old, following.start()):
-            end = following.end()
-        stop = following.start() if following else len(old)
-        new = old[:found.start()] + block + ("\n" if following else "") + old[stop:]
+        start, stop, following = span
+        new = old[:start] + block + ("\n" if following else "") + old[stop:]
     # A header-like line inside a multiline string can still end the table early.
     if _others(new) != _others(old):
         raise ValueError(f"replacing [mcp_servers.{NAME}] would change other settings")
+    return new
+
+
+def codex_removed(old):
+    """config.toml without our table and its subtables, None when it has none; ValueError when removing it would
+    change any other setting."""
+    if NAME not in tomllib.loads(old).get("mcp_servers", {}):
+        return None
+    span = _codex_span(old)
+    if span is None:
+        raise ValueError(f"[mcp_servers.{NAME}] is not a table of its own")
+    start, stop, following = span
+    new = old[:start] + old[stop:] if following else old[:start].rstrip("\n") + ("\n" if old[:start].strip() else "")
+    if _others(new) != _others(old) or NAME in tomllib.loads(new).get("mcp_servers", {}):
+        raise ValueError(f"removing [mcp_servers.{NAME}] would change other settings")
     return new
 
 
@@ -285,6 +310,46 @@ def json_text(old, entry):
         raise ValueError("mcpServers is not an object")
     data["mcpServers"][NAME] = entry
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def json_removed(old):
+    """The settings JSON without our mcpServers entry, None when it has none."""
+    data = json.loads(old) if old.strip() else {}
+    if not isinstance(data, dict):
+        raise ValueError("the settings are not an object")
+    servers = data.get("mcpServers")
+    if not isinstance(servers, dict) or NAME not in servers:
+        return None
+    del servers[NAME]
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def uninstall(client):
+    """Remove our MCP server from one client's user settings; whether it was there. ValueError (the file is left as it
+    was) when the settings cannot be read, changed while being edited, or the claude CLI cannot remove it."""
+    path = config_path(client)
+    if not path.exists():
+        return False
+    original = path.read_bytes()
+    old = original.decode("utf-8")
+    if client == "claude":
+        if (json.loads(old).get("mcpServers", {}).get(NAME) if old.strip() else None) is None:
+            return False
+        if (claude := shutil.which("claude")) is None:
+            raise ValueError("claude is not on PATH")
+        try:
+            subprocess.run([claude, "mcp", "remove", "--scope", "user", NAME], check=True,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.CalledProcessError as error:
+            raise ValueError(str(error)) from None
+        return True
+    new = codex_removed(old) if client == "codex" else json_removed(old)
+    if new is None:
+        return False
+    if path.read_bytes() != original:
+        raise ValueError("the settings changed while being edited")
+    atomic_write_text(path, new, mode=path.stat().st_mode & 0o777)
+    return True
 
 
 def run(args):

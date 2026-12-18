@@ -2,7 +2,7 @@
 // quit.
 import type { UiLanguage } from '../../common/language.ts';
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
@@ -279,13 +279,23 @@ export class AgentdSupervisor {
   }
 
   /** onboarding.ts `hookScript` (only with `hooks` in the plan) and `cliScript` (only with 外部智能体接入 on) in `<support>/bin`,
-   *  the fixed paths users' hook and MCP settings run, for this launch's agentd. */
+   *  the fixed paths users' hook and MCP settings run, for this launch's agentd; deleted while their condition is off. */
   private writeBinScripts(): void {
     const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = launchAgentdDir(this.config);
-    const hooks = shellPlan(this.config.plugins).has('hooks') ? [hookScript(this.config.python, flags, agentd, shellPlatform())] : [];
-    const cli = this.config.plugins.external_access ? [cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, dir, shellPlatform())] : [];
-    for (const { name, text: script } of [...hooks, ...cli]) {
+    const scripts = [
+      { on: shellPlan(this.config.plugins).has('hooks'), ...hookScript(this.config.python, flags, agentd, shellPlatform()) },
+      { on: this.config.plugins.external_access, ...cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, dir, shellPlatform()) },
+    ];
+    for (const { on, name, text: script } of scripts) {
       const path = join(dir, name);
+      if (!on) {
+        try {
+          if (existsSync(path)) unlinkSync(path);
+        } catch (e) {
+          this.log(`${name} not deleted: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        continue;
+      }
       try {
         if (existsSync(path) && readFileSync(path, 'utf8') === script) continue;
         mkdirSync(dir, { recursive: true });

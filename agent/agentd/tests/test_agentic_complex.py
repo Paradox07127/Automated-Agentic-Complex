@@ -264,5 +264,85 @@ class InstallMcpTest(unittest.TestCase):
         self.assertFalse(summary["written"])
 
 
+class UninstallTest(unittest.TestCase):
+    """Removing our entry from each client's settings, as agentd does while external access is off."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        bin_dir = self.home / "bin"
+        bin_dir.mkdir()
+        self.argv = self.home / "argv.json"
+        recorder = bin_dir / "record.py"
+        recorder.write_text(f"import json, sys\nopen({str(self.argv)!r}, 'w').write(json.dumps(sys.argv[1:]))\n",
+                            encoding="utf-8")
+        if sys.platform == "win32":
+            (bin_dir / "claude.cmd").write_text(f'@"{sys.executable}" -I "{recorder}" %*\r\n', encoding="utf-8")
+        else:
+            (bin_dir / "claude").write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{recorder}" "$@"\n', encoding="utf-8")
+            (bin_dir / "claude").chmod(0o755)
+        for patch in (unittest.mock.patch.object(Path, "home", return_value=self.home),
+                      unittest.mock.patch.dict("os.environ", {"CODEX_HOME": "", "CLAUDE_CONFIG_DIR": "",
+                                                              "PATH": str(bin_dir)})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def settings(self, client, text):
+        path = agentic_complex.config_path(client)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_codex_loses_only_our_tables(self):
+        path = self.settings("codex", 'model = "gpt-5"\n\n[mcp_servers.agentic-complex]\ncommand = "/s"\nargs = ["mcp"]\n\n'
+                                      '[mcp_servers.agentic-complex.env]\nX = "1"\n\n[mcp_servers.other]\ncommand = "o"\n'
+                                      '\n[profiles.fast]\nmodel = "m"\n')
+        self.assertTrue(agentic_complex.uninstall("codex"))
+        self.assertEqual(tomllib.loads(path.read_text(encoding="utf-8")),
+                         {"model": "gpt-5", "mcp_servers": {"other": {"command": "o"}}, "profiles": {"fast": {"model": "m"}}})
+        path = self.settings("codex", 'model = "gpt-5"\n\n[mcp_servers.agentic-complex]\ncommand = "/s"\n')
+        self.assertTrue(agentic_complex.uninstall("codex"))
+        self.assertEqual(path.read_text(encoding="utf-8"), 'model = "gpt-5"\n')
+
+    def test_json_clients_lose_only_our_entry(self):
+        for client in ("gemini", "cursor"):
+            with self.subTest(client=client):
+                path = self.settings(client, json.dumps({"theme": "dark", "mcpServers": {
+                    "other": {"command": "o"}, "agentic-complex": {"command": "/s", "args": ["mcp"]}}}))
+                self.assertTrue(agentic_complex.uninstall(client))
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8")),
+                                 {"theme": "dark", "mcpServers": {"other": {"command": "o"}}})
+
+    def test_settings_without_our_entry_are_untouched(self):
+        texts = {"codex": '[mcp_servers.other]\ncommand = "o"\n',
+                 "gemini": '{"mcpServers": {"other": {}}}', "cursor": '{"theme":"dark"}'}
+        for client, text in texts.items():
+            with self.subTest(client=client):
+                path = self.settings(client, text)
+                self.assertFalse(agentic_complex.uninstall(client))
+                self.assertEqual(path.read_text(encoding="utf-8"), text)
+        self.assertFalse(agentic_complex.uninstall("claude"))
+
+    def test_unparsable_settings_are_untouched(self):
+        texts = {"codex": '[mcp_servers.agentic-complex]\ncommand = \n', "gemini": "{ // a comment\n}",
+                 "cursor": '{"mcpServers": {"agentic-complex": {}},}'}
+        for client, text in texts.items():
+            with self.subTest(client=client):
+                path = self.settings(client, text)
+                with self.assertRaises(ValueError):
+                    agentic_complex.uninstall(client)
+                self.assertEqual(path.read_text(encoding="utf-8"), text)
+
+    def test_claude_goes_through_its_own_cli(self):
+        self.settings("claude", json.dumps({"mcpServers": {"other": {}}}))
+        self.assertFalse(agentic_complex.uninstall("claude"))
+        self.assertFalse(self.argv.exists())
+        self.settings("claude", json.dumps({"mcpServers": {"agentic-complex": {"command": "/s"}}}))
+        self.assertTrue(agentic_complex.uninstall("claude"))
+        self.assertEqual(json.loads(self.argv.read_text(encoding="utf-8")),
+                         ["mcp", "remove", "--scope", "user", "agentic-complex"])
+
+
 if __name__ == "__main__":
     unittest.main()

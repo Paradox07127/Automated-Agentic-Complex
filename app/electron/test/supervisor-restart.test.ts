@@ -304,6 +304,34 @@ test('starting agentd with coding sessions and external access off writes neithe
   }
 });
 
+test('starting agentd deletes the hook script with coding sessions off and the CLI\'s with external access off, and nothing else in <support>/bin', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'oldbin-')), support = join(dir, 's'), bin = join(support, 'bin');
+  mkdirSync(bin, { recursive: true });
+  const script = join(dir, 'agentd.cjs'), launches = join(dir, 'launches'), configPath = join(dir, 'config.json');
+  writeFileSync(script, fakeAgentd(launches));
+  const windows = process.platform === 'win32', platform = windows ? 'windows' : 'mac';
+  const hook = hookScript(process.execPath, [], dir, platform).name, cli = cliScript(process.execPath, [], dir, join(dir, 'state'), bin, platform).name;
+  const other = windows ? 'native-host.cmd' : 'native-host';
+  try {
+    for (const [plugins, left] of [[{ external_access: true }, [cli, other]], [{}, [other]]] as [object, string[]][]) {
+      for (const name of [hook, cli, other]) writeFileSync(join(bin, name), 'old');
+      writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir,
+        python: process.execPath, agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state'), plugins }));
+      const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '' });
+      try {
+        supervisor.start();
+        assert.ok(await until(20, () => supervisor.state.kind === 'running'), JSON.stringify(supervisor.state));
+        assert.deepEqual(readdirSync(bin).sort(), left.sort());
+        if (left.includes(cli)) assert.notEqual(readFileSync(join(bin, cli), 'utf8'), 'old');
+      } finally {
+        await supervisor.stop();
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // An append-only log opens for appending but refuses fchmod.
 test('a log whose mode cannot be set fails the agentd launch without keeping its descriptor open',
   { skip: process.platform !== 'darwin' && 'chflags uappnd is macOS only' }, async () => {

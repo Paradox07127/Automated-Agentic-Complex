@@ -62,7 +62,7 @@ from infra.store import NewerStoreError, checkpoint, open_store
 from sessions.tasks import TaskLedger
 from infra.tokens import ensure_state_dir, read_token, write_secret
 from traces.trace_store import TraceStore
-from tools import install_hooks
+from tools import agentic_complex, install_hooks
 from voice.providers.gsv_cpp_proc import VoiceSpeed
 from voice.reasons_generated import PLUGIN_OFF, START_FAILED
 from voice.speech import TEXT_LANGUAGES
@@ -687,6 +687,19 @@ def main(secret_store=None):
         else:
             if had:
                 LOG.info("removed the approval hook from %s because coding sessions is off", settings)
+    if not plugins.on("external_access"):
+        def remove_mcp_entries():
+            for client in agentic_complex.CLIENTS:
+                try:
+                    removed = agentic_complex.uninstall(client)
+                except (ValueError, OSError) as e:
+                    LOG.info("left the %s MCP server in %s: %s", agentic_complex.NAME, agentic_complex.config_path(client), e)
+                else:
+                    if removed:
+                        LOG.info("removed the %s MCP server from %s because external access is off",
+                                 agentic_complex.NAME, agentic_complex.config_path(client))
+        # The claude CLI can take seconds.
+        threading.Thread(target=remove_mcp_entries, name="mcp-entry-removal", daemon=True).start()
     server.rituals = Rituals(store_db, memory=memory, lock=store_lock,
                              summary=server.day_session_summary if plugins.on("daily_brief") else None,
                              arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,

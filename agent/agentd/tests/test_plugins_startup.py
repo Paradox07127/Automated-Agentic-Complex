@@ -60,6 +60,9 @@ def probe():
         while server.startup_stage != "ready":
             time.sleep(.01)
         assert paths.ui_runtime(state).is_file()
+        for thread in threading.enumerate():
+            if thread.name == "mcp-entry-removal":
+                thread.join(10)
         code, caps = request(server, "GET", "/capabilities")
         assert code == 200
         agent = server.character_agent
@@ -112,8 +115,9 @@ class PluginStartupTest(unittest.TestCase):
             return subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()),
                                    "--port", "48810", "--state-dir", str(Path(directory) / "state"),
                                    "--no-exit-with-parent", "--privacy-config", str(config), *flags],
-                                  env={**os.environ, "HOME": directory,
-                                       "CLAUDE_CONFIG_DIR": str(Path(directory) / "claude"), **env},
+                                  env={**os.environ, "HOME": directory, "USERPROFILE": directory,
+                                       "CLAUDE_CONFIG_DIR": str(Path(directory) / "claude"),
+                                       "CODEX_HOME": str(Path(directory) / "codex"), **env},
                                   capture_output=True, text=True,
                                   encoding="utf-8", timeout=25)
 
@@ -212,6 +216,19 @@ class PluginStartupTest(unittest.TestCase):
                               CLAUDE_CONFIG_DIR=str(path.parent))
         self.assertEqual(path.read_text(encoding="utf-8"), "{bad json")
         self.assertEqual(state["degraded"], [])
+
+    def test_external_access_off_removes_only_our_mcp_server(self):
+        original = 'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n\n[mcp_servers.agentic-complex]\ncommand = "/s"\n'
+        for flag, expected in (("--plugin-on", original), ("--plugin-off", 'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "o"\n')):
+            with self.subTest(flag=flag):
+                directory = tempfile.TemporaryDirectory()
+                self.addCleanup(directory.cleanup)
+                path = Path(directory.name) / "config.toml"
+                path.write_text(original, encoding="utf-8")
+                state = self.snapshot(flag, "external_access", "--plugin-on", "harness_bridge", "--plugin-off", "light_ai",
+                                      CODEX_HOME=directory.name)
+                self.assertEqual(path.read_text(encoding="utf-8"), expected)
+                self.assertEqual(state["degraded"], [])
 
     def test_unknown_plugin_is_a_start_error(self):
         result = self.run_main("--plugin-on", "not_a_plugin")
