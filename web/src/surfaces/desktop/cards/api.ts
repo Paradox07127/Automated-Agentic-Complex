@@ -1,4 +1,4 @@
-import { get, post } from '../../bridge/agentd';
+import { get, post } from '../../../bridge/agentd';
 
 /** play/blackjack.py: the two sides at the table. */
 export type Who = 'user' | 'character';

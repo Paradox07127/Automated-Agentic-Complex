@@ -67,7 +67,6 @@ const UNMIGRATED = [
   'src/pages/character/profileLabels.ts',
   'src/pages/character/voiceSamples.ts',
   'src/pages/memory/route.ts',
-  'src/pages/play/route.ts',
   'src/pages/memory/demos.ts',
   // agentd's own name for the rest bucket of /attention/summary, compared as text.
   'src/pages/observe/model.ts',

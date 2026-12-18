@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ShopArt } from '../../../bridge';
-import type { WireEffect, WireGame } from '../../../pages/play/api';
+import type { WireEffect, WireGame } from './api';
 import { entryOf, ItemIcon } from './art';
 import styles from './Panels.module.css';
 

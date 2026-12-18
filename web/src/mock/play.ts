@@ -4,7 +4,7 @@
 // `demo=settle|shop|shopfull|shopwait|pack|change|suit|peek|rewind|relic` adds the shop layer as the contract shapes it
 // (notes/plans/2026-12-17-cardgame-shop-contract.md): gold, relics, decks, the shelf, a pending choice, relic events. Ids are the
 // game's; their words come from the room package. POST /play/blackjack/shop answers a pick, buy, lock, refresh or finish on it.
-import type { Action, WireCard, WireEvent, WireGame, WireSide, WireSlot, Who } from '../pages/play/api';
+import type { Action, WireCard, WireEvent, WireGame, WireSide, WireSlot, Who } from '../surfaces/desktop/cards/api';
 import { hashParam } from './fixtures/pick';
 import type { MockRoute } from './types';
 

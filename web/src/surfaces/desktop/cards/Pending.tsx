@@ -4,10 +4,10 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
-import type { ChangeOption, Choice, Suit, WireCard, WirePending } from '../../../pages/play/api';
-import { rankText } from '../../../pages/play/Card';
-import { SUITS } from '../../../pages/play/model';
-import { changes } from '../../../pages/play/shop';
+import type { ChangeOption, Choice, Suit, WireCard, WirePending } from './api';
+import { rankText } from './Card';
+import { SUITS } from './model';
+import { changes } from './shop';
 import { Btn } from '../../../ui';
 import { entryOf, ItemIcon, SuitPip, TableCard } from './art';
 import styles from './Pending.module.css';

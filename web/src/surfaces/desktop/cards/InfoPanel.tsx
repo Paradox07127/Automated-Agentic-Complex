@@ -4,8 +4,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
-import type { SideView } from '../../../pages/play/model';
-import { bySuit } from '../../../pages/play/shop';
+import type { SideView } from './model';
+import { bySuit } from './shop';
 import { Btn, CharacterArt } from '../../../ui';
 import { Coin, entryOf, isExtra, ItemIcon, SuitPip, TableCard } from './art';
 import styles from './Panels.module.css';

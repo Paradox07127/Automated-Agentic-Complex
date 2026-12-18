@@ -9,7 +9,7 @@ import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
   | 'goChat' | 'resize' | 'quiet' | 'quietEnd' | 'hide' | 'photo' | 'home' | 'view' | 'place' | 'roam' | 'actions' | 'stop'
-  | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'goPlay' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
+  | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
   | 'framing' | 'adjustCamera' | 'quietFor' | 'quietCustom' | 'meeting' | 'pauseObserve'
   | 'collaborate' | 'windowShare' | 'desktopShare' | 'setupShare' | 'stopShare';
 
@@ -61,7 +61,7 @@ function playEntries(s: DesktopState | null, developer: boolean): CmdItem[] {
   return [
     ...(plugins.includes('motion_generation') ? [{ id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } } satisfies CmdItem] : []),
     ...(plugins.includes('motion_capture') ? [{ id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } } satisfies CmdItem] : []),
-    ...(plugins.includes('card_game') ? [{ id: 'goPlay', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc'), to: { page: 'play' } } satisfies CmdItem] : []),
+    ...(plugins.includes('card_game') ? [{ id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') } satisfies CmdItem] : []),
     ...(developer ? [{ id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), deeper: true } satisfies CmdItem] : []),
   ];
 }

@@ -1877,7 +1877,6 @@ export interface Resources {
       "diagnostics": "诊断",
       "settings": "设置",
       "features": "功能",
-      "cardGame": "和角色打牌",
       "firstTimeSetup": "首次设置",
       "quickSearch": "搜索",
       "overview": "总览",
@@ -6310,9 +6309,6 @@ export interface Resources {
     }
   };
   "play": {
-    "gate": {
-      "reason": "和角色打牌还没开启。在「功能」中开启后，就能在这里和角色玩 21 点。"
-    },
     "side": {
       "user": "你",
       "character": "角色"

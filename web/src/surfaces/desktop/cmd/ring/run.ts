@@ -6,6 +6,7 @@ import { bridgeFailure, failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { isDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
+import { readTable, startGame } from '../../cards/api';
 import { quietHeld, type CmdActionId, type CmdLevel } from '../actions';
 
 export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string; tone: Severity };
@@ -52,9 +53,12 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
       case 'goMmd':
       case 'goGenerate':
       case 'goMocap':
-      case 'goPlay':
       case 'goFeatures':
         if (item.to) bridge.window.openMain(navRoute(item.to));
+        return CLOSE;
+      case 'playCards':
+        // agentd's start deals a new game over one already on the table.
+        if ((await readTable()).game === null) await startGame();
         return CLOSE;
       case 'hide':
         await bridge.desktop.action('hide');

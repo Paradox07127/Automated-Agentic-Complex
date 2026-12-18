@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { CardFaces, CardsSeat, StreamEvent } from '../../src/bridge';
-import type { WireCard, WireGame } from '../../src/pages/play/api';
+import type { WireCard, WireGame } from '../../src/surfaces/desktop/cards/api';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
 
 const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true });

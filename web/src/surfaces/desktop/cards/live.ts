@@ -1,7 +1,7 @@
 // What changes at the table without a key press: agentd's steps of its own (a choice timed out, her lone turn) and the
 // seconds left of the user's choice and of the shop.
 import { useEffect, useRef, useState } from 'react';
-import { getBridge } from '../../bridge';
+import { getBridge } from '../../../bridge';
 import { TABLE_EVENT, type WireGame } from './api';
 
 /** Calls `changed` at each /feed `blackjack` event and when the feed lost events, for the table to be read again. */

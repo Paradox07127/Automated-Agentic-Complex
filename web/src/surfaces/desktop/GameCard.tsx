@@ -3,7 +3,7 @@
 // An enhanced card takes the package's look for its enhance: its own face image under the tint, and its own back.
 import type { CSSProperties } from 'react';
 import type { CardFaces } from '../../bridge';
-import type { Enh, WireCard } from '../../pages/play/api';
+import type { Enh, WireCard } from './cards/api';
 import styles from './GameCard.module.css';
 
 const cssColour = ([r, g, b, a]: readonly number[]) => `rgb(${Math.round(r! * 255)} ${Math.round(g! * 255)} ${Math.round(b! * 255)} / ${a})`;

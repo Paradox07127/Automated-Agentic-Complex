@@ -5,9 +5,9 @@
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
-import type { ShopAction, WireGame, Who } from '../../../pages/play/api';
-import type { SideView, TableView } from '../../../pages/play/model';
-import { shelfView, type SlotView } from '../../../pages/play/shop';
+import type { ShopAction, WireGame, Who } from './api';
+import type { SideView, TableView } from './model';
+import { shelfView, type SlotView } from './shop';
 import { Btn, CharacterArt } from '../../../ui';
 import { Coin, entryOf, isExtra, ItemIcon } from './art';
 import styles from './ShopPanel.module.css';

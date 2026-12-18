@@ -149,7 +149,7 @@ describe('the action table', () => {
     expect(ids(['motion_generation', 'motion_capture'])).toEqual(['dances', 'playlist', 'poses']);
     const play = (plugins: DesktopState['plugins']) => playItems({ ...STATE, plugins }).map((i) => i.id);
     expect(play(['light_ai', 'motion_generation'])).toEqual(['goMmd', 'goGenerate', 'goFeatures']);
-    expect(play(['card_game', 'motion_capture', 'motion_generation'])).toEqual(['goMmd', 'goGenerate', 'goMocap', 'goPlay', 'goFeatures']);
+    expect(play(['card_game', 'motion_capture', 'motion_generation'])).toEqual(['goMmd', 'goGenerate', 'goMocap', 'playCards', 'goFeatures']);
     expect(wheelItems({ ...STATE, plugins: ['card_game'] })[7]).toMatchObject({ id: 'play', deeper: true });
     expect(wheelItems({ ...STATE, plugins: ['light_ai'] })[7]).toMatchObject({ id: 'goFeatures', to: { page: 'features' } });
     const level = actionItems({ ...STATE, poses: POSES, plugins: ['motion_generation', 'motion_capture'] }, ['mmd_jile'], DANCES);
@@ -164,7 +164,8 @@ describe('the action table', () => {
     const on = playItems({ ...STATE, plugins: ['motion_generation', 'motion_capture', 'card_game'] });
     expect(on[1]?.to).toEqual({ page: 'character', pane: 'motion', view: 'generate' });
     expect(on[2]?.to).toEqual({ page: 'character', pane: 'mmd', view: 'mocap' });
-    expect(on[3]?.to).toEqual({ page: 'play' });
+    expect(on[3]).toMatchObject({ id: 'playCards' });
+    expect(on[3]?.to).toBeUndefined();
     expect(on.map((i) => i.label)).toEqual(['舞蹈', '动作生成', '视频动捕', '打牌', '更多功能']);
   });
 
@@ -482,6 +483,22 @@ describe('wheel actions', () => {
     expect(await runCmdAction(runs(meeting), ctx(bridge, STATE, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已开启 │ 开会，直至手动结束' });
     expect(request).toHaveBeenLastCalledWith('PUT', '/observation/meeting', { on: true });
     expect(action).not.toHaveBeenCalled();
+  });
+
+  it('打牌 starts a game on the desktop table and opens no page; a game already on is left as it is', async () => {
+    const bridge = stackBridge();
+    const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
+    let game: unknown = null;
+    const request = vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path) =>
+      Promise.resolve({ status: 200, body: (method === 'GET' && path === '/play/blackjack' ? { game } : { game: {} }) as never }));
+    const cards = runs(playItems({ ...STATE, plugins: ['card_game'] }).find((i) => i.id === 'playCards'));
+    expect(await runCmdAction(cards, ctx(bridge))).toEqual({ kind: 'close' });
+    expect(request.mock.calls.map((c) => [c[0], c[1]])).toEqual([['GET', '/play/blackjack'], ['POST', '/play/blackjack/start']]);
+    request.mockClear();
+    game = { phase: 'play' };
+    expect(await runCmdAction(cards, ctx(bridge))).toEqual({ kind: 'close' });
+    expect(request.mock.calls.map((c) => [c[0], c[1]])).toEqual([['GET', '/play/blackjack']]);
+    expect(openMain).not.toHaveBeenCalled();
   });
 
   it('exposes only scoped sharing in developer mode and keeps the stop action after leaving it', async () => {

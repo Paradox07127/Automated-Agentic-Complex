@@ -17,8 +17,6 @@ import { ChatPage } from '../../src/pages/chat/Page';
 import chatStyles from '../../src/pages/chat/Chat.module.css';
 import { HomePage } from '../../src/pages/home/Page';
 import homeStyles from '../../src/pages/home/Home.module.css';
-import { Table } from '../../src/pages/play/Table';
-import playStyles from '../../src/pages/play/Page.module.css';
 import { Layout } from '../../src/shell/Layout';
 import { pickStation, SceneContext, type ScenePick } from '../../src/shell/scene';
 import { stubMatchMedia } from './mediaStub';
@@ -38,7 +36,6 @@ const pagesDir = join(dirname(fileURLToPath(import.meta.url)), '../../src/pages'
 const css = (file: string) => readFileSync(join(pagesDir, file), 'utf8');
 const homeCss = css('home/Home.module.css');
 const chatCss = css('chat/Chat.module.css');
-const playCss = css('play/Page.module.css');
 const NONE: PreviewRoomState = { scene: null, on: false, station: null, camera: null, default: null, stations: [] };
 
 describe('pickStation', () => {
@@ -130,7 +127,7 @@ describe('the shell\'s scene backdrop', () => {
   function mount(path: string, own?: { stage?: boolean; loading?: () => Promise<void> }) {
     const root = createRootRoute({ component: Layout });
     // The pages themselves stay out: the backdrop is the shell's.
-    const pages = ['/home', '/chat', '/play', '/character', '/settings'].map((p) =>
+    const pages = ['/home', '/chat', '/character', '/settings'].map((p) =>
       createRoute({
         getParentRoute: () => root,
         path: p,
@@ -167,7 +164,7 @@ describe('the shell\'s scene backdrop', () => {
   });
 
   it('hides the preview on a page without a scene', async () => {
-    const router = mount('/play');
+    const router = mount('/chat');
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     await act(() => router.navigate({ to: '/settings' }));
     await waitFor(() => expect(hide).toHaveBeenCalled());
@@ -234,7 +231,7 @@ describe('the shell\'s scene backdrop', () => {
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     let navigated: Promise<void> = Promise.resolve();
     await act(async () => {
-      navigated = router.navigate({ to: '/play' });
+      navigated = router.navigate({ to: '/chat' });
     });
     await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
     expect(backdrop()).not.toBeNull();
@@ -280,7 +277,7 @@ describe('the pages over a room scene', () => {
       return el!;
     });
 
-  it('without a scene the home, chat and play roots keep their own class and carry no scene mark', async () => {
+  it('without a scene the home and chat roots keep their own class and carry no scene mark', async () => {
     inRouter(<HomePage />, null);
     const home = await page('home');
     expect(home.className).toBe(homeStyles.page);
@@ -291,10 +288,6 @@ describe('the pages over a room scene', () => {
     expect(chat.className).toBe(chatStyles.root);
     // A wide window opens the topics, as before.
     expect(chat.hasAttribute('data-fold')).toBe(false);
-    expect(scened()).toBe(0);
-    cleanup();
-    render(<Table game={null} onPress={() => {}} onLeave={() => {}} />);
-    expect(document.querySelector('[data-page="play"]')!.className).toBe(playStyles.page);
     expect(scened()).toBe(0);
   });
 
@@ -317,14 +310,4 @@ describe('the pages over a room scene', () => {
     expect(chatCss).toMatch(/\.root\[data-scene='left'\] > \.thread \{\s*grid-column: 3;/);
   });
 
-  it('play stands the table on the side away from her and leaves her seat on hers', () => {
-    render(
-      <SceneContext.Provider value={{ station: 'cards', camera: 'main', side: 'left' }}>
-        <Table game={null} onPress={() => {}} onLeave={() => {}} />
-      </SceneContext.Provider>,
-    );
-    expect((document.querySelector('[data-page="play"]') as HTMLElement).dataset.scene).toBe('left');
-    expect(playCss).toMatch(/\.page\[data-scene='left'\] > \.table \{\s*grid-area: 1 \/ 2;/);
-    expect(playCss).toMatch(/\.page\[data-scene='left'\] > \.seat \{\s*grid-area: 1 \/ 1;/);
-  });
 });

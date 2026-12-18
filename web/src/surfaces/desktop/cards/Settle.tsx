@@ -2,7 +2,7 @@
 // the seat's HP and what this round took, the hand it ended with and the gold it brought; under them, that the shop comes next.
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
-import type { SideView, TableView } from '../../../pages/play/model';
+import type { SideView, TableView } from './model';
 import { CharacterArt } from '../../../ui';
 import { Coin, TableCard } from './art';
 import styles from './Panels.module.css';

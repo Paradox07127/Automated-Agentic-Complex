@@ -2,8 +2,8 @@
 // words and drawn marks when not, and a card as the game's 2D card or our drawn one.
 import type { CardFaces, ShopArt, ShopEntry } from '../../../bridge';
 import { tKey } from '../../../i18n';
-import type { WireCard } from '../../../pages/play/api';
-import { CardBack, CardFace, rankText, SuitMark } from '../../../pages/play/Card';
+import type { WireCard } from './api';
+import { CardBack, CardFace, rankText, SuitMark } from './Card';
 import { GameCardBack, GameCardFace } from '../GameCard';
 import styles from './art.module.css';
 
