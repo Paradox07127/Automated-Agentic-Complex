@@ -61,6 +61,19 @@ class ShellConfigTest(Paths):
         self.assertEqual(config['gsv_server'], str(server))
         self.assertEqual(config['gsv_sidecar_script'], str(server.parents[1] / 'text-frontend/tools/text_sidecar.py'))
 
+    def test_names_breeze_server_only_once_it_is_staged(self):
+        with mock.patch.object(dc, 'VOICE_ENGINE', Path(self.tmp.name, 'voice-engine')):
+            self.assertNotIn('breeze_server', dc.shell_config({'breeze_server': '/gone/breeze-server'}, Path('/w/a'), Path('/w/r')))
+            for platform, name in (('darwin', 'breeze-server'), ('win32', 'breeze-server.exe')):
+                with self.subTest(platform=platform), mock.patch.object(dc, 'agentd_python', lambda platform: '/p'):
+                    server = dc.VOICE_ENGINE / 'breeze' / name
+                    server.parent.mkdir(parents=True, exist_ok=True)
+                    server.touch()
+                    config = dc.shell_config(None, Path('/w/a'), Path('/w/r'), platform)
+                    self.assertEqual(config['breeze_server'], str(server))
+                    # gsv.cpp's engine did not stage: breeze-server stands on its own.
+                    self.assertNotIn('gsv_server', config)
+
     def test_names_the_chosen_checkouts_and_the_console_dirs(self):
         agentd, renderer = Path('/w/a'), Path('/w/r')
         config = dc.shell_config(None, agentd, renderer)

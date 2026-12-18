@@ -83,9 +83,9 @@ MAIN = 'refs/heads/main'
 IDLE_S = 300
 # The fifo_lock locks status lists.
 LOCKS = ['runner', 'runner-mac', 'gate', 'gpu', 'private-build', 'pack']
-# Caches a release build fills for every checkout (tools/release/build_components.py GSV_CACHE, voice/gsv/stage_frontend.py's);
-# link makes them in the main checkout first.
-SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend']
+# Caches a release build fills for every checkout (tools/release/build_components.py GSV_CACHE and BREEZE_CACHE,
+# voice/gsv/stage_frontend.py's); link makes them in the main checkout first.
+SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local/cache/breeze-server']
 # Inputs a checkout takes from the main checkout; the release profile's catalog and ui_art add the directories they
 # name.
 LINKS = ['.local/inputs', '.local/cache/character-system',

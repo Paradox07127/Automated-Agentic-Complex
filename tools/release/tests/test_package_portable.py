@@ -17,7 +17,7 @@ from package_app import stage
 import component_manifest
 import package_app
 from test_harness_runtime import prepared_fixture
-from test_build_components import fake_gsv, fake_meshoptimizer_license
+from test_build_components import fake_breeze, fake_gsv, fake_meshoptimizer_license
 from test_package_app import electron_fields, synthetic_fbx_tool, synthetic_lzfse_lib
 
 
@@ -28,6 +28,7 @@ class PortableComponentStageTests(unittest.TestCase):
         self.sign = self.enterContext(patch.object(package_app, 'sign_payload', create=True))
         self.strip = self.enterContext(patch.object(package_app, 'strip_local_symbols'))
         fake_gsv(self, self.root)
+        fake_breeze(self, self.root)
         fake_meshoptimizer_license(self, self.root)
         binaries = self.root / 'binaries'; binaries.mkdir()
         (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable'); (binaries / 'metal-avatar-host').chmod(0o755)
@@ -51,7 +52,7 @@ class PortableComponentStageTests(unittest.TestCase):
         self.contents = self.args.output / 'Agentic Complex.app/Contents'
         self.resources = self.contents / 'Resources'
         self.components = self.resources / 'components'
-        self.payload_ids = {'runtime.python', 'agentd', 'voice.gsv', 'web-ui', 'harness.pi'}
+        self.payload_ids = {'runtime.python', 'agentd', 'voice.gsv', 'voice.breeze', 'web-ui', 'harness.pi'}
 
     def test_stage_ignores_developer_site_packages(self):
         site = self.root / 'developer-site'
@@ -152,6 +153,21 @@ class PortableComponentStageTests(unittest.TestCase):
         self.assertTrue((payload / 'LICENSES/gsv.cpp-MIT.txt').is_file())
         lock = json.loads((self.resources / 'composition.lock.json').read_text())
         self.assertIn('voice.gsv', {ref['id'] for ref in lock['components']})
+
+    def test_voice_breeze_ships_its_server_signed_with_its_payload_and_no_model(self):
+        signed = []
+        self.sign.side_effect = lambda payload: signed.append(
+            (payload.parent.name, (payload / 'bin/breeze-server').is_file() and os.access(payload / 'bin/breeze-server', os.X_OK)))
+        stage(self.args)
+        self.assertIn(('voice.breeze', True), signed)
+        doc = json.loads((self.components / 'voice.breeze/component.json').read_text())
+        # app/electron/src/main/components.ts passes it to agentd as --breeze-server.
+        self.assertEqual((doc['version'], doc['entrypoints'], doc['requires']), ('20261106.5', {'server': 'bin/breeze-server'}, {}))
+        payload = self.components / 'voice.breeze/payload'
+        self.assertEqual(sorted(path.relative_to(payload).as_posix() for path in payload.rglob('*') if path.is_file()),
+                         ['LICENSES/Breeze-TTS-2.cpp-Apache-2.0.txt', 'bin/breeze-server'])
+        lock = json.loads((self.resources / 'composition.lock.json').read_text())
+        self.assertIn('voice.breeze', {ref['id'] for ref in lock['components']})
 
     def test_the_browser_host_sits_beside_agentd_where_the_shell_looks_for_it(self):
         stage(self.args)

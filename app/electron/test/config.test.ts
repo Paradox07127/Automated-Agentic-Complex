@@ -78,6 +78,17 @@ test('agentd gets --gsv-server, --gsv-sidecar-python <config.python> and --gsv-s
   assert.deepEqual(gsv({ gsv_server: '', gsv_sidecar_script: script }), []);
 });
 
+test('agentd gets --breeze-server only when breeze_server is set', () => {
+  const breeze = (o: Record<string, unknown>) => {
+    const args = agentdArguments(parse({ ...ASTER, ...o }), { launcherScript: 'l.py', parentPid: 1, uid: 501, character: 'aster' });
+    return args.flatMap((a, i) => (a === '--breeze-server' ? [a, args[i + 1]] : []));
+  };
+  const server = '/app/components/voice.breeze/payload/bin/breeze-server';
+  assert.deepEqual(breeze({ breeze_server: server }), ['--breeze-server', server]);
+  assert.deepEqual(breeze({}), []);
+  assert.deepEqual(breeze({ breeze_server: '' }), []);
+});
+
 test('only the keys agentd cannot start without are required; without characters there is none', () => {
   for (const key of Object.keys(BASE)) {
     const o: Record<string, unknown> = { ...BASE, characters: [{ id: 'a', name: 'A', avatar_app: '/A.app' }] };
@@ -151,12 +162,12 @@ test('both renderers get only --character-catalog; on Windows a character draws 
 });
 
 test('a setting of the wrong type takes its default with a warning, which loadConfig logs; the config still loads', async () => {
-  const c = parse({ ...ASTER, harness_sites: { 'harness.pi': 1 }, gsv_server: 1, share_actions: 'yes', plugins: ['light_ai'],
+  const c = parse({ ...ASTER, harness_sites: { 'harness.pi': 1 }, gsv_server: 1, breeze_server: 1, share_actions: 'yes', plugins: ['light_ai'],
     components_index: 'ftp://host/i.json', characters: [{ id: 3, name: 'A', avatar_app: '/A.app' }] });
-  assert.deepEqual([c.harnessSites, c.gsvServer, c.shareActions, c.plugins, c.componentsIndex, c.characters, c.character],
-    [{}, '', false, DEFAULT_PLUGINS, null, [], '']);
+  assert.deepEqual([c.harnessSites, c.gsvServer, c.breezeServer, c.shareActions, c.plugins, c.componentsIndex, c.characters, c.character],
+    [{}, '', '', false, DEFAULT_PLUGINS, null, [], '']);
   assert.deepEqual(c.warnings, ['字段 characters.Index 0.id 类型错误，用默认值', '字段 harness_sites.harness.pi 类型错误，用默认值',
-    '字段 gsv_server 类型错误，用默认值', '字段 plugins 类型错误，用默认值', '字段 share_actions 类型错误，用默认值',
+    '字段 gsv_server 类型错误，用默认值', '字段 breeze_server 类型错误，用默认值', '字段 plugins 类型错误，用默认值', '字段 share_actions 类型错误，用默认值',
     '字段 components_index 不是 http(s) 地址，用默认值']);
   assert.deepEqual(parse(ASTER).warnings, []);
   const dir = mkdtempSync(join(tmpdir(), 'config-'));

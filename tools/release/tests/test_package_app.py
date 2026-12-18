@@ -23,7 +23,7 @@ import release
 import source_fingerprint
 from source_fingerprint import CONTENT_SOURCES, shipping_path
 from test_harness_runtime import prepared_fixture
-from test_build_components import fake_gsv, fake_meshoptimizer_license
+from test_build_components import fake_breeze, fake_gsv, fake_meshoptimizer_license
 
 sys.path.insert(0, str(package_app.ROOT / 'agent/agentd/tests'))
 import character_library
@@ -62,6 +62,7 @@ class SingleAppStageTests(unittest.TestCase):
         self.enterContext(patch.object(package_app, 'strip_local_symbols'))
         fixtures = self.enterContext(tempfile.TemporaryDirectory())
         fake_gsv(self, fixtures)
+        fake_breeze(self, fixtures)
         fake_meshoptimizer_license(self, fixtures)
 
     def test_stage_keeps_identity_and_embeds_every_runtime(self):

@@ -389,6 +389,12 @@ class MakeProviderTest(unittest.TestCase):
         self.assertEqual(without_character(Namespace(voice_provider="breeze_cpp")).state().reason,
                          "not_configured:breeze_cpp")
 
+    def test_the_shell_s_breeze_server_path_parses(self):
+        from daemon.main import parse_args
+        self.assertEqual(parse_args(["--breeze-server", "/app/voice.breeze/payload/bin/breeze-server"]).breeze_server,
+                         "/app/voice.breeze/payload/bin/breeze-server")
+        self.assertIsNone(parse_args([]).breeze_server)
+
     def test_a_voice_language_the_engine_does_not_speak_is_unsupported(self):
         cases = (("breeze_cpp", "ja", "unsupported:language_unsupported"), ("breeze_cpp", "zh", None),
                  ("gsv_remote", "en", None))

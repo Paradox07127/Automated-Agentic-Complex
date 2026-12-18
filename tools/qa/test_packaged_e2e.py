@@ -104,6 +104,36 @@ class PackagedE2ETest(unittest.TestCase):
             config = P.build_config(Path('/x.app'), Path('/support'), 1, Path('/catalog.json'))[0]
         self.assertEqual(config['ui_language'], 'zh-Hans')
 
+    def test_the_breeze_step_passes_only_when_the_app_s_server_is_on_agentd_s_command_line(self):
+        server = self.root / 'app.app/Contents/Resources/components/voice.breeze/payload/bin/breeze-server'
+        parts = {'runtime.python': (Path('/py'), dict(python='bin/python3')), 'agentd': (Path('/ad'), dict(launcher='launch.py')),
+                 'voice.breeze': (server.parents[1], dict(server='bin/breeze-server'))}
+        with mock.patch.object(P, 'components', return_value=parts):
+            config = P.build_config(Path('/x.app'), self.root / 'support', 1, Path('/catalog.json'))[0]
+        self.assertEqual(config['breeze_server'], str(server))
+        with mock.patch.object(P, 'components', return_value={k: v for k, v in parts.items() if k != 'voice.breeze'}):
+            self.assertNotIn('breeze_server', P.build_config(Path('/x.app'), self.root / 'support', 1, Path('/catalog.json'))[0])
+        state = self.root / 'support/agentd'
+        agentd = f'/py/bin/python3 -I -B /ad/launch.py -- --port 1 --state-dir {state} --bin-dir /s/bin'
+        cases = (('no voice.breeze', None, False, agentd + f' --breeze-server {server}', 'the app has no voice.breeze'),
+                 ('server gone', str(server), False, agentd + f' --breeze-server {server}', 'voice.breeze has no '),
+                 ('not passed', str(server), True, agentd + ' --voice-provider gsv_cpp', 'agentd runs without --breeze-server'),
+                 ('no agentd', str(server), True, '/bin/zsh', 'no agentd process'),
+                 ('passed', str(server), True, agentd + f' --breeze-server {server} --voice-provider gsv_cpp', None))
+        for name, configured, built, line, error in cases:
+            with self.subTest(name):
+                if built:
+                    server.parent.mkdir(parents=True, exist_ok=True); server.touch()
+                run = make_run(self.root)
+                run.t0, run.support = time.time(), self.root / 'support'
+                run.settings = {} if configured is None else {'breeze_server': configured}
+                ps = subprocess.CompletedProcess([], 0, stdout='/sbin/launchd\n' + line + '\n', stderr='')
+                with mock.patch.object(P.subprocess, 'run', return_value=ps):
+                    run.breeze_server()
+                row = run.result['steps'][-1]
+                self.assertEqual((row['name'], row['ok']), ('cold_start.breeze_server', error is None))
+                if error: self.assertIn(error, row['error'])
+
     def test_a_route_that_lands_on_another_hash_fails(self):
         run = make_run(self.root)
         (self.root / 'out/shots').mkdir(parents=True)

@@ -36,10 +36,27 @@ FAKE_GSV_FRONTEND = ('import pathlib, sys\nout = pathlib.Path(sys.argv[1])\n'
                      '    (out / name).parent.mkdir(parents=True, exist_ok=True); (out / name).write_text("frontend " + name)\n')
 VC_RUNTIME = ('Microsoft.VC143.CRT/msvcp140.dll', 'Microsoft.VC143.CRT/vcruntime140.dll', 'Microsoft.VC143.CRT/vcruntime140_1.dll',
               'Microsoft.VC143.OpenMP/vcomp140.dll')
+# voice/breeze/build_mac.sh's interface: it writes OUT_DIR/breeze-server. This one also counts its runs beside itself.
+FAKE_BREEZE_BUILD = ('#!/bin/bash\nset -e\necho built >> "$(dirname "$0")/builds"\n'
+                     'printf \'#!/bin/sh\\necho "breeze-server"\\n\' > "$1/breeze-server"\nchmod 755 "$1/breeze-server"\n')
+# voice/breeze/build_windows.py's interface: it writes OUT_DIR/breeze-server.exe alone. This one also counts its runs.
+FAKE_BREEZE_WINDOWS_BUILD = ('import pathlib, sys\nhere = pathlib.Path(__file__).parent\n'
+                             'with (here / "windows-builds").open("a") as count: count.write("built\\n")\n'
+                             '(pathlib.Path(sys.argv[1]) / "breeze-server.exe").write_text("built breeze-server.exe")\n')
 
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def fake_studio(test, root):
+    """A Visual Studio redist under root that build_components finds; returns the vc_runtime pin of its DLLs."""
+    studio = Path(root) / 'Visual Studio'
+    for relative in VC_RUNTIME:
+        path = studio / 'VC/Redist/MSVC/14.44.1/x64' / relative
+        path.parent.mkdir(parents=True, exist_ok=True); path.write_text('vc ' + relative)
+    test.enterContext(patch.object(build_components, 'visual_studios', return_value=[Path(root) / 'Other Studio', studio]))
+    return dict(redist='14.44.1', files={relative: sha256(studio / 'VC/Redist/MSVC/14.44.1/x64' / relative) for relative in VC_RUNTIME})
 
 
 def fake_gsv(test, root):
@@ -51,18 +68,24 @@ def fake_gsv(test, root):
     (gsv / 'stage_frontend.py').write_text(FAKE_GSV_FRONTEND)
     (gsv / 'LICENSES/gsv.cpp-MIT.txt').write_text('gsv.cpp MIT')
     (gsv / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms')
-    studio = Path(root) / 'Visual Studio'
-    for relative in VC_RUNTIME:
-        path = studio / 'VC/Redist/MSVC/14.44.1/x64' / relative
-        path.parent.mkdir(parents=True, exist_ok=True); path.write_text('vc ' + relative)
-    lock = dict(version='0.1.3',
-                vc_runtime=dict(redist='14.44.1', files={relative: sha256(studio / 'VC/Redist/MSVC/14.44.1/x64' / relative)
-                                                         for relative in VC_RUNTIME}))
-    (gsv / 'lock.json').write_text(json.dumps(lock))
+    (gsv / 'lock.json').write_text(json.dumps(dict(version='0.1.3', vc_runtime=fake_studio(test, root))))
     test.enterContext(patch.object(build_components, 'GSV', gsv))
     test.enterContext(patch.object(build_components, 'GSV_CACHE', Path(root) / 'gsv cache'))
-    test.enterContext(patch.object(build_components, 'visual_studios', return_value=[Path(root) / 'Other Studio', studio]))
     return gsv
+
+
+def fake_breeze(test, root):
+    """Points build_components at a synthetic voice/breeze under root (the build scripts above and licenses), a Visual
+    Studio redist under root and a breeze cache under root; returns the synthetic voice/breeze."""
+    breeze = Path(root) / 'breeze'; (breeze / 'LICENSES/windows').mkdir(parents=True)
+    (breeze / 'build_mac.sh').write_text(FAKE_BREEZE_BUILD)
+    (breeze / 'build_windows.py').write_text(FAKE_BREEZE_WINDOWS_BUILD)
+    (breeze / 'LICENSES/Breeze-TTS-2.cpp-Apache-2.0.txt').write_text('Breeze-TTS-2.cpp Apache-2.0')
+    (breeze / 'LICENSES/windows/Microsoft-VC-Runtime.txt').write_text('vc runtime terms')
+    (breeze / 'lock.json').write_text(json.dumps(dict(vc_runtime=fake_studio(test, root))))
+    test.enterContext(patch.object(build_components, 'BREEZE', breeze))
+    test.enterContext(patch.object(build_components, 'BREEZE_CACHE', Path(root) / 'breeze cache'))
+    return breeze
 
 
 def fake_meshoptimizer_license(test, root):
@@ -99,6 +122,7 @@ class BuildComponentsTests(unittest.TestCase):
         self.fbx_tool = self.root / 'fbx-motion'; self.fbx_tool.write_text('#!/bin/sh\n'); self.fbx_tool.chmod(0o755)
         self.lzfse_lib = self.root / 'liblzfse-decode.dylib'; self.lzfse_lib.write_bytes(b'library')
         self.gsv = fake_gsv(self, self.root)
+        self.breeze = fake_breeze(self, self.root)
         fake_meshoptimizer_license(self, self.root)
         self.update_prepared_manifest()
 
@@ -130,7 +154,7 @@ class BuildComponentsTests(unittest.TestCase):
         with patch.object(component_manifest, '_tree', side_effect=AssertionError('stage computed a tree hash')), \
                 patch.object(component_manifest, 'write_component', side_effect=AssertionError('stage wrote a manifest')):
             components = self.stage_components()
-        ids = {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'web-ui'}
+        ids = {'runtime.python', 'harness.pi', 'agentd', 'voice.gsv', 'voice.breeze', 'web-ui'}
         self.assertEqual({entry['id'] for entry in components}, ids)
         self.assertEqual({path.name for path in self.stage.iterdir()}, ids)
         self.assertEqual(list(self.stage.rglob('component.json')), [])
@@ -144,9 +168,11 @@ class BuildComponentsTests(unittest.TestCase):
                        'fbx_tool': 'tools/fbx-motion', 'lzfse_lib': 'tools/liblzfse-decode.dylib'},
             # app/electron/src/main/components.ts reads these two.
             'voice.gsv': {'server': 'bin/gsv_server', 'sidecar': 'text-frontend/tools/text_sidecar.py'},
+            # It passes this one to agentd as --breeze-server.
+            'voice.breeze': {'server': 'bin/breeze-server'},
             'web-ui': {'index': 'ui/main.html'}}
         versions = {'runtime.python': '3.12.99', 'harness.pi': '1.4.0', 'agentd': '20261106.1', 'voice.gsv': '0.1.3',
-                    'web-ui': '20261106.1'}
+                    'voice.breeze': '20261106.1', 'web-ui': '20261106.1'}
         for id, entry in specs.items():
             with self.subTest(component=id):
                 payload = self.stage / id / 'payload'
@@ -273,6 +299,71 @@ class BuildComponentsTests(unittest.TestCase):
                          {'gsv.cpp-MIT.txt', 'ggml-llama.cpp-MIT.txt', 'cpp-httplib-MIT.txt', 'nlohmann-json-MIT.txt',
                           'pocketfft-BSD-3-Clause.txt', 'xxHash-BSD-2-Clause.txt'})
         self.assertEqual([path.name for path in (gsv / 'LICENSES/windows').iterdir()], ['Microsoft-VC-Runtime.txt'])
+
+    def test_voice_breeze_holds_the_built_server_and_its_licenses_and_no_file_of_voice_gsv(self):
+        self.stage_components()
+        payload = self.stage / 'voice.breeze/payload'
+        self.assertEqual(self.files(payload), {
+            'bin/breeze-server': b'#!/bin/sh\necho "breeze-server"\n',
+            'LICENSES/Breeze-TTS-2.cpp-Apache-2.0.txt': b'Breeze-TTS-2.cpp Apache-2.0'})
+        run = subprocess.run([str(payload / 'bin/breeze-server')], capture_output=True, text=True)
+        self.assertEqual(run.stdout, 'breeze-server\n')
+
+    def test_the_macos_breeze_server_is_built_once_per_lock_and_build_script(self):
+        first = build_components.breeze_server_macos()
+        self.assertEqual(build_components.breeze_server_macos(), first)
+        self.assertEqual((self.breeze / 'builds').read_text(), 'built\n')
+        for name in ('lock.json', 'build_mac.sh'):
+            with self.subTest(changed=name):
+                (self.breeze / name).write_text((self.breeze / name).read_text() + '\n')
+                self.assertNotEqual(build_components.breeze_server_macos(), first)
+        self.assertEqual((self.breeze / 'builds').read_text(), 'built\n' * 3)
+        # Only the finished builds stay in the cache, apart from gsv_server's.
+        self.assertEqual(len(list((self.root / 'breeze cache').iterdir())), 3)
+        self.assertFalse((self.root / 'gsv cache').exists())
+
+    def test_windows_voice_breeze_takes_the_source_build_and_the_vc_runtime_beside_the_server(self):
+        component = build_components.stage_breeze(self.stage / 'voice.breeze/payload', 'windows-x64', '20261121.1')
+        self.assertEqual(component, dict(id='voice.breeze', version='20261121.1', provides={}, requires={},
+                                         entrypoints={'server': 'bin/breeze-server.exe'}))
+        files = self.files(self.stage / 'voice.breeze/payload')
+        self.assertEqual(set(files), {'bin/' + name for name in ('breeze-server.exe', 'msvcp140.dll', 'vcruntime140.dll',
+                                                                  'vcruntime140_1.dll', 'vcomp140.dll')}
+                         | {'LICENSES/Breeze-TTS-2.cpp-Apache-2.0.txt', 'LICENSES/Microsoft-VC-Runtime.txt'})
+        self.assertEqual(files['bin/breeze-server.exe'], b'built breeze-server.exe')
+        self.assertEqual(files['bin/vcomp140.dll'], b'vc Microsoft.VC143.OpenMP/vcomp140.dll')
+        # The server is built once per lock and build script.
+        build_components.stage_breeze(self.root / 'again', 'windows-x64', '20261121.1')
+        self.assertEqual(self.files(self.root / 'again'), files)
+        self.assertEqual((self.breeze / 'windows-builds').read_text(), 'built\n')
+        (self.breeze / 'build_windows.py').write_text(FAKE_BREEZE_WINDOWS_BUILD + '\n')
+        build_components.stage_breeze(self.root / 'changed', 'windows-x64', '20261121.1')
+        self.assertEqual((self.breeze / 'windows-builds').read_text(), 'built\n' * 2)
+
+    def test_a_failed_breeze_build_or_a_vc_runtime_off_its_pin_is_refused_and_named(self):
+        build = self.breeze / 'build_windows.py'
+        dll = self.root / 'Visual Studio/VC/Redist/MSVC/14.44.1/x64/Microsoft.VC143.OpenMP/vcomp140.dll'
+        for damage, change, error in (
+                ('build fails', lambda: build.write_text('raise SystemExit(3)\n'), 'voice_breeze_build_failed: .*build_windows.py exited 3'),
+                ('runtime bytes', lambda: dll.write_text('other'), 'voice_breeze_vc_runtime_mismatch: .*vcomp140.dll'),
+                ('no redist', lambda: shutil.rmtree(self.root / 'Visual Studio'),
+                 'voice_breeze_vc_runtime_missing: 14.44.1, the MSVC redist voice/breeze/lock.json pins')):
+            with self.subTest(damage):
+                saved = {path: path.read_bytes() for path in (build, dll)}
+                change()
+                with self.assertRaisesRegex(ValueError, error):
+                    build_components.stage_breeze(self.root / damage, 'windows-x64', '20261121.1')
+                for path, data in saved.items(): path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
+                shutil.rmtree(self.root / 'breeze cache', ignore_errors=True)
+        (self.breeze / 'build_mac.sh').write_text('#!/bin/bash\nexit 3\n')
+        with self.assertRaisesRegex(ValueError, 'voice_breeze_build_failed: .*build_mac.sh exited 3'):
+            self.stage_components()
+
+    def test_the_breeze_lock_pins_the_vc_runtime_stage_breeze_ships_with_its_terms(self):
+        breeze = ROOT / 'voice/breeze'
+        lock = json.loads((breeze / 'lock.json').read_text(encoding='utf-8'))
+        self.assertEqual(sorted(lock['vc_runtime']['files']), sorted(VC_RUNTIME))
+        self.assertEqual([path.name for path in (breeze / 'LICENSES/windows').iterdir()], ['Microsoft-VC-Runtime.txt'])
 
     def test_the_windows_release_content_checks_name_their_encoding(self):
         # package_windows.py runs with -I, so PYTHONUTF8 is ignored and an unnamed encoding is the host's code page.

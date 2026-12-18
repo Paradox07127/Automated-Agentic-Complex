@@ -16,9 +16,10 @@ voice base's manifests changed (`voice_base_changed`, empty when isolated). agen
 DevTools on --cdp-port (default 48816); both must be free, and the installed app's 48800 is refused. The pages are driven
 through `window.agenticComplex` over the DevTools protocol.
 
-Steps: cold start (agentd running, renderer hello); pelica says two lines; switch to chen and say one; hide the character,
-say one, show it again; open every page route at 800x600 and 1280x800 with a screenshot each, collecting console errors
-and uncaught exceptions; watch the shell and renderer logs for renderer exits throughout; quit through the bridge.
+Steps: cold start (agentd running with the app's voice.breeze server, which speaks nothing here as no model ships; renderer
+hello); pelica says two lines; switch to chen and say one; hide the character, say one, show it again; open every page
+route at 800x600 and 1280x800 with a screenshot each, collecting console errors and uncaught exceptions; watch the shell
+and renderer logs for renderer exits throughout; quit through the bridge.
 Speech and model times come from the run's agentd.sqlite trace_events, input.received being 0.
 
 Writes <out>/result.json, <out>/README.md (a Chinese table), <out>/shots/*.png and <out>/logs/ (the run's logs and
@@ -269,7 +270,16 @@ def build_config(app, support, port, catalog):
     if 'voice.gsv' in parts:
         payload, entry = parts['voice.gsv']
         config.update(gsv_server=str(payload / entry['server']), gsv_sidecar_script=str(payload / entry['sidecar']))
+    if 'voice.breeze' in parts:
+        payload, entry = parts['voice.breeze']
+        config.update(breeze_server=str(payload / entry['server']))
     return config, python, agentd
+
+
+def agentd_command_line(state_dir):
+    """The command line of the agentd running with state_dir as ps shows it (the launcher runs agentd in its own process), else None."""
+    run = subprocess.run(['ps', '-ww', '-ax', '-o', 'args='], capture_output=True, text=True)
+    return next((line for line in run.stdout.splitlines() if '--state-dir %s ' % state_dir in line), None)
 
 
 # --- the run --------------------------------------------------------------------------------------------------------------
@@ -361,10 +371,10 @@ class Run:
         self.result['support_dir'] = str(self.support)
         self.result['kernel'] = kernel_settings(self.support / 'agentd')
         catalog = self.support / 'characters/current.json'
-        settings, python, agentd = build_config(self.app, self.support, args.port, catalog)
+        self.settings, python, agentd = build_config(self.app, self.support, args.port, catalog)
         build_library(args.library, python, agentd, catalog.parent)
         self.config = self.support / 'config.json'
-        self.config.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + '\n')
+        self.config.write_text(json.dumps(self.settings, indent=2, ensure_ascii=False) + '\n')
 
     def launch(self):
         executable = self.app / 'Contents/MacOS' / plistlib.loads((self.app / 'Contents/Info.plist').read_bytes())['CFBundleExecutable']
@@ -385,12 +395,22 @@ class Run:
         self.step('cold_start.agentd_running', agentd_ok, None if agentd_ok else (m.group(0) if m else 'no STATUS agentd=running within 120 s'),
                   t_s=round(at - self.t0, 3) if at else None)
         if not agentd_ok: raise Failure('agentd did not start')
+        self.breeze_server()
         at, m = self.wait_log(r'HOSTLINK hello character=(\S*)', 180)
         self.step('cold_start.renderer_hello', bool(m), None if m else 'no HOSTLINK hello within 180 s',
                   t_s=round(at - self.t0, 3) if at else None, character=m.group(1) if m else None)
         presented = self.first_presented(0.0, 30)
         self.step('cold_start.renderer_first_frame', presented is not None, None if presented else 'avatar.log has no first_presented within 30 s',
                   t_s=round(presented - self.t0, 3) if presented else None)
+
+    def breeze_server(self):
+        """The app's voice.breeze resolves to its server and agentd runs with --breeze-server naming it."""
+        server = self.settings.get('breeze_server')
+        line = agentd_command_line(self.support / 'agentd')
+        error = ('the app has no voice.breeze' if server is None else 'voice.breeze has no %s' % server if not Path(server).is_file()
+                 else 'no agentd process with --state-dir %s' % (self.support / 'agentd') if line is None
+                 else None if '--breeze-server %s' % server in line else 'agentd runs without --breeze-server %s' % server)
+        self.step('cold_start.breeze_server', error is None, error, server=server)
 
     def first_presented(self, after, seconds):
         """Epoch of the renderer's first presented frame after `after` (avatar.log), else None."""

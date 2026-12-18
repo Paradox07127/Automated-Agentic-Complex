@@ -56,7 +56,7 @@ STATE_DIR = RUN / 'agentd-state'
 # The shell's support dir, kept across runs: its config.json, logs, state.json and Chromium profile.
 SUPPORT_DIR = RUN / 'support'
 CONFIG = SUPPORT_DIR / 'config.json'
-# The built-in voice engine tools/dev/voice_engine.py stages at each start of the shell.
+# The built-in voice engines tools/dev/voice_engine.py stages at each start of the shell.
 VOICE_ENGINE = RUN / 'voice-engine'
 # Where tools/platform/gpu-lock.sh keeps the gpu lock.
 LOCK_DIR = fifo_lock.lock_dir()
@@ -210,6 +210,11 @@ def shell_config(existing, agentd, renderer, platform=sys.platform):
         config.update(gsv_server=str(server), gsv_sidecar_script=str(VOICE_ENGINE / 'text-frontend/tools/text_sidecar.py'))
     else:
         config.pop('gsv_server', None); config.pop('gsv_sidecar_script', None)
+    breeze = VOICE_ENGINE / 'breeze' / ('breeze-server.exe' if platform == 'win32' else 'breeze-server')
+    if breeze.is_file():
+        config['breeze_server'] = str(breeze)
+    else:
+        config.pop('breeze_server', None)
     return config
 
 

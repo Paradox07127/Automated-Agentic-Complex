@@ -38,6 +38,10 @@ GSV = ROOT / 'voice/gsv'
 GSV_CACHE = ROOT / '.local/cache/gsv-server'
 # What voice/gsv/build_windows.py writes: gsv_server.exe and the ggml DLLs it loads from its own directory.
 GSV_WINDOWS_FILES = ('gsv_server.exe', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll', 'ggml-vulkan.dll')
+# voice.breeze's sources: lock.json, build_mac.sh, build_windows.py and LICENSES/ (windows/ on Windows only).
+BREEZE = ROOT / 'voice/breeze'
+# The built breeze-server per platform and build key; tools/qa/gate_daemon.py links it into each checkout.
+BREEZE_CACHE = ROOT / '.local/cache/breeze-server'
 
 
 def check_manifest_file(source, name, what):
@@ -250,6 +254,34 @@ def gsv_server_windows():
     return gsv_build('build_windows.py', [sys.executable, '-I'], 'windows-x64', GSV_WINDOWS_FILES)
 
 
+def breeze_build(script, command, platform, name):
+    """The file name as voice/breeze/<script> (run by command, its output directory last) builds it, kept in BREEZE_CACHE
+    under the sha256 of lock.json (which pins every patch) and of the script: it runs again only when one of them changes."""
+    key = hashlib.sha256(b''.join(hashlib.sha256((BREEZE / source).read_bytes()).digest()
+                                  for source in ('lock.json', script))).hexdigest()
+    built = BREEZE_CACHE / (platform + '-' + key[:16])
+    if (built / name).is_file(): return built / name
+    BREEZE_CACHE.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.build-', dir=BREEZE_CACHE) as temporary:
+        done = subprocess.run([*command, str(BREEZE / script), temporary])
+        if done.returncode:
+            raise ValueError(f'voice_breeze_build_failed: {BREEZE / script} exited {done.returncode}; its output is above')
+        built.mkdir(exist_ok=True)
+        os.replace(Path(temporary) / name, built / name)
+    return built / name
+
+
+def breeze_server_macos():
+    """breeze-server as voice/breeze/build_mac.sh builds it (ggml and its Metal library linked in), from breeze_build's cache."""
+    return breeze_build('build_mac.sh', ['bash'], 'macos-arm64', 'breeze-server')
+
+
+def breeze_server_windows():
+    """breeze-server.exe as voice/breeze/build_windows.py builds it (ggml linked in, with Visual Studio's x64 tools and the
+    Vulkan SDK), from breeze_build's cache."""
+    return breeze_build('build_windows.py', [sys.executable, '-I'], 'windows-x64', 'breeze-server.exe')
+
+
 def visual_studios():
     """The installation directories of the Visual Studio instances vswhere.exe lists; none without vswhere."""
     vswhere = Path(os.environ.get('ProgramFiles(x86)', 'C:\\Program Files (x86)')) / 'Microsoft Visual Studio/Installer/vswhere.exe'
@@ -259,18 +291,18 @@ def visual_studios():
     return [Path(line.strip()) for line in listed.splitlines() if line.strip()]
 
 
-def vc_runtime(pin):
-    """{file name: path} of the VC++ runtime DLLs pin (lock.json's vc_runtime) names, from the x64 redist directory of its
-    MSVC version in a Visual Studio vswhere lists; each must have its pinned sha256."""
+def vc_runtime(pin, engine):
+    """{file name: path} of the VC++ runtime DLLs pin (voice/<engine>/lock.json's vc_runtime) names, from the x64 redist
+    directory of its MSVC version in a Visual Studio vswhere lists; each must have its pinned sha256."""
     redist = next((path for path in (studio / 'VC/Redist/MSVC' / pin['redist'] / 'x64' for studio in visual_studios())
                    if path.is_dir()), None)
     if redist is None:
-        raise ValueError('voice_gsv_vc_runtime_missing: ' + pin['redist'] + ', the MSVC redist voice/gsv/lock.json pins, '
-                         'is in no Visual Studio vswhere.exe lists')
+        raise ValueError(f'voice_{engine}_vc_runtime_missing: ' + pin['redist'] + f', the MSVC redist voice/{engine}/lock.json '
+                         'pins, is in no Visual Studio vswhere.exe lists')
     found = {}
     for relative, sha256 in pin['files'].items():
         path = redist / relative
-        if not path.is_file() or digest(path) != sha256: raise ValueError('voice_gsv_vc_runtime_mismatch: ' + str(path))
+        if not path.is_file() or digest(path) != sha256: raise ValueError(f'voice_{engine}_vc_runtime_mismatch: ' + str(path))
         found[PurePosixPath(relative).name] = path
     return found
 
@@ -295,7 +327,7 @@ def stage_gsv(payload, platform, python_version):
     if platform == 'windows-x64':
         built = gsv_server_windows()
         for name in GSV_WINDOWS_FILES: shutil.copy2(built / name, binaries / name)
-        for name, path in vc_runtime(lock['vc_runtime']).items(): shutil.copy2(path, binaries / name)
+        for name, path in vc_runtime(lock['vc_runtime'], 'gsv').items(): shutil.copy2(path, binaries / name)
         licenses += sorted((GSV / 'LICENSES/windows').iterdir())
         server = 'bin/gsv_server.exe'
     else:
@@ -306,6 +338,26 @@ def stage_gsv(payload, platform, python_version):
     return dict(id='voice.gsv', version=lock['version'],
                 entrypoints={'server': server, 'sidecar': 'text-frontend/tools/text_sidecar.py'},
                 provides={}, requires={'runtime.python': python_version})
+
+
+def stage_breeze(payload, platform, version):
+    """voice.breeze in payload: breeze-server in bin/ (on Windows the exe built from source, with the VC++ runtime beside it)
+    and the licenses in LICENSES/, no model (agentd downloads it on first use); return its arguments for write_component.
+    version is the app's build version: voice/breeze pins source commits, not a release."""
+    payload = Path(payload); binaries = payload / 'bin'; binaries.mkdir(parents=True)
+    licenses = [path for path in sorted((BREEZE / 'LICENSES').iterdir()) if path.is_file()]
+    if platform == 'windows-x64':
+        shutil.copy2(breeze_server_windows(), binaries / 'breeze-server.exe')
+        lock = json.loads((BREEZE / 'lock.json').read_text(encoding='utf-8'))
+        for name, path in vc_runtime(lock['vc_runtime'], 'breeze').items(): shutil.copy2(path, binaries / name)
+        licenses += sorted((BREEZE / 'LICENSES/windows').iterdir())
+        server = 'bin/breeze-server.exe'
+    else:
+        shutil.copy2(breeze_server_macos(), binaries / 'breeze-server')
+        server = 'bin/breeze-server'
+    (payload / 'LICENSES').mkdir()
+    for path in licenses: shutil.copy2(path, payload / 'LICENSES' / path.name)
+    return dict(id='voice.breeze', version=version, entrypoints={'server': server}, provides={}, requires={})
 
 
 # Per C11 platform: the harness runtime's platform, runtime.python's staging, the fbx-motion file name, the music-decode
@@ -353,6 +405,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      **({'music_tool': 'tools/' + music_name} if music_name else {})},
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
     components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version))
+    components.append(stage_breeze(stage / 'voice.breeze/payload', platform, build_version))
     stage_ui(web_dist, ui_art, stage / 'web-ui/payload', WINDOWS_UI_ART_SKIPPED if platform == 'windows-x64' else ())
     components.append(dict(id='web-ui', version=build_version, entrypoints={'index': 'ui/main.html'},
                            provides={}, requires={}))

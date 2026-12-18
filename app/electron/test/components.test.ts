@@ -261,6 +261,56 @@ test('voice.gsv gives gsv_server and gsv_sidecar_script; absent or broken, both 
   assert.equal(preflightFailure(baseConfig(written)), null);
 });
 
+/** `portableApp` plus a `voice.breeze` component whose payload has breeze-server. */
+function breezeApp(root: string, platform: 'mac' | 'windows') {
+  const lockPlatform = componentPlatform(platform), server = platform === 'windows' ? 'bin/breeze-server.exe' : 'bin/breeze-server';
+  const app = portableApp(root, [], lockPlatform);
+  const lock = JSON.parse(readFileSync(app.lock, 'utf8'));
+  lock.components.push({ id: 'voice.breeze', version: '1.0.0', tree_sha256: SHA('6'), placement: 'bundle' });
+  write(app.lock, JSON.stringify(lock));
+  write(join(app.bundle, 'voice.breeze/component.json'), manifest('voice.breeze', { sha: SHA('6'), entrypoints: { server } }, undefined,
+    lockPlatform));
+  write(join(app.bundle, 'voice.breeze/payload', server), '', 0o755);
+  return { ...app, server: join(app.bundle, 'voice.breeze/payload', server) };
+}
+
+test('voice.breeze gives breeze_server; absent or broken, it is empty and agentd still starts', (t) => {
+  const root = temp(t);
+  for (const platform of ['mac', 'windows'] as const) {
+    const app = breezeApp(join(root, platform), platform);
+    const composition = prepareComponents({ resources: app.resources, platform });
+    assert.deepEqual([composition.missing, composition.breezeServer], [{}, app.server], platform);
+    const written: Record<string, unknown> = {};
+    setComposition(written, composition);
+    assert.equal(written.breeze_server, app.server, platform);
+    assert.equal(composedConfig(baseConfig({}), composition).breezeServer, app.server, platform);
+  }
+
+  const without = prepareComponents({ resources: portableApp(join(root, 'without')).resources, platform: 'mac' });
+  assert.deepEqual([without.missing, without.breezeServer], [{}, null]);
+  const written: Record<string, unknown> = { breeze_server: '/old/breeze-server' };
+  setComposition(written, without);
+  assert.deepEqual(['breeze_server' in written, 'missing_components' in written], [false, false]);
+  assert.equal(composedConfig(baseConfig({ breeze_server: '/old/breeze-server' }), without).breezeServer, '');
+
+  const broken = breezeApp(join(root, 'broken'), 'mac');
+  rmSync(broken.server);
+  const composition = prepareComponents({ resources: broken.resources, platform: 'mac' });
+  assert.deepEqual([composition.missing, composition.breezeServer], [{ 'voice.breeze': 'entrypointMissing' }, null]);
+  setComposition(written, composition);
+  assert.equal('breeze_server' in written, false);
+  assert.equal(preflightFailure(baseConfig(written)), null);
+});
+
+test('an installed voice.breeze in the store stands in for the bundled one: its server goes to agentd and it is listed as store', (t) => {
+  const root = temp(t), app = breezeApp(join(root, 'app'), 'mac'), store = join(root, 'components');
+  const payload = storeCopy(store, 'voice.breeze', '1.1.0', { entrypoints: { server: 'bin/breeze-server' }, files: ['bin/breeze-server'] });
+  const lines: string[] = [];
+  const composition = prepareComponents({ resources: app.resources, platform: 'mac', store, log: (line) => lines.push(line) });
+  assert.deepEqual([composition.breezeServer, composition.missing, lines], [join(payload, 'bin/breeze-server'), {}, []]);
+  assert.deepEqual(composition.inUse.at(-1), { id: 'voice.breeze', version: '1.1.0', bytes: 4096, source: 'store' });
+});
+
 /** A store copy of `id` at `version` (agentd's components/store.py layout) named in `installed.json` with `more`. */
 function storeCopy(store: string, id: string, version: string, spec: Spec & { files?: string[]; platform?: string; manifestId?: string },
   more: Record<string, string> = {}): string {
@@ -372,7 +422,8 @@ test('each child\'s preflight state names what is missing, as supervisor.state w
 
 test('components.list names only the components the store can replace', async () => {
   const used = (id: string) => ({ id, version: '1.0.0', bytes: 1, source: 'bundle' as const, payload: `/x/${id}` });
-  const ops = componentsOps({ components: () => ['host', 'agentd', 'harness.pi', 'characters.aster', 'voice.gsv'].map(used) } as unknown as OpsContext);
+  const ops = componentsOps({ components: () => ['host', 'agentd', 'harness.pi', 'characters.aster', 'voice.gsv', 'voice.breeze'].map(used) } as unknown as OpsContext);
   assert.deepEqual((await ops['components.list']!([], undefined as never)) as { id: string }[],
-    [{ id: 'harness.pi', version: '1.0.0', bytes: 1, source: 'bundle' }, { id: 'voice.gsv', version: '1.0.0', bytes: 1, source: 'bundle' }]);
+    [{ id: 'harness.pi', version: '1.0.0', bytes: 1, source: 'bundle' }, { id: 'voice.gsv', version: '1.0.0', bytes: 1, source: 'bundle' },
+      { id: 'voice.breeze', version: '1.0.0', bytes: 1, source: 'bundle' }]);
 });

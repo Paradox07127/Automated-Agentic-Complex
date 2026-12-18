@@ -134,6 +134,7 @@ def parse_args(argv=None):
                         "at --tts_openai-url; or gsv_remote, the remote service at --tts-url")
     parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
                         "--gsv-sidecar-python and --gsv-sidecar-script")
+    parser.add_argument("--breeze-server", help="Breeze-TTS-2.cpp's breeze-server program, the local Breeze engine")
     parser.add_argument("--gsv-sidecar-python", help="the Python that runs gsv.cpp's text sidecar")
     parser.add_argument("--gsv-sidecar-script", help="gsv.cpp's tools/text_sidecar.py")
     parser.add_argument("--gsv-variant", choices=("v5turbo", "v5dev"), default="v5turbo",

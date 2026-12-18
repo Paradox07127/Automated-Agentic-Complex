@@ -204,6 +204,8 @@ export interface Config {
   /** `voice.gsv`'s gsv.cpp server and text sidecar script; '' without that component. */
   gsvServer: string;
   gsvSidecarScript: string;
+  /** `voice.breeze`'s breeze-server; '' without that component. */
+  breezeServer: string;
   missingComponents: Record<string, string>;
   characterLibraryMissing: string[];
   agentdPort: number;
@@ -360,6 +362,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const harnessSites = optional(o, 'harness_sites', stringMap, warnings) ?? {};
   const gsvServer = optional(o, 'gsv_server', str, warnings) ?? '';
   const gsvSidecarScript = optional(o, 'gsv_sidecar_script', str, warnings) ?? '';
+  const breezeServer = optional(o, 'breeze_server', str, warnings) ?? '';
   const missingComponents = optional(o, 'missing_components', stringMap, warnings) ?? {};
   // A character_catalog that loaded is a library, also one the user set after the launch that wrote character_library_missing.
   const characterLibraryMissing = characterCatalog === null ? optional(o, 'character_library_missing', strings, warnings) ?? [] : [];
@@ -377,7 +380,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     characters, characterCatalog, character, avatarApp, avatarExecutable, agentdDir, python, agentdLauncher, harnessSites, gsvServer, gsvSidecarScript,
     ...(damagedCharacters !== undefined && { damagedCharacters }),
     ...(damagedStartup !== undefined && { damagedStartup }),
-    missingComponents, characterLibraryMissing, agentdPort, supportDir, plugins: pluginsOn,
+    breezeServer, missingComponents, characterLibraryMissing, agentdPort, supportDir, plugins: pluginsOn,
     shareActions, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
   };
 }

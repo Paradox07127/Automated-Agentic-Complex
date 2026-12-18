@@ -16,7 +16,7 @@ export interface Component {
 }
 
 /** The ids whose store copy may stand in for the app's: the components whose paths go to agentd. */
-export const STORE_IDS: readonly string[] = ['harness.pi', 'voice.gsv'];
+export const STORE_IDS: readonly string[] = ['harness.pi', 'voice.gsv', 'voice.breeze'];
 
 /** A store copy that was not used, and why. */
 export interface StoreMiss { id: string; version: string; reason: Reason }
@@ -186,6 +186,8 @@ export interface Composition {
   harnessSites: Record<string, string>;
   /** `voice.gsv`'s gsv.cpp server and text sidecar script; null without that optional component. */
   gsvServer: string | null; gsvSidecar: string | null;
+  /** `voice.breeze`'s breeze-server; null without that optional component. */
+  breezeServer: string | null;
   /** Components other than host that did not resolve → why. */
   missing: Record<string, Reason>;
   /** The payloads of the `characters.` components, in lock order: what the seed library is composed of. */
@@ -241,11 +243,14 @@ export function prepareComponents(options: { resources: string; platform: ShellP
   const voiced = Object.hasOwn(missing, 'voice.gsv') || resolved.components.some((c) => c.id === 'voice.gsv');
   const gsvServer = voiced ? url('voice.gsv', (c) => c.entrypoints.server) : null;
   const gsvSidecar = voiced ? url('voice.gsv', (c) => c.entrypoints.sidecar) : null;
+  // Optional too: a lock without voice.breeze leaves it out of `missing`.
+  const breezed = Object.hasOwn(missing, 'voice.breeze') || resolved.components.some((c) => c.id === 'voice.breeze');
+  const breezeServer = breezed ? url('voice.breeze', (c) => c.entrypoints.server) : null;
   return {
     agentd: Object.hasOwn(missing, 'agentd') ? null : agentd, python, renderer, webUI, launcher,
     // agentd exits 2 on any other --harness-site ID (C9).
     harnessSites: Object.fromEntries(resolved.components.filter((c) => c.id === 'harness.pi').map((c) => [c.id, c.payload])),
-    gsvServer: Object.hasOwn(missing, 'voice.gsv') ? null : gsvServer, gsvSidecar,
+    gsvServer: Object.hasOwn(missing, 'voice.gsv') ? null : gsvServer, gsvSidecar, breezeServer,
     missing, characters: resolved.components.filter((c) => c.id.startsWith('characters.')).map((c) => c.payload),
     // The host always resolves: prepare throws otherwise.
     hostRequires: resolved.components.find((c) => c.id === 'host')!.requires,
@@ -257,7 +262,7 @@ export function prepareComponents(options: { resources: string; platform: ShellP
 export function composedConfig(config: Config, composition: Composition): Config {
   const voiced = composition.gsvServer !== null && composition.gsvSidecar !== null;
   return { ...config, harnessSites: composition.harnessSites, gsvServer: voiced ? composition.gsvServer! : '',
-    gsvSidecarScript: voiced ? composition.gsvSidecar! : '', missingComponents: composition.missing };
+    gsvSidecarScript: voiced ? composition.gsvSidecar! : '', breezeServer: composition.breezeServer ?? '', missingComponents: composition.missing };
 }
 
 /** Sets the composition's paths and `missing_components` on a config.json object, keeping its other keys. */
@@ -275,6 +280,8 @@ export function setComposition(c: Record<string, unknown>, composition: Composit
     delete c.gsv_server;
     delete c.gsv_sidecar_script;
   }
+  if (composition.breezeServer !== null) c.breeze_server = composition.breezeServer;
+  else delete c.breeze_server;
   if (Object.keys(composition.missing).length > 0) c.missing_components = composition.missing;
   else delete c.missing_components;
 }
