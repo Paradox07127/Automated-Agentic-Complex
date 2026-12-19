@@ -781,6 +781,7 @@
       "external": "既存の転送を使用中"
     },
     "interface": {
+      "breeze": "アプリ内蔵。感情のある中国語と英語の音声。初回はモデルをダウンロードします",
       "gsv": "元の GPT-SoVITS の /tts API。gsv.cpp、MLX、各高速版もこれを使います",
       "openai": "/v1/audio/speech。サービス自身の音声を使います",
       "sync": "本アプリの音声サービス。リップシンクのタイミングも返します。NVIDIA のグラフィックカードが必要です"
@@ -834,6 +835,62 @@
     "baseProgress": "ベースモデルのダウンロード進捗",
     "baseMissing_other": "フォルダにベースモデルのファイルが {{count}} 個足りません",
     "baseFailed": "ベースモデルのダウンロードに失敗しました"
+  },
+  "breeze": {
+    "vram": "約 {{gb}} GB VRAM",
+    "ram": "約 {{gb}} GB メモリ",
+    "estimateInfo": "同等の機種で測った推定値で、デスクトップとレンダラー自身の使用量は含みません。実際の使用量は「アプリ情報 › コンポーネント」の負荷バーで確認できます。",
+    "model": "音声モデル",
+    "noModel": "音声モデルがまだありません",
+    "sep": " │ ",
+    "imported": "ローカルから取り込み",
+    "plain": {
+      "Q8_0": "標準",
+      "q4_k": "軽量",
+      "f16": "フル"
+    },
+    "download": "ダウンロード",
+    "downloadSize": "ダウンロード（{{size}}）",
+    "manage": "モデルを管理",
+    "manageClose": "モデルを閉じる",
+    "activate": "これを使う",
+    "current": "使用中",
+    "installed": "ダウンロード済み",
+    "notInstalled": "未ダウンロード",
+    "busy": "別のモデルをダウンロードまたは取り込み中です",
+    "progress": "{{name}} の進捗",
+    "job": {
+      "downloading": "{{source}} からダウンロード中",
+      "connecting": "ダウンロード元を選んでいます",
+      "importing": "ローカルファイルを取り込み中",
+      "verifying": "ファイルを確認中"
+    },
+    "source": {
+      "auto": "自動",
+      "huggingface": "Hugging Face",
+      "hf_mirror": "ミラー（hf-mirror.com）"
+    },
+    "failed": {
+      "disk_space": "ディスクの空きが足りません。空きを作ってから再試行してください",
+      "download": "ダウンロードが中断しました。回線を確認するか、ダウンロード元を変えて再試行",
+      "sha_mismatch": "公式のファイルと一致せず削除しました。再試行かダウンロード元の変更を",
+      "error": "完了しませんでした。再試行し、失敗が続くときは ⓘ のエラーの種類を確認してください",
+      "errorInfo": "エラーの種類：{{type}}"
+    },
+    "deleteTitle": "モデル「{{name}}」を削除しますか？",
+    "deleteCurrent": "使用中のモデルです。削除すると、別のモデルを使用中にするまで文字だけで返答します。",
+    "deleteNote": "約 {{size}} のディスク容量が空きます。必要になったら再ダウンロードできます。",
+    "import": "ローカルモデルを取り込む",
+    "importDesc": "アプリ内にコピーします。元のファイルはそのままです",
+    "importInfo": "Breeze のモデルファイル（.gguf）を選びます。使えるかどうかは読み込み結果で決まります。使用量はファイルサイズに一定の余裕を足して推定します。",
+    "pickFile": "ファイルを選択",
+    "sourceDesc": "モデルをどこからダウンロードするか",
+    "sourceInfo": "自動：まず Hugging Face を試し、5 秒以内に応答がなければミラーを使います。どちらも同じファイルで、ダウンロード後に確認します。",
+    "licence": "Breeze のモデルの重みは BreezeBlue の非商用ライセンスで公開されており、非商用目的にのみ使えます。",
+    "licenceLink": "ライセンスを見る",
+    "soundsDesc": "ときどき笑ったり、ため息やせきをしたりします",
+    "soundsInfo": "Breeze でのみ有効で、中国語と英語の返答で使い、日本語では使いません。会話の文字にはこれらの音は表示されません。",
+    "actFailed": "{{what}}に失敗しました：{{error}}"
   },
   "servicesData": {
     "done": {

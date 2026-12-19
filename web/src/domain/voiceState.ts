@@ -8,9 +8,12 @@ import type { WireVoice } from './wire';
 export type Voice = Health['voice'];
 export type VoiceState = Voice['state'];
 
-export function voiceState(tts: WireVoice): Voice {
-  return { state: tts.state, retryAfterS: tts.retry_after_s, reason: tts.reason };
+/** unloaded: /diag/state's flag that Breeze gave the graphics card to local motion generation, read as the reason `unloaded`. */
+export function voiceState(tts: WireVoice & { unloaded?: boolean }): Voice {
+  return { state: tts.state, retryAfterS: tts.retry_after_s, reason: tts.unloaded ? UNLOADED : tts.reason };
 }
+
+const UNLOADED = 'unloaded';
 
 const TEXT = {
   unknown: 'domain:voice.state.unknown',
@@ -92,6 +95,7 @@ const SOURCE: Partial<Record<WireVoice['provider'], SourceKey>> = {
   'gsv-api': 'gsv',
   'openai-speech': 'openai',
   'remote-ws': 'sync',
+  'local-breeze': 'breeze',
 };
 
 const sourceText = (key: SourceKey): string => i18next.t(`domain:voice.source.${key}`);
@@ -111,10 +115,11 @@ export const VOICE_PROVIDERS: ReadonlyArray<{ readonly value: string; readonly l
   { value: 'gsv_remote', get label() { return sourceText('sync'); } },
 ];
 
-export type VoiceInterface = 'gsv' | 'openai' | 'sync';
+export type VoiceInterface = 'breeze' | 'gsv' | 'openai' | 'sync';
 
-/** The interfaces the user picks between; the GPT-SoVITS one runs built in (gsv_cpp) or as a service (gsv_api). */
+/** The engines the user picks between; Breeze runs built in only, the GPT-SoVITS one built in (gsv_cpp) or as a service (gsv_api). */
 export const VOICE_INTERFACES: ReadonlyArray<{ readonly value: VoiceInterface; readonly label: string }> = [
+  { value: 'breeze', get label() { return sourceText('breeze'); } },
   { value: 'gsv', get label() { return sourceText('gsv'); } },
   { value: 'openai', get label() { return sourceText('openai'); } },
   { value: 'sync', get label() { return sourceText('sync'); } },
@@ -122,6 +127,7 @@ export const VOICE_INTERFACES: ReadonlyArray<{ readonly value: VoiceInterface; r
 
 /** The interface a `voice_provider` value speaks through; null for an unknown value. */
 export function voiceInterface(provider: unknown): VoiceInterface | null {
+  if (provider === 'breeze_cpp') return 'breeze';
   if (provider === 'gsv_cpp' || provider === 'gsv_api') return 'gsv';
   if (provider === 'openai_speech') return 'openai';
   if (provider === 'gsv_remote') return 'sync';
@@ -131,6 +137,7 @@ export function voiceInterface(provider: unknown): VoiceInterface | null {
 /** The synthesis' lamp: ready or cold is ok, a probe or the base model, absent or downloading, waits, anything that keeps it
  *  silent is broken. */
 export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, string] {
+  if (v.reason === UNLOADED) return ['waiting', i18next.t('domain:voice.unloaded')];
   if (v.state === 'cold' && v.reason === 'base_absent') return ['waiting', i18next.t('domain:voice.baseAbsent')];
   if (v.state === 'cold' && v.reason === 'base_downloading') return ['waiting', i18next.t('domain:voice.baseDownloading')];
   if (v.state === 'ready' || v.state === 'cold') return ['ok', stateText(v.state)];
@@ -152,6 +159,7 @@ export function voiceVerdict(v: Voice, provider: WireVoice['provider'] | null, r
 /** The state's label with agentd's reason: an off voice that was configured failed to start, one the character or the plug-in
  *  rules out says so, an unreachable one says what failed and the whole seconds left until a retry. */
 export function voiceText(state: VoiceState, retryLeft: number | null, reason?: string | null): string {
+  if (reason === UNLOADED) return i18next.t('domain:voice.unloaded');
   if (state === 'off') {
     if (reason === 'plugin_off') return resultText('pluginOff');
     if (!reason || reason === 'not_configured') return stateText('off');
@@ -176,6 +184,7 @@ const SHORT = {
 
 /** The state in a word or two for a one-line status cell; an off voice that was configured is 启动失败, one ruled out 不支持. */
 export function voiceShort(state: VoiceState, reason?: string | null): string {
+  if (reason === UNLOADED) return i18next.t('domain:voice.short.unloaded');
   if (state === 'cold' && reason === 'base_absent') return i18next.t('domain:voice.short.baseAbsent');
   if (state === 'cold' && reason === 'base_downloading') return i18next.t('domain:voice.short.baseDownloading');
   if (state === 'off' && reason === 'plugin_off') return i18next.t('common:status.off');

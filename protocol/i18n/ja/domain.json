@@ -189,7 +189,7 @@
       "noVoice": "現在のオペレーターには声質がありません",
       "noApiVoice": "GPT-SoVITS インターフェースの声質がまだ指定されていません",
       "noOpenaiVoice": "OpenAI 互換インターフェースの音色がまだ選ばれていません",
-      "noReference": "このオペレーターにはまだ参照音声がありません",
+      "noReference": "このオペレーターにはまだ参照音声がありません。オペレーターページの「ボイス」タブで追加できます",
       "languageUnsupported": "Breeze はまだこの言語を話せません。「サービス」ページで GPT-SoVITS に切り替えられます",
       "pluginOff": "ボイスはOFFです",
       "syncNoAddress": "リップシンクインターフェースのアドレスが未入力",
@@ -211,6 +211,7 @@
     "baseAbsent": "ベースモデル未ダウンロード",
     "baseDownloading": "ベースモデルをダウンロード中",
     "unsupported": "非対応：{{why}}",
+    "unloaded": "Breeze がメモリをローカルのモーション生成に譲っています。終わると再び話します",
     "startFailed": "起動失敗：{{why}}",
     "unreachableBecause": "接続できません：{{why}}",
     "retryIn_other": "{{text}} │ {{count}}秒後に再試行できます",
@@ -221,7 +222,8 @@
       "baseAbsent": "ベースモデルなし",
       "baseDownloading": "ダウンロード中",
       "unsupported": "非対応",
-      "startFailed": "起動失敗"
+      "startFailed": "起動失敗",
+      "unloaded": "一時停止"
     },
     "baseOffer": "約 {{size}}、{{sources}} から",
     "listSeparator": "、"

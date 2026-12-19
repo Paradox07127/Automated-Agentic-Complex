@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AgentdCallError, cancelVoiceBase, readVoiceBase, retryVoiceBase, testVoice } from '../../bridge/agentd';
+import {
+  AgentdCallError, cancelVoiceBase, cancelVoiceModel, downloadVoiceModel, readVoiceBase, readVoiceModels, retryVoiceBase, testVoice,
+} from '../../bridge/agentd';
 import type { WireVoiceBase } from '../../domain/wire';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { failure } from '../settings/api';
+import { breezeBase, defaultModel } from '../settings/groups/breezeLibrary';
 import { voiceTestFailure } from '../settings/groups/SpeakService';
 import { demoVoiceBase } from './demo';
 import { backendReachable } from './useGuideBackend';
@@ -12,7 +15,7 @@ import type { GuideSettings } from './useGuideSettings';
 const POLL_MS = 1000;
 
 export interface GuideVoice {
-  /** The built-in engine's base model; null while another provider speaks. */
+  /** The built-in engine's base model, under Breeze its current model; null while another provider speaks. */
   base: WireVoiceBase | null;
   download: () => void;
   cancel: () => void;
@@ -22,7 +25,7 @@ export interface GuideVoice {
 
 const IDLE: GuideVoice['test'] = { state: 'idle', text: '' };
 
-/** The base model's download and the voice test, kept over the guide's steps. A download the user asked for goes on after a restart of
+/** The base model's download (Breeze's default model under Breeze, where /voice/base answers 404) and the voice test, kept over the guide's steps. A download the user asked for goes on after a restart of
  *  agentd (the first character, a kernel switch), and once it is there the voice is tested as soon as a character has one. */
 export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean): GuideVoice {
   const { demo } = useDemo();
@@ -34,26 +37,41 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
   const [test, setTest] = useState(IDLE);
   const wanted = useRef(false);
   const [testDue, setTestDue] = useState(false);
+  const breeze = g.ctx.model.value('voiceProvider') === 'breeze_cpp';
+  /** Breeze's default model, the one the guide downloads. */
+  const fallback = useRef<string | null>(null);
 
+  const readBase = useCallback(
+    (): Promise<WireVoiceBase> =>
+      breeze
+        ? readVoiceModels().then((m) => {
+          fallback.current = defaultModel(m)?.id ?? null;
+          return breezeBase(m);
+        })
+        : readVoiceBase(),
+    [breeze],
+  );
   const read = useCallback(
     () =>
-      readVoiceBase().then(
+      readBase().then(
         (b) => setBase(preview ? demoVoiceBase(demo, b) : b),
         () => setBase(preview ? demoVoiceBase(demo, null) : null),
       ),
-    [preview, demo],
+    [readBase, preview, demo],
   );
   const download = useCallback(() => {
     wanted.current = true;
-    retryVoiceBase().then(setBase, (e: unknown) => {
+    const start = breeze ? downloadVoiceModel(fallback.current ?? '').then(breezeBase) : retryVoiceBase();
+    start.then(setBase, (e: unknown) => {
       wanted.current = false;
       notify({ message: i18next.t('onboarding:voice.downloadFailed', { reason: failure(e).text }), severity: 'danger', persistent: true });
     });
-  }, [notify]);
+  }, [breeze, notify]);
   const cancel = useCallback(() => {
     wanted.current = false;
-    cancelVoiceBase().then(setBase, (e: unknown) => notify({ message: i18next.t('onboarding:voice.cancelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }));
-  }, [notify]);
+    (breeze ? cancelVoiceModel().then(breezeBase) : cancelVoiceBase()).then(setBase, (e: unknown) =>
+      notify({ message: i18next.t('onboarding:voice.cancelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }));
+  }, [breeze, notify]);
 
   useEffect(() => {
     if (live) void read();

@@ -4,18 +4,20 @@ import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import { getBridge } from '../../../bridge';
 import i18next from '../../../i18n';
 import { cancelVoiceBase, importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
+import { shellPlatform } from '../../../bridge/platformText';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins, type PluginId } from '../../../shell/plugins';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../bridge/services';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
-import { Btn, Field, IconBtn, RadioDot, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
+import { Btn, Field, IconBtn, InfoTip, RadioDot, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
 import { GROUP_LABEL, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
+import { BreezeRows, breezeEstimate, memoryText, useBreezeModels } from './BreezeModels';
 import { ComponentLine, Progress, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
@@ -71,8 +73,10 @@ const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_servic
 const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionAmbient: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
 const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.startsWith(`${serviceRow(id)}_`) || CARD_OF[row] === id;
 
-/** The service each voice interface connects to. */
-const INTERFACE_SERVICE: Record<VoiceInterface, ServiceId> = { gsv: 'tts_api', openai: 'tts_openai', sync: 'tts' };
+/** The service each voice interface connects to; Breeze runs built in only. */
+const INTERFACE_SERVICE: Record<Exclude<VoiceInterface, 'breeze'>, ServiceId> = { gsv: 'tts_api', openai: 'tts_openai', sync: 'tts' };
+/** Built-in GPT-SoVITS' graphics memory while it speaks on Windows (plan §3.6); not measured on macOS yet. */
+const GSV_SPEAKING_GIB = 2.7;
 
 /** One card per service; a change is a draft of the page, applied whole with the bottom bar. A card nothing uses now is one
  *  line saying when it is used, opened when search or a link lands on it. */
@@ -298,8 +302,10 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   const provider = model.value('voiceProvider');
   const picked = voiceInterface(provider);
   const builtin = provider === 'gsv_cpp';
-  // The service the picked interface runs on; none for the built-in engine.
-  const id = picked && !builtin ? INTERFACE_SERVICE[picked] : null;
+  const breeze = picked === 'breeze';
+  const b = useBreezeModels(true);
+  // The service the picked interface runs on; none for a built-in engine.
+  const id = picked && picked !== 'breeze' && !builtin ? INTERFACE_SERVICE[picked] : null;
   const card = id ? cards[id as keyof typeof cards] : null;
   const record = id ? records[id] : null;
   const runState = useRun(id ?? 'tts', record ?? records.tts, id ? runtimes[id] : null, run, !usePlugins().voice);
@@ -307,14 +313,17 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   // diag.voice is the engine that runs, which a switch saved but not restarted into is not.
   const waiting = 'voiceProvider' in model.pending;
   const [tone, text]: [VisualStateKey, string] = record?.mode === 'off' ? ['broken', t('services.noUrl')] : waiting ? ['waiting', t('shared.restartToApply')]
-    : !diag.voice ? ['idle', t('shared.unread')] : voiceLamp(diag.voice, null);
+    : !diag.voice ? ['idle', t('shared.unread')]
+    // Breeze without a model and Breeze without its server give the same reason; the library tells them apart.
+    : breeze && diag.voice.reason === 'not_configured:breeze_cpp' && b.models?.current === null ? ['waiting', t('breeze.noModel')]
+    : voiceLamp(diag.voice, null);
   // gsv_api on a service not saved yet is part of that service's draft, so 撤销 or a refused 应用 keeps the engine that works.
   const setProvider = (v: string) => {
     const drafted = v === 'gsv_api' && records.tts_api.mode === 'off';
     model.setDraft(({ voiceProvider: _old, ...rest }) => (drafted && v !== model.vals.voiceProvider ? { ...rest, voiceProvider: v } : rest));
     if (!drafted) model.set('voiceProvider', v);
   };
-  const pick = (i: VoiceInterface) => setProvider(i === 'gsv' ? (cards.tts_api.draft.mode === 'off' ? 'gsv_cpp' : 'gsv_api') : i === 'openai' ? 'openai_speech' : 'gsv_remote');
+  const pick = (i: VoiceInterface) => setProvider(i === 'breeze' ? 'breeze_cpp' : i === 'gsv' ? (cards.tts_api.draft.mode === 'off' ? 'gsv_cpp' : 'gsv_api') : i === 'openai' ? 'openai_speech' : 'gsv_remote');
 
   // 运行方式: 应用内置 is the gsv_cpp provider; a service's 接法 is its record's mode, and on the GPT-SoVITS 接口 picks gsv_api.
   const modeValue = builtin ? BUILTIN : card && card.draft.mode !== 'off' ? card.draft.mode : '';
@@ -331,6 +340,10 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   };
   const label = VOICE_INTERFACES.find((i) => i.value === picked)?.label ?? '';
   const engine = components?.rows.find((r) => r.id === VOICE_ENGINE);
+  const estimate = (i: VoiceInterface): string | null => {
+    const gib = i === 'breeze' ? breezeEstimate(b.models) : i === 'gsv' && shellPlatform() === 'windows' ? GSV_SPEAKING_GIB : null;
+    return gib === null ? null : memoryText(gib);
+  };
   const baseFailed = builtin && diag.voice?.reason?.startsWith('base_failed') === true;
   const retryBase = () =>
     void retryVoiceBase().then(
@@ -381,7 +394,9 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
             head={
               <TableHead>
                 <TableCell head />
-                <TableCell head>{t('services.table.interface')}</TableCell>
+                <TableCell head>
+                  {t('services.table.interface')} <InfoTip>{t('breeze.estimateInfo')}</InfoTip>
+                </TableCell>
                 <TableCell head>{t('services.table.desc')}</TableCell>
                 <TableCell head>{t('shared.table.status')}</TableCell>
               </TableHead>
@@ -389,12 +404,16 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
           >
             {VOICE_INTERFACES.map((i) => {
               const on = picked === i.value;
+              const est = estimate(i.value);
               return (
                 <TableRow key={i.value} id={i.value}>
                   <TableCell>
                     <RadioDot size="sm" checked={on} label={i.label} disabled={ro} />
                   </TableCell>
-                  <TableCell>{i.label}</TableCell>
+                  <TableCell>
+                    {i.label}
+                    {est && <span className={styles.est}>{est}</span>}
+                  </TableCell>
                   <TableCell>{t(`services.interface.${i.value}`)}</TableCell>
                   <TableCell>{on && <StatusTag state={tone} label={text} />}</TableCell>
                 </TableRow>
@@ -402,7 +421,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
             })}
           </Table>
         </div>
-        {picked && (
+        {picked && !breeze && (
           <SetRow
             id="voiceMode"
             title={t('services.runMode')}
@@ -419,6 +438,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
             }
           />
         )}
+        {breeze && <BreezeRows b={b} disabled={run.disabled || ro} />}
         {builtin && (
           <>
             {engine && components && <ComponentLine c={components} row={engine} info={t('services.engineInfo')} />}

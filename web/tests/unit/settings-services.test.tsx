@@ -286,7 +286,7 @@ describe('settings › 服务 cards', () => {
     draw(ALL_OFF, NONE);
     const choice = within(card(VOICE)).getByRole('grid', { name: '语音合成接口' });
     expect(within(choice).getAllByRole('radio').map((r) => [r.getAttribute('aria-label'), r.getAttribute('aria-checked')])).toEqual([
-      ['GPT-SoVITS 接口', 'true'], ['OpenAI 兼容接口', 'false'], [SYNC, 'false'],
+      ['Breeze', 'false'], ['GPT-SoVITS 接口', 'true'], ['OpenAI 兼容接口', 'false'], [SYNC, 'false'],
     ]);
     expect(within(choice).getByRole('row', { name: new RegExp('GPT-SoVITS 接口') }).textContent).toContain('原版 GPT-SoVITS 的 /tts 接口，gsv.cpp、MLX 与各加速版也用它');
     expect(within(choice).getByRole('row', { name: new RegExp('OpenAI 兼容接口') }).textContent).toContain('/v1/audio/speech，用服务自带的音色');
@@ -463,6 +463,13 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
   afterEach(() => pluginsReset());
 
   const bridge = () => window.agenticComplex!;
+  /** Answers every agentd call with `reply` but GET /voice/models, which the voice card reads for Breeze's estimate. */
+  const answer = (reply: { status: number; body: unknown }) => {
+    const agentd = bridge().agentd;
+    const real = agentd.request.bind(agentd);
+    return vi.spyOn(agentd, 'request').mockImplementation(((method, path, ...rest) =>
+      path === '/voice/models' ? real(method, path, ...rest) : Promise.resolve(reply)) as typeof agentd.request);
+  };
   const mount = async () => {
     item = 'svc_llm';
     render(
@@ -583,7 +590,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
   it('cancels the base model download from its progress row', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS_LOCAL.base_downloading } } as WireDiagSlice;
-    const request = vi.spyOn(bridge().agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'absent' } });
+    const request = answer({ status: 200, body: { state: 'absent' } });
     await mount();
     const row = within(card(VOICE)).getByRole('group', { name: '底模' });
     await click(within(row).getByRole('button', { name: '取消' }));
@@ -593,7 +600,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
   it('offers the absent base model with its size and sources, and 下载 asks agentd to download it', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS_LOCAL.base_absent } } as WireDiagSlice;
-    const request = vi.spyOn(bridge().agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'downloading' } });
+    const request = answer({ status: 200, body: { state: 'downloading' } });
     await mount();
     const row = within(card(VOICE)).getByRole('group', { name: '底模' });
     expect(row.textContent).toContain('未下载 │ 约 2.6 GB，来自 GitHub、Hugging Face');
@@ -612,7 +619,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
   it('imports the absent base model from a picked folder, and posts nothing when the pick is cancelled', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS_LOCAL.base_absent } } as WireDiagSlice;
-    const request = vi.spyOn(bridge().agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'downloading' } });
+    const request = answer({ status: 200, body: { state: 'downloading' } });
     const folder = { handle: 'base-handle', displayName: 'GSV.CPP' };
     const pick = vi.spyOn(bridge().files, 'pickFolder').mockResolvedValueOnce(null).mockResolvedValueOnce(folder);
     await mount();
@@ -637,7 +644,7 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
     const failed = (reason: string) => ({ ...WIRE_TTS_LOCAL.base_absent, state: 'unreachable', reason });
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: failed('base_failed:import_missing:3') } } as WireDiagSlice;
-    const request = vi.spyOn(bridge().agentd, 'request').mockResolvedValue({ status: 200, body: { state: 'downloading' } });
+    const request = answer({ status: 200, body: { state: 'downloading' } });
     const folder = { handle: 'base-handle', displayName: 'GSV.CPP' };
     vi.spyOn(bridge().files, 'pickFolder').mockResolvedValueOnce(folder);
     await mount();

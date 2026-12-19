@@ -274,7 +274,7 @@ export interface WireVoiceModel {
   source: string | null;
 }
 
-/** The running download, or the last one when it failed. source: null while auto waits for Hugging Face's answer. */
+/** The running download or import, or the last one when it failed. source: null while auto waits for Hugging Face's answer. */
 export interface WireVoiceModelJob {
   id: string;
   source: 'huggingface' | 'hf_mirror' | null;

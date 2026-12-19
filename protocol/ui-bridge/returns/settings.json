@@ -121,6 +121,8 @@
         "proactive": "value",
         "voiceProvider": "value",
         "gsvVariant": "value",
+        "voiceModelSource": "value",
+        "voiceInlineSounds": true,
         "n_done": "value",
         "n_appr": "value",
         "n_err": "value",

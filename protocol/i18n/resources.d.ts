@@ -2799,7 +2799,7 @@ export interface Resources {
         "noVoice": "当前角色没有声线",
         "noApiVoice": "还没指定 GPT-SoVITS 接口下的声线",
         "noOpenaiVoice": "还没选 OpenAI 兼容接口下的音色",
-        "noReference": "这个角色还没有参考音频",
+        "noReference": "这个角色还没有参考音频，可在角色页的「声线」里上传",
         "languageUnsupported": "Breeze 还不会说这种语言，可在服务页换 GPT-SoVITS",
         "pluginOff": "语音已关闭",
         "syncNoAddress": "口型同步接口未填写地址",
@@ -2821,6 +2821,7 @@ export interface Resources {
       "baseAbsent": "底模未下载",
       "baseDownloading": "底模下载中",
       "unsupported": "不支持：{{why}}",
+      "unloaded": "Breeze 把显存让给了本地动作生成，生成结束后恢复说话",
       "startFailed": "启动失败：{{why}}",
       "unreachableBecause": "无法连接：{{why}}",
       "retryIn_other": "{{text}} │ {{count}} 秒后可重试",
@@ -2831,7 +2832,8 @@ export interface Resources {
         "baseAbsent": "未下载底模",
         "baseDownloading": "下载底模",
         "unsupported": "不支持",
-        "startFailed": "启动失败"
+        "startFailed": "启动失败",
+        "unloaded": "暂停"
       },
       "baseOffer": "约 {{size}}，来自 {{sources}}",
       "listSeparator": "、"
@@ -7390,6 +7392,8 @@ export interface Resources {
       "exe": "路径",
       "voiceProvider": "语音服务 TTS GPT-SoVITS 接口 OpenAI 兼容接口 口型同步接口 应用内置 引擎 本机引擎 提供方 运行方式 声音模型 底模",
       "gsvVariant": "快速 细腻 v5turbo v5dev 应用内置 底模 步数 语音合成",
+      "voiceModelSource": "下载来源 镜像 hf-mirror Hugging Face Breeze 语音模型 下载",
+      "voiceInlineSounds": "句中声音 笑 叹气 咳嗽 Breeze 语音",
       "svc_tts": "tts TTS 语音 语音服务 GPT-SoVITS 接口 OpenAI 口型同步接口 地址 ssh 隧道 本机 命令 启动脚本 日志 令牌 API Key 测试",
       "svc_motion": "Kimodo 动作 地址 ssh 隧道 本机 命令 启动脚本 日志",
       "motionBackend": "动作 生成 对话 motion generated",
@@ -8501,6 +8505,7 @@ export interface Resources {
         "external": "沿用已有转发"
       },
       "interface": {
+        "breeze": "本应用内置，有情绪的中文和英文语音；第一次用要下载模型",
         "gsv": "原版 GPT-SoVITS 的 /tts 接口，gsv.cpp、MLX 与各加速版也用它",
         "openai": "/v1/audio/speech，用服务自带的音色",
         "sync": "本应用的语音服务，同时给出口型时间，需要 NVIDIA 显卡"
@@ -8554,6 +8559,62 @@ export interface Resources {
       "baseProgress": "底模下载进度",
       "baseMissing_other": "文件夹里缺 {{count}} 个底模文件",
       "baseFailed": "底模下载失败"
+    },
+    "breeze": {
+      "vram": "约 {{gb}} GB 显存",
+      "ram": "约 {{gb}} GB 内存",
+      "estimateInfo": "占用是按同类机器实测给出的估计，不含桌面和渲染器自己的占用。实时占用见「关于 › 组件」的负载条。",
+      "model": "语音模型",
+      "noModel": "还没有语音模型",
+      "sep": " │ ",
+      "imported": "本地导入",
+      "plain": {
+        "Q8_0": "标准",
+        "q4_k": "精简",
+        "f16": "完整"
+      },
+      "download": "下载",
+      "downloadSize": "下载（{{size}}）",
+      "manage": "管理模型",
+      "manageClose": "收起模型",
+      "activate": "设为当前",
+      "current": "当前",
+      "installed": "已下载",
+      "notInstalled": "未下载",
+      "busy": "另一个模型正在下载或导入",
+      "progress": "{{name}} 进度",
+      "job": {
+        "downloading": "正在从 {{source}} 下载",
+        "connecting": "正在选择下载来源",
+        "importing": "正在导入本地文件",
+        "verifying": "正在核对文件"
+      },
+      "source": {
+        "auto": "自动",
+        "huggingface": "Hugging Face",
+        "hf_mirror": "镜像（hf-mirror.com）"
+      },
+      "failed": {
+        "disk_space": "磁盘空间不够。腾出空间后重试",
+        "download": "下载中断了。检查网络，或在「管理模型」里换下载来源后重试",
+        "sha_mismatch": "下载的文件和官方的不一致，已删除。请重试或换下载来源",
+        "error": "下载或导入没有完成。请重试，仍失败时看 ⓘ 里的错误类型",
+        "errorInfo": "错误类型：{{type}}"
+      },
+      "deleteTitle": "删除模型「{{name}}」？",
+      "deleteCurrent": "这是正在用的模型。删除后角色只用文字回复，直到你把另一个模型设为当前。",
+      "deleteNote": "将腾出约 {{size}} 磁盘空间，需要时可以再下载。",
+      "import": "导入本地模型",
+      "importDesc": "复制一份到应用里，原文件不动",
+      "importInfo": "选择 Breeze 的模型文件（.gguf）。能不能用以加载结果为准；占用按文件大小加固定余量估计。",
+      "pickFile": "选择文件",
+      "sourceDesc": "模型从哪里下载",
+      "sourceInfo": "自动：先试 Hugging Face，5 秒内没回应就用镜像。两边的文件相同，下载完都会核对。",
+      "licence": "Breeze 的模型权重按 BreezeBlue 的非商用许可发布，只能用于非商业用途。",
+      "licenceLink": "查看许可",
+      "soundsDesc": "让角色偶尔笑、叹气或咳嗽",
+      "soundsInfo": "只在 Breeze 下有效，中文和英文回复里会用，日语不用。对话文字里不显示这些声音。",
+      "actFailed": "{{what}}失败：{{error}}"
     },
     "servicesData": {
       "done": {
@@ -8728,6 +8789,8 @@ export interface Resources {
       "proactive_speech": "主动交互",
       "voice_provider": "语音合成",
       "gsv_variant": "合成档位",
+      "voice_model_source": "模型下载来源",
+      "voice_inline_sounds": "句中声音",
       "screen_context_level": "屏幕读取粒度",
       "share_page_text": "允许读取网页正文",
       "share_window_text": "允许读取窗口文本",
@@ -8866,6 +8929,11 @@ export interface Resources {
       "gsv_variant": {
         "v5turbo": "快速 turbo",
         "v5dev": "细腻 dev"
+      },
+      "voice_model_source": {
+        "auto": "自动",
+        "huggingface": "Hugging Face",
+        "hf_mirror": "镜像（hf-mirror.com）"
       },
       "screen_context_level": {
         "status": "仅应用状态",

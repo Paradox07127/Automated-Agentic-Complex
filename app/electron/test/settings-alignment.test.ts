@@ -24,6 +24,13 @@ test('麦克风 saves an input id as given, empty following the system, and the 
   assert.deepEqual(planSave({ mic_device: 'USB-Headset' }, null, { mic_device: '' }), { write: { mic_device: '' }, effects: [], restart: 'none' });
 });
 
+test('the Breeze download source and inline sounds are services rows the shell saves without a restart', () => {
+  assert.deepEqual(parseChanges({ voiceModelSource: 'hf_mirror', voiceInlineSounds: false }, () => {}),
+    { voice_model_source: 'hf_mirror', voice_inline_sounds: false });
+  for (const id of ['voiceModelSource', 'voiceInlineSounds']) assert.equal(schema().find((r) => r.id === id)?.group, 'services', id);
+  assert.deepEqual(planSave({}, null, { voice_model_source: 'auto', voice_inline_sounds: true }).restart, 'none');
+});
+
 test('every notify kind\'s key is a hot setting with a web row', () => {
   for (const kind of ['done', 'waiting', 'error', 'brief', 'reminder'] as AnnounceKind[]) {
     const key = noteContent({ id: 'n', kind, text: '', sound: false, sessionId: null, traceId: null, commitmentId: null }).groupId;

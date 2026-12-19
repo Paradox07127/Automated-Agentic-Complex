@@ -359,7 +359,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
   const copy = doneCopy(her?.name ?? null, ready);
   const quick = o.hotkeys.hk_quick ?? String(model.value('hk_quick') ?? '');
   const { voice, voiceSource: source } = g.ctx.diag;
-  const [voiceTone, voiceLabel]: [VisualStateKey, string] = v.base && v.base.state !== 'ready' ? baseText(v.base) : voice ? voiceLamp(voice, null) : ['idle', t('done.textOnly')];
+  const [voiceTone, voiceLabel]: [VisualStateKey, string] = v.base && v.base.state !== 'ready' ? baseText(v.base, model.value('voiceProvider') === 'breeze_cpp') : voice ? voiceLamp(voice, null) : ['idle', t('done.textOnly')];
   const voicePlugin = usePlugins().voice;
   // An unfinished 对话 names what to fix there: the background service, the account read, the account, the model or the test.
   const backend = backendIndicator(g.backendStatus);

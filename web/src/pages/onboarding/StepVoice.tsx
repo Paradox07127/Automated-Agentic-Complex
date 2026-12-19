@@ -9,6 +9,7 @@ import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
 import { loadPendingRestart } from '../settings/pendingRestart';
 import { useSettings } from '../settings/ctx';
+import { jobFailure } from '../settings/groups/breezeLibrary';
 import { capsOf } from '../settings/groups/Keys';
 import { Btn } from '../../ui';
 import { GameSeg, LoadBar, StatusLamp } from '../../ui/game';
@@ -23,28 +24,30 @@ import styles from './Steps.module.css';
 import type { GuideVoice } from './useGuideVoice';
 import { Frame } from './Steps';
 
-/** How far the base model is, as a lamp. */
-export function baseText(b: WireVoiceBase): [VisualStateKey, string] {
+/** How far the base model is, under Breeze its model, as a lamp. */
+export function baseText(b: WireVoiceBase, breeze = false): [VisualStateKey, string] {
   if (b.state === 'ready') return ['ok', i18next.t('onboarding:voice.baseReady')];
-  if (b.state === 'failed') return ['broken', ttsText(`base_failed:${b.reason ?? ''}`)];
+  if (b.state === 'failed') return ['broken', breeze ? jobFailure(b.reason) : ttsText(`base_failed:${b.reason ?? ''}`)];
   if (b.state === 'absent') return ['waiting', i18next.t('domain:voice.baseAbsent')];
   return ['waiting', i18next.t('onboarding:voice.baseLoading', { percent: Math.round((b.fraction ?? 0) * 100) })];
 }
 
 /** The built-in engine's base model: its size and 下载, the running download and 取消, then whether she can be heard. */
 function ModelRow({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
-  const { t } = useTranslation(['onboarding', 'common']);
+  const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
+  const { model } = useSettings();
+  const breeze = model.value('voiceProvider') === 'breeze_cpp';
   const b = v.base!;
   const loading = b.state === 'downloading' || b.state === 'verifying';
   const size = downloadSize(b.bytes_total);
   return (
     <SetRow
       id="voiceModel"
-      title={t('voice.model')}
+      title={breeze ? t('settingsGroups:breeze.model') : t('voice.model')}
       desc={
         loading ? t('voice.progress', { done: downloadSize(b.bytes_done ?? 0), total: size })
           : b.state === 'absent' ? t('voice.baseOffer', { size })
-          : b.state === 'failed' ? baseText(b)[1]
+          : b.state === 'failed' ? baseText(b, breeze)[1]
           : v.test.state === 'bad' ? v.test.text
           : her ? undefined : t('voice.waitsForCharacter')
       }

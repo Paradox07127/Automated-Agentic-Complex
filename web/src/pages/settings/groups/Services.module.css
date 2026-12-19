@@ -69,6 +69,41 @@
   padding: 6px 0 0 var(--ef-sp-24);
 }
 
+/* A voice engine's memory beside its name in the engine choice. */
+.est {
+  margin-left: var(--ef-sp-8);
+  color: var(--ef-text-3);
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
+}
+
+/* 管理模型: the Breeze library under the current model's row, on a faint plate. */
+.models {
+  margin: var(--ef-sp-2) 0 var(--ef-sp-6);
+  padding: var(--ef-sp-4) 0 var(--ef-sp-8);
+  background: color-mix(in srgb, var(--ef-set-row-plate) 45%, transparent);
+}
+
+/* A model's precision, size and memory before its buttons. */
+.meta {
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
+  white-space: nowrap;
+}
+
+.licence {
+  margin: var(--ef-sp-6) 0 0;
+  padding: 0 var(--ef-sp-20) 0 var(--ef-sp-24);
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
+  line-height: 18px;
+}
+
+.licence a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 @container setp (max-width: 1040px) {
   .head {
     grid-template-columns: minmax(0, 1fr);

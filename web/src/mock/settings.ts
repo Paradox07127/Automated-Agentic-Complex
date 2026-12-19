@@ -68,6 +68,8 @@ const ROWS: Row[] = [
   ['liveScope', 'services', 'live_scope', 'display', 'none', ['display', 'window', 'desktop']],
   ['voiceProvider', 'services', 'voice_provider', 'gsv_cpp', 'backend', VOICE_PROVIDERS.map((p) => p.value)],
   ['gsvVariant', 'services', 'gsv_variant', 'v5turbo', 'backend', ['v5turbo', 'v5dev']],
+  ['voiceModelSource', 'services', 'voice_model_source', 'auto', 'none', ['auto', 'huggingface', 'hf_mirror']],
+  ['voiceInlineSounds', 'services', 'voice_inline_sounds', true, 'none'],
   ['appTheme', 'display', 'app_theme', 'system', 'none', ['system', 'light', 'dark']],
   ['winBg', 'display', 'window_background', 'glass', 'none', ['glass', 'opaque']],
   ['glassAlpha', 'display', 'window_glass_alpha', 55, 'none', { min: 35, max: 75, step: 1, format: 'points' }],
@@ -152,6 +154,7 @@ const DEMO_SAVED: Record<string, SettingValue> = { wintext: true, web: true, sho
 /** The voice provider each voice demo speaks through. */
 const DEMO_VOICE: Readonly<Record<string, string>> = {
   'voice-builtin': 'gsv_cpp', 'voice-builtin-base': 'gsv_cpp', 'voice-builtin-nomodel': 'gsv_cpp',
+  'voice-breeze': 'breeze_cpp', 'voice-breeze-none': 'breeze_cpp', 'voice-breeze-job': 'breeze_cpp', 'voice-breeze-failed': 'breeze_cpp',
   'voice-api': 'gsv_api', 'voice-api-empty': 'gsv_api', 'voice-openai': 'openai_speech', 'voice-sync': 'gsv_remote',
 };
 

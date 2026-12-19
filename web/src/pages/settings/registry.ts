@@ -178,6 +178,8 @@ const RAW: Raw[] = [
   ['exe', 'kernel', 'run'],
   ['voiceProvider', 'perm', 'chat', 'settings:feature.rows.voiceProvider'],
   ['gsvVariant', 'perm', 'chat', 'settingsItems:items.gsv_variant'],
+  ['voiceModelSource', 'perm', 'chat', 'settingsItems:items.voice_model_source'],
+  ['voiceInlineSounds', 'perm', 'chat', 'settingsItems:items.voice_inline_sounds'],
   ['svc_tts', 'perm', 'chat', 'settingsItems:items.voice_provider'],
   ['svc_motion', 'perm', 'create'],
   ['motionBackend', 'perm', 'create'],
@@ -373,7 +375,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 /** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours'],
-  voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'svc_tts_api', 'svc_tts_openai'],
+  voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai'],
   screen_awareness: ['wintext', 'web', 'typing', 'actions'],
   screen_reading: ['shot'],
   coding_sessions: ['hooks'],

@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type MicDevice } from '../../../bridge';
-import { resetVoice, retryVoiceBase } from '../../../bridge/agentd';
-import { voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
+import { downloadVoiceModel, readVoiceModels, resetVoice, retryVoiceBase } from '../../../bridge/agentd';
+import { downloadSize, voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from '../../../domain/voiceState';
+import type { WireVoiceModels } from '../../../domain/wire';
 import { failure } from '../api';
 import { Band } from '../Band';
+import type { VisualStateKey } from '../../../domain/states';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import type { DiagView } from '../diag';
 import { Btn, StatusTag, Switch, useCountdown } from '../../../ui';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
+import { defaultModel, jobRuns } from './breezeLibrary';
 import { QuietHoursRow, useProactiveSettings } from './SpeakCompanion';
 import { SpeakWhenRow } from './SpeakWhen';
 
@@ -109,7 +112,17 @@ export function VoiceBand({ children }: { children?: ReactNode }) {
           (e) => model.notify({ message: t('speak.redownloadFailed', { error: failure(e).text }), severity: 'danger', persistent: true }),
         )
       : reconnect();
-  const lamp = voice ? voiceLamp(voice, retryLeft) : null;
+  // Under Breeze not_configured is either no model yet or no engine; the library's current model tells which.
+  const breezeOff = model.value('voiceProvider') === 'breeze_cpp' && voice?.reason === 'not_configured:breeze_cpp';
+  const [models, setModels] = useState<WireVoiceModels | null>(null);
+  useEffect(() => {
+    if (breezeOff) void readVoiceModels().then(setModels, () => setModels(null));
+  }, [breezeOff]);
+  const noModel = breezeOff && models?.current === null;
+  const offer = noModel && !jobRuns(models.job) ? defaultModel(models) : undefined;
+  const downloadModel = (id: string) =>
+    void downloadVoiceModel(id).then(setModels, (e) => model.notify({ message: t('breeze.actFailed', { what: t('breeze.download'), error: failure(e).text }), severity: 'danger', persistent: true }));
+  const lamp: [VisualStateKey, string] | null = noModel ? ['waiting', t('breeze.noModel')] : voice ? voiceLamp(voice, retryLeft) : null;
 
   return (
     <Band plugin="voice" fold={[labelOf('mute'), labelOf('voice_volume'), labelOf('micDevice'), labelOf('svc_tts')].join(t('shared.listSep'))}>
@@ -145,6 +158,11 @@ export function VoiceBand({ children }: { children?: ReactNode }) {
         indent
         control={
           <>
+            {offer && (
+              <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => downloadModel(offer.id)}>
+                {t('breeze.downloadSize', { size: downloadSize(offer.bytes) })}
+              </Btn>
+            )}
             {local && down ? (
               <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={retryLocal}>
                 {t('common:actions.retry')}

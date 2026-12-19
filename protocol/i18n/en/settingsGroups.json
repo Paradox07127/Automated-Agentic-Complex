@@ -785,6 +785,7 @@
       "external": "Using existing forwarding"
     },
     "interface": {
+      "breeze": "Built into the app: expressive Chinese and English speech; downloads its model the first time",
       "gsv": "The original GPT-SoVITS /tts API, also used by gsv.cpp, MLX and the accelerated versions",
       "openai": "/v1/audio/speech, with the service’s own voices",
       "sync": "This app’s voice service, which also gives lip sync timing; needs an NVIDIA graphics card"
@@ -839,6 +840,62 @@
     "baseMissing_one": "The folder is missing {{count}} base model file",
     "baseMissing_other": "The folder is missing {{count}} base model files",
     "baseFailed": "Base model download failed"
+  },
+  "breeze": {
+    "vram": "about {{gb}} GB VRAM",
+    "ram": "about {{gb}} GB memory",
+    "estimateInfo": "Estimates measured on similar machines; they leave out the desktop and the renderer. See live usage in the load bars under About › Components.",
+    "model": "Voice model",
+    "noModel": "No voice model yet",
+    "sep": " │ ",
+    "imported": "Imported",
+    "plain": {
+      "Q8_0": "Standard",
+      "q4_k": "Compact",
+      "f16": "Full"
+    },
+    "download": "Download",
+    "downloadSize": "Download ({{size}})",
+    "manage": "Manage models",
+    "manageClose": "Hide models",
+    "activate": "Use this",
+    "current": "Current",
+    "installed": "Downloaded",
+    "notInstalled": "Not downloaded",
+    "busy": "Another model is downloading or importing",
+    "progress": "{{name}} progress",
+    "job": {
+      "downloading": "Downloading from {{source}}",
+      "connecting": "Choosing a download source",
+      "importing": "Importing the local file",
+      "verifying": "Checking the file"
+    },
+    "source": {
+      "auto": "Automatic",
+      "huggingface": "Hugging Face",
+      "hf_mirror": "Mirror (hf-mirror.com)"
+    },
+    "failed": {
+      "disk_space": "Not enough disk space. Free some space, then try again",
+      "download": "Download stopped. Check the network or switch the source, then retry",
+      "sha_mismatch": "Damaged download deleted. Try again or switch the download source",
+      "error": "Didn’t finish. Try again; if it keeps failing, see the error type in ⓘ",
+      "errorInfo": "Error type: {{type}}"
+    },
+    "deleteTitle": "Delete the model “{{name}}”?",
+    "deleteCurrent": "This is the model in use. Once it is deleted she replies in text only until you set another model as current.",
+    "deleteNote": "Frees about {{size}} of disk space; you can download it again later.",
+    "import": "Import a local model",
+    "importDesc": "Copies it into the app; the original stays as it is",
+    "importInfo": "Choose a Breeze model file (.gguf). Whether it works shows when it loads; its memory is estimated from the file size plus a fixed margin.",
+    "pickFile": "Choose file",
+    "sourceDesc": "Where models download from",
+    "sourceInfo": "Automatic tries Hugging Face first and uses the mirror if it doesn’t answer within 5 seconds. Both serve the same files, checked after each download.",
+    "licence": "Breeze’s model weights are released under BreezeBlue’s non-commercial licence, for non-commercial use only.",
+    "licenceLink": "Read the licence",
+    "soundsDesc": "Lets her laugh, sigh or cough now and then",
+    "soundsInfo": "Works with Breeze only, in Chinese and English replies, not Japanese. The chat text never shows these sounds.",
+    "actFailed": "{{what}} failed: {{error}}"
   },
   "servicesData": {
     "done": {

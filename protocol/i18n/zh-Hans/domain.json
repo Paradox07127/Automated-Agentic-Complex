@@ -189,7 +189,7 @@
       "noVoice": "当前角色没有声线",
       "noApiVoice": "还没指定 GPT-SoVITS 接口下的声线",
       "noOpenaiVoice": "还没选 OpenAI 兼容接口下的音色",
-      "noReference": "这个角色还没有参考音频",
+      "noReference": "这个角色还没有参考音频，可在角色页的「声线」里上传",
       "languageUnsupported": "Breeze 还不会说这种语言，可在服务页换 GPT-SoVITS",
       "pluginOff": "语音已关闭",
       "syncNoAddress": "口型同步接口未填写地址",
@@ -211,6 +211,7 @@
     "baseAbsent": "底模未下载",
     "baseDownloading": "底模下载中",
     "unsupported": "不支持：{{why}}",
+    "unloaded": "Breeze 把显存让给了本地动作生成，生成结束后恢复说话",
     "startFailed": "启动失败：{{why}}",
     "unreachableBecause": "无法连接：{{why}}",
     "retryIn_other": "{{text}} │ {{count}} 秒后可重试",
@@ -221,7 +222,8 @@
       "baseAbsent": "未下载底模",
       "baseDownloading": "下载底模",
       "unsupported": "不支持",
-      "startFailed": "启动失败"
+      "startFailed": "启动失败",
+      "unloaded": "暂停"
     },
     "baseOffer": "约 {{size}}，来自 {{sources}}",
     "listSeparator": "、"

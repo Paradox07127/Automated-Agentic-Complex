@@ -72,6 +72,8 @@
     "proactive_speech": "Proactive Interaction",
     "voice_provider": "Voice Synthesis",
     "gsv_variant": "Synthesis Mode",
+    "voice_model_source": "Model download source",
+    "voice_inline_sounds": "Sounds in speech",
     "screen_context_level": "Screen Reading Detail",
     "share_page_text": "Allow Reading Web Page Text",
     "share_window_text": "Allow Reading Window Text",
@@ -210,6 +212,11 @@
     "gsv_variant": {
       "v5turbo": "Fast (turbo)",
       "v5dev": "Detailed (dev)"
+    },
+    "voice_model_source": {
+      "auto": "Automatic",
+      "huggingface": "Hugging Face",
+      "hf_mirror": "Mirror (hf-mirror.com)"
     },
     "screen_context_level": {
       "status": "App Only",

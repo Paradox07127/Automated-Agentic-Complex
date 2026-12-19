@@ -684,6 +684,8 @@
     "exe": "パス",
     "voiceProvider": "音声サービス TTS GPT-SoVITS API OpenAI 互換API リップシンク アプリ内蔵 エンジン ローカルエンジン プロバイダー 実行方法 ボイスモデル ベースモデル",
     "gsvVariant": "高速 高精細 v5turbo v5dev アプリ内蔵 ベースモデル ステップ数 音声合成",
+    "voiceModelSource": "ダウンロード元 ミラー hf-mirror Hugging Face Breeze 音声モデル ダウンロード",
+    "voiceInlineSounds": "笑い声 ため息 せき Breeze 音声",
     "svc_tts": "tts TTS ボイス 音声サービス GPT-SoVITS API OpenAI リップシンク URL ssh トンネル ローカル コマンド 起動スクリプト ログ トークン API Key テスト",
     "svc_motion": "Kimodo モーション URL ssh トンネル ローカル コマンド 起動スクリプト ログ",
     "motionBackend": "モーション 生成 会話 motion generated",

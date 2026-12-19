@@ -6,7 +6,7 @@ import type { WireComponents } from './components';
 import { meeting, paused, quiet } from '../domain/bodies';
 import { isoToMsOrNull } from '../domain/units';
 import type {
-  WireBreezeReference, WireBreezeTuning, WireBreezeVoice, WireCharacterVoice, WireCharacterVoiceSave, WireVoice, WireVoiceBase, WireVoiceModels, WireVoicePreview,
+  WireBreezeReference, WireBreezeTuning, WireBreezeVoice, WireCharacterVoice, WireCharacterVoiceSave, WireVoice, WireVoiceBase, WireVoiceModelJob, WireVoiceModels, WireVoicePreview,
   WireVoiceReference, WireVoiceTest, WireVoiceTuning,
 } from '../domain/wire';
 
@@ -133,15 +133,15 @@ export const importVoiceBase = (folder: PickedHandle) => post<WireVoiceBase>('/v
 /** The Breeze model library: every catalog model and imported file, the download and the current model. */
 export const readVoiceModels = () => get<WireVoiceModels>('/voice/models');
 
-/** Starts downloading a catalog model from the source `voice_model_source` names; 409 download_running while another runs. */
+/** Starts downloading a catalog model from the source `voice_model_source` names; 409 busy while another download or import runs. */
 export const downloadVoiceModel = (id: string) => post<WireVoiceModels>('/voice/models/download', { id });
 
 /** Stops the running download; what it fetched stays for the next download to go on from. */
 export const cancelVoiceModel = () => post<WireVoiceModels>('/voice/models/cancel');
 
-/** Copies a picked .gguf file into the library, the original left as it is; answers once the copy ends, which takes minutes for a
- *  large file on a disk that cannot clone it. */
-export const importVoiceModel = (file: PickedHandle) => post<WireVoiceModels>('/voice/models/import', { path: file });
+/** Starts copying a picked .gguf file into the library, the original left as it is; answers 202 with the job (state importing),
+ *  which GET /voice/models then follows. 409 busy while another download or import runs. */
+export const importVoiceModel = (file: PickedHandle) => post<{ job: WireVoiceModelJob }>('/voice/models/import', { path: file });
 
 /** Makes an installed model the one Breeze speaks with; no restart. */
 export const activateVoiceModel = (id: string) => post<WireVoiceModels>('/voice/models/activate', { id });

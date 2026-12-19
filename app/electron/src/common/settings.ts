@@ -104,6 +104,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['liveAppearance', 'services', 'live_appearance'],
   ['liveModel', 'services', 'live_provider'], ['liveScope', 'services', 'live_scope'],
   ['voiceProvider', 'services', 'voice_provider'], ['gsvVariant', 'services', 'gsv_variant'],
+  ['voiceModelSource', 'services', 'voice_model_source'], ['voiceInlineSounds', 'services', 'voice_inline_sounds'],
   ['appTheme', 'display', 'app_theme'], ['winBg', 'display', 'window_background'], ['glassAlpha', 'display', 'window_glass_alpha'],
   ['reduceMotion', 'display', 'reduce_motion'], ['uiZoom', 'display', 'ui_zoom'], ['uiLang', 'general', 'ui_language'],
   ['beh.stay', '@character', 'stay_mode'], ['beh.framing', '@character', 'framing'], ['rnd.fps', '@character', 'render_fps'],

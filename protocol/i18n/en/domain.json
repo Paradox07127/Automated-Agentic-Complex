@@ -189,7 +189,7 @@
       "noVoice": "The current Operator has no voice style",
       "noApiVoice": "No voice style chosen for the GPT-SoVITS interface yet",
       "noOpenaiVoice": "No voice chosen for the OpenAI-compatible interface yet",
-      "noReference": "This Operator has no reference audio yet",
+      "noReference": "This Operator has no reference audio yet; add one in the Voice tab of the Operator page",
       "languageUnsupported": "Breeze can’t speak this language yet; you can switch to GPT-SoVITS on the Services page",
       "pluginOff": "Voice is off",
       "syncNoAddress": "Lip sync interface has no address",
@@ -212,6 +212,7 @@
     "baseAbsent": "Base model not downloaded",
     "baseDownloading": "Downloading base model",
     "unsupported": "Not supported: {{why}}",
+    "unloaded": "Breeze lent its memory to local motion generation; she speaks again when it ends",
     "startFailed": "Failed to start: {{why}}",
     "unreachableBecause": "Can’t connect: {{why}}",
     "retryIn_one": "{{text}} │ retry in {{count}} second",
@@ -223,7 +224,8 @@
       "baseAbsent": "No Base Model",
       "baseDownloading": "Downloading",
       "unsupported": "Not Supported",
-      "startFailed": "Start Failed"
+      "startFailed": "Start Failed",
+      "unloaded": "Paused"
     },
     "baseOffer": "About {{size}}, from {{sources}}",
     "listSeparator": ", "
