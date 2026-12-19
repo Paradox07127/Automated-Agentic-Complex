@@ -78,3 +78,33 @@ test('a stand-up clip dragged from the library onto the missing transition fills
   await expect(gap).toHaveCount(0);
   await expect(page.locator('[data-unsaved]')).toContainText('未保存 1 处');
 });
+
+for (const [width, height] of [
+  [1280, 800],
+  [900, 600],
+] as const) {
+  test(`a picked segment's 单独预览 and 从图里拿掉 stay at the inspector's foot at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('main.html#/character?still=1&pane=chain&board=1');
+    await page.getByRole('group', { name: '动作图' }).getByText('循环', { exact: true }).click();
+    const ins = (await page.getByRole('complementary', { name: '检视' }).boundingBox())!;
+    for (const name of ['单独预览', '从图里拿掉']) {
+      const key = page.getByRole('button', { name });
+      await expect(key).toBeVisible();
+      const box = (await key.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(ins.y + ins.height - 12);
+      expect(box.y + box.height).toBeGreaterThanOrEqual(ins.y + ins.height - 20);
+    }
+  });
+}
+
+test('the mockup demo opens 动作编排 with three unsaved changes: 保存 and 撤销 work, 重做 has nothing yet', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('main.html#/character?still=1&pane=chain&board=1');
+  await expect(page.locator('[data-unsaved]')).toContainText('未保存 3 处');
+  await expect(page.getByRole('button', { name: '保存' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '重做' })).toBeDisabled();
+  await page.getByRole('button', { name: '撤销' }).click();
+  await expect(page.locator('[data-unsaved]')).toContainText('未保存 2 处');
+  await expect(page.getByRole('button', { name: '重做' })).toBeEnabled();
+});

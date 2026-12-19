@@ -273,13 +273,8 @@
   background: var(--k);
 }
 
-.head > svg {
-  flex: none;
+.head > [data-stub='KitGlyph'] {
   opacity: 0.78;
-}
-
-.head > svg:last-child:not(:first-child) {
-  opacity: 0.5;
 }
 
 .head b {
@@ -302,6 +297,10 @@
 [aria-pressed='true'] > .card .head {
   background: var(--ef-accent);
   color: var(--ef-on-accent);
+}
+
+[aria-pressed='true'] > .card .head > [data-stub='KitGlyph'] {
+  opacity: 1;
 }
 
 .body {
@@ -375,7 +374,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
   padding: var(--ef-sp-14) var(--ef-sp-16) var(--ef-sp-16);
   background: var(--ef-plate-bg);
   box-shadow: inset var(--ef-lw-hair) 0 0 color-mix(in srgb, var(--ef-list) 22%, transparent);
@@ -385,6 +384,21 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* A segment's keys stay at the panel's foot; what is above them scrolls. */
+.ins > .pinned {
+  overflow: hidden;
+}
+
+.iscroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .ihead {
@@ -507,13 +521,10 @@
 
 .acts {
   display: flex;
+  flex: none;
   gap: var(--ef-sp-8);
   margin-top: auto;
   padding-top: var(--ef-sp-12);
-}
-
-.acts > * {
-  flex: 1;
 }
 
 .list {

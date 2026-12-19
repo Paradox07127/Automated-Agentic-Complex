@@ -1,7 +1,7 @@
 // What each node of the motion graph shows inside the shared canvas plate.
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
-import { Icon } from '../../../ui';
+import { KitGlyph } from '../../../ui/game';
 import type { CanvasGroupProps, CanvasNodeSpec, CanvasWire } from '../../../ui/canvas';
 import { baseLabel, lengthText } from './chainPath';
 import type { MotionGraph } from './graph';
@@ -21,8 +21,8 @@ export interface NodeText {
 
 const cm = (gap: number | null | undefined) => (gap == null ? i18next.t('motions:shared.unmeasured') : `${Math.round(gap * 10) / 10} cm`);
 
-/** The icon a clip node carries: a stance for a base, the dumbbell for a game clip, a star for one she made, the import mark. */
-const ORIGIN_ICON = { game: 'hand', imported: 'upload', generated: 'star' } as const;
+/** The sprite a clip node's head carries: the dumbbell for a game clip, the eye for an import, the star for one she made. */
+const ORIGIN_ICON = { game: 'icon_profile_barbell', imported: 'icon_explore', generated: 'icon_mail_star' } as const;
 
 const SHORT: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'lie'] as const, (id) => i18next.t(`motions:graph.stanceShort.${id}`));
 const shortStance = (s: string | undefined) => (s == null ? '—' : (SHORT[s] ?? stanceWord(s)));
@@ -60,7 +60,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       label: i18next.t('motions:graph.triggerLabel', { name }),
       children: (
         <span className={styles.trig}>
-          <Icon name="bolt" size={16} />
+          <KitGlyph name="watch_electricity_icon" size={18} />
           <span className={styles.trigText}>
             <b>{name}</b>
             {when && <small>{when}</small>}
@@ -79,7 +79,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       children: (
         <span className={styles.card} data-kind="base">
           <span className={styles.head}>
-            <Icon name="user" size={12} />
+            <KitGlyph name="icon_charinfo" size={13} />
             <b>{name}</b>
           </span>
           <span className={styles.body}>
@@ -115,9 +115,9 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       children: (
         <span className={styles.card} data-kind="seg" data-origin={origin} data-loop={r.seg.loop || undefined}>
           <span className={styles.head}>
-            <Icon name={ORIGIN_ICON[origin]} size={12} />
+            <KitGlyph name={ORIGIN_ICON[origin]} size={13} />
             <b>{name}</b>
-            {origin === 'game' && <Icon name="lock" size={12} />}
+            {origin === 'game' && <KitGlyph name="icon_lock_01" size={10} />}
           </span>
           <span className={styles.body}>
             <span className={styles.role}>{r.role}</span>
@@ -143,7 +143,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       children: (
         <span className={styles.gapBody}>
           <b>
-            <Icon name="warn" size={12} />
+            <KitGlyph name="icon_btn_lv3_warn" size={13} />
             {i18next.t('motions:graph.gap')}
           </b>
           {r.index > 0 && <span>{i18next.t(`motions:graph.gapDrop.${gapWhat(from, to)}`)}</span>}

@@ -1,4 +1,9 @@
-// `board=1`: the motion graph the mockup's 动作编排 draws for `si` (the default demo's graph stays in motionGraph.ts).
+// `board=1`: the motion graph the mockup's 动作编排 draws for `si` (the default demo's graph stays in motionGraph.ts), and the
+// three unsaved changes it opens with.
+import { demo } from '../pages/character/graph/demoSlot';
+import { EMPTY_DRAFT, setBlend, setPool, type GraphDraft } from '../pages/character/graph/draft';
+import type { MotionOverrides } from '../bridge';
+import { hashParam } from './fixtures';
 
 const STAND = { start: 'stand', end: 'stand' };
 const SEATED = { start: 'sit', end: 'sit' };
@@ -39,7 +44,7 @@ export const BOARD_GRAPH = {
     { name: SIT_B, group: 'base', length_s: 3, loop: true, origin: 'game', stance: SEATED, uses: [{ type: 'base', key: 'sit', group: 'base', active: true }], chains: [B_SIT_DOWN] },
     { name: 'floor_idle', group: 'base', length_s: 4, loop: true, origin: 'game', stance: { start: 'floor', end: 'floor' }, uses: [{ type: 'base', key: 'floor', group: 'base', active: true }], chains: [] },
     { name: 'stand_up', group: 'unwired', length_s: 1.1, loop: false, origin: 'game', stance: { start: 'sit', end: 'stand' }, uses: [named('起身')], chains: [] },
-    { name: STRETCH, group: 'daily', length_s: 1.2, loop: false, origin: 'game', stance: STAND, uses: [{ ...T1, weight: 3 }, named('伸懒腰')], chains: [STRETCH] },
+    { name: STRETCH, group: 'daily', length_s: 1.2, loop: false, origin: 'game', stance: STAND, uses: [{ ...T1, weight: 2 }, named('伸懒腰')], chains: [STRETCH] },
     { name: STRETCH_LOOP, group: 'daily', length_s: 1.6, loop: true, origin: 'game', stance: STAND, uses: [{ type: 'chain', key: STRETCH, group: 'daily', active: true }, named('伸懒腰')], chains: [STRETCH] },
     { name: STRETCH_END, group: 'daily', length_s: 1.4, loop: false, origin: 'game', stance: STAND, uses: [{ type: 'chain', key: STRETCH, group: 'daily', active: true }, named('伸懒腰')], chains: [STRETCH] },
     { name: 'watch', group: 'unwired', length_s: 2.4, loop: false, origin: 'game', stance: STAND, uses: [named('看手表')], chains: [] },
@@ -57,11 +62,11 @@ export const BOARD_GRAPH = {
     edge(STRETCH, STRETCH_LOOP, 'next', 3, 0.2),
     edge(STRETCH_LOOP, STRETCH_END, 'next', 5, 0.2),
     edge(STRETCH_END, RELAX_B, 'end', 6),
-    edge(RELAX_B, B_SPIN, 'start', 7),
+    edge(RELAX_B, B_SPIN, 'start', 7, 0.2),
     edge(B_SPIN, RELAX_B, 'end', 46),
     edge(RELAX_B, B_SIT_DOWN, 'start', 5),
     edge(B_SIT_DOWN, SIT_B, 'next', 2),
-    edge(SIT_B, B_HEART, 'start', null, 0.3),
+    edge(SIT_B, B_HEART, 'start', null),
     edge(B_HEART, RELAX_B, 'end', 6),
     ...['look_left', 'click_once', 'greet_back'].flatMap((c) => [edge(RELAX_B, c, 'start', 4), edge(c, RELAX_B, 'end', 4)]),
   ],
@@ -71,11 +76,27 @@ export const BOARD_GRAPH = {
       { clip: STRETCH_LOOP, length_s: 1.6, loop: true, hold_range_s: [3, 5], blend_in_s: 0.2 },
       { clip: STRETCH_END, length_s: 1.4, loop: false, blend_in_s: 0.2 },
     ],
-    [B_SPIN]: [{ clip: B_SPIN, length_s: 2.6, loop: false }],
-    [B_HEART]: [{ clip: B_HEART, length_s: 3.2, loop: false, blend_in_s: 0.3 }],
+    [B_SPIN]: [{ clip: B_SPIN, length_s: 2.6, loop: false, blend_in_s: 0.2 }],
+    [B_HEART]: [{ clip: B_HEART, length_s: 3.2, loop: false, blend_in_s: 0.25 }],
     [B_SIT_DOWN]: [{ clip: B_SIT_DOWN, length_s: 1.6, loop: false }, { clip: SIT_B, length_s: 3, loop: true, blend_in_s: 0.25 }],
     look_left: [{ clip: 'look_left', length_s: 1, loop: false }],
     click_once: [{ clip: 'click_once', length_s: 1.2, loop: false }],
     greet_back: [{ clip: 'greet_back', length_s: 1.5, loop: false }],
   },
 };
+
+/** The mockup's 未保存 3 处: 伸懒腰 drawn 3 to 1 against 转个圈 instead of 2 to 1, then 比心 and 转个圈 blended in over 0.30 and 0.25 s. */
+const CHANGES: Array<(d: GraphDraft, stored: MotionOverrides) => GraphDraft> = [
+  (d, stored) => setPool(d, stored, T1.key, [{ clip: STRETCH, weight: 3 }, { clip: B_SPIN, weight: 1 }]),
+  (d, stored) => setBlend(d, stored, B_HEART, 0.3),
+  (d, stored) => setBlend(d, stored, B_SPIN, 0.25),
+];
+
+Object.assign(demo, {
+  opened: (stored: MotionOverrides) => {
+    if (hashParam('board') !== '1') return [];
+    const out: GraphDraft[] = [];
+    for (const f of CHANGES) out.push(f(out[out.length - 1] ?? EMPTY_DRAFT, stored));
+    return out;
+  },
+});

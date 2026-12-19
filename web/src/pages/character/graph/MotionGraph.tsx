@@ -16,6 +16,7 @@ import { shellFailure } from '../labels';
 import { go } from '../Side';
 import { proposedSegs } from './chainEdit';
 import { indexGraph, type GraphIndex } from './chainPath';
+import { demo as slot } from './demoSlot';
 import { chainOn, setPool, withEdit, type GraphDraft } from './draft';
 import { chainGroups, readGraph, type MotionGraph as Graph } from './graph';
 import { GraphInspector, MAX_ENTRIES, type GraphCtx } from './GraphInspector';
@@ -45,7 +46,7 @@ const KEPT = { staleTime: Infinity, refetchOnWindowFocus: 'always' } as const;
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 const NO_POSITIONS: Record<string, CanvasPoint> = {};
 /** Each view opens at 100 % from its top-left, where the triggers are. */
-const HOME_VIEW: CanvasView = { x: 24, y: 8, zoom: 1 };
+const HOME_VIEW: CanvasView = { x: 12, y: 0, zoom: 1 };
 
 export function MotionGraph(p: MotionGraphProps) {
   // Another character starts over: the draft and the selection belong to the one left.
@@ -118,6 +119,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
       void qc.invalidateQueries({ queryKey: ['character', 'motion-groups', id] });
     },
     onRefused: () => setSide('check'),
+    opened: slot.opened?.(stored),
   });
   const draft = edit.now;
 

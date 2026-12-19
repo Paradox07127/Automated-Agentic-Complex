@@ -31,6 +31,11 @@ const PLAIN = {
   sns_icon_chat: 'g-chat',
   adventurebook_icon: 'sun',
   deco_assembly07: null,
+  watch_electricity_icon: 'bolt',
+  icon_btn_lv3_warn: 'warn',
+  icon_charinfo: 'user',
+  icon_mail_star: 'star',
+  icon_lock_01: 'lock',
 } as const satisfies Record<string, IconName | null>;
 
 export type KitGlyphName = keyof typeof PLAIN;

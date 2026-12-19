@@ -19,6 +19,8 @@ import styles from './MotionGraph.module.css';
 
 export const MAX_ENTRIES = 64;
 const NOTE_MAX = 500;
+/** 单独预览 and 从图里拿掉 split the 224 px under the inspector's padding. */
+const ACT_W = 108;
 
 /** What every part of the inspector reads and changes. */
 export interface GraphCtx {
@@ -225,218 +227,222 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const outOf = drawers.filter((p) => !p.locked && c.entriesOf(p).length > 1);
   const removeWhy = off ? lockWhy : outOf.length === 0 ? t('graph.cantRemove') : undefined;
   return (
-    <div data-inspector="seg">
-      <Head
-        tags={
+    <div data-inspector="seg" className={styles.pinned}>
+      <div className={styles.iscroll}>
+        <Head
+          tags={
+            <>
+              <Pill tone={game ? 'neutral' : 'accent'}>
+                {game && lock}
+                {t(`graph.origin.${origin}`)}
+              </Pill>
+              <Pill tone="neutral" dashed>
+                {role}
+              </Pill>
+            </>
+          }
+          title={c.nameOf(clip)}
+          sub={t('graph.segOf', { n: index + 1, count, name: c.groupTitle(meta?.group ?? '') })}
+        />
+        {c.adjusted.blend_in[clip] && <p className={styles.bad}>{c.adjusted.blend_in[clip]}</p>}
+        {c.adjusted.chain[chain] && <p className={styles.bad}>{c.adjusted.chain[chain]}</p>}
+        <h3 className={styles.sec}>
+          {t('graph.clip')}
+          <em>{t(game ? 'graph.gameFixed' : 'graph.ownTunable')}</em>
+        </h3>
+        <div>
+          <ParamRow name={t('graph.length')} value={lengthText(seg)} end={lock} />
+          <ParamRow name={t('graph.poses')} value={`${stanceWord(meta?.stance?.start)} › ${stanceWord(meta?.stance?.end)}`} end={lock} />
+          {game ? (
+            <ParamRow name={t('graph.blendIn')} value={t('shared.sec', { n: blend.toFixed(2) })} end={lock} />
+          ) : (
+            <ParamRow
+              edit
+              name={t('graph.blendIn')}
+              end={
+                <Slider
+                  label={t('graph.blendIn')}
+                  value={blend}
+                  min={0}
+                  max={BLEND_MAX}
+                  step={0.05}
+                  defaultValue={pack}
+                  digits={2}
+                  unit=" s"
+                  disabled={off}
+                  onChange={(v) => c.change((d) => setBlend(d, c.stored, clip, fixBlend(v)))}
+                />
+              }
+            />
+          )}
+          {!game && blendKey != null && !off && (
+            <Btn size="xs" icon="refresh" onClick={() => c.change((d) => setBlend(d, c.stored, clip, null))}>
+              {t('common:actions.resetToDefault')}
+            </Btn>
+          )}
+          <ParamRow name={t('graph.speed')} value="1.0×" end={lock} />
+        </div>
+        {seg.loop && (
           <>
-            <Pill tone={game ? 'neutral' : 'accent'}>
-              {game && lock}
-              {t(`graph.origin.${origin}`)}
-            </Pill>
-            <Pill tone="neutral" dashed>
-              {role}
-            </Pill>
+            <h3 className={styles.sec}>
+              {t('graph.arrange')}
+              <em>{t('graph.arrangeOnly')}</em>
+            </h3>
+            <div>
+              <ParamRow
+                edit
+                name={t('candidates.hold')}
+                value={
+                  range && (
+                    <span className={styles.hold}>
+                      <span className={styles.num}>{unitOf(range[0])}</span>–<span className={styles.num}>{unitOf(range[1])}</span>
+                      {t(unit === 'loop' ? 'graph.unitLoop' : 'graph.unitSec')}
+                    </span>
+                  )
+                }
+              />
+              <div className={styles.rng}>
+                <Slider
+                  label={t('candidates.holdLabel', { name: c.nameOf(clip) })}
+                  value={unitOf(range ? (range[0] + range[1]) / 2 : 0)}
+                  min={0}
+                  max={max}
+                  step={unit === 'loop' ? 1 : 0.5}
+                  digits={unit === 'loop' ? 0 : 1}
+                  disabled={off}
+                  onChange={(v) => c.change((d) => withEdit(d, { op: 'set', clip, hold: unit === 'loop' && len ? Math.round(v * len * 10) / 10 : v }))}
+                />
+              </div>
+              <div className={styles.ticks} aria-hidden="true">
+                <span style={{ '--f': 0 } as CSSProperties}>0</span>
+                <span style={{ '--f': 0.5 } as CSSProperties}>{max / 2}</span>
+                <span>{`${max} ${t(unit === 'loop' ? 'graph.unitLoop' : 'graph.unitSec')}`}</span>
+              </div>
+              <ParamRow
+                edit
+                name={t('graph.by')}
+                end={
+                  <GameSeg
+                    size="xs"
+                    width={104}
+                    label={t('graph.by')}
+                    value={unit}
+                    disabled={!len}
+                    options={[
+                      { value: 'sec', label: t('graph.bySec') },
+                      { value: 'loop', label: t('graph.byLoop') },
+                    ]}
+                    onChange={(v) => setUnit(v as 'sec' | 'loop')}
+                  />
+                }
+              />
+            </div>
           </>
-        }
-        title={c.nameOf(clip)}
-        sub={t('graph.segOf', { n: index + 1, count, name: c.groupTitle(meta?.group ?? '') })}
-      />
-      {c.adjusted.blend_in[clip] && <p className={styles.bad}>{c.adjusted.blend_in[clip]}</p>}
-      {c.adjusted.chain[chain] && <p className={styles.bad}>{c.adjusted.chain[chain]}</p>}
-      <h3 className={styles.sec}>
-        {t('graph.clip')}
-        <em>{t(game ? 'graph.gameFixed' : 'graph.ownTunable')}</em>
-      </h3>
-      <div>
-        <ParamRow name={t('graph.length')} value={lengthText(seg)} end={lock} />
-        <ParamRow name={t('graph.poses')} value={`${stanceWord(meta?.stance?.start)} › ${stanceWord(meta?.stance?.end)}`} end={lock} />
-        {game ? (
-          <ParamRow name={t('graph.blendIn')} value={t('shared.sec', { n: blend.toFixed(2) })} end={lock} />
-        ) : (
-          <ParamRow
-            edit
-            name={t('graph.blendIn')}
-            end={
-              <Slider
-                label={t('graph.blendIn')}
-                value={blend}
-                min={0}
-                max={BLEND_MAX}
-                step={0.05}
-                defaultValue={pack}
-                digits={2}
-                unit=" s"
-                disabled={off}
-                onChange={(v) => c.change((d) => setBlend(d, c.stored, clip, fixBlend(v)))}
-              />
-            }
-          />
         )}
-        {!game && blendKey != null && !off && (
-          <Btn size="xs" icon="refresh" onClick={() => c.change((d) => setBlend(d, c.stored, clip, null))}>
-            {t('common:actions.resetToDefault')}
-          </Btn>
-        )}
-        <ParamRow name={t('graph.speed')} value="1.0×" end={lock} />
-      </div>
-      {seg.loop && (
-        <>
-          <h3 className={styles.sec}>
-            {t('graph.arrange')}
-            <em>{t('graph.arrangeOnly')}</em>
-          </h3>
-          <div>
-            <ParamRow
-              edit
-              name={t('candidates.hold')}
-              value={
-                range && (
-                  <span className={styles.hold}>
-                    <span className={styles.num}>{unitOf(range[0])}</span>–<span className={styles.num}>{unitOf(range[1])}</span>
-                    {t(unit === 'loop' ? 'graph.unitLoop' : 'graph.unitSec')}
-                  </span>
-                )
-              }
-            />
-            <div className={styles.rng}>
-              <Slider
-                label={t('candidates.holdLabel', { name: c.nameOf(clip) })}
-                value={unitOf(range ? (range[0] + range[1]) / 2 : 0)}
-                min={0}
-                max={max}
-                step={unit === 'loop' ? 1 : 0.5}
-                digits={unit === 'loop' ? 0 : 1}
-                disabled={off}
-                onChange={(v) => c.change((d) => withEdit(d, { op: 'set', clip, hold: unit === 'loop' && len ? Math.round(v * len * 10) / 10 : v }))}
-              />
+        <h3 className={styles.sec}>{t('graph.joints')}</h3>
+        <div>
+          {into && inName && <ParamRow data-param="joint-in" name={inName} value={<b>{cm(into.gap, t('shared.unmeasured'))}</b>} end={<Band gap={into.gap} />} />}
+          {out && outName && <ParamRow data-param="joint-out" name={outName} value={<b>{cm(out.gap, t('shared.unmeasured'))}</b>} end={<Band gap={out.gap} />} />}
+        </div>
+        {options.length > 0 && (
+          <Fold label={t('graph.swap')} count={options.length}>
+            <div className={styles.list}>
+              {options.map((o) => (
+                <div key={o.clip} className={styles.entry} data-cand={o.clip}>
+                  <span className={styles.ename}>{c.nameOf(o.clip)}</span>
+                  <Gap gap={Math.max(o.before ?? Infinity, o.after ?? 0) === Infinity ? null : Math.max(o.before ?? 0, o.after ?? 0)} />
+                  <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.change((d) => withEdit(d, { op: 'replace', chain, index, clip: o.clip }))}>
+                    {t('candidates.replace')}
+                  </Btn>
+                  <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.insert(chain, index, o.clip)}>
+                    {t('graph.insertBefore')}
+                  </Btn>
+                </div>
+              ))}
             </div>
-            <div className={styles.ticks} aria-hidden="true">
-              <span style={{ '--f': 0 } as CSSProperties}>0</span>
-              <span style={{ '--f': 0.5 } as CSSProperties}>{max / 2}</span>
-              <span>{`${max} ${t(unit === 'loop' ? 'graph.unitLoop' : 'graph.unitSec')}`}</span>
-            </div>
-            <ParamRow
-              edit
-              name={t('graph.by')}
-              end={
-                <GameSeg
-                  size="xs"
-                  width={104}
-                  label={t('graph.by')}
-                  value={unit}
-                  disabled={!len}
-                  options={[
-                    { value: 'sec', label: t('graph.bySec') },
-                    { value: 'loop', label: t('graph.byLoop') },
-                  ]}
-                  onChange={(v) => setUnit(v as 'sec' | 'loop')}
-                />
-              }
-            />
-          </div>
-        </>
-      )}
-      <h3 className={styles.sec}>{t('graph.joints')}</h3>
-      <div>
-        {into && inName && <ParamRow data-param="joint-in" name={inName} value={<b>{cm(into.gap, t('shared.unmeasured'))}</b>} end={<Band gap={into.gap} />} />}
-        {out && outName && <ParamRow data-param="joint-out" name={outName} value={<b>{cm(out.gap, t('shared.unmeasured'))}</b>} end={<Band gap={out.gap} />} />}
-      </div>
-      {options.length > 0 && (
-        <Fold label={t('graph.swap')} count={options.length}>
-          <div className={styles.list}>
-            {options.map((o) => (
-              <div key={o.clip} className={styles.entry} data-cand={o.clip}>
-                <span className={styles.ename}>{c.nameOf(o.clip)}</span>
-                <Gap gap={Math.max(o.before ?? Infinity, o.after ?? 0) === Infinity ? null : Math.max(o.before ?? 0, o.after ?? 0)} />
-                <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.change((d) => withEdit(d, { op: 'replace', chain, index, clip: o.clip }))}>
-                  {t('candidates.replace')}
-                </Btn>
-                <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.insert(chain, index, o.clip)}>
-                  {t('graph.insertBefore')}
-                </Btn>
-              </div>
-            ))}
-          </div>
-        </Fold>
-      )}
-      {after.length > 0 && (
-        <Fold label={t('graph.follow')} count={after.length}>
-          <div className={styles.list}>
-            {after.map((x) => (
-              <div key={x.clip} className={styles.entry} data-ghost={x.clip}>
-                <span className={styles.ename}>{c.nameOf(x.clip)}</span>
-                <Gap gap={x.gap} />
-                <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.insert(chain, x.at + 1, x.clip)}>
-                  {t('candidates.insertAfter')}
-                </Btn>
-              </div>
-            ))}
-          </div>
-        </Fold>
-      )}
-      <h3 className={styles.sec}>{t('graph.drawnBy')}</h3>
-      <div>
-        {drawers.map((p) => {
-          const entries = c.entriesOf(p);
-          const e = entries.find((x) => x.clip === chain)!;
-          const locked = p.locked != null || off;
-          return (
-            <ParamRow
-              key={p.key}
-              edit
-              data-param={`drawer:${p.key}`}
-              name={triggerName(p, c.groupTitle)}
-              end={
-                <MiniStep
-                  label={t('graph.weightIn', { name: c.labelOf(chain), pool: triggerName(p, c.groupTitle) })}
-                  value={e.weight}
-                  min={1}
-                  max={100000}
-                  disabled={locked}
-                  {...(locked ? { disabledReason: lockWhy ?? p.locked! } : {})}
-                  onChange={(w) => c.change((d) => setPool(d, c.stored, p.key, entries.map((x) => (x.clip === chain ? { ...x, weight: w } : x))))}
-                />
-              }
-            />
-          );
-        })}
-      </div>
-      <div className={styles.field}>
-        <span className={styles.flabel}>{t('chainDetail.whenDrawn')}</span>
-        {row?.required ? (
-          <span className={styles.flabel}>{t('shared.required')}</span>
-        ) : (
-          <Switch
-            label={t('chainDetail.switchLabel', { name: c.labelOf(chain) })}
-            checked={on}
-            disabled={off}
-            {...(lockWhy ? { disabledReason: lockWhy } : {})}
-            onChange={(v) => c.change((d) => setChain(d, chain, v, c.stored.chains[chain] ?? row?.def ?? true))}
-          />
+          </Fold>
         )}
+        {after.length > 0 && (
+          <Fold label={t('graph.follow')} count={after.length}>
+            <div className={styles.list}>
+              {after.map((x) => (
+                <div key={x.clip} className={styles.entry} data-ghost={x.clip}>
+                  <span className={styles.ename}>{c.nameOf(x.clip)}</span>
+                  <Gap gap={x.gap} />
+                  <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.insert(chain, x.at + 1, x.clip)}>
+                    {t('candidates.insertAfter')}
+                  </Btn>
+                </div>
+              ))}
+            </div>
+          </Fold>
+        )}
+        <h3 className={styles.sec}>{t('graph.drawnBy')}</h3>
+        <div>
+          {drawers.map((p) => {
+            const entries = c.entriesOf(p);
+            const e = entries.find((x) => x.clip === chain)!;
+            const locked = p.locked != null || off;
+            return (
+              <ParamRow
+                key={p.key}
+                edit
+                data-param={`drawer:${p.key}`}
+                name={triggerName(p, c.groupTitle)}
+                end={
+                  <MiniStep
+                    label={t('graph.weightIn', { name: c.labelOf(chain), pool: triggerName(p, c.groupTitle) })}
+                    value={e.weight}
+                    min={1}
+                    max={100000}
+                    disabled={locked}
+                    {...(locked ? { disabledReason: lockWhy ?? p.locked! } : {})}
+                    onChange={(w) => c.change((d) => setPool(d, c.stored, p.key, entries.map((x) => (x.clip === chain ? { ...x, weight: w } : x))))}
+                  />
+                }
+              />
+            );
+          })}
+        </div>
+        <div className={styles.field}>
+          <span className={styles.flabel}>{t('chainDetail.whenDrawn')}</span>
+          {row?.required ? (
+            <span className={styles.flabel}>{t('shared.required')}</span>
+          ) : (
+            <Switch
+              label={t('chainDetail.switchLabel', { name: c.labelOf(chain) })}
+              checked={on}
+              disabled={off}
+              {...(lockWhy ? { disabledReason: lockWhy } : {})}
+              onChange={(v) => c.change((d) => setChain(d, chain, v, c.stored.chains[chain] ?? row?.def ?? true))}
+            />
+          )}
+        </div>
+        <TextArea
+          label={t('shared.note')}
+          value={note}
+          rows={2}
+          size="sm"
+          maxLength={NOTE_MAX}
+          placeholder={t('chainDetail.notePlaceholder')}
+          disabled={off}
+          {...(lockWhy ? { disabledReason: lockWhy } : {})}
+          onChange={(v) => c.change((d) => setNote(d, c.stored, chain, v))}
+        />
+        <p className={styles.note}>
+          <Icon name={game ? 'lock' : 'upload'} size={12} />
+          <span>{t(game ? 'graph.gameNote' : 'graph.ownNote')}</span>
+        </p>
       </div>
-      <TextArea
-        label={t('shared.note')}
-        value={note}
-        rows={2}
-        size="sm"
-        maxLength={NOTE_MAX}
-        placeholder={t('chainDetail.notePlaceholder')}
-        disabled={off}
-        {...(lockWhy ? { disabledReason: lockWhy } : {})}
-        onChange={(v) => c.change((d) => setNote(d, c.stored, chain, v))}
-      />
-      <p className={styles.note}>
-        <Icon name={game ? 'lock' : 'upload'} size={12} />
-        <span>{t(game ? 'graph.gameNote' : 'graph.ownNote')}</span>
-      </p>
       <div className={styles.acts}>
-        <Btn variant="ghost" size="sm" onClick={() => void getBridge().avatar.preview.sequence({ clips: [clip], blend_s: [] }).catch(() => {})}>
+        <Btn variant="ghost" size="sm" dense minWidth={ACT_W} onClick={() => void getBridge().avatar.preview.sequence({ clips: [clip], blend_s: [] }).catch(() => {})}>
           {t('graph.previewOne')}
         </Btn>
         <Btn
-          variant="dark"
+          variant="secondary"
           size="sm"
+          dense
+          minWidth={ACT_W}
           disabled={removeWhy != null}
           {...(removeWhy ? { disabledReason: removeWhy } : {})}
           onClick={() => c.change((d) => outOf.reduce((x, p) => setPool(x, c.stored, p.key, c.entriesOf(p).filter((e) => e.clip !== chain)), d))}

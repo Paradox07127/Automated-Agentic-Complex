@@ -63,8 +63,10 @@ export const SIZE = {
 const COL = 140;
 const ROW = 110;
 const TOP = 36;
-const X_BASE = 140;
-const X_CHAIN = 280;
+const X_CHAIN = 140;
+/** Room above a stance in the left column, for the wires that leave it upward. */
+const BASE_ROOM = 36;
+const TRIGGER_ROOM = 14;
 /** Extra room before the end of a hard wire, whose slot names the jump. */
 const HARD_ROOM = 96;
 /** Pose ports sit level on every clip; the trigger port near the top. */
@@ -185,8 +187,9 @@ export function layoutView(
   const wires: GraphWire[] = [];
   const frames: GraphLayout['frames'] = [];
   const baseIds = new Map<string, string>();
-  const baseAt: number[] = [];
-  const rowOf = new Map<string, { y: number; first: string }>();
+  /** The row each stance is first entered from. */
+  const baseRow = new Map<string, number>();
+  const rowOf = new Map<string, { r: number; y: number; first: string }>();
   const stanceOf = (clip: string) => ix.clips.get(clip)?.stance;
 
   chains.forEach((key, r) => {
@@ -229,9 +232,8 @@ export function layoutView(
       if (!id) {
         id = `base/${b.clip}`;
         baseIds.set(b.clip, id);
-        const by = Math.max(y - 7, (baseAt[baseAt.length - 1] ?? -Infinity) + SIZE.base.h + 16);
-        baseAt.push(by);
-        nodes.push({ id, x: X_BASE, y: by, ...SIZE.base, ports: { in: [pose('i', stanceOf(b.clip)?.start)], out: [pose('o', stanceOf(b.clip)?.end)] }, ref: { kind: 'base', base: b } });
+        baseRow.set(id, r);
+        nodes.push({ id, x: 0, y, ...SIZE.base, ports: { in: [pose('i', stanceOf(b.clip)?.start)], out: [pose('o', stanceOf(b.clip)?.end)] }, ref: { kind: 'base', base: b } });
       }
       tail = `${id}:o`;
     }
@@ -254,7 +256,7 @@ export function layoutView(
       afterGap = false;
       members.push(id);
       x += COL;
-      if (i === 0) rowOf.set(key, { y, first: id });
+      if (i === 0) rowOf.set(key, { r, y, first: id });
     });
     if (broken(exit)) gap(exit!, path.segs.length);
     const backId = `back/${key}`;
@@ -268,18 +270,28 @@ export function layoutView(
     if (members.length > 1) frames.push({ id: `frame/${key}`, chain: key, members, segs: members.length });
   });
 
-  let ty = -Infinity;
+  // The left column, top to bottom by the row each serves: a row's triggers, then the stances first entered there.
+  const column: Array<{ row: number; node: GraphNode }> = [];
   triggers.forEach((p) => {
     const id = `trigger/${p.kind}/${p.key}`;
     const firstRow = entriesOf(p).map((e) => rowOf.get(e.clip)).find((x) => x != null);
-    const y = Math.max(firstRow ? firstRow.y + 8 : TOP, ty + SIZE.trigger.h + 14);
-    ty = y;
-    nodes.push({ id, x: 0, y, ...SIZE.trigger, ports: { in: [], out: [{ id: 'o', label: i18next.t('motions:graph.trigger'), y: SIZE.trigger.h / 2 }] }, ref: { kind: 'trigger', pool: p } });
+    const node: GraphNode = { id, x: 0, y: 0, ...SIZE.trigger, ports: { in: [], out: [{ id: 'o', label: i18next.t('motions:graph.trigger'), y: SIZE.trigger.h / 2 }] }, ref: { kind: 'trigger', pool: p } };
+    nodes.push(node);
+    column.push({ row: firstRow?.r ?? chains.length, node });
     for (const e of entriesOf(p)) {
       const row = rowOf.get(e.clip);
       if (row) wires.push({ from: `${id}:o`, to: `${row.first}:s`, state: 'off' });
     }
   });
+  for (const n of nodes) if (n.ref.kind === 'base') column.push({ row: baseRow.get(n.id)!, node: n });
+  const rank = (n: GraphNode) => (n.ref.kind === 'trigger' ? 0 : 1);
+  column.sort((a, b) => a.row - b.row || rank(a.node) - rank(b.node));
+  let bottom = -Infinity;
+  for (const { row, node } of column) {
+    const base = node.ref.kind === 'base';
+    node.y = Math.max(TOP + row * ROW + (base ? -7 : -6), bottom + (base ? BASE_ROOM : TRIGGER_ROOM));
+    bottom = node.y + node.h;
+  }
   return { nodes, wires, frames };
 }
 

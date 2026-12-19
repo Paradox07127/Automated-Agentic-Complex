@@ -62,10 +62,15 @@ export interface GraphEditDeps {
   onApplied: () => void;
   /** The structure check or the rebuild found problems: show them. */
   onRefused: () => void;
+  /** Drafts to open on, oldest first, the last one current; read once. */
+  opened?: GraphDraft[];
 }
 
 export function useGraphEdit(d: GraphEditDeps) {
-  const [h, setH] = useState<History>({ past: [], now: EMPTY_DRAFT, future: [] });
+  const [h, setH] = useState<History>(() => {
+    const o = d.opened ?? [];
+    return o.length > 0 ? { past: [EMPTY_DRAFT, ...o.slice(0, -1)], now: o[o.length - 1]!, future: [] } : { past: [], now: EMPTY_DRAFT, future: [] };
+  });
   const [pinned, setPinned] = useState<string | undefined>();
   const [busy, setBusy] = useState<'save' | 'check' | 'apply' | null>(null);
   const [adjusted, setAdjusted] = useState<Record<Kind, Record<string, string>>>({ chain: {}, pool: {}, blend_in: {} });

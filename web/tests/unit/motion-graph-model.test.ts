@@ -86,6 +86,28 @@ describe('画布节点', () => {
     expect(at(1)).toContain('拖一段坐下过来');
   });
 
+  it('marks a trigger with the game’s circled bolt and a gap with its red warning dot', () => {
+    const glyphs = (n: ReturnType<typeof one>) =>
+      [...render(n.children as ReactElement).container.querySelectorAll('[data-stub="KitGlyph"]')].map((g) => g.getAttribute('data-name'));
+    expect(glyphs(one({ kind: 'trigger', pool: POOLS.find((p) => p.kind === 'tier')! }))).toEqual(['watch_electricity_icon']);
+    cleanup();
+    expect(glyphs(one({ kind: 'gap', chain: PONDER, junction: { from: IDLE, to: STAND_UP, gap: null, blend: null, flags: [], where: 'entry' }, index: 1 }))).toEqual(['icon_btn_lv3_warn']);
+  });
+
+  it('stands each stance under the triggers, so the wire into a chain’s first segment bends up to it', () => {
+    const l = layoutView(G0, IX0, POOLS, 'idle', [], packEntries);
+    const bases = l.nodes.filter((n) => n.ref.kind === 'base');
+    const triggers = l.nodes.filter((n) => n.ref.kind === 'trigger');
+    expect(bases.length).toBeGreaterThan(0);
+    const column = [...bases, ...triggers].sort((a, b) => a.y - b.y);
+    for (const n of column) expect(n.x).toBe(0);
+    column.slice(1).forEach((n, i) => expect(n.y).toBeGreaterThanOrEqual(column[i]!.y + column[i]!.h));
+    for (const b of bases) {
+      const firstSegs = l.wires.filter((w) => w.from === `${b.id}:o` && w.state !== 'missing').map((w) => l.nodes.find((n) => `${n.id}:i` === w.to)!);
+      for (const s of firstSegs) expect(s.x - (b.x + b.w)).toBeGreaterThanOrEqual(24);
+    }
+  });
+
   it('says a chain does not return without a “back to” before it', () => {
     const n = one({ kind: 'back', chain: PAT, back: null });
     expect(n.label).toBe('不回站姿');
