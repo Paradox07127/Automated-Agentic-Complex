@@ -96,10 +96,11 @@ class PackageWindowsTests(unittest.TestCase):
             order.append('vpk')
             self.icon = icon and icon.read_bytes()
             return [dict(file=PACK_ID + '-win-Setup.exe', bytes=1, sha256='0' * 64)]
-        # The fixture's python.exe cannot run here; this interpreter compiles the zipped stdlib instead.
-        zip_stdlib = build_components.zip_stdlib
+        # The fixture's python.exe cannot run here; this interpreter compiles the zipped stdlib and the site instead.
+        zip_stdlib, compile_tree = build_components.zip_stdlib, build_components.compile_tree
         with patch.object(build_components, 'python_version', return_value='3.12.10') as version, \
                 patch.object(build_components, 'zip_stdlib', side_effect=lambda python, *a: zip_stdlib(Path(sys.executable), *a)), \
+                patch.object(build_components, 'compile_tree', side_effect=lambda python, root: compile_tree(Path(sys.executable), root)), \
                 patch.object(package_windows, 'brand', side_effect=lambda *a: order.append('brand') or BRANDING) as brand, \
                 patch.object(package_windows, 'flip_fuses', side_effect=lambda *a: order.append('fuses') or FUSES) as fuses, \
                 patch.object(package_windows, 'check_runtime_python') as check, \
@@ -183,7 +184,7 @@ class PackageWindowsTests(unittest.TestCase):
             (self.python / relative).parent.mkdir(parents=True); (self.python / relative).write_text('# python ' + relative, encoding='utf-8')
         site = self.prepared / 'python-site'
         for relative in ('numpy/core.py', 'numpy/core.pyi', 'numpy/tests/test_core.py'):
-            (site / relative).parent.mkdir(parents=True, exist_ok=True); (site / relative).write_text('site ' + relative, encoding='utf-8')
+            (site / relative).parent.mkdir(parents=True, exist_ok=True); (site / relative).write_text('# site ' + relative, encoding='utf-8')
         write_manifest(self.prepared)
         self.stage()
         files = self.files(self.output / 'Agentic Complex/resources/components/runtime.python/payload')
