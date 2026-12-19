@@ -4,7 +4,7 @@ import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
 import { openHelp } from '../features/help';
 import { fxCalm, Icon, IconBtn, isTyping, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
-import { RoundKey } from '../ui/game';
+import { KitGlyph, RoundKey, type KitGlyphName } from '../ui/game';
 import { usePageTop } from './headerSlot';
 import { navigate, pageTitle, type PageId } from './nav';
 import { usePlugins } from './plugins';
@@ -54,8 +54,11 @@ const LOOK: Partial<Record<string, 'path' | 'stage'>> = { memory: 'path', overvi
 /** The look of a page's top; on `stage` the page's own ground runs on under it. */
 export const topLook = (id: string | undefined): 'mark' | 'path' | 'stage' => LOOK[id ?? ''] ?? 'mark';
 
+/** The game's icon left of the title on the page's screen: 角色's dossier mark, 记忆's file mark on its path. */
+const GLYPH: Partial<Record<string, KitGlyphName>> = { character: 'charinfo_icon', memory: 'narrate' };
+
 /** Pages whose screen has no 帮助 key at the top. */
-const NO_HELP = new Set(['settings', 'memory', 'overview', 'character']);
+const NO_HELP = new Set(['settings', 'memory', 'overview', 'character', 'onboarding']);
 
 /** The pages the page list says a line about, and its search row. */
 type UseId = 'search' | 'home' | 'overview' | 'character' | 'dance' | 'chat' | 'memory' | 'tasks' | 'features' | 'settings' | 'diag';
@@ -109,6 +112,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     ...dev.map(toItem),
   ];
   const icon = route(activeId ?? '')?.icon;
+  const glyph = GLYPH[activeId ?? ''];
   const look = topLook(activeId);
   const pageTop = usePageTop();
   const levels = pageTop.title ?? [title];
@@ -253,7 +257,8 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
     return () => window.removeEventListener('keydown', onKey);
   }, [activeId]);
 
-  const menu = <Menu look="bar" label={levels[0] ?? title} items={menuItems} {...(look === 'stage' && icon ? { labelIcon: icon } : {})} />;
+  // 首次设置 is its own window: its title names it and lists no pages.
+  const menu = activeId === 'onboarding' ? <b className={styles.name}>{levels[0] ?? title}</b> : <Menu look="bar" label={levels[0] ?? title} items={menuItems} />;
   const lower = levels.slice(1);
   return (
     // The stage under 角色 is the same light room in either theme.
@@ -262,7 +267,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
         <RoundKey kind="back" label={pageTop.up ? t('commandBar.up', { to: pageTop.up.label }) : t('commandBar.home')} onClick={up} {...(look === 'path' ? { size: 32 as const } : {})} />
         {look === 'path' ? (
           <div className={styles.path}>
-            {icon && <Icon name={icon} size={16} />}
+            {glyph ? <KitGlyph name={glyph} size={16} /> : icon && <Icon name={icon} size={16} />}
             <em aria-hidden="true">›</em>
             <span className={styles.title}>{menu}</span>
             {lower.map((l, i) => (
@@ -274,6 +279,7 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
           </div>
         ) : (
           <div className={styles.title}>
+            {look === 'stage' && glyph && <KitGlyph name={glyph} size={38} />}
             {menu}
             {lower.map((l, i) => (
               <span key={i} className={styles.level}>

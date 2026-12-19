@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next';
 import type { OnboardingDestination, OnboardingStep, PermissionKind } from '../../bridge';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { pad2 } from '../../domain/time';
+import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
-import { FootBar, PageMark, RoundKey, StatusLamp } from '../../ui/game';
+import { FootBar, PageMark, StatusLamp } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
@@ -169,19 +170,11 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
     <div ref={root} className={styles.root} data-theme="dark" data-page="onboarding" data-step={s ? step : undefined} role="region" aria-label={t('page.region', { step: t(`steps.${C.id}.label`) })}>
       <div className={page.page}>
         <div className={styles.win}>
-          <header className={styles.top}>
-            <span className={styles.lead}>
-              {/* On 角色 the key leaves the guide for 主页, asking first as 跳过引导 does. */}
-              {live && <RoundKey kind="back" label={step > 1 ? t('page.back') : t('page.home')} onClick={step > 1 ? back : askSkip} />}
-              <b className={styles.title}>
-                <span className={styles.mark} aria-hidden="true">
-                  //
-                </span>
-                {t('common:nav.firstTimeSetup')}
-              </b>
-            </span>
-            <nav className={styles.tabs} aria-label={t('page.steps')}>
-              {s && (
+          <PageHeaderSlot
+            // The back key goes back a step; on 角色 it leaves the guide for 主页, asking first as 跳过引导 does.
+            {...(live ? { up: step > 1 ? { label: stepLabel((step - 1) as OnboardingStep), go: back } : { label: t('common:nav.home'), go: askSkip } } : {})}
+            tabs={
+              s && (
                 <Tabs
                   variant="steps"
                   label={t('page.steps')}
@@ -189,17 +182,17 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
                   onChange={onTab}
                   tabs={STEP_IDS.map((n) => ({ id: String(n), label: stepLabel(n), icon: STEPS[n].icon, ariaLabel: `${pad2(n)} ${stepLabel(n)}` }))}
                 />
-              )}
-            </nav>
-            <span className={styles.rt}>
-              {/* Only a background service that is not ready shows; a narrow bar keeps its lamp and moves the words to the hover. */}
-              {g.backendStatus !== 'ready' && (
+              )
+            }
+            // Only a background service that is not ready shows; a narrow bar keeps its lamp and moves the words to the hover.
+            right={
+              g.backendStatus !== 'ready' && (
                 <span className={styles.lamp} title={lamp.text} role="status" aria-atomic="true">
                   <StatusLamp state={lamp.tone} label={lamp.text} onDark />
                 </span>
-              )}
-            </span>
-          </header>
+              )
+            }
+          />
           <div className={styles.stage}>
             <PageMark />
             <div key={at} ref={media} className={styles.view}>

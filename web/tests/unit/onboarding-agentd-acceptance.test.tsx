@@ -14,7 +14,8 @@ type Reads = (index: number, next: () => Promise<Reply>) => Promise<Reply>;
 const ok = undefined;
 const offline = '后台服务未运行';
 const restarting = '正在重启后台服务';
-const lamp = () => document.querySelector('header [role="status"]')?.textContent?.trim();
+// The page hands the lamp to the shell's top; mounted without the shell, it stands in place.
+const lamp = () => document.querySelector('[role="status"][aria-atomic="true"][title]')?.textContent?.trim();
 const failure = (status: number, code: string): Reply => ({ status, body: null, error: { code, detail: code } });
 const unavailable = () => Promise.resolve(failure(0, 'offline'));
 // The guide polls diagnostics once a second on this clock; testing-library's waitFor would wait on it too, so reads settle through `advance`.

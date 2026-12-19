@@ -54,14 +54,6 @@
   mask: linear-gradient(90deg, transparent, #000 11px, #000 calc(100% - 11px), transparent);
 }
 
-/* Under a row of tab cells, the board's .g-tabs strip: 50 px tall behind the cells alone, #FAF9F9 at 10 %, hatched (a flat
-   fill leaves the white icons under 3:1). A row of heads has none. */
-.plate:has([data-stub='Tabs']) {
-  background:
-    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-tabpc-bar) 30%, transparent) 0 1px, transparent 1px 5px) top / 100% calc(var(--ef-h-xl) + var(--ef-sp-8) + var(--ef-sp-2)) no-repeat content-box,
-    linear-gradient(color-mix(in srgb, var(--ef-tabpc-bar) 20%, transparent), color-mix(in srgb, var(--ef-tabpc-bar) 20%, transparent)) top / 100% calc(var(--ef-h-xl) + var(--ef-sp-8) + var(--ef-sp-2)) no-repeat content-box;
-}
-
 /* The back key, then the title. */
 .lead {
   display: flex;
@@ -103,39 +95,45 @@
   margin-top: var(--ef-sp-12);
 }
 
-.top[data-look='mark'] .title [data-stub='Menu'] > button {
+.top[data-look='mark'] .title :is([data-stub='Menu'] > button, .name) {
+  gap: 0;
   padding-top: var(--ef-sp-12);
   font-size: var(--ef-fs-body);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 
-.top[data-look='mark'] .title [data-stub='Menu'] > button::before {
+.top[data-look='mark'] .title :is([data-stub='Menu'] > button, .name)::before {
   margin-right: 3px;
   content: '//';
 }
 
-/* 角色 (.g-title.logo): the page's icon, her name and the panel, 16 px over the stage in the room's ink. */
+/* 角色 (.g-title.logo): the game's dossier mark (38 px) under the name key's left room, her name and the panel, 16 px over
+   the stage in the room's ink. */
 .top[data-look='stage'] .title {
+  position: relative;
   align-items: flex-start;
   align-self: flex-start;
   height: calc(var(--ef-h-md) + var(--ef-sp-2));
   margin-top: var(--ef-sp-12);
   color: var(--ef-g-label);
-  font-size: calc(var(--ef-fs-title-2) + 1px);
+  font-size: var(--ef-fs-16);
   font-weight: var(--ef-fw-medium);
   line-height: var(--ef-h-xl);
 }
 
 .top[data-look='stage'] .title [data-stub='Menu'] > button {
   align-items: flex-start;
+  padding-left: calc(var(--ef-h-md) + 2 * var(--ef-sp-6));
   font: inherit;
 }
 
-.top[data-look='stage'] .title [data-stub='Menu'] > button > svg:first-child {
-  width: calc(var(--ef-h-md) + var(--ef-sp-6));
-  height: calc(var(--ef-h-md) + var(--ef-sp-6));
+.top[data-look='stage'] .title > [data-stub='KitGlyph'] {
+  position: absolute;
+  top: 0;
+  left: 0;
   color: var(--ef-g-frost);
+  pointer-events: none;
 }
 
 .level {

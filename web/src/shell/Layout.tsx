@@ -192,17 +192,16 @@ export function Layout() {
   }, [guide]);
 
   // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face.
-  const deco = home ? null : <DecoLayer tone={!fullWindow && (themeNow === 'light' || route?.id === 'character') ? 'paper' : 'dark'} />;
-
-  if (guide) return <><main className={styles.guide} data-route-id="onboarding"><Outlet /></main>{deco}<ToastHost /></>;
+  const deco = home ? null : <DecoLayer tone={!fullWindow && !guide && (themeNow === 'light' || route?.id === 'character') ? 'paper' : 'dark'} />;
 
   return (
     <HeaderSlotContext.Provider value={slot}>
-      <div className={styles.window} data-bare={bare || undefined}>
+      {/* 首次设置 is dark in either theme, its top and ornaments with it. */}
+      <div className={styles.window} data-bare={bare || undefined} data-guide={guide || undefined} data-theme={guide ? 'dark' : undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
         <div className={styles.shell}>
           <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-under-top={(!bare && topLook(route?.id) === 'stage') || undefined}>
-            <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />
+            {!guide && <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />}
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
                 <Outlet />
@@ -215,7 +214,7 @@ export function Layout() {
         {deco}
         {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}
       </div>
-      <GuideLayer page={route?.id} still={still} demo={demo} />
+      {!guide && <GuideLayer page={route?.id} still={still} demo={demo} />}
       {help && (
         <Suspense fallback={null}>
           <HelpPanel page={route?.id} startOpen />

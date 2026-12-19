@@ -7,6 +7,11 @@
   height: 100%;
 }
 
+/* 首次设置's steps are laid out under its top. */
+.window[data-guide] .main {
+  padding-top: 0;
+}
+
 /* 主页 has no top: the watch face takes the whole window. */
 .window[data-bare] {
   --shell-top-h: 0px;
@@ -125,8 +130,4 @@
 /* Still screenshots keep the frame instead of its faded end state. */
 :global(html.still [data-nav-hl]) {
   animation-name: none !important;
-}
-
-.guide {
-  min-height: 100dvh;
 }

@@ -230,8 +230,25 @@ describe('CommandBar', () => {
     expect(window.location.hash).toMatch(/^#\/home\?/);
   });
 
+  it("puts the game's icon left of the title where the page's screen has one: 角色's dossier mark, 记忆's file mark", async () => {
+    for (const [id, glyph] of [['character', 'charinfo_icon'], ['memory', 'narrate'], ['tasks', null]] as const) {
+      const { nav } = await mountCommandBar(id);
+      const icon = nav.querySelector('[data-stub="KitGlyph"]');
+      expect([id, icon?.getAttribute('data-name') ?? null]).toEqual([id, glyph]);
+      // The game's icon stands in for the line icon, not beside it.
+      if (glyph) expect(icon!.parentElement!.querySelectorAll(':scope > svg')).toHaveLength(0);
+      cleanup();
+    }
+  });
+
+  it('names 首次设置 plainly, without the page list', async () => {
+    const { nav } = await mountCommandBar('onboarding');
+    expect(within(nav).getByText('首次设置')).toBeTruthy();
+    expect(nav.querySelector('[aria-haspopup="menu"]')).toBeNull();
+  });
+
   it("ends with 帮助 only where the page's screen has it, and has no 设置 gear", async () => {
-    for (const [id, help] of [['tasks', true], ['chat', true], ['features', true], ['settings', false], ['memory', false], ['overview', false], ['character', false]] as const) {
+    for (const [id, help] of [['tasks', true], ['chat', true], ['features', true], ['settings', false], ['memory', false], ['overview', false], ['character', false], ['onboarding', false]] as const) {
       const { nav } = await mountCommandBar(id);
       const last = [...nav.querySelectorAll<HTMLElement>('button:not([tabindex="-1"])')].at(-1)!;
       expect([id, last.getAttribute('aria-label') === '帮助']).toEqual([id, help]);

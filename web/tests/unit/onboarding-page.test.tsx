@@ -1,13 +1,17 @@
 // First-run guide (pages/onboarding): 角色 → 对话 → 声音 → 完成 over the bridge's onboarding ops, each row saving the settings page's value.
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, OnboardingOps, OnboardingState } from '../../src/bridge/protocol';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
+import { createQueryClient } from '../../src/data/queryClient';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import type { WireCatalog } from '../../src/pages/settings/wire';
+import { Layout } from '../../src/shell/Layout';
 import { setRunningPlugins } from '../../src/shell/plugins';
+import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
 const LOCAL_KERNELS = [
@@ -111,6 +115,20 @@ function mount() {
   render(<RouterProvider router={router} />);
 }
 
+/** In the shell, as the guide window opens it: the shell draws the top. */
+async function mountInShell(query = 'still=1') {
+  stubMatchMedia();
+  const root = createRootRoute({ component: Layout });
+  const page = createRoute({ getParentRoute: () => root, path: '/onboarding', component: OnboardingPage });
+  const router = createRouter({ routeTree: root.addChildren([page]), history: createMemoryHistory({ initialEntries: [`/onboarding?${query}`] }) });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return screen.findByRole('navigation', { name: '主导航' });
+}
+
 const guide = () => document.querySelector('[data-page="onboarding"]') as HTMLElement;
 const step = () => guide().getAttribute('data-step');
 const bar = () => within(screen.getByRole('group', { name: '首次设置操作' }));
@@ -159,28 +177,41 @@ describe('onboarding page', () => {
     expect(guide().textContent).toContain('已配置');
     expect(guide().textContent?.split('已在桌面运行')).toHaveLength(2);
     expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '完成' })]);
-    expect(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '上一步' })).toBeTruthy();
     press('完成');
     await waitFor(() => expect(calls).toContain('complete {"destination":"home"}'));
     expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
   });
 
-  it('the bar counts the steps; the round key at the top left goes back one, and from 角色 asks to leave for 主页', async () => {
+  it('the bar counts the steps; the shell draws the top: the step cells in its tab slot, the round key goes back one step, and from 角色 asks to leave for 主页', async () => {
     install();
-    mount();
+    const nav = await mountInShell();
     await roster();
+    expect(guide().querySelector('header')).toBeNull();
+    expect(nav.querySelector('[data-slot="tabs"]')!.contains(screen.getByRole('tablist', { name: '首次设置的步骤' }))).toBe(true);
     expect(bar().getByText('第 1 步，共 4 步')).toBeTruthy();
-    const top = () => within(guide().querySelector('header') as HTMLElement);
-    expect(top().queryByRole('button', { name: '上一步' })).toBeNull();
+    const top = () => within(nav);
+    expect(top().queryByRole('button', { name: '返回角色' })).toBeNull();
     fireEvent.click(top().getByRole('button', { name: '返回主页' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: '跳过首次设置？' })).getByRole('button', { name: '继续设置' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '跳过首次设置？' })).toBeNull());
     expect(step()).toBe('1');
     await toStep(2);
     expect(bar().getByText('第 2 步，共 4 步')).toBeTruthy();
-    fireEvent.click(within(guide().querySelector('header') as HTMLElement).getByRole('button', { name: '上一步' }));
+    fireEvent.click(top().getByRole('button', { name: '返回角色' }));
     await waitFor(() => expect(step()).toBe('1'));
     expect(calls).toContain('back');
+  });
+
+  it('is dark in the light theme too, its top and edge ornaments with it', async () => {
+    document.documentElement.dataset.kit = '';
+    install();
+    const nav = await mountInShell('still=1&theme=light');
+    await roster();
+    expect(nav.closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
+    const deco = document.querySelector<HTMLElement>('[data-stub="DecoLayer"]')!;
+    expect(deco.dataset.tone).toBe('dark');
+    expect(deco.closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
+    delete document.documentElement.dataset.kit;
   });
 
   it('角色 saves the graphics quality with the roster', async () => {
