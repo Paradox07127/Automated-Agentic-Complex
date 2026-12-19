@@ -9,6 +9,7 @@ import { CardBack, CardFace, rankText } from './cards/Card';
 import { hud, useCardArt } from './cards/gameUi';
 import { useCountdown, useTableChanges } from './cards/live';
 import { ACTION_OF, tableView, type Key, type Mark, type SideView, type TableView } from './cards/model';
+import { tableOf } from './cards/table';
 import { stepFailure } from './cards/usePlayTable';
 import { EffectReport } from './cards/EffectReport';
 import { InfoPanel } from './cards/InfoPanel';
@@ -109,27 +110,44 @@ const BACKDROPS = [
 ];
 const backdrops = () => Object.fromEntries(BACKDROPS.map((n) => [`--${n}`, `url("${hud(n)}")`])) as CSSProperties;
 
-/** Where her plates hang: from the right end of her cards on the table, the cards' width with it; a point right of the
- *  screen's middle until native says where she sits. */
-function herAnchor(seat: CardsSeat | null): CSSProperties {
-  if (!seat) return {};
-  return { '--x': `${seat.hand.x + seat.hand.width}px`, '--y': `${seat.hand.y}px`, '--hand-w': `${seat.hand.width}px` } as CSSProperties;
+/** The page's size, again on each resize. */
+function usePage() {
+  const read = () => ({ width: window.innerWidth, height: window.innerHeight });
+  const [page, setPage] = useState(read);
+  useEffect(() => {
+    const resized = () => setPage(read());
+    window.addEventListener('resize', resized);
+    return () => window.removeEventListener('resize', resized);
+  }, []);
+  return page;
 }
 
-/** `stack.html#/cards`: 和角色打牌 over the lower part of her screen, the band where the renderer draws her and her half of the
- *  table, laid out as the game's table HUD. At the band's top left the leave key, the round and what it costs to lose it,
- *  with what happened under them; the user's gold at its top right. The user's hand is held as a fan at the bottom middle
- *  with their points left of it and their seconds left and HP right of it; her name, points and HP hang right of her cards
- *  on the table (`cards.onSeat`), and each side's bust, 21 or stand shows as a bubble over its cards. 停牌 is the blue key at
- *  the lower left, the other key the yellow one at the lower right. A settled round shows its summary; between rounds the
- *  shop covers the table until the user is done, and a choice agentd waits for opens over everything. The user's relics
- *  report at the top left as they fire. A seat's plate opens its details. Only the keys and plates take the pointer. */
+/** The HUD laid over her table (`tableOf`); over the bottom of the screen until native says where she sits. */
+function tableStyle(seat: CardsSeat | null, page: { width: number; height: number }): CSSProperties {
+  if (!seat) return {};
+  const b = tableOf(seat, page);
+  return {
+    '--t': `${b.unit}px`, '--tl': `${b.left}px`, '--tt': `${b.top}px`, '--tw': `${b.width}px`, '--mid': `${b.mid}px`, '--fan': `${b.fan}px`,
+    '--hand': `${b.hand}px`, '--her-x': `${b.herX}px`, '--her-y': `${b.herY}px`,
+  } as CSSProperties;
+}
+
+/** `stack.html#/cards`: 和角色打牌 over her table, which the renderer draws under her in the lower middle of the screen with
+ *  the desktop on both sides, laid out as the game's table HUD sized to the table. Over the table's top left the leave key,
+ *  the round and what it costs to lose it, with what happened under them; the user's gold over its top right. The user's
+ *  hand is held as a fan at the bottom middle with their points left of it and their seconds left and HP right of it; her
+ *  name, points and HP hang right of her head (`cards.onSeat`), and each side's bust, 21 or stand shows as a bubble over its
+ *  cards. 停牌 is the blue key at the table's lower left, the other key the yellow one at its lower right. A settled round
+ *  shows its summary; between rounds the shop covers the table until the user is done, and a choice agentd waits for opens
+ *  over everything. The user's relics report at the top left as they fire. A seat's plate opens its details. Only the keys
+ *  and plates take the pointer. */
 export function CardsRoot() {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
   const { game, read, failure, busy, press, shop, retry, leave } = useTable();
   const [seat, setSeat] = useState<CardsSeat | null>(null);
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
+  const page = usePage();
   const faces = useCardArt();
   const found = useHer();
   const her = { name: found?.name ?? t('side.character'), head: found?.head };
@@ -163,7 +181,7 @@ export function CardsRoot() {
   return (
     <div ref={ref} className={styles.root} style={backdrops()} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
       {!shopping && (
-        <section className={styles.hud} aria-label={t('aria.table')}>
+        <section className={styles.hud} aria-label={t('aria.table')} style={tableStyle(seat, page)}>
           {read || !failure ? (
             // The main key first: it leads the tab order, as it did beside 停牌.
             [main, stand].map((k) => k && keyOf(k))
@@ -199,7 +217,7 @@ export function CardsRoot() {
             </div>
           )}
           {herSide && (
-            <div className={styles.hers} role="group" aria-label={t('aria.side', { name, points: herSide.points })} data-who="character" data-seated={seat != null || undefined} style={herAnchor(seat)}>
+            <div className={styles.hers} role="group" aria-label={t('aria.side', { name, points: herSide.points })} data-who="character">
               <span className={styles.plate}>
                 <button type="button" data-region aria-label={t('aria.plate', { name })} onClick={() => setInfo('character')}>
                   <span className={styles.bar} aria-hidden="true" />
@@ -247,8 +265,8 @@ export function CardsRoot() {
   );
 }
 
-/** One of the table's keys: 停牌 the game's blue bar at the lower left, the others its yellow bar at the lower right, leave the
- *  white plate at the band's top left; each with the game's icons. A key that cannot be pressed says why. */
+/** One of the table's keys: 停牌 the game's blue bar at the table's lower left, the others its yellow bar at the lower right,
+ *  leave the white plate over its top left; each with the game's icons. A key that cannot be pressed says why. */
 function TableKey({ tone, icons, name, disabled, reason, loading, onPress, children }: {
   tone: 'stand' | 'go' | 'leave';
   icons: string[];

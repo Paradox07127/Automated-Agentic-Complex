@@ -93,8 +93,8 @@ export function fakeGrant(query: () => URLSearchParams): GrantOps {
     close: done,
   };
 }
-/** Her head and her cards on the table where the desktop mock of 桌面打牌 draws them on a 1600×900 screen. */
-const SEAT_DEMO: CardsSeat = { head: { x: 1040, y: 415, width: 110, height: 140 }, hand: { x: 932, y: 760, width: 313, height: 66 } };
+/** Her head and her cards on the table where the renderer draws them on a 1920×1050 screen, scaled to 1600×900. */
+const SEAT_DEMO: CardsSeat = { head: { x: 751, y: 518, width: 113, height: 117 }, hand: { x: 668, y: 802, width: 267, height: 22 } };
 
 /** 桌面打牌: her seat from the mock, scaled to the page; `seat=none` never places her. */
 export function fakeCards(query: () => URLSearchParams): CardsOps {

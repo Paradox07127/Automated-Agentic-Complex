@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { CardsSeat, StreamEvent } from '../../src/bridge';
 import type { WireCard, WireGame } from '../../src/surfaces/desktop/cards/api';
+import { tableOf } from '../../src/surfaces/desktop/cards/table';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
 
 const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ rank, suit, face_up: true });
@@ -105,13 +106,16 @@ describe('CardsRoot', () => {
     expect(screen.getByRole('status').textContent).toContain('这一轮输了扣 2 点血');
   });
 
-  it('hangs her name, points and HP from the right end of her cards on the table, with her stand over the cards', async () => {
+  it('lays the HUD over her table and hangs her name, points and HP right of her head, with her stand over the cards', async () => {
     const { container } = mount(game({ character: { points: 20, hp: 8, stood: true } }));
     await settle();
+    const hud = screen.getByRole('region', { name: '牌桌' });
+    const px = (name: string) => Number.parseFloat(hud.style.getPropertyValue(name));
+    // The table's middle under her cards' middle; her plates from the right middle of her head.
+    expect(px('--tl') + px('--mid')).toBeCloseTo(SEAT.hand.x + SEAT.hand.width / 2);
+    expect(px('--tl') + px('--her-x')).toBeCloseTo(SEAT.head.x + SEAT.head.width);
+    expect(px('--tt') + px('--her-y')).toBeCloseTo(SEAT.head.y + SEAT.head.height / 2);
     const her = screen.getByRole('group', { name: '示例乙，20 点' });
-    expect(her.style.getPropertyValue('--x')).toBe('1245px');
-    expect(her.style.getPropertyValue('--y')).toBe('760px');
-    expect(her.style.getPropertyValue('--hand-w')).toBe('313px');
     expect(her.textContent).toContain('示例乙');
     expect(her.querySelector('[role="meter"]')?.getAttribute('aria-label')).toBe('血量 8/10');
     expect(pointsOf(container, 'character')).toBe('20');
@@ -124,7 +128,7 @@ describe('CardsRoot', () => {
     await settle();
     const plate = screen.getByRole('group', { name: '示例乙，20 点' });
     expect(plate.closest('section')?.getAttribute('aria-label')).toBe('牌桌');
-    expect(plate.style.getPropertyValue('--x')).toBe('');
+    expect(plate.closest('section')?.style.getPropertyValue('--tl')).toBe('');
     expect(plate.textContent).toContain('示例乙');
     expect(pointsOf(container, 'character')).toBe('20');
   });
@@ -425,5 +429,35 @@ describe('CardsRoot shop', () => {
     expect(info.textContent).toContain('Relic one');
     fireEvent.click(screen.getByRole('tab', { name: '牌库' }));
     expect(info.textContent).toContain('临时 1 张');
+  });
+});
+
+describe('tableOf', () => {
+  // Her seat on the renderer's frame at 1920 x 1050, where the table spans 230 to 1690 at the bottom and its wings top 901.
+  const MEASURED: CardsSeat = { head: { x: 901, y: 604, width: 136, height: 136 }, hand: { x: 801, y: 936, width: 320, height: 26 } };
+
+  it('finds the table the renderer draws from her head and the middle of her cards', () => {
+    const b = tableOf(MEASURED, { width: 1920, height: 1050 });
+    expect(b.left).toBeCloseTo(230, -1);
+    expect(b.left + b.width).toBeCloseTo(1690, -1);
+    expect(b.top).toBeCloseTo(901, -1);
+    expect(b.left + b.mid).toBe(961);
+    expect(b.unit).toBe(1);
+  });
+
+  it('grows with her on a larger screen and keeps to the screen where the table is wider', () => {
+    const double = (r: CardsSeat['head']) => ({ x: r.x * 2, y: r.y * 2, width: r.width * 2, height: r.height * 2 });
+    const b = tableOf({ head: double(MEASURED.head), hand: double(MEASURED.hand) }, { width: 3840, height: 2100 });
+    expect(b.left).toBeCloseTo(460, -1);
+    expect(b.width).toBeCloseTo(2920, -1);
+    expect(b.unit).toBe(2);
+    const narrow = tableOf(MEASURED, { width: 1400, height: 1050 });
+    expect(narrow.left + narrow.width).toBe(1400);
+  });
+
+  it('does not move with the size of her cards', () => {
+    const { hand } = MEASURED;
+    const bigger = { x: hand.x - hand.width / 8, y: hand.y - hand.height / 8, width: hand.width * 1.25, height: hand.height * 1.25 };
+    expect(tableOf({ ...MEASURED, hand: bigger }, { width: 1920, height: 1050 })).toEqual(tableOf(MEASURED, { width: 1920, height: 1050 }));
   });
 });
