@@ -139,7 +139,7 @@ export function OverviewPage() {
       </Region>
     ) : (
       <Region q={rangeQ} what={t('common:nav.dailyReport')} reserve={{ height: 480 }} skel="cards">
-        {(r) => <RangeView range={r} view={view} today={today} side={side} onSide={setSide} go={go} />}
+        {(r) => <RangeView range={r} view={view} today={today} side={side} onSide={setSide} go={go} onDay={(d) => put({ range: 'd', date: d })} />}
       </Region>
     );
   const reread = () =>

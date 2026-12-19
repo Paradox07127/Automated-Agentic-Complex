@@ -25,8 +25,9 @@ async function open(page: Page, w: number, h: number, url: string) {
   await page.goto(`main.html#/${url}${url.includes('?') ? '&' : '?'}still=1`);
 }
 
-test('每日简报 900×600: nothing in the page runs past its right edge, and cut event text carries its full text as a title', async ({ page }) => {
-  await open(page, 900, 600, 'overview?plugins=all');
+for (const r of ['', '&range=30']) {
+test(`每日简报${r} 900×600: nothing in the page runs past its right edge, and cut event text carries its full text as a title`, async ({ page }) => {
+  await open(page, 900, 600, `overview?plugins=all${r}`);
   const main = page.locator('main');
   await expect(main.locator('[data-kpi]').first()).toBeVisible();
   const past = await main.evaluate((root) => {
@@ -43,6 +44,7 @@ test('每日简报 900×600: nothing in the page runs past its right edge, and c
     if (f.sw > f.cw) expect(f.title, f.text).toBe(f.text);
   }
 });
+}
 
 for (const view of ['diag?tab=turns&demo=full&turn=tr7', 'diag?tab=turns&demo=sparse', 'diag?tab=logs']) {
   test(`诊断 回看 925×515 ${view}: nothing in the page runs past its right edge`, async ({ page }) => {

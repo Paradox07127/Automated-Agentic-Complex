@@ -414,6 +414,9 @@
   "src/pages/onboarding/contour.ts": {
     "color": 1
   },
+  "src/pages/overview/Charts.tsx": {
+    "btn": 1
+  },
   "src/pages/overview/DayTimeline.module.css": {
     "fontPx": 6,
     "space": 5

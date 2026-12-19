@@ -1,9 +1,9 @@
-// 统计页的图：每小时柱（按应用类别堆叠）和角色状态带、观察状态带、热点图、每天柱。每张图是一张 SVG（不给格子开层），旁边一张只给读屏的表。
+// 统计页的图：每小时柱（按应用类别堆叠）和角色状态带、观察状态带、按天的对话日历。每张图是一张 SVG（不给格子开层），旁边一张只给读屏的表。
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../i18n';
-import type { Stance } from './briefDay';
-import { heatLevel, md, sum, type HourStack } from './stats';
+import type { BriefRangeDay, Stance } from './briefDay';
+import { heatLevel, md, type HourStack } from './stats';
 import s from './Stats.module.css';
 
 /** A table only a screen reader reads: one row per label, its value cells after it. */
@@ -109,82 +109,70 @@ export function HourChart({ hours, stack, band, avg, quiet, label }: HourChartPr
   );
 }
 
-/** One row a day, one cell an hour; today's row framed. */
-export function Heatmap({ days, values, today, label }: { days: string[]; values: number[][]; today: string; label: string }) {
+/** One cell a day of a range, shaded by how often she and you talked; a cell opens its day. 7 days stand in one row of
+ *  big cells, more in a calendar a week a row, Monday first. A day before the first one with any record is hatched. */
+export function DayCalendar({ days, today, label, onPick }: { days: BriefRangeDay[]; today: string; label: string; onPick: (date: string) => void }) {
   const { t } = useTranslation('overview');
-  const max = Math.max(0, ...values.flat());
-  const n = days.length;
-  const dense = n > 10;
-  const cur = days.indexOf(today);
+  const first = days.findIndex((d) => Object.values(d.total).some((v) => v > 0));
+  const recorded = (i: number) => first >= 0 && i >= first;
+  const said = days.filter((_, i) => recorded(i) && days[i]!.total.said > 0).map((d) => d.total.said);
+  const lo = Math.min(...said);
+  const hi = Math.max(...said);
+  const week = days.length <= 7;
+  const lead = days[0] ? (new Date(`${days[0].date}T12:00:00`).getDay() + 6) % 7 : 0;
   return (
-    <div className={s.heat} data-dense={dense || undefined} style={{ '--rows': n } as CSSProperties}>
-      <div className={`${s.heatDays} num`} aria-hidden="true">
+    <div className={s.cal} data-week={week || undefined}>
+      {!week && (
+        <div className={s.calHead} aria-hidden="true">
+          {[1, 2, 3, 4, 5, 6, 0].map((wd) => (
+            <span key={wd}>{tKey(`overview:stats.weekday.${wd}`)}</span>
+          ))}
+        </div>
+      )}
+      <div className={s.calGrid} style={{ '--weeks': Math.ceil((lead + days.length) / 7) } as CSSProperties}>
         {days.map((d, i) => {
-          const wd = new Date(`${d}T12:00:00`).getDay();
-          const shown = !dense || i === cur || wd === 1;
+          const none = !recorded(i);
+          const tip = none ? t('stats.cal.none') : t('stats.cal.tip', { count: d.total.said, self: d.total.self, reply: d.total.replied });
+          const wd = new Date(`${d.date}T12:00:00`).getDay();
           return (
-            <span key={d} data-cur={i === cur || undefined}>
-              {shown ? md(d) : ''}
-              {shown && !dense && <em>{tKey(`overview:stats.weekday.${wd}`)}</em>}
-            </span>
+            <button
+              key={d.date}
+              type="button"
+              className={s.calCell}
+              data-cal-day={d.date}
+              data-l={none ? undefined : heatLevel(d.total.said, lo, hi)}
+              data-none={none || undefined}
+              data-cur={d.date === today || undefined}
+              title={tip}
+              aria-label={`${md(d.date)} ${tip}`}
+              style={week ? undefined : { gridColumnStart: ((lead + i) % 7) + 1 }}
+              onClick={() => onPick(d.date)}
+            >
+              <span className={`${s.calDate} num`}>
+                {week && <em>{tKey(`overview:stats.weekday.${wd}`)}</em>}
+                {md(d.date)}
+              </span>
+              {!none && <b className="num">{d.total.said}</b>}
+            </button>
           );
         })}
       </div>
-      <svg className={s.heatSvg} viewBox={`0 0 24 ${n}`} preserveAspectRatio="none" aria-hidden="true">
-        {values.map((row, d) => row.map((v, h) => <rect key={`${d}-${h}`} x={h + 0.06} y={d + (dense ? 0.1 : 0.06)} width={0.88} height={dense ? 0.8 : 0.88} className={s.cell} data-l={heatLevel(v, max)} />))}
-        {cur >= 0 && <rect className={s.curRow} x={0.02} y={cur + 0.02} width={23.96} height={0.96} />}
-      </svg>
-      <div className={`${s.heatAxis} num`} aria-hidden="true">
-        {HOURS.map((h) => (
-          <span key={h}>{h % 3 === 0 ? h : ''}</span>
-        ))}
-      </div>
-      <SrTable label={label} head={[t('stats.heat.day'), ...HOURS.map(String)]} rows={days.map((d, i) => [md(d), values[i] ?? []])} />
+      <SrTable label={label} head={[t('stats.cal.day'), t('stats.cal.count')]} rows={days.map((d, i) => [md(d.date), [recorded(i) ? d.total.said : '—']])} />
     </div>
   );
 }
 
-/** The scale under a heat map: 少 · the five levels · 多. */
-export function HeatScale() {
+/** The scale of the calendar: 少 · the five levels · 多. */
+export function CalScale() {
   const { t } = useTranslation('overview');
   return (
     <span className={s.scale} aria-hidden="true">
-      {t('stats.heat.less')}
+      {t('stats.cal.less')}
       {[0, 1, 2, 3, 4].map((l) => (
         <i key={l} data-l={l} />
       ))}
-      {t('stats.heat.more')}
+      {t('stats.cal.more')}
     </span>
-  );
-}
-
-/** One bar a day with the range's daily mean dashed across; today's bar framed. */
-export function DayBars({ days, totals, today, label, fmt }: { days: string[]; totals: number[]; today: string; label: string; fmt: (v: number) => string }) {
-  const { t } = useTranslation('overview');
-  const n = days.length;
-  const top = Math.max(1, ...totals) * 1.15;
-  const mean = n ? sum(totals) / n : 0;
-  const y = (v: number) => 100 - (v / top) * 100;
-  return (
-    <div className={s.days}>
-      <div className={s.daysPlot}>
-        <svg className={s.bars} viewBox={`0 0 ${n * 10} 100`} preserveAspectRatio="none" aria-hidden="true">
-          {totals.map((v, i) => (v > 0 ? <rect key={days[i]} className={s.bar} data-cur={days[i] === today || undefined} x={i * 10 + (n > 10 ? 1 : 2)} y={y(v)} width={n > 10 ? 8 : 6} height={100 - y(v)} /> : null))}
-          {mean > 0 && <line className={s.mean} x1={0} x2={n * 10} y1={y(mean)} y2={y(mean)} />}
-        </svg>
-        {mean > 0 && (
-          <b className={`${s.meanTag} num`} style={{ bottom: `${(mean / top) * 100}%` }}>
-            {t('stats.days.mean', { value: fmt(mean) })}
-          </b>
-        )}
-      </div>
-      <div className={`${s.daysAxis} num`} style={{ '--n': n } as CSSProperties} aria-hidden="true">
-        {days.map((d, i) => (
-          <span key={d}>{n <= 10 || i % 5 === (n - 1) % 5 ? md(d) : ''}</span>
-        ))}
-      </div>
-      <SrTable label={label} head={[t('stats.heat.day'), t('stats.days.total')]} rows={days.map((d, i) => [md(d), [totals[i] ?? 0]])} />
-    </div>
   );
 }
 

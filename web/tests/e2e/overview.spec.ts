@@ -28,7 +28,8 @@ test('日 / 7 天 / 30 天 switch the view and stay in the address across a relo
     await range(page, name).click();
     await expect(range(page, name)).toHaveAttribute('aria-checked', 'true');
     await expect(page).toHaveURL(new RegExp(`range=(%22)?${id}(%22)?(&|$)`));
-    await expect(page.getByRole('table', { name: /^热点图/ })).toBeAttached();
+    await expect(page.getByRole('table', { name: /^对话日历/ })).toBeAttached();
+    await expect(page.locator('[data-cal-day]')).toHaveCount(Number(id));
   }
   await page.reload();
   await expect(range(page, '30 天')).toHaveAttribute('aria-checked', 'true');
@@ -38,6 +39,19 @@ test('日 / 7 天 / 30 天 switch the view and stay in the address across a relo
   await page.getByRole('button', { name: '前一日' }).click();
   await expect(page.locator('[data-date]')).not.toHaveAttribute('data-date', day!);
   await expect(page).toHaveURL(/date=\d{4}-\d{2}-\d{2}/);
+  expect(errors).toEqual([]);
+});
+
+test('a cell of the 30-day talk calendar opens that day', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('main.html#/overview?plugins=all&still=1&range=30');
+  const cell = page.locator('[data-cal-day]').nth(3);
+  const date = await cell.getAttribute('data-cal-day');
+  await expect(cell).toHaveAttribute('title', /^对话 \d+ 次/);
+  await cell.click();
+  await expect(range(page, '日')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-date]')).toHaveAttribute('data-date', date!);
+  await expect(page.getByRole('table', { name: /^热点图/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

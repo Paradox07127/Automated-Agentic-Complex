@@ -543,12 +543,6 @@
       "emptyToday": "今日はまだ記録がありません。",
       "emptyDay": "この日の記録はありません。"
     },
-    "heat": {
-      "title": "ヒートマップ │ {{from}} – {{to}}",
-      "day": "日付",
-      "less": "少",
-      "more": "多"
-    },
     "weekday": {
       "0": "日",
       "1": "月",
@@ -557,19 +551,6 @@
       "4": "木",
       "5": "金",
       "6": "土"
-    },
-    "metric": {
-      "label": "ヒートマップの項目",
-      "active_min": "PC前",
-      "said": "会話",
-      "tasks": "タスク",
-      "tasksOff": "タスクとスケジュール、エージェントセッションがどちらもOFFです"
-    },
-    "days": {
-      "title": "日別",
-      "mean": "平均 {{value}}",
-      "total": "合計",
-      "table": "日別の{{name}}"
     },
     "cat": {
       "coding": "コーディング",
@@ -589,6 +570,17 @@
       "browsing": "Web閲覧",
       "system": "システムツール",
       "other": "その他"
+    },
+    "cal": {
+      "title": "会話カレンダー │ {{from}} – {{to}}",
+      "tip": "会話 {{count}} 回 │ 自発 {{self}} │ 返答 {{reply}}",
+      "none": "記録なし",
+      "mean": "1日平均 {{value}} 回",
+      "peak": "最多：{{date}} {{value}} 回",
+      "less": "少",
+      "more": "多",
+      "day": "日付",
+      "count": "会話数"
     }
   },
   "events": {

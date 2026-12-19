@@ -6078,12 +6078,6 @@ export interface Resources {
         "emptyToday": "今天还没有记录。",
         "emptyDay": "这一天没有记录。"
       },
-      "heat": {
-        "title": "热点图 │ {{from}} – {{to}}",
-        "day": "日期",
-        "less": "少",
-        "more": "多"
-      },
       "weekday": {
         "0": "日",
         "1": "一",
@@ -6092,19 +6086,6 @@ export interface Resources {
         "4": "四",
         "5": "五",
         "6": "六"
-      },
-      "metric": {
-        "label": "热点图统计项",
-        "active_min": "在电脑前",
-        "said": "对话",
-        "tasks": "任务",
-        "tasksOff": "派发任务和智能体会话都关着"
-      },
-      "days": {
-        "title": "每天",
-        "mean": "日均 {{value}}",
-        "total": "合计",
-        "table": "每天{{name}}"
       },
       "cat": {
         "coding": "编程",
@@ -6124,6 +6105,17 @@ export interface Resources {
         "browsing": "浏览网页",
         "system": "系统工具",
         "other": "其他"
+      },
+      "cal": {
+        "title": "对话日历 │ {{from}} – {{to}}",
+        "tip": "对话 {{count}} 次 │ 主动 {{self}} │ 回你 {{reply}}",
+        "none": "没有记录",
+        "mean": "日均 {{value}} 次",
+        "peak": "最多：{{date}} {{value}} 次",
+        "less": "少",
+        "more": "多",
+        "day": "日期",
+        "count": "对话次数"
       }
     },
     "events": {

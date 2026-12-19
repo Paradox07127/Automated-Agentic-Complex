@@ -30,13 +30,12 @@ export function hourAvg(days: readonly BriefRangeDay[]): number[] | null {
   return Array.from({ length: 24 }, (_, h) => sum(days.map((d) => d.active_min[h] ?? 0)) / days.length);
 }
 
-export type Metric = 'active_min' | 'said' | 'tasks';
-export const METRICS: Metric[] = ['active_min', 'said', 'tasks'];
-
-/** Heat level 0–4 of `v` against the largest cell `max`; any value above 0 is at least 1. */
-export function heatLevel(v: number, max: number): 0 | 1 | 2 | 3 | 4 {
-  if (v <= 0 || max <= 0) return 0;
-  return Math.min(4, Math.max(1, Math.ceil((v / max) * 4))) as 1 | 2 | 3 | 4;
+/** Shade level 0–4 of `v` between the range's quietest day `lo` and busiest `hi` (both above 0): 0 for none, `lo` 1,
+ *  `hi` 4, so days that differ a little still read apart. */
+export function heatLevel(v: number, lo: number, hi: number): 0 | 1 | 2 | 3 | 4 {
+  if (v <= 0) return 0;
+  if (hi <= lo) return 4;
+  return Math.min(4, 1 + Math.floor(((v - lo) / (hi - lo)) * 3.999)) as 1 | 2 | 3 | 4;
 }
 
 /** Minutes as `7h 42m`, `44m` under an hour. */

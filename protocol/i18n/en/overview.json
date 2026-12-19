@@ -575,12 +575,6 @@
       "emptyToday": "Nothing recorded yet today.",
       "emptyDay": "Nothing recorded this day."
     },
-    "heat": {
-      "title": "Heat Map │ {{from}} – {{to}}",
-      "day": "Date",
-      "less": "Less",
-      "more": "More"
-    },
     "weekday": {
       "0": "Sun",
       "1": "Mon",
@@ -589,19 +583,6 @@
       "4": "Thu",
       "5": "Fri",
       "6": "Sat"
-    },
-    "metric": {
-      "label": "Heat map measure",
-      "active_min": "At Computer",
-      "said": "Talk",
-      "tasks": "Tasks",
-      "tasksOff": "Tasks & Schedules and Agent Sessions are both off"
-    },
-    "days": {
-      "title": "By Day",
-      "mean": "Avg. {{value}}",
-      "total": "Total",
-      "table": "{{name}} by day"
     },
     "cat": {
       "coding": "Coding",
@@ -621,6 +602,17 @@
       "browsing": "Web",
       "system": "System Tools",
       "other": "Other"
+    },
+    "cal": {
+      "title": "Talk Calendar │ {{from}} – {{to}}",
+      "tip": "Talk {{count}}× │ she started {{self}} │ replies {{reply}}",
+      "none": "No record",
+      "mean": "Daily avg. {{value}}",
+      "peak": "Most: {{date}} {{value}}",
+      "less": "Less",
+      "more": "More",
+      "day": "Date",
+      "count": "Talks"
     }
   },
   "events": {

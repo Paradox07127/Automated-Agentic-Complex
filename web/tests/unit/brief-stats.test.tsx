@@ -8,7 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { dayKey } from '../../src/domain';
 import { clock } from '../../src/pages/overview/load';
 import { OverviewPage } from '../../src/pages/overview/Page';
-import type { BriefDay } from '../../src/pages/overview/briefDay';
+import type { BriefDay, BriefRange } from '../../src/pages/overview/briefDay';
 import { DayView } from '../../src/pages/overview/DayView';
 import { hm, hourStack, rangeOf, shift, stanceBand } from '../../src/pages/overview/stats';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
@@ -121,24 +121,100 @@ describe('每日简报 · 日', () => {
 });
 
 describe('每日简报 · 7 天 / 30 天', () => {
-  it('7 天 reads /brief/range for the 7 days ending on the day, and 角色开口 is the heat map’s sum', async () => {
+  /** The range the page reads for `view` ending today, as the fake bridge answers it. */
+  const rangeFor = async (view: '7' | '30') => {
+    const today = dayKey(clock());
+    const { from, to } = rangeOf(view, today, today);
+    return (await getBridge().agentd.request<BriefRange>('GET', `/brief/range?from=${from}&to=${to}`)).body!;
+  };
+  const cellsOf = () => [...document.querySelectorAll<HTMLElement>('[data-cal-day]')];
+
+  it('7 天 reads /brief/range for the 7 days ending on the day and draws one cell a day with its 对话 count', async () => {
     pluginsOn();
     const paths = spy();
     mount('&range=7');
-    await screen.findByRole('table', { name: /^热点图/ }, { timeout: 3000 });
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
     const today = dayKey(clock());
     const { from, to } = rangeOf('7', today, today);
     expect(paths).toContain(`/brief/range?from=${from}&to=${to}`);
     expect(paths.some((p) => p.startsWith('/brief/day'))).toBe(false);
-    fireEvent.click(screen.getByRole('radio', { name: '对话' }));
-    const said = cells(screen.getByRole('table', { name: /^热点图/ }).getAttribute('aria-label')!).reduce((a, b) => a + b, 0);
+    const range = await rangeFor('7');
+    expect(cellsOf().map((c) => c.dataset.calDay)).toEqual(range.days.map((d) => d.date));
+    expect(cellsOf().map((c) => Number(c.querySelector('b')?.textContent))).toEqual(range.days.map((d) => d.total.said));
+    const said = range.days.reduce((a, d) => a + d.total.said, 0);
     expect(block('角色开口').querySelector('b')?.textContent).toBe(String(said));
+  });
+
+  it('shades a cell by its count: 0 is the empty level, the busiest day the deepest', async () => {
+    pluginsOn();
+    const real = getBridge().agentd.request.bind(getBridge().agentd);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) => {
+      const r = await real(method, path, body);
+      if (path.startsWith('/brief/range')) (r.body as BriefRange).days[3]!.total.said = 0;
+      return r as never;
+    });
+    mount('&range=7');
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
+    const cells = cellsOf();
+    expect(cells[3]!.dataset.l).toBe('0');
+    const counts = cells.map((c) => Number(c.querySelector('b')?.textContent));
+    expect(cells[counts.indexOf(Math.max(...counts))]!.dataset.l).toBe('4');
+    expect(new Set(cells.map((c) => c.dataset.l)).size).toBeGreaterThan(1);
+  });
+
+  it('30 天 lays the days out a week a row, Monday first, and a cell opens that day', async () => {
+    pluginsOn();
+    const router = mount('&range=30');
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
+    const range = await rangeFor('30');
+    const cells = cellsOf();
+    expect(cells).toHaveLength(range.days.length);
+    const first = new Date(`${range.days[0]!.date}T12:00:00`).getDay();
+    expect(Number(cells[0]!.style.gridColumnStart)).toBe(((first + 6) % 7) + 1);
+    expect(cells[5]!.getAttribute('title')).toBe(`对话 ${range.days[5]!.total.said} 次 │ 主动 ${range.days[5]!.total.self} │ 回你 ${range.days[5]!.total.replied}`);
+    fireEvent.click(cells[5]!);
+    await settle();
+    const search = router.state.location.search as Record<string, unknown>;
+    expect(String(search.range).replaceAll('"', '')).toBe('d');
+    expect(search.date).toBe(range.days[5]!.date);
+  });
+
+  it('draws a day with no record hatched and without a number', async () => {
+    pluginsOn();
+    const real = getBridge().agentd.request.bind(getBridge().agentd);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) => {
+      const r = await real(method, path, body);
+      if (path.startsWith('/brief/range')) {
+        for (const d of (r.body as BriefRange).days.slice(0, 2)) {
+          d.total = { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 };
+          d.active_min = d.said = d.tasks = Array.from({ length: 24 }, () => 0);
+        }
+      }
+      return r as never;
+    });
+    mount('&range=7');
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
+    const cells = cellsOf();
+    for (const c of cells.slice(0, 2)) {
+      expect(c.dataset.none).toBe('true');
+      expect(c.querySelector('b')).toBeNull();
+    }
+    expect(cells[2]!.dataset.none).toBeUndefined();
+  });
+
+  it('has no hour heat map and no per-day bars any more', async () => {
+    pluginsOn();
+    mount('&range=30');
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
+    expect(screen.queryByRole('table', { name: /^热点图/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: '每天' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: '热点图统计项' })).toBeNull();
   });
 
   it('30 天 says the app ranking covers only the days from apps_from on', async () => {
     pluginsOn();
     mount('&range=30');
-    await screen.findByRole('table', { name: /^热点图/ }, { timeout: 3000 });
+    await screen.findByRole('table', { name: /^对话日历/ }, { timeout: 3000 });
     fireEvent.click(screen.getByRole('radio', { name: '应用' }));
     expect(screen.getByRole('region', { name: '30 天合计' }).textContent).toMatch(/只有 \d+\.\d\d 起的 7 天/);
   });

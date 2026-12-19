@@ -1,12 +1,10 @@
-// 每日简报 │ 7 天 / 30 天：数字块，24 小时 × 每天的热点图（在电脑前 / 和她说话 / 任务），每天柱，右栏「她 | 动作 | 应用」。
-import { useState } from 'react';
-import i18next, { tKey } from '../../i18n';
-import { GameSeg } from '../../ui/game';
+// 每日简报 │ 7 天 / 30 天：数字块，按天的对话日历（一天一格，深浅是对话次数，点一格看这一天），右栏「角色 | 动作 | 应用」。
+import { tKey } from '../../i18n';
 import type { BriefRange } from './briefDay';
-import { DayBars, HeatScale, Heatmap, Tally } from './Charts';
+import { CalScale, DayCalendar, Tally } from './Charts';
 import type { Go } from './nav';
 import { AppRows, ClipRows, Kpis, OffNote, Panel, Side, StanceRows, type Kpi, type SideTab } from './Parts';
-import { hm, md, METRICS, sum, type Metric } from './stats';
+import { hm, md, sum } from './stats';
 import s from './Stats.module.css';
 
 export interface RangeViewProps {
@@ -16,14 +14,17 @@ export interface RangeViewProps {
   side: SideTab;
   onSide: (t: SideTab) => void;
   go: Go;
+  /** Opens one day of the range in the 日 view. */
+  onDay: (date: string) => void;
 }
+
+type Metric = 'active_min' | 'said';
 
 const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:stats.${key}`, opts);
 
 const fmtOf = (m: Metric) => (m === 'active_min' ? hm : (v: number) => String(Math.round(v)));
 
-/** A day's total of a metric; tasks counts the ones done. */
-const total = (d: BriefRange['days'][number], m: Metric) => d.total[m === 'tasks' ? 'done' : m];
+const total = (d: BriefRange['days'][number], m: Metric) => d.total[m];
 
 /** The busiest day of a metric: `M.DD │ value`, none when every day is 0. */
 function peak(range: BriefRange, m: Metric): string | null {
@@ -56,34 +57,29 @@ function kpis(range: BriefRange): Kpi[] {
   return list;
 }
 
-export function RangeView({ range, view, today, side, onSide, go }: RangeViewProps) {
+export function RangeView({ range, view, today, side, onSide, go, onDay }: RangeViewProps) {
   const sw = range.switches;
-  const off: Partial<Record<Metric, string>> = { ...(!sw.scr && { active_min: i18next.t('shell:switches.offReason', { name: i18next.t('plugins:screen_awareness') }) }), ...(!sw.agent && !sw.code && { tasks: t('metric.tasksOff') }) };
-  const [picked, setMetric] = useState<Metric>(sw.scr ? 'active_min' : 'said');
-  const metric = off[picked] ? 'said' : picked;
-  const days = range.days.map((d) => d.date);
-  const fmt = fmtOf(metric);
-  const title = t('heat.title', { from: md(range.from), to: md(range.to) });
   const self = sum(range.days.map((d) => d.total.self));
   const replied = sum(range.days.map((d) => d.total.replied));
   const partial = range.apps_from && range.apps_from > range.from ? t('apps.since', { date: md(range.apps_from) }) : undefined;
+  const title = t('cal.title', { from: md(range.from), to: md(range.to) });
+  const first = range.days.findIndex((d) => Object.values(d.total).some((v) => v > 0));
+  const kept = first >= 0 ? range.days.slice(first) : [];
+  const best = kept.reduce<BriefRange['days'][number] | null>((b, d) => (d.total.said > (b?.total.said ?? 0) ? d : b), null);
   return (
     <div className={s.span} data-view={view}>
       <Kpis list={kpis(range)} />
       <Panel
         title={title}
-        wide
         right={
-          <>
-            <GameSeg size="compact" label={t('metric.label')} value={metric} onChange={(v) => setMetric(v as Metric)} options={METRICS.map((m) => ({ value: m, label: t(`metric.${m}`), disabled: !!off[m], ...(off[m] && { title: off[m] }) }))} />
-            <HeatScale />
-          </>
+          <span className={s.legend}>
+            <CalScale />
+            {kept.length > 0 && <span>{t('cal.mean', { value: +(sum(kept.map((d) => d.total.said)) / kept.length).toFixed(1) })}</span>}
+            {best && <span>{t('cal.peak', { date: md(best.date), value: best.total.said })}</span>}
+          </span>
         }
       >
-        <Heatmap days={days} values={range.days.map((d) => d[metric])} today={today} label={`${title} │ ${t(`metric.${metric}`)}`} />
-      </Panel>
-      <Panel title={t('days.title')} right={<span>{t(`metric.${metric}`)}</span>}>
-        <DayBars days={days} totals={range.days.map((d) => total(d, metric))} today={today} fmt={fmt} label={t('days.table', { name: t(`metric.${metric}`) })} />
+        <DayCalendar days={range.days} today={today} label={title} onPick={onDay} />
       </Panel>
       <Side
         title={t(`side.range${view}`)}

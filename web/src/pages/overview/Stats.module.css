@@ -80,7 +80,7 @@
 }
 
 .span {
-  grid-template-rows: auto minmax(0, 1fr) minmax(200px, 0.75fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .kpis {
@@ -499,69 +499,117 @@
   font: var(--ef-t-table);
 }
 
-/* Heat map: day labels, one SVG of cells, the hour axis under it. */
-.heat {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 64px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: var(--ef-sp-4) var(--ef-sp-8);
-  min-height: 0;
-}
-
-.heatDays {
-  display: grid;
-  min-height: 0;
-  contain: size;
-  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
-  color: var(--ef-text-2);
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-num);
-}
-
-.heatDays span {
+/* Day calendar: one cell a day, shaded by the day's 对话 count; 7 days in one row, more a week a row from Monday. */
+.cal {
   display: flex;
-  align-items: center;
+  flex: 1;
+  flex-direction: column;
   gap: var(--ef-sp-4);
-  white-space: nowrap;
+  min-height: 0;
 }
 
-.heatDays span[data-cur] {
-  color: var(--ef-accent);
+.calHead,
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--ef-sp-6);
 }
 
-.heatDays em {
-  color: var(--ef-text-3);
+.calHead {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  text-align: center;
+}
+
+.calGrid {
+  flex: 1;
+  grid-auto-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* 7 cells stand as one row of tiles in the panel's middle, not as pillars. */
+.cal[data-week] {
+  justify-content: center;
+}
+
+.cal[data-week] .calGrid {
+  flex: none;
+  height: min(100%, 200px);
+}
+
+.cal:not([data-week]) .calGrid {
+  grid-template-rows: repeat(var(--weeks), minmax(0, 1fr));
+}
+
+.calCell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--ef-sp-4) var(--ef-sp-6);
+  overflow: hidden;
+  border: 0;
+  background: var(--cal-bg, var(--ef-chart-cell-empty));
+  color: var(--cal-ink, var(--ef-text-1));
+  cursor: pointer;
+}
+
+.calCell:hover {
+  outline: 1px solid var(--ef-text-1);
+  outline-offset: -1px;
+}
+
+.calCell:focus-visible {
+  outline: 2px solid var(--ef-accent);
+  outline-offset: -2px;
+}
+
+.calCell[data-cur] {
+  box-shadow: inset 0 0 0 2px var(--ef-accent);
+}
+
+.calCell[data-none] {
+  background: var(--ef-chart-hatch), var(--ef-chart-cell-empty);
+}
+
+.calCell b {
+  font: var(--ef-fw-semibold) var(--ef-fs-title-1) / 1 var(--ef-font-num);
+}
+
+.cal[data-week] .calCell b {
+  font: var(--ef-t-big);
+}
+
+.calDate {
+  position: absolute;
+  top: var(--ef-sp-4);
+  left: var(--ef-sp-6);
+  display: flex;
+  gap: var(--ef-sp-4);
+  color: inherit;
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-num);
+  opacity: 0.8;
+}
+
+.calDate em {
   font: var(--ef-fs-caption) / 1 var(--ef-font-ui);
   font-style: normal;
 }
 
-.heatSvg {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  contain: size;
+/* 7 big cells: weekday and date above the count. */
+.cal[data-week] .calDate {
+  position: static;
+  margin-bottom: var(--ef-sp-8);
 }
 
-.cell[data-l='0'], .scale i[data-l='0'] { fill: var(--ef-chart-cell-empty); background: var(--ef-chart-cell-empty); }
-.cell[data-l='1'], .scale i[data-l='1'] { fill: color-mix(in srgb, var(--ef-accent) 22%, var(--ef-surface-3)); background: color-mix(in srgb, var(--ef-accent) 22%, var(--ef-surface-3)); }
-.cell[data-l='2'], .scale i[data-l='2'] { fill: color-mix(in srgb, var(--ef-accent) 48%, var(--ef-surface-3)); background: color-mix(in srgb, var(--ef-accent) 48%, var(--ef-surface-3)); }
-.cell[data-l='3'], .scale i[data-l='3'] { fill: color-mix(in srgb, var(--ef-accent) 75%, var(--ef-surface-3)); background: color-mix(in srgb, var(--ef-accent) 75%, var(--ef-surface-3)); }
-.cell[data-l='4'], .scale i[data-l='4'] { fill: var(--ef-accent); background: var(--ef-accent); }
-
-.curRow {
-  fill: none;
-  stroke: var(--ef-accent);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-
-.heatAxis {
-  display: grid;
-  grid-column: 2;
-  grid-template-columns: repeat(24, minmax(0, 1fr));
-  color: var(--ef-text-2);
-  font: var(--ef-fs-eyebrow) / var(--ef-lh-num) var(--ef-font-num);
-}
+[data-l='0'] { --cal-bg: var(--ef-chart-cell-empty); }
+[data-l='1'] { --cal-bg: color-mix(in srgb, var(--ef-accent) 22%, var(--ef-surface-3)); }
+[data-l='2'] { --cal-bg: color-mix(in srgb, var(--ef-accent) 48%, var(--ef-surface-3)); }
+[data-l='3'] { --cal-bg: color-mix(in srgb, var(--ef-accent) 75%, var(--ef-surface-3)); --cal-ink: var(--ef-g-state-ink); }
+[data-l='4'] { --cal-bg: var(--ef-accent); --cal-ink: var(--ef-g-state-ink); }
 
 .scale {
   display: inline-flex;
@@ -574,48 +622,7 @@
 .scale i {
   width: 12px;
   height: 12px;
-}
-
-/* Daily bars. */
-.days {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.daysPlot {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-height: 60px;
-}
-
-.mean {
-  stroke: var(--ef-chart-cursor);
-  stroke-width: 1;
-  stroke-dasharray: 4 3;
-  vector-effect: non-scaling-stroke;
-}
-
-.meanTag {
-  position: absolute;
-  right: 0;
-  padding: 0 var(--ef-sp-4);
-  transform: translateY(50%);
-  background: var(--ef-surface-2);
-  color: var(--ef-text-1);
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / var(--ef-lh-num) var(--ef-font-num);
-}
-
-.daysAxis {
-  display: grid;
-  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
-  margin-top: var(--ef-sp-4);
-  color: var(--ef-text-2);
-  font: var(--ef-fs-eyebrow) / var(--ef-lh-num) var(--ef-font-num);
-  text-align: center;
-  white-space: nowrap;
+  background: var(--cal-bg);
 }
 
 /* For a screen reader only. */
