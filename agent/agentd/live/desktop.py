@@ -8,7 +8,8 @@ import unicodedata
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.geometry import contains, overlaps, projection
-from live.language import NAVIGATION, click_words, draft_name, forbids_save, forbids_send, needs_save, outside, read_only
+from live.language import (NAVIGATION, click_words, draft_name, forbids_action, forbids_save, forbids_send, needs_save,
+                           outside, read_only)
 from tool_gateway.gateway import SessionKey
 
 _FIELDS = {"AXTextField", "AXTextArea", "AXComboBox"}
@@ -84,14 +85,15 @@ def copies_title(goal):
     return bool(title and target and title.end() <= target.start())
 
 
-def check_intent(command, goal):
-    if not permits(goal) or background_request(goal):
+def check_intent(command, goal, granted=False):
+    """granted: the router said act, so no verb in goal is needed; every prohibition in it still holds."""
+    if not (granted or permits(goal)) or background_request(goal) or granted and (takes_over(goal) or forbids_action(goal)):
         raise Refused("read_only")
     if title_transfer(goal) and not copies_title(goal):
         raise Refused("source")
     named_request = click_words(goal)
     op = command.op
-    if op in ("insert", "fill") and not _WRITE.search(outside(goal)) and not copies_title(goal):
+    if op in ("insert", "fill") and not granted and not _WRITE.search(outside(goal)) and not copies_title(goal):
         raise Refused("read_only")
     goal = outside(goal)
     if op in ("click", "right", "double") and forbids_save(goal):
@@ -99,7 +101,7 @@ def check_intent(command, goal):
         label = canonical(command.args[-1])
         if op != "click" or len(command.args) != 1 or label not in NAVIGATION or label not in canonical(named_request):
             raise Refused("read_only")
-    if op in ("click", "right", "double") and (not _CLICK.search(goal) and not _RISK.search(goal) or
+    if op in ("click", "right", "double") and (not granted and not _CLICK.search(goal) and not _RISK.search(goal) or
             forbids_send(goal) and _RISK.search(command.args[-1])):
         raise Refused("read_only")
     if op == "key":
@@ -110,7 +112,7 @@ def check_intent(command, goal):
             raise Refused("read_only")
         if key.endswith("+s") and not needs_save(goal):
             raise Refused("read_only")
-    if op in ("drag", "scroll") and not re.search(r"滚|拖|翻页|\b(?:drag|scroll)\b|スクロール|ドラッグ", goal, re.I):
+    if (op == "drag" or op == "scroll" and not granted) and not re.search(r"滚|拖|翻页|\b(?:drag|scroll)\b|スクロール|ドラッグ", goal, re.I):
         raise Refused("read_only")
 
 

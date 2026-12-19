@@ -16,12 +16,13 @@ from live.guidance import takeover_reply
 from live.geometry import changes, overlaps
 from live.intent import classify, description_only, destination, needs_view, no_view, stops
 from live.journal import Journal
-from live.language import forbids_live
+from live.language import forbids_action, forbids_live
 from live.metrics import Timings
 from live.record import ACCEPTED, DISPATCHING, UNKNOWN, VERIFIED, ExecutionRecord
 from live.turn import Turn, message
 from live.provider import CLOUD, Config, Ended, Interrupted, ProviderError, Say, Transcript, Unmark, open_session
 from live.reactor import Reactor
+from live.router import BUDGET
 
 LOG = logging.getLogger(__name__)
 PLUGIN = "screen_live"
@@ -70,6 +71,8 @@ class _Live:
         self.done = threading.Event()
         self.revision = 0
         self.turn = None
+        self.router = None  # where a typed or spoken request goes, said by a model; None: the local rules decide
+        self.operating = None  # the start of the act request the newest request cut, for the router's state line
         self.voice_cut = False  # speaking up cut something she was doing or saying
         self.record = ExecutionRecord()
         self.task = 0  # the user request every write of the current turn belongs to
@@ -93,12 +96,15 @@ class _Live:
 class LiveSessions:
     """guide, publish: the Guide and the feed's publish. enabled() -> whether the screen_live plug-in is on.
     paused() -> whether the screen intake is off (screen_paused). provider() -> the live_provider setting. language() ->
-    the language she speaks. voice() -> the relay to voice a reply on, None to show it only."""
+    the language she speaks. voice() -> the relay to voice a reply on, None to show it only. router(key) -> the session's
+    live.router.Router, None for none."""
 
     def __init__(self, guide, publish, enabled, paused, provider, language, voice, clock=time.monotonic,
                  api_key=lambda: "", character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
                  appearance=lambda: "game", trace=None, allow_text=lambda: False,
-                 allow_browser=lambda: False, allow_page=lambda: False, user_turn=lambda active: None):
+                 allow_browser=lambda: False, allow_page=lambda: False, user_turn=lambda active: None,
+                 router=lambda key: None):
+        self._router = router
         self._user_turn = user_turn
         self.allow_browser, self.allow_page = allow_browser, allow_page
         self.allow_text = allow_text
@@ -180,7 +186,7 @@ class LiveSessions:
         with self._lock:
             live = self._live
             return {"samples": live.timings.samples(), "receipts": list(live.receipts),
-                    "usage": live.timings.usage()} if live else {}
+                    "usage": {**live.timings.usage(), **(live.router.usage() if live.router else {})}} if live else {}
 
     def _track(self, live, controller, ident):
         with self._lock:
@@ -280,10 +286,13 @@ class LiveSessions:
                                           lambda key: self._dismissed(live, key), page_text=page_text, measure=measure),
                          self._clock(), scope, fps, video, timings, name)
             live.config = config
+            live.router = self._router(key)
             with self._lock:
                 if self._opening is not ticket or self._paused() or not self.enabled():
                     failure = "paused"
                     session.close()
+                    if live.router:
+                        live.router.close()
                     return 409, {"error": "stopped"}
                 self._live, self._ended = live, None
                 self._opening = None
@@ -656,6 +665,7 @@ class LiveSessions:
                     return 409, {"error": "stale_draft"}
                 if not stop:
                     was_acting = live.turn and live.turn.mode == "act"
+                    live.operating = live.turn.goal[:80] if was_acting and live.turn.goal else None
                     anchor = live.voice_anchor if draft else None
                     live.new_request()
                     self._interrupt(live)
@@ -670,7 +680,7 @@ class LiveSessions:
                     return accepted()
                 # A stop phrase stops what she is doing or saying and the session goes on. With nothing to stop, only
                 # a plain stop command ends the session.
-                if live.turn or self._speaking():
+                if live.turn or live.waiting or self._speaking():
                     self._interrupt(live, keep_notes=False, reason="stopped")
                     self._notice(live, "interrupted")
                     return accepted()
@@ -681,6 +691,7 @@ class LiveSessions:
                     if live.audio_mode:
                         return 409, {"error": "recording"}
                     was_acting = live.turn and live.turn.mode == "act"
+                    live.operating = live.turn.goal[:80] if was_acting and live.turn.goal else None
                     live.voice_cut = bool(live.turn) or self._speaking()
                     live.new_request()
                     self._interrupt(live)
@@ -784,29 +795,36 @@ class LiveSessions:
         live.reactor.say(Say(takeover_reply(receipts, self._language()), True, live.high_water, live.revision))
         self._notice(live, "ready")
 
-    def _request(self, live, text, mode, *, spoken=False, journal=None):
+    def _request(self, live, text, mode, *, spoken=False, journal=None, decided=None):
         if journal is None:
             journal = Journal(self.trace, live.timings, live.revision, live.last[0] if live.last else None)
             live.reactor.bind(journal)
             journal.step("input", source="voice" if text is None or spoken else "text", model=live.model)
         try:
-            self._route(live, text, mode, spoken, journal)
+            self._route(live, text, mode, spoken, journal, decided)
         except ProviderError as exc:
             self._release_view(live)
             self._announce()
             journal.step("end", "blocked", reason=exc.code)
             raise
 
-    def _route(self, live, text, mode, spoken, journal):
+    def _route(self, live, text, mode, spoken, journal, decided=None):
+        """decided: what the router's answer made of an automatic text request: (mode, view, by, route_ms, granted, handoff)."""
         target = None
         automatic = mode == "auto"
-        research = False
-        if automatic and text is not None:
+        research = granted = handoff = False
+        view, by, route_ms = None, "local", None
+        if decided:
+            mode, view, by, route_ms, granted, handoff = decided
+        elif automatic and text is not None:
             target = destination(text)
             mode = "act" if target else classify(text)
             research = (mode in ("ask", "guide") or bool(target and target.kind == "search")) and lookup.requested(text)
             if research or no_view(text):
                 target, mode = None, "ask"
+            elif mode != "act" and live.router:
+                self._consult(live, text, mode, spoken, journal)
+                return
         if mode == "auto":
             # Wait for the final transcript. Stop or a changed view revokes this pending turn.
             live.turn = Turn(self, live, mode, None, None, journal=journal)
@@ -817,26 +835,33 @@ class LiveSessions:
             raise ProviderError("no_live_window")
         if mode == "act" and not plugins.on("computer_use"):
             raise ProviderError("computer_use_off")
-        visual = bool(text and automatic and not target and not research and not background_request(text) and needs_view(text, mode))
+        visual = bool(text and automatic and not target and not research and not handoff and not background_request(text) and
+                      (needs_view(text, mode) if view is None else mode == "act" or view))
         if visual and not live.last:
             # Return the receipt now. Input, takeover and end must remain usable during native startup.
             live.waiting = journal
-            token = live.notice["token"] if live.notice and live.notice["code"] == "transcribing" else secrets.token_hex(12)
+            token = live.notice["token"] if live.notice and live.notice["code"] in ("transcribing", "readingView") \
+                else secrets.token_hex(12)
             self._acquire_view(live)
             self._notice(live, "readingView", token=token, monitor=mode == "act")
-            threading.Thread(target=self._await_view, args=(live, text, spoken, journal), name="live-view", daemon=True).start()
+            threading.Thread(target=self._await_view, args=(live, text, spoken, journal, decided), name="live-view",
+                             daemon=True).start()
             return
+        if decided and not visual and not live.last:
+            self._release_view(live)  # the view the router's wait began is not needed
         frame = live.frames.get(live.last[0]) if live.last else None
         journal.step("route", mode=mode, destination="lookup" if research else target.kind if target else None,
-                     has_view=bool(frame), has_target=bool(frame and frame["pid"]))
+                     has_view=bool(frame), has_target=bool(frame and frame["pid"]), by=by,
+                     **({"route_ms": route_ms} if route_ms is not None else {}))
         if mode == "act" and not target:
-            if not background_request(text) and (
+            if not (handoff or background_request(text)) and (
                     not frame or not frame["pid"] or frame.get("screens") and
                     not (frame.get("focus") and overlaps(frame["screens"][0], frame["focus"]))):
                 raise ProviderError("no_live_window")
-            if text is not None and not permits(text):
+            if text is not None and not granted and not permits(text):
                 mode = "guide"
-        live.turn = Turn(self, live, mode, frame, text, destination=target, spoken=spoken, journal=journal)
+        live.turn = Turn(self, live, mode, frame, text, destination=target, spoken=spoken, journal=journal,
+                         granted=granted, handoff=handoff)
         live.turns += 1
         live.turn.may_lookup = automatic and mode == "ask"
         if research:
@@ -867,7 +892,53 @@ class LiveSessions:
         self._announce()
         live.turn.start()
 
-    def _await_view(self, live, text, spoken, journal):
+    def _consult(self, live, text, mode, spoken, journal):
+        """Under _lock: the input returns now, the router decides off the lock, a stop or newer request wins; mode: the local
+        rules' decision, kept when the router gives no answer."""
+        live.waiting = journal
+        token = live.notice["token"] if live.notice and live.notice["code"] == "transcribing" else secrets.token_hex(12)
+        if not live.last:
+            self._acquire_view(live)
+        self._notice(live, "readingView", token=token, monitor=False)
+        state = "operating: " + live.operating if live.operating else "idle"
+        threading.Thread(target=self._decide, args=(live, live.router, text, mode, state, spoken, journal),
+                         name="live-route", daemon=True).start()
+
+    def _decide(self, live, router, text, mode, state, spoken, journal):
+        started = time.monotonic()
+        answer = router.route(text, state, BUDGET)
+        route_ms = round((time.monotonic() - started) * 1000)
+        with self._lock:
+            if self._live is not live or live.waiting is not journal or live.done.is_set():
+                return
+            live.waiting = None
+            route = answer["route"] if answer else None
+            if route == "stop":
+                journal.step("route", mode="stop", by="model", route_ms=route_ms)
+                self._release_view(live)
+                live.voice_anchor = None
+                live.session.finish(live.revision)
+                live.reactor.rest()
+                live.reactor.end()
+                journal.step("end", "cancelled", reason="stopped")
+                self._notice(live, "interrupted")
+                return
+            # Every answer carries the view: the router sees no screen, so it cannot say when one is needed.
+            if route in ("act", "handoff") and (takes_over(text) or forbids_action(text)):
+                decided = ("guide", True, "model", route_ms, False, False)
+            elif route in ("act", "handoff"):
+                decided = ("act", route == "act", "model", route_ms, True, route == "handoff")
+            elif route:
+                decided = (route, True, "model", route_ms, False, False)
+            else:
+                decided = (mode, True, "fallback", route_ms, False, False)
+            try:
+                self._request(live, text, "auto", spoken=spoken, journal=journal, decided=decided)
+            except ProviderError as error:
+                live.session.finish(live.revision)
+                self._notice(live, error.code)
+
+    def _await_view(self, live, text, spoken, journal, decided=None):
         with self._frames:
             def current():
                 return self._live is live and live.waiting is journal and not live.done.is_set()
@@ -886,7 +957,7 @@ class LiveSessions:
                 self._notice(live, reason)
                 return
             try:
-                self._request(live, text, "auto", spoken=spoken, journal=journal)
+                self._request(live, text, "auto", spoken=spoken, journal=journal, decided=decided)
             except ProviderError as error:
                 live.session.finish(live.revision)
                 self._notice(live, error.code)
@@ -903,7 +974,7 @@ class LiveSessions:
                 state["panel_answer"] = True
             # Queried explicitly by the host. Do not broadcast, persist or poll for usage.
             if live:
-                state["usage"] = {"model": live.model, **live.timings.usage()}
+                state["usage"] = {"model": live.model, **live.timings.usage(), **(live.router.usage() if live.router else {})}
             elif self._last_usage:
                 state["usage"] = self._last_usage()
             return state
@@ -1137,7 +1208,8 @@ class LiveSessions:
                 return False
             seconds = int(self._clock() - live.started)
             self._live, self._ended = None, reason
-            self._last_usage = live.timings.final_usage_reader(live.model)
+            usage, routed = live.timings.final_usage_reader(live.model), live.router.usage() if live.router else {}
+            self._last_usage = lambda: {**usage(), **routed}
             live.pixels = live.last = live.browser = live.notice = live.voice_anchor = live.voice_egress = live.moving = None
             live.frames.clear()
             live.audio_mode = live.voice_target = live.draft_id = live.draft_target = None
@@ -1149,6 +1221,8 @@ class LiveSessions:
             live.reactor.close(cut)
             self._announce()
         live.session.close()
+        if live.router:
+            live.router.close()
         LOG.info("live session ended: %s", reason)
         states = [e.state for task in live.record.tasks() for e in live.record.steps(task)]
         LOG.info("live session summary: cause=%s ended=%s seconds=%d requests=%d turns=%d writes=%d unknown=%d dormant=%d",

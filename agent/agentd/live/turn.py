@@ -124,13 +124,17 @@ def message(code, language, expected=""):
 
 
 class Turn:
-    def __init__(self, owner, live, mode, frame, goal, *, destination=None, spoken=False, journal=None):
+    def __init__(self, owner, live, mode, frame, goal, *, destination=None, spoken=False, journal=None, granted=False,
+                 handoff=False):
         self.owner, self.live = owner, live
         self.mode, self.goal = mode, goal
+        # The router said act (granted) or handoff: these stand in for the verbs and the background phrase in goal.
+        self.granted, self.handoff = granted, handoff
         self.journal = journal or Journal(owner.trace)
         self.effects = Effects(goal) if goal and mode == "act" and not destination else None
         self.destination = destination
-        self.context = "editor" if goal and not destination and not background_request(goal) and editor.eligible(goal) else None
+        self.context = "editor" if goal and not destination and not handoff and not background_request(goal) and \
+            editor.eligible(goal) else None
         if not self.context and goal and mode in ("guide", "ask") and frame and frame["pid"] and tables.requested(goal):
             self.context = "table"
         if goal and mode == "act" and not self.context and self.effects and (self.effects.styles or self.effects.edit) and \
@@ -369,7 +373,7 @@ class Turn:
             raise Refused("read_only")
         if self.goal is None:
             self.transcribed.wait(10)
-        if not background_request(self.goal):
+        if not (self.handoff or background_request(self.goal)):
             raise Refused("read_only")
         controller = self.owner._controller()
         if not controller or not plugins.on("personal_agent") or controller.jobs is None:
@@ -464,7 +468,7 @@ class Turn:
         old = self.desktop.view
         preflight = old if self._prepared_for is command else None
         self._prepared_for = None
-        check_intent(command, self.goal)
+        check_intent(command, self.goal, self.granted)
         if not self.current():
             raise Refused("interrupted")
         if self.voice and not self.sent:
@@ -1294,7 +1298,7 @@ class Turn:
                 return
             if title_transfer(self.goal) and not copies_title(self.goal):
                 raise Refused("source")
-            if background_request(self.goal):
+            if self.handoff or background_request(self.goal):
                 self._handoff()
                 return
             self._measure_bars()

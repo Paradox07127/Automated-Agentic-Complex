@@ -88,19 +88,38 @@ def wants_help(text):
     return bool(_GUIDE.search(outside(text)))
 
 
-def read_only(text):
-    s = outside(text)
-    if not s or _PENDING.search(s) or _QUESTION.search(s) or _GUIDE.search(s):
-        return True
+def _unlimited(s):
+    """s without its limits on sending and saving; None when such a limit is joined to another effect."""
     # A negative constraint on submission still permits preparing a draft.
     s = _NO_BOTH.sub("", s)
     for prohibition in (_NO_SEND, _NO_SAVE):
         if any(re.match(r"\s*(?:或|和|、|以及|或者|及|并|and\b|or\b|nor\b)", s[m.end():], re.I)
                for m in prohibition.finditer(s)):
-            return True
+            return None
         s = prohibition.sub("", s)
-    s = re.sub(r"不要重复(?:点击)?|不要做其他操作|do not repeat|don't repeat", "", s, flags=re.I)
+    return re.sub(r"不要重复(?:点击)?|不要做其他操作|do not repeat|don't repeat", "", s, flags=re.I)
+
+
+def read_only(text):
+    s = outside(text)
+    if not s or _PENDING.search(s) or _QUESTION.search(s) or _GUIDE.search(s):
+        return True
+    s = _unlimited(s)
+    if s is None:
+        return True
     return bool(not s.strip("，。,. !！") or _NO.search(s) or re.match(r"(?:请)?(?:帮我看|看一下|看看|解释|分析|告诉我|说说)", s))
+
+
+# Where to end the task, not a prohibition: "keep clicking Next until …, then stop".
+_THEN_STOP = re.compile(r"[\s,，、;；]*(?:(?:然后|之后|再)就?|就)\s*停(?:下来?|止|住)?[\s。.!！]*$|"
+                        r"[\s,，;]*(?:and\s+)?then\s+stop(?:\s+there)?[\s.!]*$|"
+                        r"[\s、，,]*(?:そこ)?で止めて(?:ください)?[\s。！!]*$", re.I)
+
+
+def forbids_action(text):
+    """The user forbids her to act: an explicit negation outside quotes, other than a limit on sending or saving."""
+    s = _unlimited(_THEN_STOP.sub("", outside(text)))
+    return s is None or bool(_NO.search(s))
 
 
 def forbids_save(text):

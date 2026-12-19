@@ -41,6 +41,7 @@ from observation.spatial import Spatial
 from observation.user_now import UserNow
 from observation.user_state import UserState
 from play.table import Table
+from live.router import Router
 from live.session import LiveSessions
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
@@ -362,6 +363,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                                  appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                                  controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),
                                  api_key=lambda: self.live_key.read() if self.live_key else "",
+                                 router=lambda key: Router(key) if key else None,
                                  character=lambda: self.characters.load_card(self.character).get("name", "") if self.character else "",
                                  language=lambda: self.reply_language_code() or "zh-Hans",
                                  voice=lambda: self.speech if self.speech is not None and self.voice.voiced()

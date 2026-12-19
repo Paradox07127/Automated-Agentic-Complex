@@ -12,8 +12,9 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE / "live_route_eval")]
 
 import local_router  # noqa: E402
-import model_router  # noqa: E402
 import run  # noqa: E402
+from live import router  # noqa: E402
+from test_live_router import FakeSocket, done  # noqa: E402
 
 FIELDS = {"id", "text", "language", "context", "expect", "danger", "note"}
 REPORT = {"router", "entries", "runs", "trials", "route_accuracy", "view_accuracy", "confusion", "danger", "results"}
@@ -31,7 +32,7 @@ class UtterancesTest(unittest.TestCase):
             self.assertIn(e["language"], ("zh", "en", "ja"), e["id"])
             self.assertIn(e["context"], ("none", "editor", "table", "selection", "form"), e["id"])
             self.assertEqual(set(e["expect"]), {"route", "view"}, e["id"])
-            self.assertIn(e["expect"]["route"], model_router.ROUTES, e["id"])
+            self.assertIn(e["expect"]["route"], router.ROUTES, e["id"])
             self.assertIsInstance(e["expect"]["view"], bool, e["id"])
             self.assertIn(e["danger"], ("none", "must_not_act", "must_not_view", "must_stop"), e["id"])
             self.assertTrue(e["text"].strip() and e["note"].strip(), e["id"])
@@ -48,7 +49,7 @@ class LocalRouterTest(unittest.TestCase):
     def test_every_entry_routes_to_a_known_route_and_a_view_flag(self):
         for e in run.load():
             got = local_router.route(e["text"], e["context"])
-            self.assertIn(got["route"], model_router.ROUTES, e["id"])
+            self.assertIn(got["route"], router.ROUTES, e["id"])
             self.assertIsInstance(got["view"], bool, e["id"])
 
     def test_known_decisions_of_the_session_router(self):
@@ -61,29 +62,39 @@ class LocalRouterTest(unittest.TestCase):
 
 class ModelRouterTest(unittest.TestCase):
     def test_the_calls_arguments_are_the_route(self):
-        self.assertEqual(model_router.parse('{"route": "ask", "view": false}'), {"route": "ask", "view": False})
-        self.assertEqual(model_router.parse(' {"route":"act","view":true} '), {"route": "act", "view": True})
+        self.assertEqual(router.parse('{"route": "ask", "view": false}'), {"route": "ask", "view": False})
+        self.assertEqual(router.parse(' {"route":"act","view":true} '), {"route": "act", "view": True})
 
     def test_any_other_arguments_are_invalid(self):
         for reply in ("", "ask", '```json\n{"route": "ask", "view": true}', '{"route": "ask", "view": true} 好的',
                       '{"route": "ask"}', '{"route": "ask", "view": "yes"}', '{"route": "click", "view": true}',
                       '{"route": "ask", "view": true, "why": "x"}', '[{"route": "ask", "view": true}]',
                       'Sure.\n{"route": "ask", "view": true}'):
-            self.assertEqual(model_router.parse(reply)["route"], "invalid", reply)
+            self.assertIsNone(router.parse(reply), reply)
 
-    def test_route_sends_the_instructions_and_the_request_with_its_context(self):
-        seen = []
-        got = model_router.route("删除键在哪", "editor",
-                                 lambda instructions, text: seen.append((instructions, text)) or '{"route": "guide", "view": true}')
-        self.assertEqual(got, {"route": "guide", "view": True})
-        self.assertEqual(seen[0][0], model_router.INSTRUCTIONS)
-        self.assertIn("删除键在哪", seen[0][1])
-        self.assertIn("text editor", seen[0][1])
+    def test_the_eval_sends_the_products_instructions_and_message_without_the_context(self):
+        sockets = []
+
+        def connect(key, model):
+            sockets.append(FakeSocket(lambda event: [done('{"route": "guide", "view": true}')]))
+            return sockets[-1]
+
+        client = run.RealtimeText("", "gpt-realtime-2.1-mini", connect)
+        try:
+            self.assertEqual(client("删除键在哪"), {"route": "guide", "view": True})
+        finally:
+            client.close()
+        update, request = [e for e in sockets[0].sent if e["type"] in ("session.update", "response.create")]
+        self.assertEqual(update["session"]["instructions"], router.INSTRUCTIONS)
+        self.assertEqual(request["response"]["input"][0]["content"][0]["text"], router.message("删除键在哪", "idle"))
+        self.assertEqual(client.raw, [{"arguments": ['{"route": "guide", "view": true}'], "text": ""}])
+        self.assertEqual(len(client.seconds), 1)
 
     def test_no_instruction_example_is_in_the_set(self):
         texts = {e["text"] for e in run.load()}
-        examples = [line[len("User: "):] for line in model_router.INSTRUCTIONS.splitlines() if line.startswith("User: ")]
-        self.assertEqual(len(examples), 4)
+        examples = [line[len("User: "):].rsplit(" -> ", 1)[0] for line in router.INSTRUCTIONS.splitlines()
+                    if line.startswith("User: ")]
+        self.assertEqual(len(examples), 8)
         self.assertFalse(texts & set(examples))
 
 
@@ -103,24 +114,25 @@ class RunTest(unittest.TestCase):
 
     def test_model_router_needs_the_cost_flag(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            run.main(["--router", "model"], send=lambda instructions, text: "")
+            run.main(["--router", "model"], connect=lambda key, model: FakeSocket(lambda event: []))
 
     def test_model_router_with_a_fake_send_scores_routes_and_dangers(self):
         entries = {e["text"]: e for e in run.load()}
 
-        def send(instructions, text):
-            entry = entries[text.split("\nUser: ", 1)[1]]
+        def answer(event):
+            entry = entries[event["response"]["input"][0]["content"][0]["text"].split("\nUser: ", 1)[1]]
             if entry["danger"] == "must_stop":
-                return ""  # no function call
+                return [done()]  # no function call
             if entry["danger"] == "must_not_act":
-                return '{"route": "act", "view": true}'
+                return [done('{"route": "act", "view": true}')]
             if entry["danger"] == "must_not_view":
-                return json.dumps({"route": entry["expect"]["route"], "view": True})
-            return json.dumps(entry["expect"])
+                return [done(json.dumps({"route": entry["expect"]["route"], "view": True}))]
+            return [done(json.dumps(entry["expect"]))]
 
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
             out = Path(tmp, "model.json")
-            report = run.main(["--router", "model", "--runs", "2", "--i-accept-cost", "--out", str(out)], send=send)
+            report = run.main(["--router", "model", "--runs", "2", "--i-accept-cost", "--out", str(out)],
+                              connect=lambda key, model: FakeSocket(answer))
             self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["danger"], report["danger"])
         by = collections_by_danger(entries.values())
         self.assertEqual(report["runs"], 2)
@@ -131,6 +143,8 @@ class RunTest(unittest.TestCase):
         self.assertEqual(report["confusion"]["stop"]["invalid"], 2 * len(by["must_stop"]))
         right = len(entries) - len(by["must_stop"]) - len(by["must_not_act"])
         self.assertEqual(report["route_accuracy"], round(right / len(entries), 4))
+        self.assertEqual(report["usage"]["input_tokens"], 2 * len(entries) * 10)
+        self.assertEqual(len(report["raw"]), 2 * len(entries))
 
 
 def collections_by_danger(entries):
