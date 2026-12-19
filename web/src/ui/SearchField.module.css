@@ -36,10 +36,12 @@
   color: var(--ef-text-1);
   font: var(--ef-t-row);
   font-weight: var(--ef-fw-regular);
+  text-overflow: ellipsis;
 }
 
 .input::placeholder {
   color: var(--ef-text-3);
+  text-overflow: ellipsis;
 }
 
 .mag {

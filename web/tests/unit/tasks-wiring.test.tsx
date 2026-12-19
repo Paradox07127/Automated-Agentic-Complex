@@ -17,6 +17,7 @@ import type { WireSession } from '../../src/domain/wire';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import type { TasksBase, TasksListPage } from '../../src/data/tasksBase';
 import { setDevMode } from '../../src/shell/devMode';
+import { setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 import { createTasksActions, failMessage, NATIVE_OFF } from '../../src/pages/tasks/actions';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
@@ -971,5 +972,23 @@ describe('tasks: a running task names its current tool from the live feed', () =
     await waitFor(() => expect(card()?.stateText).toBe('工具执行中 │ Bash'));
     act(() => item('completed'));
     await waitFor(() => expect(card()?.stateText).toBe('进行中'));
+  });
+});
+
+describe('tasks: the kernel name read', () => {
+  const runtimeReads = (calls: Call[]) => calls.filter((c) => c.method === 'GET' && c.path.startsWith('/character/runtime')).length;
+
+  it('with every chat plug-in off the page never reads /character/runtime; with 「AI 对话」 on it does', async () => {
+    setPlugins({ 'plugins.personal_agent': true, 'plugins.light_ai': false, 'plugins.harness_bridge': false });
+    const off = install();
+    mountPage(off.bridge, '');
+    await waitFor(() => expect(off.calls.some((c) => c.path.startsWith('/tasks'))).toBe(true));
+    await act(async () => {});
+    expect(runtimeReads(off.calls)).toBe(0);
+    cleanup();
+    pluginsOn('personal_agent', 'light_ai');
+    const on = install();
+    mountPage(on.bridge, '');
+    await waitFor(() => expect(runtimeReads(on.calls)).toBe(1));
   });
 });

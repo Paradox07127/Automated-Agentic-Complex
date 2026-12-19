@@ -68,6 +68,7 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
         className={styles.input}
         value={q}
         placeholder={placeholder}
+        title={q === '' ? placeholder : undefined}
         maxLength={maxLength}
         aria-label={label}
         onChange={(e) => setQ(e.currentTarget.value)}

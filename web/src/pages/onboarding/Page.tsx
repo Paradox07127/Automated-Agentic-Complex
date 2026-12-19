@@ -7,7 +7,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
-import { FootBar, RoundKey, StatusLamp, YellowKey } from '../../ui/game';
+import { FootBar, PageMark, RoundKey, StatusLamp, YellowKey } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
@@ -194,6 +194,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
           </header>
           <i className={styles.rule} aria-hidden="true" />
           <div className={styles.stage}>
+            <PageMark />
             <div key={at} ref={media} className={styles.view}>
               <MediaIn root={media} turned={shown.turned} />
               {body}

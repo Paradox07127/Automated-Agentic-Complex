@@ -150,3 +150,18 @@ test('chat light: the user line bubble reads against the stream', async ({ page 
   expect(s.text).toBeGreaterThanOrEqual(4.5);
   expect(s.plate).toBeGreaterThanOrEqual(3);
 });
+
+test('1024 ja: a topic search hint wider than its field ends in an ellipsis', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.goto('main.html#/chat?plugins=all&still=1&lang=ja');
+  const input = page.getByRole('navigation', { name: 'トピック' }).getByRole('textbox');
+  await expect(input).toBeVisible();
+  const m = await input.evaluate((el: HTMLInputElement) => {
+    const s = getComputedStyle(el);
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    return { hint: ctx.measureText(el.placeholder).width, room: el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), cut: s.textOverflow };
+  });
+  expect(m.hint).toBeGreaterThan(m.room);
+  expect(m.cut).toBe('ellipsis');
+});

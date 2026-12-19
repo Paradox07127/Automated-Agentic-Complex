@@ -396,6 +396,7 @@ export function Composer(p: ComposerProps) {
       <div className={styles.cbar}>
         <TextArea
           label={t('composer.message')}
+          look="capsule"
           autoGrow
           maxRows={5}
           value={d.text}

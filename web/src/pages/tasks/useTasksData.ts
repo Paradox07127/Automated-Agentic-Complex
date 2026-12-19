@@ -7,6 +7,7 @@ import { toolsAfter } from '../../data/runTools';
 import { loadRestOfList, loadTasksList, type TasksListPage } from '../../data/tasksBase';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
+import { chatRuns } from '../../shell/switches';
 import {
   fromRun,
   fromRuntimePublic,
@@ -185,7 +186,7 @@ export function kernelName(w: WireRuntimePublic): string | null {
 }
 
 export function useKernelName() {
-  return useRuntimePublic({ select: kernelName });
+  return useRuntimePublic({ select: kernelName, enabled: chatRuns(usePlugins()) });
 }
 
 export interface SessionLines {

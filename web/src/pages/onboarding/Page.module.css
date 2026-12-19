@@ -94,8 +94,9 @@
   overflow: hidden;
 }
 
-/* Every step fits the smallest window; this scrolls only under a large page zoom. */
+/* Every step fits the smallest window; this scrolls only under a large page zoom. Positioned so the step paints over the watermark. */
 .view {
+  position: relative;
   height: 100%;
   overflow: hidden auto;
   scrollbar-color: var(--ef-text-3) transparent;
