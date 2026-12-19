@@ -7,7 +7,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ImportState } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
-import { MmdPage } from '../../src/pages/mmd/Page';
+import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -28,8 +28,10 @@ async function mount(search: string) {
   await screen.findByRole('navigation', { name: '角色分区' });
 }
 
+const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
+
 async function mountMmd() {
-  const root = createRootRoute({ component: MmdPage });
+  const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
   setNavRouter(router);
   render(

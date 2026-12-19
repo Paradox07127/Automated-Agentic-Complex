@@ -116,7 +116,7 @@ describe('no character to show', () => {
     mountPage();
     expect(await screen.findByText('尚无可用角色')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '前往角色页导入' }));
-    expect(window.location.hash).toMatch(/\/character\?.*pane=import/);
+    expect(window.location.hash).toMatch(/\/character\?.*pane=manage/);
     const before = calls.lists;
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     await waitFor(() => expect(calls.lists).toBeGreaterThan(before));

@@ -8,7 +8,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
-import { MmdPage } from '../../src/pages/mmd/Page';
+import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { toast as pushToast } from '../../src/shell/toast';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -27,9 +27,11 @@ function install(extra: AvatarAction[]) {
   vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [...(await real()), ...extra.map((a) => ({ ...a }))]);
 }
 
+const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
+
 /** The MMD page by default; 角色's 动作 pane with `'&pane=motion'`. */
 async function mount(search = '') {
-  const root = createRootRoute({ component: search ? CharacterPage : MmdPage });
+  const root = createRootRoute({ component: search ? CharacterPage : () => <MmdPage shell={SHELL} /> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>

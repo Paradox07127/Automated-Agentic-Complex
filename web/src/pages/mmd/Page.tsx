@@ -8,7 +8,7 @@ import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Menu, SearchField } from '../../ui';
-import { GameSeg, LoadBar, TrainingRoom, type GameTab } from '../../ui/game';
+import { GameSeg, LoadBar, type GameTab } from '../../ui/game';
 import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
 import opStyles from '../character/Operator.module.css';
@@ -61,7 +61,7 @@ export interface MmdShell {
 }
 
 /** 角色 › MMD：左边舞台（页内预览）和时间线，右边「舞蹈库 · 视频动捕」两个页签，底下一条桌面播放栏。舞蹈库由所有角色共用；选中的舞蹈在行下展开检查器，她的演出列表在库下面。 */
-export function MmdPage({ shell }: { shell?: MmdShell }) {
+export function MmdPage({ shell }: { shell: MmdShell }) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const qc = useQueryClient();
   const bridge = getBridge();
@@ -80,7 +80,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
   const current = ch?.id ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', current], queryFn: () => getBridge().avatar.actions(), enabled: canAvatar && roster != null && host.shown != null });
   const offline = host.avatar?.state != null && RUNTIME_DOWN.has(host.avatar.state);
-  const switching = host.switching || shell?.sw.phase === 'running';
+  const switching = host.switching || shell.sw.phase === 'running';
   const list = useQuery({ queryKey: ['mmd', 'list'], queryFn: () => getBridge().mmd.list(), enabled: canAvatar });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['mmd', 'list'] });
@@ -120,7 +120,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
   // A narrow scene draws the panel as a drawer over the stage: the lit MMD rail cell opens and closes it.
   const [drawer, setDrawer] = useState(true);
   const opRef = useRef<HTMLDivElement>(null);
-  useSceneReport(opRef, lib, shell?.onScene);
+  useSceneReport(opRef, lib, shell.onScene);
   const [filter, setFilter] = useState<MmdFilter>('all');
   const [query, setQuery] = useState('');
   const [loopPick, setLoop] = useState(false);
@@ -258,16 +258,13 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
       <InfoTip>{t('page.importTip')}</InfoTip>
     </>
   );
-  const failedSwitch = shell?.sw.phase === 'failed' ? shell.sw : null;
+  const failedSwitch = shell.sw.phase === 'failed' ? shell.sw : null;
 
   return (
     <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={lib || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
-      {!shell && <TrainingRoom />}
-      {shell && (
-        <PageHeaderSlot
-          tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} />}
-        />
-      )}
+      <PageHeaderSlot
+        tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} />}
+      />
       {bar}
       {(roster || !rosterError) && (
         <>
@@ -280,7 +277,7 @@ export function MmdPage({ shell }: { shell?: MmdShell }) {
               blocked={offline || switching}
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
               desk={lib && desk != null}
-              failure={failedSwitch && shell ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
+              failure={failedSwitch ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
             />
             {lib && picked && (
               <div className={styles.tlAt} data-theme="dark">

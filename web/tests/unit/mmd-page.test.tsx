@@ -9,7 +9,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AvatarAction, AgenticComplexBridge, MmdEntry, MmdSyncState, MotionPlaylist } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { Library } from '../../src/pages/mmd/Library';
-import { MmdPage } from '../../src/pages/mmd/Page';
+import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { createAppRouter } from '../../src/shell/router';
 import { stubMatchMedia } from './mediaStub';
@@ -34,9 +34,11 @@ function install(over: Partial<Parameters<typeof createFakeBridge>[0]> = {}) {
   window.agenticComplex = bridge;
 }
 
+const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
+
 /** The MMD page; `ready: false` does not wait for the library panel. */
 async function mount(search = '', ready = true) {
-  const root = createRootRoute({ component: MmdPage });
+  const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   setNavRouter(router);
   render(
@@ -610,7 +612,7 @@ describe('MMD page · 失败与未接入', () => {
   it('drops the selected dance’s inspector when a later library read fails', async () => {
     const list = vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
     const qc = createQueryClient();
-    const root = createRootRoute({ component: MmdPage });
+    const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
     render(
       <QueryClientProvider client={qc}>
@@ -773,7 +775,7 @@ describe('MMD desk playback and setlist races', () => {
       return () => {};
     });
     const rt = await bridge.app.runtime();
-    const root = createRootRoute({ component: MmdPage });
+    const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
     render(
       <QueryClientProvider client={createQueryClient()}>

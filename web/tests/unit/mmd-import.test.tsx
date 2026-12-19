@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MmdEntry, MmdScan } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { MmdPage } from '../../src/pages/mmd/Page';
+import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -17,8 +17,10 @@ function install(over: Partial<Parameters<typeof createFakeBridge>[0]> = {}) {
   window.agenticComplex = bridge;
 }
 
+const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
+
 async function mount() {
-  const root = createRootRoute({ component: MmdPage });
+  const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
