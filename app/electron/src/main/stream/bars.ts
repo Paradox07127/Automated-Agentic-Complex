@@ -23,7 +23,7 @@ export function measureBars(pixels: Buffer | null, width: number, height: number
         }
       }
       if (top < 0) continue;
-      if (y - top >= 10 && top > 0 && y < height) {
+      if (y - top >= 10) {
         const start = top;
         let run = previous.find(a => Math.abs(a.top - start) <= 2 && Math.abs(a.bottom - y) <= 2);
         if (!run) {
@@ -38,9 +38,14 @@ export function measureBars(pixels: Buffer | null, width: number, height: number
     }
     previous = active;
   }
-  const byBase: Run[][] = [];
+  // A bar cut by an edge has no measurable height or width, but it still belongs to its series.
+  const byBase: Run[][] = [], clipped: Run[] = [];
   for (const run of shapes) {
-    if (run.right - run.left < 6 || run.left === 0 || run.right === width) continue;
+    if (run.top === 0 || run.bottom === height || run.left === 0 || run.right === width) {
+      clipped.push(run);
+      continue;
+    }
+    if (run.right - run.left < 6) continue;
     let group = byBase.find(row => Math.abs(row[0].bottom - run.bottom) <= 3);
     if (!group) byBase.push(group = []);
     group.push(run);
@@ -55,6 +60,9 @@ export function measureBars(pixels: Buffer | null, width: number, height: number
   });
   if (series.length !== 1) return [];
   const bars = series[0], first = bars[0], last = bars[bars.length - 1];
+  const pitch = (last.left - first.left) / (bars.length - 1), slack = Math.max(3, pitch * .09);
+  if (clipped.some(a => Math.abs(a.bottom - first.bottom) <= 3 ||
+      Math.abs(a.left - last.left - pitch) <= slack || Math.abs(a.right - first.right + pitch) <= slack)) return [];
   const [best, second] = [...bars].sort((a, b) => a.top - b.top);
   if (second.top - best.top < Math.max(5, (best.bottom - best.top) * .04) ||
       best.bottom - best.top < (best.right - best.left) * 1.25) return [];

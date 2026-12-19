@@ -51,6 +51,40 @@ test('nearby glyph rows constrain inline text to the clear column above a separa
   assert.ok(result.space.y - result.space.above > 81);
 });
 
+test('a note under the right of two columns takes the right column\'s ink and the left one stops at the gutter', () => {
+  const width = 360, height = 182;
+  const picture = (left: boolean, right: boolean) => {
+    const pixels = Buffer.alloc(width * height * 4, 255);
+    const paint = (x: number, y: number, w: number, h: number, bgr: readonly number[]) => {
+      for (let j = y; j < y + h; j++) {
+        for (let i = x; i < x + w; i++) pixels.set(bgr, 4 * (j * width + i));
+      }
+    };
+    // Fixed-pitch H rows: black on the left, red on the right, over one shared blank band.
+    for (const y of [20, 44, 68]) {
+      for (const [on, from, to, bgr] of [[left, 20, 150, [0, 0, 0]], [right, 200, 330, [32, 32, 176]]] as const) {
+        if (!on) continue;
+        for (let x = from; x < to; x += 9) {
+          paint(x, y, 1, 14, bgr);
+          paint(x + 5, y, 1, 14, bgr);
+          paint(x, y + 6, 6, 1, bgr);
+        }
+      }
+    }
+    return pixels;
+  };
+  const both = picture(true, true);
+  const alone = textColumn(picture(false, true), width, height, 250, 110, '#ffffff')!;
+  const under = textColumn(both, width, height, 250, 110, '#ffffff')!;
+  assert.equal(under.style.ink, alone.style.ink);
+  assert.notEqual(under.style.ink, textColumn(picture(true, false), width, height, 66, 110, '#ffffff')!.style.ink);
+  assert.equal(under.space.x, 200);
+  assert.deepEqual(under.space, alone.space);
+  const left = textColumn(both, width, height, 66, 110, '#ffffff')!;
+  assert.equal(left.space.x, 20);
+  assert.ok(left.space.x + left.space.width <= 200);
+});
+
 test('only host measurements are projected from native offsets to CSS pixels', () => {
   const space = { x: -60, y: 10, width: 480, height: 120, above: 10, size: 32, lineHeight: 52 };
   const { annotations } = parseAnnotations({ annotations: [{ id: 'm', kind: 'note', text: 'read', rect, space }] });

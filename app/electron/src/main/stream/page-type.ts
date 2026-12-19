@@ -1,7 +1,7 @@
 import type { InlineSpace, PageTypography } from '../../common/annotations.ts';
 
 // Local measurements only. No recognition of the characters, model request, or bitmap in the UI bridge.
-type Row = { x: number; y: number; width: number; height: number; peak: number };
+type Row = { x: number; y: number; width: number; height: number; peak: number; next: number };
 type Column = { style: Pick<PageTypography, 'family' | 'weight' | 'ink'>; space: InlineSpace };
 
 function median(values: number[]) {
@@ -115,29 +115,35 @@ export function textColumn(pixels: Uint8Array, width: number, height: number, x:
     const h = j - start, top = start;
     start = -1;
     if (h < 6 || h > 54 || !top || j === height) continue;
-    let first = -1, last = 0, peak = 0, area = 0;
+    // A gap wider than a word space splits columns; the row is the run under the anchor, else the nearest.
+    const runs: { first: number; last: number; peak: number; area: number }[] = [];
     for (let i = left; i < right; i++) {
-      let max = 0;
+      let max = 0, area = 0;
       for (let k = top; k < j; k++) {
         const d = mask[k * width + i];
         max = Math.max(max, d);
         if (d > 48) area++;
       }
-      if (max > 48) {
-        if (first < 0) first = i;
-        last = i;
-        peak = Math.max(peak, max);
-      } else if (first >= 0 && i - last > h * 1.25) break;
+      if (max <= 48) continue;
+      let run = runs[runs.length - 1];
+      if (!run || i - run.last > h * 1.25) runs.push(run = { first: i, last: i, peak: 0, area: 0 });
+      run.last = i;
+      run.peak = Math.max(run.peak, max);
+      run.area += area;
     }
-    const w = last - first + 1;
-    if (first >= 0 && w > h * 1.8 && area < w * h * 0.68 && peak >= 78) {
-      rows.push({ x: first, y: top, width: w, height: h, peak });
+    const off = (run: typeof runs[number]) => Math.max(0, run.first - ax, ax - run.last);
+    const at = runs.reduce((best, run, k) => off(run) < off(runs[best]) ? k : best, 0);
+    const run = runs[at];
+    const w = run ? run.last - run.first + 1 : 0;
+    if (run && w > h * 1.8 && run.area < w * h * 0.68 && run.peak >= 78) {
+      rows.push({ x: run.first, y: top, width: w, height: h, peak: run.peak, next: runs[at + 1]?.first ?? right });
     }
   }
   const center = (row: Row) => row.y + row.height / 2;
   rows.sort((a, b) => Math.abs(center(a) - y) - Math.abs(center(b) - y));
   const near = rows[0];
   if (!near || Math.abs(center(near) - y) > near.height * 9) return null;
+  right = near.next;
   const related = rows.filter(row => (center(row) < y) === (center(near) < y) &&
     Math.max(row.height, near.height) <= Math.min(row.height, near.height) * 1.4 && Math.abs(row.x - near.x) < near.height * 6).slice(0, 6);
   const glyph = median(related.map(row => row.height));
