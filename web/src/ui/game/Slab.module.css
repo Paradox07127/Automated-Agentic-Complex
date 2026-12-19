@@ -65,15 +65,27 @@
   translate: calc(var(--shift-x) * var(--sink, 1)) calc(var(--shift-y) * var(--sink, 1));
 }
 
+/* A key's plate at a little over half strength, so the face reads first. */
+.slab[data-tone='light'] .plate {
+  opacity: calc(0.55 * var(--dim, 1));
+}
+
+/* Raised to `under` px below the face, so the in-plane shift alone sets how far it shows past the face. */
+.slab[data-under] .plate {
+  transform: translateZ(max(0px, calc(var(--lift) - var(--under))));
+}
+
 .plateRim {
   fill: none;
   stroke: var(--plate-rim);
 }
 
-/* Btn colour: 0.906 grey at 0.863 alpha at rest; the hover clip takes it to 1. */
+/* Btn colour: 0.906 grey at 0.863 alpha at rest; the hover clip takes it to 1. --lit (set by the button that holds it)
+   brightens the whole face. */
 .top {
   opacity: calc(0.8627 * var(--dim, 1));
   transform: translateZ(var(--lift));
+  filter: var(--lit, none);
 }
 
 .faceTop {
@@ -88,9 +100,8 @@
   stop-color: var(--face-bot);
 }
 
-/* --face-a is the hover clip's; at rest the tone's own. */
 .face {
-  fill-opacity: var(--face-a, var(--face-rest));
+  fill-opacity: var(--face-rest);
   pointer-events: visiblePainted;
 }
 
@@ -146,6 +157,7 @@
 /* The light theme has a light ground: the plate is a grey film with a darker rim, the face's rim white. */
 :global([data-theme='light']) .slab[data-tone='light'] {
   --plate: color-mix(in srgb, #000 18%, transparent);
+  --skin-plate: var(--plate);
   --plate-rim: color-mix(in srgb, #000 30%, transparent);
   --rim: #fff;
   --gap: color-mix(in srgb, #000 16%, transparent);
@@ -155,4 +167,109 @@
 
 :global([data-theme='light']) .slab[data-tone='dark'] {
   --plate: color-mix(in srgb, #000 14%, transparent);
+}
+
+/* The game's sprites (html[data-kit]). A sprite is a white template: the face's own colour shows through it as a mask. The
+   drawn face gives way to it but stays, unseen, as the hit shape; a key keeps its rim, which holds its edge on a dark ground. */
+.slab[data-skin='key1'] {
+  --skin: url('/game-ui/kit/rightbutton_bg01.png');
+  --skin-deco: url('/game-ui/kit/deco_btn01.png');
+}
+
+.slab[data-skin='key2'] {
+  --skin: url('/game-ui/kit/rightbutton_bg02.png');
+  --skin-deco: url('/game-ui/kit/deco_btn02.png');
+}
+
+.slab[data-skin='key3'] {
+  --skin: url('/game-ui/kit/rightbutton_bg03.png');
+}
+
+.slab[data-skin='key4'] {
+  --skin: url('/game-ui/kit/rightbutton_bg04.png');
+}
+
+.slab[data-skin='square'] {
+  --skin: url('/game-ui/kit/button_bg01.png');
+}
+
+.slab[data-skin='slotL'] {
+  --skin: url('/game-ui/kit/watchfactory_bg.png');
+}
+
+.slab[data-skin='slotR'] {
+  --skin: url('/game-ui/kit/watchfactory_r_bg.png');
+}
+
+/* Btn's and Shadow's tints: the face 0.906 grey at 0.7, the plate white at 0.39. */
+.slab[data-tone='light'] {
+  --skin-face: var(--ef-g-btn);
+  --skin-plate: var(--ef-g-btn-shadow);
+}
+
+.slab[data-tone='yellow'] {
+  --skin-face: var(--ef-g-yellow);
+}
+
+/* bg_walletbar_1's tint, #444 at 0.7. */
+.slab[data-tone='dark'] {
+  --skin-face: color-mix(in srgb, var(--ef-g-frost) 70%, transparent);
+}
+
+:global(html[data-kit]) .slab[data-skin] .top {
+  background: var(--skin-deco, none) center / 92% 90% no-repeat, var(--skin-face);
+  -webkit-mask: var(--skin) center / 100% 100% no-repeat;
+  mask: var(--skin) center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .slab[data-skin] :is(.face, .band, .wash, .contour, .frame, .gap) {
+  opacity: 0;
+}
+
+/* The yellow slots, the banner and the clock strip have their whole edge in the sprite. */
+:global(html[data-kit]) .slab:is([data-skin='slotL'], [data-skin='slotR'], [data-skin='banner'], [data-skin='wallet']) .rim {
+  opacity: 0;
+}
+
+:global(html[data-kit]) .slab:is([data-skin^='key'], [data-skin='square']) .plate {
+  background: var(--skin-plate);
+  -webkit-mask: var(--skin) center / 100% 100% no-repeat;
+  mask: var(--skin) center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .slab:is([data-skin^='key'], [data-skin='square']) .plate > * {
+  display: none;
+}
+
+/* The banner and the clock strip are sliced sprites with no plate under them. */
+:global(html[data-kit]) .slab:is([data-skin='banner'], [data-skin='wallet']) .plate {
+  display: none;
+}
+
+/* ui_main_menu_banner_bg_1 in its own colours: its 151 px left and 159 px right ends unstretched, the sprite reaching a little
+   past the box as the game's does. */
+:global(html[data-kit]) .slab[data-skin='banner'] .top {
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+  border-image: url('/game-ui/kit/ui_main_menu_banner_bg_1.png') 0 159 0 151 fill / 0 58px 0 55px / 3px 6px;
+}
+
+/* bg_walletbar_1: its rounded ends kept, the middle stretched. */
+:global(html[data-kit]) .slab[data-skin='wallet'] .top {
+  background: var(--skin-face);
+  -webkit-mask: none;
+  mask: none;
+  -webkit-mask-box-image: url('/game-ui/kit/bg_walletbar_1.png') 0 29 fill / 0 17px;
+  mask-border: url('/game-ui/kit/bg_walletbar_1.png') 0 29 fill / 0 17px;
+}
+
+/* On the light ground the clock strip is a grey film and the banner's sprite turns light, its yellow edge kept, so the dark
+   ink on them reads. */
+:global([data-theme='light']) .slab[data-tone='dark'] {
+  --skin-face: color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent);
+}
+
+:global(html[data-kit][data-theme='light']) .slab[data-skin='banner'] .top {
+  filter: invert(1) hue-rotate(180deg);
 }

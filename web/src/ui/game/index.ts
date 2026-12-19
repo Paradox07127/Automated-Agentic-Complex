@@ -39,6 +39,7 @@ export * from './StatusRow';
 export * from './Stepper';
 export * from './TopIcon';
 export * from './TrainingRoom';
+export * from './WatchDeco';
 export * from './WatchKey';
 export * from './WhiteCapsule';
 export * from './YellowKey';

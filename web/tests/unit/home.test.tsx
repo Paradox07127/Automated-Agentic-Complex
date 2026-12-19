@@ -423,6 +423,26 @@ describe('home with the plug-ins at their defaults', () => {
     expect(screen.getByRole('button', { name: '打开对话' })).toBeTruthy();
   });
 
+  it('locks 档案 with AI 对话 off, as the memory page locks its 档案 tab, even while another kernel runs the chat', async () => {
+    setPlugins({ [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: true });
+    mount();
+    const key = await screen.findByRole('button', { name: '档案' });
+    expect(key.hasAttribute('data-dormant')).toBe(true);
+    expect(key.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「AI 对话」');
+    fireEvent.click(key);
+    expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.light_ai/);
+  });
+
+  it('locks 停止语音 with 语音 off and sends it to the 语音 switch', async () => {
+    setPlugins({ [pluginKey('voice')]: false });
+    mount();
+    const key = await screen.findByRole('button', { name: '停止语音' });
+    expect(key.hasAttribute('data-dormant')).toBe(true);
+    expect(key.getAttribute('aria-description')).toBe('已关闭：请在「功能」开启「语音」');
+    fireEvent.click(key);
+    expect(window.location.hash).toMatch(/^#\/features\?item=plugins\.voice/);
+  });
+
   it('with both chat plug-ins off draws the bar\'s 打开对话 locked, as the 对话 key, and sends it to the AI 对话 switch', async () => {
     setPlugins({ [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
     mount();

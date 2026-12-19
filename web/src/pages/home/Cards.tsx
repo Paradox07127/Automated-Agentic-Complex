@@ -5,7 +5,7 @@ import { weekdayLabel } from '../../domain/schedules';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { Icon, type IconName } from '../../ui';
-import { CharMeta } from '../../ui/game';
+import { CharMeta, WatchDeco } from '../../ui/game';
 import { Slab, type Pt } from '../../ui/game/Slab';
 import { useRenderStats } from '../diag/useDiag';
 import { useNow } from '../overview/nav';
@@ -27,7 +27,7 @@ export interface BarAction {
 export function BottomBar({ left, right }: { left: BarAction; right: BarAction | undefined }) {
   const slot = (k: KeyShape, a: BarAction, end: boolean) => (
     <button type="button" className={styles.slot} style={at(k.box)} aria-description={a.dormant} title={a.dormant} data-dormant={a.dormant ? '' : undefined} onClick={a.onClick}>
-      <Slab pts={k.pts} w={k.box.width} h={k.box.height} depth={8} tone="yellow" band={0.64}>
+      <Slab pts={k.pts} w={k.box.width} h={k.box.height} depth={8} tone="yellow" band={0.64} skin={end ? 'slotR' : 'slotL'}>
         <span className={styles.actIn} style={{ left: k.mid[0], top: k.mid[1] }} data-end={end || undefined}>
           {!end && <Icon name={a.dormant ? 'lock' : a.icon} size={16} />}
           <span className={styles.actName}>{a.title}</span>
@@ -39,7 +39,7 @@ export function BottomBar({ left, right }: { left: BarAction; right: BarAction |
   );
   return (
     <div className={styles.barNode} data-g="hudBar">
-      <span className={styles.band} style={at(right ? BAR : BAR_SLOTS[0].box)} aria-hidden="true" />
+      <WatchDeco part="barGlow" className={styles.band} style={at(right ? BAR : BAR_SLOTS[0].box)} aria-hidden="true" />
       {slot(BAR_SLOTS[0], left, false)}
       {right && slot(BAR_SLOTS[1], right, true)}
     </div>
@@ -73,7 +73,7 @@ export function Counters({ box, now: base, still }: { box: Box; now: number; sti
   const pill = [...end(box.width - r, -Math.PI / 2), ...end(r, Math.PI / 2)];
   return (
     <div className={styles.counters} style={at(box)} role="group" aria-label={i18next.t('home:cards.clock')} data-g="wallet">
-      <Slab pts={pill} w={box.width} h={box.height} depth={5} tone="dark">
+      <Slab pts={pill} w={box.width} h={box.height} depth={5} tone="dark" skin="wallet">
         <span className={styles.countersIn}>
           <span className={styles.focus} aria-hidden="true" />
           <time className={`${styles.time} num`} dateTime={new Date(now).toISOString()}>

@@ -66,3 +66,25 @@
   background: var(--ef-g-watch-ink);
   opacity: 0;
 }
+
+/* The game's gear (html[data-kit]), in the icon's ink; the icon's offset shadow doubles it as the game's 0.2 copy does. */
+:global(html[data-kit]) .topIcon[data-icon='settings'] {
+  position: relative;
+}
+
+:global(html[data-kit]) .topIcon[data-icon='settings']::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30px;
+  height: 26px;
+  background: currentColor;
+  translate: -50% -50%;
+  -webkit-mask: url('/game-ui/kit/ui_main_menu_option_btn.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/ui_main_menu_option_btn.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .topIcon[data-icon='settings'] > svg {
+  visibility: hidden;
+}

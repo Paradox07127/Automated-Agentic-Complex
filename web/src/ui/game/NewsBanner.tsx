@@ -18,7 +18,7 @@ export interface NewsItem {
   go: () => void;
 }
 
-/** 消息横幅（游戏 BannerNode）：深色卡、左缘黄光，种类黄块和时间在上、标题在下，一次一条，6 秒自动翻，两侧箭头和页点手动翻。给了 `count` 是未读消息：写「第几 / 共几 未读」，右上「全部已读」。 */
+/** 消息横幅（游戏 BannerNode）：深色卡、左缘黄光（有游戏贴图时是主菜单横幅的黄框底），种类黄块和时间在上、标题在下，一次一条，6 秒自动翻，两侧箭头和页点手动翻。给了 `count` 是未读消息：写「第几 / 共几 未读」，右上「全部已读」。 */
 export interface NewsBannerProps {
   /** 在舞台上的位置和大小 */
   box: Box;
@@ -82,7 +82,7 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
       onFocus={() => setFocus(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocus(false)}
     >
-      <Slab pts={unit(OUTLINE, box.width, box.height)} w={box.width} h={box.height} depth={7} tone="dark" accent>
+      <Slab pts={unit(OUTLINE, box.width, box.height)} w={box.width} h={box.height} depth={7} tone="dark" accent skin="banner">
         <button type="button" className={styles.banner} onClick={item?.go} disabled={!item} aria-label={item ? (unread ? t('news.itemUnread', { kind: item.kind, title: item.title, at: item.at, unread }) : t('news.item', { kind: item.kind, title: item.title, at: item.at })) : t('news.empty')}>
           <span className={styles.bannerIn} aria-hidden="true">
             {item ? (

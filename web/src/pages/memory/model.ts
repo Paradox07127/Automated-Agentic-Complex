@@ -1,6 +1,8 @@
 import { formatClock, localMidnight, type Fact, type FactKind, type MemorySource, type WireFactVersion } from '../../domain';
 import { DAY } from '../../domain/units';
 import i18next from '../../i18n';
+import type { PluginState } from '../../shell/plugins';
+import { offReason, switchRoute, type Blocked } from '../../shell/switches';
 
 /** Source words: short tag and full name, read in the display language; the key is `?src=`'s short form. */
 const src = (s: MemorySource, key: string) => ({
@@ -59,6 +61,10 @@ export const factText = (f: Pick<Fact, 'kind' | 'text'>) =>
   f.kind === 'name' ? i18next.t('memory:fact.name', { text: f.text }) : f.kind === 'birthday' ? i18next.t('memory:fact.birthday', { text: f.text }) : f.text;
 
 export const isCandidate = (f: Fact) => f.state === 'candidate';
+
+/** What keeps 档案 (the memory page's tab and the home page's key) from use: AI 对话 itself off, whichever kernel runs the chat. */
+export const profileBlock = (plugins: PluginState): Blocked | undefined =>
+  plugins.light_ai ? undefined : { reason: offReason('light_ai'), to: switchRoute('light_ai'), prerequisite: false };
 /** memory.py STALE_AFTER: unused for 30 days. */
 export const isDormant = (f: Fact) => f.stale === true;
 

@@ -17,6 +17,12 @@
   position: absolute;
 }
 
+/* A light edge round the card and its plate, so it stands clear of a dark ground as the game's player card does. */
+.char [data-tone] {
+  --rim: color-mix(in srgb, var(--ef-g-watch-ink) 90%, transparent);
+  --plate-rim: color-mix(in srgb, var(--ef-g-watch-ink) 35%, transparent);
+}
+
 .char:hover {
   --press: 1.5;
 }

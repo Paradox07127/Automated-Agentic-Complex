@@ -34,20 +34,22 @@
   opacity: 0.8;
 }
 
-/* 2400×1600 stage px, centred on the watch, 260 px behind it; the mask fades it out toward the edges. */
+/* Centred on the watch, 260 px behind it; the mask fades it out over an ellipse of 1200 × 800 px radii, and the box keeps only
+   the 900 × 600 px radii that show. The grid lines stay on multiples of 200 and 40 px from the centre. */
 .floor {
   position: absolute;
-  top: calc(50% - 800px);
-  left: calc(50% - 1200px);
-  width: 2400px;
-  height: 1600px;
+  top: calc(50% - 600px);
+  left: calc(50% - 900px);
+  width: 1800px;
+  height: 1200px;
   background:
     repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent) 0 1px, transparent 1px 200px),
     repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-g-watch-ink) 14%, transparent) 0 1px, transparent 1px 200px),
     repeating-linear-gradient(0deg, color-mix(in srgb, var(--ef-g-watch-ink) 6%, transparent) 0 1px, transparent 1px 40px),
     repeating-linear-gradient(90deg, color-mix(in srgb, var(--ef-g-watch-ink) 6%, transparent) 0 1px, transparent 1px 40px);
-  -webkit-mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 30%, transparent 75%);
-  mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 30%, transparent 75%);
+  background-position: 100px 0;
+  -webkit-mask: radial-gradient(ellipse 1200px 800px at 50% 50%, #000 30%, transparent 75%);
+  mask: radial-gradient(ellipse 1200px 800px at 50% 50%, #000 30%, transparent 75%);
   pointer-events: none;
   transform: translateZ(-260px);
 }

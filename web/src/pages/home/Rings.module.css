@@ -1,4 +1,4 @@
-/* Watch rings, drawn in CSS from the game's layout; no game sprites. Alphas are the game's. */
+/* Watch rings, drawn in CSS from the game's layout; WatchDeco swaps in the game's sprites where the app carries them. Alphas are the game's. */
 .rings {
   --ink: var(--ef-g-watch-ink);
   position: absolute;
@@ -12,6 +12,12 @@
   width: 0;
   height: 0;
   transform-style: preserve-3d;
+}
+
+.flat {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 
 .ring {

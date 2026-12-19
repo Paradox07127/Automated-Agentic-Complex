@@ -24,7 +24,7 @@ import { pageNow, useGo } from './api';
 import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation } from './data';
 import { errorText } from './errors';
-import { factText, isCandidate, SRC, SRC_ORDER } from './model';
+import { factText, isCandidate, profileBlock, SRC, SRC_ORDER } from './model';
 import { ClearCard } from './Papers';
 import { Off, Unlinked } from './Power';
 import { Projects } from './Projects';
@@ -221,7 +221,7 @@ export function MemoryPage() {
     </>
   );
   const tabs = [
-    { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, ...(asks > 0 && view !== 'about' ? { mark: t('page.pendingMark') } : {}), dormant: plugins.light_ai ? undefined : offReason('light_ai') },
+    { id: 'about', label: t('common:nav.profile'), icon: 'file' as const, ...(asks > 0 && view !== 'about' ? { mark: t('page.pendingMark') } : {}), dormant: profileBlock(plugins)?.reason },
     { id: 'projects', label: t('common:nav.projects'), icon: 'folder' as const, dormant: projectsOff[0] ? offReason(projectsOff[0]) : undefined },
     { id: 'activity', label: t('common:nav.recap'), icon: 'history' as const, guide: plugins.screen_awareness ? 'memory-review' : undefined, dormant: plugins.screen_awareness ? undefined : offReason('screen_awareness') },
     ...(dev ? [{ id: 'pipeline', label: t('page.pipelineTab'), icon: 'hub' as const }] : []),

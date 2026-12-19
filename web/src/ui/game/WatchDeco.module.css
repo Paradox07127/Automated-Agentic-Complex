@@ -1,0 +1,103 @@
+/* The watch's decorations (html[data-kit]): the page's drawing gives way to the game's sprite, a white template that the
+   piece's colour (--c, else the watch's ink) shows through as a mask. Box, place, opacity and any fill mask stay the page's;
+   the sprite is the piece's first child, under what the page puts in it. */
+:global(html[data-kit]) .deco {
+  --tint: var(--c, var(--ef-g-watch-ink));
+  border: 0;
+  border-radius: 0;
+  background: none;
+  clip-path: none;
+}
+
+:global(html[data-kit]) .deco::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--tint);
+  -webkit-mask: var(--sprite) center / 100% 100% no-repeat;
+  mask: var(--sprite) center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .deco[data-part='outRing'] {
+  --sprite: url('/game-ui/kit/ui_out_ring.png');
+}
+
+:global(html[data-kit]) .deco[data-part='ringDot'] {
+  --sprite: url('/game-ui/kit/ui_out2_ring.png');
+  --tint: var(--ef-g-yellow);
+}
+
+/* ui_main_menu_bg, its inner arc included; the page mirrors the left one. */
+:global(html[data-kit]) .deco[data-part='sideFrame'] {
+  --sprite: url('/game-ui/kit/ui_main_menu_bg.png');
+}
+
+/* deco_04 fades at its own edge. */
+:global(html[data-kit]) .deco[data-part='dotGrid'] {
+  --sprite: url('/game-ui/kit/deco_04.png');
+  -webkit-mask: none;
+  mask: none;
+}
+
+:global(html[data-kit]) .deco[data-part='mainRing'] {
+  --sprite: url('/game-ui/kit/ui_main_loop_bg.png');
+}
+
+:global(html[data-kit]) .deco[data-part='wordmark'] {
+  --sprite: url('/game-ui/kit/ui_main_menu_logo_icon.png');
+}
+
+:global(html[data-kit]) .deco[data-part='wordmarkBloom'] {
+  --sprite: url('/game-ui/kit/ui_main_menu_logo_bloom.png');
+}
+
+:global(html[data-kit]) .deco[data-part='blueRing'] {
+  --sprite: url('/game-ui/kit/ui_mid_ring.png');
+}
+
+:global(html[data-kit]) .deco[data-part='triangle'] {
+  --sprite: url('/game-ui/kit/ui_triangle_fx.png');
+  --tint: var(--ef-g-yellow);
+}
+
+:global(html[data-kit]) .deco[data-part='tick'] {
+  --sprite: url('/game-ui/kit/deco_inring01_1.png');
+}
+
+:global(html[data-kit]) .deco[data-part='cross'] {
+  --sprite: url('/game-ui/kit/ui_plus_fx.png');
+}
+
+:global(html[data-kit]) .deco[data-part='logo'] {
+  --sprite: url('/game-ui/kit/watch_deco_ring.png');
+}
+
+/* deco_arrowline over the list and, turned over, under it; the red dot of keys out of view stays on it. */
+:global(html[data-kit]) .deco:is([data-part='arrowLineUp'], [data-part='arrowLineDown']) {
+  --sprite: url('/game-ui/kit/deco_arrowline.png');
+}
+
+:global(html[data-kit]) .deco:is([data-part='arrowLineUp'], [data-part='arrowLineDown']) > svg {
+  visibility: hidden;
+}
+
+:global(html[data-kit]) .deco[data-part='arrowLineDown']::before {
+  scale: 1 -1;
+}
+
+/* deco_botton_ring at its node's yellow, 298 × 56 in the middle of the glow's box. */
+:global(html[data-kit]) .deco[data-part='barGlow'] {
+  --sprite: url('/game-ui/kit/deco_botton_ring.png');
+  --tint: var(--ef-g-yellow-glow);
+}
+
+:global(html[data-kit]) .deco[data-part='barGlow']::before {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: 298px;
+  height: 56px;
+  translate: -50% -50%;
+}

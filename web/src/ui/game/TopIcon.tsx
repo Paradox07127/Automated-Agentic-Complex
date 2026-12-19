@@ -40,7 +40,7 @@ export function TopIcon({ box, icon, label, g, named, onClick }: TopIconProps) {
         onPointerDown={() => clip.rest()}
         onPointerUp={on}
       >
-        <span className={styles.topIcon} data-g="icon" aria-hidden="true">
+        <span className={styles.topIcon} data-g="icon" data-icon={icon} aria-hidden="true">
           <Icon name={icon} size={20} />
         </span>
         {named && (

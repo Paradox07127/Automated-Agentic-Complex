@@ -4,7 +4,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { useGameClip } from '../fx/useGameClip';
 import { Icon, type IconName } from '../Icon';
 import { Kbd } from '../Kbd';
-import { Slab, unit, type Pt } from './Slab';
+import { Slab, unit, type Pt, type SlabSkin } from './Slab';
 import styles from './WatchKey.module.css';
 
 /** A slab's size, and where it sits on its stage in the stage's px; without left and top it takes its place in the flow. */
@@ -50,6 +50,10 @@ export interface WatchKeyProps {
   frame?: boolean;
   /** 键面上的等高线；默认大键有、方键没有 */
   contour?: boolean;
+  /** 有游戏贴图时左侧第几号大键的底图（1–4，自上而下）；不给是方键 */
+  plate?: 1 | 2 | 3 | 4;
+  /** 有游戏贴图时换成的游戏图标：干员、通讯、百科、任务 */
+  glyph?: 'charinfo' | 'sns' | 'wiki' | 'mission';
   icon: IconName;
   /** 页面名或动作名 */
   title: string;
@@ -70,14 +74,16 @@ export interface WatchKeyProps {
   onClick: () => void;
 }
 
-/** Key face height above its plate: the game's Btn sits 30 game px (13–15 stage px) above its Shadow; 24 so the face
- *  still clears its plate in the smallest window, where the tilt shortens the gap. */
+/** Key face height above the stage: 24 so the face still clears what lies under it in the smallest window, where the tilt
+ *  shortens the gap. */
 const KEY_DEPTH = 24;
+/** The plate's distance under the face: close, so the shift (`shift`) alone sets how much of it shows, as in the game. */
+const PLATE_UNDER = 6;
 /** Where the plate shows: a left key's Btn sits at (-3.7, 2.4) from its Shadow, a right key's at (6, 0.6) (game px, y up). */
 const SHIFT_BIG = [1.85, 1.2] as const;
 const SHIFT_SQUARE = [-2.5, 0.25] as const;
 
-export function WatchKey({ box, pts, mid, big, shift, frame = true, contour = big, icon, title, hotkey, off, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
+export function WatchKey({ box, pts, mid, big, shift, frame = true, contour = big, plate, glyph, icon, title, hotkey, off, dormant, dot, clip, out, g, onClick }: WatchKeyProps) {
   const hover = useKeyHover<HTMLButtonElement>();
   const [mx, my] = mid ?? [box.width / 2, box.height / 2];
   const place = placeAt(box);
@@ -93,11 +99,24 @@ export function WatchKey({ box, pts, mid, big, shift, frame = true, contour = bi
         title={off ?? dormant}
         disabled={!!off}
         data-dormant={dormant ? '' : undefined}
+        data-glyph={glyph}
         onClick={onClick}
         data-g="btn"
         {...hover}
       >
-        <Slab pts={pts ?? unit(SQUARE, box.width, box.height)} w={box.width} h={box.height} depth={KEY_DEPTH} tone="light" contour={contour} frame={frame} shift={shift ?? (big ? SHIFT_BIG : SHIFT_SQUARE)} g="face">
+        <Slab
+          pts={pts ?? unit(SQUARE, box.width, box.height)}
+          w={box.width}
+          h={box.height}
+          depth={KEY_DEPTH}
+          under={PLATE_UNDER}
+          tone="light"
+          contour={contour}
+          frame={frame}
+          shift={shift ?? (big ? SHIFT_BIG : SHIFT_SQUARE)}
+          skin={plate ? (`key${plate}` satisfies SlabSkin) : 'square'}
+          g="face"
+        >
           <span className={styles.face} style={{ left: mx, top: my }} aria-hidden="true">
             <span className={styles.icon} data-g="icon">
               {/* The game's locked cell: a padlock about a fifth of the key's width. */}

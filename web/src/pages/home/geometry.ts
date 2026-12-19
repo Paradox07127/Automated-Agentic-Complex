@@ -92,8 +92,11 @@ export const LIST = { top: -152, bottom: 220, fade: 12 } as const;
  *  clears the rim); the two of a row 4 px apart, so their faces stand as far apart across as the rows do down. */
 export const KEY = { w: 64, h: 64, gap: 4 } as const;
 
-/** Every key's plate, as under the game's menu cards: 6 px down-right of the face. */
-export const KEY_SHIFT = [6, 6] as const;
+/** Where a left key's plate shows past its face (6 px under it): past its right edge by 5 % of its width and its bottom by 8 %
+ *  of its height on screen, as on the game's main menu. */
+export const KEY_SHIFT = [5.5, 4.3] as const;
+/** A right-hand key's: past its left edge by 12 % and its bottom by 13 %. */
+export const LIST_SHIFT = [-8.7, 6.1] as const;
 
 /** Key `i` of the list scrolled `s` px: its box, and its row centre's y. */
 export function listKey(i: number, s: number): { box: Box; y: number } {

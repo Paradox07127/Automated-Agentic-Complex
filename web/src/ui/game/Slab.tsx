@@ -29,6 +29,10 @@ export const unit = (pts: readonly Pt[], w: number, h: number): Pt[] => pts.map(
 /** Light keys, dark glass plates, the yellow bar slots. */
 type Tone = 'light' | 'dark' | 'yellow';
 
+/** The game sprite a slab wears while the app carries them: the watch's four large keys (rightbutton_bg01–04), its square key
+ *  (button_bg01), the two bar slots (watchfactory_bg and its mirror), the news banner and the clock strip. */
+export type SlabSkin = 'key1' | 'key2' | 'key3' | 'key4' | 'square' | 'slotL' | 'slotR' | 'banner' | 'wallet';
+
 export interface SlabProps {
   /** Outline in the slab's own px, inside `w`×`h`. */
   pts: readonly Pt[];
@@ -47,6 +51,10 @@ export interface SlabProps {
   accent?: boolean;
   /** Where the plate shows from under the face, in stage px; down-right when not given. An ancestor's `--sink` scales it. */
   shift?: Pt;
+  /** The plate's distance under the face, in stage px; without it the plate lies on the stage. */
+  under?: number;
+  /** The game sprite drawn in place of the face (and of the plate under a key) under html[data-kit]; the outline stays the face's hit shape. */
+  skin?: SlabSkin;
   /** data-g of the face, for a clip that drives its opacity. */
   g?: string;
   /** Content on the face; it rides up and down with it. */
@@ -66,7 +74,7 @@ const FRAME = 3.5;
  * a dark gap, then the see-through face. Strokes clipped to the outline draw the rim and gap at an even width round
  * any shape; a mask of the outline less those widths cuts the face.
  */
-export function Slab({ pts, w, h, depth, tone, contour, frame, band, accent, shift = [1.85, 1.2], g, children }: SlabProps) {
+export function Slab({ pts, w, h, depth, tone, contour, frame, band, accent, shift = [1.85, 1.2], under, skin, g, children }: SlabProps) {
   const id = useId();
   const path = roundPath(pts, 4);
   const seed = ((w * 7.3 + h * 13.7) % 10) / 10;
@@ -74,7 +82,13 @@ export function Slab({ pts, w, h, depth, tone, contour, frame, band, accent, shi
   const box = { width: w, height: h, viewBox: `0 0 ${w} ${h}`, overflow: 'visible', 'aria-hidden': true } as const;
   const inner = `url(#${id}m)`;
   return (
-    <span className={styles.slab} data-tone={tone} style={{ '--depth': `${depth}px`, '--shift-x': `${shift[0]}px`, '--shift-y': `${shift[1]}px` } as CSSProperties}>
+    <span
+      className={styles.slab}
+      data-tone={tone}
+      data-skin={skin}
+      data-under={under == null ? undefined : ''}
+      style={{ '--depth': `${depth}px`, '--shift-x': `${shift[0]}px`, '--shift-y': `${shift[1]}px`, ...(under == null ? {} : { '--under': `${under}px` }) } as CSSProperties}
+    >
       <svg className={styles.plate} {...box}>
         <path d={path} />
         <path className={styles.plateRim} d={path} strokeWidth={RIM * 2} clipPath={`url(#${id}c)`} />

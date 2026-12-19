@@ -1,8 +1,8 @@
 import { useId, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
-import { WatchKey } from '../../ui/game';
-import { arcX, C, KEY, KEY_SHIFT, LIST, LIST_LINES, listKey, listMax, ROW, type Box } from './geometry';
+import { WatchDeco, WatchKey } from '../../ui/game';
+import { arcX, C, KEY, LIST, LIST_LINES, LIST_SHIFT, listKey, listMax, ROW, type Box } from './geometry';
 import { Group } from './Tiles';
 import { useListScroll } from './useListScroll';
 import styles from './RightList.module.css';
@@ -48,7 +48,7 @@ const HIT = hitArea();
 function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down' }) {
   const id = useId();
   return (
-    <span className={styles.line} style={at(box)} data-line={which} aria-hidden="true">
+    <WatchDeco part={which === 'up' ? 'arrowLineUp' : 'arrowLineDown'} className={styles.line} style={at(box)} data-line={which} aria-hidden="true">
       <svg viewBox="0 0 392 32" width={box.width} height={box.height} preserveAspectRatio="none">
         <defs>
           <linearGradient id={id}>
@@ -64,7 +64,7 @@ function Line({ box, dot, which }: { box: Box; dot: boolean; which: 'up' | 'down
         <path className={styles.chevron} d="M180 19.5 196 6 212 19.5" />
       </svg>
       {dot && <i className={styles.dot} />}
-    </span>
+    </WatchDeco>
   );
 }
 
@@ -132,7 +132,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
             <WatchKey
               key={key.id}
               box={box}
-              shift={KEY_SHIFT}
+              shift={LIST_SHIFT}
               contour
               icon={key.icon}
               title={key.title}

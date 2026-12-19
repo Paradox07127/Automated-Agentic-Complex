@@ -29,7 +29,7 @@ import { useOverview } from '../overview/useOverview';
 import { useOverviewActions } from '../overview/useOverviewActions';
 import { readState } from '../character/api';
 import { useLook } from '../character/useLook';
-import { isCandidate } from '../memory/model';
+import { isCandidate, profileBlock } from '../memory/model';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
@@ -47,6 +47,8 @@ import styles from './Home.module.css';
 const LEFT: readonly string[] = ['character', 'chat', 'memory', 'tasks'];
 /** The watch's CharInfo, Activity, Gacha and Purchase keys, top to bottom. */
 const LEFT_G = ['charInfo', 'activity', 'gacha', 'purchase'] as const;
+/** The game's icon each page's key wears where the app has the game's sprites. */
+const GLYPH = { character: 'charinfo', chat: 'sns', memory: 'wiki', tasks: 'mission' } as const;
 
 /** Viewing distance for the watch's tilt, in stage px. */
 const PERSPECTIVE = 1000;
@@ -156,7 +158,7 @@ export function HomePage() {
     if ((k.dev && !dev) || (to && !listed(to.page))) return [];
     const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
     const cant = k.act && k.act in off ? off[k.act as keyof typeof off] : undefined;
-    const closed = k.plugin && pluginBlock(k.plugin, plugins);
+    const closed = k.id === 'facts' ? profileBlock(plugins) : k.plugin && pluginBlock(k.plugin, plugins);
     if (closed && !cant) return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
     if (k.act) return [{ ...base, off: cant, onClick: acts[k.act] }];
     return [{ ...base, dot: k.id === 'facts' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined, onClick: () => to && go(to) }];
@@ -231,7 +233,7 @@ export function HomePage() {
             <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
               {left.map((t, i) => {
                 const k = leftKeys[i]!;
-                return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
+                return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
               })}
             </div>
             <RightList keys={right} scale={k} style={z(40)} />

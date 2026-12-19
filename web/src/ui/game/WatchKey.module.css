@@ -38,14 +38,11 @@
   transform-style: preserve-3d;
 }
 
-/* Highlighted: the face goes white and the key rises (keyboard_btn's clip, useKeyHover). Pressed is the game's Normal:
-   grey again at once. */
+/* Highlighted: the whole face brightens and the key rises (keyboard_btn's clip, useKeyHover). Pressed is the game's
+   Normal: back at once. */
 .key:hover [data-tone],
 .key:focus-visible [data-tone] {
-  --face-top: var(--ef-g-btn-hover);
-  --face-mid: var(--ef-g-btn-hover);
-  --face-bot: color-mix(in srgb, var(--ef-g-btn-hover) 88%, var(--ef-g-icon));
-  --face-a: 1;
+  --lit: brightness(1.14);
 }
 
 /* Hovered or focused, the plate closes in by half as if the key were pressed toward it. */
@@ -54,10 +51,7 @@
 }
 
 .key:active [data-tone] {
-  --face-top: color-mix(in srgb, var(--ef-g-btn-hover) 80%, var(--ef-g-btn-face));
-  --face-mid: var(--ef-g-btn-face);
-  --face-bot: color-mix(in srgb, var(--ef-g-btn-face) 90%, var(--ef-g-icon));
-  --face-a: var(--face-rest);
+  --lit: none;
 }
 
 /* Dimmed through the slab's layers (--dim): an opacity on the key itself would flatten its raised face. */
@@ -138,4 +132,33 @@
 /* Key hints show only while ⌘ or Ctrl is held (Layout sets html[data-keys]). */
 :global(html:not([data-keys])) .hot {
   visibility: hidden;
+}
+
+/* The game's icons for the large keys (html[data-kit]), in the icon ink; a locked key keeps its padlock. */
+:global(html[data-kit]) .key[data-glyph]:not([data-dormant]) .icon {
+  width: 34px;
+  height: 34px;
+  background: currentColor;
+  -webkit-mask: var(--glyph) center / contain no-repeat;
+  mask: var(--glyph) center / contain no-repeat;
+}
+
+:global(html[data-kit]) .key[data-glyph]:not([data-dormant]) .icon > svg {
+  visibility: hidden;
+}
+
+.key[data-glyph='charinfo'] {
+  --glyph: url('/game-ui/kit/charinfo_icon.png');
+}
+
+.key[data-glyph='sns'] {
+  --glyph: url('/game-ui/kit/sns_icon.png');
+}
+
+.key[data-glyph='wiki'] {
+  --glyph: url('/game-ui/kit/wiki_icon.png');
+}
+
+.key[data-glyph='mission'] {
+  --glyph: url('/game-ui/kit/mission_icon.png');
 }
