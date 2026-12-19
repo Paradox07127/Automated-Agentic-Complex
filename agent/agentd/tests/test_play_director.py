@@ -262,7 +262,7 @@ class DirectorRouteTest(unittest.TestCase):
         support.enable_plugins(self, "card_game")
 
     def events(self):
-        return [(i["event"], i) for i in self.server.registry.intents_since(0) if i["event"] in ("expression", "gaze")]
+        return [(i["event"], i) for i in self.server.registry.intents_since(0) if i.get("event") in ("expression", "gaze")]
 
     def test_a_started_game_greets_the_user_looks_at_the_deck_and_at_each_forced_card(self):
         status, body = start(self.server)

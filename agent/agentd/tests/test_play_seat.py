@@ -146,7 +146,7 @@ class SeatRouteTest(unittest.TestCase):
         return [item["data"] for item in self.server.feed.since(0) if item["event"] == "room"]
 
     def cards(self):
-        return [i for i in self.server.registry.intents_since(0) if i["event"] == "cards"]
+        return [i for i in self.server.registry.intents_since(0) if i.get("event") == "cards"]
 
     def traced(self, *kinds):
         rows = self.server.trace.db.execute("SELECT event FROM trace_events ORDER BY id").fetchall()
