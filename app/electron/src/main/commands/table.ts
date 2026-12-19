@@ -60,6 +60,16 @@ export function feedRoom(e: { event: string; data: string }): FeedRoom | null {
     && station !== '' && stage === 'band' ? { seq, requestId, open, station, stage } : null;
 }
 
+/** A feed `blackjack` event's data says agentd has no game. */
+function noGame(data: string): boolean {
+  try {
+    const v: unknown = JSON.parse(data);
+    return isObject(v) && v.game === null;
+  } catch {
+    return false;
+  }
+}
+
 const region = (v: unknown): Region | null => (isObject(v) && finite(v.x, v.y, v.width, v.height) && (v.width as number) >= 0
   && (v.height as number) >= 0 ? { x: v.x as number, y: v.y as number, width: v.width as number, height: v.height as number } : null);
 
@@ -113,6 +123,11 @@ export class CardTable {
   }
 
   readonly feed = (e: StreamEvent): void => {
+    if (e.event === 'blackjack') {
+      // agentd has no game any more (she went to the lobby or left): the final results kept up go down.
+      if (!this.table && this.o.overlay()?.open && noGame(e.data)) this.end();
+      return;
+    }
     const c = feedRoom(e);
     if (c === null) return;
     const turn = ++this.turn;
@@ -123,6 +138,8 @@ export class CardTable {
     };
     if ('close' in c) {
       this.table = false;
+      // The game's last close: the overlay stays up for its final results, until she leaves or a new open takes it.
+      const over = this.game().then((g) => g?.phase === 'game_over');
       let sends = 1;
       const closed = (r: CommandResult) => {
         if (!r.ok && r.reason === 'busy' && turn === this.turn && sends < CLOSE_SENDS) {
@@ -134,7 +151,12 @@ export class CardTable {
           return;
         }
         answer(r);
-        if (turn === this.turn) this.end();
+        if (turn !== this.turn) return;
+        void over.then((final) => {
+          if (turn !== this.turn) return;
+          if (final) this.seat = null;
+          else this.end();
+        });
       };
       if (!this.o.link.sendRoom({ close: true }, closed)) closed({ ok: false, reason: 'unsupported' });
       return;
@@ -167,19 +189,32 @@ export class CardTable {
     }
   };
 
-  /** agentd restarted, or its feed lost events: a table agentd no longer has a game for is closed. */
+  /** agentd restarted, or its feed lost events: a table agentd no longer has a game for is closed, and final results kept
+   *  up go down once agentd has no game at all. */
   async reload(): Promise<void> {
-    if (!this.table) return;
+    const final = !this.table;
+    if (final && !this.o.overlay()?.open) return;
     const turn = this.turn;
-    let playing = false;
-    try {
-      const r = await this.o.get('/play/blackjack'), game = r.status === 200 ? r.body?.game : null;
-      playing = isObject(game) && game.phase !== 'game_over';
-    } catch { /* agentd is not there: no game */ }
-    if (turn !== this.turn || playing) return;
+    const game = await this.game();
+    if (turn !== this.turn || (game !== null && (final || game.phase !== 'game_over'))) return;
+    if (final) {
+      this.o.log('FEED room final results closed: agentd has no game');
+      this.leave();
+      return;
+    }
     this.o.log('FEED room closed: agentd has no game at the open table');
     this.o.link.sendRoom({ close: true });
     this.leave();
+  }
+
+  /** agentd's game now; null without one or without agentd. */
+  private async game(): Promise<Record<string, unknown> | null> {
+    try {
+      const r = await this.o.get('/play/blackjack'), game = r.status === 200 ? r.body?.game : null;
+      return isObject(game) ? game : null;
+    } catch {
+      return null;
+    }
   }
 
   /** She was hidden: the renderer drops the room with her. */

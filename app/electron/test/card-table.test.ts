@@ -221,6 +221,58 @@ test('agentd back without a game at the open table: C3 room close and the overla
   });
 });
 
+test('the final results stay up after the game\'s last close until she leaves', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted, setGame }) => {
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    setGame({ phase: 'game_over' });
+    table.feed(event(CLOSE));
+    const close = await ackRoom(a, 1);
+    assert.equal(close.close, true);
+    assert.ok(await until(2, () => posted.length === 2));
+    assert.deepEqual(posted[1], ['/play/blackjack/receipts', { request_id: RID2, seq: 5, ok: true }]);
+    await sleep(50);
+    assert.equal(overlay.open, true);
+    // agentd still has the finished game: nothing closes.
+    await table.reload();
+    assert.equal(overlay.open, true);
+    table.feed({ event: 'blackjack', id: '9', data: JSON.stringify({ cause: 'leave', game: null }) });
+    assert.equal(overlay.open, false);
+    assert.equal(rooms(a), 2);
+  });
+});
+
+test('final results kept up close once agentd has no game at all', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, setGame }) => {
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    setGame({ phase: 'game_over' });
+    table.feed(event(CLOSE));
+    await ackRoom(a, 1);
+    await sleep(50);
+    assert.equal(overlay.open, true);
+    setGame(null);
+    await table.reload();
+    assert.equal(overlay.open, false);
+  });
+});
+
+test('a close while agentd\'s game is not over, or without a game, takes the overlay down', async () => {
+  for (const game of [{ phase: 'player_turn' }, null]) {
+    await withTable(['room_switch'], async ({ a, table, overlay, posted, setGame }) => {
+      table.feed(event(OPEN));
+      await ackRoom(a, 0, SEAT);
+      assert.ok(await until(2, () => overlay.open));
+      setGame(game);
+      table.feed(event(CLOSE));
+      await ackRoom(a, 1);
+      assert.ok(await until(2, () => posted.length === 2 && !overlay.open), JSON.stringify(game));
+    });
+  }
+});
+
 test('hiding her or losing the renderer takes the overlay down; the next open shows no old seat', async () => {
   await withTable(['room_switch'], async ({ a, table, overlay, pushed, subscribe }) => {
     table.feed(event(OPEN));
