@@ -321,6 +321,21 @@ class Cache(unittest.TestCase):
         self.assertFalse((self.cache / 'l').exists())
 
 
+    def test_only_host_true_keys_a_suite_run_on_the_windows_host(self):
+        doc = json.loads(json.dumps(SUITES))
+        doc['suites']['w'] = stub_suite('w', paths=['w/'], os=['windows'], host='win')
+        for sid, suite in doc['suites'].items():
+            suite['id'] = sid
+        phases = [[[('suite', doc['suites']['w']), ('suite', doc['suites']['a'])]]]
+        ctx = dict(agentd_python=sys.executable)
+        write(self.root / 'w/x.txt', 'w\n')
+        self.assertEqual(set(gate.cache_keys(doc, phases, self.root, ctx, {})), {'a'})
+        keys = gate.cache_keys(doc, phases, self.root, ctx, {}, host=True)
+        self.assertEqual(set(keys), {'a', 'w'})
+        write(self.root / 'w/x.txt', 'changed\n')
+        self.assertNotEqual(gate.cache_keys(doc, phases, self.root, ctx, {}, host=True)['w'], keys['w'])
+
+
 class Folder(unittest.TestCase):
     """The cache folder, which another run may change between two steps here."""
 

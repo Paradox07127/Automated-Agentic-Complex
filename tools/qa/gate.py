@@ -23,7 +23,8 @@ whose key did not change during the run (none when the shipping sources changed)
 that ended before it, by the same rule.
 A suite's "os" lists the systems it runs on (default macos); elsewhere it is skipped. A suite with "host": "win" runs on
 the Windows build host: outside Windows, gate.py runs it through HOST_RUNNER test (private; absent in a public checkout),
-which runs it there in the win-ci profile; only win-* profiles may hold such a suite, and it reuses no stored result.
+which runs it there in the win-ci profile; only win-* profiles may hold such a suite, and gate.py reuses no stored
+result of it (HOST_RUNNER test does, see cache_keys' host).
 A suite that runs longer than SUITE_TIMEOUT seconds (each module of a suite with modules) is killed with its process
 group and fails. A suite with modules starts them longest first by the seconds of its last run (see module_seconds).
 SIGTERM kills the process groups of the suites running and exits 143.
@@ -839,17 +840,17 @@ def library_digest(repo):
         return 'absent'
 
 
-def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digests=None):
-    """{suite id: key} of the suites to run whose PASS may be reused: with paths, outside lock blocks, not fatal and
-    not run on the Windows host.
+def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digests=None, host=False):
+    """{suite id: key} of the suites to run whose PASS may be reused: with paths, outside lock blocks, not fatal and,
+    unless host, not run on the Windows host.
 
     A key covers the resolved suite, the gate's own files, the toolchain, the AAC_* and AGENTD_PYTHON
-    environment, the files under the suite's paths and the key of each suite it requires, transitively; a suite in
-    LIBRARY_SUITES also covers library_digest. When given, inputs keeps the path maps that were read for diagnosis,
-    index (see clean_index) gives the blob ids of the files in it, and digests (see source_fingerprint.remembered)
-    keeps the files read for their sha256."""
+    environment (not with host: the host's run sees none of it), the files under the suite's paths and the key of each
+    suite it requires, transitively; a suite in LIBRARY_SUITES also covers library_digest. When given, inputs keeps the
+    path maps that were read for diagnosis, index (see clean_index) gives the blob ids of the files in it, and digests
+    (see source_fingerprint.remembered) keeps the files read for their sha256."""
     suites = [e[1] for lanes in phases for items in lanes for e in items
-              if e[0] == 'suite' and e[1].get('paths') and not e[1].get('fatal') and not e[1].get('host')]
+              if e[0] == 'suite' and e[1].get('paths') and not e[1].get('fatal') and (host or not e[1].get('host'))]
     if not suites:
         return {}
     resolved = {s['id']: s for lanes in phases for items in lanes for e in items
@@ -870,7 +871,7 @@ def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digest
     files = blobs(repo, sorted({path for suite in needed.values() for path in suite.get('paths', []) if path != '.'}),
                   known, digests)
     # The interpreter, not its path: each checkout's agent/.venv path differs, and a path would keep checkouts apart.
-    env = dict(suite_environ(), AGENTD_PYTHON=os.path.realpath(ctx['agentd_python']))
+    env = {} if host else dict(suite_environ(), AGENTD_PYTHON=os.path.realpath(ctx['agentd_python']))
     common = dict(gate=sorted(blobs(repo, doc.get('full_on', []), known, digests).items()), tools=tools,
                   runner=sha256(Path(__file__).resolve(), Path(source_fingerprint.__file__), Path(gate_receipt.__file__)),
                   env=sorted((k, v) for k, v in env.items() if k.startswith('AAC_') or k == 'AGENTD_PYTHON'))
