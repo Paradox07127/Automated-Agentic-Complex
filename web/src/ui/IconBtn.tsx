@@ -13,8 +13,8 @@ export interface IconBtnProps {
   label: string;
   /** 50×32 / 36×24（close 为 32 / 24 圆），默认 md；sm 放在 24 高的行里 */
   size?: 'md' | 'sm';
-  /** round：24 px 圆形徽标，不看 size；disc：27 px 圆形图标键（深底白图标、细浅边），不看 size */
-  shape?: 'pill' | 'round' | 'disc';
+  /** round：24 px 圆形徽标，不看 size；disc：27 px 圆形图标键（深底白图标、细浅边），不看 size；square：22 px 深色方键（简报日期的 ‹ ›），不看 size */
+  shape?: 'pill' | 'round' | 'disc' | 'square';
   /** light：浅底深图标、正下方的影（深色底上的浅色键），默认深色 */
   tone?: 'dark' | 'light';
   /** 切换类按钮的按下态 */

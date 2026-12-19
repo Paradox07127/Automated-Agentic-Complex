@@ -1,9 +1,8 @@
 /* The fixed-size chip panel: transparent, clicks pass through all but the marks. Her face, the primary marks and the state
-   row stack in a 48 px column at the panel's centre, aligned to her side; capsules, the row and the tips run away from her. */
+   marks stack in a 34 px column at the panel's centre, aligned to her side; capsules and the tips run away from her. */
 .root {
   /* The bubble's fill, its alpha 气泡透明度 (ChipRoot's --bubble-a), and its soft top light: the marks' plates and the tips. */
   --chip-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
-  --chip-dark: color-mix(in srgb, var(--ef-g-wheel-bg) 82%, transparent);
   --chip-light: linear-gradient(color-mix(in srgb, #fff 6%, transparent), transparent 40%);
   position: relative;
   overflow: hidden;
@@ -16,7 +15,6 @@
   .root,
   .root .col {
     --chip-fill: var(--ef-hud-solid);
-    --chip-dark: var(--ef-hud-solid);
   }
 }
 
@@ -25,10 +23,10 @@
   --chip-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
   position: absolute;
   top: 0;
-  left: calc(50% - 24px);
+  left: calc(50% - 17px);
   display: flex;
   flex-direction: column;
-  gap: var(--ef-sp-4);
+  gap: var(--ef-sp-8);
   align-items: flex-start;
   animation: chip-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
 }
@@ -45,55 +43,19 @@
   }
 }
 
-.slot,
-.row {
+.slot {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-/* At least the column's width with its marks in the middle: a lone state mark sits on the centre line under her face and
-   the larger marks. */
-.row {
-  justify-content: center;
-  gap: var(--ef-sp-4);
-  min-width: 48px;
-}
-
-.root[data-tip='left'] .row {
-  flex-direction: row-reverse;
-}
-
 .face {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
 }
 
 .hit {
   display: flex;
-}
-
-/* The game's main-screen icon column (bg_blackbtn): a dark disc with a white ring in both themes (the column sets
-   data-theme="dark"), so the marks read over a light or a dark desktop; what waits on the user
-   rings yellow (over StatusMark's and MoodMark's own, by a longer selector). */
-.root .col :is(.hit, .face) > * {
-  --sm-bg: var(--chip-light), var(--chip-dark);
-  --sm-ring: color-mix(in srgb, var(--ef-hud-bubble-text) 75%, transparent);
-  --sm-cut: var(--ef-hud-solid);
-  --sm-ink: var(--ef-hud-bubble-text);
-  --sm-done: var(--ef-accent);
-  --mm-bg: var(--chip-light), var(--chip-dark);
-  --mm-ring: color-mix(in srgb, var(--ef-hud-bubble-text) 75%, transparent);
-}
-
-.root .col .hit > [data-shape='waiting'] {
-  --sm-ring: var(--ef-accent);
-}
-
-.root .col .hit > [data-shape='waiting'] > :first-child {
-  color: var(--ef-accent);
 }
 
 /* Under the pointer a mark rises 1 px. */
@@ -130,13 +92,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   animation: chip-tip 120ms var(--ef-ease-g-fade) both;
-}
-
-/* The state row's tip keeps to the row's bottom, so a second line grows up and stays in the panel. */
-.row > .tip {
-  top: auto;
-  bottom: 0;
-  translate: none;
 }
 
 .root[data-tip='right'] .tip {

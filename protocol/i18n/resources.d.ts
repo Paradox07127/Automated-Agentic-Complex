@@ -9747,6 +9747,7 @@ export interface Resources {
         "other": "其他数据"
       },
       "select": "选择",
+      "keys": "按键说明",
       "found_other": "找到 {{count}} 项",
       "hit": {
         "state": "{{kind}} · {{state}}",

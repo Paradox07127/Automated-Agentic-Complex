@@ -8,6 +8,7 @@ import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn } from '../../ui/Btn';
 import type { IconName } from '../../ui/Icon';
+import type { KitGlyphName } from '../../ui/game/KitGlyph';
 import { AvatarLoadingStackCard } from '../stack/cards/AvatarLoadingStackCard';
 import { VoiceHintStackCard } from '../stack/cards/VoiceHintStackCard';
 import { useHover } from '../stack/useHover';
@@ -283,7 +284,7 @@ export function BubbleRoot() {
 
   let kind: BubbleKind = 'speech';
   /** A system event shows in the notice strip, with its kind's colour, icon and word. */
-  let strip: { tone: NoticeTone; icon?: IconName; word: string; card?: boolean } | null = null;
+  let strip: { tone: NoticeTone; icon?: IconName | KitGlyphName; word: string; card?: boolean } | null = null;
   let main: ReactNode = null;
   let text = '';
   let time: string | undefined;
@@ -346,7 +347,7 @@ export function BubbleRoot() {
     text = broken.title;
   } else if (cards.done && pick === `card:${cards.done.id}`) {
     const d = cards.done;
-    strip = { tone: 'done', icon: 'check', word: t('common:status.completed') };
+    strip = { tone: 'done', icon: 'narrate', word: t('common:status.completed') };
     main = <p className={bubble.text}>{d.title}</p>;
     text = d.title;
     sub = d.body;

@@ -1,5 +1,9 @@
-/* The game's key cap: 18 high, a dark key with a light 1 px edge, rounded 3 px, bold capitals at 11 px (the board's 10 is
-   under the 11 px floor for Latin text). */
+/* The game's key cap (.g-key): 18 high, a dark key with a light 1 px edge, rounded 3 px, bold capitals at 10 px. */
+.cap {
+  display: inline-flex;
+  flex: none;
+}
+
 .kbd {
   --bg: var(--ef-kit-key);
   display: inline-flex;
@@ -13,7 +17,7 @@
   border-radius: var(--ef-r-keycap);
   background: var(--bg);
   color: var(--ef-kit-key-ink);
-  font: var(--ef-fw-bold) var(--ef-fs-eyebrow) / 1 var(--ef-font-num);
+  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
   font-variant-numeric: tabular-nums;
   text-transform: uppercase;
   white-space: nowrap;
@@ -26,6 +30,13 @@
 
 .kbd[data-hud] {
   --bg: var(--ef-hud-row);
+}
+
+/* On paper (the palette's foot): a light key, dark letters, a grey edge. */
+.kbd[data-paper] {
+  --bg: var(--ef-kit-key-paper);
+  border-color: var(--ef-kit-key-paper-rim);
+  color: var(--ef-kit-key-paper-ink);
 }
 
 .kbd[data-size='lg'] {
@@ -63,6 +74,15 @@
 .caps {
   display: inline-flex;
   gap: 1px;
+}
+
+/* On paper (.k-pal .ft): hints 16 apart, each key 4 px from the next and from its words. */
+.bar:has(.kbd[data-paper]) {
+  gap: var(--ef-sp-16);
+}
+
+.bar:has(.kbd[data-paper]) :is(.item, .caps) {
+  gap: var(--ef-sp-4);
 }
 
 /* Key hints show only while ⌘ or Ctrl is held (Layout sets html[data-keys]). */

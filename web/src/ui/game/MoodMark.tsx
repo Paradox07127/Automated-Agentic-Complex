@@ -119,7 +119,7 @@ const FACE: Record<MoodKey, ReactNode> = {
   ),
 };
 
-/** 状态表情：44 圆底（同状态圆标的底和白描边），里面自画线描小脸，白线 2 px，重点色只用游戏色。她头旁状态列最上面一格。换表情时脸淡入，外圈不动。 */
+/** 状态表情：34 圆底（同状态圆标的底、白描边和影），里面自画线描小脸，白线 2 px，重点色只用游戏色。她头旁状态列最上面一格。换表情时脸淡入，外圈不动。 */
 export interface MoodMarkProps {
   mood: MoodKey;
   /** 读屏名称；不给用表情词 */
@@ -128,8 +128,8 @@ export interface MoodMarkProps {
 
 export function MoodMark({ mood, label }: MoodMarkProps) {
   return (
-    <span className={styles.mood} data-stub="MoodMark" role="img" aria-label={label ?? MOOD_WORD[mood]}>
-      <svg key={mood} className={styles.face} width="40" height="40" viewBox="0 0 32 32" aria-hidden="true" focusable="false" data-mood={mood}
+    <span className={styles.mood} data-stub="MoodMark" data-depth="" role="img" aria-label={label ?? MOOD_WORD[mood]}>
+      <svg key={mood} className={styles.face} width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" focusable="false" data-mood={mood}
         fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
         {FACE[mood]}
       </svg>

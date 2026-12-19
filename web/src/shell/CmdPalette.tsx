@@ -15,7 +15,7 @@ import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip } from '../ui';
-import { isKitGlyph, KitGlyph, PalRow } from '../ui/game';
+import { FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { isStill } from '../ui/still';
 import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
@@ -314,16 +314,21 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
           <Empty inline title={t('palette.missing', { sources: [...new Set(data.data.missing.map(missingLabel))].join(t('listSep')) })} />
         )}
       </div>
-      <div className={styles.foot}>
-        <Kbd
-          variant="bar"
-          items={[
-            { keys: ['↑', '↓'], label: t('palette.select') },
-            { keys: ['↩'], label: t('common:actions.open') },
-            { keys: ['ESC'], label: t('common:actions.close') },
-          ]}
-        />
-      </div>
+      <FootBar
+        look="paper"
+        label={t('palette.keys')}
+        hint={
+          <Kbd
+            variant="bar"
+            paper
+            items={[
+              { keys: ['↑', '↓'], label: t('palette.select') },
+              { keys: ['↩'], label: t('common:actions.open') },
+              { keys: ['ESC'], label: t('common:actions.close') },
+            ]}
+          />
+        }
+      />
     </Popup>
   );
 }

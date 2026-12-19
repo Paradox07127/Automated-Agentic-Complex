@@ -26,9 +26,9 @@ export interface BtnProps {
   dense?: boolean;
   /** 文字前的图标 */
   icon?: IconName;
-  /** 右端圆形图标尾：check 确认、close 取消、chev 前往（游戏的三种后缀贴图）；不给时 lg / deck / md 的 primary 用勾、secondary 用箭头；sm / xs 只有给了才带 */
-  tail?: IconName;
-  /** 打开别的页面或系统：lg / deck / md 是前往图标尾，sm / xs 是文字后一个 » */
+  /** 右端圆形图标尾：check 确认、close 取消、chev 前往（游戏的三种后缀贴图）；不给时 lg / deck / md 的 primary 用勾、secondary 用箭头；sm / xs 只有给了才带；false 不带（功能详情的「关闭」） */
+  tail?: IconName | false;
+  /** 打开别的页面或系统：lg / deck / md 是前往图标尾，sm / xs 是文字后空一格写 »（和文字是一段字） */
   go?: boolean;
   /** 读屏名称；文字只是符号时给 */
   label?: string;
@@ -75,7 +75,8 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', minWidth, dense,
   const size = v === 'link' ? 'xs' : asked;
   const long = LONG.has(size);
   const inactive = !!disabled || !!loading;
-  const slot = TAIL[v] === undefined ? undefined : (tail ?? (long ? (go ? 'chev' : (TAIL[v] ?? undefined)) : undefined));
+  const slot = TAIL[v] === undefined || tail === false ? undefined : (tail ?? (long ? (go ? 'chev' : (TAIL[v] ?? undefined)) : undefined));
+  const goMark = go && slot !== 'chev';
 
   useEffect(() => {
     if (!hint) return;
@@ -113,7 +114,8 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', minWidth, dense,
       data-tail={slot}
       data-loading={loading || undefined}
       data-mouse-only={mouseOnly || undefined}
-      aria-label={label}
+      // The » is read as part of the words; the name stays the words alone.
+      aria-label={label ?? (goMark && typeof children === 'string' ? children : undefined)}
       tabIndex={tabIndex}
       {...aria}
       aria-pressed={pressed}
@@ -132,12 +134,7 @@ export function Btn({ variant: v = 'ghost', size: asked = 'md', minWidth, dense,
       </span>
       {long && <span className={styles.line} aria-hidden="true" />}
       {lead}
-      <span className={styles.label}>
-        {children}
-        {go && slot !== 'chev' && <span className={styles.go} aria-hidden="true">
-            »
-          </span>}
-      </span>
+      <span className={styles.label}>{goMark ? (typeof children === 'string' ? `${children} »` : <>{children} »</>) : children}</span>
       {kbd && (
         <span className={styles.kbd} aria-hidden="true">
           <Kbd>{kbd}</Kbd>

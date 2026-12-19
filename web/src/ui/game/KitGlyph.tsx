@@ -25,6 +25,7 @@ const PLAIN = {
   icon_settings_key: 'keys',
   icon_settings_other: 'info',
   icon_settings_computer: 'tool',
+  ui_main_menu_notice_btn: 'bell',
 } as const satisfies Record<string, IconName>;
 
 export type KitGlyphName = keyof typeof PLAIN;

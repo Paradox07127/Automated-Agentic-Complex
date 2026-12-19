@@ -24,20 +24,18 @@ import { useRitual, type Ritual } from './tags/useRitual';
 import { TaskTrack } from './TaskTrack';
 import styles from './ChipRoot.module.css';
 
-/** A primary mark's hit (its disc is 40 px) and her face's slot. */
-const HIT = 48;
-/** A state mark, up to four to the row. */
-const SMALL = 30;
-const GAP = 4;
-/** How far the state row reaches past the column's far edge; a capsule reaches less. */
-const REACH = 4 * SMALL + 3 * GAP - HIT;
+/** A mark's disc, her face's too. */
+const MARK = 34;
+const GAP = 8;
+/** How far a capsule reaches past the column's far edge: its 88 px, less the 10 under the disc. */
+const REACH = 78;
 /** The tip's widest line and its gap from what it tells. */
 const TIP_W = 240;
 const TIP_GAP = 6;
-/** Her face, three primary marks and the state row, top down. */
-const CHIP_COLUMN = { width: HIT, height: 4 * HIT + SMALL + 4 * GAP };
-/** The column at the panel's centre, with room for the row, the capsules and the tips on either side, and for a two-line tip below the row. */
-export const CHIP_PANEL = { width: HIT + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 8 };
+/** Her face, up to three primary marks and up to four state marks, top down. */
+const CHIP_COLUMN = { width: MARK, height: 8 * MARK + 7 * GAP };
+/** The column at the panel's centre, with room for the capsules and the tips on either side, and for a two-line tip by the last mark. */
+export const CHIP_PANEL = { width: MARK + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 8 };
 /** A screen read lights the eye this long. */
 const LOOK_MS = 2000;
 /** 气泡透明度 without a setting. */
@@ -76,7 +74,7 @@ interface Item {
 
 /**
  * `stack.html#/chip`, the status column beside her head, its marks the panel's regions: her face on top, then up to three
- * marks for what waits on the user or is unseen (待批准, 出错, 提醒, 未读, a ritual), then a row of up to four for what she is
+ * marks for what waits on the user or is unseen (待批准, 出错, 提醒, 未读, a ritual), then up to four for what she is
  * doing (免打扰, which a click ends, 已静音, which opens 角色语音输出, 录音, 思考或执行, 观察桌面, 专注, 后台任务, 显卡负载高, 完成). Unplugged it is the plug alone, which restarts agentd. Each mark's tip
  * goes away from her; the column aligns to her side, and drags the panel (native lets a press without travel click a mark).
  * Hidden while she is docked or her hover buttons are open.
@@ -181,7 +179,7 @@ export function ChipRoot() {
       case 'review':
         return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), onClick: openPanel };
       case 'waiting':
-        return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), cap: t('chip.waitingCap', { count: m.count }), onClick: openStack };
+        return { key: m.kind, shape: 'waiting', label: t('chip.waiting', { count: m.count }), tip: t('chip.waiting', { count: m.count }), count: m.count, onClick: openStack };
       case 'error':
         return {
           key: m.kind, shape: 'error', label: t('common:status.error'), tip: t('common:status.error'), cap: t('common:status.error'),
@@ -260,8 +258,8 @@ export function ChipRoot() {
     const it = items.find((i) => i.key === hovered);
     return it ? <div className={styles.tip} data-chip-tip="" role="tooltip">{it.tip}</div> : null;
   };
-  const mark = (it: Item, small: boolean) => (
-    <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} small={small} />
+  const mark = (it: Item, state: boolean) => (
+    <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} state={state} />
   );
 
   return (
@@ -283,24 +281,14 @@ export function ChipRoot() {
               {hovered === 'mood' && <div className={styles.tip} data-chip-tip="" role="tooltip">{moodTip}</div>}
             </div>
           )}
-          {primaries.map((it) => (
+          {[...primaries.map((it) => [it, false] as const), ...ambients.map((it) => [it, true] as const)].map(([it, state]) => (
             <div key={it.key} className={styles.slot}>
               <span className={styles.hit} data-region="" {...hover(it.key)}>
-                {mark(it, false)}
+                {mark(it, state)}
               </span>
               {tipOf([it])}
             </div>
           ))}
-          {ambients.length > 0 && (
-            <div className={styles.row}>
-              {ambients.map((it) => (
-                <span key={it.key} className={styles.hit} data-region="" {...hover(it.key)}>
-                  {mark(it, true)}
-                </span>
-              ))}
-              {tipOf(ambients)}
-            </div>
-          )}
         </div>
       )}
       {shown && <TaskTrack view={view} on={plugins.personal_agent} />}

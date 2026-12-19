@@ -102,6 +102,7 @@
       "other": "その他のデータ"
     },
     "select": "選択",
+    "keys": "キー操作",
     "found_other": "{{count}} 件見つかりました",
     "hit": {
       "state": "{{kind}} · {{state}}",

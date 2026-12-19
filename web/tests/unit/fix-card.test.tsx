@@ -60,7 +60,7 @@ describe('FixActions', () => {
 
   it('leaves out the fixes the place already offers', () => {
     render(<FixActions code="load_failed" omit={['reveal_logs']} />);
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['导入角色包»']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['导入角色包 »']);
   });
 
   it('calls app.action for copy_diagnostics and reveal_logs and toasts the outcome', async () => {

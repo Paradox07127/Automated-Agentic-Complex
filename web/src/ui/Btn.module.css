@@ -106,10 +106,6 @@
   align-items: center;
 }
 
-.go {
-  margin-left: 0.25em;
-}
-
 /* Suffix icon: 28 at the right end of a long capsule. Without the sprites a disc in the ink colour, the glyph cut out. */
 .sfx {
   position: absolute;

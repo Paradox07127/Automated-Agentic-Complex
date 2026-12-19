@@ -233,9 +233,9 @@
   justify-self: end;
 }
 
-/* With the game's sprites: the dialogue option cell (dialogpanel PanelOptionCell, 512 × 92 at half size, stretched to the
-   row): the white rim dialog_option_line2 at 55 % over the fill dialog_option_bg2 at 80 % dark, both round toward her and
-   fading away from her. Pointed, the fill turns its own white, the ink dark, and a yellow triangle nudges at the round end
+/* With the game's sprites: the dialogue option cell (dialogpanel PanelOptionCell, 512 × 92 at half size, 256 × 46): the
+   white rim dialog_option_line2 at 55 % (the plate, the row's full size) over the fill dialog_option_bg2 at 80 % dark (::before,
+   2 px in), both round toward her and fading away from her. Pointed, the fill turns its own white, the ink dark, and a yellow triangle nudges at the round end
    (667 ms a round trip). The rows fade in one after another over 583 ms. */
 :global(html[data-kit]) .stack:not([data-compact]) {
   --os-kit-fill: rgb(46 46 46 / 80%);
@@ -246,10 +246,10 @@
 }
 
 :global(html[data-kit]) .stack:not([data-compact]) .opt {
-  gap: 10px;
-  min-width: 240px;
-  height: 46px;
-  padding: 0 var(--ef-sp-48) 0 var(--ef-sp-24);
+  gap: var(--ef-sp-10);
+  min-width: 256px;
+  height: var(--ef-sp-46);
+  padding: 0 var(--ef-sp-60) 0 var(--ef-sp-26);
   color: var(--os-hot);
   animation: none;
 }
@@ -260,30 +260,31 @@
     animation-delay: calc(var(--i) * 60ms);
   }
 
-  :global(html[data-kit]:not(.still)) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::before {
+  :global(html[data-kit]:not(.still)) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::after {
     animation: os-nudge 667ms linear infinite;
   }
 }
 
 :global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt {
-  padding: 0 var(--ef-sp-24) 0 var(--ef-sp-48);
+  padding: 0 var(--ef-sp-26) 0 var(--ef-sp-60);
 }
 
 :global(html[data-kit]) .stack:not([data-compact]) .plate,
-:global(html[data-kit]) .stack:not([data-compact]) .opt::after {
+:global(html[data-kit]) .stack:not([data-compact]) .opt::before {
   border: 0;
   border-radius: 0;
   animation: none;
 }
 
-:global(html[data-kit]) .stack:not([data-compact]) .plate {
+:global(html[data-kit]) .stack:not([data-compact]) .opt::before {
   inset: 2px;
+  display: block;
   background: var(--os-kit-fill);
   -webkit-mask: url('/game-ui/kit/dialog_option_bg2.png') 0 0 / 100% 100% no-repeat;
   mask: url('/game-ui/kit/dialog_option_bg2.png') 0 0 / 100% 100% no-repeat;
 }
 
-:global(html[data-kit]) .stack:not([data-compact]) .opt::after {
+:global(html[data-kit]) .stack:not([data-compact]) .plate {
   inset: 0;
   background: var(--os-kit-rim);
   -webkit-mask: url('/game-ui/kit/dialog_option_line2.png') 0 0 / 100% 100% no-repeat;
@@ -291,7 +292,7 @@
 }
 
 /* The triangle, outside the round end. */
-:global(html[data-kit]) .stack:not([data-compact]) .opt::before {
+:global(html[data-kit]) .stack:not([data-compact]) .opt::after {
   inset: auto;
   top: calc(50% - 7px);
   left: -14px;
@@ -313,13 +314,17 @@
   color: inherit;
 }
 
+:global(html[data-kit]) .stack:not([data-compact]) .name {
+  font-size: var(--ef-fs-text);
+}
+
 /* The left column mirrors the sprites: round toward her on the right, the triangle past it. */
 :global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .plate,
-:global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt::after {
+:global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt::before {
   scale: -1 1;
 }
 
-:global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt::before {
+:global(html[data-kit]) .stack[data-side='left']:not([data-compact]) .opt::after {
   right: -14px;
   left: auto;
   scale: -1 1;
@@ -329,11 +334,11 @@
   color: var(--os-kit-ink);
 }
 
-:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off='']) .plate {
+:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::before {
   background: var(--os-hot);
 }
 
-:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::before {
+:global(html[data-kit]) .stack:not([data-compact]) .opt:is(:hover, :focus-visible):not([data-off=''])::after {
   opacity: 1;
 }
 

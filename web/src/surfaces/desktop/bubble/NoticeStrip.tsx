@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { gameClips } from '../../../design/gameClips.generated';
 import { useGameClip } from '../../../ui/fx/useGameClip';
+import { isKitGlyph, KitGlyph, type KitGlyphName } from '../../../ui/game/KitGlyph';
 import { Icon, type IconName } from '../../../ui/Icon';
 import type { CollapseTimer } from './useCollapse';
 import styles from './NoticeStrip.module.css';
@@ -10,8 +11,8 @@ export type NoticeTone = 'remind' | 'done' | 'error' | 'warn';
 
 export interface NoticeStripProps {
   tone: NoticeTone;
-  /** On the tile; a reminder's is the bell. */
-  icon?: IconName | undefined;
+  /** On the tile: a line icon in the kind's colour, or a game sprite in white; a reminder's is the notice bell sprite. */
+  icon?: IconName | KitGlyphName | undefined;
   /** The kind's word, under the plate. */
   word: string;
   /** After the word: how long ago a reminder came, 刚刚 for a result. */
@@ -40,11 +41,12 @@ export interface NoticeStripProps {
  */
 export function NoticeStrip({ tone, icon, word, time, title, sub, tag, one, close, timer, children }: NoticeStripProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const sprite = icon ?? 'ui_main_menu_notice_btn';
   useGameClip(gameClips.toastIn, ref, { autoplay: true });
   return (
     <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-region="" data-theme="dark" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
-      <span className={styles.tile} aria-hidden="true">
-        <Icon name={icon ?? 'bell'} size={24} />
+      <span className={styles.tile} aria-hidden="true" data-sprite={isKitGlyph(sprite) || undefined}>
+        {isKitGlyph(sprite) ? <KitGlyph name={sprite} size={31} /> : <Icon name={sprite} size={24} />}
       </span>
       <div className={styles.body}>
         {title && <p className={styles.text} data-g="text">{title}</p>}

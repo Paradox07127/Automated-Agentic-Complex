@@ -374,6 +374,11 @@
   --ef-kit-key: rgba(28,28,28,.86);
   --ef-kit-key-rim: #C9C9C9;
   --ef-kit-key-ink: #F0F0F0;
+  --ef-kit-key-paper: #F2F2F2;
+  --ef-kit-key-paper-rim: #777777;
+  --ef-kit-key-paper-ink: #333333;
+  --ef-kit-foot-paper-line: #BBBBBB;
+  --ef-kit-foot-paper-ink: #666666;
   --ef-kit-x: #F2F2F2;
   --ef-kit-round-disc: #1F1F1F;
   --ef-kit-ttab: #B8B8B7;
@@ -807,6 +812,11 @@
   --ef-kit-key: rgba(28,28,28,.86);
   --ef-kit-key-rim: #C9C9C9;
   --ef-kit-key-ink: #F0F0F0;
+  --ef-kit-key-paper: #F2F2F2;
+  --ef-kit-key-paper-rim: #777777;
+  --ef-kit-key-paper-ink: #333333;
+  --ef-kit-foot-paper-line: #BBBBBB;
+  --ef-kit-foot-paper-ink: #666666;
   --ef-kit-x: #F2F2F2;
   --ef-kit-round-disc: #1F1F1F;
   --ef-kit-ttab: #B8B8B7;
@@ -882,6 +892,8 @@
   --ef-hud-card: #131416;
   --ef-hud-handle-press: #C4C4C4;
   --ef-hud-handle-press-ring: #050505;
+  --ef-hud-ico: rgba(22,22,22,.82);
+  --ef-hud-ico-ring: rgba(255,255,255,.7);
   --ef-k-row: rgba(92,92,92,.42);
   --ef-k-row-rim: rgba(255,255,255,.22);
   --ef-k-row-char: rgba(52,52,50,.88);
@@ -935,6 +947,9 @@
   --ef-k-formation-ink: #1D1E27;
   --ef-k-foot: rgba(28,28,28,.8);
   --ef-k-desk: rgba(28,28,28,.82);
+  --ef-k-veil: rgba(0,0,0,.5);
+  --ef-k-veil-line: rgba(255,255,255,.2);
+  --ef-k-warn-figure: #FF9A40;
   --ef-k-b42: rgba(0,0,0,.42);
   --ef-k-ink-555: #555555;
   --ef-k-w20: rgba(255,255,255,.2);
@@ -1061,6 +1076,7 @@
   --ef-sp-34: 34px;
   --ef-sp-11: 11px;
   --ef-sp-13: 13px;
+  --ef-sp-60: 60px;
   --ef-titlebar-h: 32px;
   --ef-h-sm: 24px;
   --ef-h-md: 32px;
@@ -1120,6 +1136,7 @@
   --ef-shadow-kit-handle: 0 1px 3px rgba(0,0,0,.5);
   --ef-shadow-kit-wrow: 0 2px 4px -2px rgba(0,0,0,.3);
   --ef-shadow-kit-mark: 0 2px 3px -1px rgba(0,0,0,.45);
+  --ef-shadow-hud-ico: 0 2px 4px rgba(0,0,0,.5);
   --ef-z-raised: 10;
   --ef-z-sticky: 100;
   --ef-z-dropdown: 1000;

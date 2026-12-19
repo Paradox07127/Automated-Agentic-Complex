@@ -187,7 +187,7 @@ describe('the status column page', () => {
     const raw = presenceOf({ role: role('thinking'), pending: { approvals: [{ id: 'a1' }, { id: 'a2' }], reminders: [{ id: 'r1' }] } });
     await c.push(raw, { unread: { count: 3, text: '构建又红了！我看了下日志，是同一个超时。' } });
     expect(items()).toEqual(['mood', 'waiting', 'reminder', 'unread', 'working']);
-    expect(item('waiting')?.textContent).toBe('待批准 2');
+    expect(item('waiting')?.textContent).toBe('2');
     expect(screen.getByRole('button', { name: '待批准 2 项' })).not.toBeNull();
     expect(screen.getByRole('button', { name: '提醒 1 条' }).textContent).toBe('1');
     expect(screen.getByRole('button', { name: '未读 3 条' }).querySelector('svg')?.getAttribute('data-shape')).toBe('unread');

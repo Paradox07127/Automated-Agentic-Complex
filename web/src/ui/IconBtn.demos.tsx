@@ -11,4 +11,5 @@ export const IconBtnDemos: Array<{ name: string; props: IconBtnProps }> = [
   { name: 'disc-light', props: { icon: 'plus', label: '添加', shape: 'disc', tone: 'light' } },
   { name: 'disabled', props: { icon: 'refresh', label: '重新检测', disabled: true } },
   { name: 'disabled-reason', props: { icon: 'refresh', label: '重新检测', disabled: true, disabledReason: '后台服务未运行' } },
+  { name: 'square', props: { icon: 'chevl', label: '往前', shape: 'square' } },
 ];

@@ -3,10 +3,12 @@ import type { BtnProps } from './Btn';
 export const BtnDemos: Array<{ name: string; props: BtnProps }> = [
   { name: 'confirm-lg', props: { variant: 'primary', size: 'lg', children: '确认' } },
   { name: 'cancel-lg', props: { variant: 'secondary', size: 'lg', tail: 'close', children: '取消' } },
+  { name: 'off-lg', props: { variant: 'secondary', size: 'lg', minWidth: 180, tail: false, children: '关闭' } },
   { name: 'go-lg', props: { variant: 'ghost', size: 'lg', go: true, children: '前往' } },
   { name: 'danger-lg', props: { variant: 'danger', size: 'lg', go: true, children: '强制切换' } },
   { name: 'done-lg', props: { variant: 'ghost', size: 'lg', disabled: true, disabledReason: '这件事已经完成', children: '已完成' } },
   { name: 'open-sm', props: { variant: 'ghost', size: 'sm', go: true, children: '打开' } },
+  { name: 'more-sm', props: { variant: 'ghost', size: 'sm', go: true, children: '细项' } },
   { name: 'claim-sm', props: { variant: 'primary', size: 'sm', tail: 'check', children: '领取' } },
   { name: 'accept-v2', props: { variant: 'primary', size: 'lg', children: '接受第二版' } },
   { name: 'deck-md', props: { variant: 'primary', size: 'deck', go: true, children: '桌面播放' } },

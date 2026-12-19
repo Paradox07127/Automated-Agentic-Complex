@@ -73,4 +73,25 @@ export const FootBarDemos: Array<{ name: string; props: FootBarProps }> = [
     },
   },
   { name: 'hint-only',props: { label: '设置', hint: '指向一行，这里显示它的说明' } },
+  {
+    name: 'veil',
+    props: {
+      look: 'veil',
+      label: '首次设置',
+      hint: '第 1 步，共 4 步',
+      actions: (
+        <Btn variant="primary" size="lg">
+          下一步
+        </Btn>
+      ),
+    },
+  },
+  {
+    name: 'paper',
+    props: {
+      look: 'paper',
+      label: '命令面板',
+      hint: <Kbd variant="bar" paper items={[{ keys: ['↑', '↓'], label: '选择' }, { keys: ['↩'], label: '打开' }, { keys: ['ESC'], label: '关闭' }]} />,
+    },
+  },
 ];

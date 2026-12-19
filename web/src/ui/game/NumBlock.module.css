@@ -48,7 +48,7 @@ button.block:focus-visible {
   overflow: hidden;
   padding-right: var(--ef-sp-20);
   color: color-mix(in srgb, var(--nb-ink) 75%, transparent);
-  font: var(--ef-t-meta);
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / var(--ef-lh-meta) var(--ef-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -75,13 +75,13 @@ button.block:focus-visible {
   white-space: nowrap;
 }
 
-/* Warn: an orange 2 px frame and orange figures. */
+/* Warn: an orange 2 px frame and lighter orange figures. */
 .block[data-warn] {
   box-shadow: inset 0 0 0 2px var(--ef-g-reddot), var(--ef-shadow-g-drop);
 }
 
 .block[data-warn] .value {
-  color: var(--ef-g-reddot);
+  color: var(--ef-k-warn-figure);
 }
 
 /* A badge takes the bracket's corner. */

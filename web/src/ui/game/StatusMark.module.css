@@ -1,16 +1,16 @@
-/* IconHolder (98 round, white .10) and the StateNode capsule: a see-through dark (light) disc with a white .75 ring, 40 px in a
-   48 px hit, or 30 px for a state; no shadow. */
+/* The game's main-screen icon column (bg_blackbtn): a 34 px dark disc with a white .7 ring and a shadow straight below, dark
+   over a light or a dark desktop alike. */
 .mark {
-  --sm-bg: color-mix(in srgb, var(--ef-g-watch-map) 78%, transparent);
-  --sm-ring: color-mix(in srgb, #fff 75%, transparent);
-  --sm-cut: var(--ef-g-watch-map);
-  --sm-ink: var(--ef-g-watch-ink);
+  --sm-bg: var(--ef-hud-ico);
+  --sm-ring: var(--ef-hud-ico-ring);
+  --sm-cut: rgb(from var(--ef-hud-ico) r g b / 1);
+  --sm-ink: var(--ef-hud-ink);
   --sm-done: var(--ef-accent);
 
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 48px;
+  height: var(--ef-sp-34);
   padding: 0;
   border: 0;
   background: none;
@@ -21,12 +21,11 @@ button.mark {
   cursor: pointer;
 }
 
-:global([data-theme='light']) .mark {
-  --sm-bg: color-mix(in srgb, #fcfcfa 95%, transparent);
-  --sm-ring: color-mix(in srgb, #1e1e1e 70%, transparent);
-  --sm-cut: #fcfcfa;
-  --sm-ink: var(--ef-text-1);
-  --sm-done: var(--ef-accent-text);
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .mark {
+    --sm-bg: var(--ef-hud-solid);
+    --sm-cut: var(--ef-hud-solid);
+  }
 }
 
 .mark:focus-visible {
@@ -39,40 +38,28 @@ button.mark {
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  margin: var(--ef-sp-4);
+  width: var(--ef-sp-34);
+  height: var(--ef-sp-34);
   border-radius: 50%;
   background: var(--sm-bg);
-  box-shadow: inset 0 0 0 1.5px var(--sm-ring);
+  box-shadow: inset 0 0 0 1.5px var(--sm-ring), var(--ef-shadow-hud-ico);
   transition: color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
-.mark[data-small] {
-  height: 30px;
-}
-
-.mark[data-small] .disc {
-  width: 30px;
-  height: 30px;
-  margin: 0;
-}
-
-/* The count: a 16 px red-dot orange disc on the disc's outer top corner. */
+/* The count (g-numb): a red block on the disc's top right, mirrored or not. */
 .badge {
   position: absolute;
-  top: -3px;
-  right: -3px;
+  top: -4px;
+  right: -5px;
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 var(--ef-sp-4);
-  border-radius: 8px;
-  background: var(--ef-g-reddot);
-  color: #fff;
-  font: 700 11px / 16px var(--ef-font-num);
+  min-width: var(--ef-sp-18);
+  height: 15px;
+  padding: 0 var(--ef-sp-5);
+  background: var(--ef-danger-vivid);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
 }
 
 /* A state's number, small, on its lower outer corner. */
@@ -116,11 +103,6 @@ button.mark {
   box-shadow: inset 0 1.5px 0 0 var(--sm-ring), inset 0 -1.5px 0 0 var(--sm-ring), inset 1.5px 0 0 0 var(--sm-ring);
 }
 
-.mark[data-mirror] .badge {
-  right: auto;
-  left: -3px;
-}
-
 .mark[data-mirror] .note {
   right: auto;
   left: -5px;
@@ -140,16 +122,17 @@ button.mark {
   fill: var(--ef-danger-vivid);
 }
 
+/* What waits on the user rings yellow, its glyph yellow too. */
+.mark[data-shape='waiting'] {
+  --sm-ring: var(--ef-accent);
+}
+
 .mark[data-shape='waiting'] .disc {
-  color: var(--ef-g-reddot);
+  color: var(--ef-accent);
 }
 
 .mark[data-shape='error'] .disc {
   color: var(--ef-danger-vivid);
-}
-
-:global([data-theme='light']) .mark[data-shape='error'] .disc {
-  color: var(--ef-danger-strong);
 }
 
 .mark[data-shape='reminder'] .disc,

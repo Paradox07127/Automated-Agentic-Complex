@@ -88,9 +88,3 @@
   font-size: var(--ef-fs-caption);
   color: var(--ef-text-3);
 }
-
-.foot {
-  flex: none;
-  padding: var(--ef-sp-8) var(--ef-sp-12);
-  border-top: var(--ef-lw-hair) solid var(--ef-field-border);
-}

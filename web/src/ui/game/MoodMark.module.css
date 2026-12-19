@@ -1,23 +1,19 @@
-/* The status marks' disc at 44 px with her face drawn in it; no shadow. */
+/* The status marks' 34 px disc (StatusMark: dark in both themes, a white .7 ring, the shadow below) with her face drawn in it. */
 .mood {
-  --mm-bg: color-mix(in srgb, var(--ef-g-watch-map) 78%, transparent);
-  --mm-ring: color-mix(in srgb, #fff 75%, transparent);
-
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--ef-sp-34);
+  height: var(--ef-sp-34);
   border-radius: 50%;
-  background: var(--mm-bg);
-  color: var(--ef-g-watch-ink);
-  box-shadow: inset 0 0 0 1.5px var(--mm-ring);
+  background: var(--ef-hud-ico);
+  color: var(--ef-hud-ink);
+  box-shadow: inset 0 0 0 1.5px var(--ef-hud-ico-ring), var(--ef-shadow-hud-ico);
 }
 
-:global([data-theme='light']) .mood {
-  --mm-bg: color-mix(in srgb, #fcfcfa 95%, transparent);
-  --mm-ring: color-mix(in srgb, #1e1e1e 70%, transparent);
-
-  color: var(--ef-text-1);
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .mood {
+    background: var(--ef-hud-solid);
+  }
 }
 
 .face {

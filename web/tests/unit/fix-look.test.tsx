@@ -115,7 +115,7 @@ describe('让角色看看', () => {
     const box = await part('answer');
     expect(box.textContent).toContain('账号登录过期了，先去内核设置重新登录。');
     await waitFor(() => expect(box.textContent).toContain(her.name));
-    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['打开内核设置»', '重启后台服务']);
+    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['打开内核设置 »', '重启后台服务']);
     expect(restart).not.toHaveBeenCalled();
     expect(window.location.hash).toBe('');
     fireEvent.click(within(box).getByRole('button', { name: /打开内核设置/ }));

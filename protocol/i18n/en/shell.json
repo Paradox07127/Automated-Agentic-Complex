@@ -102,6 +102,7 @@
       "other": "other data"
     },
     "select": "Select",
+    "keys": "Key hints",
     "found_one": "Found {{count}} item",
     "found_other": "Found {{count}} items",
     "hit": {

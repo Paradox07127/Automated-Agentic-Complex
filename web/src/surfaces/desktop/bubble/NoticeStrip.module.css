@@ -64,6 +64,11 @@
   color: var(--c);
 }
 
+/* A game sprite keeps its own white, at 70 % of the tile. */
+.tile[data-sprite] {
+  color: var(--ef-hud-ink);
+}
+
 .body {
   display: flex;
   flex-direction: column;
