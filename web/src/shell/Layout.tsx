@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
+import { CmdPalette } from './CmdPalette';
 import { CommandBar } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
@@ -23,29 +24,12 @@ import styles from './Layout.module.css';
 /** Window event a page dispatches to open the ⌘K palette. */
 export const OPEN_PALETTE = 'endfield:open-palette';
 
-// The palette and the help panel load on their first use, or earlier when 主页 is idle.
-const loadPalette = () => import('./CmdPalette');
+// The help panel loads on its first use, or earlier when 主页 is idle.
 const loadHelp = () => import('../features/help/HelpPanel');
-const CmdPalette = lazy(() => loadPalette().then((m) => ({ default: m.CmdPalette })));
 const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })));
 
 /** Set once 主页 has started loading the rest of the code ahead. */
 let prefetched = false;
-
-/** While the palette's code loads after ⌘K, takes the characters typed, so they reach its field and not the page. */
-function PaletteKeys({ onType }: { onType: (key: string) => void }) {
-  useLayoutEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.length !== 1 || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-      e.preventDefault();
-      e.stopPropagation();
-      onType(e.key);
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onType]);
-  return null;
-}
 
 export function Layout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -56,8 +40,6 @@ export function Layout() {
   const { theme, still, demo } = useDemo();
   const loaded = useRouterState({ select: (s) => s.status === 'idle' });
   const [palette, setPalette] = useState(false);
-  const [typed, setTyped] = useState('');
-  const type = useCallback((key: string) => setTyped((s) => s + key), []);
   const [help, setHelp] = useState(false);
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);
@@ -141,10 +123,6 @@ export function Layout() {
 
   useEffect(() => setPalette(demo === 'palette'), [demo]);
 
-  useEffect(() => {
-    if (!palette) setTyped('');
-  }, [palette]);
-
   // The help panel listens itself once it is mounted.
   useEffect(() => {
     if (help) return;
@@ -158,7 +136,7 @@ export function Layout() {
   useEffect(() => {
     if (!home || !loaded || prefetched) return;
     prefetched = true;
-    void prefetchIdle([loadPalette, loadHelp, loadGuideRun, ...pageLoads(shown.current, 'home', getPlugins)]);
+    void prefetchIdle([loadHelp, loadGuideRun, ...pageLoads(shown.current, 'home', getPlugins)]);
   }, [home, loaded]);
   useEffect(() => {
     const box = content.current;
@@ -228,11 +206,7 @@ export function Layout() {
             </div>
             <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" data-theme="dark" />
           </main>
-          {palette && (
-            <Suspense fallback={<PaletteKeys onType={type} />}>
-              <CmdPalette routes={routes} typed={typed} onClose={() => setPalette(false)} />
-            </Suspense>
-          )}
+          {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} />}
         </div>
       </div>
       <GuideLayer page={route?.id} still={still} demo={demo} />
