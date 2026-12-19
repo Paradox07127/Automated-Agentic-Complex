@@ -33,9 +33,9 @@ const CONTOURS = [
   'M102 62C110 56 118 63 132 57',
 ];
 
-/** 训练场：角色页和 MMD 页内容区的灰色房间，照游戏 CharInfo 场景自绘，不随主题，用来对照看渲染。一面无缝渐变的墙、偏暗的地面和几条淡等高线、一架深色细线格架、几乎看不出的暗角；详情分区里她脚下一块柔和的灰影。全在模型画布下面，不接点击。 */
+/** 训练场：角色页和 MMD 页整个内容区的灰色房间，照游戏 CharInfo 场景自绘，不随主题，一整幅铺满。一面无缝渐变的墙、偏暗的地面和几条淡等高线、一架深色细线格架、几乎看不出的暗角；详情分区里她脚下一块柔和的灰影。全在模型画布下面，不接点击。 */
 export interface TrainingRoomProps {
-  /** Her package draws the game's 3D CharInfo stage in the live preview: the lattice, the floor curves and her shadow are its own. */
+  /** Her package draws the game's 3D CharInfo stage in the live preview, her shadow with it; the room around it is still this one. */
   stage?: boolean | undefined;
 }
 
@@ -47,26 +47,24 @@ export interface TrainingRoomProps {
 export function TrainingRoom({ stage }: TrainingRoomProps) {
   return (
     <div className={styles.room} aria-hidden="true" data-training-room="" data-stub="TrainingRoom">
+      <svg className={styles.floor} viewBox="0 0 130 100" preserveAspectRatio="none">
+        {CONTOURS.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </svg>
+      <svg className={styles.lattice} viewBox="0 0 100 100" preserveAspectRatio="none">
+        {[LATTICE_OVERVIEW, LATTICE_CLOSE].map((segs, i) => (
+          <g key={i} className={i ? styles.close : styles.overview}>
+            {segs.map(([x1, y1, x2, y2]) => (
+              <line key={`${x1} ${y1} ${x2} ${y2}`} x1={x1} y1={y1} x2={x2} y2={y2} />
+            ))}
+          </g>
+        ))}
+      </svg>
       {!stage && (
-        <>
-          <svg className={styles.floor} viewBox="0 0 130 100" preserveAspectRatio="none">
-            {CONTOURS.map((d) => (
-              <path key={d} d={d} />
-            ))}
-          </svg>
-          <svg className={styles.lattice} viewBox="0 0 100 100" preserveAspectRatio="none">
-            {[LATTICE_OVERVIEW, LATTICE_CLOSE].map((segs, i) => (
-              <g key={i} className={i ? styles.close : styles.overview}>
-                {segs.map(([x1, y1, x2, y2]) => (
-                  <line key={`${x1} ${y1} ${x2} ${y2}`} x1={x1} y1={y1} x2={x2} y2={y2} />
-                ))}
-              </g>
-            ))}
-          </svg>
-          <div className={styles.scene}>
-            <i className={styles.disk} data-room-shadow="" />
-          </div>
-        </>
+        <div className={styles.scene}>
+          <i className={styles.disk} data-room-shadow="" />
+        </div>
       )}
       <div className={styles.shade} />
     </div>

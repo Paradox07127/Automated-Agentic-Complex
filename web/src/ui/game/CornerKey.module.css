@@ -1,0 +1,138 @@
+/* The character page's two corner keys after charinfopanel's ExpandListButton and PreviewBtn: a translucent white face, the
+   glyph in translucent black; the white light layer is there on hover only, a dark one while pressed (ColorTint, 100 ms). */
+.key {
+  --ck-white: var(--ef-g-btn-hover);
+  --ck-black: var(--ef-popup-text);
+
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--ck-black) 45%, transparent);
+  cursor: pointer;
+}
+
+.face,
+.light,
+.ic {
+  position: absolute;
+}
+
+.face {
+  inset: 0;
+  background: color-mix(in srgb, var(--ck-white) 25%, transparent);
+}
+
+.light {
+  inset: 0;
+  background: var(--ck-white);
+  opacity: 0;
+  transition:
+    opacity var(--ef-dur-g-btn) var(--ef-ease-g-fade),
+    background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.key:hover .light {
+  opacity: 0.5;
+}
+
+.key:active .light {
+  background: var(--ef-g-icon);
+  opacity: 0.5;
+}
+
+.key:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.ic {
+  display: grid;
+  place-items: center;
+}
+
+/* ExpandListButton: a right triangle standing on its bottom-left corner, the grid low on its left. */
+.key[data-kind='list'] {
+  width: 60px;
+  height: 58px;
+}
+
+.key[data-kind='list'] :is(.face, .light) {
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+
+.key[data-kind='list'] .ic {
+  top: 25px;
+  left: 15px;
+  width: 15px;
+  height: 15px;
+}
+
+/* PreviewBtn: a small rounded white square, its soft shadow straight under it. */
+.key[data-kind='preview'] {
+  width: 34px;
+  height: 34px;
+}
+
+.key[data-kind='preview'] :is(.face, .light) {
+  border-radius: var(--ef-sp-4);
+}
+
+.key[data-kind='preview'] .face {
+  box-shadow: 0 4px 4px -2px color-mix(in srgb, var(--ck-black) 18%, transparent);
+}
+
+.key[data-kind='preview'] .ic {
+  inset: 0;
+}
+
+/* With the game's sprites: btn_charlist_img is the triangle, deco_bg01 the preview key's soft shadow, icon_fulllist and
+   tab_secmenu_icon_01 the glyphs. The preview key's rounded face (bg_common_r5_p2) is not in the kit: it stays drawn. */
+:global(html[data-kit]) .key[data-kind='list'] :is(.face, .light) {
+  clip-path: none;
+  -webkit-mask: url('/game-ui/kit/btn_charlist_img.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/btn_charlist_img.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .key[data-kind='preview'] .face {
+  box-shadow: none;
+}
+
+:global(html[data-kit]) .key[data-kind='preview']::before {
+  content: '';
+  position: absolute;
+  inset: 0 -6px -12px;
+  background: color-mix(in srgb, var(--ck-black) 40%, transparent);
+  -webkit-mask: url('/game-ui/kit/deco_bg01.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/deco_bg01.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .key .ic > * {
+  display: none;
+}
+
+:global(html[data-kit]) .key .ic {
+  background: currentColor;
+}
+
+:global(html[data-kit]) .key[data-kind='list'] .ic {
+  -webkit-mask: url('/game-ui/kit/icon_fulllist.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/icon_fulllist.png') center / contain no-repeat;
+}
+
+:global(html[data-kit]) .key[data-kind='preview'] .ic {
+  inset: 4px;
+  -webkit-mask: url('/game-ui/kit/tab_secmenu_icon_01.png') center / contain no-repeat;
+  mask: url('/game-ui/kit/tab_secmenu_icon_01.png') center / contain no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .light {
+    transition: none;
+  }
+}
+
+:global(.still) .light {
+  transition: none;
+}

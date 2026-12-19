@@ -1,8 +1,6 @@
 /* 总览's name block (game CharInfoBasicNode) on the light room, and the dark state rows under it. */
 .block {
-  /* The dark band's height. */
-  --nb-band: 96px;
-  --nb-name: 56px;
+  --nb-name: 48px;
   /* The smallest size a long name takes before it wraps. */
   --nb-name-min: 26px;
   --nb-row: 30px;
@@ -14,19 +12,7 @@
   min-width: 0;
   /* Shrinks to the column's height so the open 人事档案 scrolls inside it. */
   min-height: 0;
-  color: #262626;
-}
-
-/* The dark band behind the plate, fading to the right, its lower left corner cut. */
-.band {
-  position: absolute;
-  top: 18px;
-  left: -20px;
-  width: calc(100% + 20px);
-  height: var(--nb-band);
-  background: linear-gradient(90deg, rgb(29 30 39 / 14%), rgb(29 30 39 / 6%) 60%, transparent);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 22px 100%, 0 calc(100% - 22px));
-  pointer-events: none;
+  color: var(--ef-g-label);
 }
 
 .plate {
@@ -48,15 +34,12 @@
 }
 
 .name {
-  color: #fff;
+  color: var(--ef-g-label);
   /* --nb-len (NameBlock.tsx) is the name's width in ems: the size that fits it on one line, within the two sizes. */
   font: 700 clamp(var(--nb-name-min), 100cqi / var(--nb-len), var(--nb-name)) / 1.05 var(--ef-font-sans);
   letter-spacing: 0.02em;
   overflow-wrap: anywhere;
   text-wrap: balance;
-  text-shadow:
-    0.25px 5.5px 0 rgb(0 0 0 / 34%),
-    0 0 1px rgb(0 0 0 / 25%);
 }
 
 .row {
@@ -93,11 +76,10 @@
 
 .en {
   min-width: 0;
-  color: #fff;
-  font: 600 18px / 1 var(--ef-font-num);
-  letter-spacing: 0.24em;
+  color: color-mix(in srgb, var(--ef-g-label) 70%, transparent);
+  font: 700 var(--ef-fs-caption) / 1 var(--ef-font-num);
+  letter-spacing: 0.16em;
   overflow-wrap: anywhere;
-  text-shadow: 0 2px 0 rgb(0 0 0 / 25%);
 }
 
 /* Voice binding: read only. */
@@ -185,28 +167,37 @@
   background: rgb(0 0 0 / 20%);
 }
 
-/* Profile items from the package: a Pill each, grey label then the value. */
+/* Profile items from the package (the game's 人事档案 cells): up to four a row, the label over the value, a hairline between. */
 .chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-4);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5em), 1fr));
+  row-gap: var(--ef-sp-8);
+  width: 100%;
   margin: var(--ef-sp-12) 0 0;
   padding: 0;
   list-style: none;
 }
 
-/* A value longer than the column wraps inside its pill instead of running past the column's edge. */
+/* A value longer than its cell wraps inside it instead of running past the column's edge. */
 .chips > li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--ef-sp-2);
   min-width: 0;
-  max-width: 100%;
+  padding: var(--ef-sp-2) var(--ef-sp-4);
+  border-left: 1px solid color-mix(in srgb, var(--ef-popup-text) 16%, transparent);
+  text-align: center;
 }
 
-.chips [data-stub='Pill'] {
+.chips > li:first-child {
+  border-left: 0;
+}
+
+.v {
   max-width: 100%;
-  height: auto;
-  min-height: 20px;
-  padding-block: var(--ef-sp-2);
-  white-space: normal;
+  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.3 var(--ef-font-sans);
+  overflow-wrap: anywhere;
 }
 
 .k {
@@ -220,44 +211,34 @@
   margin: var(--ef-sp-12) 0 0 calc(var(--ef-sp-6) * -1);
 }
 
-/* 外观 / 版本 / 占用. */
+/* 外观 / 版本 / 占用: two columns of label and value over a hairline. */
 .facts {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--ef-sp-4);
-  column-gap: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
+  gap: var(--ef-sp-4) var(--ef-sp-12);
   width: 100%;
   margin: var(--ef-sp-12) 0 0;
 }
 
-/* The label column's least width, 3 em of the row's text, resolved on the row so its label inherits the length. */
-@property --nb-fact-k {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 0px;
-}
-
-/* Rows share the label column: it is 3 em until a label (English, Japanese) needs more. */
 .fact {
-  --nb-fact-k: 3em;
-
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+  display: flex;
   align-items: baseline;
-  border-left: 2px solid var(--ef-accent);
-  padding-left: var(--ef-sp-8);
-  color: var(--ef-text-1);
+  gap: var(--ef-sp-8);
+  min-width: 0;
+  padding: var(--ef-sp-2) var(--ef-sp-2) 3px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ef-popup-text) 12%, transparent);
+  color: var(--ef-g-label);
   font: 500 var(--ef-fs-body) / 1.35 var(--ef-font-sans);
 }
 
 .fact dt {
-  min-width: var(--nb-fact-k);
-  padding-right: var(--ef-sp-6);
+  flex: none;
 }
 
 .fact dd {
-  margin: 0;
+  min-width: 0;
+  margin: 0 0 0 auto;
+  text-align: right;
   overflow-wrap: anywhere;
 }
 
@@ -301,22 +282,13 @@
 
 @container op (max-width: 1100px) {
   .block {
-    --nb-band: 56px;
     --nb-name: 34px;
     --nb-name-min: 20px;
     --nb-row: 22px;
   }
 
-  .band {
-    top: 10px;
-  }
-
   .plate {
     gap: 12px;
-  }
-
-  .name {
-    text-shadow: 0.25px 3.5px 0 rgb(0 0 0 / 30%);
   }
 
   .row {
@@ -328,9 +300,6 @@
     margin: 0 8px;
   }
 
-  .en {
-    font-size: 13px;
-  }
 
   .voice {
     height: 22px;
@@ -366,14 +335,9 @@
 
 @container op (max-height: 560px) {
   .block {
-    --nb-band: 56px;
     --nb-name: 34px;
     --nb-name-min: 20px;
     --nb-row: 22px;
-  }
-
-  .band {
-    top: 10px;
   }
 
   .row {

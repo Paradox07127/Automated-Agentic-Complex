@@ -35,7 +35,7 @@ describe('the top bar heads', () => {
     expect(within(bar).getByRole('tab', { name: '示例甲' }).querySelector('[data-dot]')).toBeNull();
   });
 
-  it('character: draws no names and marks only the current one with the green dot', () => {
+  it('character: draws no names and marks only the current one with the formation mark', () => {
     const roster = [
       { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
       { id: 'jia', name: '示例甲', en: 'JIA', active: false, voice: true, appearances: [] },
@@ -44,9 +44,9 @@ describe('the top bar heads', () => {
     const bar = screen.getByRole('group', { name: '角色头像' });
     expect(bar.textContent).not.toContain('示例乙');
     expect(bar.textContent).not.toContain('示例甲');
-    const using = [...bar.querySelectorAll('[data-using]')];
+    const using = [...bar.querySelectorAll('[data-in-use]')];
     expect(using.map((h) => h.getAttribute('aria-label'))).toEqual(['示例乙']);
-    expect(using[0]!.querySelector('[data-dot="using"]')).not.toBeNull();
+    expect(using[0]!.querySelector('[data-mark="in-use"]')).not.toBeNull();
   });
 });
 

@@ -33,7 +33,7 @@
   --room-c-floor-3: #616161;
   --room-c-floor-4: #4f4f4f;
   --room-c-line: rgb(0 0 0 / 12.5%);
-  --room-c-contour: rgb(255 255 255 / 7%);
+  --room-c-contour: rgb(255 255 255 / 14%);
   --room-c-disk: #b2b2b2;
   --room-c-vignette: rgb(17 17 19 / 5%);
   --f: var(--room-floor-y, 76.9%);

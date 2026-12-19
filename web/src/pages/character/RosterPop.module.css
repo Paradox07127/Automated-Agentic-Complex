@@ -1,13 +1,13 @@
 /* 全部角色 above the keys: a dark frosted rounded panel, three columns of heads that scroll inside it. */
 .pop {
   position: absolute;
-  bottom: 46px;
+  bottom: 66px;
   left: 0;
   display: flex;
   flex-direction: column;
   width: 372px;
-  /* The pop starts 64 px above the scene's bottom and keeps 24 px from its top. */
-  max-height: min(520px, calc(100cqh - 88px));
+  /* The pop starts 84 px above the scene's bottom and keeps 24 px from its top. */
+  max-height: min(520px, calc(100cqh - 108px));
   padding: var(--ef-sp-12) var(--ef-sp-16) var(--ef-sp-16);
   background: var(--ef-hud-bubble);
   color: var(--ef-hud-ink);

@@ -1,16 +1,17 @@
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
-import { Barcode, RailCell } from '../../ui/game';
+import { RailCell } from '../../ui/game';
 import { navigate } from '../../shell/nav';
 import styles from './Rail.module.css';
 
-export type RailItem = 'overview' | 'look' | 'motion' | 'voice';
+export type RailItem = 'overview' | 'look' | 'motion' | 'voice' | 'persona';
 
-const ITEMS: ReadonlyArray<{ id: RailItem; label: 'overview' | 'appearance' | 'motions' | 'voiceStyle'; icon: IconName }> = [
-  { id: 'overview', label: 'overview', icon: 'user' },
-  { id: 'look', label: 'appearance', icon: 'look' },
-  { id: 'motion', label: 'motions', icon: 'play' },
-  { id: 'voice', label: 'voiceStyle', icon: 'mic' },
+const ITEMS: ReadonlyArray<{ id: RailItem; icon: IconName }> = [
+  { id: 'overview', icon: 'user' },
+  { id: 'look', icon: 'look' },
+  { id: 'motion', icon: 'play' },
+  { id: 'voice', icon: 'mic' },
+  { id: 'persona', icon: 'file' },
 ];
 
 export interface RailProps {
@@ -26,18 +27,22 @@ export interface RailProps {
   onCurrent?: () => void;
 }
 
-/** 最右的竖栏：顶上白色条码帽，下面总览、外观、动作、声线，刻度尺之后是去舞蹈页的格；当前项白底黄边，再按一次开合抽屉式面板。 */
+/** 右边一列深色入口格，压在训练场上：总览、外观、动作、声线、设定，刻度尺之后是去舞蹈页的格；当前项白底黄边，再按一次开合抽屉式面板。 */
 export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps) {
   const { t } = useTranslation(['character', 'common']);
+  const label: Record<RailItem, string> = {
+    overview: t('common:nav.overview'),
+    look: t('common:nav.appearance'),
+    motion: t('common:nav.motions'),
+    voice: t('common:nav.voiceStyle'),
+    persona: t('persona.title'),
+  };
   return (
     <nav className={styles.rail} data-g="menu" aria-label={t('rail.label')} data-guide="char-sections">
-      <div className={styles.top} aria-hidden="true">
-        <Barcode width={30} height={5} />
-      </div>
       {ITEMS.map((x) => (
         <RailCell
           key={x.id}
-          label={t(`common:nav.${x.label}`)}
+          label={label[x.id]}
           icon={x.icon}
           current={x.id === value}
           mark={x.id === 'motion' && unsaved === true}

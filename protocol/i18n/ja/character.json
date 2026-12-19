@@ -169,6 +169,7 @@
   },
   "keys": {
     "hideUi": "UI を非表示",
+    "showUi": "UI を表示",
     "manage": "オペレーター管理",
     "manageShort": "管理"
   },

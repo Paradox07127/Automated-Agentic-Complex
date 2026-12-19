@@ -168,7 +168,7 @@ export function Operator(p: OperatorProps) {
   useEffect(() => () => void (held.current && getBridge().avatar.preview.facial(null).catch(failed(t('expressions.stop'), p.toast))), []);
   // 导入 sits under both 外观 (outfit mods) and 动作 (motions); the rail lights the one it was opened from, 动作 for a URL that opens it.
   const [importOf, setImportOf] = useState<'look' | 'motion'>('motion');
-  const at: RailItem = pane === 'overview' || pane === 'manage' || pane === 'persona' ? 'overview' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
+  const at: RailItem = pane === 'overview' || pane === 'manage' ? 'overview' : pane === 'persona' ? 'persona' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : pane === 'import' ? importOf : 'motion';
   const modTable = useModTable(p.current, at === 'look');
   // An import opens 模组设置 only while the user is still where they started it.
   const place = useRef('');
@@ -472,9 +472,11 @@ export function Operator(p: OperatorProps) {
 
   return (
     <div ref={opRef} className={styles.op} data-view="operator" data-mode={s.mode} data-panel={s.panel} data-bare={isBare || undefined} data-deck={s.deck || undefined} data-drawer={drawer.open ? undefined : 'closed'} data-theme="light">
-      <PageHeaderSlot tabs={<HeadStrip {...who} listRef={listRef} />} />
+      <PageHeaderSlot
+        tabs={<HeadStrip {...who} listRef={listRef} onImport={p.onImportPackage && (() => p.onImportPackage?.())} onExport={p.onExportPackage} onRemove={p.onRemovePackage} />}
+      />
       {view.parts && s.mode === 'overview' && !manage && (
-        <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} />
+        <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
       )}
       {view.parts && s.mode === 'overview' && manage && (
         <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRemove={p.onRemovePackage} rereading={p.rereading === true} onExport={p.onExportPackage} run={packageRun} />

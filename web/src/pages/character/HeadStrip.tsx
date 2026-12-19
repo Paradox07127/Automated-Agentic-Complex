@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { CharacterEntry, ImportState } from '../../bridge';
-import { HeadBar } from '../../features/character/HeadBar';
 import { ImportRun } from '../../features/character/ImportRun';
 import type { CharacterProfile } from '../../domain';
-import { Btn, CharacterArt, Icon, IconBtn } from '../../ui';
+import { Btn, CharacterArt, ContextMenu, Icon, type MenuItem } from '../../ui';
+import { CornerKey, HeadStrip as GameHeadStrip, RoundKey } from '../../ui/game';
 import styles from './HeadStrip.module.css';
 import pop from './RosterPop.module.css';
 
@@ -19,9 +19,15 @@ export interface HeadStripProps {
   onPick: (c: CharacterProfile) => void;
   /** The heads, for charListIn. */
   listRef?: RefObject<HTMLDivElement | null>;
+  /** The add slot at the row's end: a character package import. */
+  onImport?: (() => void) | undefined;
+  /** 导出 in a head's right-click menu. */
+  onExport?: ((c: CharacterProfile) => void) | undefined;
+  /** 卸载… in a head's right-click menu. */
+  onRemove?: ((cs: CharacterProfile[]) => void) | undefined;
 }
 
-export interface CharKeysProps extends Omit<HeadStripProps, 'listRef'> {
+export interface CharKeysProps extends Omit<HeadStripProps, 'listRef' | 'onImport' | 'onExport' | 'onRemove'> {
   /** Opens 角色管理. */
   onManage: () => void;
   /** A character package import running now. */
@@ -29,6 +35,9 @@ export interface CharKeysProps extends Omit<HeadStripProps, 'listRef'> {
   bare: boolean;
   /** 只看模型. */
   onBare: (bare: boolean) => void;
+  /** Her name and Latin name, lower left while only she is shown. */
+  name?: string | undefined;
+  en?: string | undefined;
 }
 
 /** Whether a head can be picked now and what its tooltip says: no switch while one runs, an import runs or she is not running. */
@@ -43,32 +52,50 @@ export function headState(c: CharacterEntry, p: Omit<HeadStripProps, 'listRef'>,
   };
 }
 
-/** 顶栏中间一排头像（每页都有）：点头像直接换人；当前那位全亮带细圈、右上角绿点；切换中、导入中、角色未运行时不能换人。 */
+/** 顶栏中间一排头像（每页都有）：点头像直接换人；在桌面上的那位挂编队标；切换中、导入中、角色未运行时不能换人；右键一位是切换、导出、卸载；末尾「+」导入角色包。 */
 export function HeadStrip(p: HeadStripProps) {
   const { t } = useTranslation('character');
+  const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
+  const of = menu ? p.roster.find((c) => c.id === menu.id) : undefined;
+  const busy = p.pending != null || p.importing;
+  const items = (c: CharacterEntry): MenuItem[] => {
+    const h = headState(c, p, t);
+    return [
+      ...(h.on ? [] : [{ kind: 'item' as const, label: t('heads.switchTo', { name: c.name }), disabled: h.disabled, reason: h.title, onSelect: () => p.onPick(c) }]),
+      ...(p.onExport && !c.damaged ? [{ kind: 'item' as const, label: t('manage.export'), disabled: busy, onSelect: () => p.onExport?.(c) }] : []),
+      ...(p.onRemove ? [{ kind: 'item' as const, label: t('manage.remove'), danger: true, disabled: busy, onSelect: () => p.onRemove?.([c]) }] : []),
+    ];
+  };
   return (
-    <HeadBar
-      label={t('heads.label')}
-      viewed={p.current}
-      listRef={p.listRef}
-      onPick={(id) => {
-        const c = p.roster.find((r) => r.id === id);
-        if (c) p.onPick(c);
-      }}
-      heads={p.roster.map((c) => {
-        const h = headState(c, p, t);
-        return { id: c.id, name: c.name, head: c.head, using: h.on, target: p.pending === c.id, bad: c.damaged === true, disabled: h.disabled, title: h.title };
-      })}
-    />
+    <>
+      <GameHeadStrip
+        label={t('heads.label')}
+        current={p.current}
+        pending={p.pending}
+        offline={p.offline}
+        importing={p.importing}
+        listRef={p.listRef}
+        onPick={(id) => {
+          const c = p.roster.find((r) => r.id === id);
+          if (c) p.onPick(c);
+        }}
+        heads={p.roster.map((c) => ({ id: c.id, name: c.name, head: c.head, inUse: c.id === p.current, damaged: c.damaged === true, title: headState(c, p, t).title }))}
+        {...(p.onExport || p.onRemove ? { onMenu: (id: string, at: { x: number; y: number }) => setMenu({ id, at }) } : {})}
+        {...(p.onImport ? { add: { label: t('manage.import'), onClick: p.onImport } } : {})}
+      />
+      <ContextMenu label={of?.name ?? ''} items={of ? items(of) : []} at={of ? (menu?.at ?? null) : null} onClose={() => setMenu(null)} />
+    </>
   );
 }
 
-/** 总览左下两个键：圆形「只看模型」（只留它和舞台，镜头回正面）和方形九宫格「全部角色」（向上弹出头像矩阵，点头像换人，标题行「管理」打开角色管理页）。 */
+/** 总览左下两个键（游戏原件）：三角「全部角色」（向上弹出头像矩阵，点头像换人，标题行「管理」打开角色管理页）和放大镜「隐藏界面」（只留她和舞台，镜头回正面）。只看她时左上一个返回圆键、左下她的名字，Esc 也回来。 */
 export function CharKeys(p: CharKeysProps) {
   const { t } = useTranslation('character');
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const gridKey = useRef<HTMLButtonElement>(null);
+  const bareKey = useRef<HTMLButtonElement>(null);
+  const wasBare = useRef(p.bare);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !boxRef.current?.contains(e.target as Node) && setOpen(false);
@@ -86,22 +113,39 @@ export function CharKeys(p: CharKeysProps) {
       document.removeEventListener('keydown', esc);
     };
   }, [open]);
+  useEffect(() => {
+    // The key that was pressed is gone: focus goes to the key that undoes it.
+    if (wasBare.current !== p.bare) (p.bare ? boxRef.current?.querySelector('button') : bareKey.current)?.focus({ preventScroll: true });
+    wasBare.current = p.bare;
+    if (!p.bare) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      p.onBare(false);
+    };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [p.bare, p.onBare]);
+  if (p.bare)
+    return (
+      <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="" data-bare="">
+        <span className={styles.back}>
+          <RoundKey kind="back" label={t('keys.showUi')} onClick={() => p.onBare(false)} />
+        </span>
+        {p.name && (
+          <span className={styles.her}>
+            <b>{p.name}</b>
+            {p.en && <small>{p.en}</small>}
+          </span>
+        )}
+      </div>
+    );
   return (
-    <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="" data-bare={p.bare || undefined}>
-      <IconBtn icon="eye" label={t('keys.hideUi')} pressed={p.bare} onClick={() => (setOpen(false), p.onBare(!p.bare))} />
-      <button
-        ref={gridKey}
-        type="button"
-        className={styles.gridKey}
-        aria-label={t('manage.all')}
-        title={t('manage.all')}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        data-guide="char-manage"
-      >
-        <Icon name="grid" size={16} />
-      </button>
+    <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="">
+      <CornerKey ref={gridKey} kind="list" label={t('manage.all')} expanded={open} onClick={() => setOpen((v) => !v)} data-guide="char-manage" />
+      <span className={styles.pv}>
+        <CornerKey ref={bareKey} kind="preview" label={t('keys.hideUi')} onClick={() => (setOpen(false), p.onBare(true))} />
+      </span>
       {open && (
         <div className={pop.pop} role="dialog" aria-label={t('manage.all')} data-theme="dark">
           <div className={pop.hd}>

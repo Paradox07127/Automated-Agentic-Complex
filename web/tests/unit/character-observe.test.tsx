@@ -339,15 +339,16 @@ describe('inspection on the character page', () => {
     expect(op.hasAttribute('data-bare')).toBe(true);
     expect(cube()).toBeNull();
     expect(resetKey()).toBeNull();
-    // OperatorPart1.css hides the op's children but the stage and these keys; the keys hide all but 只看模型.
-    expect(screen.getByRole('button', { name: '全部角色' }).parentElement?.hasAttribute('data-bare')).toBe(true);
+    // OperatorPart1.css hides the op's children but the stage and these keys; the keys are only the way back then.
+    expect(screen.queryByRole('button', { name: '全部角色' })).toBeNull();
+    expect(screen.getByRole('button', { name: '显示界面' }).closest('[data-char-keys]')?.hasAttribute('data-bare')).toBe(true);
     drag(gripOf(ui), [0, 0], [[30, 0]]);
     release(gripOf(ui));
     flush();
     expect(resetKey()).toBeNull();
     view.mockClear();
-    const pressed = screen.getByRole('button', { name: '隐藏界面', pressed: true });
-    await act(async () => void fireEvent.click(pressed));
+    const back = screen.getByRole('button', { name: '显示界面' });
+    await act(async () => void fireEvent.click(back));
     flush();
     expect(op.hasAttribute('data-bare')).toBe(false);
     expect(cube()).not.toBeNull();

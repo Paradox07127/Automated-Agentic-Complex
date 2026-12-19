@@ -211,6 +211,7 @@ describe('角色页 · 总览', () => {
       ['外观', { pane: 'look' }],
       ['动作', { pane: 'motion' }],
       ['声线', { pane: 'voice' }],
+      ['设定', { pane: 'persona' }],
       ['总览', {}],
     ];
     for (const [name, want] of steps) {
@@ -218,6 +219,47 @@ describe('角色页 · 总览', () => {
       await waitFor(() => expect(params(router)).toEqual(want));
       expect(rail(name).getAttribute('aria-current')).toBe('page');
     }
+  });
+
+  it('lights 设定 in the rail on ?pane=persona', async () => {
+    await mount('&pane=persona');
+    expect(rail('设定').getAttribute('aria-current')).toBe('page');
+    expect(rail('总览').getAttribute('aria-current')).toBeNull();
+  });
+
+  it('marks only the head on the desktop with the formation mark, and its + slot imports a character package', async () => {
+    const check = vi.spyOn(bridge.character, 'importPackage');
+    await mount();
+    const heads = screen.getByRole('group', { name: '角色头像' });
+    expect(within(heads).getByRole('button', { name: '示例乙' }).querySelector('[data-mark="in-use"]')).not.toBeNull();
+    expect(within(heads).getByRole('button', { name: '示例甲' }).querySelector('[data-mark="in-use"]')).toBeNull();
+    await click(within(heads).getByRole('button', { name: '导入角色包…' }));
+    expect(check).toHaveBeenCalledWith({ step: 'check', folder: false });
+  });
+
+  it("offers switch, export and uninstall in a head's right-click menu", async () => {
+    const out = vi.spyOn(bridge.character, 'exportPackage');
+    await mount();
+    const heads = screen.getByRole('group', { name: '角色头像' });
+    await act(async () => void fireEvent.contextMenu(within(heads).getByRole('button', { name: '示例甲' }), { clientX: 400, clientY: 20 }));
+    const menu = await screen.findByRole('menu', { name: '示例甲' });
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['切换到 示例甲', '导出', '卸载…']);
+    await click(within(menu).getByRole('menuitem', { name: '导出' }));
+    expect(out).toHaveBeenCalledWith('voice_a');
+  });
+
+  it('hides the page around her from the preview key; the back key top left or Esc brings it back', async () => {
+    await mount();
+    const op = document.querySelector('[data-view="operator"]') as HTMLElement;
+    await click(screen.getByRole('button', { name: '隐藏界面' }));
+    expect(op.hasAttribute('data-bare')).toBe(true);
+    const keys = document.querySelector('[data-char-keys]') as HTMLElement;
+    expect(keys.textContent).toContain('示例乙');
+    await click(within(keys).getByRole('button', { name: '显示界面' }));
+    expect(op.hasAttribute('data-bare')).toBe(false);
+    await click(screen.getByRole('button', { name: '隐藏界面' }));
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
+    expect(op.hasAttribute('data-bare')).toBe(false);
   });
 
   it('on the 导入 page opened from 动作, the lit 动作 cell goes back to 动作表', async () => {

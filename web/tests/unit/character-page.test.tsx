@@ -217,7 +217,7 @@ describe('角色 page layout', () => {
 });
 
 describe('character · real data', () => {
-  it("leaves the room's lattice, floor curves and shadow to her 3D stage when her package has one", async () => {
+  it('draws the whole room around her 3D stage when her package has one, and leaves only her shadow to it', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const list = vi.spyOn(bridge.character, 'list');
     list.mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [], stage: true }]);
@@ -225,7 +225,8 @@ describe('character · real data', () => {
     await mount();
     await screen.findByText('示例乙');
     const room = () => document.querySelector('[data-training-room]')!;
-    expect(room().querySelectorAll('svg').length).toBe(0);
+    expect(room().querySelectorAll('svg line').length).toBeGreaterThan(0);
+    expect(room().querySelectorAll('svg path').length).toBeGreaterThan(0);
     expect(room().querySelector('[data-room-shadow]')).toBeNull();
     cleanup();
     list.mockResolvedValue([{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: false, appearances: [] }]);
@@ -775,7 +776,7 @@ describe('switching characters on the page', () => {
       const { bottom, ui, rerender } = inShell(props);
       expect(ui.container.querySelector('[data-commit]')).toBeNull();
       await click(screen.getByRole('button', { name: '隐藏界面' }));
-      await click(screen.getByRole('button', { name: '隐藏界面', pressed: true }));
+      await click(screen.getByRole('button', { name: '显示界面' }));
       rerender({ ...props, pane: 'look' });
       expect(within(ui.container.querySelector('[data-commit]') as HTMLElement).getByText(/已修改/).textContent).toContain('1');
       expect(bottom.childElementCount).toBe(0);

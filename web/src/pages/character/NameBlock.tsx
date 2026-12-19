@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { readCharacterProfile, readVoiceBinding, type ProfileField } from '../../bridge/agentd';
 import { ErrorNotice } from '../../features/error';
-import { Btn, Pill, SecHead } from '../../ui';
+import { Btn, SecHead } from '../../ui';
 import { DeskTag } from './DeskTag';
 import { sizeText } from './Manage';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
@@ -71,7 +71,7 @@ const ems = (text: string) => [...text].reduce((w, c) => w + 0.02 + (/[⺀-鿿�
 /** A Latin name longer than this many characters goes on its own line under 在桌面. */
 const EN_INLINE = 12;
 
-/** 名字块（游戏 CharInfo 名字栏）：白色大名字、「在桌面」签和拉丁名；下面是档案条、语音绑定、「在做」标签板、外观 / 版本 / 占用和默认收起的人事档案。名字按长度缩到一行放下，最小一档时换行，从不截断。 */
+/** 名字块（游戏 CharInfo 名字栏）：深色大名字、「在桌面」签和拉丁名；下面是档案格（性别、所属等一格一项）、语音绑定、「在做」标签板、外观 / 版本 / 占用两列键值和默认收起的人事档案。名字按长度缩到一行放下，最小一档时换行，从不截断。 */
 export function NameBlock(p: NameBlockProps) {
   const { t } = useTranslation(['character', 'common']);
   const f = p.facts;
@@ -84,7 +84,6 @@ export function NameBlock(p: NameBlockProps) {
   const records = f?.profile?.records ?? [];
   return (
     <div className={styles.block} data-nameplate="" data-g="root" style={{ '--nb-len': ems(p.name).toFixed(2) } as CSSProperties}>
-      <span className={styles.band} aria-hidden="true" />
       <div className={styles.plate} data-g="nameplate">
         <span className={styles.names}>
           <b className={styles.name}>{p.name}</b>
@@ -101,10 +100,8 @@ export function NameBlock(p: NameBlockProps) {
         <ul className={styles.chips} aria-label={t('name.profile')}>
           {items.map((c) => (
             <li key={c.label}>
-              <Pill>
-                <span className={styles.k}>{t(`profile.${PROFILE_KEYS[c.label]}`)}</span>
-                {c.value}
-              </Pill>
+              <span className={styles.k}>{t(`profile.${PROFILE_KEYS[c.label]}`)}</span>
+              <b className={styles.v}>{c.value}</b>
             </li>
           ))}
         </ul>

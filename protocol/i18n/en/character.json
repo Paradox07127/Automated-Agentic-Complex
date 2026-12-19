@@ -173,6 +173,7 @@
   },
   "keys": {
     "hideUi": "Hide Interface",
+    "showUi": "Show Interface",
     "manage": "Manage Operators",
     "manageShort": "Manage"
   },

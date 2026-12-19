@@ -92,7 +92,12 @@ afterEach(() => {
 describe('角色 › 设定', () => {
   it('offers 设定 on the overview name block', async () => {
     await open({}, { pane: 'overview' });
-    expect(await screen.findByRole('button', { name: '设定' })).toBeTruthy();
+    const block = await waitFor(() => {
+      const b = document.querySelector<HTMLElement>('[data-nameplate]');
+      expect(b).not.toBeNull();
+      return b!;
+    });
+    expect(within(block).getByRole('button', { name: '设定' })).toBeTruthy();
   });
 
   it('heads the pane with the 设定 and 口头禅 text tabs and one archive head over the rows', async () => {

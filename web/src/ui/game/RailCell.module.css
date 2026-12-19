@@ -1,4 +1,4 @@
-/* Rail cell (charinfo MenuListCell): a dark frosted plate with a hatched top band; the current one a white plate with a yellow edge. */
+/* Rail cell (charinfo MenuListCell): a dark frosted plate, the icon top left, the name bottom left, a short barcode top right; the current one a white plate with a yellow edge. */
 .cell {
   /* Theme-fixed white and black (no such token yet): the game palette's white, the popup's black. */
   --rc-white: var(--ef-g-btn-hover);
@@ -16,12 +16,12 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ef-sp-4);
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ef-sp-2);
   width: 100%;
   height: var(--rail-cell, 64px);
-  padding: var(--ef-sp-6) 0 0;
+  padding: var(--ef-sp-8) var(--ef-sp-8) var(--ef-sp-6) var(--ef-sp-12);
   border: 0;
   background: none;
   color: var(--rc-white);
@@ -141,13 +141,13 @@
   border-bottom-color: var(--rc-black);
 }
 
-/* A short barcode top left. */
+/* A short barcode top right. */
 .band {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 18px;
-  height: 3px;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 4px;
   background: repeating-linear-gradient(90deg, var(--rc-bar) 0 1px, transparent 1px 2px, var(--rc-bar) 2px 4px, transparent 4px 5px);
 }
 
@@ -173,7 +173,10 @@
 }
 
 .label {
-  font: 600 12px / 1 var(--ef-font-sans);
+  max-width: 100%;
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-text) / 1.1 var(--ef-font-sans);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

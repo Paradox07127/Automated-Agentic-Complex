@@ -867,6 +867,7 @@ export interface Resources {
     },
     "keys": {
       "hideUi": "隐藏界面",
+      "showUi": "显示界面",
       "manage": "角色管理",
       "manageShort": "管理"
     },

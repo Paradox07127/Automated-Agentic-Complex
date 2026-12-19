@@ -4,6 +4,7 @@ export * from './AlertTip';
 export * from './Bubble';
 export * from './CharCard';
 export * from './CloseKey';
+export * from './CornerKey';
 export * from './DarkRow';
 export * from './DecoLayer';
 export * from './DeviceRow';

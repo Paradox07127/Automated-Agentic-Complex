@@ -25,13 +25,13 @@ for (const [w, h] of [[1280, 800], [900, 600]] as const) {
     expect(heads.x + heads.width).toBeLessThanOrEqual(help.x);
     expect(heads.y).toBeGreaterThanOrEqual(top.y);
     expect(heads.y + heads.height).toBeLessThanOrEqual(top.y + top.height);
-    // The page under the bar starts at its top: no band left for the row.
+    // The page under the bar starts at its top: no band left for the row; the rail stands 8 to 16 px into the room.
     const panel = page.getByRole('navigation', { name: '角色分区' });
-    expect((await panel.boundingBox())!.y).toBeLessThanOrEqual(top.y + top.height + 10);
+    expect((await panel.boundingBox())!.y).toBeLessThanOrEqual(top.y + top.height + 20);
   });
 }
 
-test('只看模型 and 全部角色 sit bottom left; in 只看模型 only its key takes the pointer', async ({ page }) => {
+test('全部角色 and 只看模型 sit bottom left; in 只看模型 only the back key top left takes the pointer', async ({ page }) => {
   await page.goto('main.html#/character?still=1&demo=ok');
   const bare = page.getByRole('button', { name: '隐藏界面' });
   await expect(bare).toBeVisible();
@@ -40,11 +40,16 @@ test('只看模型 and 全部角色 sit bottom left; in 只看模型 only its ke
   const view = page.viewportSize()!;
   expect(eye.x).toBeLessThan(view.width / 4);
   expect(eye.y).toBeGreaterThan(view.height * 0.75);
-  expect(manage.x).toBeGreaterThan(eye.x + eye.width);
-  expect(await hit(page, manage.x + manage.width / 2, manage.y + manage.height / 2)).toBe('全部角色');
+  expect(eye.x).toBeGreaterThan(manage.x + manage.width / 2);
+  expect(await hit(page, manage.x + manage.width / 4, manage.y + manage.height * 0.75)).toBe('全部角色');
   await bare.click();
-  await expect(page.getByRole('button', { name: '隐藏界面', pressed: true })).toBeVisible();
-  expect(await hit(page, manage.x + manage.width / 2, manage.y + manage.height / 2)).toBe('under');
-  expect(await hit(page, eye.x + eye.width / 2, eye.y + eye.height / 2)).toBe('隐藏界面');
+  const back = page.getByRole('button', { name: '显示界面' });
+  await expect(back).toBeVisible();
+  const key = (await back.boundingBox())!;
+  expect(key.x).toBeLessThan(view.width / 4);
+  expect(key.y).toBeLessThan(view.height / 4);
+  expect(await hit(page, manage.x + manage.width / 4, manage.y + manage.height * 0.75)).toBe('under');
+  expect(await hit(page, eye.x + eye.width / 2, eye.y + eye.height / 2)).toBe('under');
+  expect(await hit(page, key.x + key.width / 2, key.y + key.height / 2)).toBe('显示界面');
   await expect(page.getByRole('navigation', { name: '角色分区' })).toBeHidden();
 });

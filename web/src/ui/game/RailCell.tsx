@@ -6,7 +6,7 @@ import { Icon, type IconName } from '../Icon';
 import { playClip } from '../ToggleClip';
 import styles from './RailCell.module.css';
 
-/** 最右竖栏格（游戏 CharInfo 菜单格）：深灰半透明毛玻璃方格，左上一小段条码，白图标和名字；当前格白底、左缘 5 px 黄条、向左伸出 8 px、右下黑角。悬停底板向左伸出并变亮，按下收回，松开重放悬停。高度取 `--rail-cell`（默认 64 px）。 */
+/** 最右竖栏格（游戏 CharInfo 菜单格）：深灰半透明毛玻璃方格，左上白图标、左下名字、右上一小段条码；当前格白底、左缘 5 px 黄条、向左伸出 8 px、右下黑角。悬停底板向左伸出并变亮，按下收回，松开重放悬停。宽度随容器，高度取 `--rail-cell`（默认 64 px）。 */
 export interface RailCellProps {
   /** 名字 */
   label: string;

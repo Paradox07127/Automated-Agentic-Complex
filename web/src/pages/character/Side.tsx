@@ -9,4 +9,5 @@ export const GO: Record<RailItem, () => void> = {
   look: () => go({ pane: 'look' }),
   motion: () => go({ pane: 'motion' }),
   voice: () => go({ pane: 'voice' }),
+  persona: () => go({ pane: 'persona' }),
 };

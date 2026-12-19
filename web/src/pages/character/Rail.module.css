@@ -1,16 +1,16 @@
-/* The rail on the right edge, from the top: a white cap with a barcode, a column of game rail cells (ui/game RailCell), a ruler, then MMD. */
+/* The rail on the right, inset from the edge and laid straight on the training room: game rail cells (ui/game RailCell), a ruler, then MMD. */
 .rail {
   --rail-cell: var(--rail-item);
 
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  top: var(--ef-sp-16);
+  right: var(--rail-inset);
+  bottom: var(--ef-sp-16);
   z-index: 3;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  width: calc(var(--rail) + 12px);
+  gap: var(--ef-sp-4);
+  width: calc(var(--rail-w) + 12px);
   padding-left: 12px;
   /* Scrolls when the cells at their minimum height still do not fit; the left padding keeps the selected and hover plates unclipped. */
   overflow-y: auto;
@@ -23,38 +23,24 @@
   min-height: 48px;
 }
 
-/* The cell's name: English and Japanese names a size smaller, so 外观's fits 64 px. */
+/* The cell's name: English and Japanese names a size smaller. */
 .rail:not(:lang(zh)) [data-label] {
   font-size: var(--ef-fs-eyebrow);
 }
 
-.top {
-  display: grid;
-  flex: none;
-  place-items: center;
-  height: 34px;
-  background: color-mix(in srgb, var(--ef-g-btn-hover) 95%, transparent);
-  color: #262626;
-}
-
-/* Between 声线 and MMD: ticks every 8 px over a hairline. */
+/* Between 设定 and MMD: ticks every 8 px over a hairline. */
 .ruler {
   flex: none;
-  height: 16px;
-  margin: 6px 0 2px;
+  height: 14px;
+  margin: 2px 0;
   background:
     linear-gradient(90deg, rgb(0 0 0 / 35%) 0 1px, transparent 1px) 0 50% / 8px 6px repeat-x,
     linear-gradient(rgb(0 0 0 / 35%), rgb(0 0 0 / 35%)) 0 100% / 100% 1px no-repeat;
 }
 
-@container op (max-width: 1100px) {
-  .rail {
-    gap: 4px;
-  }
-}
-
 @container op (max-height: 560px) {
   .rail {
-    gap: 4px;
+    top: var(--ef-sp-8);
+    bottom: var(--ef-sp-8);
   }
 }

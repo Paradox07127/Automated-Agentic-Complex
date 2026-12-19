@@ -1,48 +1,65 @@
-/* 只看模型 and 角色管理, bottom left on 总览, on the name column's left edge (Stage.module.css .details). */
+/* 全部角色 and 隐藏界面, bottom left on 总览, on the name column's left edge (Stage.module.css .details). */
 .keys {
   position: absolute;
   bottom: 18px;
   left: calc(var(--strip) + 20px);
   z-index: 5;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-end;
+  gap: var(--ef-sp-12);
 }
 
-/* 只看模型 is an IconBtn; 角色管理 a white key after the game's white capsule: a light face, a thin rim, a hard shadow to the lower right. */
-.gridKey {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ef-r-card);
-  background: var(--ef-g-btn-hover);
-  color: #262626;
-  cursor: pointer;
-  box-shadow:
-    inset 0 0 0 1px rgb(0 0 0 / 18%),
-    2px 2px 0 rgb(0 0 0 / 18%);
-}
-
-.gridKey:focus-visible {
-  outline: 2px solid var(--ef-accent);
-  outline-offset: 2px;
+/* The preview key stands on the triangle's middle, as in the game. */
+.pv {
+  display: flex;
+  margin-bottom: var(--ef-sp-12);
 }
 
 /* A package import's progress above the keys. */
 .run {
   position: absolute;
-  bottom: 44px;
+  bottom: 66px;
   left: 0;
   width: 320px;
 }
 
-/* Hidden UI: only the key that brings it back. */
-.keys[data-bare] > :not([data-stub='IconBtn']) {
-  visibility: hidden;
+/* Only she is shown: the whole scene, clicks through to her camera but for the back key top left and her name bottom left. */
+.keys[data-bare] {
+  inset: 0;
+  pointer-events: none;
+}
+
+.back {
+  position: absolute;
+  top: var(--ef-sp-16);
+  left: var(--ef-sp-20);
+  pointer-events: auto;
+}
+
+.her {
+  position: absolute;
+  bottom: var(--ef-sp-24);
+  left: var(--ef-sp-20);
+  display: grid;
+  gap: var(--ef-sp-4);
+  max-width: calc(100cqw - var(--ef-sp-48));
+  padding-left: var(--ef-sp-12);
+  border-left: 2px solid var(--ef-g-btn-hover);
+  color: var(--ef-g-btn-hover);
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--ef-popup-text) 50%, transparent);
+}
+
+.her b {
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-display) / 1.1 var(--ef-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.her small {
+  font: var(--ef-fw-wide) var(--ef-fs-eyebrow) / 1 var(--ef-font-wide);
+  letter-spacing: 0.16em;
+  opacity: 0.8;
 }
 
 /* Compact (925 × 515 and alike): the keys nearer the corner. */
