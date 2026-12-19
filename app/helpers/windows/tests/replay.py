@@ -4293,6 +4293,25 @@ def desktop_stream(exe, checks, window, target):
             if not raw:
                 break
             previous = frame['seq']
+        if raw:
+            # A move alone keeps the window's pictures going, each with the bounds the window has after it.
+            original = physical_rect(window.hwnd)
+            try:
+                place(window.hwnd, original['x'] + 40, original['y'] + 30)
+                time.sleep(0.3)  # moved and composed
+                listed = ask('windows.list', pid=os.getpid()).get('result', {}).get('windows', [])
+                now = next((w['bounds'] for w in listed if w['window_id'] == window.hwnd), None)
+                after = max((e['data']['seq'] for e in helper.events if e['event'] == 'stream.video'), default=previous)
+                window.label(None)
+                event = helper.wait_event(lambda e: e['event'] in ('stream.video', 'stream.ended')
+                                          and e['data']['window_id'] == window.hwnd
+                                          and e['data'].get('seq', after + 1) > after, 5)
+                moved = event['data'] if event and event['event'] == 'stream.video' else {}
+                checks.expect(now is not None and now != target['bounds'] and moved.get('bounds') == now,
+                              'desktop: a stream.video after the window moved carries its bounds after the move',
+                              f'frame bounds {moved.get("bounds")}, window bounds {now}, event {event and event["event"]}')
+            finally:
+                place(window.hwnd, original['x'], original['y'])
     finally:
         window.label(None)
         ask('stream.stop')

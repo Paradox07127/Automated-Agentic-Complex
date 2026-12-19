@@ -27,7 +27,7 @@ protocol DisplayCapture: AnyObject {
 /// One independent Annex B key frame per picture: WindowEncoder, or a test's.
 protocol KeyFrameEncoder: AnyObject {
     func submit(_ pixels: CVPixelBuffer, at uptime: TimeInterval, quality: Double,
-                completion: @escaping @Sendable (Data?) -> Void) -> Bool
+                completion: @escaping @Sendable (KeyFrame) -> Void) -> Bool
 }
 
 extension WindowEncoder: KeyFrameEncoder {}
@@ -114,10 +114,16 @@ final class DesktopStream: @unchecked Sendable {
             for capture in dropped { await capture.stop() }
             var excluded = Set(exclude)
             for target in targets {
-                let left = try await kept[target.displayId]!.capture(
+                let capture = kept[target.displayId]!
+                let left = try await capture.capture(
                     DisplayTarget(displayId: target.displayId, exclude: exclude, maxSide: maxSide, interval: 1 / fps), queue: queue,
                     frame: { [weak self] image, excluded in self?.offer(image, excluded, target) },
                     stopped: { [weak self] _ in self?.queue.async { self?.end(target) } })
+                // A timeout, a stop or a display's end came while it started: what it started is nobody's.
+                guard isRunning(target) else {
+                    await capture.stop()
+                    throw CancellationError()
+                }
                 excluded.formIntersection(left)
             }
             return excluded.sorted()
@@ -140,14 +146,21 @@ final class DesktopStream: @unchecked Sendable {
         defer { starting.unlock() }
         let had = lock.withLock { !running.isEmpty }
         let captures = takeDown()
-        _ = waitFor(3) { for capture in captures { await capture.stop() } }
+        _ = waitFor(3) { await Self.stopAll(captures) }
         return .success(["stopped": had])
     }
 
     /// Shutdown and stdin closing: the captures stop, waited for a second at most.
     func shutdown() {
         let captures = takeDown()
-        _ = waitFor(1) { for capture in captures { await capture.stop() } }
+        _ = waitFor(1) { await Self.stopAll(captures) }
+    }
+
+    /// Stops the captures side by side: one whose stop hangs leaves the others' to go through.
+    private static func stopAll(_ captures: [DisplayCapture]) async {
+        await withTaskGroup(of: Void.self) { group in
+            for capture in captures { group.addTask { await capture.stop() } }
+        }
     }
 
     /// Ends the captures without an event and hands them back; the caller stops them.
@@ -165,7 +178,7 @@ final class DesktopStream: @unchecked Sendable {
 
     private func stopInBackground(_ captures: [DisplayCapture]) {
         guard !captures.isEmpty else { return }
-        Task.detached { for capture in captures { await capture.stop() } }
+        Task.detached { await Self.stopAll(captures) }
     }
 
     private func isRunning(_ target: Target) -> Bool { lock.withLock { running[target.displayId] === target } }
@@ -209,17 +222,24 @@ final class DesktopStream: @unchecked Sendable {
         let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels)
         target.encoding = true
         target.gate.sent(grid, at: now)
-        let accepted = target.encoder.submit(pixels, at: now, quality: target.quality) { [weak self, weak target] bytes in
+        let accepted = target.encoder.submit(pixels, at: now, quality: target.quality) { [weak self, weak target] outcome in
             guard let self, let target else { return }
             self.queue.async {
                 guard self.isRunning(target) else { return }
                 target.encoding = false
-                guard let bytes, bytes.count <= FrameEncoding.maxBytes else { return self.end(target) }
-                let seq = self.lock.withLock { self.seq += 1; return self.seq }
-                self.state.send("desktop.video", ["seq": seq, "display_id": target.displayId, "width": width, "height": height,
-                    "captured_at": wall, "change_ratio": change, "excluded": excluded,
-                    "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000,
-                    "avc": bytes.base64EncodedString()], target.generation)
+                switch outcome {
+                case .failed:
+                    return self.end(target)
+                case .dropped:
+                    target.gate = FrameGate(interval: target.gate.interval)
+                case let .encoded(bytes):
+                    guard bytes.count <= FrameEncoding.maxBytes else { return self.end(target) }
+                    let seq = self.lock.withLock { self.seq += 1; return self.seq }
+                    self.state.send("desktop.video", ["seq": seq, "display_id": target.displayId, "width": width, "height": height,
+                        "captured_at": wall, "change_ratio": change, "excluded": excluded,
+                        "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000,
+                        "avc": bytes.base64EncodedString()], target.generation)
+                }
                 if let held = target.held {
                     target.held = nil
                     self.decide(held.image, held.excluded, held.grid, wall: held.wall, captured: held.captured, target)
@@ -253,14 +273,22 @@ final class ScreenDisplayStream: NSObject, DisplayCapture, SCStreamOutput, SCStr
     private var excluded: [Int] = []
     private var stopped: ((Error?) -> Void)?
     private var since: UInt64 = 0  // mach time the last filter change began: frames shown before it may hold an old window
+    private var closed = false     // stop() came: a capture still under way stops what it made
+
+    /// Throws once stop() came or the start's wait gave up.
+    private func checkOpen() throws {
+        if lock.withLock({ closed }) || Task.isCancelled { throw CancellationError() }
+    }
 
     func capture(_ target: DisplayTarget, queue: DispatchQueue, frame: @escaping (WindowSample, [Int]) -> Void,
                  stopped: @escaping (Error?) -> Void) async throws -> [Int] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        try checkOpen()
         guard let display = content.displays.first(where: { Int($0.displayID) == target.displayId }) else {
             throw DesktopStream.Failure.displayGone
         }
         let left = content.windows.filter { target.exclude.contains(Int($0.windowID)) }
+        Capture.connect()
         let filter = SCContentFilter(display: display, excludingWindows: left)
         let scale = CGFloat(filter.pointPixelScale)
         let size = Capture.scaledSize(width: Int((CGFloat(display.width) * scale).rounded()),
@@ -282,7 +310,9 @@ final class ScreenDisplayStream: NSObject, DisplayCapture, SCStreamOutput, SCStr
         }
         if let running {
             try await running.updateConfiguration(configuration)
+            try checkOpen()
             try await running.updateContentFilter(filter)
+            try checkOpen()
             lock.withLock {
                 guard stream === running else { return }
                 since = mach_absolute_time()
@@ -292,14 +322,24 @@ final class ScreenDisplayStream: NSObject, DisplayCapture, SCStreamOutput, SCStr
         }
         let made = SCStream(filter: filter, configuration: configuration, delegate: self)
         try made.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-        lock.withLock { stream = made }
+        guard lock.withLock({ () -> Bool in
+            if !closed { stream = made }
+            return !closed
+        }) else { throw CancellationError() }
         try await made.startCapture()
+        do {
+            try checkOpen()
+        } catch {
+            try? await made.stopCapture()
+            throw error
+        }
         return ids
     }
 
     func stop() async {
         let running = lock.withLock { () -> SCStream? in
             defer {
+                closed = true
                 stream = nil
                 frame = nil
                 stopped = nil

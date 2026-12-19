@@ -3,6 +3,13 @@ import CoreVideo
 import Foundation
 import VideoToolbox
 
+/// What became of one picture handed to the encoder.
+enum KeyFrame {
+    case encoded(Data)
+    case dropped  // skipped, as a RealTime session may: the stream goes on
+    case failed
+}
+
 /// One independent H.264 access unit per requested picture. No dependency on a sample the
 /// transport may have coalesced. Each target owns its session and releases it on stop.
 final class WindowEncoder {
@@ -38,7 +45,7 @@ final class WindowEncoder {
 
     /// The capture queue never waits for the compression callback. Only one submission is allowed in flight.
     func submit(_ pixels: CVPixelBuffer, at uptime: TimeInterval, quality: Double,
-                completion: @escaping @Sendable (Data?) -> Void) -> Bool {
+                completion: @escaping @Sendable (KeyFrame) -> Void) -> Bool {
         guard let session = prepare(CVPixelBufferGetWidth(pixels), CVPixelBufferGetHeight(pixels),
                                     quality: quality) else { return false }
         // Skipped and static frames leave real gaps even on a 60 Hz capture.
@@ -46,8 +53,9 @@ final class WindowEncoder {
         let options = [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary
         return VTCompressionSessionEncodeFrame(session, imageBuffer: pixels, presentationTimeStamp: pts,
              duration: .invalid, frameProperties: options, infoFlagsOut: nil) { status, flags, sample in
-            guard status == noErr, !flags.contains(.frameDropped), let sample else { return completion(nil) }
-            completion(Self.annexB(sample))
+            if status == noErr, flags.contains(.frameDropped) { return completion(.dropped) }
+            guard status == noErr, let sample, let unit = Self.annexB(sample) else { return completion(.failed) }
+            completion(.encoded(unit))
         } == noErr
     }
 

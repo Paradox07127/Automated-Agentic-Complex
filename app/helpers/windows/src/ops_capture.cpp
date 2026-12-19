@@ -478,6 +478,14 @@ void stream_answered() {
     g_stream_answering.reset();
 }
 
+// hwnd's DWM bounds, else its window rect, and its owner; false once it is gone or neither rect can be read.
+bool window_seen(HWND hwnd, RECT& bounds, DWORD& pid) {
+    if (!IsWindow(hwnd)) return false;
+    pid = win32::owner_pid(hwnd);
+    if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &bounds, sizeof bounds))) return true;
+    return GetWindowRect(hwnd, &bounds) != FALSE;
+}
+
 // The worker of s: sets up the capture and hands started its problem (empty when it runs), then, once stream.start has
 // answered, drains the pool every kStreamPollMs into a staging copy of the newest frame and sends that frame when
 // interval_ms has passed since the last one sent and its grid changed enough.
@@ -623,16 +631,23 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             Grid grid = luma_grid(sized);
             double change = sent_any ? grid_change(grid, last_grid) : 1;
             if (!sent_any || change > 0) {
+                RECT before{};
+                DWORD before_pid = 0;
+                bool seen = window_seen(s->hwnd, before, before_pid);
                 std::vector<BYTE> bytes;
                 UINT encoded_width = width, encoded_height = height;
                 bool downscaled = false;
                 if (s->video && (!encoder.encode(sized.data.data(), width, height, s->quality, s->stop, bytes)
                     || bytes.size() > kStreamMaxBytes)) return stream_ended(s, "failed");
-                if (s->video || stream_jpeg(factory.Get(), bitmap.Get(), sized, s->quality, bytes, encoded_width, encoded_height, downscaled)) {
-                    RECT bounds{};
-                    if (FAILED(DwmGetWindowAttribute(s->hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &bounds, sizeof bounds))) {
-                        GetWindowRect(s->hwnd, &bounds);
-                    }
+                RECT bounds{};
+                DWORD pid = 0;
+                // A move keeps the window's content; a frame of its old size or of another owner does not go, and the
+                // next one goes whatever its change.
+                if (!seen || !window_seen(s->hwnd, bounds, pid) || before_pid != s->pid || pid != s->pid ||
+                    bounds.right - bounds.left != before.right - before.left ||
+                    bounds.bottom - bounds.top != before.bottom - before.top) {
+                    sent_any = false;
+                } else if (s->video || stream_jpeg(factory.Get(), bitmap.Get(), sized, s->quality, bytes, encoded_width, encoded_height, downscaled)) {
                     json::Value data = json::object();
                     data.set("seq", json::integer(++g_stream_seq));
                     data.set("window_id", win32::handle_id(s->hwnd));

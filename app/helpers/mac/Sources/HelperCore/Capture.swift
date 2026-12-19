@@ -50,6 +50,9 @@ enum Capture {
     /// SCContentFilter asserts (CGS_REQUIRE_INIT) in a process without a window-server connection; this call opens it.
     private static let connected: Void = { _ = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) }()
 
+    /// Opens the window-server connection once, before a capture's first SCContentFilter.
+    static func connect() { _ = connected }
+
     /// One window at its backing pixel size without the cursor, and its points-to-pixels scale; the failure is an outcome.
     static func windowImage(_ id: Int, cancelled: () -> Bool = { false }) -> Result<(image: CGImage, scale: Double), Failure> {
         guard ScreenGrant.granted else { return .failure(Failure(ScreenGrant.denied)) }
