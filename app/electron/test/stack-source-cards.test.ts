@@ -1017,6 +1017,39 @@ test('the voice base ask says size and sources and stays away once closed', () =
   assert.equal(h.card('voice-base')!.phase, 'downloading');
 });
 
+test('under Breeze without a model the voice base card asks for one on the Services page', () => {
+  const h = new Harness();
+  h.listen();
+  const breeze = (reason: string | null, state = 'off') => ({ provider: reason === null ? 'local-breeze' : 'none', state, reason, retry_after_s: null });
+  h.source.setVoiceBase(breeze('not_configured:breeze_cpp'));
+  assert.deepEqual(h.card('voice-base'), { id: 'voice-base', kind: 'notice', variant: 'voice', phase: 'download_ask', engine: 'breeze',
+    title: '要下载 Breeze 语音模型', text: '在「功能 › 语音」里下载或导入模型。下载前角色只用文字回复。', at: h.now });
+  // With a model Breeze runs: no card.
+  h.source.setVoiceBase(breeze(null, 'ready'));
+  assert.equal(h.card('voice-base'), undefined);
+  for (const reason of ['not_configured:gsv_cpp', 'not_configured', 'unsupported:language_unsupported']) {
+    assert.equal(voiceBaseCard(breeze(reason)), null, reason);
+  }
+});
+
+test('the Breeze ask stays away once closed until its reason clears and comes back', () => {
+  const h = new Harness();
+  h.listen();
+  const breeze = (reason: string | null) => ({ provider: reason === null ? 'local-breeze' : 'none', state: reason === null ? 'ready' : 'off', reason, retry_after_s: null });
+  h.source.setVoiceBase(breeze('not_configured:breeze_cpp'));
+  // 以后再说: it goes to history and the same reason pushed again does not bring it back.
+  assert.ok(h.source.collapse('voice-base'));
+  assert.equal(h.history[0]!.title, '要下载 Breeze 语音模型');
+  h.source.setVoiceBase(breeze('not_configured:breeze_cpp'));
+  assert.equal(h.card('voice-base'), undefined);
+  h.source.setVoiceBase(breeze('not_configured:breeze_cpp'));
+  assert.equal(h.card('voice-base'), undefined);
+  // A model came, then was deleted: it asks again.
+  h.source.setVoiceBase(breeze(null));
+  h.source.setVoiceBase(breeze('not_configured:breeze_cpp'));
+  assert.equal(h.card('voice-base')!.phase, 'download_ask');
+});
+
 test('the recognition model ask stays until 下载 or 以后再说, its result leaves like the others', async () => {
   const h = new Harness();
   h.listen();

@@ -176,6 +176,10 @@
       "micDenied": "未授予麦克风权限",
       "micDeniedText": "Agentic Complex 尚未获得麦克风权限，无法使用按住语音输入"
     },
+    "breeze": {
+      "ask": "要下载 Breeze 语音模型",
+      "askText": "在「功能 › 语音」里下载或导入模型。下载前角色只用文字回复。"
+    },
     "base": {
       "ask": "要下载语音合成模型",
       "askText": "约 {{size}}，来自 {{sources}}。下载前角色只用文字回复。",

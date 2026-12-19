@@ -177,6 +177,10 @@
       "micDenied": "No Microphone Access",
       "micDeniedText": "Agentic Complex doesn’t have microphone access, so Hold to Talk can’t be used"
     },
+    "breeze": {
+      "ask": "Download a Breeze Voice Model",
+      "askText": "Download or import one in Features › Voice. Until then the Operator replies in text only."
+    },
     "base": {
       "ask": "Download Voice Synthesis Model",
       "askText": "About {{size}}, from {{sources}}. Until then the Operator replies in text only.",

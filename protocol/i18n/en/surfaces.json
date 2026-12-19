@@ -393,6 +393,8 @@
       "label": "Voice: {{title}}",
       "openedPerms": "Opened in the main window: Settings › Privacy & Data › System Permissions",
       "goPerms": "Go to System Permissions",
+      "openedVoice": "Opened in the main window: Features › Voice",
+      "goVoice": "Go to Download",
       "download": "Download",
       "later": "Not Now",
       "downloadingHint": "The download goes on in the background; you can release the key",

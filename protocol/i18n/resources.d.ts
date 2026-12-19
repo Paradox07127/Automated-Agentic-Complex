@@ -178,6 +178,10 @@ export interface Resources {
         "micDenied": "未授予麦克风权限",
         "micDeniedText": "Agentic Complex 尚未获得麦克风权限，无法使用按住语音输入"
       },
+      "breeze": {
+        "ask": "要下载 Breeze 语音模型",
+        "askText": "在「功能 › 语音」里下载或导入模型。下载前角色只用文字回复。"
+      },
       "base": {
         "ask": "要下载语音合成模型",
         "askText": "约 {{size}}，来自 {{sources}}。下载前角色只用文字回复。",
@@ -9269,6 +9273,8 @@ export interface Resources {
         "label": "语音：{{title}}",
         "openedPerms": "已在主窗口打开：设置 › 隐私与数据 › 系统权限",
         "goPerms": "前往系统权限",
+        "openedVoice": "已在主窗口打开：功能 › 语音",
+        "goVoice": "去下载",
         "download": "下载",
         "later": "以后再说",
         "downloadingHint": "下载将在后台继续，可松开按键",

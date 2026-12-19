@@ -70,6 +70,8 @@ const UNMIGRATED = [
   'src/pages/memory/demos.ts',
   // agentd's own name for the rest bucket of /attention/summary, compared as text.
   'src/pages/observe/model.ts',
+  // agentd's inline sound tags, matched in her text as they are.
+  'src/domain/markers.ts',
   // The shell's tool errors the agent reads, log lines, a code compared as text, and a regex the scanner misreads.
   '../app/electron/src/main/control/host.ts',
   '../app/electron/src/main/platform/windows-installation.ts',

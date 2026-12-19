@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { unmarked } from '../../domain/markers';
 import { failedOf, NEXT } from '../../domain/replyFailure';
 import { FixActions } from '../../features/fix';
 import { useDevMode } from '../../shell/devMode';
@@ -56,7 +57,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
   return (
     <>
       {replies.map((r) => {
-        const text = r.text || r.items;
+        const text = r.text || unmarked(r.items, r.final);
         const failed = !r.cancelled && r.error ? failedOf(r) : null;
         const rawNext = failed?.code ? NEXT[failed.code] : undefined;
         const next = rawNext && (rawNext.to.page !== 'diag' || dev) ? rawNext : undefined;

@@ -258,7 +258,8 @@ export class StackSource implements EventSource {
   private unposted = new Map<string, number>();
   /** What a click on each of those notifications opens; kept past `stop`, as the notifications are. */
   private awayPaths = new Map<string, string>();
-  /** `bytes_total` of the base model ask the card shows, and of the last one the user closed. */
+  /** `bytes_total` of the base model ask the card shows, and of the last one the user closed; for the Breeze ask its
+   *  engine and reason. */
   private baseAsked: unknown;
   private baseDeclined: unknown;
   private subscribers = new Map<number, (e: StreamEvent) => void>();
@@ -872,7 +873,10 @@ export class StackSource implements EventSource {
    *  stays away in this run while agentd asks for the same `bytes_total`. Any other state takes it away without history. */
   setVoiceBase(wire: unknown): void {
     const id = VOICE_BASE_ID, card = voiceBaseCard(wire);
-    const asked = card?.phase === 'download_ask' ? (wire as { bytes_total?: unknown }).bytes_total : undefined;
+    const breeze = card?.engine === 'breeze' ? `breeze:${String((wire as { reason?: unknown }).reason)}` : undefined;
+    const asked = card?.phase === 'download_ask' ? breeze ?? (wire as { bytes_total?: unknown }).bytes_total : undefined;
+    // A closed Breeze ask comes back only after its reason cleared.
+    if (typeof this.baseDeclined === 'string' && asked !== this.baseDeclined) this.baseDeclined = undefined;
     if (card === null || (asked !== undefined && asked === this.baseDeclined)) {
       if (this.entries.has(id)) this.drop(id);
       return;

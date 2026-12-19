@@ -78,6 +78,15 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
             <Btn variant="secondary" size="sm" onClick={() => act({ type: 'open', to: { page: 'settings', group: 'privacy', item: 'perms' }, message: t('stack.voice.openedPerms') })}>
               {t('stack.voice.goPerms')}
             </Btn>
+          ) : ask && card.engine === 'breeze' ? (
+            <>
+              <Btn variant="primary" size="sm" onClick={() => act({ type: 'open', to: { page: 'features', item: 'tts' }, message: t('stack.voice.openedVoice') })}>
+                {t('stack.voice.goVoice')}
+              </Btn>
+              <Btn variant="secondary" size="sm" onClick={() => act({ type: 'archive', id: card.id })}>
+                {t('stack.voice.later')}
+              </Btn>
+            </>
           ) : ask ? (
             <>
               <Btn variant="primary" size="sm" loading={retry.state === 'busy'} onClick={onRetry}>
