@@ -48,6 +48,9 @@ PROMPTS = {'ask': '这个窗口里有几个按钮？', 'act-one': '点击 Next',
            'stop': '等等', 'wake': '现在显示第几步？'}
 LABELS = json.loads((ROOT / 'protocol/i18n/zh-Hans/appMain.json').read_text(encoding='utf-8'))
 BAR, ENTRY = LABELS['collaboration'], LABELS['liveEntry']
+# The bar's fixed texts that end a request: the others show it still at work (collaboration.ts notify), as does free
+# text without the reply style (an announcement).
+RESULTS = set(BAR.values()) - {BAR[k] for k in ('sending', 'sent', 'acting', 'connecting', 'yielding')}
 NAMES = {
     'pick_to_bar_ms': '选「协作」→ 协作栏窗口出现 ms', 'pick_to_bar_ready_ms': '→ 协作栏文字就绪 ms',
     'pick_to_session_on_ms': '→ agentd 会话开启 ms', 'consent_dialog': '弹出首次说明', 'input_focused': '输入框获得焦点',
@@ -171,25 +174,34 @@ class Harness:
     def ax(self, *args):
         result = subprocess.run([str(self.build_dir / 'ax'), *map(str, args)], capture_output=True, text=True, encoding='utf-8',
                                 timeout=20)
+        if result.returncode:
+            log(f'ax {" ".join(map(str, args))} exited {result.returncode}: {result.stderr.strip()[-300:]}')
+            return {}
         return json.loads(result.stdout or '{}')
 
     def prepare_settings(self):
         """Mini, the front-window scope and the plug-ins collaboration needs in the console's config.json; agentd's
         blacklist in allow mode with only the fixture allowed, so nothing but it can be streamed or acted on. The files
         as they were go to the backup and come back in restore_settings."""
+        if not self.config_path.exists():
+            raise NotRun('先启动一次开发控制台，让它写出 support/config.json')
         self.backup.mkdir(parents=True, exist_ok=True, mode=0o700)
         for source in (self.config_path, self.blacklist_path):
-            target = self.backup / source.name
-            if source.exists() and not target.exists():
+            target, absent = self.backup / source.name, self.backup / (source.name + '.absent')
+            if source.exists() and not target.exists() and not absent.exists():
                 target.write_bytes(source.read_bytes())
                 target.chmod(0o600)
+            elif not source.exists() and not target.exists():
+                absent.touch(mode=0o600)
         config = json.loads(self.config_path.read_text(encoding='utf-8'))
-        config.update(live_provider=MODEL, live_scope='window')
+        # The run picks wheel items and reads the bar by their Chinese labels.
+        config.update(live_provider=MODEL, live_scope='window', ui_language='zh-Hans')
         config['plugins'] = {**config.get('plugins', {}), 'screen_live': True, 'screen_reading': True, 'computer_use': True,
                              'screen_awareness': True}
         self._write(self.config_path, config)
         rules = json.loads(self.blacklist_path.read_text(encoding='utf-8')) if self.blacklist_path.exists() else {'schema': 1}
         rules.update(mode='allow', allow={'bundle_ids': [FIXTURE_BUNDLE], 'app_names': [], 'domains': []})
+        self.blacklist_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._write(self.blacklist_path, rules)
 
     @staticmethod
@@ -208,6 +220,9 @@ class Harness:
                 temporary.chmod(0o600)
                 temporary.replace(target)
                 saved.unlink()
+            elif (absent := self.backup / (target.name + '.absent')).exists():
+                target.unlink(missing_ok=True)
+                absent.unlink()
 
     def fixture_command(self):
         return [str(self.fixture_exe), str(STEPS), str(self.ledger_path)]
@@ -228,7 +243,19 @@ class Harness:
     def ledger(self):
         if not self.ledger_path.exists():
             return []
-        return [json.loads(line) for line in self.ledger_path.read_text(encoding='utf-8').splitlines() if line.strip()]
+        records, broken = [], 0
+        # The last line, without its newline yet, is still being written.
+        for line in self.ledger_path.read_text(encoding='utf-8').split('\n')[:-1]:
+            if not line.strip():
+                continue
+            try:
+                records.append(json.loads(line))
+            except ValueError:
+                broken += 1
+        note = f'目标窗口的账本有 {broken} 行读不了，已跳过'
+        if broken and note not in self.events:
+            self.events.append(note)
+        return records
 
     def fixture_tree(self):
         return self.ax('tree', self.fixture.pid)
@@ -238,7 +265,14 @@ class Harness:
 
     def focus_owner(self):
         """What has the keyboard focus on this desktop, for a note."""
-        return self.ax('front')
+        front = self.ax('front')
+        shell = self.shell_pids()
+        owner = lambda pid: 'fixture' if pid == self.fixture.pid else 'shell' if pid in shell else 'other'  # noqa: E731
+        top = front.get('top') or {}
+        # Another program's window name and owner stay out of the report.
+        if owner(top.get('pid')) == 'other':
+            top = {k: v for k, v in top.items() if k not in ('name', 'owner')}
+        return {**front, 'is': owner(front.get('pid')), 'top': top}
 
     def bring_fixture_front(self):
         if self.front_is_fixture():
@@ -383,14 +417,20 @@ class Harness:
         return {name: path.stat().st_size if path.exists() else 0 for name, path in self.logs.items()} | {'t': time.time()}
 
     def log_slice(self, start, end):
+        def read(path, offset, size):
+            if not path.exists():
+                return b''
+            with path.open('rb') as f:
+                f.seek(offset)
+                return f.read(size)
         texts = {}
         for name, path in self.logs.items():
-            if not path.exists():
-                texts[name] = ''
-                continue
-            with path.open('rb') as f:
-                f.seek(start[name])
-                texts[name] = f.read(max(0, end[name] - start[name])).decode('utf-8', errors='replace')
+            if end[name] < start[name]:
+                # Rotated in between (the shell copies its log to <name>.1 and empties it): the old one's rest, the new head.
+                data = read(path.with_name(path.name + '.1'), start[name], -1) + read(path, 0, end[name])
+            else:
+                data = read(path, start[name], end[name] - start[name])
+            texts[name] = data.decode('utf-8', errors='replace')
         return texts
 
     def keep_logs(self, texts):
@@ -505,7 +545,8 @@ class Harness:
             state = self.live_state() or {}
             if not state.get('on'):
                 raise NotRun(f'会话在场景中途结束了（ended={state.get("ended")}）')
-            verdict = evidence.turn_over(state, self.record() if since else [], since, (BAR['sending'],))
+            results = [r for r in self.record() if r['reply'] or r['text'] in RESULTS] if since else []
+            verdict = evidence.turn_over(state, results, since, ())
             if verdict in ('over', 'card'):
                 return state
             if verdict == 'quiet':
@@ -527,7 +568,8 @@ class Harness:
             if not state or state.get('phase') not in evidence.CARDS:
                 return state
             self.answer_card(approve)
-        return state
+        state = self.idle(max(1, deadline - time.time()), since)
+        return state if state and state.get('phase') not in evidence.CARDS else None
 
     # ---- scenarios
 
@@ -568,10 +610,11 @@ class Harness:
             raise NotRun(f'「协作」是灰的：{page.evaluate("document.querySelector(\'[data-stub=GameWheel] [data-bad]\')?.textContent")}')
         self.key_ready()
         number = label.split(' ', 1)[0]
+        # Its ps scan comes before the pick's clock starts.
+        electron = self.electron_main()
         before = self.mark()
         pick = time.time()
         page.key(number, f'Digit{number}', 48 + int(number), number)
-        electron = self.electron_main()
         times, polls = {}, [0]
 
         def progressed():
@@ -624,26 +667,39 @@ class Harness:
 
     def reset_fixture(self):
         """Puts the fixture back at step 1 and, when that changed it, waits up to 5 s for agentd to receive the changed
-        window, as a person sees it before typing: a frame arriving after the request cancels it as view_changed."""
+        window, as a person sees it before typing: a frame arriving after the request cancels it as view_changed. NotRun
+        when the fixture does not read back at step 1."""
         step = evidence.step_of(self.fixture_tree())
         frames = self.usage().get('frames_received', 0)
         self.tell_fixture('reset')
         time.sleep(0.5)
         if step and step[0] != 1:
-            wait(lambda: self.usage().get('frames_received', 0) > frames, 5, 0.1)
+            if not wait(lambda: self.usage().get('frames_received', 0) > frames, 5, 0.1):
+                self.events.append('目标窗口回到第 1 步后 5 s 内 agentd 没收到新画面')
+        step = evidence.step_of(self.fixture_tree())
+        if not step or step[0] != 1:
+            raise NotRun(f'目标窗口没回到第 1 步（读回 {step}）')
 
     def one_request(self, name, text, timeout, approve=False):
         """Types one request into the bar and waits until agentd finishes it; what every request scenario measures."""
+        self.ready()
         self.reset_fixture()
         if not self.bring_fixture_front():
             raise NotRun('目标窗口没能留在前台')
-        self.ready()
         usage = self.usage()
         enter = self.submit(text)
         if not self.settle(enter, timeout, approve):
             self.events.append(f'{timeout} s 内请求没结束')
         done = time.time()
         return enter, done, usage
+
+    def accepted_ms(self, record, since):
+        """ms from `since` to the bar's first status after 「发送中…」; None, and a note, when that is 「未能提交」."""
+        first = next((r for r in evidence.status_after(record, since) if r['text'] not in ('', BAR['sending'])), None)
+        if first and first['text'] == BAR['failed']:
+            self.events.append('提交失败')
+            return None
+        return evidence.ms(since, first and first['t'])
 
     def finish(self, name, enter, done, usage, extra_wait=1.0):
         time.sleep(extra_wait)
@@ -652,13 +708,11 @@ class Harness:
         ledger = self.ledger()
         tree = self.fixture_tree()
         delta = evidence.usage_delta(usage, self.usage())
-        for key, value in delta.items():
-            self.totals[key] = self.totals.get(key, 0) + value
         mine = [t for t in requests if t['started'] is not None and t['started'] >= enter - 1]
         timings = mine[0]['timings_ms'] if mine else {}
         fixed = set(BAR.values())
         metrics = {
-            'enter_to_accepted_ms': evidence.first_status(record, enter, lambda r: r['text'] not in (BAR['sending'], '')),
+            'enter_to_accepted_ms': self.accepted_ms(record, enter),
             'enter_to_first_text_ms': evidence.first_status(record, enter, lambda r: r['text'] not in fixed and r['text'] != ''),
             'enter_to_first_audio_ms': evidence.ms(enter, next((a for a in audio if a >= enter), None)),
             'submit_to_first_frame': timings.get('submit_to_first_frame'),
@@ -677,8 +731,12 @@ class Harness:
         metrics, detail, record, _, _, tree = self.finish(f'ask-{i}', enter, done, usage)
         replies = [r['text'] for r in record if r['reply']]
         expected = len(evidence.content_buttons(tree, FIXTURE_TITLE))
+        answer = f'回答：「{replies[-1] if replies else "（栏里没有回答）"}」'
+        if not expected:
+            metrics['answer_matches'] = None
+            return metrics, [f'{answer}；读回失败，读不到窗口的按钮，无法核对'], detail
         metrics['answer_matches'] = bool(replies) and evidence.answer_matches(replies[-1], expected)
-        notes = [f'回答：「{replies[-1] if replies else "（栏里没有回答）"}」；窗口实际有 {expected} 个按钮（不含标题栏三个圆钮）']
+        notes = [f'{answer}；窗口实际有 {expected} 个按钮（不含标题栏三个圆钮）']
         return metrics, notes, detail
 
     def scenario_act_one(self, i):
@@ -695,7 +753,7 @@ class Harness:
                        submit_to_first_action=timings.get('submit_to_first_action'),
                        enter_to_first_press_ms=evidence.ms(enter, first_press),
                        submit_to_verified=timings.get('submit_to_verified'),
-                       enter_to_result_ms=evidence.ms(enter, texts[-1]['t'] if texts else None),
+                       enter_to_result_ms=evidence.ms(enter, result_time(record)),
                        step_after=step and step[0], presses=len(presses), review_shown=any(r['review'] for r in record))
         notes = [f'栏里依次出现：{" → ".join(r["text"] for r in record if r["text"])}']
         return metrics, notes, detail
@@ -710,8 +768,9 @@ class Harness:
         progress = [ms for t in mine for ms in t['progress_ms']]
         metrics.update(steps_verified=sum((t['end'] or {}).get('verified', 0) for t in mine), presses=len(presses),
                        step_after=step and step[0], progress_lines=len(progress),
-                       progress_lines_shown=len({r['text'] for r in texts}),
-                       total_ms=evidence.ms(enter, texts[-1]['t'] if texts else None),
+                       # The bar's own lines between the announcement and the answer, a repeated one too.
+                       progress_lines_shown=len([r for r in texts if not r['reply']][1:]),
+                       total_ms=evidence.ms(enter, result_time(record)),
                        review_shown=any(r['review'] for r in record))
         notes = [f'进度行（距提交 ms）：{progress}', f'栏里依次出现：{" → ".join(r["text"] for r in texts)}']
         if step and step[0] != STEPS:
@@ -719,10 +778,10 @@ class Harness:
         return metrics, notes, detail
 
     def scenario_stop(self, i):
+        self.ready()
         self.reset_fixture()
         if not self.bring_fixture_front():
             raise NotRun('目标窗口不在前台')
-        self.ready()
         usage = self.usage()
         enter = self.submit(PROMPTS['act-many'])
 
@@ -736,7 +795,8 @@ class Harness:
             metrics, detail, *_ = self.finish(f'stop-{i}', enter, time.time(), usage)
             raise NotRun(f'180 s 内没点到第三步，无法测「等等」：{detail["ledger"]}')
         stop = self.submit(PROMPTS['stop'])
-        self.settle(stop, 120)
+        if not self.settle(stop, 120):
+            self.events.append('120 s 内「等等」没结束')
         settled = time.time()
         time.sleep(5)
         metrics, detail, record, mine, ledger, tree = self.finish(f'stop-{i}', enter, settled, usage)
@@ -748,7 +808,7 @@ class Harness:
         metrics.update(enter_to_last_press_ms=evidence.ms(stop, after[-1]['t']) if after else 0, presses_after_stop=len(after),
                        presses_after_settle=len(evidence.presses_between(ledger, settled)), session_on_after=state.get('on') is True,
                        step_after=step and step[0],
-                       enter_to_accepted_ms=evidence.first_status(record, stop, lambda r: r['text'] not in (BAR['sending'], '')))
+                       enter_to_accepted_ms=self.accepted_ms(record, stop))
         notes = [f'「等等」时已点 {len(evidence.presses_between(ledger, enter, stop))} 次；栏里依次出现：'
                  f'{" → ".join(r["text"] for r in evidence.status_after(record, stop) if r["text"])}']
         return metrics, notes, detail
@@ -764,10 +824,10 @@ class Harness:
         return found
 
     def scenario_yield(self, i):
+        self.ready()
         self.reset_fixture()
         if not self.bring_fixture_front():
             raise NotRun('目标窗口不在前台')
-        self.ready()
         usage = self.usage()
         enter = self.submit(PROMPTS['act-many'])
 
@@ -808,6 +868,8 @@ class Harness:
         held = self.usage()
         time.sleep(10)
         held_after = self.usage()
+        if not (self.live_state() or {}).get('dormant'):
+            raise NotRun('待命 10 s 后按键前，会话已不在待命（别的什么唤醒了它）')
         before_key = self.mark()
         field = self.bar.evaluate(self.FIELD)
         key = time.time()
@@ -821,27 +883,35 @@ class Harness:
         if not woke:
             self.events.append(f'按 Shift 时输入框{"有" if field["focused"] else "没有"}焦点（焦点在 {field["active"]}），10 s 内会话'
                                f'没醒（phase={(self.live_state() or {}).get("phase")}）；改为点一下输入框')
-            key = time.time()
             self.bar.click(*self.center('#request'))
             woke = wait(awake, 30, 0.05)
         awake_at = time.time() if woke else None
         enter = self.submit(PROMPTS['wake'])
-        self.settle(enter, 120)
+        if not self.settle(enter, 120):
+            self.events.append('120 s 内请求没结束')
         metrics, detail, record, *_ = self.finish(f'dormant-wake-{i}', enter, time.time(), usage)
         texts = self.log_slice(start, before_key)
         agentd = evidence.log_lines(texts['agentd'])
         shell = evidence.log_lines(texts['shell'])
         logged = evidence.first(agentd, 'live session dormant')
-        accepted = evidence.first_status(record, enter, lambda r: r['text'] not in (BAR['sending'], ''))
+        accepted = metrics['enter_to_accepted_ms']
         metrics = {k: metrics[k] for k in ('requests', 'input_tokens', 'output_tokens', 'image_tokens', 'unknown_results')}
+        # A click that woke it is the user's presence, not the key: the key times stay empty.
         metrics.update(idle_to_dormant_s=round((logged or dormant_at) - idle_from, 1), dormant_logged=logged is not None,
                        frames_while_dormant=held_after.get('frames_received', 0) - held.get('frames_received', 0),
                        stream_starts_while_dormant=sum(1 for line in shell if line['t'] and line['t'] >= dormant_at
                                                        and line['message'].startswith('LIVE stream window=')),
-                       key_to_awake_ms=evidence.ms(key, awake_at), woke_by_key=by_key,
-                       key_to_accepted_ms=evidence.ms(key, enter + accepted / 1000) if accepted is not None else None)
+                       key_to_awake_ms=evidence.ms(key, awake_at) if by_key else None, woke_by_key=by_key,
+                       key_to_accepted_ms=evidence.ms(key, enter + accepted / 1000) if by_key and accepted is not None
+                       else None)
         notes = ['按键是协作栏页面里的一次 Shift 按下（不打字），输入框在空闲前由一次点击取得焦点；醒来后再输入一句请求']
         return metrics, notes, detail
+
+
+def result_time(record):
+    """When the bar showed a request's result: its last answer, else its failure; None when it showed neither."""
+    shown = [r for r in record if r['reply']] or [r for r in record if r['text'] == BAR['failed']]
+    return shown[-1]['t'] if shown else None
 
 
 def threading_drain(stream):
@@ -960,10 +1030,13 @@ class WindowsHarness(Harness):
         return [*super().fixture_command(), str(self.fixture_state)]
 
     def fixture_tree(self):
-        try:
-            return windows.tree(json.loads(self.fixture_state.read_text(encoding='utf-8')))
-        except (OSError, ValueError):
-            return windows.tree(None)
+        """The fixture's state file as a tree, read again for half a second while it is missing or half written."""
+        def read():
+            try:
+                return windows.tree(json.loads(self.fixture_state.read_text(encoding='utf-8')))
+            except (OSError, ValueError):
+                return None
+        return wait(read, 0.4, 0.1) or windows.tree(None)
 
     def front_is_fixture(self):
         return foreground_pid() == self.fixture.pid
@@ -986,14 +1059,15 @@ class WindowsHarness(Harness):
         try:
             return super().idle(seconds, since)
         finally:
-            # The helper's clicks (SendInput) count as input too, and end with the request.
-            self.own_input_until = time.time()
+            # The helper's clicks (SendInput) count as input too: until just after the fixture's last press.
+            presses = [e['t'] for e in self.ledger() if e.get('event') == 'press']
+            if presses:
+                self.own_input_until = max(self.own_input_until, max(presses) + 0.5)
 
     def poke(self):
-        try:
-            return super().poke()
-        finally:
-            self.own_input_until = time.time()
+        poked = super().poke()
+        self.own_input_until = max(self.own_input_until, poked)
+        return poked
 
     def shot(self, name):
         target = self.out / 'shots' / f'{name}.png'
@@ -1074,6 +1148,15 @@ class WindowsHarness(Harness):
             (folder / self.logs[name].name).write_text(texts[name], encoding='utf-8')
 
 
+def problem_lines(texts):
+    """The warning and error lines of log slices ({name: text}), one line each."""
+    # A traceback's lines follow its line: its last one names the error.
+    found = [f'{n}: {line["message"].splitlines()[0][:200]}' + (f' … {line["message"].splitlines()[-1][-160:]}'
+                                                                 if '\n' in line['message'] else '')
+             for n in ('agentd', 'shell') for line in evidence.problems(evidence.log_lines(texts[n]))]
+    return found + [f'electron: {line[:300]}' for line in evidence.raw_problems(texts['electron'])]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--scenario', required=True, choices=SCENARIOS + ['all'])
@@ -1084,6 +1167,8 @@ def main(argv=None):
     parser.add_argument('--wait-for-key', type=int, default=0, metavar='S',
                         help='Windows: without a model key, wait this long for one saved in the shell\'s settings')
     args = parser.parse_args(argv)
+    # The gpu lock's wrapper stops a run with SIGTERM: the finally below still restores the settings and ends the console.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     if sys.platform not in ('darwin', 'win32'):
         sys.exit('live e2e: macOS or Windows only')
     if sys.platform == 'win32' and args.support is None:
@@ -1094,6 +1179,10 @@ def main(argv=None):
     args.work.mkdir(parents=True, exist_ok=True)
     wanted = SCENARIOS if args.scenario == 'all' else [args.scenario]
     on_windows = sys.platform == 'win32'
+    # Before anything rewrites the console's settings or pulls the fixture in front of a console already running.
+    for port in (AGENTD_PORT, DEBUG_PORT) if on_windows else (CONSOLE_PORT, AGENTD_PORT, DEBUG_PORT):
+        if listening(port):
+            sys.exit(f'live e2e: port {port} is in use (a dev console, shell or debugging port is running); run once it ends')
     h = WindowsHarness(args.out, args.work, args.support, args.wait_for_key) if on_windows else Harness(args.out, args.work)
     commit = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--short=12', 'HEAD'], text=True, encoding='utf-8').strip()
     report = {'started': time.strftime('%Y-%m-%d %H:%M:%S %z'), 'commit': commit, 'model': MODEL, 'scope': 'window',
@@ -1125,13 +1214,14 @@ def main(argv=None):
                     except NotRun as e:
                         repeats.append({'status': 'not run', 'notes': [f'没能重新开启会话：{e}']})
                         continue
-                used = h.totals.get('requests', 0)
+                used = h.totals.get('requests', 0) + h.totals.get('router_requests', 0)
                 if used + COST[name] > BUDGET:
                     repeats.append({'status': 'not run', 'notes': [f'预算：已用 {used} 次模型请求，再跑可能超过 {BUDGET}']})
                     continue
                 log(f'{name} {i}/{args.repeats}')
                 start = h.mark()
                 h.events = []
+                before = h.usage()
                 try:
                     if name == 'open':
                         metrics, notes, _ = h.open_session(first=h.console is None)
@@ -1142,6 +1232,9 @@ def main(argv=None):
                     status = 'ran'
                 except NotRun as e:
                     metrics, notes, detail, status = {}, [str(e)], {}, 'not run'
+                    if not (h.live_state() or {}).get('on'):
+                        h.close_pages()
+                        opened = False
                 except (OSError, RuntimeError) as e:
                     # The bar's page went away (the session ended under it): the next scenario opens a new one.
                     metrics, notes, detail, status = {}, [f'协作栏页面断开（会话中途结束）：{e}'], {}, 'not run'
@@ -1149,14 +1242,12 @@ def main(argv=None):
                     if not state.get('on'):
                         h.close_pages()
                         opened = False
+                finally:
+                    for key, value in evidence.usage_delta(before, h.usage()).items():
+                        h.totals[key] = h.totals.get(key, 0) + value
                 notes = notes + h.events
                 end = h.mark()
-                texts = h.log_slice(start, end)
-                # A traceback's lines follow its line: its last one names the error.
-                found = [f'{n}: {line["message"].splitlines()[0][:200]}' + (f' … {line["message"].splitlines()[-1][-160:]}'
-                                                                             if '\n' in line['message'] else '')
-                         for n in ('agentd', 'shell') for line in evidence.problems(evidence.log_lines(texts[n]))]
-                found += [f'electron: {line[:300]}' for line in evidence.raw_problems(texts['electron'])]
+                found = problem_lines(h.log_slice(start, end))
                 repeats.append({'status': status, 'metrics': metrics, 'notes': notes, 'problems': found, 'detail': detail})
                 for line in found:
                     if line not in report['problems']:
@@ -1169,26 +1260,44 @@ def main(argv=None):
         report['aborted'] = str(e)
         log(f'aborted: {e}')
     finally:
-        h.end_session()
-        time.sleep(2)
-        h.stop_console()
-        if h.fixture and h.fixture.poll() is None:
-            h.tell_fixture('quit')
+        # Each step runs whatever the one before it raised: the settings must come back and the report be written.
+        def cleanup(step):
             try:
-                h.fixture.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                h.fixture.terminate()
-        h.restore_settings()
-        texts = h.log_slice(run_start, h.mark())
-        h.keep_logs(texts)
-        report['sessions'] = [evidence.fields(line['message'].splitlines()[0], 'live session summary:')
-                              for line in evidence.log_lines(texts['agentd']) if 'live session summary:' in line['message']]
-        report['sessions'] += [evidence.fields(line['message'].splitlines()[0], 'collaboration ended:')
-                               for line in evidence.log_lines(texts['shell']) if 'collaboration ended:' in line['message']]
-        report['finished'] = time.strftime('%Y-%m-%d %H:%M:%S %z')
-        (args.out / 'report.json').write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding='utf-8')
-        (args.out / 'report.md').write_text(evidence.render(report, NAMES), encoding='utf-8')
-        log(f'report in {args.out}')
+                step()
+            except Exception as e:
+                log(f'cleanup {step.__name__} failed: {e!r}')
+
+        def end_session():
+            h.end_session()
+            time.sleep(2)
+
+        def quit_fixture():
+            if h.fixture and h.fixture.poll() is None:
+                try:
+                    h.tell_fixture('quit')
+                    h.fixture.wait(timeout=10)
+                except (OSError, subprocess.TimeoutExpired):
+                    h.fixture.terminate()
+
+        def read_logs():
+            texts = h.log_slice(run_start, h.mark())
+            h.keep_logs(texts)
+            report['sessions'] = [evidence.fields(line['message'].splitlines()[0], 'live session summary:')
+                                  for line in evidence.log_lines(texts['agentd']) if 'live session summary:' in line['message']]
+            report['sessions'] += [evidence.fields(line['message'].splitlines()[0], 'collaboration ended:')
+                                   for line in evidence.log_lines(texts['shell']) if 'collaboration ended:' in line['message']]
+            # What came outside the repeats too: an open of their session, the teardown.
+            for line in problem_lines(texts):
+                if line not in report['problems']:
+                    report['problems'].append(line)
+
+        def write_report():
+            report['finished'] = time.strftime('%Y-%m-%d %H:%M:%S %z')
+            (args.out / 'report.json').write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding='utf-8')
+            (args.out / 'report.md').write_text(evidence.render(report, NAMES), encoding='utf-8')
+            log(f'report in {args.out}')
+        for step in (end_session, h.stop_console, quit_fixture, h.restore_settings, read_logs, write_report):
+            cleanup(step)
 
 
 if __name__ == '__main__':
