@@ -1,8 +1,8 @@
 {
   "general": {
     "uiLang": {
-      "desc": "菜单和按钮用的语言，改了立刻生效。",
-      "info": "跟随系统：使用系统首选语言里第一个本应用支持的语言，都不支持时用 English。「角色回复用的语言」为「跟随对话」且角色没有开着声线说话时，还没有对话也先用这种语言。"
+      "desc": "控制主窗口、桌面气泡与菜单的显示语言",
+      "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未启用语音或发起对话时，角色亦将优先使用此语言。"
     }
   },
   "listSep": "、",
@@ -1050,7 +1050,7 @@
       "canvas": "画布",
       "list": "列表"
     },
-    "count": "<n>{{on}}</n>/{{total}} 开着",
+    "count": "已开启 <n>{{on}}</n>/{{total}}",
     "sections": {
       "chat": "对话与语音",
       "tasks": "任务与操作",
@@ -1073,20 +1073,20 @@
     "plugin": "插件",
     "effect": {
       "light_ai": "与角色对话并记忆重要内容",
-      "voice": "角色用语音说，你也能对角色说",
-      "screen_awareness": "了解你在用哪个窗口、在做什么",
-      "screen_reading": "按快捷键时读一次屏幕",
-      "daily_brief": "记下这一天角色做了什么、发生了什么",
+      "voice": "语音回复，按住或点按说话",
+      "screen_awareness": "感知前台窗口，用于互动与简报",
+      "screen_reading": "按快捷键或悬停键识读当前屏幕",
+      "daily_brief": "按时自动生成日报与周报",
       "coding_sessions": "跟进你交给编程智能体的任务",
-      "personal_agent": "后台办较长的事，可定时",
-      "harness_bridge": "用本机已装的智能体当角色的内核",
-      "computer_use": "在你授权的窗口里替你点击和输入",
+      "personal_agent": "在后台执行长任务与定时计划",
+      "harness_bridge": "使用本机已安装的外部 AI 引擎",
+      "computer_use": "在授权窗口内代为点击与输入",
       "external_access": "本机其他智能体能和角色对话",
       "motion_generation": "用一句话为角色生成新动作",
-      "motion_capture": "把视频里的动作套到角色身上",
-      "card_game": "和角色打一局 21 点",
-      "dance": "导入 MMD 舞蹈，让角色跳",
-      "screen_live": "请角色讲解、引导或操作"
+      "motion_capture": "提取视频动作并应用到角色",
+      "card_game": "右键「玩法 › 打牌」进行 21 点对局",
+      "dance": "拖入 MMD 或在舞蹈页播放舞蹈",
+      "screen_live": "实时共享屏幕，讲解或代操作"
     },
     "needs": "需要",
     "drives": "带动",

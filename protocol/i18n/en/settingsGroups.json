@@ -390,7 +390,7 @@
       "desc": "Frosted shows the desktop behind the window; Opaque saves power and keeps text clearer.",
       "infoWindows": "Shown as opaque while the system has Transparency effects off or High contrast on. Dialogs, menus and cards always have a solid background, so text stays readable.",
       "infoMac": "Shown as opaque while the system has Reduce transparency on. Dialogs, menus and cards always have a solid background, so text stays readable.",
-      "subtitle": "Frosted shows the desktop behind; Opaque saves power"
+      "subtitle": "Frosted shows the desktop behind; Opaque is a solid color"
     },
     "glassAlpha": {
       "desc": "The higher the value, the more the desktop behind the window fades.",
@@ -401,7 +401,7 @@
       "desc": "When on, page changes and buttons no longer slide.",
       "infoWindows": "System reads the system’s Animation effects setting; On always turns motion off. Applies only to the main window.",
       "infoMac": "System reads the system’s Reduce motion setting; On always turns motion off. Applies only to the main window.",
-      "subtitle": "Page changes and buttons no longer slide"
+      "subtitle": "On stops page, expand and button animations"
     },
     "uiZoom": {
       "desc": "Makes all text and buttons in the window larger or smaller together.",
@@ -409,7 +409,7 @@
     },
     "language": "Language",
     "replyLang": {
-      "desc": "With Follow the Chat, the Operator replies in the language you use.",
+      "desc": "The Operator replies, speaks and understands your speech in this language",
       "info": "Follow the Chat: while the Operator speaks with a voice, replies, speaks and listens in that voice’s language; otherwise in the language of your latest message, or the display language before any chat. Per AI Engine Settings: the AI engine’s own settings decide the reply language, and speech is understood in the display language.",
       "subtitle": "Follow the Chat: replies in the language you use"
     },

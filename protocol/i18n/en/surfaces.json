@@ -370,7 +370,7 @@
     "lookThese": "Please check these items",
     "tooLong": "Up to {{max}} characters. Send longer text from Chat.",
     "pluginOff": "A feature this needs is off. Turn it on in Features and try again.",
-    "placeholder": "Say something to the character",
+    "placeholder": "Type a message…",
     "replyPlaceholder": "Reply to the character",
     "fieldLabel": "What to say to {{name}}",
     "current_one": "Now {{count}} character",

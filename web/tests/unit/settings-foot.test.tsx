@@ -54,10 +54,10 @@ describe('设置: the foot line', () => {
     pluginsOn();
     await mount('&group=general');
     for (const [id, sub] of [
-      ['winBg', '磨砂透出后面的桌面，不透明更省电'],
-      ['reduceMotion', '页面切换和按钮不再有位移动画'],
+      ['winBg', '磨砂模式可透出后方桌面，不透明模式使用纯色背景'],
+      ['reduceMotion', '开启后将停用切页、展开与按键过渡动画'],
       ['replyLang', '跟随对话：角色将使用与您一致的语言回复'],
-      ['capHide', '角色和角色的气泡不会出现在录下的画面里'],
+      ['capHide', '角色与气泡不会出现在录制或共享的画面中'],
     ] as const)
       expect((await row(id)).textContent).toContain(sub);
   });

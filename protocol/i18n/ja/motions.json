@@ -281,7 +281,7 @@
       "rest": "休憩",
       "unwired": "未接続のクリップ"
     },
-    "more_other": "ほか {{count}} 件、名前を入力して検索",
+    "more_other": "ほか {{count}} 件、名前で検索",
     "inspector": "インスペクター",
     "trigger": "トリガー",
     "triggerLabel": "トリガー：{{name}}",
@@ -338,7 +338,7 @@
       "other": "つなぎをここへドラッグ"
     },
     "backTo": "{{name}}に戻る",
-    "hardSlot": "{{gap}}・急切替",
+    "hardSlot": "{{gap}} │ 急な切替",
     "segs_other": "{{count}} 段",
     "legend": {
       "joined": "つながる",

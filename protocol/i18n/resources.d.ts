@@ -5269,7 +5269,7 @@ export interface Resources {
         "rest": "休息",
         "unwired": "未接入动作图的片段"
       },
-      "more_other": "还有 {{count}} 段，输入名字搜",
+      "more_other": "还有 {{count}} 项，可输入名称搜索",
       "inspector": "检视",
       "trigger": "触发",
       "triggerLabel": "触发：{{name}}",
@@ -5326,7 +5326,7 @@ export interface Resources {
         "other": "拖一段过渡过来"
       },
       "backTo": "回到 {{name}}",
-      "hardSlot": "{{gap}} · 会硬切",
+      "hardSlot": "{{gap}} │ 存在跳切",
       "segs_other": "{{count}} 段",
       "legend": {
         "joined": "平滑衔接",
@@ -7107,8 +7107,8 @@ export interface Resources {
   "settings": {
     "general": {
       "uiLang": {
-        "desc": "菜单和按钮用的语言，改了立刻生效。",
-        "info": "跟随系统：使用系统首选语言里第一个本应用支持的语言，都不支持时用 English。「角色回复用的语言」为「跟随对话」且角色没有开着声线说话时，还没有对话也先用这种语言。"
+        "desc": "控制主窗口、桌面气泡与菜单的显示语言",
+        "info": "跟随系统：自动选用系统首选列表中首个受支持的语言，若均不支持则使用 English。当回复语言设为「跟随对话」且尚未启用语音或发起对话时，角色亦将优先使用此语言。"
       }
     },
     "listSep": "、",
@@ -8156,7 +8156,7 @@ export interface Resources {
         "canvas": "画布",
         "list": "列表"
       },
-      "count": "<n>{{on}}</n>/{{total}} 开着",
+      "count": "已开启 <n>{{on}}</n>/{{total}}",
       "sections": {
         "chat": "对话与语音",
         "tasks": "任务与操作",
@@ -8179,20 +8179,20 @@ export interface Resources {
       "plugin": "插件",
       "effect": {
         "light_ai": "与角色对话并记忆重要内容",
-        "voice": "角色用语音说，你也能对角色说",
-        "screen_awareness": "了解你在用哪个窗口、在做什么",
-        "screen_reading": "按快捷键时读一次屏幕",
-        "daily_brief": "记下这一天角色做了什么、发生了什么",
+        "voice": "语音回复，按住或点按说话",
+        "screen_awareness": "感知前台窗口，用于互动与简报",
+        "screen_reading": "按快捷键或悬停键识读当前屏幕",
+        "daily_brief": "按时自动生成日报与周报",
         "coding_sessions": "跟进你交给编程智能体的任务",
-        "personal_agent": "后台办较长的事，可定时",
-        "harness_bridge": "用本机已装的智能体当角色的内核",
-        "computer_use": "在你授权的窗口里替你点击和输入",
+        "personal_agent": "在后台执行长任务与定时计划",
+        "harness_bridge": "使用本机已安装的外部 AI 引擎",
+        "computer_use": "在授权窗口内代为点击与输入",
         "external_access": "本机其他智能体能和角色对话",
         "motion_generation": "用一句话为角色生成新动作",
-        "motion_capture": "把视频里的动作套到角色身上",
-        "card_game": "和角色打一局 21 点",
-        "dance": "导入 MMD 舞蹈，让角色跳",
-        "screen_live": "请角色讲解、引导或操作"
+        "motion_capture": "提取视频动作并应用到角色",
+        "card_game": "右键「玩法 › 打牌」进行 21 点对局",
+        "dance": "拖入 MMD 或在舞蹈页播放舞蹈",
+        "screen_live": "实时共享屏幕，讲解或代操作"
       },
       "needs": "需要",
       "drives": "带动",
@@ -8715,7 +8715,7 @@ export interface Resources {
         "windows": "启用渲染器屏幕采集保护（本机仍可见，截屏与屏幕共享中隐藏）；修改后需重启角色渲染进程生效",
         "mac": "检测到屏幕录制或共享时自动隐藏一次",
         "macKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示",
-        "subtitle": "角色和角色的气泡不会出现在录下的画面里",
+        "subtitle": "角色与气泡不会出现在录制或共享的画面中",
         "desc": "录屏或共享屏幕时，角色和角色的气泡不会出现在画面里。"
       },
       "appearance": "外观",
@@ -8727,7 +8727,7 @@ export interface Resources {
         "desc": "磨砂会透出窗口后面的桌面；不透明更省电，字也更清楚。",
         "infoWindows": "系统关闭「透明效果」或开启「高对比度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
         "infoMac": "系统开启「降低透明度」时将按不透明显示。对话框、菜单与卡片始终为实色底，不影响文字可读性。",
-        "subtitle": "磨砂透出后面的桌面，不透明更省电"
+        "subtitle": "磨砂模式可透出后方桌面，不透明模式使用纯色背景"
       },
       "glassAlpha": {
         "desc": "数值越大，窗口后面的桌面越模糊。",
@@ -8738,7 +8738,7 @@ export interface Resources {
         "desc": "打开后，页面切换和按钮不再有位移动画。",
         "infoWindows": "「跟随系统」将读取系统的「动画效果」设置；选择「开」时将强制停用动效。此设置仅作用于主窗口。",
         "infoMac": "「跟随系统」将读取系统的「减弱动态效果」设置；选择「开」时将强制停用动效。此设置仅作用于主窗口。",
-        "subtitle": "页面切换和按钮不再有位移动画"
+        "subtitle": "开启后将停用切页、展开与按键过渡动画"
       },
       "uiZoom": {
         "desc": "整个窗口里的字和按钮一起放大或缩小。",
@@ -8746,7 +8746,7 @@ export interface Resources {
       },
       "language": "语言",
       "replyLang": {
-        "desc": "跟随对话时，你用什么语言说，角色就用什么语言回。",
+        "desc": "控制角色回复、语音输出与语音识别所用的语言",
         "info": "跟随对话：角色启用语音输出时按当前声线语言回复、播报与识别；未启用语音时按最近一条消息的语言，尚无对话时使用界面语言。按内核设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
         "subtitle": "跟随对话：角色将使用与您一致的语言回复"
       },
@@ -9281,7 +9281,7 @@ export interface Resources {
       "muteInfo": "使用语音播放角色回复与主动发言。",
       "muted": "当前已静音",
       "volumeDesc": "统一调节所有角色的语音播报音量",
-      "volumeInfo": "静音时不播放语音。某个角色偏响或偏轻时，在角色页「语音 › 声线」的响度补偿里单独调整。改动从下一句起生效。",
+      "volumeInfo": "静音状态下不播放语音。若单个角色音量偏大或偏小，可在角色页「语音 › 声线」的响度补偿中单独微调。修改自下一句语音起生效。",
       "proactiveSection": "主动交互"
     },
     "quiet": {
@@ -10185,7 +10185,7 @@ export interface Resources {
       "lookThese": "请查看这些内容",
       "tooLong": "最多 {{max}} 字，长文请在对话页发送",
       "pluginOff": "所需功能已关闭，请在「功能」开启后重试",
-      "placeholder": "对角色说点什么",
+      "placeholder": "输入想说的话…",
       "replyPlaceholder": "回角色一句",
       "fieldLabel": "对 {{name}} 说的话",
       "current_other": "当前 {{count}} 字",

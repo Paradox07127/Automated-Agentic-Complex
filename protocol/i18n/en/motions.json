@@ -286,7 +286,7 @@
       "rest": "Rest",
       "unwired": "Unconnected clips in package"
     },
-    "more_other": "{{count}} more, type a name to search",
+    "more_other": "{{count}} more: type a name",
     "more_one": "{{count}} more, type a name to search",
     "inspector": "Inspector",
     "trigger": "Trigger",

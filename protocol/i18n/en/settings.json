@@ -1,7 +1,7 @@
 {
   "general": {
     "uiLang": {
-      "desc": "The language of menus and buttons; a change applies at once.",
+      "desc": "The language of the main window, desktop bubbles and menus",
       "info": "System uses the first of your system’s preferred languages that the app supports, or English when it supports none. While Reply Language is Follow the Chat and the Operator is not speaking with a voice, replies also start in this language."
     }
   },
@@ -1085,20 +1085,20 @@
     "plugin": "Plug-in",
     "effect": {
       "light_ai": "Talks with you, remembers what you say",
-      "voice": "The Operator speaks, and you can speak to the Operator",
-      "screen_awareness": "Knows which window you use and for what",
-      "screen_reading": "Reads the screen once on a key press",
-      "daily_brief": "Notes what the Operator did and what happened each day",
+      "voice": "Speaks replies; hold or click to talk",
+      "screen_awareness": "Tracks active window for chats & reports",
+      "screen_reading": "Reads screen on shortcut or hover key",
+      "daily_brief": "Writes daily and weekly summaries",
       "coding_sessions": "Follows the tasks of your coding agents",
-      "personal_agent": "Runs longer jobs in the background, on schedule too",
-      "harness_bridge": "Uses an agent installed here as the Operator's engine",
-      "computer_use": "Clicks and types for you in windows you allow",
+      "personal_agent": "Runs longer jobs & schedules in background",
+      "harness_bridge": "Uses an installed local agent as engine",
+      "computer_use": "Clicks and types in windows you allow",
       "external_access": "Lets other agents here talk to the Operator",
       "motion_generation": "Makes the Operator a new motion from one sentence",
-      "motion_capture": "Puts a video's motion on the Operator",
-      "card_game": "A round of blackjack with the Operator",
-      "dance": "Import MMD dances for the Operator",
-      "screen_live": "Ask the Operator to explain, guide or act"
+      "motion_capture": "Applies a video's motion to the Operator",
+      "card_game": "Right-click Play › Cards for twenty-one",
+      "dance": "Drop MMD files or play from Dance",
+      "screen_live": "Share screen live to explain or act"
     },
     "needs": "Needs",
     "drives": "Enables",

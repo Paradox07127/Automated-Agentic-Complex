@@ -281,7 +281,7 @@
       "rest": "休息",
       "unwired": "未接入动作图的片段"
     },
-    "more_other": "还有 {{count}} 段，输入名字搜",
+    "more_other": "还有 {{count}} 项，可输入名称搜索",
     "inspector": "检视",
     "trigger": "触发",
     "triggerLabel": "触发：{{name}}",
@@ -338,7 +338,7 @@
       "other": "拖一段过渡过来"
     },
     "backTo": "回到 {{name}}",
-    "hardSlot": "{{gap}} · 会硬切",
+    "hardSlot": "{{gap}} │ 存在跳切",
     "segs_other": "{{count}} 段",
     "legend": {
       "joined": "平滑衔接",

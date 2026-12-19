@@ -360,7 +360,7 @@
     "lookThese": "请查看这些内容",
     "tooLong": "最多 {{max}} 字，长文请在对话页发送",
     "pluginOff": "所需功能已关闭，请在「功能」开启后重试",
-    "placeholder": "对角色说点什么",
+    "placeholder": "输入想说的话…",
     "replyPlaceholder": "回角色一句",
     "fieldLabel": "对 {{name}} 说的话",
     "current_other": "当前 {{count}} 字",
