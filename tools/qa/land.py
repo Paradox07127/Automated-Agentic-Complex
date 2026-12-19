@@ -13,7 +13,9 @@ A red stack is searched by prefixes: the longest green prefix lands, the request
 red, and the requests after that are stacked again on the new main. A FAIL with no red suite (sources changed during
 the run) is run once more before it counts. A request that does not cherry-pick onto the requests before it waits for
 the next batch. A landed request whose worktree still holds the requested commit moves to its landed copy.
-Exit codes: 0 landed, 1 gate red, 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
+A request found red first is checked once more: main alone runs the red suites, and when they are red there too no
+request is blamed.
+Exit codes: 0 landed, 1 gate red, 5 blocked (main is red on those suites without any request), 2 conflict with main (a rebase left for the session to resolve), 3 main moved in
 each of N rounds, 4 refused (uncommitted changes to tracked files, the main checkout itself, the worktree moved since
 its request, main not checked out there, no dev PASS receipt for the commit, or the merge failed with main unmoved).
 """
@@ -42,15 +44,16 @@ def rev(where, name):
     return git(where, 'rev-parse', '--verify', '-q', f'{name}^{{commit}}').stdout.strip()
 
 
-def gate(worktree, log, first):
-    """Runs the worktree's dev gate, with first ahead of the waiting gate runs; returns (passed, red suite ids,
-    receipt path). A FAIL without a red suite runs once more."""
+def gate(worktree, log, first, only=None):
+    """Runs the worktree's dev gate on the changes since main, or on the suites only names, with first ahead of the
+    waiting gate runs; returns (passed, red suite ids, receipt path). A FAIL without a red suite runs once more."""
     for attempt in range(2):
         lines = []
         env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'}) if first or attempt else None
         with open(log, 'a') as f:
             run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
-                                    '--checkout', str(worktree), '--changed', 'main'],
+                                    '--checkout', str(worktree),
+                                    *(['--only', ','.join(only)] if only else ['--changed', 'main'])],
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
             for line in run.stdout:
                 f.write(line)
@@ -163,11 +166,11 @@ class Batch:
                     if base != mine else f'{request["branch"]} had no commits over main')
             self.settle(request, 0, out=f'LANDED {old[:12]}..{tip[:12]}\nlanded as {mine}\n{wait}\n')
 
-    def gated(self, sha):
+    def gated(self, sha, only=None):
         git(self.stack, 'reset', '-q', '--hard', sha)
         with open(self.log, 'a') as f:
             f.write(f'== run {self.runs + 1}: {sha} on main {rev(self.main, "main")}\n')
-        result = gate(self.stack, self.log, self.runs > 0)
+        result = gate(self.stack, self.log, self.runs > 0, only)
         self.runs += 1
         return result
 
@@ -214,6 +217,17 @@ class Batch:
                     lo = mid
                 else:
                     hi, last = mid, (red, receipt)
+            # A first request is red only if main alone passes the same suites: a suite red on main, or on the
+            # private directory every checkout shares, would otherwise blame each batch's first request in turn.
+            if lo == 0 and last[0]:
+                passed, red, receipt = self.gated(old, only=last[0])
+                if not passed:
+                    print(f'LAND main is red on {", ".join(red or last[0])} without any request', flush=True)
+                    for request in placed:
+                        self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on '
+                                    f'{", ".join(red or last[0])} without any request; nothing merged; log {self.log}; '
+                                    f'receipt {receipt}. Run land.py again once main or the private directory is fixed\n')
+                    return
             culprit = placed[hi - 1]
             print(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(last[0]) or "see the log"})', flush=True)
             self.red(culprit, *last, culprit['range'][0])

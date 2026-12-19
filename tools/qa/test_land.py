@@ -205,7 +205,7 @@ class LandTest(unittest.TestCase):
         release()
         (code1, out1), (code2, out2) = self.finish(*lands)
         self.assertEqual((code1, code2), (1, 0), out1 + out2)
-        self.assertEqual(len(self.calls()), 3)
+        self.assertEqual(len(self.calls()), 4)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), work2)
         self.assertIn('web-unit', out1)
 
@@ -241,14 +241,29 @@ class LandTest(unittest.TestCase):
         self.assertEqual(self.git(self.main, 'log', '-1', '--format=%s', 'main'), 'moved 4')
 
     def test_a_red_gate_exits_1_with_the_log_and_the_red_suites(self):
-        (self.ctl / 'red').write_text('web-unit qa-unit')
+        (self.ctl / 'red-file').write_text('feature.txt')
         result = self.land()
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
         [log] = (self.main / '.local/gate-logs').glob('land-work-*.log')
         self.assertIn('GATE FAIL', log.read_text())
         self.assertIn(f'log {log}', result.stderr)
-        self.assertIn('web-unit, qa-unit', result.stderr)
+        self.assertIn('LAND RED: web-unit', result.stderr)
+        # The first request is red only once main alone passes the same suites.
+        self.assertEqual(self.calls()[-1]['argv'], ['--profile', 'dev', '--checkout', str(self.lb), '--only', 'web-unit'])
+        self.assertEqual(self.calls()[-1]['head'], self.base)
+
+    def test_a_suite_red_on_main_itself_blames_no_request(self):
+        (self.ctl / 'red').write_text('repo-scan')
+        wt2, _ = self.worktree('work2', {'feature2.txt': 'feature 2\n'})
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(wt2)
+        release()
+        results = self.finish(*lands)
+        self.assertEqual([code for code, _ in results], [5, 5], results)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+        for _, out in results:
+            self.assertIn(f'LAND BLOCKED: main {self.base[:12]} is red on repo-scan', out)
 
     def test_a_rebase_conflict_exits_2_naming_the_files_and_leaves_the_rebase(self):
         self.write(self.main, 'shared.txt', 'main side\n')
