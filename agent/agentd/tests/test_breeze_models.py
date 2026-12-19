@@ -81,11 +81,36 @@ class Case(unittest.TestCase):
         chunk.start()
         self.addCleanup(chunk.stop)
 
-    def models(self, source="huggingface", sha=None):
+    def models(self, source="huggingface", sha=None, free_space=None):
         models = BreezeModels(self.tmp / "support", source=lambda: source, on_current=self.current.append,
-                              catalog=catalog(sha), opener=self.hub)
+                              catalog=catalog(sha), opener=self.hub, free_space=free_space)
         self.addCleanup(self.stop, models)
         return models
+
+    def chunked(self, before_read):
+        """Imports copy block by block instead of cloning; before_read() runs before each block is read."""
+        real = transfer.read
+
+        def read(stream, count, stop):
+            before_read()
+            return real(stream, count, stop)
+
+        for patch in (mock.patch.object(breeze_models, "clone_file", return_value=False),
+                      mock.patch.object(transfer, "read", read)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def slow_copy(self):
+        """Imports copy block by block and wait for hub.gate after their first block."""
+        self.hub.gate = threading.Event()
+        blocks = []
+        self.chunked(lambda: (blocks and self.hub.gate.wait(10), blocks.append(1)))
+
+    def imported(self, models, path):
+        """The id of the model imported from path once its copy has ended."""
+        model_id = models.import_file(path).id
+        self.finish(models)
+        return model_id
 
     def stop(self, models):
         """Ends a download the test left running before its files go."""
@@ -188,7 +213,7 @@ class BreezeModelsTest(Case):
         before = original.stat()
         models = self.models()
 
-        model_id = models.import_file(original)
+        model_id = self.imported(models, original)
 
         self.assertRegex(model_id, r"^imported-[0-9a-f]{8}$")
         self.assertEqual((models.root / model_id / "model.gguf").read_bytes(), b"GGUF imported")
@@ -196,14 +221,79 @@ class BreezeModelsTest(Case):
         entry = self.entry(models, model_id)
         self.assertEqual((entry["name"], entry["source"], entry["precision"], entry["bytes"], entry["current"]),
                          ("Mine", "imported", None, len(b"GGUF imported"), True))
-        for bad in (self.gguf("notes.txt"), self.tmp / "missing.gguf", self.tmp):
+        for bad in (self.gguf("notes.txt"), self.tmp / "missing.gguf", self.tmp, self.gguf("empty.gguf", b"")):
             with self.subTest(bad=bad.name), self.assertRaises(ValueError):
                 models.import_file(bad)
 
+    def test_import_returns_before_its_copy_ends_and_then_installs_the_model_as_current(self):
+        self.slow_copy()
+        models = self.models()
+
+        model_id = models.import_file(self.gguf("big.gguf", DATA)).id
+
+        job = support.until(self, lambda: (job := models.state()["job"])["bytes"] > 0 and job)
+        self.assertEqual((job["id"], job["source"], job["state"], job["reason"], job["bytes"]),
+                         (model_id, None, "importing", None, 1000))
+        self.assertEqual(job["fraction"], 1000 / len(DATA))
+        self.assertNotIn(model_id, [m["id"] for m in models.state()["models"]])
+        self.hub.gate.set()
+        self.finish(models)
+        self.assertEqual((models.root / model_id / "model.gguf").read_bytes(), DATA)
+        self.assertEqual((models.state()["job"], models.state()["current"]), (None, model_id))
+        self.assertEqual(self.current, [models.root / model_id / "model.gguf"])
+
+    def test_import_progress_grows_block_by_block(self):
+        models = self.models()
+        seen = []
+        self.chunked(lambda: seen.append(models.state()["job"]["bytes"]))
+
+        self.imported(models, self.gguf("big.gguf", DATA))
+
+        self.assertEqual(seen, list(range(0, len(DATA) + 1, 1000)) + [len(DATA)])
+
+    def test_cancel_removes_the_partial_import(self):
+        self.slow_copy()
+        models = self.models()
+        model_id = models.import_file(self.gguf("big.gguf", DATA)).id
+        support.until(self, lambda: models.state()["job"]["bytes"] > 0)
+
+        models.cancel()
+        self.hub.gate.set()
+
+        support.until(self, lambda: models.state()["job"] is None)
+        self.assertFalse((models.root / model_id).exists())
+        self.assertNotIn(model_id, [m["id"] for m in models.state()["models"]])
+
+    def test_an_import_and_a_download_are_busy_while_the_other_runs(self):
+        self.slow_copy()
+        models = self.models()
+        models.download("q8_0")
+        with self.assertRaises(Busy):
+            models.import_file(self.gguf("a.gguf"))
+        self.hub.gate.set()
+        self.finish(models)
+
+        self.hub.gate = threading.Event()
+        models.import_file(self.gguf("big.gguf", DATA))
+        with self.assertRaises(Busy):
+            models.download("q4_k")
+        with self.assertRaises(Busy):
+            models.import_file(self.gguf("b.gguf"))
+
+    def test_an_import_without_the_space_fails_with_disk_space(self):
+        models = self.models(free_space=lambda path: transfer.SPACE_MARGIN + len(DATA) - 1)
+
+        model_id = models.import_file(self.gguf("big.gguf", DATA)).id
+
+        job = support.until(self, lambda: (job := models.state()["job"]) and job["state"] == "failed" and job)
+        self.assertEqual((job["id"], job["reason"]), (model_id, "disk_space"))
+        self.assertFalse((models.root / model_id).exists())
+        self.assertEqual((models.state()["current"], self.current), (None, []))
+
     def test_activate_calls_on_current(self):
         models = self.models()
-        first = models.import_file(self.gguf("a.gguf"))
-        second = models.import_file(self.gguf("b.gguf"))
+        first = self.imported(models, self.gguf("a.gguf"))
+        second = self.imported(models, self.gguf("b.gguf"))
 
         models.activate(second)
 
@@ -214,8 +304,8 @@ class BreezeModelsTest(Case):
 
     def test_deleting_the_current_model_leaves_none_current(self):
         models = self.models()
-        kept = models.import_file(self.gguf("a.gguf"))
-        gone = models.import_file(self.gguf("b.gguf"))
+        kept = self.imported(models, self.gguf("a.gguf"))
+        gone = self.imported(models, self.gguf("b.gguf"))
         models.activate(gone)
 
         models.delete(gone)
@@ -229,7 +319,7 @@ class BreezeModelsTest(Case):
 
     def test_a_bad_models_json_reads_as_empty(self):
         models = self.models()
-        models.import_file(self.gguf("a.gguf"))
+        self.imported(models, self.gguf("a.gguf"))
         for bad in (b"{", b"[]", b'{"current": 1, "models": {}}', b'{"models": [{"id": "../x"}]}'):
             with self.subTest(bad=bad):
                 (models.root / "models.json").write_bytes(bad)
@@ -238,7 +328,7 @@ class BreezeModelsTest(Case):
 
     def test_unknown_keys_in_models_json_are_ignored(self):
         models = self.models()
-        model_id = models.import_file(self.gguf("a.gguf"))
+        model_id = self.imported(models, self.gguf("a.gguf"))
         index = json.loads((models.root / "models.json").read_bytes())
         index["later"] = 1
         index["models"][0]["later"] = 2
@@ -248,7 +338,7 @@ class BreezeModelsTest(Case):
 
     def test_the_estimate_of_an_import_is_its_size_and_the_margin(self):
         models = self.models()
-        model_id = models.import_file(self.gguf("a.gguf", b"G" * 4096))
+        model_id = self.imported(models, self.gguf("a.gguf", b"G" * 4096))
 
         margin = catalog()["import_margin_gib"][MODEL_MEMORY]
         self.assertEqual(self.entry(models, model_id)["estimate_gib"], 4096 / GIB + margin)
@@ -286,19 +376,24 @@ class VoiceModelsRoutesTest(Case):
         status, body = self.request("POST", "/voice/models/download", {"id": "q8_0"})
         self.assertEqual((status, body["job"]["id"]), (200, "q8_0"))
         self.assertEqual(self.request("POST", "/voice/models/download", {"id": "q4_k"}),
-                         (409, {"error": "download_running"}))
+                         (409, {"error": "busy"}))
 
         self.assertEqual(self.request("POST", "/voice/models/cancel")[0], 200)
         self.hub.gate.set()
         support.until(self, lambda: self.request("GET", "/voice/models")[1]["job"] is None)
 
     def test_import_activate_and_delete(self):
+        self.slow_copy()
         self.assertEqual(self.request("POST", "/voice/models/import", {"path": str(self.gguf("a.txt"))}),
                          (400, {"error": "invalid_payload"}))
-        status, body = self.request("POST", "/voice/models/import", {"path": str(self.gguf("a.gguf"))})
-        first = body["current"]
-        self.assertEqual(status, 200)
-        second = self.server.breeze_models.import_file(self.gguf("b.gguf"))
+        status, body = self.request("POST", "/voice/models/import", {"path": str(self.gguf("a.gguf", DATA))})
+        first = body["job"]["id"]
+        self.assertEqual((status, list(body), body["job"]["state"]), (202, ["job"], "importing"))
+        self.assertEqual(self.request("POST", "/voice/models/import", {"path": str(self.gguf("b.gguf"))}),
+                         (409, {"error": "busy"}))
+        self.hub.gate.set()
+        support.until(self, lambda: self.request("GET", "/voice/models")[1]["current"] == first)
+        second = self.imported(self.server.breeze_models, self.gguf("b.gguf"))
 
         status, body = self.request("POST", "/voice/models/activate", {"id": second})
         self.assertEqual((status, body["current"]), (200, second))

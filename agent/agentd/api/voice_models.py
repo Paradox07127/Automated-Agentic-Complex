@@ -1,6 +1,6 @@
 """GET /voice/models, POST /voice/models/download, /voice/models/cancel, /voice/models/import and
 /voice/models/activate, and DELETE /voice/models/<id>: the Breeze model library (voice.breeze_models). Each answers
-the library's state."""
+the library's state, but for import, which answers its started job."""
 from voice.breeze_models import Busy
 
 
@@ -23,7 +23,7 @@ class VoiceModelsMixin:
         except KeyError:
             return self._json(404, {"error": "unknown_model"})
         except Busy:
-            return self._json(409, {"error": "download_running"})
+            return self._json(409, {"error": "busy"})
         self._json(200, self.server.breeze_models.state())
 
     def _voice_models_cancel(self, body):
@@ -35,10 +35,12 @@ class VoiceModelsMixin:
         if path is None:
             return self._json(400, {"error": "invalid_payload"})
         try:
-            self.server.breeze_models.import_file(path)
+            job = self.server.breeze_models.import_file(path)
         except ValueError:
             return self._json(400, {"error": "invalid_payload"})
-        self._json(200, self.server.breeze_models.state())
+        except Busy:
+            return self._json(409, {"error": "busy"})
+        self._json(202, {"job": job.wire()})
 
     def _voice_models_activate(self, body):
         model_id = _field(body, "id")

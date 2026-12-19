@@ -280,7 +280,7 @@ export interface WireVoiceModelJob {
   source: 'huggingface' | 'hf_mirror' | null;
   fraction: number;
   bytes: number;
-  state: 'downloading' | 'verifying' | 'failed';
+  state: 'downloading' | 'importing' | 'verifying' | 'failed';
   /** failed: disk_space | download | sha_mismatch | error:<exception type>. */
   reason: string | null;
 }

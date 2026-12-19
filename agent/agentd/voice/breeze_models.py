@@ -27,16 +27,16 @@ _ID = re.compile(r"[a-z0-9_-]{1,64}")
 
 
 class Busy(Exception):
-    """A download runs already."""
+    """A download or import runs already."""
 
 
 @dataclass(frozen=True)
 class Job:
     id: str
-    source: str | None  # "huggingface" | "hf_mirror"; None while auto waits for Hugging Face's answer
+    source: str | None  # "huggingface" | "hf_mirror"; None for an import and while auto waits for Hugging Face
     done: int  # bytes on disk
     total: int
-    state: str = "downloading"  # | "verifying" | "failed"
+    state: str = "downloading"  # | "importing" | "verifying" | "failed"
     reason: str | None = None  # failed: "disk_space" | "download" | "sha_mismatch" | "error:<exception type>"
 
     def wire(self):
@@ -81,7 +81,7 @@ class BreezeModels:
         self._lock = threading.Lock()  # the job and models.json
         self._stop = threading.Event()
         self._thread = None
-        self._job = None  # the running download, or the last one when it failed
+        self._job = None  # the running download or import, or the last one when it failed
 
     def state(self):
         """The catalog's models, then the other installed ones, each with its estimated memory cost on this machine;
@@ -101,44 +101,35 @@ class BreezeModels:
 
     def download(self, model_id):
         """Downloads a catalog model on a background thread; nothing when it is installed. KeyError for an id the
-        catalog lacks, Busy while a download runs."""
+        catalog lacks, Busy while a download or import runs."""
         entry = self._entries[model_id]
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 raise Busy(self._job.id)
             if model_id in _read_index(self.root / INDEX)["models"]:
                 return
-            self._job = Job(model_id, None, 0, entry["bytes"])
-            self._stop.clear()
-            self._thread = threading.Thread(target=self._run, args=(entry,), name="breeze-model", daemon=True)
-            self._thread.start()
+            self._start(Job(model_id, None, 0, entry["bytes"]), self._download, entry)
 
     def cancel(self):
-        """Stops the running download at its next block, its partial kept for the next download to resume."""
+        """Stops the running download at its next block, its partial kept for the next download to resume, or the
+        running import, its partial removed."""
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 self._stop.set()
 
     def import_file(self, path):
-        """Copies the .gguf file at path into the library, leaving the original as it is; the new model's id.
-        ValueError when path is no .gguf file."""
+        """Copies the .gguf file at path into the library on a background thread, leaving the original as it is; the
+        started Job, its id the new model's. ValueError when path is no .gguf file or an empty one, Busy while a download or import
+        runs."""
         path = Path(path)
-        if path.suffix.lower() != ".gguf" or not path.is_file():
+        if path.suffix.lower() != ".gguf" or not path.is_file() or path.stat().st_size == 0:
             raise ValueError(f"{path.name} is not a .gguf file")
-        model_id = f"imported-{secrets.token_hex(4)}"
-        folder = self.root / model_id
-        folder.mkdir(parents=True)
-        partial = folder / (MODEL_FILE + transfer.PARTIAL)
-        try:
-            if not clone_file(path, partial):
-                shutil.copyfile(path, partial)
-            os.replace(partial, folder / MODEL_FILE)
-        except OSError:
-            shutil.rmtree(folder, ignore_errors=True)
-            raise
-        self._install({"id": model_id, "name": path.stem, "source": "imported",
-                       "bytes": transfer.size(folder / MODEL_FILE), "precision": None})
-        return model_id
+        job = Job(f"imported-{secrets.token_hex(4)}", None, 0, path.stat().st_size, state="importing")
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                raise Busy(self._job.id)
+            self._start(job, self._import, path)
+        return job
 
     def activate(self, model_id):
         """Makes an installed model current; KeyError when it is not installed."""
@@ -164,9 +155,16 @@ class BreezeModels:
             self._current(None)  # before the file goes: Windows cannot delete a file a server holds open
         shutil.rmtree(self.root / model_id)
 
-    def _run(self, entry):
+    def _start(self, job, work, arg):
+        """Runs work(arg) for job on the background thread; the caller holds the lock."""
+        self._job = job
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, args=(work, arg), name="breeze-model", daemon=True)
+        self._thread.start()
+
+    def _run(self, work, arg):
         try:
-            reason = self._download(entry)
+            reason = work(arg)
         except transfer.Cancelled:
             reason = None
         except Exception as e:
@@ -200,6 +198,37 @@ class BreezeModels:
         self._install({"id": entry["id"], "name": entry["name"], "source": f"{source}@{commit}",
                        "bytes": entry["bytes"], "precision": entry["id"]})
         return None
+
+    def _import(self, path):
+        """None once the .gguf file at path is installed as the job's model, else why it is not; its folder goes
+        when the copy does not end."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        if not transfer.enough_space(self._free_space, self.root, self._job.total):
+            return "disk_space"
+        folder = self.root / self._job.id
+        folder.mkdir()
+        partial = folder / (MODEL_FILE + transfer.PARTIAL)
+        try:
+            if clone_file(path, partial):
+                self._update(done=self._job.total)
+            else:
+                self._copy(path, partial)
+            os.replace(partial, folder / MODEL_FILE)
+        except Exception:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        self._install({"id": self._job.id, "name": path.stem, "source": "imported",
+                       "bytes": transfer.size(folder / MODEL_FILE), "precision": None})
+        return None
+
+    def _copy(self, source, destination):
+        """Copies source to destination a block at a time, the job's done after each; Cancelled once stop is set."""
+        with open(source, "rb") as stream, open(destination, "xb") as out:
+            done = 0
+            while block := transfer.read(stream, transfer.CHUNK, self._stop):
+                out.write(block)
+                done += len(block)
+                self._update(done=done)
 
     def _pick(self, path):
         """The source the setting names; for auto, Hugging Face when it answers a HEAD of path in time, else the

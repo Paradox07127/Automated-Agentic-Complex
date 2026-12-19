@@ -438,7 +438,7 @@ REGISTRY = (
           owner=SERVER, action="_voice_models_cancel", summary="Stop the Breeze model download; its partial stays",
           no_body=("/voice/models/cancel",)),
     Route("POST", "/voice/models/import", UI, "write", ("main", "stack", "onboarding"),
-          owner=SERVER, action="_voice_models_import", summary="Copy a .gguf file the user picked in as a Breeze model"),
+          owner=SERVER, action="_voice_models_import", summary="Start copying a .gguf file the user picked in as a Breeze model; 202 with the job"),
     Route("POST", "/voice/models/activate", UI, "write", ("main", "stack", "onboarding"),
           owner=SERVER, action="_voice_models_activate", summary="Make an installed Breeze model the current one"),
     Route("POST", "/components/refresh", UI, "write", ("main",),
