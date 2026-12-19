@@ -162,6 +162,9 @@ export class DesktopPanel implements FollowPanel {
       if (!this.isShown) this.reapWhenIdle();
       return;
     }
+    // A page gone more than CRASH_RELOADS times within CRASH_WINDOW_MS is not made again until fewer are; the crash logged it.
+    const now = Date.now();
+    if (this.crashes.filter((t) => now - t < CRASH_WINDOW_MS).length > CRASH_RELOADS) return;
     this.reapWhenIdle();
     let taken = false;
     const cancel = this.o.makeWindow((win, loading) => {

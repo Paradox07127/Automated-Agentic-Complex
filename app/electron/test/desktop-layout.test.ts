@@ -201,6 +201,28 @@ test('a bubble meeting the dock\'s column on its side moves up clear of it, on e
   assert.deepEqual(p.bubble?.frame, r(62, 300, 120, 200));
 });
 
+test('a bubble whose lift clear of the dock lands on a reserved area goes where it covers neither', () => {
+  const screen: ScreenInfo = { id: 1, frame: r(0, 0, 1400, 900), visibleFrame: r(0, 0, 1400, 900) };
+  const small = { ...bubble, size: { w: 240, h: 150 } };
+  const body = r(600, 100, 200, 400), reserved = [r(768, 520, 240, 60)];
+  const lifted = place({ body, screens: [screen], requests: [small, dock], now: 0 }).placements.bubble!.frame;
+  assert.equal(overlaps(lifted, reserved[0]!), true, 'the area is across the lifted frame');
+  const { placements: p } = place({ body, screens: [screen], requests: [small, dock], reserved, now: 0 });
+  assert.equal(p.dock?.side, 'split');
+  assert.equal(overlaps(p.bubble!.frame, reserved[0]!), false);
+  for (const column of dockColumns(p.dock!)) assert.equal(overlaps(p.bubble!.frame, column), false);
+});
+
+test('a dragged bubble whose frame a reserved area covers goes elsewhere, and back to where it was dragged once the area is gone', () => {
+  const body = r(600, 100, 200, 400), dragged = { ...bubble, userOffset: { side: 'left' as const, gap: 30, along: 50 } };
+  const at = place({ body, screens: [main], requests: [dragged], now: 0 }).placements.bubble!.frame;
+  const reserved = [at];
+  const memory = place({ body, screens: [main], requests: [dragged], now: 0 }).memory;
+  const away = place({ body, screens: [main], requests: [dragged], reserved, memory, now: 0 });
+  assert.equal(overlaps(away.placements.bubble!.frame, at), false);
+  assert.deepEqual(place({ body, screens: [main], requests: [dragged], memory: away.memory, now: 0 }).placements.bubble!.frame, at);
+});
+
 test('rule 6: the column keeps its side while it fits, and switches only after half a second', () => {
   let { placements: p, memory: mem } = layout(r(600, 100, 200, 400), { requests: [bubble] });
   assert.equal(p.bubble?.side, 'right');

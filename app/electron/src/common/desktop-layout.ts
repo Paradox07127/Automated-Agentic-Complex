@@ -285,7 +285,7 @@ class Pass {
       return { frame: f, side: Pass.sideOf(cardIn(r.cardInsets, f), k), docked: null, far: true };
     }
     const dragged = r.userOffset ? this.dragged(r, r.userOffset, k, head) : null;
-    if (dragged) {
+    if (dragged && !this.blocked(r, dragged)) {
       const side = Pass.sideOf(cardIn(r.cardInsets, dragged), k);
       this.memory[r.kind] = { side, candidate: null, since: 0, hiddenAt: null, ...(r.kind === 'cmd' ? { mode: r.mode ?? 'input' } : {}) };
       return this.placed(dragged, side, r);
@@ -473,6 +473,7 @@ class Pass {
     if (!overlaps(cardIn(r.cardInsets, b.frame), dock)) return;
     const y = Math.min(maxY(dock) + GAP * this.u - r.cardInsets.bottom, maxY(this.v) - b.frame.h);
     if (!this.blocked(r, { ...b.frame, y })) this.out.bubble = this.placed({ ...b.frame, y }, b.side, r);
+    else this.out.bubble = this.noRoom(r);
   }
 
   /** Rule 7: the offset's frame kept on screen; null when its card lands in the keep-out, so the panel takes its default slot. */

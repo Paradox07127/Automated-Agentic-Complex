@@ -232,7 +232,8 @@ test("after the shared page process is gone each panel makes its window again; o
   assert.equal(h.direct().length, 2, 'the first window and the first after the crash');
 });
 
-test('a panel whose page process is gone more than 3 times in a minute is not made again', (t) => {
+test('a panel whose page process is gone more than 3 times in a minute is not made again, even when started, until that minute is over', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const h = harness();
   const p = panels(h);
   t.after(() => p.bubble.stop());
@@ -240,6 +241,13 @@ test('a panel whose page process is gone more than 3 times in a minute is not ma
   for (let i = 0; i < 4; i += 1) h.made.at(-1)!.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
   assert.equal(h.made.length, 4);
   assert.equal(p.bubble.loaded, false);
+  p.bubble.start();
+  assert.equal(h.made.length, 4, 'a start within the minute makes no window');
+  assert.equal(p.bubble.loaded, false);
+  t.mock.timers.tick(60_000);
+  p.bubble.start();
+  assert.equal(h.made.length, 5, 'a start after the minute makes one');
+  assert.equal(p.bubble.loaded, true);
 });
 
 test('a hidden bubble keeps its window while she is on the desktop, and lets it go 12 s after she hides', (t) => {
