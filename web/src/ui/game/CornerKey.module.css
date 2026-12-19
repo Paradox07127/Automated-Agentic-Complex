@@ -56,10 +56,16 @@
 .key[data-kind='list'] {
   width: 60px;
   height: 58px;
+  pointer-events: none;
 }
 
 .key[data-kind='list'] :is(.face, .light) {
   clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+
+/* The clipped face is the key's hit shape; the box's empty upper-right half lets a click through. */
+.key[data-kind='list'] .face {
+  pointer-events: auto;
 }
 
 .key[data-kind='list'] .ic {
@@ -133,6 +139,7 @@
   }
 }
 
-:global(.still) .light {
+:global(.still) .light,
+:global([data-reduce-motion]) .light {
   transition: none;
 }

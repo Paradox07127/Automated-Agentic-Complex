@@ -138,6 +138,23 @@ describe('useGameClip', () => {
     hidden.mockRestore();
   });
 
+  it('ends a held entry clip when the document shows after the in-app reduce motion turned on', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+      render(<WatchSampleForTest clip={gameClips.watchIn} />);
+      await settle();
+      const entry = [...live];
+      expect(entry.length).toBeGreaterThan(0);
+      document.documentElement.setAttribute('data-reduce-motion', '');
+      hidden.mockReturnValue(false);
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(entry.map((a) => a.playState).filter((s) => s !== 'finished')).toEqual([]);
+    } finally {
+      document.documentElement.removeAttribute('data-reduce-motion');
+      hidden.mockRestore();
+    }
+  });
+
   it('ends an entry clip at once in still mode even in a hidden document', async () => {
     document.documentElement.classList.add('still');
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);

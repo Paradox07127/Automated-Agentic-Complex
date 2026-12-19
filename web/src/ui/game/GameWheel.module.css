@@ -367,10 +367,13 @@
 }
 
 :global(.still) :is(.selIn, .slots[data-turn='in']),
-:global(.still) .slots:not([data-turn]) .slot {
+:global(.still) .slots:not([data-turn]) .slot,
+:global([data-reduce-motion]) :is(.selIn, .slots[data-turn='in']),
+:global([data-reduce-motion]) .slots:not([data-turn]) .slot {
   animation: none;
 }
 
-:global(.still) .slots[data-turn='out'] {
+:global(.still) .slots[data-turn='out'],
+:global([data-reduce-motion]) .slots[data-turn='out'] {
   display: none;
 }

@@ -62,10 +62,10 @@ function closeTab(plate: Element): Animation | null {
 }
 
 /** Which tabs stay in the bar: in order while they fit, the current one always; the rest go to the 「+N」 menu. */
-function fitTabs(widths: number[], avail: number, gap: number, more: number, sel: number): boolean[] {
+function fitTabs(widths: number[], avail: number, gap: number, headGap: number, more: number, sel: number): boolean[] {
   const all = widths.reduce((a, w) => a + w, 0) + gap * Math.max(0, widths.length - 1);
   if (all <= avail) return widths.map(() => true);
-  const room = avail - more - gap;
+  const room = avail - more - headGap;
   const keep = widths.map((_, i) => i === sel);
   let used = sel >= 0 ? (widths[sel] ?? 0) : -gap;
   for (let i = 0; i < widths.length; i += 1) {
@@ -104,7 +104,8 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
       const more = moreKey.current?.getBoundingClientRect().width ?? 0;
       delete row.dataset.measure;
       const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
-      const next = fitTabs(widths, row.clientWidth, gap, more, sel);
+      const headGap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const next = fitTabs(widths, row.clientWidth, gap, headGap, more, sel);
       const all = next.every(Boolean);
       setKeep((k) => (all ? null : k && k.length === next.length && k.every((x, i) => x === next[i]) ? k : next));
     };

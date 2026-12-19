@@ -115,6 +115,11 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
     const shown = () => {
       if (document.hidden) return;
       document.removeEventListener('visibilitychange', shown);
+      // The app's Reduce Motion reaches a hidden window by IPC, possibly after mount.
+      if (fxCalm()) {
+        for (const a of anims.current) a.finish();
+        return;
+      }
       if (!held.current) for (const a of anims.current) if (a.playState === 'paused') a.play();
     };
     if (wait) {

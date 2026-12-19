@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import { fxCalm, tokenMs } from '../fx/motion';
@@ -41,7 +41,7 @@ export function LoadBar({ fraction, name, variant = 'load', label, thresholds = 
     return () => clearTimeout(t);
   }, [done]);
   const ticks = thresholds.map((t) => (
-    <i key={t} className={styles.threshold} data-threshold="" style={{ left: `${Math.round(Math.min(1, Math.max(0, t)) * 100)}%` }} />
+    <i key={t} className={styles.threshold} data-threshold="" style={{ '--t': Math.round(Math.min(1, Math.max(0, t)) * 100) / 100 } as CSSProperties} />
   ));
   if (variant === 'port')
     return (

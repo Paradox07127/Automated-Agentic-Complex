@@ -47,6 +47,25 @@ describe('GameTabs', () => {
     fireEvent.click(screen.getByRole('tab', { name: '外观' }));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('keeps the gap before the 「+N」 key, not the gap between tabs: a tab that fits only with the narrower gap goes to the menu', () => {
+    // Tabs 100 px, the key 40 px, tabs 2 px apart and the key 6 px after them: 245 px holds the current tab and the key.
+    const rect = (w: number) => ({ width: w, height: 40, top: 0, left: 0, right: w, bottom: 40, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return rect(this.getAttribute('role') === 'tab' ? 100 : this.getAttribute('aria-haspopup') === 'menu' ? 40 : 0);
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(245);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => ({ columnGap: el.getAttribute('role') === 'tablist' ? '2px' : '6px' }) as CSSStyleDeclaration);
+    try {
+      render(<GameTabs label="t" tabs={tabs} value="look" />);
+      const shown = screen.getAllByRole('tab').map((t) => t.textContent);
+      expect(shown).toHaveLength(1);
+      expect(shown[0]).toContain('外观');
+      expect(document.querySelector('[aria-haspopup="menu"]')?.textContent).toBe('+2');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 describe('DarkRow', () => {

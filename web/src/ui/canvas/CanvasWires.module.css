@@ -146,6 +146,7 @@
   }
 }
 
-:global(.still) .wire[data-state='missing'] {
+:global(.still) .wire[data-state='missing'],
+:global([data-reduce-motion]) .wire[data-state='missing'] {
   animation: none;
 }

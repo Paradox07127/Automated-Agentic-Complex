@@ -148,6 +148,7 @@
   top: -2px;
   bottom: -2px;
   z-index: 1;
+  left: calc(var(--t) * 100%);
   width: 1px;
   margin-left: -0.5px;
   background: var(--lb-tick);
@@ -273,7 +274,9 @@
   content: none;
 }
 
+/* The fill's share is of the content box inside the 7 px padding, the tick's left of the padding box. */
 :global(html[data-kit]) .port .threshold {
   top: 0;
   bottom: 0;
+  left: calc(7px + var(--t) * (100% - 14px));
 }
