@@ -43,10 +43,16 @@ export interface ControlPorts {
 const EXECUTIONS = 4;
 /** The acts both helpers send as keys to the keyboard focus, which they move to the controlled window first. */
 const TYPED_ACTIONS: readonly string[] = ['key', 'insert_text'];
-/** The acts that need the keyboard focus or the pointer: they wait while the user types in this app's own windows. */
-const FOCUS_ACTIONS: readonly string[] = [...TYPED_ACTIONS, 'click', 'double_click', 'right_click', 'drag'];
+/** The acts that wait while the user types in this app's own windows and then go on a read taken after: the typed ones and
+ *  the element ones, which bring the target window to the front. */
+const WAITING_ACTIONS: readonly string[] = [...TYPED_ACTIONS, 'press', 'set_value', 'type'];
+/** The acts that need the keyboard focus or the pointer, or bring the target window to the front: none goes while the user
+ *  types in this app's own windows. */
+const FOCUS_ACTIONS: readonly string[] = [...WAITING_ACTIONS, 'click', 'double_click', 'right_click', 'drag', 'scroll'];
 /** Below agentd's 5 s wait for an act. */
 const USER_TYPING_WAIT_MS = 2500;
+/** Past this since the act came in, agentd's 5 s wait may have ended without it: it is not sent. */
+const ACT_SEND_MS = 4500;
 
 /** An interrupted request ends with its interruption's refusal. */
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -130,6 +136,20 @@ export class ControlHost {
     this.watching.clear();
     this.writer = null;
     this.helperGeneration += 1;
+    void this.enqueue(() => this.dropObservations());
+  }
+
+  /** agentd started (true) or went (false). A new agentd has none of the old one's sessions. */
+  agentd(running: boolean): void {
+    if (this.closed || running) return;
+    for (const session of [...this.cancels.keys()]) this.cancel(session, new ControlError('stopped', 'actionStopped'));
+    if (this.watching.size > 0 || this.acted.size > 0) void this.watchInput(false);
+    this.watching.clear();
+    this.writer = null;
+    this.sessions.clear();
+    this.acted.clear();
+    this.intervened.clear();
+    this.stopped.clear();
     void this.enqueue(() => this.dropObservations());
   }
 
@@ -488,6 +508,7 @@ export class ControlHost {
   }
 
   private async act(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
+    const received = this.ports.now();
     if (this.writer && this.writer !== session) throw new ControlError('desktop_busy', 'desktopBusy');
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
     const { id, target, elements, text, input, takeover, freshTarget, streaming, focused } = await this.valid(session, params, 'act', signal);
@@ -503,15 +524,24 @@ export class ControlHost {
     if (this.stopped.has(session)) throw new ControlError('stopped', 'userStopped');
     // Input while nobody watched was never counted: such a look cannot show that the user did nothing since.
     if (input === null) throw new ControlError('stale_snapshot', 'observationInvalid');
-    let before = id;
+    let before: string | undefined = id;
+    // The read an own-typing wait took is this host's alone: no later diff of the caller's may start from it.
+    const dropOwnRead = () => {
+      if (before !== id) this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
+    };
     if (FOCUS_ACTIONS.includes(action) && (this.ports.panelFocused() || this.ports.now() < this.ownKeyQuietUntil)) {
       // A position read before a wait may no longer hold what it held: a pointer step does not wait.
-      if (!TYPED_ACTIONS.includes(action)) throw new ControlError('user_typing', 'userTookInput');
+      if (!WAITING_ACTIONS.includes(action)) throw new ControlError('user_typing', 'userTookInput');
       const deadline = this.ports.now() + USER_TYPING_WAIT_MS;
       await this.whileUserTypes(streaming, deadline, signal);
-      before = helperParams.snapshot_id = await this.afterOwnTyping(session, target, text, streaming, helperParams.element_id, focused,
-        deadline, signal);
-      if (this.ports.panelFocused()) throw new ControlError('user_typing', 'userTookInput');
+      before = undefined;
+      try {
+        helperParams.snapshot_id = await this.afterOwnTyping(session, target, text, streaming, id, helperParams.element_id, focused,
+          deadline, signal);
+      } catch (e) {
+        dropOwnRead();
+        throw e;
+      }
     }
     if (streaming) {
       // Held keys can turn a plain click or Save into another operation. Inspect them only at
@@ -526,11 +556,26 @@ export class ControlHost {
       if (streaming && this.inputRevision !== input && this.takeoverRevision === takeover) {
         // This code is exclusively a pre-dispatch rejection. Never translate an in-flight interruption to it.
         this.dropObservations(o => o.session === session);
+        // The nudge was this act's: it is answered here, not again at the retry.
+        this.intervened.delete(session);
         throw new ControlError('pointer_moved', 'userTookInput');
       }
       this.intervened.delete(session);
       this.ports.log(`computer control: user input pauses this act session=${session}`);
       throw new ControlError('user_paused', 'userTookInput');
+    }
+    // The waits and reads above end here: nothing goes out after the switch went off, past agentd's wait, or into the bar.
+    try {
+      this.allowed('act', session);
+      if (!this.inputMonitorAvailable) throw new ControlError('input_monitor_unavailable', 'inputMonitor');
+      throwIfAborted(signal);
+      if (FOCUS_ACTIONS.includes(action) && (this.ports.panelFocused() || this.ports.now() < this.ownKeyQuietUntil)) {
+        throw new ControlError('user_typing', 'userTookInput');
+      }
+      if (this.ports.now() - received > ACT_SEND_MS) throw new ControlError('user_typing', 'userTookInput');
+    } catch (e) {
+      dropOwnRead();
+      throw e;
     }
     const actionId = this.ports.newId();
     if (streaming) {
@@ -575,9 +620,9 @@ export class ControlHost {
       } catch (e) {
         // The action ran; the user's own input only cut the wait short, and its interruption drops the reads.
         if (e instanceof ControlError && e.code === 'user_paused') return { ...done, effect: sent, verified: sent === 'confirmed', user_acted: true };
-        if (streaming && e instanceof ControlError && (e.helperCode === 'ax_timeout' || e.code === 'target_ambiguous') && !stop.aborted) {
-          // The helper accepted the input. Losing the subsequent observation, or the window it reads, must not erase that fact
-          // or yield another actionable snapshot. The caller can only report what it already knows.
+        if (streaming && e instanceof ControlError && !stop.aborted) {
+          // The helper accepted the input. Losing the subsequent observation, or the window it reads (an OK that closed its
+          // dialog), must not erase that fact or yield another actionable snapshot. The caller can only report what it already knows.
           this.publish('ready', said(sent));
           return { ...done, effect: sent, verified: sent === 'confirmed', readback_pending: true };
         }
@@ -605,16 +650,18 @@ export class ControlHost {
   }
 
   /** A typed act after the user's keys in this app's own windows: `USER_QUIET_MS.key` without such a key, then the window
-   *  read again, and the act goes on that read only while it still has `element`, the control focused when the act was
-   *  read (`focused`) is still the focused one, and the keyboard focus is in the controlled app. The fresh snapshot id. */
-  private async afterOwnTyping(session: string, target: ControlTarget, text: boolean, streaming: boolean, element: unknown,
-    focused: unknown, deadline: number, signal: AbortSignal): Promise<string> {
+   *  read again against the act's snapshot (`acted`), and the act goes on that read only while the window is unchanged since
+   *  (element ids are line numbers), it still has `element`, the control focused when the act was read (`focused`) is still
+   *  the focused one, and the keyboard focus is in the controlled app. The fresh snapshot id. */
+  private async afterOwnTyping(session: string, target: ControlTarget, text: boolean, streaming: boolean, acted: string,
+    element: unknown, focused: unknown, deadline: number, signal: AbortSignal): Promise<string> {
     while (this.ports.now() < this.ownKeyQuietUntil) {
       if (this.ownKeyQuietUntil > deadline) throw new ControlError('user_typing', 'userTookInput');
       await this.ports.sleep(Math.max(0, this.ownKeyQuietUntil - this.ports.now()), signal);
       throwIfAborted(signal);
     }
-    const fresh = await this.read(session, target, text, false, undefined, signal, streaming);
+    const fresh = await this.read(session, target, text, false, acted, signal, streaming);
+    if (fresh.mode !== 'diff' || fresh.tree !== '') throw new ControlError('stale_snapshot', 'windowStale');
     if (typeof element === 'string' && !(fresh.elements as Record<string, unknown>[]).some((e) => e.element_id === element)) {
       throw new ControlError('element_required', 'elementGone');
     }
@@ -626,9 +673,9 @@ export class ControlHost {
     return fresh.snapshot_id as string;
   }
 
-  /** The window acted on, read against the snapshot acted on (`before`) until it settles (`SETTLE_STEP_MS` and the limits
-   *  beside it); the last read. A window gone is `target_changed`. */
-  private async settle(session: string, target: ControlTarget, text: boolean, before: string, signal: AbortSignal):
+  /** The window acted on, read against the snapshot acted on (`before`; whole without it) until it settles (`SETTLE_STEP_MS`
+   *  and the limits beside it); the last read. A window gone is `target_changed`. */
+  private async settle(session: string, target: ControlTarget, text: boolean, before: string | undefined, signal: AbortSignal):
     Promise<Record<string, unknown>> {
     const start = this.ports.now();
     const read = async () => {

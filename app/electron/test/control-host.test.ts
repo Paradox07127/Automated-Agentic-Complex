@@ -745,18 +745,22 @@ async function timed(focus: HelperAnswer = ok({ focus: null, app_pid: TARGET.pid
   return { h, observeAt, actAt };
 }
 
-test('typing in this app\'s own windows neither stops nor delays an accessibility press, in flight or next', async () => {
+test('an accessibility press after the user typed in this app waits USER_QUIET_MS.key, goes on a read taken after, and own keys in flight do not stop it', async () => {
   const { h, actAt } = await timed();
   try {
     const id = await h.observe();
-    const typed = h.clock;
+    const typed = h.clock, reads = h.sent('control.observe').length;
     h.host.event('input.activity', { kind: 'key', own: true });
-    h.hooks.onSleep = () => h.host.event('input.activity', { kind: 'key', own: true });
+    const act = h.helper['control.act'] as () => HelperAnswer;
+    h.helper['control.act'] = () => {
+      h.host.event('input.activity', { kind: 'key', own: true });
+      return act();
+    };
     const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
     assert.equal(r.result?.effect, 'unverifiable', JSON.stringify(r));
     assert.equal(r.result?.user_acted, undefined);
-    assert.deepEqual([actAt, h.sent('control.act')[0][1].snapshot_id], [[typed], id]);
-    assert.equal(h.sent('ax.focused').length, 0);
+    assert.ok(actAt[0] >= typed + 600, `${actAt[0] - typed}`);
+    assert.deepEqual(h.sent('control.act')[0][1], { snapshot_id: `o-t-${reads + 1}`, ...PRESS });
     assert.ok(!h.logs.some((l) => l.includes('user input')), h.logs.join('\n'));
   } finally { h.cleanup(); }
 });
@@ -772,6 +776,7 @@ test('a key press after the user typed in this app waits USER_QUIET_MS.key witho
     assert.equal(r.result?.effect, 'unverifiable', JSON.stringify(r));
     assert.ok(actAt[0] >= typed + 600, `${actAt[0] - typed}`);
     assert.ok(observeAt[reads] >= typed + 600 && observeAt[reads] <= actAt[0], 'the read again comes after the quiet, before the act');
+    assert.equal(h.sent('control.observe')[reads][1].previous, id, 'the window unchanged since the act\'s own read');
     const fresh = `o-t-${reads + 1}`;
     assert.deepEqual(h.sent('control.act')[0][1], { snapshot_id: fresh, action: 'key', key: 's', modifiers: ['cmd'], element_id: 'e1' });
     assert.ok(h.sent('ax.focused').length > 0);
@@ -844,16 +849,19 @@ test('a key press while the collaboration bar holds the focus waits for the focu
   } finally { h.cleanup(); }
 });
 
-test('a pointer step while the bar holds the focus is refused at once as user_typing; a press goes', async () => {
+test('a pointer step while the bar holds the focus is refused at once as user_typing; a press waits for the bar and goes', async () => {
   const { h, actAt } = await timed();
   try {
+    const back = h.clock + 900;
+    const pressed = await h.observe();
+    barUntil(h, back);
+    assert.ok((await h.ask('desktop_act', { snapshot_id: pressed, ...PRESS })).result);
+    assert.ok(actAt[0] >= back, `${actAt[0] - back}`);
+    h.hooks.onSleep = () => {};
     h.state.panel = true;
-    const at = h.clock;
-    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
-    assert.deepEqual(actAt, [at]);
     // A position read before a wait may no longer hold what it held, so a pointer step does not wait.
     for (const click of [{ action: 'click', x: 20, y: 20 }, { action: 'double_click', x: 20, y: 20 }, { action: 'right_click', x: 20, y: 20 },
-      { action: 'drag', x: 20, y: 20, to_x: 60, to_y: 20 }]) {
+      { action: 'drag', x: 20, y: 20, to_x: 60, to_y: 20 }, { action: 'scroll', x: 20, y: 20, delta_y: 3 }]) {
       const id = await h.observe(), start = h.clock;
       const r = await h.ask('desktop_act', { snapshot_id: id, ...click });
       assert.deepEqual([r.error?.code, r.error?.dispatched, h.clock - start], ['user_typing', false, 0], click.action + JSON.stringify(r));
@@ -920,6 +928,135 @@ test('a held Shift while the bar has the focus waits instead of user_paused', as
     assert.ok(r.result?.action_id, JSON.stringify(r));
     assert.ok(actAt[0] >= up, `${actAt[0] - up}`);
     assert.equal(h.sent('control.act').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('computer use turned off while a typed act waits for the user\'s typing: nothing is sent, the refusal is the one for act off', async () => {
+  const { h } = await timed();
+  try {
+    const id = await h.observe();
+    h.host.event('input.activity', { kind: 'key', own: true });
+    h.hooks.onSleep = () => { h.state.plugins = { read: true, act: false }; };
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'insert_text', text: 'bread' });
+    assert.equal(h.sent('control.act').length, 0);
+    const off = await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'insert_text', text: 'bread' });
+    assert.deepEqual(r.error, off.error);
+    assert.deepEqual([r.error?.code, r.error?.dispatched], ['disabled', false]);
+  } finally { h.cleanup(); }
+});
+
+test('the bar takes the focus or the user types in it while the held keys are read: user_typing, nothing sent', async () => {
+  for (const meanwhile of ['bar', 'key']) {
+    const { h } = await timed();
+    try {
+      const id = await h.observe({ ...TARGET, streaming: true });
+      h.helper['input.modifiers'] = () => {
+        if (meanwhile === 'bar') h.state.panel = true;
+        else h.host.event('input.activity', { kind: 'key', own: true });
+        return ok({ shift: false, control: false, meta: false, alt: false });
+      };
+      const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 'return' });
+      assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], meanwhile + JSON.stringify(r));
+      assert.equal(h.sent('control.act').length, 0);
+    } finally { h.cleanup(); }
+  }
+});
+
+test('an act whose checks outlast agentd\'s wait for it is not sent', async () => {
+  const { h } = await timed();
+  try {
+    const id = await h.observe();
+    h.host.event('input.activity', { kind: 'key', own: true });
+    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => HelperAnswer;
+    h.helper['control.observe'] = async (p) => {
+      h.helper['control.observe'] = read;
+      await h.advance(5000);
+      return read(p);
+    };
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'insert_text', text: 'bread' });
+    assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
+    assert.equal(h.sent('control.act').length, 0);
+  } finally { h.cleanup(); }
+});
+
+test('a window that changed while a typed act waited for the user\'s typing: stale_snapshot, nothing sent', async () => {
+  const { h } = await timed();
+  try {
+    const id = await h.observe();
+    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => HelperAnswer;
+    // The lines moved: the act's element number now names another control.
+    h.helper['control.observe'] = (p) => {
+      const r = read(p) as { ok: true; result: Record<string, unknown> };
+      return ok({ ...r.result, mode: 'diff', tree: '+\te1 button Delete' });
+    };
+    h.host.event('input.activity', { kind: 'key', own: true });
+    const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 'return', element_id: 'e1' });
+    assert.deepEqual([r.error?.code, r.error?.dispatched], ['stale_snapshot', false], JSON.stringify(r));
+    assert.equal(h.sent('control.act').length, 0);
+  } finally { h.cleanup(); }
+});
+
+test('the read a typed act took after the user\'s typing is never the base of the caller\'s next diff', async () => {
+  const { h } = await timed(ok({ focus: null, app_pid: OWN }));
+  try {
+    h.host.event('input.activity', { kind: 'key', own: true });
+    const refused = await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'key', key: 'return' });
+    assert.equal(refused.error?.code, 'foreground_required');
+    const next = await h.ask('desktop_observe', TARGET);
+    assert.equal(next.result?.mode, 'full');
+    assert.equal(h.sent('control.observe').at(-1)![1].previous, undefined);
+    h.helper['ax.focused'] = ok({ focus: null, app_pid: TARGET.pid });
+    h.host.event('input.activity', { kind: 'key', own: true });
+    const done = await h.ask('desktop_act', { snapshot_id: next.result?.snapshot_id, action: 'key', key: 'return' });
+    assert.equal(done.result?.mode, 'full', JSON.stringify(done));
+    assert.equal(h.sent('control.observe').at(-1)![1].previous, undefined);
+  } finally { h.cleanup(); }
+});
+
+test('streaming: a press that went out and closed its window keeps its action_id and says the readback is pending', async () => {
+  const h = await setup();
+  try {
+    const id = await h.observe({ ...TARGET, fresh: true, streaming: true });
+    h.helper['control.act'] = () => {
+      h.helper['control.observe'] = err('window_gone');
+      return ok({ effect: 'confirmed' });
+    };
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    assert.equal(r.error, undefined, JSON.stringify(r));
+    assert.ok(r.result?.action_id);
+    assert.deepEqual([r.result?.readback_pending, r.result?.effect, r.result?.verified], [true, 'confirmed', true]);
+  } finally { h.cleanup(); }
+});
+
+test('streaming: a slight move while the first act checks the held keys is pointer_moved, and the retry on a fresh look goes', async () => {
+  const h = await setup();
+  try {
+    const request = { ...TARGET, streaming: true, fresh: true };
+    const id = await h.observe(request);
+    const keys = h.helper['input.modifiers'] as () => HelperAnswer;
+    h.helper['input.modifiers'] = () => {
+      h.helper['input.modifiers'] = keys;
+      h.host.event('input.activity', { kind: 'move', motion: 'nudge' });
+      return keys();
+    };
+    assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'pointer_moved');
+    const r = await h.ask('desktop_act', { snapshot_id: await h.observe(request), ...PRESS });
+    assert.ok(r.result?.action_id, JSON.stringify(r));
+    assert.equal(h.sent('control.act').length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('agentd gone: its writer and sessions end, the input watch stops, and the next agentd\'s session acts', async () => {
+  const h = await setup(), other = { session_id: 'second' };
+  try {
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }), ...PRESS })).result?.action_id);
+    h.host.agentd(false);
+    await settle(40);
+    assert.deepEqual(h.sent('input.watch').at(-1)![1], { enabled: false });
+    h.host.agentd(true);
+    const r = await h.ask('desktop_act', { snapshot_id: await h.observe({ ...TARGET, streaming: true }, other), ...PRESS }, other);
+    assert.ok(r.result?.action_id, JSON.stringify(r));
+    assert.equal(h.sent('control.act').length, 2);
   } finally { h.cleanup(); }
 });
 
