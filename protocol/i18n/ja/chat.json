@@ -48,6 +48,7 @@
     "attachLook": "現在の画面読み取りを添付",
     "noMem": "今回は記録しない",
     "noMemWithFiles": "ファイル添付中は「今回は記録しない」をONにできません",
+    "noMemMic": "「今回は記録しない」がONの間は音声入力できません",
     "removeFile": "{{name}} を削除",
     "removeLook": "画面読み取りを削除",
     "cancelNoMem": "「今回は記録しない」を解除",

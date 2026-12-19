@@ -1689,6 +1689,7 @@ export interface Resources {
       "attachLook": "附带当前屏幕识读",
       "noMem": "此轮不记录",
       "noMemWithFiles": "附带文件时无法开启「此轮不记录」",
+      "noMemMic": "开启「此轮不记录」时不能语音输入",
       "removeFile": "移除 {{name}}",
       "removeLook": "移除屏幕识读",
       "cancelNoMem": "取消「此轮不记录」",

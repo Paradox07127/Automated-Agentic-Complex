@@ -167,6 +167,13 @@ describe('chat composer: a topic agentd cannot take a line for yet', () => {
     expect(send.getAttribute('title')).toBe('角色执行结束后可发送');
     expect(box().value).toBe('等会儿再说');
   });
+
+  it('with nothing typed, 发送 says to wait for her while she is busy, else to type first', () => {
+    const { rerender } = render(<Composer {...props({ busy: true })} />);
+    expect(screen.getByRole('button', { name: '发送' }).getAttribute('title')).toBe('角色执行结束后可发送');
+    rerender(<Composer {...props()} />);
+    expect(screen.getByRole('button', { name: '发送' }).getAttribute('title')).toBe('请先输入消息');
+  });
 });
 
 describe('chat composer quote', () => {

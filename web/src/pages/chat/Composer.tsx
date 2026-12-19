@@ -125,9 +125,10 @@ const MAX_IMAGE = 5 * 1024 * 1024;
 const without = (cur: Draft, sent: Draft): Draft => ({ ...EMPTY, text: cur.text === sent.text ? '' : cur.text, files: cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle)) });
 
 /** 语音输入: held down, the push-to-talk key's press and release (desktop.action `talk`, as her hover buttons' 说话), with the
- *  pointer or Space. Off, it says why; with the voice plug-in off a click opens its card, without the microphone its permission row. */
-function MicKey() {
-  const { t } = useTranslation(['surfaces', 'shell']);
+ *  pointer or Space. Off, it says why; with the voice plug-in off a click opens its card, without the microphone its permission row.
+ *  The spoken line does not carry 此轮不记录, so the key is off while it is on. */
+function MicKey({ noMem }: { noMem: boolean }) {
+  const { t } = useTranslation(['surfaces', 'shell', 'chat']);
   const on = usePlugins().voice;
   const [voice, setVoice] = useState<DesktopState['pips']['voice'] | null>(null);
   useEffect(() => getBridge().desktop.onState((s) => setVoice(s.pips.voice)), []);
@@ -150,7 +151,17 @@ function MicKey() {
       stop();
     };
   }, []);
-  const off = !on ? offReason('voice') : voice === 'denied' ? t('dock.micDenied') : voice !== 'on' ? t('dock.voiceOff') : null;
+  useEffect(() => {
+    if (noMem) stop();
+  }, [noMem]);
+  useEffect(() => {
+    if (!held) return;
+    // Space may be let go after focus left the key.
+    const up = (e: globalThis.KeyboardEvent) => e.key === ' ' && stop();
+    window.addEventListener('keyup', up);
+    return () => window.removeEventListener('keyup', up);
+  }, [held]);
+  const off = noMem ? t('chat:composer.noMemMic') : !on ? offReason('voice') : voice === 'denied' ? t('dock.micDenied') : voice !== 'on' ? t('dock.voiceOff') : null;
   const openOff = () => {
     if (!on) navigate(switchRoute('voice'));
     else if (voice === 'denied') navigate({ page: 'settings', group: 'privacy', item: 'microphone' });
@@ -159,7 +170,7 @@ function MicKey() {
     <span
       className={styles.round}
       data-mic=""
-      onClick={off ? openOff : undefined}
+      onClick={off && !noMem ? openOff : undefined}
       onPointerDown={(e) => {
         if (off || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -168,6 +179,7 @@ function MicKey() {
       onPointerUp={stop}
       onPointerCancel={stop}
       onLostPointerCapture={stop}
+      onBlur={stop}
       onKeyDown={(e) => {
         if (off || e.key !== ' ') return;
         e.preventDefault();
@@ -411,12 +423,12 @@ export function Composer(p: ComposerProps) {
             void adopt(files, true);
           }}
         />
-        <MicKey />
+        <MicKey noMem={d.noMem} />
         <span className={styles.round}>
           <Menu label={t('composer.attach')} icon="g-plus" align="right" items={plus} />
         </span>
         <span className={styles.round} data-send="">
-          <Btn variant={p.quietSend ? 'secondary' : 'primary'} tail="g-send" label={t('composer.send')} disabled={inactive} {...(said === '' ? { disabledReason: t('composer.typeFirst') } : p.busy ? { disabledReason: t('composer.waitOperator') } : {})} loading={p.sending} onClick={() => void send()}>
+          <Btn variant={p.quietSend ? 'secondary' : 'primary'} tail="g-send" label={t('composer.send')} disabled={inactive} {...(p.busy ? { disabledReason: t('composer.waitOperator') } : said === '' ? { disabledReason: t('composer.typeFirst') } : {})} loading={p.sending} onClick={() => void send()}>
             {null}
           </Btn>
         </span>

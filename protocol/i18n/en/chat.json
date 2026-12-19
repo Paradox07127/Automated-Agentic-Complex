@@ -50,6 +50,7 @@
     "attachLook": "Include Read My Screen",
     "noMem": "Off the Record",
     "noMemWithFiles": "“Off the Record” can’t be turned on with files attached",
+    "noMemMic": "Voice input is off while “Off the Record” is on",
     "removeFile": "Remove {{name}}",
     "removeLook": "Remove Read My Screen",
     "cancelNoMem": "Turn Off “Off the Record”",
