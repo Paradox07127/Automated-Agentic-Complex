@@ -185,6 +185,16 @@ describe('SettingRows', () => {
     }
   });
 
+  it('says on each greyed physics row which row to turn on first', async () => {
+    const n = await demoNative(null);
+    const why = () => ['beh.importedPhysics', 'beh.clothLightness'].map((id) => document.getElementById(`set-${id}`)!.title);
+    draw({ ...n, saved: { ...n.saved, 'beh.physics': false, 'beh.importedPhysics': false } }, 'behavior');
+    expect(why()).toEqual(['先打开「头发与衣物物理模拟」', '先打开「头发与衣物物理模拟」']);
+    cleanup();
+    draw({ ...n, saved: { ...n.saved, 'beh.importedPhysics': false } }, 'behavior');
+    expect(why()).toEqual(['', '先打开「舞蹈与动作复刻的增强物理」']);
+  });
+
   it('keeps 画质总档 and all of 自定义\'s rows on 画面 outside developer mode, and 舞蹈播放 off it', async () => {
     setDevMode(false);
     const n = await demoNative(null);

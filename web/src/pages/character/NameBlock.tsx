@@ -86,7 +86,7 @@ export function NameBlock(p: NameBlockProps) {
           {
             key: t('common:nav.voiceStyle'),
             value: (
-              <span className={styles.voice} title={t('name.voice')}>
+              <span className={styles.voice} title={`${p.voice.voiceId} │ ${p.voice.language.toUpperCase()}`}>
                 <span className={styles.vid}>{p.voice.voiceId}</span>
                 <span className={styles.lang}>{p.voice.language.toUpperCase()}</span>
               </span>

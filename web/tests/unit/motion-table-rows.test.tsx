@@ -1,8 +1,10 @@
-// 动作表 preview: a hidden character is shown before her host plays, and the preview indicator ends with the motion.
-import { act, cleanup, renderHook } from '@testing-library/react';
+// 动作表 preview: a hidden character is shown before her host plays, and the preview indicator ends with the motion; 动作开关's rows and section chips.
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useMotions } from '../../src/pages/character/useMotions';
+import { MotionSwitches } from '../../src/pages/character/MotionTable';
+import { groupMotions, useMotions } from '../../src/pages/character/useMotions';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { MOTIONS } from '../../src/mock/character';
 
 afterEach(cleanup);
 
@@ -38,5 +40,33 @@ describe('previewing a motion', () => {
     expect(result.current.play?.id).toBe(motion.id);
     await act(async()=>vi.advanceTimersByTime(200));
     expect(result.current.play).toBeNull();
+  });
+});
+
+describe('动作开关', () => {
+  const switches = () => render(<MotionSwitches groups={groupMotions(MOTIONS)} value={() => true} changed={{}} onToggle={() => {}} offline={false} lock={false} />);
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it('lets a keyboard reach a required row, whose reason then shows on the foot line', () => {
+    const { container } = switches();
+    const talk = container.querySelector<HTMLElement>('[data-motion-switch="talk"]')!;
+    const pill = within(talk).getByText('必需').closest<HTMLElement>('[tabindex]');
+    expect(pill?.tabIndex).toBe(0);
+    act(() => pill!.focus());
+    expect(document.activeElement).toBe(pill);
+    expect(container.querySelector('[data-stub="SRowFoot"]')?.textContent).toContain('说话时必须有口型动作');
+  });
+
+  it('jumps again from the lit section chip after the list moved', () => {
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    switches();
+    const chip = within(screen.getByRole('group', { name: '跳转到分区' })).getAllByRole('button')[1]!;
+    fireEvent.click(chip);
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(chip);
+    expect(into).toHaveBeenCalledTimes(2);
   });
 });

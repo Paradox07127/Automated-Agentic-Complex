@@ -52,7 +52,15 @@ describe('the name block facts', () => {
     expect(v.title).toBe('示例公司');
     const pack = screen.getByRole('region', { name: '这个角色包' });
     expect([...pack.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['外观', '声线']);
-    expect(within(pack).getByTitle('语音绑定').textContent).toBe('v_siZH');
+    expect(within(pack).getByText('v_si').parentElement?.textContent).toBe('v_siZH');
+  });
+
+  it('names the whole voice id and its language in the voice title, so a cut id can be read in full', () => {
+    const id = `v_si_${'x'.repeat(60)}`;
+    render(<NameBlock name="示例乙" activity={null} offline={false} voice={{ voiceId: id, language: 'zh' }} />);
+    const voice = within(screen.getByRole('region', { name: '这个角色包' })).getByText(id).parentElement!;
+    expect(voice.title).toContain(id);
+    expect(voice.title).toContain('ZH');
   });
 
   it('lists 外观, 版本 and 占用', () => {

@@ -88,7 +88,8 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     // A 关闭 / on row drawn as a switch keeps its on option's label (总览任务进行时) as the row's line.
     const when = sw ? n.rows[id]!.options?.find((o) => o.value === sw.on)?.label : undefined;
     const save = (v: SettingValue) => set(id, sw ? (v === true ? sw.on : sw.off) : v);
-    const held = OFF_WHEN[id]?.(n.saved) ?? false;
+    const by = OFF_WHEN[id]?.(n.saved) ?? false;
+    const held = by !== false;
     const off = held;
     const restarts = r.restart === 'avatar';
     const waits = restarts && pending.has(id);
@@ -103,6 +104,7 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
           tip={tip || undefined}
           className={hl === id ? rowStyles.hl : undefined}
           disabled={held}
+          {...(typeof by === 'string' ? { disabledReason: t('rows.offWhy', { name: n.rows[by]!.label }) } : {})}
           data-row={id}
           data-nav-target={`set-${id}`}
           marks={

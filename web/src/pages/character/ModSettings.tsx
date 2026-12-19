@@ -265,8 +265,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           label={t('mods.jump')}
           options={groups.map((g) => ({ value: g.category, label: g.title, count: g.rows.length }))}
           value={here ? [here] : []}
-          onChange={([c]) => {
-            if (!c) return;
+          onPick={(c) => {
             setAt(c);
             groupRefs.current[c]?.scrollIntoView({ block: 'start' });
           }}

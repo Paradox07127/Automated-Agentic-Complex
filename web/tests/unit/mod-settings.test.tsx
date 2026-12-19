@@ -365,6 +365,17 @@ describe('角色页 · 模组设置的状态行', () => {
     expect(into.mock.contexts[0]).toBe(within(mods()).getByRole('group', { name: '颜色' }));
     expect(chips[3]!.getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('jumps again from the lit chip after the list moved', async () => {
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    await wear('imported_field');
+    const chip = within(within(mods()).getByRole('group', { name: '跳到类别' })).getAllByRole('button')[3]!;
+    fireEvent.click(chip);
+    fireEvent.click(chip);
+    expect(into).toHaveBeenCalledTimes(2);
+    expect(into.mock.contexts[1]).toBe(within(mods()).getByRole('group', { name: '颜色' }));
+  });
 });
 
 describe('角色页 · 模组设置的对比、回滚和按键', () => {

@@ -471,7 +471,6 @@
     "size": "占用",
     "deskTitle": "当前在桌面展示的角色",
     "profile": "角色档案",
-    "voice": "语音绑定",
     "status": "当前状态",
     "records": "人事档案",
     "retryIn": "将在 {{seconds}} 秒后重试",

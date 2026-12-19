@@ -24,13 +24,16 @@ export interface FilterChipsProps {
   multiple?: boolean;
   /** 选择变化 */
   onChange?: (value: string[]) => void;
+  /** 每次按下一片都调，已选中的那片也调（跳转用） */
+  onPick?: (value: string) => void;
 }
 
-export function FilterChips({ label, options, value, multiple, onChange }: FilterChipsProps) {
+export function FilterChips({ label, options, value, multiple, onChange, onPick }: FilterChipsProps) {
   const [picked, setPicked] = useControlled(value, onChange);
   const group = useRef<HTMLDivElement>(null);
 
   const toggle = (v: string) => {
+    onPick?.(v);
     if (!multiple) {
       if (picked[0] !== v) setPicked([v]);
       return;

@@ -69,7 +69,7 @@ describe('总览', () => {
     const plate = document.querySelector('[data-nameplate]') as HTMLElement;
     expect(plate.textContent).toContain('示例乙');
     expect(plate.textContent).toContain('在桌面');
-    const voice = await within(plate).findByTitle('语音绑定');
+    const voice = (await within(plate).findByText('si')).parentElement!;
     expect(voice.textContent).toBe('siZH');
   });
 
@@ -79,7 +79,7 @@ describe('总览', () => {
     await waitFor(() => expect(read).toHaveBeenCalledWith('GET', '/characters/voice_a/binding', undefined));
     const plate = document.querySelector('[data-nameplate]') as HTMLElement;
     await act(async () => {});
-    expect(within(plate).queryByTitle('语音绑定')).toBeNull();
+    expect(within(plate).queryByTitle(/│/)).toBeNull();
     expect(plate.textContent).not.toContain('在桌面');
   });
 

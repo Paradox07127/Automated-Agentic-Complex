@@ -484,7 +484,6 @@
     "size": "Size",
     "deskTitle": "The Operator shown on your desktop now",
     "profile": "Operator profile",
-    "voice": "Voice binding",
     "status": "Status",
     "records": "Dossier",
     "retryIn": "Retrying in {{seconds}} s",

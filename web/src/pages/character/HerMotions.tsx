@@ -35,6 +35,8 @@ export function HerMotions(p: HerMotionsProps) {
   const [adding, setAdding] = useState(false);
   // null: 收藏 while it has any, else 最近.
   const [view, setView] = useState<'kept' | 'recent' | null>(null);
+  // The pick whose group was last shown.
+  const [seen, setSeen] = useState<string | null>(null);
   const qc = useQueryClient();
   useEffect(() => {
     // Only the newest read lands: an older one may answer after it.
@@ -95,6 +97,12 @@ export function HerMotions(p: HerMotionsProps) {
   const rows = now && 'rows' in now ? now.rows : [];
   const kept = rows.filter((m) => m.kept);
   const recent = rows.filter((m) => !m.kept);
+  // A pick made elsewhere (a fresh try) shows its group once the list holds it.
+  const pick = rows.find((m) => m.id === p.selected);
+  if (pick && p.selected !== seen) {
+    setSeen(p.selected);
+    setView(pick.kept ? 'kept' : 'recent');
+  }
   // An empty group is not offered: the other one shows.
   const at = kept.length === 0 ? 'recent' : recent.length === 0 ? 'kept' : (view ?? 'kept');
   // Newest first as agentd sends them.

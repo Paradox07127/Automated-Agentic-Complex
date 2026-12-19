@@ -592,6 +592,19 @@ describe('Switch, Table, FilterChips and KV', () => {
       expect(document.activeElement).toBe(chips[2]);
     });
 
+    it('single: reports every press to onPick, the lit chip too, which onChange does not hear', () => {
+      const onChange = vi.fn();
+      const onPick = vi.fn();
+      render(<FilterChips label="按状态筛选" options={options} value={['all']} onChange={onChange} onPick={onPick} />);
+      const [all, waiting] = screen.getAllByRole('button');
+      fireEvent.click(all as HTMLElement);
+      expect(onPick).toHaveBeenLastCalledWith('all');
+      expect(onChange).not.toHaveBeenCalled();
+      fireEvent.click(waiting as HTMLElement);
+      expect(onPick).toHaveBeenLastCalledWith('waiting');
+      expect(onPick).toHaveBeenCalledTimes(2);
+    });
+
     it('multiple: toggles each chip on and off independently', () => {
       render(<FilterChips label="按来源筛选" multiple options={options} value={['failed']} />);
       const [all, waiting, failed] = screen.getAllByRole('button');

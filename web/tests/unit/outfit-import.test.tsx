@@ -368,6 +368,22 @@ describe('角色页 · 删除导入的外观', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /^示例外观/ })).toBeNull());
   });
 
+  it('shows the warnings and 删除… of an imported appearance that failed to go on, and deletes that one', async () => {
+    const bridge = use(true);
+    await bridge.character.importOutfit();
+    const remove = vi.spyOn(bridge.character, 'removeOutfit');
+    await onLook();
+    await wearing('夏装');
+    vi.spyOn(bridge.avatar, 'setAppearance').mockRejectedValue({ code: 'failed' });
+    fireEvent.click(await screen.findByRole('button', { name: /^示例外观/ }));
+    const detail = await screen.findByRole('region', { name: '示例外观' });
+    fireEvent.click(within(detail).getByRole('button', { name: /1 处导入提示/ }));
+    expect(within(detail).getByRole('list', { name: '「示例外观」导入提示' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '删除…' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '删除「示例外观」' })).getByRole('button', { name: '删除' }));
+    expect(remove).toHaveBeenCalledWith('si', 'mod_1a2b3c4d');
+  });
+
   it('says why 删除… is off while an import runs', async () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importOutfit').mockReturnValue(new Promise(() => {}));

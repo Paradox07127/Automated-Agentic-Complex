@@ -146,6 +146,23 @@ describe('角色的动作', () => {
     expect(group('最近').hasAttribute('disabled')).toBe(true);
   });
 
+  it('shows the group of a motion picked from outside, so a fresh recent one is listed while it plays', async () => {
+    const at = (selected: string | null) => (
+      <QueryClientProvider client={client}>
+        <HerMotions character="si" stamp={0} toast={toast} selected={selected} onSelect={picked} />
+      </QueryClientProvider>
+    );
+    const client = createQueryClient();
+    const view = mount(at(null));
+    await screen.findByRole('list', { name: '收藏' });
+    view.rerender(at('gm-000000000000000c'));
+    await screen.findByRole('list', { name: '最近' });
+    expect(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }).getAttribute('aria-pressed')).toBe('true');
+    // The user's own switch holds while the pick stays.
+    await click(group('收藏'));
+    expect(await screen.findByRole('list', { name: '收藏' })).toBeTruthy();
+  });
+
   it('a row press picks it for the bar and plays it on the live preview', async () => {
     const preview = vi.spyOn(bridge.avatar.preview, 'playGenerated');
     render(<Her />);

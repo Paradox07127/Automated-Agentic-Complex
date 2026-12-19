@@ -156,11 +156,14 @@ export function LookPane(p: LookPaneProps) {
   // Rows on the window's theme, as the settings page draws them; the training room itself stays light; no theme set reads as the dark default.
   const theme = useAppTheme();
   const [removeLook, setRemoveLook] = useState<CharacterAppearance | null>(null);
-  // An open 删除 belongs to the character it was opened on.
+  // The cell pressed last over the worn one: its detail and 删除… stay when putting it on fails.
+  const [picked, setPicked] = useState<{ id: string; over: string } | null>(null);
+  // An open 删除 and that cell belong to the character they were opened on.
   const [removeOf, setRemoveOf] = useState(p.character);
   if (removeOf !== p.character) {
     setRemoveOf(p.character);
     setRemoveLook(null);
+    setPicked(null);
   }
   const [removingId, setRemovingId] = useState<string | null>(null);
   const outfitBusy = outfit.state === 'busy' || outfit.removing;
@@ -172,6 +175,9 @@ export function LookPane(p: LookPaneProps) {
   const pct = Math.round(importing.fraction * 100);
   const worn = p.appearances.find((l) => l.id === p.lookId);
   const wornImported = worn?.kind === 'imported';
+  if (picked && picked.over !== p.lookId) setPicked(null);
+  const shown = p.appearances.find((l) => l.id === picked?.id) ?? worn;
+  const shownImported = shown?.kind === 'imported';
   const picker = getBridge().capabilities.nativeFilePicker;
 
   return (
@@ -197,7 +203,10 @@ export function LookPane(p: LookPaneProps) {
                           pending={imported && (p.modsUnreadable || (l.warnings?.length ?? 0) > 0)}
                           pressed={l.id === p.lookId}
                           i={i}
-                          onClick={() => p.onWear(l)}
+                          onClick={() => {
+                            setPicked({ id: l.id, over: p.lookId });
+                            p.onWear(l);
+                          }}
                         />
                       </div>
                     );
@@ -205,26 +214,26 @@ export function LookPane(p: LookPaneProps) {
                 </div>
               </>
             )}
-            {worn && (
-              <div className={styles.detail} role="region" aria-label={t('look.worn', { name: worn.name })} data-look-detail={worn.id}>
+            {shown && (
+              <div className={styles.detail} role="region" aria-label={shown === worn ? t('look.worn', { name: shown.name }) : shown.name} data-look-detail={shown.id}>
                 <DarkRow
                   compact={compact}
-                  mark="ok"
+                  {...(shown === worn ? { mark: 'ok' as const } : {})}
                   title={
                     <span className={styles.nm}>
-                      {worn.name}
-                      {wornImported && <Pill tone="info">MOD</Pill>}
+                      {shown.name}
+                      {shownImported && <Pill tone="info">MOD</Pill>}
                     </span>
                   }
                   sub={
-                    wornImported && p.modsUnreadable
+                    shownImported && p.modsUnreadable
                       ? t('look.unreadable')
-                      : [worn.desc, p.mods ? t('look.switchCount', { count: p.mods.length }) : ''].filter(Boolean).join(' │ ') || undefined
+                      : [shown.desc, shown === worn && p.mods ? t('look.switchCount', { count: p.mods.length }) : ''].filter(Boolean).join(' │ ') || undefined
                   }
                 />
-                {wornImported && worn.warnings && worn.warnings.length > 0 && (
-                  <Fold label={t('look.warnings', { count: worn.warnings.length })}>
-                    <Warns name={worn.name} warnings={worn.warnings} />
+                {shownImported && shown.warnings && shown.warnings.length > 0 && (
+                  <Fold label={t('look.warnings', { count: shown.warnings.length })}>
+                    <Warns name={shown.name} warnings={shown.warnings} />
                   </Fold>
                 )}
               </div>
@@ -239,15 +248,15 @@ export function LookPane(p: LookPaneProps) {
                     {t('operator.tab.mods')}
                   </Btn>
                 )}
-                {worn && wornImported && (
+                {shown && shownImported && (
                   <Btn
                     size="sm"
                     variant="secondary"
                     disabled={outfitBusy || importing.running}
                     disabledReason={outfit.removing ? t('look.removing') : t('heads.importing')}
-                    onClick={() => setRemoveLook(worn)}
+                    onClick={() => setRemoveLook(shown)}
                   >
-                    {outfit.removing && removingId === worn.id ? t('look.deleting') : t('look.delete')}
+                    {outfit.removing && removingId === shown.id ? t('look.deleting') : t('look.delete')}
                   </Btn>
                 )}
                 {p.onImport && (

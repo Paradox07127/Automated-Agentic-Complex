@@ -66,7 +66,6 @@ export const DROPDOWN_ROWS: ReadonlySet<string> = new Set(['rnd.aa', 'rnd.detail
 
 const bust = (saved: Readonly<Record<string, unknown>>) => saved['beh.framing'] === 'bust';
 const full = (saved: Readonly<Record<string, unknown>>) => !bust(saved);
-const noPhysics = (saved: Readonly<Record<string, unknown>>) => saved['beh.physics'] === false;
 
 /** Drawn only while `shown` holds for the saved values by web id. 半身 frames without 呼吸微动 or 自动近景. */
 export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
@@ -86,12 +85,15 @@ export const SHOWN_WHEN: Readonly<Record<string, (saved: Readonly<Record<string,
   'rnd.bustEdge': bust,
 };
 
-/** Drawn but taking no change: 半身 always stays in place; the enhanced physics
+/** The first of `ids` saved off, else false. */
+const firstOff = (...ids: string[]) => (saved: Readonly<Record<string, unknown>>) => ids.find((id) => saved[id] === false) ?? false;
+
+/** Drawn but taking no change while this holds; a string is the row to turn on first. 半身 always stays in place; the enhanced physics
  *  needs 头发与衣物物理模拟, and 衣物轻盈度 both. */
-export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean>> = {
+export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => boolean | string>> = {
   'beh.stay': bust,
-  'beh.importedPhysics': noPhysics,
-  'beh.clothLightness': (saved) => noPhysics(saved) || saved['beh.importedPhysics'] === false,
+  'beh.importedPhysics': firstOff('beh.physics'),
+  'beh.clothLightness': firstOff('beh.physics', 'beh.importedPhysics'),
 };
 
 const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;

@@ -238,7 +238,7 @@ export function MotionSwitches(p: MotionSwitchesProps) {
       <div className={styles.sw} data-motion-switches="">
         {groups.length > 1 && (
           <div className={styles.chips} data-hscroll="">
-            <FilterChips label={t('motionTable.jump')} options={groups.map((g) => ({ value: g.key, label: g.name }))} value={here == null ? [] : [here]} onChange={(v) => v[0] != null && jump(v[0])} />
+            <FilterChips label={t('motionTable.jump')} options={groups.map((g) => ({ value: g.key, label: g.name }))} value={here == null ? [] : [here]} onPick={jump} />
           </div>
         )}
         <div className={styles.rules} ref={listRef}>
@@ -263,7 +263,7 @@ export function MotionSwitches(p: MotionSwitchesProps) {
                     }
                     control={
                       a.requiredReason ? (
-                        <span className={styles.req}>
+                        <span className={styles.req} tabIndex={0}>
                           <Pill tone="neutral" size="lg">
                             {t('motionTable.required')}
                           </Pill>
