@@ -1532,12 +1532,13 @@ class StepLoop(unittest.TestCase):
         self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
         self.assertNotIn("没能解析", reply)
 
-    def test_two_replies_in_a_row_that_cannot_be_read_and_did_nothing_end_the_turn(self):
+    def test_three_replies_in_a_row_that_cannot_be_read_and_did_nothing_end_the_turn(self):
         s = self.s
         self.wizard(12)
         self.routed("Click Next until it says Step 12 of 12")
-        s.emit("invalid", "syntax")
-        self.assertTrue(support.wait_for(lambda: self.resumed == [0]))
+        for asked in ([0], [0, 0]):
+            s.emit("invalid", "syntax")
+            self.assertTrue(support.wait_for(lambda: self.resumed == asked))
         s.emit("invalid", "syntax")
         reply = s.done()
         self.assertEqual(s.dispatches, [])
@@ -1571,6 +1572,26 @@ class StepLoop(unittest.TestCase):
         reply = s.done()
         self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
         self.assertIn("Step 12 of 12", reply)
+
+    def test_a_check_of_a_page_on_the_way_does_not_end_a_task_of_many_steps(self):
+        s = self.s
+        self.wizard(4)
+        self.routed("把这个向导走完")
+        s.emit("click", "Next")
+        s.emit("check", "Step 2 of 4")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [1]))
+        s.emit("click", "Next")
+        s.emit("check", "Step 9 of 4")  # not on the screen: still not a refusal
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [1, 2]))
+        s.emit("click", "Next")
+        self.end()
+        self.assertTrue(support.wait_for(lambda: self.resumed == [1, 2, 3]))
+        s.emit("say", "done")
+        reply = s.done()
+        self.assertEqual((s.dispatches, s.state), (["3"] * 3, "Step 4 of 4"))
+        self.assertNotIn("核实", reply.replace("核对", ""))
 
     def test_a_request_that_names_no_step_goes_on_until_the_model_says_done(self):
         s = self.s

@@ -204,7 +204,7 @@ class Turn:
         self._spoken = self._marked = self._missed_mark = False
         self._progress = 0
         self._continued = 0
-        self._unread = False  # the last reply held a line the parser could not read and verified no step
+        self._unread = 0  # replies in a row that held a line the parser could not read and verified no step
         self._done = []  # (kind, title) of each verified step, for the bar
         self._told = None  # a verified step's line, spoken only once another step follows
         self._told_at = None
@@ -849,9 +849,9 @@ class Turn:
                                  r"完成了|已(?:经|保存|发送|执行)|成功|\b(?:done|saved|completed|sent)\b|完了|保存しました", args[0], re.I):
                     self._answer = args[0]
         elif op == "check":
-            if self.clicks and self.clicks.until:
-                # _reached() ends an "until" by the text the user named; the model's check, early or of a page on the
-                # way, is not the end.
+            if self.many or self.clicks and self.clicks.until:
+                # _reached() ends an "until" by the text the user named, and a task of many steps ends when the model
+                # has no step left; the model's check, early or of a page on the way, is not the end.
                 return
             if explicit_result(self.goal) and explicit_result(self.goal) != args[0]:
                 raise Refused("unverified")
@@ -1383,13 +1383,13 @@ class Turn:
             if isinstance(event, Command):
                 if event.op == "invalid" and self.mode == "act":
                     # The model sometimes adds words or a stray bracket. The session has cancelled that reply and sends
-                    # no end for it: ask once more on the current view; two in a row that verified no step end the turn.
+                    # no end for it: ask again on the current view; three in a row that verified no step end the turn.
                     if self._reached():
                         return
                     stuck = not any(r.get("sent") is True and r.get("verified") for r in self.receipts[start:])
-                    if stuck and self._unread:
+                    if stuck and self._unread == 2:
                         raise Refused("invalid")
-                    self._unread, self._continued, self._waiting = stuck, self._continued + 1, None
+                    self._unread, self._continued, self._waiting = self._unread + 1 if stuck else 0, self._continued + 1, None
                     if self._continued > CONTINUATIONS:
                         raise Refused("step_limit")
                     self._tell()
@@ -1424,7 +1424,7 @@ class Turn:
                 raise Refused("invalid")
             if self._reached():
                 return
-            self._unread = False
+            self._unread = 0
             if self.result != "verified" and (self._waiting is not None or self._unfinished(lines, start, last)) and \
                     self._resume():
                 lines, start, last = 0, len(self.receipts), None
