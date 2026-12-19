@@ -248,7 +248,7 @@ export function paletteItems(
         ...index.conversations
           .filter((c) => has(c.title))
           .slice(0, MAX_HITS)
-          .map((c) => ({ key: `conv-${c.id}`, label: c.title, icon: 'g-chat' as const, hint: t('shell:palette.hit.chat', { kind: t('common:nav.chat'), count: c.turn_count }), run: { kind: 'nav' as const, target: { page: 'chat', conv: c.id } as NavTarget } })),
+          .map((c) => ({ key: `conv-${c.id}`, label: c.title, icon: 'sns_icon' as const, hint: t('shell:palette.hit.chat', { kind: t('common:nav.chat'), count: c.turn_count }), run: { kind: 'nav' as const, target: { page: 'chat', conv: c.id } as NavTarget } })),
         ...index.facts
           .filter((f) => has(f.text))
           .slice(0, MAX_HITS)
@@ -269,7 +269,7 @@ export function paletteItems(
   // What the query itself can become: her answer in the current topic, or a task she does in the background.
   const directGroup = t('shell:palette.groups.direct');
   const direct: PaletteItem[] = [
-    { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'g-chat', shortcut: '⌘↩', ...gated('light_ai', plugins, () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
+    { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'sns_emojichangeicon', shortcut: '⌘↩', ...gated('light_ai', plugins, () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
     { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...gated('personal_agent', plugins, () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
   ];
   return [...pages, ...hits, ...actions, ...direct];

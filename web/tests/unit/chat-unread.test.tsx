@@ -1,4 +1,4 @@
-// The unread count on the contact line atop the chat page's topic column (useUnread).
+// The unread marks on the chat page's topic rows (useUnread), summed per character.
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Conversation } from '../../src/domain';
@@ -29,7 +29,7 @@ const conv = (id: string, turns: number, over: Partial<Conversation> = {}): Conv
 /** Her list: `live` unarchived, `arch` archived, `selected` the open topic. */
 const props = (who: string, live: Conversation[], arch: Conversation[] = [], selected: string | null = live[0]?.id ?? null): ConvListProps => ({
   who,
-  contact: { id: who, name: who },
+  charId: who,
   conversations: live,
   archived: arch,
   selected,
@@ -44,9 +44,14 @@ const props = (who: string, live: Conversation[], arch: Conversation[] = [], sel
   onDelete: noop,
 });
 
-const unread = (who: string) => document.querySelector(`[data-contact="${who}"] [data-unread]`)?.getAttribute('data-unread') ?? null;
+/** The unread marks on the rows of `who`'s list summed; null with none. */
+const unread = (who: string) => {
+  const list = document.querySelector(`[role="group"][aria-label="${who}的话题"]`);
+  const marks = [...(list?.querySelectorAll('[data-topic] [data-unread]') ?? [])].map((m) => Number(m.getAttribute('data-unread')));
+  return marks.length ? String(marks.reduce((n, x) => n + x, 0)) : null;
+};
 
-describe('the unread count on the contact line', () => {
+describe('the unread marks on her topic rows', () => {
   it('saves nothing for her when the user leaves before her list loads', () => {
     const { rerender } = render(<ConvList {...props('B', [])} />);
     rerender(<ConvList {...props('C', [conv('c', 1)])} />);

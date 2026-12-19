@@ -1,11 +1,10 @@
-// The top bar's heads (对话页 and 角色页 share one row) and the contact line atop the chat page's topic column.
+// The top bar's heads (对话页 and 角色页 share one row) and the chat page's topic column under them, which has no contact line.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Conversation } from '../../src/domain';
 import { HeadStrip } from '../../src/pages/character/HeadStrip';
 import { CharTabs } from '../../src/pages/chat/CharTabs';
 import { ConvList, type ConvListProps } from '../../src/pages/chat/ConvList';
-import { navRoute } from '../../src/shell/nav';
 
 const noop = () => {};
 
@@ -26,22 +25,16 @@ afterEach(() => {
 });
 
 describe('the top bar heads', () => {
-  it('chat: the shared head strip, no names, the formation mark only on the one on the desktop', () => {
+  it('chat: the shared head strip, no names, no formation mark and no add slot; screen readers hear which one is on the desktop', () => {
     render(<CharTabs chars={[{ id: 'si', name: '示例乙' }, { id: 'jia', name: '示例甲' }]} selected="jia" present="si" onPick={noop} menuFor={() => []} />);
     const bar = screen.getByRole('tablist', { name: '角色' });
     expect(bar.dataset.stub).toBe('HeadStrip');
     expect(bar.textContent).not.toContain('示例乙');
     expect(bar.textContent).not.toContain('示例甲');
-    const using = [...bar.querySelectorAll('[data-in-use]')];
-    expect(using.map((h) => h.getAttribute('aria-label'))).toEqual(['示例乙，在桌面']);
-    expect(using[0]!.querySelector('[data-mark="in-use"]')).not.toBeNull();
-    expect(within(bar).getByRole('tab', { name: '示例甲' }).querySelector('[data-mark]')).toBeNull();
-  });
-
-  it('chat: the strip ends in an add slot that opens the character package import', () => {
-    render(<CharTabs chars={[{ id: 'si', name: '示例乙·阿斯特丽德·冯·霍恩海姆' }]} selected="si" present="si" onPick={noop} menuFor={() => []} />);
-    fireEvent.click(within(screen.getByRole('tablist', { name: '角色' })).getByRole('button', { name: '导入角色' }));
-    expect(window.location.hash).toBe(`#${navRoute({ page: 'character', pane: 'manage' })}`);
+    expect(within(bar).getAllByRole('tab').map((h) => h.getAttribute('aria-label'))).toEqual(['示例乙，在桌面', '示例甲']);
+    expect(bar.querySelectorAll('[data-in-use], [data-mark]')).toHaveLength(0);
+    expect(within(bar).queryByRole('button', { name: '导入角色' })).toBeNull();
+    expect(bar.textContent).not.toContain('+');
   });
 
   it('chat: E steps to the next character and Q back, through the shared strip', () => {
@@ -52,12 +45,10 @@ describe('the top bar heads', () => {
     expect(picked).toEqual(['jia', 'jia']);
   });
 
-  it('chat: arrow keys on the add slot pick no character; on a head they move to the next', () => {
+  it('chat: arrow keys on a head move to the next', () => {
     const picked: string[] = [];
     render(<CharTabs chars={[{ id: 'si', name: '示例乙' }, { id: 'jia', name: '示例甲' }]} selected="si" present="si" onPick={(id) => picked.push(id)} menuFor={() => []} />);
     const bar = screen.getByRole('tablist', { name: '角色' });
-    fireEvent.keyDown(within(bar).getByRole('button', { name: '导入角色' }), { key: 'ArrowRight' });
-    expect(picked).toEqual([]);
     fireEvent.keyDown(within(bar).getByRole('tab', { name: '示例乙，在桌面' }), { key: 'ArrowRight' });
     expect(picked).toEqual(['jia']);
   });
@@ -84,7 +75,7 @@ const conv = (id: string, turns: number, over: Partial<Conversation> = {}): Conv
 
 const props = (turns: number, over: Partial<ConvListProps> = {}): ConvListProps => ({
   who: '示例乙',
-  contact: { id: 'si', name: '示例乙' },
+  charId: 'si',
   conversations: [conv('a', 2, { active: true }), conv('b', turns)],
   archived: [conv('z', 40, { archived: true })],
   selected: 'a',
@@ -100,22 +91,30 @@ const props = (turns: number, over: Partial<ConvListProps> = {}): ConvListProps 
   ...over,
 });
 
-describe('the contact line atop the topics', () => {
-  const contact = () => document.querySelector<HTMLElement>('[data-contact="si"]');
-  const unread = () => contact()?.querySelector('[data-unread]')?.getAttribute('data-unread') ?? null;
+describe('the topic column under the heads', () => {
+  /** The unread marks on her topic rows, summed; null with none. */
+  const unread = () => {
+    const marks = [...document.querySelectorAll('[data-topic] [data-unread]')].map((m) => Number(m.getAttribute('data-unread')));
+    return marks.length ? String(marks.reduce((n, x) => n + x, 0)) : null;
+  };
 
-  it('counts her unarchived turns; turns that came after the user left her, outside the open topic, show as unread and hold until they leave her again', () => {
-    const jia = props(1, { who: '示例甲', contact: { id: 'jia', name: '示例甲' }, conversations: [conv('j', 1, { character_id: 'jia' })] });
+  it('opens with the search: no contact line, head or message count above it', () => {
+    render(<ConvList {...props(3)} />);
+    const nav = screen.getByRole('navigation', { name: '话题' });
+    expect(nav.firstElementChild?.getAttribute('data-stub')).toBe('SearchField');
+    expect(nav.querySelector('[data-contact]')).toBeNull();
+    expect(nav.textContent).not.toContain('条消息');
+  });
+
+  it('turns that came after the user left her, outside the open topic, show as unread on their row and hold until they leave her again', () => {
+    const jia = props(1, { who: '示例甲', charId: 'jia', conversations: [conv('j', 1, { character_id: 'jia' })] });
     const { rerender } = render(<ConvList {...props(3)} />);
-    expect(contact()!.textContent).toContain('示例乙');
-    expect(contact()!.textContent).toContain('5 条消息');
     // Her first visit: nothing unread.
     expect(unread()).toBeNull();
 
     // The user leaves her for another character; three turns come meanwhile.
     rerender(<ConvList {...jia} />);
     rerender(<ConvList {...props(6)} />);
-    expect(contact()!.textContent).toContain('8 条消息');
     expect(unread()).toBe('3');
     // Still there while the user looks.
     rerender(<ConvList {...props(6)} />);

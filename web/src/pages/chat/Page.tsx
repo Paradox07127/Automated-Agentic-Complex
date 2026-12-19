@@ -291,7 +291,7 @@ export function ChatPage() {
         ) : listFailed || noChar ? null : (
           <ConvList
             who={roleName}
-            contact={who ?? null}
+            charId={who?.id ?? null}
             conversations={list}
             archived={archived}
             selected={current?.id ?? null}

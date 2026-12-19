@@ -1,45 +1,13 @@
-/* Topic column (.c-side): her contact line, the search capsule, the default topic, 话题 n with its cards, 已归档 n; 新话题 at
+/* Topic column (.c-side): the search capsule, the default topic, 话题 n with its cards, 已归档 n; 新话题 at
    the foot. All share the column's edges. */
 .root {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: var(--ef-sp-12);
   height: 100%;
   min-height: 0;
   min-width: 0;
   color: var(--ef-text-1);
-}
-
-/* Without her contact line the list keeps no empty row. */
-.root:not(:has(> .contact)) {
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-
-/* Her contact line: head, name over the message count, the unread count at the right; no plate of its own. */
-.contact {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
-  min-width: 0;
-}
-
-.ava > span {
-  width: 32px;
-  height: 32px;
-}
-
-.contact > .col {
-  flex: 1;
-}
-
-.unread {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ef-sp-4);
-  color: var(--ef-text-1);
-  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 18px var(--ef-font-num);
-  font-variant-numeric: tabular-nums;
 }
 
 /* The board's search capsule is 30 high. */
@@ -73,27 +41,6 @@
 
 .dot {
   display: inline-flex;
-}
-
-.col {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-}
-
-.title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pv {
-  overflow: hidden;
-  color: var(--ef-text-2);
-  font: var(--ef-fw-regular) var(--ef-fs-caption) / 17px var(--ef-font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Archived topics stay dimmer, also among search hits. */

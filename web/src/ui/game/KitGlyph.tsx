@@ -36,6 +36,8 @@ const PLAIN = {
   icon_charinfo: 'user',
   icon_mail_star: 'star',
   icon_lock_01: 'lock',
+  sns_icon: 'g-chat',
+  sns_emojichangeicon: 'g-chat',
 } as const satisfies Record<string, IconName | null>;
 
 export type KitGlyphName = keyof typeof PLAIN;

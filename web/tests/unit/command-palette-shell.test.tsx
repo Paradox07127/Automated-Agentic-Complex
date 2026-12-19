@@ -445,6 +445,12 @@ describe('⌘K with a query: what it found, then 直接做', () => {
     ]);
   });
 
+  it('each found and 直接做 row leads with the game sprite of its kind: task, chat bubbles, document, the solid ask bubble', async () => {
+    serve();
+    const items = paletteItems('周报', visibleRoutes(true), await loadPaletteIndex(), {}, {}, getPlugins());
+    expect(items.filter((i) => i.group.startsWith('找到') || i.group === '直接做').map((i) => i.icon)).toEqual(['mission', 'sns_icon', 'narrate', 'narrate', 'narrate', 'sns_emojichangeicon', 'mission']);
+  });
+
   it('问角色 sends the query to her current topic and opens 对话; ⌘↩ does it from any row', async () => {
     const spy = serve();
     const onClose = vi.fn();
