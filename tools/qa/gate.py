@@ -86,6 +86,8 @@ LIBRARY_SUITES = {'agentd-smoke', 'charbuild-sources', 'charbuild-chain', 'metal
                   'renderer-private'}
 # Seconds a suite (each module of a suite with modules) may run.
 SUITE_TIMEOUT = 1800
+# A module of a modules suite is stopped at 10 times its last run, at least MODULE_FLOOR s, at most SUITE_TIMEOUT.
+MODULE_FLOOR = 300
 # Module processes a suite with modules runs at once, unless it sets "jobs".
 JOBS = 6
 # Failing cases a parser prints ahead of its count line.
@@ -395,7 +397,8 @@ def delegated(suite):
 
 
 def run_command(argv, cwd, env, log, timeout):
-    """(exit code, output); a timeout kills the process group and returns 124."""
+    """(exit code, output); a timeout aborts the process group, which lets faulthandler write each thread's stack to
+    the log, kills it 5 s later and returns 124."""
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, 'wb') as stream:
         process = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stream,
@@ -404,7 +407,13 @@ def run_command(argv, cwd, env, log, timeout):
         try:
             code = process.wait(timeout)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+            stream.write(f'\ngate: timed out after {timeout} s\n'.encode())
+            stream.flush()
+            os.killpg(process.pid, signal.SIGABRT)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(5)
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             code = 124
         finally:
@@ -513,8 +522,9 @@ def run_one(suite, ctx):
         def one(entry):
             name, directory, module = entry
             begun = time.monotonic()
+            limit = min(timeout, max(MODULE_FLOOR, 10 * last.get(name, timeout)))
             code, text = run_command(command(suite, dict(ctx, module=module)), directory, env,
-                                     logs / suite['id'] / f'{name}.log', timeout)
+                                     logs / suite['id'] / f'{name}.log', limit)
             return name, code, text, round(time.monotonic() - begun, 1)
         names = module_names(suite, ctx)
         stored = module_seconds(Path(ctx['repo']), suite['id'])
@@ -538,7 +548,7 @@ def run_one(suite, ctx):
         fresh_swift_build(suite, cwd)
         code, output = run_command(command(suite, ctx), cwd, env, logs / log, timeout)
     result = evaluate(suite, output, code, modules)
-    if code == 124:
+    if code == 124 and modules is None:
         result.lines.append(f'{suite["id"]}: FAIL timed out after {timeout} s')
         result.status = 'FAIL'
     result.seconds, result.log = round(time.time() - start, 1), log

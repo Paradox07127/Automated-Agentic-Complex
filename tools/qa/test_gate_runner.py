@@ -846,6 +846,27 @@ class SuiteTimeout(unittest.TestCase):
         self.assertEqual((result.status, result.lines[-1:]), ('FAIL', ['hang: FAIL timed out after 1 s']))
         self.assertLess(time.monotonic() - start, 10)
 
+    def test_a_module_that_hangs_far_past_its_last_time_is_killed_with_its_stacks_in_its_log(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gate, 'MODULE_FLOOR', 1):
+            root = Path(tmp).resolve()
+            ctx = {'repo': str(root), 'logs': str(root / 'logs'), 'agentd_python': sys.executable}
+            suite = {'id': 'mods', 'run': [sys.executable, '-X', 'faulthandler', '-c',
+                                           'import sys, time; time.sleep(float(open(sys.argv[1]).read()))', '{module}'],
+                     'modules': {'dirs': ['mods'], 'patterns': ['test_*.py']}, 'parse': 'unittest_modules',
+                     'line': 'MODS: Ran {tests} tests in {modules} modules'}
+            write(root / 'mods/test_a.py', '0')
+            gate.run_suite(suite, ctx)
+            write(root / 'mods/test_a.py', '60')
+            start = time.monotonic()
+            result = gate.run_suite(suite, ctx)
+            log = (root / 'logs/mods/test_a.py.log').read_text(encoding='utf-8')
+        self.assertLess(time.monotonic() - start, 20)
+        self.assertEqual(result.status, 'FAIL')
+        self.assertIn('timed out after 1 s', log)
+        # faulthandler's dump on SIGABRT: where each thread stood when the module was stopped.
+        self.assertIn('Fatal Python error: Aborted', log)
+        self.assertIn('File "<string>", line 1', log)
+
 
 if __name__ == '__main__':
     unittest.main()
