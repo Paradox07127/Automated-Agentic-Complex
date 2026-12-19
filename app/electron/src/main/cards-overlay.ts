@@ -33,6 +33,8 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
   /** `cards.onSeat`: the last seat replayed to a new page; each close drops it. */
   private seats = new PushSource('seat');
   private shown = false;
+  /** start()'s `gone`, until the window is down. */
+  private gone: (() => void) | null = null;
 
   get open(): boolean { return this.shown; }
 
@@ -41,13 +43,15 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
     this.seats.send(seat);
   }
 
-  /** Shows the table over the display under her foot; already open, it stays where it is. */
-  start(): void {
+  /** Shows the table over the display under her foot; already open, it stays where it is. `gone` runs when the page is
+   *  lost or hung and takes the window down, not on close(). */
+  start(gone: () => void): void {
     if (this.shown) return;
     const screen = this.screen();
     if (!screen) return;
     const win = this.window();
     this.shown = true;
+    this.gone = gone;
     this.visible = screen.visibleFrame;
     this.show(win, screen.visibleFrame);
   }
@@ -56,6 +60,8 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
   place(): void {
     const screen = this.shown ? this.screen() : undefined;
     if (!screen || !this.win) return;
+    const v = this.visible, f = screen.visibleFrame;
+    if (v && v.x === f.x && v.y === f.y && v.w === f.w && v.h === f.h) return;
     this.visible = screen.visibleFrame;
     this.win.setBounds(this.o.toDip(screen.visibleFrame));
   }
@@ -88,11 +94,14 @@ export class CardsOverlayWindow extends InteractiveOverlay<CardsOverlayOptions> 
 
   /** A page that is gone or hung. */
   protected cancel(): void {
+    const gone = this.gone;
     this.end();
+    gone?.();
   }
 
   protected end(): void {
     this.shown = false;
+    this.gone = null;
     this.visible = null;
     this.seats = new PushSource('seat');
     this.release();

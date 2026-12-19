@@ -90,7 +90,12 @@ export interface CardTableOptions {
   get(path: string): Promise<{ status: number; body: Record<string, unknown> | null }>;
   /** The companion log. */
   log(line: string): void;
+  /** The wait before a close the renderer refused as busy is sent again. */
+  retryMs?: number;
 }
+
+/** Sends of a close the renderer refuses as busy, the first one too. */
+const CLOSE_SENDS = 4;
 
 /** `feed` is the `/feed` subscriber (AgentStore.subscribe), `reload` its reload after a gap or a reset (AgentStore.onReload).
  *  The renderer's answer, or `unsupported` when it does not list `room_switch`, goes back as the receipt. */
@@ -118,34 +123,47 @@ export class CardTable {
     };
     if ('close' in c) {
       this.table = false;
+      let sends = 1;
       const closed = (r: CommandResult) => {
+        if (!r.ok && r.reason === 'busy' && turn === this.turn && sends < CLOSE_SENDS) {
+          sends += 1;
+          setTimeout(() => {
+            if (turn !== this.turn) answer(r);
+            else if (!this.o.link.sendRoom({ close: true }, closed)) closed({ ok: false, reason: 'unsupported' });
+          }, this.o.retryMs ?? 500);
+          return;
+        }
         answer(r);
         if (turn === this.turn) this.end();
       };
       if (!this.o.link.sendRoom({ close: true }, closed)) closed({ ok: false, reason: 'unsupported' });
       return;
     }
-    if (c.open !== TABLE_ROOM) return answer({ ok: false, reason: 'unknown_room' });
-    if (this.o.character() === null) return answer({ ok: false, reason: 'the card table cannot open: she has no character' });
+    // A refused open ends the table here too: a close still on its way is stale by now and would leave the overlay up.
+    const refuse = (reason: string) => {
+      this.end();
+      answer({ ok: false, reason });
+    };
+    if (c.open !== TABLE_ROOM) return refuse('unknown_room');
+    if (this.o.character() === null) return refuse('the card table cannot open: she has no character');
     const props = this.o.props();
-    if (props === null) return answer({ ok: false, reason: 'the card table cannot open: the app has no card table props package (cardtable.acchar)' });
+    if (props === null) return refuse('the card table cannot open: the app has no card table props package (cardtable.acchar)');
     this.table = true;
     this.seat = null;
     const opened = (r: CommandResult, ack: C3Message | null) => {
       answer(r);
       if (turn !== this.turn) return;
       if (!r.ok) {
-        this.table = false;
+        this.end();
         return;
       }
       this.seat = roomSeat(ack) ?? this.seat;
-      this.o.overlay()?.start();
+      this.o.overlay()?.start(() => this.quit());
       this.push();
     };
     // The hosts read the table from the props package they were launched with; the dir only names it, inside that file.
     if (!this.o.link.sendRoom({ open: join(props, 'interaction', TABLE_ROOM), station: c.station, stage: c.stage }, opened)) {
-      this.table = false;
-      answer({ ok: false, reason: 'unsupported' });
+      refuse('unsupported');
     }
   };
 
@@ -177,7 +195,7 @@ export class CardTable {
 
   private linkEvent(e: LinkEvent): void {
     if (e.kind === 'lost') {
-      if (this.table || this.o.overlay()?.open) this.leave();
+      if (this.table || this.o.overlay()?.open) this.quit();
       return;
     }
     if (e.kind !== 'message' || !this.table) return;
@@ -187,6 +205,7 @@ export class CardTable {
       this.seat = seat;
       this.push();
     } else if (e.message.type === 'window_frame') {
+      this.o.overlay()?.place();
       this.push();
     }
   }
@@ -197,6 +216,14 @@ export class CardTable {
     if (!overlay?.open || !frame || !seat) return;
     const f = this.o.fromC3(frame), head = overlay.toPage(windowToPlacement(seat.head, f)), hand = overlay.toPage(windowToPlacement(seat.hand, f));
     if (head && hand) overlay.seat({ head, hand });
+  }
+
+  /** The table went with the renderer or the overlay's page: agentd lets her body go and closes its game's room. */
+  private quit(): void {
+    void this.o.post('/play/blackjack/leave', {}).then(
+      ({ status }) => this.o.log(`FEED room left: the table is gone leave=${status}`),
+      (error: unknown) => this.o.log(`FEED room leave failed: ${error instanceof Error ? error.message : String(error)}`));
+    this.leave();
   }
 
   private leave(): void {

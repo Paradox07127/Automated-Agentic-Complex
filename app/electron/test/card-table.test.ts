@@ -65,12 +65,15 @@ const SEAT_PAGE = { head: { x: 300, y: 282.5, width: 30, height: 35 }, hand: { x
 async function withTable(capabilities: string[], body: (t: {
   a: FakeAvatar; propsFile: string; table: CardTable; overlay: CardsOverlayWindow; posted: [string, unknown][]; log: string[]; calls: string[];
   pushed: unknown[]; subscribe(): void; setVisible(v: Rect): void; setGame(g: unknown): void;
+  addScreen(s: ScreenInfo): void; setFigure(f: Rect | null): void;
 }) => Promise<void>, props = true): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [];
   const propsFile = join(dir, 'props', 'cardtable.acchar');
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
     log: (l) => log.push(l), offers: ['room_switch'] });
   let main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
+  const others: ScreenInfo[] = [];
+  let figure: Rect | null = null;
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const calls: string[] = [], pushed: unknown[] = [], posted: [string, unknown][] = [];
   const overlay = new CardsOverlayWindow({
@@ -79,13 +82,13 @@ async function withTable(capabilities: string[], body: (t: {
     toDip: (r) => ({ x: r.x / 2, y: (900 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
     fromC3: (b) => b, cursor: () => ({ x: -1, y: -1 }),
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
-    screens: () => [main], figure: () => null,
+    screens: () => [main, ...others], figure: () => figure,
   });
   let game: unknown = { phase: 'player_turn' };
   const table = new CardTable({ link, overlay: () => overlay, character: () => link.currentCharacter,
     props: () => (props ? propsFile : null),
     fromC3: (b) => b, post: async (path, b) => { posted.push([path, b]); return { status: 200 }; },
-    get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l) });
+    get: async () => ({ status: 200, body: { game } }), log: (l) => log.push(l), retryMs: 20 });
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);
@@ -97,7 +100,8 @@ async function withTable(capabilities: string[], body: (t: {
     await body({ a, propsFile, table, overlay, posted, log, calls, pushed,
       subscribe: () => { ops.get('cards.onSeat')!([1], page); },
       setVisible: (v) => { main = { ...main, visibleFrame: v }; },
-      setGame: (g) => { game = g; } });
+      setGame: (g) => { game = g; },
+      addScreen: (s) => { others.push(s); }, setFigure: (f) => { figure = f; } });
   } finally {
     overlay.stop();
     a.close();
@@ -232,6 +236,72 @@ test('hiding her or losing the renderer takes the overlay down; the next open sh
     assert.deepEqual(pushed, [], 'the last table\'s seat is not replayed');
     a.close();
     assert.ok(await until(2, () => !overlay.open));
+  });
+});
+
+const rooms = (a: FakeAvatar) => a.got.filter((m) => m.type === 'room').length;
+
+test('an open the renderer refuses while the last table still closes leaves no overlay up once that close is answered', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted }) => {
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    table.feed(event(CLOSE));
+    assert.ok(await until(2, () => rooms(a) === 2));
+    const close = a.last('room')!;
+    table.feed(event({ ...OPEN, seq: 7 }));
+    assert.ok(await until(2, () => rooms(a) === 3));
+    a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
+    a.send({ type: 'ack', req: close.req, ok: true });
+    assert.ok(await until(2, () => posted.length === 3));
+    assert.equal(overlay.open, false);
+  });
+});
+
+test('a close the renderer refuses as busy is sent again; the overlay goes down and agentd hears once it took effect', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted }) => {
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open));
+    table.feed(event(CLOSE));
+    assert.ok(await until(2, () => rooms(a) === 2));
+    a.send({ type: 'ack', req: a.last('room')!.req, ok: false, error: 'busy' });
+    assert.ok(await until(2, () => rooms(a) === 3), a.types().join(','));
+    assert.equal(overlay.open, true);
+    assert.equal(posted.length, 1);
+    assert.equal(a.last('room')!.close, true);
+    a.send({ type: 'ack', req: a.last('room')!.req, ok: true });
+    assert.ok(await until(2, () => posted.length === 2));
+    assert.deepEqual(posted[1], ['/play/blackjack/receipts', { request_id: RID2, seq: 5, ok: true }]);
+    assert.equal(overlay.open, false);
+    await sleep(80);
+    assert.equal(rooms(a), 3);
+    assert.equal(posted.length, 2);
+  });
+});
+
+test('losing the renderer at the open table tells agentd she left it', async () => {
+  await withTable(['room_switch'], async ({ a, table, overlay, posted }) => {
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => overlay.open && posted.length === 1));
+    a.close();
+    assert.ok(await until(2, () => posted.some(([path]) => path === '/play/blackjack/leave')), JSON.stringify(posted));
+    assert.deepEqual(posted.find(([path]) => path === '/play/blackjack/leave'), ['/play/blackjack/leave', {}]);
+    assert.equal(overlay.open, false);
+  });
+});
+
+test('her window moved onto another display mid-game: the overlay covers that display', async () => {
+  await withTable(['room_switch'], async ({ a, table, calls, addScreen, setFigure }) => {
+    addScreen({ id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } });
+    setFigure(FRAME);
+    table.feed(event(OPEN));
+    await ackRoom(a, 0, SEAT);
+    assert.ok(await until(2, () => calls.includes('showInactive')));
+    setFigure({ ...FRAME, x: 1700 });
+    a.send({ type: 'window_frame', frame: { ...FRAME, x: 1700 }, window_number: 7, scale: 2 });
+    assert.ok(await until(2, () => calls.includes('bounds 720,-75 960x525')), calls.join(' | '));
   });
 });
 

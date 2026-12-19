@@ -34,7 +34,8 @@ function fakeWindow(calls: string[], handlers: Map<string, Handler>) {
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
 const SIDE: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } };
 
-function overlayWith(figure: { x: number; y: number; w: number; h: number } | null) {
+function overlayWith(at: { x: number; y: number; w: number; h: number } | null) {
+  let figure = at;
   const calls: string[] = [];
   const handlers = new Map<string, Handler>();
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
@@ -59,6 +60,7 @@ function overlayWith(figure: { x: number; y: number; w: number; h: number } | nu
     call: (op: string, ...args: unknown[]) => ops.get(op)!(args, page),
     emit: (name: string, ...args: unknown[]) => (handlers.get(name) as ((...a: unknown[]) => void) | undefined)?.(...args),
     setCursor: (p: { x: number; y: number }) => { cursor = p; },
+    setFigure: (f: { x: number; y: number; w: number; h: number } | null) => { figure = f; },
   };
 }
 
@@ -66,8 +68,8 @@ test('start covers the visible frame of the display under her foot; a second sta
   t.mock.timers.enable({ apis: ['setInterval'] });
   const o = overlayWith({ x: 2000, y: 100, w: 200, h: 300 });
   assert.equal(o.overlay.open, false);
-  o.overlay.start();
-  o.overlay.start();
+  o.overlay.start(() => {});
+  o.overlay.start(() => {});
   assert.equal(o.overlay.open, true);
   assert.equal(o.made(), 1);
   assert.deepEqual(o.calls, ['focusable false', 'load agentic-complex-ui://app/stack.html#/cards', 'bounds 1440,-150 1920x1050', 'showInactive']);
@@ -77,7 +79,7 @@ test('start covers the visible frame of the display under her foot; a second sta
 test('without her figure the table goes on the main display', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const o = overlayWith(null);
-  o.overlay.start();
+  o.overlay.start(() => {});
   assert.ok(o.calls.includes('bounds 0,25 1440x875'));
   o.overlay.close();
 });
@@ -85,7 +87,7 @@ test('without her figure the table goes on the main display', (t) => {
 test('clicks pass through but over the keys the page reports', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const o = overlayWith(null);
-  o.overlay.start();
+  o.overlay.start(() => {});
   o.calls.length = 0;
   o.call('window.setInteractiveRegions', [{ x: 1200, y: 800, width: 100, height: 36 }]);
   // Window at DIP (0, 25): page (1250, 815) is DIP (1250, 840).
@@ -101,7 +103,7 @@ test('clicks pass through but over the keys the page reports', (t) => {
 test('cards.onSeat pushes her head and table cards in the page, and replays the last seat to a page that subscribes later', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const o = overlayWith(null);
-  o.overlay.start();
+  o.overlay.start(() => {});
   const first = { head: { x: 1040, y: 415, width: 110, height: 140 }, hand: { x: 932, y: 760, width: 313, height: 66 } };
   o.overlay.seat(first);
   o.call('cards.onSeat', 1);
@@ -116,15 +118,43 @@ test('cards.onSeat pushes her head and table cards in the page, and replays the 
 test('close and a lost page take the table down; it opens again after', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const o = overlayWith(null);
-  o.overlay.start();
+  o.overlay.start(() => {});
   o.overlay.close();
   assert.equal(o.overlay.open, false);
   assert.equal(o.calls.at(-1), 'destroy');
 
-  o.overlay.start();
+  o.overlay.start(() => {});
   assert.equal(o.made(), 2);
   o.emit('render-process-gone');
   assert.equal(o.overlay.open, false);
+});
+
+test('a lost page tells the one who started the table, once; close() tells no one', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const o = overlayWith(null);
+  let gone = 0;
+  o.overlay.start(() => { gone += 1; });
+  o.overlay.close();
+  assert.equal(gone, 0);
+  o.overlay.start(() => { gone += 1; });
+  o.emit('render-process-gone');
+  assert.equal(gone, 1);
+  o.emit('render-process-gone');
+  assert.equal(gone, 1);
+});
+
+test('place follows her onto another display, and leaves the window alone while she stays on hers', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const o = overlayWith({ x: 200, y: 100, w: 200, h: 300 });
+  o.overlay.start(() => {});
+  assert.ok(o.calls.includes('bounds 0,25 1440x875'), o.calls.join(' | '));
+  o.setFigure({ x: 2000, y: 100, w: 200, h: 300 });
+  o.calls.length = 0;
+  o.overlay.place();
+  assert.deepEqual(o.calls, ['bounds 1440,-150 1920x1050']);
+  o.overlay.place();
+  assert.deepEqual(o.calls, ['bounds 1440,-150 1920x1050']);
+  o.overlay.close();
 });
 
 test('the table window sits with the bubble, under her hover buttons and annotations, topmost on Windows', () => {
