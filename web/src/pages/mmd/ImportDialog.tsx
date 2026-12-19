@@ -53,6 +53,8 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
   const [audio, setAudio] = useState(choice(s.audio));
   const [offset, setOffset] = useState(s.bgmStartS === null ? '' : String(s.bgmStartS));
   const longId = useId();
+  const songId = useId();
+  const offsetId = useId();
 
   const bgmStartS = offsetOf(offset);
   const items = picked.map((body) => ({ body, title: itemTitle(song, scan, body) }));
@@ -92,8 +94,8 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
     >
       <div className={styles.form} data-mmd-import="">
         <div className={styles.song}>
-          <span className={styles.cap}>{t('import.name')}</span>
-          <Field label={t('import.name')} value={song} autoComplete="off" spellCheck={false} onChange={setSong} />
+          <label className={styles.cap} htmlFor={songId}>{t('import.name')}</label>
+          <Field id={songId} label={t('import.name')} value={song} autoComplete="off" spellCheck={false} onChange={setSong} />
         </div>
         <fieldset className={styles.group}>
           <legend className={styles.head}>
@@ -131,8 +133,8 @@ export function ImportDialog({ token, scan, onImport, onCancel, onPickAudio }: I
             <IconBtn icon="folder" label={t('import.otherAudio')} size="sm" onClick={pickAudio} />
           </div>
           <div className={styles.offset}>
-            <span className={styles.cap}>{t('import.offset')}</span>
-            <Field label={t('import.offset')} size="sm" inputMode="decimal" mono value={offset} disabled={audio === NONE} invalid={audio !== NONE && bgmStartS === undefined} suffix={t('import.seconds')} onChange={setOffset} />
+            <label className={styles.cap} htmlFor={offsetId}>{t('import.offset')}</label>
+            <Field id={offsetId} label={t('import.offset')} size="sm" inputMode="decimal" mono value={offset} disabled={audio === NONE} invalid={audio !== NONE && bgmStartS === undefined} suffix={t('import.seconds')} onChange={setOffset} />
           </div>
         </div>
         {scan.ignored.length > 0 && (

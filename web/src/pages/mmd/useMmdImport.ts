@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { getBridge, type ImportedMotion, type MmdImportPlan, type MmdScan } from '../../bridge';
 import type { MotionImport } from '../character/useMotionImport';
 import { motionImportReason } from '../../features/character/labels';
@@ -37,20 +37,25 @@ export function useMmdImport(onImported: () => void): MmdImport {
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<MmdImport['note']>(null);
   const [pending, setPending] = useState<MmdImport['pending']>(null);
+  // Only the latest scan lands: the host drops an older pending one when a new scan starts.
+  const scans = useRef(0);
   const failed = (reason: string, key: Fail = 'importFailed') => setNote({ ok: false, text: i18next.t(`mmd:note.${key}`, { reason }), reason });
 
   const scan = (from: { folder: boolean } | { drop: string }) => {
+    const n = ++scans.current;
     setRunning(true);
     setNote(null);
     getBridge()
       .mmd.scan(from)
       .then(
         (r) => {
+          if (n !== scans.current) return;
           setRunning(false);
           if (r.ok) setPending({ token: r.token, scan: r.scan });
           else if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), 'parseFailed');
         },
         (e: unknown) => {
+          if (n !== scans.current) return;
           setRunning(false);
           failed(thrown(e), 'parseFailed');
         },

@@ -1,5 +1,5 @@
 // 换音源：给一支舞换一个音频或去掉音源，带音乐偏移；mmd.setMedia 在选择音频时打开文件面板。
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MmdEntry } from '../../bridge';
 import { Btn, Field } from '../../ui';
@@ -16,6 +16,7 @@ export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [bgm, setBgm] = useState<'pick' | 'none'>('pick');
   const [offset, setOffset] = useState('');
+  const offsetId = useId();
   const n = offset.trim() === '' ? null : Number(offset);
   const bad = bgm === 'pick' && n !== null && !Number.isFinite(n);
   return (
@@ -46,8 +47,8 @@ export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
           onChange={(v) => setBgm(v as 'pick' | 'none')}
         />
         <div className={styles.offset}>
-          <span className={styles.cap}>{t('import.offset')}</span>
-          <Field label={t('import.offset')} size="sm" inputMode="decimal" mono value={offset} placeholder="0" disabled={bgm === 'none'} invalid={bad} suffix={t('import.seconds')} onChange={setOffset} />
+          <label className={styles.cap} htmlFor={offsetId}>{t('import.offset')}</label>
+          <Field id={offsetId} label={t('import.offset')} size="sm" inputMode="decimal" mono value={offset} placeholder="0" disabled={bgm === 'none'} invalid={bad} suffix={t('import.seconds')} onChange={setOffset} />
         </div>
       </div>
     </Pop>

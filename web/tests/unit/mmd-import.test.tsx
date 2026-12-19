@@ -30,6 +30,7 @@ async function mount(entry = '/?still=1') {
   await screen.findByRole('region', { name: '舞蹈库' });
   // 导入 MMD stays disabled until her roster is read.
   await waitFor(() => expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBeNull());
+  return router;
 }
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
@@ -231,12 +232,69 @@ describe('导入 MMD 确认单', () => {
     expect(document.querySelector('[data-motion-import]')).toBeNull();
   });
 
+  it('names each field by the caption over it, which leads to that field', async () => {
+    await mount();
+    await open();
+    const caption = (name: string) => within(sheet()).getByText(name, { selector: 'label' }) as HTMLLabelElement;
+    expect(caption('舞蹈名称').control).toBe(field('舞蹈名称'));
+    expect(caption('音乐偏移').control).toBe(field('音乐偏移'));
+  });
+
   it('opened by files dropped on her (`?drop=`), scans that drop once, without a panel, into the same 确认单', async () => {
     const scan = vi.spyOn(bridge.mmd, 'scan');
     await mount('/?still=1&drop=d1');
     expect(await screen.findByRole('dialog', { name: '导入 MMD' })).toBeTruthy();
     expect(scan.mock.calls).toEqual([[{ drop: 'd1' }]]);
     expect(field('舞蹈名称').value).toBe('サンプルダンス');
+  });
+
+  it('a second drop while the 确认单 is open opens a fresh one on that drop’s scan', async () => {
+    const real = bridge.mmd.scan.bind(bridge.mmd);
+    vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
+      const r = await real(o);
+      if (!r.ok || !('drop' in o) || o.drop !== 'd2') return r;
+      return { ...r, scan: { ...r.scan, title: 'Solo', bodies: [r.scan.bodies[0]!], suggested: { ...r.scan.suggested, body: 0 } } };
+    });
+    const importScan = vi.spyOn(bridge.mmd, 'importScan');
+    const router = await mount('/?still=1&drop=d1');
+    await screen.findByRole('dialog', { name: '导入 MMD' });
+    await click(tick(0));
+    await click(tick(1));
+    expect([tick(0).checked, tick(1).checked]).toEqual([false, true]);
+    await act(async () => void (await router.navigate({ to: '/', search: { still: '1', drop: 'd2' } })));
+    await waitFor(() => expect(field('舞蹈名称').value).toBe('Solo'));
+    expect(sheet().querySelectorAll('[data-mmd-body]')).toHaveLength(1);
+    expect(tick(0).checked).toBe(true);
+    await click(within(sheet()).getByRole('button', { name: '导入' }));
+    expect(importScan.mock.lastCall?.[0]).toMatchObject({ token: 'scan_2', items: [{ body: 0, title: 'Solo' }] });
+  });
+
+  it('the scan of the latest drop wins over an earlier one that answers after it', async () => {
+    const real = bridge.mmd.scan.bind(bridge.mmd);
+    let first: (() => void) | undefined;
+    vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
+      if ('drop' in o && o.drop === 'd1') {
+        await new Promise<void>((done) => (first = done));
+        return { ok: true, token: 'late', scan: { ...(await real(o) as Extract<Awaited<ReturnType<typeof real>>, { ok: true }>).scan, title: 'Late' } };
+      }
+      return real(o);
+    });
+    const importScan = vi.spyOn(bridge.mmd, 'importScan');
+    const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&drop=d1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(first).toBeDefined());
+    await act(async () => void (await router.navigate({ to: '/', search: { still: '1', drop: 'd2' } })));
+    await screen.findByRole('dialog', { name: '导入 MMD' });
+    expect(field('舞蹈名称').value).toBe('サンプルダンス');
+    await act(async () => first!());
+    expect(field('舞蹈名称').value).toBe('サンプルダンス');
+    await click(within(sheet()).getByRole('button', { name: '导入' }));
+    expect(importScan.mock.lastCall?.[0].token).toBe('scan_1');
   });
 
   it('a drop the shell no longer holds opens nothing and says nothing', async () => {
@@ -272,6 +330,7 @@ describe('更换音频', () => {
     const detail = await screen.findByRole('group', { name: '舞蹈操作' });
     await click(within(detail).getByRole('button', { name: '更换音频' }));
     let dialog = screen.getByRole('dialog', { name: '更换音频' });
+    expect((within(dialog).getByText('音乐偏移', { selector: 'label' }) as HTMLLabelElement).control).toBe(within(dialog).getByRole('textbox', { name: '音乐偏移' }));
     fireEvent.change(within(dialog).getByRole('textbox', { name: '音乐偏移' }), { target: { value: '-0.5' } });
     await click(within(dialog).getByRole('button', { name: '选择音频' }));
     expect(set).toHaveBeenLastCalledWith('mmd_dance_1', { bgm: 'pick', bgmStartS: -0.5 });

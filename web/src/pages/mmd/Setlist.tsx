@@ -137,7 +137,7 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
                   compact
                   selected={on}
                   lead={<span className={styles.no}>{two(i + 1)}</span>}
-                  title={<span className={styles.nm}>{c.title}</span>}
+                  title={<span className={styles.nm} title={c.title}>{c.title}</span>}
                   end={
                     <>
                       {on && <Playing />}

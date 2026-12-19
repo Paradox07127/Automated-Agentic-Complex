@@ -93,6 +93,16 @@ describe('MMD list', () => {
     expect(row('mmd_a')).toBeNull();
   });
 
+  it('carries a long dance name in full on its card, where the line cuts it', async () => {
+    const long = '一支名字很长很长很长很长很长很长很长很长很长很长很长很长的舞蹈';
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: LIBRARY.map((e) => (e.id === 'mmd_a' ? { ...e, title: long } : e)) });
+    vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_a'], loop: 'off', speed: 1 });
+    await mount();
+    await list();
+    await waitFor(() => expect(row('mmd_a')).not.toBeNull());
+    expect(within(row('mmd_a')).getByTitle(long).textContent).toBe(long);
+  });
+
   it('moves a card with Alt+← / Alt+→, removes it with Delete, and moves it by dragging', async () => {
     await bridge.character.setPlaylist('si', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
     const set = vi.spyOn(bridge.character, 'setPlaylist');

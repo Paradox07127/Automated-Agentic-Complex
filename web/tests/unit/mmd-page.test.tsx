@@ -11,6 +11,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { Library } from '../../src/pages/mmd/Library';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { createAppRouter } from '../../src/shell/router';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -992,5 +993,43 @@ describe('MMD desk playback and setlist races', () => {
       expect(result.current.items).toEqual(['mmd_a', 'mmd_b']);
       expect(toast).toHaveBeenCalledWith('修改演出列表未完成：角色渲染进程无响应', { severity: 'danger' });
     });
+  });
+});
+
+describe('MMD page · what stays on screen', () => {
+  afterEach(() => pluginsReset());
+
+  it('drops the timeline and 桌面播放 of the library read before once 舞蹈 is turned off', async () => {
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
+    await mount();
+    await waitFor(() => expect(within(deck()).getByRole('button', { name: '桌面播放' })).toBeTruthy());
+    expect(timeline()).toBeTruthy();
+    await act(async () => setPlugins({ [pluginKey('dance')]: false }));
+    expect(screen.queryByRole('button', { name: '桌面播放' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '时间线' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '桌面演出' })).toBeNull();
+  });
+
+  it('keeps 舞蹈播放 on screen while a search matches no dance', async () => {
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
+    await mount();
+    await screen.findByRole('radiogroup', { name: '舞蹈播放' });
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索舞蹈' }), { target: { value: '没有这支舞' } });
+    await waitFor(() => expect(item('mmd_a')).toBeNull());
+    expect(screen.getByRole('radiogroup', { name: '舞蹈播放' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '桌面播放' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '时间线' })).toBeNull();
+  });
+
+  it('shows no 页内预览 mark on a stage whose preview failed', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return 'previewStage' in this.dataset ? RECT : EMPTY;
+    });
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue(THREE);
+    vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(false);
+    await mount();
+    const stageEl = document.querySelector<HTMLElement>('[data-preview-stage]')!;
+    await waitFor(() => expect(within(stageEl).getByRole('button', { name: '重试预览' })).toBeTruthy());
+    expect(within(stageEl).queryByText('页内预览')).toBeNull();
   });
 });
