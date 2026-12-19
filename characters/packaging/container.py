@@ -3,6 +3,7 @@
 Readers map or seek the file and slice an entry by its offset; nothing is extracted. This module writes packages and reads them
 for Python.
 """
+import mmap
 from pathlib import Path
 import re
 import shutil
@@ -74,7 +75,7 @@ class Package:
             f.seek(cd_offset)
             cd = f.read(cd_size)
         # name -> (data start, size). The start follows from the central directory's name and extra lengths, which write()
-        # makes the same as the local header's; read() checks them against the local header at `_headers[name]`.
+        # makes the same as the local header's; span() checks them against the local header at `_headers[name]`.
         self.entries, self._headers = {}, {}
         p = 0
         for _ in range(count):
@@ -98,12 +99,15 @@ class Package:
         """Entry names under `prefix` (a directory name ending in '/', or '' for all), sorted."""
         return sorted(n for n in self.entries if n.startswith(prefix))
 
-    def read(self, name):
+    def span(self, name, buf):
+        """(data start, size) of entry `name` in `buf`, the package file's bytes, once its local header puts the data there too."""
         (start, size), header = self.entries[name], self._headers[name]
-        with open(self.path, 'rb') as f:
-            f.seek(header)
-            head = f.read(start - header)
-            if len(head) < LOCAL_HEADER.size or head[:4] != b'PK\x03\x04' or \
-                    header + LOCAL_HEADER.size + sum(LOCAL_HEADER.unpack_from(head)[-2:]) != start:
-                raise BadPackage('broken local header: %s' % name)
-            return f.read(size)
+        if header + LOCAL_HEADER.size > len(buf) or buf[header:header + 4] != b'PK\x03\x04' or \
+                header + LOCAL_HEADER.size + sum(LOCAL_HEADER.unpack_from(buf, header)[-2:]) != start:
+            raise BadPackage('broken local header: %s' % name)
+        return start, size
+
+    def read(self, name):
+        with open(self.path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
+            start, size = self.span(name, mapped)
+            return mapped[start:start + size]

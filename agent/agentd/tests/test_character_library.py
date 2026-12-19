@@ -434,6 +434,23 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertIn("mod_a", [a["id"] for a in read_json(exported.root / "presentation.json")["appearances"]])
         self.assertFalse(any(name.startswith("voice/") for name in container.Package(merged).names()))
 
+    def test_export_refuses_an_entry_whose_local_header_puts_its_data_elsewhere(self):
+        library = Library(self.root / "library")
+        source = published(self.root / "base")
+        data = bytearray(source.read_bytes())
+        # 4 bytes of the entry's central extra become its comment: its local extra is 4 bytes longer than its central one.
+        at = data.rindex(b"graph/frame-graph.json") - container.CENTRAL_HEADER.size
+        self.assertEqual(data[at:at + 4], b"PK\x01\x02")
+        extra, comment = container.struct.unpack_from("<2H", data, at + 30)
+        container.struct.pack_into("<2H", data, at + 30, extra - 4, comment + 4)
+        source.write_bytes(bytes(data))
+        library.install(source)
+        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
+        merged = self.root / "merged" / ("fixture" + SUFFIX)
+        with self.assertRaisesRegex(container.BadPackage, "broken local header: graph/frame-graph.json"):
+            export_package(library.package("fixture"), merged)
+        self.assertFalse(merged.exists())
+
     def installed_with_an_outfit(self):
         """The library with fixture 1.0.0 installed, its overlay holding the imported outfit mod_a (雨衣) and its record."""
         library = Library(self.root / "library")

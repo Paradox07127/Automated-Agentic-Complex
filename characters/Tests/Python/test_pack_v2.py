@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import sys
 import tempfile
 import unittest
@@ -224,6 +225,22 @@ class ContainerTest(unittest.TestCase):
             package = container.Package(path)
             self.assertEqual(package.read('a.json'), b'{"a": 1}')
             with self.assertRaisesRegex(container.BadPackage, 'broken local header: b.bin'): package.read('b.bin')
+
+    def test_an_entry_whose_local_extra_is_longer_than_its_central_one_has_no_span(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)/'p.acchar'
+            container.write(path, {'a.json': b'{"a": 1}', 'b.bin': b'\1'*40})
+            data = bytearray(path.read_bytes())
+            # Moves 4 bytes of b.bin's central extra into its comment: the local extra is then 4 bytes longer, as Info-ZIP's 'UT' extras are.
+            at = data.rindex(b'b.bin') - container.CENTRAL_HEADER.size
+            self.assertEqual(data[at:at + 4], b'PK\x01\x02')
+            extra, comment = struct.unpack_from('<2H', data, at + 30)
+            struct.pack_into('<2H', data, at + 30, extra - 4, comment + 4)
+            path.write_bytes(bytes(data))
+            package = container.Package(path)
+            start, size = package.span('a.json', bytes(data))
+            self.assertEqual(data[start:start + size], b'{"a": 1}')
+            with self.assertRaisesRegex(container.BadPackage, 'broken local header: b.bin'): package.span('b.bin', bytes(data))
 
 
 class LeftOutTest(unittest.TestCase):
