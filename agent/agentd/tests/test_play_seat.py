@@ -143,7 +143,7 @@ class SeatTest(unittest.TestCase):
 class SeatRouteTest(unittest.TestCase):
     def setUp(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
-            server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
+            server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI, tick_interval=3600)
         server.server_port = 48810
         self.turns = Timers()  # the table's turn timers
         server.card_table = Table(random.Random(7), timer=self.turns)
